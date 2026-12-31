@@ -10,8 +10,10 @@ impl Repository {
     /// The one at `text`. Neither who asks nor the host starts with a `-`, which the `ssh` that `git` runs would
     /// take for [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117), and neither has a `%`, by which one
     /// is written so that it is not seen.
-    export fn new(heap: Heap, text: &Str) -> Option<Repository> {
-        let rest = text.strip_prefix("https://") else text.strip_prefix("ssh://")?
+    export fn new(heap: Heap, text: &Str) -> Result<Option<Repository>, OutOfMemory> {
+        let rest = text.strip_prefix("https://") else (text.strip_prefix("ssh://") else {
+            return Ok(None)
+        })
         let (before: authority, after: _) = (rest.split_once('/') else (before: rest, after: ""))
         let host = match authority.rfind('@') {
             Some(at) => &authority[at + 1..],
@@ -26,15 +28,15 @@ impl Repository {
             // What an address is written with, so it stands in a string as it is.
             rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
             !NO_ADDRESS.iter().any(|no| rest.contains(*no))
-        is_safe.then(|| Repository(text: String.from(heap, text)))
+        Ok(if is_safe { Some(Repository(text: String.from(heap, text)?)) } else { None })
     }
 
     export fn as_str(self: &Self) -> &Str {
         &self.text
     }
 
-    export fn copy(self: &Self, heap: Heap) -> Repository {
-        Repository(text: String.from(heap, self.text.as_str()))
+    export fn copy(self: &Self, heap: Heap) -> Result<Repository, OutOfMemory> {
+        Ok(Repository(text: String.from(heap, self.text.as_str())?))
     }
 }
 

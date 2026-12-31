@@ -7,11 +7,12 @@ Package(
 // A block of the heap read after it is freed, though a block of its size is given again.
 use core.alloc.Alloc
 
-fn main(heap: Heap) {
-    let block: *mut i64 = heap.alloc(8, 8).cast()
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    let block: *mut i64 = heap.alloc(8, 8)?.cast()
     unsafe { *block = 1 }
     unsafe { heap.free(block.cast(), 8, 8) }
-    let again: *mut i64 = heap.alloc(8, 8).cast()
+    let again: *mut i64 = heap.alloc(8, 8)?.cast()
     unsafe { *again = 2 }
     unsafe { *block }.drop()
+    Ok(())
 }

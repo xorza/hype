@@ -78,10 +78,10 @@ impl Show for ServerName {
 pub enum OwnedServerName { DnsName(text: String), IpAddress(address: Ip) }
 
 impl OwnedServerName {
-    pub fn from(heap: Heap, name: ServerName) -> OwnedServerName {
+    pub fn from(heap: Heap, name: ServerName) -> Result<OwnedServerName, OutOfMemory> {
         match name {
-            .DnsName(name) => .DnsName(String.from(heap, name.text)),
-            .IpAddress(address) => .IpAddress(address),
+            .DnsName(name) => Ok(.DnsName(String.from(heap, name.text)?)),
+            .IpAddress(address) => Ok(.IpAddress(address)),
         }
     }
 

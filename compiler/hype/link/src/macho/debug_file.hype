@@ -37,32 +37,35 @@ impl Layout {
         debug: &[dwarf.DebugSection],
         end: usize,
         macos: Option<u16>,
-    ) -> Commands {
+    ) -> Result<Commands, OutOfMemory> {
         mut commands = Commands.new(heap)
-        commands.uuid()
-        commands.build_version(macos)
+        commands.uuid()?
+        commands.build_version(macos)?
         commands.numbers(
             LC_SYMTAB,
             &[self.symbols.offset, object.functions.len(), self.names.offset, self.names.size],
-        )
+        )?
         for Loaded(segment:, sections:) in segments {
             mut segment = *segment
             segment.offset = 0
             segment.file_size = 0
-            mut sections = Vec.from_slice(heap, sections)
+            mut sections = Vec.from_slice(heap, sections)?
             for section in &mut sections {
                 section.offset = 0
             }
-            commands.segment(segment, &sections)
+            commands.segment(segment, &sections)?
         }
         let linkedit = Part(
             offset: self.symbols.offset,
             size: self.names.end() - self.symbols.offset,
         )
-        commands.segment(tool_segment("__LINKEDIT", end, linkedit), &[])
+        commands.segment(tool_segment("__LINKEDIT", end, linkedit), &[])?
 
         let start = end + linkedit.pages()
-        let names = debug.iter().map(|section| String.from(heap, "__${section.name}")).collect(heap)
+        mut names = Vec<String>.new(heap)
+        for section in debug {
+            names.push(String.from(heap, "__${section.name}")?)?
+        }
         mut sections = Vec<Section>.new(heap)
         mut before = 0_usize
         for nth in 0..debug.len() {
@@ -76,11 +79,11 @@ impl Layout {
                     align_bits: 0,
                     flags: S_DEBUG,
                 ),
-            )
+            )?
             before += size
         }
-        commands.segment(tool_segment("__DWARF", start, self.debug), &sections)
-        commands
+        commands.segment(tool_segment("__DWARF", start, self.debug), &sections)?
+        Ok(commands.move())
     }
 }
 
@@ -111,20 +114,20 @@ local fn write{Threads}(
     for section in &debug {
         debug_len += section.bytes.len()
     }
-    mut Symbols(table:, names:) = Symbols.new(heap)
+    mut Symbols(table:, names:) = Symbols.new(heap)?
     for function in &object.functions {
-        table.put_u32(names.len())
+        table.put_u32(names.len())?
         // Local, and in the first section, `__text`.
-        table.put_u8(0x0e)
-        table.put_u8(1)
-        table.put_u16(0)
-        table.put_u64(addrs.text + function.code.start())
-        names.put_text(object.text(function.name))
+        table.put_u8(0x0e)?
+        table.put_u8(1)?
+        table.put_u16(0)?
+        table.put_u64(addrs.text + function.code.start())?
+        names.put_text(object.text(function.name))?
     }
 
     let none = Part(offset: 0, size: 0)
     let commands_len = Layout(symbols: none, names: none, debug: none)
-        .commands(heap, object, segments, &debug, end, macos)
+        .commands(heap, object, segments, &debug, end, macos)?
         .file
         .len()
     let symbols = Part(
@@ -138,17 +141,17 @@ local fn write{Threads}(
         fail .TooLarge
     }
     let layout = Layout(symbols:, names: names_part, debug: debug_part)
-    let commands = layout.commands(heap, object, segments, &debug, end, macos)
+    let commands = layout.commands(heap, object, segments, &debug, end, macos)?
 
-    mut file = File.with_room(heap, debug_part.end())
-    put_header(&mut file, MH_DSYM, 0, &commands)
-    file.pad_to(symbols.offset)
-    file.put_bytes(&table.bytes)
-    file.put_bytes(&names.bytes)
-    file.pad_to(debug_part.offset)
+    mut file = File.with_room(heap, debug_part.end())?
+    put_header(&mut file, MH_DSYM, 0, &commands)?
+    file.pad_to(symbols.offset)?
+    file.put_bytes(&table.bytes)?
+    file.put_bytes(&names.bytes)?
+    file.pad_to(debug_part.offset)?
     // Each ends once the file has it.
     for section in debug.move() {
-        file.put_bytes(&section.bytes)
+        file.put_bytes(&section.bytes)?
     }
     assert(file.len() == debug_part.end())
     Ok(DebugFile(bytes: file.bytes.move(), id_at: HEADER_LEN + commands.uuid_at))

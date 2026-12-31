@@ -82,8 +82,8 @@ impl Layout {
     }
 
     /// What the key of the system's `number` does as it goes into `key_state`.
-    pub fn key(self: &mut Self, number: u32, key_state: KeyState) -> Typed {
-        unsafe {
+    pub fn key(self: &mut Self, number: u32, key_state: KeyState) -> Result<Typed, OutOfMemory> {
+        Ok(unsafe {
             let at = number + OFFSET
             let symbol = xkbcommon.xkb_state_key_get_one_sym(self.state, at)
             let press = KeyPress(
@@ -94,24 +94,24 @@ impl Layout {
                 modifiers: self.modifiers(),
             )
             let text = match key_state {
-                .Pressed => self.composed(symbol) else self.typed(at, press.modifiers),
+                .Pressed => self.composed(symbol)? else self.typed(at, press.modifiers)?,
                 // One that is held goes on with no character of several keys.
-                .Repeated => self.typed(at, press.modifiers),
+                .Repeated => self.typed(at, press.modifiers)?,
                 .Released => String.new(self.heap),
             }
             Typed(press:, text: text.move())
-        }
+        })
     }
 
     /// What the key types with those before it, which is nothing until the last of them, or None where it is no part of
     /// such a character.
-    unsafe fn composed(self: &Self, symbol: u32) -> Option<String> {
-        let compose = self.compose?
-        unsafe {
+    unsafe fn composed(self: &Self, symbol: u32) -> Result<Option<String>, OutOfMemory> {
+        let compose = self.compose else { return Ok(None) }
+        Ok(unsafe {
             // Shift and its like say nothing here, also of a character that is done.
             if xkbcommon.xkb_compose_state_feed(compose, symbol) !=
                     xkbcommon.XKB_COMPOSE_FEED_ACCEPTED {
-                return None
+                return Ok(None)
             }
             let status = xkbcommon.xkb_compose_state_get_status(compose)
             if status == xkbcommon.XKB_COMPOSE_NOTHING {
@@ -121,28 +121,28 @@ impl Layout {
                     text_of(
                         self.heap,
                         |to, size| xkbcommon.xkb_compose_state_get_utf8(compose, to, size),
-                    ),
+                    )?,
                 )
             } else {
                 Some(String.new(self.heap))
             }
-        }
+        })
     }
 
-    unsafe fn typed(self: &Self, at: u32, modifiers: Modifiers) -> String {
+    unsafe fn typed(self: &Self, at: u32, modifiers: Modifiers) -> Result<String, OutOfMemory> {
         // A shortcut types nothing.
         if modifiers.has_ctrl || modifiers.has_alt || modifiers.has_super {
-            return String.new(self.heap)
+            return Ok(String.new(self.heap))
         }
         let state = self.state
         let typed = unsafe {
-            text_of(self.heap, |to, size| xkbcommon.xkb_state_key_get_utf8(state, at, to, size))
+            text_of(self.heap, |to, size| xkbcommon.xkb_state_key_get_utf8(state, at, to, size))?
         }
         // Enter, Backspace and their like are keys.
         if typed.as_str().find_where(|it| it.is_control()) is Some(_) {
-            return String.new(self.heap)
+            return Ok(String.new(self.heap))
         }
-        typed.move()
+        Ok(typed.move())
     }
 
     /// What a shortcut knows the key by.
@@ -229,14 +229,14 @@ unsafe fn locale() -> *u8 {
 }
 
 /// What `write` writes, which gives the length of all of it as `snprintf` does.
-unsafe fn text_of(heap: Heap, write: &fn(*mut u8, usize) -> i32) -> String {
-    mut room = Vec.filled(heap, TYPED_LEN, 0_u8)
+unsafe fn text_of(heap: Heap, write: &fn(*mut u8, usize) -> i32) -> Result<String, OutOfMemory> {
+    mut room = Vec.filled(heap, TYPED_LEN, 0_u8)?
     let len = usize.from(write(room.as_mut_slice().as_mut_ptr(), room.len()))
     // The zero at its end needs room too.
     if len >= room.len() {
-        room.resize(len + 1, 0)
+        room.resize(len + 1, 0)?
         write(room.as_mut_slice().as_mut_ptr(), room.len()).drop()
     }
     room.truncate(len)
-    String.from_bytes(room.move()) else String.new(heap)
+    Ok(String.from_bytes(room.move()) else String.new(heap))
 }

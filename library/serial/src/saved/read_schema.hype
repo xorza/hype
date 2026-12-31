@@ -39,10 +39,10 @@ impl ReadSchema {
         )
         for nth in 0..count {
             let at = from.at()
-            read.places.push(at)
+            read.places.push(at)?
             let mark = usize.from(from.byte()?)
             if PLAIN.as_slice().get(mark) is Some(form) {
-                read.nodes.push(.Plain(*form))
+                read.nodes.push(.Plain(*form))?
                 continue
             }
             let made = MADE.as_slice().get(mark - PLAIN.len()) else {
@@ -65,7 +65,7 @@ impl ReadSchema {
                     for _ in 0..len {
                         let name = from.str()?
                         let of = Shape(at: below(&mut from, count)?)
-                        read.members.push(Member(name:, was: "", of:))
+                        read.members.push(Member(name:, was: "", of:))?
                     }
                     if *made == .Fields {
                         Node.Fields(start:, len:)
@@ -73,7 +73,7 @@ impl ReadSchema {
                         Node.Variants(start:, len:)
                     }
                 },
-            })
+            })?
         }
         read.root = below(&mut from, count)?
         from.finish()?

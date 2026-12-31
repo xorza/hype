@@ -35,6 +35,14 @@ pub enum Fault {
     NotSaved(reg: AnyReg),
     /// A value is moved as one of another class, or a vector to a register that does not hold it all.
     WrongClass(value: ValueId),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Fault {
+    fn from(_error: OutOfMemory) -> Fault {
+        Fault.OutOfMemory
+    }
 }
 
 comptime NOTHING: Option<ValueId> = None
@@ -68,7 +76,7 @@ pub fn check(
         selected:,
         registers:,
         plan:,
-        regs: Vec.filled(heap, REGS_MAX, NOTHING),
+        regs: Vec.filled(heap, REGS_MAX, NOTHING)?,
         at_end: Vec.new(heap),
         memory: Map.new(heap),
         passed: Map.new(heap),
@@ -137,7 +145,7 @@ impl Running {
             .Jump(..) | .Stop => { },
         }
         self.at_end.clear()
-        self.at_end.push_all(&self.regs)
+        self.at_end.push_all(&self.regs)?
         mut nth = 0_usize
         for to in end.targets() {
             self.regs.as_mut_slice().copy_from(&self.at_end)
@@ -203,11 +211,11 @@ impl Running {
             .CopyWords(to:, from:) => {
                 let there = self.in_memory(from)?
                 self.set(self.registers.scratch, None)?
-                self.memory.insert(to, there)
+                self.memory.insert(to, there)?
                 Ok(())
             },
             .Store(value:, from:) => {
-                self.memory.insert(value, self.regs[from.index()])
+                self.memory.insert(value, self.regs[from.index()])?
                 Ok(())
             },
             .Remake(to:, value:) => {
@@ -215,7 +223,7 @@ impl Running {
                 self.set(to, Some(value))
             },
             .Pass(offset:, from:, ..) => {
-                self.passed.insert(offset, self.regs[from.index()])
+                self.passed.insert(offset, self.regs[from.index()])?
                 Ok(())
             },
         }

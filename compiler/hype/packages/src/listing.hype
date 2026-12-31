@@ -31,7 +31,7 @@ impl Listing {
             Some(place) => (here: Stated.Workspace(place), workspace: Some(place)),
             None => {
                 let node = graph.roots[0]
-                let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
+                let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)?
                 if !exists(heap, &at)? {
                     fail .Edit(path: shown.move(), cause: .NoManifest)
                 }
@@ -41,21 +41,22 @@ impl Listing {
         }
         mut files = Vec<Stated>.new(heap)
         if workspace is Some(workspace) {
-            files.push(.Workspace(workspace))
+            files.push(.Workspace(workspace))?
         }
         for member in &graph.members(workspace)? {
             graph.require(*member)?
-            files.push(.Package(*member))
+            files.push(.Package(*member))?
         }
         Ok(Listing(graph: graph.move(), here:, files: files.move()))
     }
 
     /// The path of a file, as it is told to a reader and read from the current folder.
-    export fn path(self: &Self, heap: Heap, of: Stated) -> String {
+    export fn path(self: &Self, heap: Heap, of: Stated) -> Result<String, OutOfMemory> {
         match of {
-            .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE).shown.move(),
+            .Package(node) =>
+                Ok(self.graph.nodes[node].folder.file(heap, MANIFEST_FILE)?.shown.move()),
             .Workspace(place) =>
-                self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE).shown.move(),
+                Ok(self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)?.shown.move()),
         }
     }
 
@@ -113,9 +114,9 @@ impl Listing {
             },
         }
         if origin.at is .Tag(version) && manifest.version() != Some(version) {
-            let name = String.from(heap, manifest.name().text.as_str())
+            let name = String.from(heap, manifest.name().text.as_str())?
             fail .Conflict(
-                root: String.from(heap, by),
+                root: String.from(heap, by)?,
                 conflict: .OtherVersion(
                     name: name.move(),
                     at: origin.at,
@@ -135,15 +136,15 @@ impl Listing {
     ) -> Result<String, LoadError> {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {
-            .Repository(release) => return Ok(String.from(heap, release.name.text.as_str())),
-            .Folder(path) => String.from(heap, path.as_str()),
+            .Repository(release) => return Ok(String.from(heap, release.name.text.as_str())?),
+            .Folder(path) => String.from(heap, path.as_str())?,
         }
         let from = match of {
             .Workspace(_) => of,
             .Package(node) => self.graph.base_of(node, dependency),
         }
-        let node = self.graph.reach_from(from, &path)
+        let node = self.graph.reach_from(from, &path)?
         self.graph.require(node)?
-        Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str()))
+        Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str())?)
     }
 }

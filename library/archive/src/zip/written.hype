@@ -24,53 +24,53 @@ pub struct Written {
 
 impl Written {
     /// Puts what stands before its bytes behind `out`.
-    pub fn write_head<A: Alloc>(self: Self, out: &mut Vec<u8, A>) {
+    pub fn write_head<A: Alloc>(self: Self, out: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         // Here both have to be wide, or none.
         let is_wide = self.packed_len >= ALL_OF_4 || self.len >= ALL_OF_4
-        put(out, HEAD, 4)
+        put(out, HEAD, 4)?
         self.write_both(
             out,
             is_wide,
             if is_wide { ALL_OF_4 } else { self.packed_len },
             if is_wide { ALL_OF_4 } else { self.len },
-        )
-        put(out, self.time_len() + if is_wide { 20 } else { 0 }, 2)
-        out.push_all(self.name.as_bytes())
+        )?
+        put(out, self.time_len() + if is_wide { 20 } else { 0 }, 2)?
+        out.push_all(self.name.as_bytes())?
         if is_wide {
-            put(out, 1, 2)
-            put(out, 16, 2)
-            put(out, self.len, 8)
-            put(out, self.packed_len, 8)
+            put(out, 1, 2)?
+            put(out, 16, 2)?
+            put(out, self.len, 8)?
+            put(out, self.packed_len, 8)?
         }
         self.write_time(out)
     }
 
     /// Puts what the directory says of it behind `out`.
-    pub fn write_listed<A: Alloc>(self: Self, out: &mut Vec<u8, A>) {
+    pub fn write_listed<A: Alloc>(self: Self, out: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         mut wide_len = 0_u64
         for number in &[self.len, self.packed_len, self.from] {
             if *number >= ALL_OF_4 {
                 wide_len += 8
             }
         }
-        put(out, LISTED, 4)
+        put(out, LISTED, 4)?
         // By Unix, so that the mode counts.
-        put(out, 3 << 8 | self.version(wide_len > 0), 2)
-        self.write_both(out, wide_len > 0, least(self.packed_len), least(self.len))
-        put(out, self.time_len() + if wide_len > 0 { 4 + wide_len } else { 0 }, 2)
+        put(out, 3 << 8 | self.version(wide_len > 0), 2)?
+        self.write_both(out, wide_len > 0, least(self.packed_len), least(self.len))?
+        put(out, self.time_len() + if wide_len > 0 { 4 + wide_len } else { 0 }, 2)?
         // No comment, on the first disk, and nothing that a program keeps of it.
-        put(out, 0, 6)
+        put(out, 0, 6)?
         // And as DOS has it, that it is a folder.
-        put(out, if self.name.ends_with("/") { 0x10 } else { 0 }, 2)
-        put(out, self.mode, 2)
-        put(out, least(self.from), 4)
-        out.push_all(self.name.as_bytes())
+        put(out, if self.name.ends_with("/") { 0x10 } else { 0 }, 2)?
+        put(out, self.mode, 2)?
+        put(out, least(self.from), 4)?
+        out.push_all(self.name.as_bytes())?
         if wide_len > 0 {
-            put(out, 1, 2)
-            put(out, wide_len, 2)
+            put(out, 1, 2)?
+            put(out, wide_len, 2)?
             for number in &[self.len, self.packed_len, self.from] {
                 if *number >= ALL_OF_4 {
-                    put(out, *number, 8)
+                    put(out, *number, 8)?
                 }
             }
         }
@@ -84,15 +84,15 @@ impl Written {
         is_wide: bool,
         packed_len: u64,
         len: u64,
-    ) {
-        put(out, self.version(is_wide), 2)
+    ) -> Result<(), OutOfMemory> {
+        put(out, self.version(is_wide), 2)?
         // That the name is UTF-8, which is said only where it matters.
-        put(out, if is_ascii(self.name) { 0 } else { 0x800 }, 2)
-        put(out, self.method, 2)
-        put(out, dos_time(self.modified), 4)
-        put(out, u64.from(self.sum), 4)
-        put(out, packed_len, 4)
-        put(out, len, 4)
+        put(out, if is_ascii(self.name) { 0 } else { 0x800 }, 2)?
+        put(out, self.method, 2)?
+        put(out, dos_time(self.modified), 4)?
+        put(out, u64.from(self.sum), 4)?
+        put(out, packed_len, 4)?
+        put(out, len, 4)?
         put(out, u64.from(self.name.len()), 2)
     }
 
@@ -111,41 +111,42 @@ impl Written {
         if self.unix_s() is Some(_) { 9 } else { 0 }
     }
 
-    fn write_time<A: Alloc>(self: Self, out: &mut Vec<u8, A>) {
+    fn write_time<A: Alloc>(self: Self, out: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         if self.unix_s() is Some(s) {
-            put(out, 0x5455, 2)
-            put(out, 5, 2)
-            put(out, 1, 1)
-            put(out, u64.from(u32.wrapping_from(s)), 4)
+            put(out, 0x5455, 2)?
+            put(out, 5, 2)?
+            put(out, 1, 1)?
+            put(out, u64.from(u32.wrapping_from(s)), 4)?
         }
+        Ok(())
     }
 }
 
 /// Puts the end behind `out`, with the directory that is there from `from` on.
-pub fn write_end<A: Alloc>(out: &mut Vec<u8, A>, from: u64, count: u64) {
+pub fn write_end<A: Alloc>(out: &mut Vec<u8, A>, from: u64, count: u64) -> Result<(), OutOfMemory> {
     let to = u64.from(out.len())
     if count >= ALL_OF_2 || to - from >= ALL_OF_4 || from >= ALL_OF_4 {
-        put(out, WIDE_END, 4)
-        put(out, 44, 8)
-        put(out, 3 << 8 | 45, 2)
-        put(out, 45, 2)
-        put(out, 0, 8)
-        put(out, count, 8)
-        put(out, count, 8)
-        put(out, to - from, 8)
-        put(out, from, 8)
-        put(out, WIDE_PLACE, 4)
-        put(out, 0, 4)
-        put(out, to, 8)
-        put(out, 1, 4)
+        put(out, WIDE_END, 4)?
+        put(out, 44, 8)?
+        put(out, 3 << 8 | 45, 2)?
+        put(out, 45, 2)?
+        put(out, 0, 8)?
+        put(out, count, 8)?
+        put(out, count, 8)?
+        put(out, to - from, 8)?
+        put(out, from, 8)?
+        put(out, WIDE_PLACE, 4)?
+        put(out, 0, 4)?
+        put(out, to, 8)?
+        put(out, 1, 4)?
     }
     let few = if count >= ALL_OF_2 { ALL_OF_2 } else { count }
-    put(out, END, 4)
-    put(out, 0, 4)
-    put(out, few, 2)
-    put(out, few, 2)
-    put(out, least(to - from), 4)
-    put(out, least(from), 4)
+    put(out, END, 4)?
+    put(out, 0, 4)?
+    put(out, few, 2)?
+    put(out, few, 2)?
+    put(out, least(to - from), 4)?
+    put(out, least(from), 4)?
     put(out, 0, 2)
 }
 

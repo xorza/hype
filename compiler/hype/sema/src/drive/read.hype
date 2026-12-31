@@ -32,50 +32,50 @@ use types.named_type.hold_named
 
 /// Reads what the program declares, once, after which its bodies are checked: with a syntax error,
 /// or in a library that is not what the compiler asks for, nothing is left to check.
-export fn read_program(program: &mut Program, limits: Limits) {
+export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutOfMemory> {
     assert(program.progress is .Unread)
     // Those of files that are gone.
     program.sources.trees = Trees.new(program.heap, program.sources.trees.unreadable)
     program.limits = limits
-    hold_to_own_words(program)
+    hold_to_own_words(program)?
     for file in program.sources.files().ids() {
         // What a manifest means says what every module of its package does.
         let is_whole = program.sources.trees.unreadable == .Kept ||
             program.sources.module_of(file) is None
         if is_whole && !program.sources.ast(file).errors().is_empty() {
             program.progress = .Stopped
-            return
+            return Ok(())
         }
     }
     // Each pass starts at the first module, and a program with none has nothing in it.
     let first = program.sources.modules.ids().next() else {
-        program.progress = .Done(Checking.new(program, 0, Vec.new(program.heap)))
-        return
+        program.progress = .Done(Checking.new(program, 0, Vec.new(program.heap))?)
+        return Ok(())
     }
-    Collector(program:).run()
-    set_options(program)
+    Collector(program:).run()?
+    set_options(program)?
     program.progress = .Reading(.Names)
-    let nested = read_declarations(program, first)
+    let nested = read_declarations(program, first)?
     // Before any value is computed, so each knows every name for a type that brings it.
-    type_names(&mut Resolver.new(program, first))
-    hold_named(program, &[])
+    type_names(&mut Resolver.new(program, first))?
+    hold_named(program, &[])?
     program.named_values.sort_names()
     program.progress = .Reading(.Structs)
-    type_names(&mut Resolver.new(program, first))
+    type_names(&mut Resolver.new(program, first))?
     // Each after those it holds, so none waits on the depth they nest to.
     for def in nested.move() {
         let args = NO_ARGS
-        let ty = program.types.intern(.Adt(def:, args:))
-        fill(program, ty, &NO_BOUNDS)
+        let ty = program.types.intern(.Adt(def:, args:))?
+        fill(program, ty, &NO_BOUNDS)?
     }
-    refuse_dyns(&mut Resolver.new(program, first), 0)
-    hold_stated_bounds(&mut Resolver.new(program, first))
-    settle_values(&mut Resolver.new(program, first))
-    compute_conditions(program)
-    tell_circular(program)
+    refuse_dyns(&mut Resolver.new(program, first), 0)?
+    hold_stated_bounds(&mut Resolver.new(program, first))?
+    settle_values(&mut Resolver.new(program, first))?
+    compute_conditions(program)?
+    tell_circular(program)?
     if program.lang.wrong is Some(_) {
         program.progress = .Stopped
-        return
+        return Ok(())
     }
     let left = in_order(program, |package| {
         // The compiler's `std` is checked whole where that leaves its bodies for the programs after this one. Nothing is told of
@@ -86,16 +86,20 @@ export fn read_program(program: &mut Program, limits: Limits) {
         (is_left || !program.sources.is_brought(package)) &&
             !program.sources.packages[package].is_built() &&
             !program.is_taken(package)
-    })
-    program.progress = .Checking(Checking.new(program, program.defs.len(), left.move()))
+    })?
+    program.progress = .Checking(Checking.new(program, program.defs.len(), left.move())?)
+    Ok(())
 }
 
 /// The packages that `is_left` says are to be checked, each before those it depends on, as they are taken from the end.
-local fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec<PackageId> {
+local fn in_order(
+    program: &Program,
+    is_left: &mut fn(PackageId) -> bool,
+) -> Result<Vec<PackageId>, OutOfMemory> {
     mut left = Vec<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
         if is_left(package) {
-            left.push(package)
+            left.push(package)?
         }
     }
     // The next is the first that none of those left depends on. No package depends on itself.
@@ -105,7 +109,7 @@ local fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec
         }) else { panic("the packages depend on each other in no circle") }
         left.as_mut_slice().swap(done, next)
     }
-    left
+    Ok(left.move())
 }
 
 fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
@@ -114,23 +118,23 @@ fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
 
 /// Reads what every module declares, and says which structs hold others, each after those it
 /// holds.
-fn read_declarations(program: &mut Program, first: ModuleId) -> Vec<DefId> {
+fn read_declarations(program: &mut Program, first: ModuleId) -> Result<Vec<DefId>, OutOfMemory> {
     mut resolver = Resolver.new(program, first)
     resolver.declarations = Some(Declarations.new(resolver.program.heap))
-    generics(&mut resolver)
-    imports(&mut resolver)
-    conditions(&mut resolver)
-    find_type_names(&mut resolver)
-    impl_targets(&mut resolver)
+    generics(&mut resolver)?
+    imports(&mut resolver)?
+    conditions(&mut resolver)?
+    find_type_names(&mut resolver)?
+    impl_targets(&mut resolver)?
     resolver.program.progress = .Reading(.Members)
-    bounds(&mut resolver)
-    assoc_values(&mut resolver)
-    coherence(&mut resolver)
-    let nested = structs(&mut resolver)
-    drop_in_place(&mut resolver)
+    bounds(&mut resolver)?
+    assoc_values(&mut resolver)?
+    coherence(&mut resolver)?
+    let nested = structs(&mut resolver)?
+    drop_in_place(&mut resolver)?
     // Before any value is computed.
-    lang_shapes(&mut resolver)
-    trait_signatures(&mut resolver)
-    trait_impls(&mut resolver)
-    nested
+    lang_shapes(&mut resolver)?
+    trait_signatures(&mut resolver)?
+    trait_impls(&mut resolver)?
+    Ok(nested.move())
 }

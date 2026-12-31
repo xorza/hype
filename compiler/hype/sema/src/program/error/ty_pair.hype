@@ -17,10 +17,10 @@ pub struct TyPair {
 @derive(Copy)
 struct Differing { first: TyId, second: TyId }
 
-pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> TyPair {
+pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> Result<TyPair, OutOfMemory> {
     let whole = Differing(first:, second:)
-    if told_apart(program, whole) is Some(names) {
-        return TyPair(first: names.first.move(), second: names.second.move(), note: None)
+    if told_apart(program, whole)? is Some(names) {
+        return Ok(TyPair(first: names.first.move(), second: names.second.move(), note: None))
     }
     // A part that both leave out differs, or what is not written of a `fn`: whose the regions of its result and of its
     // parameters are.
@@ -28,38 +28,45 @@ pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> TyPair {
     while part_apart(program, inner) is Some(part) {
         inner = part
     }
-    let message = match told_apart(program, inner) {
+    let message = match told_apart(program, inner)? {
         Some(names) =>
-            String.from(program.heap, "${names.second} stands where ${names.first} is asked for"),
+            String.from(program.heap, "${names.second} stands where ${names.first} is asked for")?,
         None => String.from(
             program.heap,
             "both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
-        ),
+        )?,
     }
-    let (first: first_name, second: second_name) = paths(program, whole)
-    TyPair(
-        first: first_name.move(),
-        second: second_name.move(),
-        note: Some(Note(message: message.move(), location: None)),
+    let (first: first_name, second: second_name) = paths(program, whole)?
+    Ok(
+        TyPair(
+            first: first_name.move(),
+            second: second_name.move(),
+            note: Some(Note(message: message.move(), location: None)),
+        ),
     )
 }
 
 /// The names of two types, with the modules of what they name where the last names are the same. `None` where the types read the
 /// same so too.
-fn told_apart(program: &Program, of: Differing) -> Option<(first: String, second: String)> {
-    let first = ty_phrase(program, of.first)
-    let second = ty_phrase(program, of.second)
+fn told_apart(
+    program: &Program,
+    of: Differing,
+) -> Result<Option<(first: String, second: String)>, OutOfMemory> {
+    let first = ty_phrase(program, of.first)?
+    let second = ty_phrase(program, of.second)?
     if first != second {
-        return Some((first: first.move(), second: second.move()))
+        return Ok(Some((first: first.move(), second: second.move())))
     }
-    let (first:, second:) = paths(program, of)
-    if first == second { None } else { Some((first: first.move(), second: second.move())) }
+    let (first:, second:) = paths(program, of)?
+    Ok(if first == second { None } else { Some((first: first.move(), second: second.move())) })
 }
 
-fn paths(program: &Program, of: Differing) -> (first: String, second: String) {
-    (
-        first: String.from(program.heap, "`${ty_path(program, of.first)}`"),
-        second: String.from(program.heap, "`${ty_path(program, of.second)}`"),
+fn paths(program: &Program, of: Differing) -> Result<(first: String, second: String), OutOfMemory> {
+    Ok(
+        (
+            first: String.from(program.heap, "`${ty_path(program, of.first)}`")?,
+            second: String.from(program.heap, "`${ty_path(program, of.second)}`")?,
+        ),
     )
 }
 

@@ -52,7 +52,7 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
             None => kernel32.CreateEventW(0, 0, 0, 0),
         }
         if event == 0 {
-            fail .Io(windows.error(windows.last_error()))
+            fail OpenError.from(windows.error(windows.last_error()))
         }
         Ok(
             Device(

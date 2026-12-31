@@ -8,9 +8,10 @@ Package(
 use std.out.Out
 use std.threads.Threads
 
-fn main{Threads, Out}() {
+fn main{Threads, Out}() -> Result<(), OutOfMemory> {
     mut items = [5_i64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
     Out.print("before")
-    Threads.each(&mut items, |item| panic("item ${*item}"))
+    Threads.each(&mut items, |item| panic("item ${*item}"))?
     Out.print("after")
+    Ok(())
 }

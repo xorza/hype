@@ -8,6 +8,7 @@ use change.Change
 use core.path.is_inside
 use errors.{Renaming, errors_of, place_text}
 use names.{FileNames, colon_of_short, declared_at, def_of, is_field, named, places_of}
+use no_edit.NoEdit
 use references.with_its_kin
 use renamed.{Moves, Rename, entry_count, links, whole_files}
 use sema.program.Program
@@ -32,10 +33,10 @@ export fn renamable(
     folder: &Str,
     file: FileId,
     offset: usize,
-) -> Result<Renamable, String> {
+) -> Result<Renamable, NoEdit> {
     let heap = program.heap
-    let named = named(program, file, offset) else {
-        fail String.from(heap, "nothing here has a name to change")
+    let named = named(program, file, offset)? else {
+        fail .Refused(String.from(heap, "nothing here has a name to change")?)
     }
     // Of a field written short the value's: `Point(x:)` becomes `Point(x: y)`.
     mut meaning = named.meanings[0]
@@ -45,28 +46,32 @@ export fn renamable(
         }
     }
     let name = program.sources.files()[file].slice(named.at)
-    for one in &with_its_kin(program, meaning) {
+    for one in &with_its_kin(program, meaning)? {
         let node = match *one {
             .Declared(node) => node,
             .Binding(_) => break,
-            .Module(_) => fail String.from(heap, "a module has the name of its file"),
+            .Module(_) => fail .Refused(String.from(heap, "a module has the name of its file")?),
             .Undeclared => panic("what a name stands for is declared"),
         }
         let source = program.sources.files()[node.file].name()
         if !is_inside(folder, source) {
-            fail String.from(heap, "`${name}` is declared outside of this folder, in ${source}")
+            fail .Refused(
+                String.from(heap, "`${name}` is declared outside of this folder, in ${source}")?,
+            )
         }
         if program.sources.ast(node.file).node(node.node) is
                 .Fn(linkage: .Extern, ..) | .ExternLet(..) {
-            fail String.from(heap, "`${name}` is a name of another language")
+            fail .Refused(String.from(heap, "`${name}` is a name of another language")?)
         }
     }
     let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }
     let own_name = program.sources.files()[place.file].slice(place.span)
     if own_name != name {
-        fail String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")
+        fail .Refused(
+            String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")?,
+        )
     }
-    Ok(Renamable(at: named.at, name: String.from(heap, name), meaning:))
+    Ok(Renamable(at: named.at, name: String.from(heap, name)?, meaning:))
 }
 
 /// What gives the name at `offset` the text `name`. The program is checked to its end.
@@ -76,23 +81,23 @@ export fn rename(
     file: FileId,
     offset: usize,
     name: &Str,
-) -> Result<Tried, String> {
+) -> Result<Tried, NoEdit> {
     let heap = program.heap
     if !is_name(name) {
-        fail String.from(heap, "`${name}` is not a name")
+        fail .Refused(String.from(heap, "`${name}` is not a name")?)
     }
     let of = renamable(program, folder, file, offset)?
     names_known(program)?
-    let meant = with_its_kin(program, of.meaning)
+    let meant = with_its_kin(program, of.meaning)?
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
     mut changes = Vec<Change>.new(heap)
     mut places = Vec<TokenId>.new(heap)
-    let reach = Reach.new(program, &meant)
+    let reach = Reach.new(program, &meant)?
     for in_file in program.sources.files().ids() {
         let source = &program.sources.files()[in_file]
         let tokens = program.sources.ast(in_file).tokens()
-        places_of(program, in_file, &meant, &mut places)
+        places_of(program, in_file, &meant, &mut places)?
         for token in &places {
             let token = *token
             let at = tokens.span(source.text(), token)
@@ -110,7 +115,7 @@ export fn rename(
                 let before = tokens.get(TokenId.new(token.index() - 1))
                 let word = if before.kind is .KwLet | .KwMut {
                     let word = Span.new(before.start, at.start())
-                    changes.push(Change(file: in_file, at: word, text: String.new(heap)))
+                    changes.push(Change(file: in_file, at: word, text: String.new(heap)))?
                     if before.kind == .KwLet { "let " } else { "mut " }
                 } else {
                     ""
@@ -118,42 +123,46 @@ export fn rename(
                 Change(
                     file: in_file,
                     at: Span.new(at.start(), tokens.span(source.text(), colon).end()),
-                    text: String.from(heap, "${field}: ${word}${value}"),
+                    text: String.from(heap, "${field}: ${word}${value}")?,
                 )
             } else {
-                Change(file: in_file, at:, text: String.from(heap, name))
+                Change(file: in_file, at:, text: String.from(heap, name)?)
             }
-            changes.push(change.move())
+            changes.push(change.move())?
         }
-        if reach.in_file(program, in_file) is Some(reach) {
-            if unread_name(program, in_file, reach, old) is Some(start) {
-                let at = place_text(program, in_file, start)
-                fail String.from(heap, "it is not known what `${old}` stands for at ${at}")
+        if reach.in_file(program, in_file)? is Some(reach) {
+            if unread_name(program, in_file, reach, old)? is Some(start) {
+                let at = place_text(program, in_file, start)?
+                fail .Refused(
+                    String.from(heap, "it is not known what `${old}` stands for at ${at}")?,
+                )
             }
         }
     }
-    let moves = Moves.new(heap, &changes)
-    let files = whole_files(program)
-    let expected = links(program, &files, &moves)
-    let errors = errors_of(program)
+    let moves = Moves.new(heap, &changes)?
+    let files = whole_files(program)?
+    let expected = links(program, &files, &moves)?
+    let errors = errors_of(program)?
     let rename = Rename(
         files: files.move(),
         expected: expected.move(),
         errors: errors.move(),
-        renaming: Renaming(old: String.from(heap, old), new: String.from(heap, name)),
+        renaming: Renaming(old: String.from(heap, old)?, new: String.from(heap, name)?),
         entry_count: entry_count(program),
     )
     Ok(Tried(changes: changes.move(), trial: .Rename(rename.move())))
 }
 
 /// Whether the names of all files are known, or why not.
-pub fn names_known(program: &Program) -> Result<(), String> {
+pub fn names_known(program: &Program) -> Result<(), NoEdit> {
     for one in program.sources.files().ids() {
         if !program.sources.ast(one).errors().is_empty() {
             let source = program.sources.files()[one].name()
-            fail String.from(
-                program.heap,
-                "${source} has a syntax error, so not all its names are known",
+            fail .Refused(
+                String.from(
+                    program.heap,
+                    "${source} has a syntax error, so not all its names are known",
+                )?,
             )
         }
     }
@@ -169,7 +178,7 @@ enum Reach {
 }
 
 impl Reach {
-    fn new(program: &Program, meant: &Set<Meaning>) -> Reach {
+    fn new(program: &Program, meant: &Set<Meaning>) -> Result<Reach, OutOfMemory> {
         mut private = Set<FileId>.new(program.heap)
         mut owners = Set<PackageId>.new(program.heap)
         for one in meant {
@@ -180,28 +189,32 @@ impl Reach {
                     let ast = program.sources.ast(file)
                     let text = program.sources.files()[file].text()
                     let item = ast.item_at(text, at) else { panic("a binding is in an item") }
-                    return .Item(Location(file:, span: ast.span(text, item)))
+                    return Ok(.Item(Location(file:, span: ast.span(text, item))))
                 },
                 .Declared(node) => if is_private(program, node) {
-                    private.insert(node.file).drop()
+                    private.insert(node.file)?.drop()
                 } else if program.sources.module_of(node.file) is Some(module) {
-                    owners.insert(program.sources.modules[module].package).drop()
+                    owners.insert(program.sources.modules[module].package)?.drop()
                 },
                 .Module(_) | .Undeclared => { },
             }
         }
-        Reach.Files(private: private.move(), owners: owners.move())
+        Ok(Reach.Files(private: private.move(), owners: owners.move()))
     }
 
     /// The part of a file that it is in. `None` of one that it is not in.
-    fn in_file(self: &Self, program: &Program, file: FileId) -> Option<Span> {
+    fn in_file(self: &Self, program: &Program, file: FileId) -> Result<Option<Span>, OutOfMemory> {
         match self {
-            .Item(at) => (at.file == file).then(|| at.span),
+            .Item(at) => Ok((at.file == file).then(|| at.span)),
             .Files(private:, owners:) => {
-                let package = program.sources.modules[program.sources.module_of(file)?].package
+                let package = program.sources.modules[
+                    (program.sources.module_of(file) else { return Ok(None) })
+                ].package
                 let is_in = private.contains(&file) ||
-                    owners.iter().any(|owner| program.sources.knows(program.heap, package, *owner))
-                is_in.then(|| Span.new(0, program.sources.files()[file].text().len()))
+                    owners
+                        .iter()
+                        .try_any(|owner| program.sources.knows(program.heap, package, *owner))?
+                Ok(is_in.then(|| Span.new(0, program.sources.files()[file].text().len())))
             },
         }
     }
@@ -221,12 +234,17 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
 
 /// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a
 /// function that reflects and that nothing calls, or where something is wrong.
-fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Option<usize> {
+fn unread_name(
+    program: &Program,
+    file: FileId,
+    reach: Span,
+    name: &Str,
+) -> Result<Option<usize>, OutOfMemory> {
     let text = program.sources.files()[file].text()
     if !text.contains(name) {
-        return None
+        return Ok(None)
     }
-    let known = FileNames.new(program, file)
+    let known = FileNames.new(program, file)?
     let tokens = program.sources.ast(file).tokens()
     mut before = TokenKind.Newline
     for token in tokens.ids() {
@@ -241,8 +259,8 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
                 !is_apart &&
                 token_text(tokens, text, token) == name &&
                 known.at(start).is_empty() {
-            return Some(start)
+            return Ok(Some(start))
         }
     }
-    None
+    Ok(None)
 }

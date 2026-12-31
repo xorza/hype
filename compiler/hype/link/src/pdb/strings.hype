@@ -9,42 +9,45 @@ local struct Strings {
 }
 
 impl Strings {
-    local fn new(heap: Heap, names: &[&[u8]]) -> Self {
+    local fn new(heap: Heap, names: &[&[u8]]) -> Result<Self, OutOfMemory> {
         mut offsets = Vec<usize>.new(heap)
         // The one at 0 is empty.
         mut strings = File.new(heap)
-        strings.put_u8(0)
+        strings.put_u8(0)?
         // A quarter of the places at least are free, so a search ends.
-        mut places = Vec.filled(heap, names.len() * 4 / 3 + 1, 0_usize)
+        mut places = Vec.filled(heap, names.len() * 4 / 3 + 1, 0_usize)?
         for name in names {
             mut place = usize.from(hash(*name)) % places.len()
             while places[place] != 0 {
                 place = (place + 1) % places.len()
             }
             places[place] = strings.len()
-            offsets.push(strings.len())
-            strings.put_bytes(*name)
-            strings.put_u8(0)
+            offsets.push(strings.len())?
+            strings.put_bytes(*name)?
+            strings.put_u8(0)?
         }
 
         mut file = File.new(heap)
-        file.put_u32(0xeffe_effe)
-        file.put_u32(1)
-        file.put_u32(strings.len())
-        file.put_bytes(&strings.bytes)
-        file.put_u32(places.len())
+        file.put_u32(0xeffe_effe)?
+        file.put_u32(1)?
+        file.put_u32(strings.len())?
+        file.put_bytes(&strings.bytes)?
+        file.put_u32(places.len())?
         for place in &places {
-            file.put_u32(*place)
+            file.put_u32(*place)?
         }
-        file.put_u32(names.len())
-        Strings(file: file.move(), offsets: offsets.move())
+        file.put_u32(names.len())?
+        Ok(Strings(file: file.move(), offsets: offsets.move()))
     }
 }
 
-test "a string is found by where it starts, after the empty one" fn(heap: Heap) {
-    let strings = Strings.new(heap, &["a".as_bytes(), "bc".as_bytes()])
+test "a string is found by where it starts, after the empty one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let strings = Strings.new(heap, &["a".as_bytes(), "bc".as_bytes()])?
     assert(strings.offsets.as_slice() == &[1_usize, 3])
     // Past the mark, the version and the length: 1 + 2 + 3 bytes.
     assert(u32.from_le(&strings.file.bytes[8..]) == 6)
     assert(&strings.file.bytes[12..18] == "\0a\0bc\0".as_bytes())
+    Ok(())
 }

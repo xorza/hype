@@ -11,24 +11,24 @@ use sema.program.Program
 use writing_tests.unmarked
 
 /// Both texts with the name at the mark changed to `name`, or why it is not.
-fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
-    let (text: main, cursor:) = unmarked(heap, marked)
-    let before = TestProgram(main: &main, shapes:, has_other: true).checked(heap)
+fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> Result<String, OutOfMemory> {
+    let (text: main, cursor:) = unmarked(heap, marked)?
+    let before = TestProgram(main: &main, shapes:, has_other: true).checked(heap)?
     match rename(&before, "/w", MAIN, cursor, name) {
         Ok(tried) => {
-            let main = changed(heap, &tried.changes, MAIN, &main) else main.move()
-            let shapes = changed(heap, &tried.changes, SHAPES, shapes) else String.from(
+            let main = changed(heap, &tried.changes, MAIN, &main)? else main.move()
+            let shapes = changed(heap, &tried.changes, SHAPES, shapes)? else String.from(
                 heap,
                 shapes,
-            )
-            mut after = TestProgram(main: &main, shapes: &shapes, has_other: true).read(heap)
-            tried.trial.refusal(&mut after) else String.from(heap, "${main}--\n${shapes}")
+            )?
+            mut after = TestProgram(main: &main, shapes: &shapes, has_other: true).read(heap)?
+            Ok(tried.trial.refusal(&mut after)? else String.from(heap, "${main}--\n${shapes}")?)
         },
-        Err(why) => why.move(),
+        Err(why) => why.move().told(),
     }
 }
 
-test "a name is changed wherever it stands for the same" fn(heap: Heap) {
+test "a name is changed wherever it stands for the same" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let point = "pub struct Point { pub x: u8 }\nimpl Point { fn new() -> Self { Point(x: 1) } }\n"
     let cases = [
         (
@@ -204,12 +204,15 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        let renamed = renamed(heap, case.text, case.shapes, case.name)
+        let renamed = renamed(heap, case.text, case.shapes, case.name)?
         assert(renamed.as_str() == case.renamed)
     }
+    Ok(())
 }
 
-test "a name stays where another would make another program" fn(heap: Heap) {
+test "a name stays where another would make another program" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let cases = [
         // Taken, and the other way round: what was there would be hidden, or found.
         (
@@ -305,70 +308,74 @@ test "a name stays where another would make another program" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        let why = renamed(heap, case.text, "pub fn free() { }\n", case.name)
+        let why = renamed(heap, case.text, "pub fn free() { }\n", case.name)?
         assert(why.as_str() == case.why)
     }
+    Ok(())
 }
 
-test "an option is one name in the manifest and the code" fn(heap: Heap) {
+test "an option is one name in the manifest and the code" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let manifest =
         "Package(name: \"a.b\", options: (loud: false), dependencies: (other: Path(\"../other\")), set_options: (other: (deep: 2)))"
     let marked =
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
-    let (text: main, cursor:) = unmarked(heap, marked)
-    mut before = TestProgram(manifest:, main: &main, has_other: true).read(heap)
-    check(&mut before)
+    let (text: main, cursor:) = unmarked(heap, marked)?
+    mut before = TestProgram(manifest:, main: &main, has_other: true).read(heap)?
+    check(&mut before)?
     let tried = match rename(&before, "/w", MAIN, cursor, "noisy") {
         Ok(tried) => tried.move(),
-        Err(why) => panic("${why}"),
+        Err(why) => panic("${why.move().told()?}"),
     }
-    let manifest = changed(heap, &tried.changes, MANIFEST, manifest) else {
+    let manifest = changed(heap, &tried.changes, MANIFEST, manifest)? else {
         panic("it declares the option")
     }
-    let main = changed(heap, &tried.changes, MAIN, &main) else { panic("it asks the option") }
+    let main = changed(heap, &tried.changes, MAIN, &main)? else { panic("it asks the option") }
     assert(manifest.as_str().contains("options: (noisy: false)"))
     assert(
         main.as_str() ==
             "use options\nuse other.options.deep\n@when(options.noisy)\nfn f() { }\nfn g() -> bool { options.noisy }\nfn h() -> u8 { deep }\n",
     )
-    mut after = TestProgram(manifest: &manifest, main: &main, has_other: true).read(heap)
-    assert(tried.trial.refusal(&mut after) is None)
+    mut after = TestProgram(manifest: &manifest, main: &main, has_other: true).read(heap)?
+    assert(tried.trial.refusal(&mut after)? is None)
 
     // One of another package is set in this manifest, and declared in its own.
     let set = manifest.as_str().find("deep") else { panic("it sets the option") }
-    let found = references(&after, MANIFEST, set, true)
+    let found = references(&after, MANIFEST, set, true)?
     mut places = String.new(heap)
     for place in &found {
         let source = &after.sources.files()[place.file]
         let at = source.line_col(place.span.start())
-        places.append(" ${source.name()}:${at.line + 1}:${at.col + 1}")
+        places.append(" ${source.name()}:${at.line + 1}:${at.col + 1}")?
     }
     // What stands before `deep` in each manifest is 109 bytes and 35.
     assert(
         places.as_str() ==
             " /w/package.hon:1:110 /w/src/main.hype:2:19 /w/src/main.hype:6:16 /other/package.hon:1:36",
     )
+    Ok(())
 }
 
 /// Where one of what is at `cursor` of the main file is meant, as ` file:line:column` each.
-fn places(program: &Program, cursor: usize, has_declaration: bool) -> String {
+fn places(program: &Program, cursor: usize, has_declaration: bool) -> Result<String, OutOfMemory> {
     mut places = String.new(program.heap)
-    for place in &references(program, MAIN, cursor, has_declaration) {
+    for place in &references(program, MAIN, cursor, has_declaration)? {
         let source = &program.sources.files()[place.file]
         let at = source.line_col(place.span.start())
         let name = source.name().strip_prefix("/w/src/") else source.name()
-        places.append(" ${name}:${at.line + 1}:${at.col + 1}")
+        places.append(" ${name}:${at.line + 1}:${at.col + 1}")?
     }
-    places
+    Ok(places.move())
 }
 
-test "references are of every file" fn(heap: Heap) {
+test "references are of every file" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text =
         "use shapes.{Area, free}\nstruct S { }\nimpl Area for S { fn area(self: &Self) { free() } }\nfn f(s: S) { s.ar|ea() }\n"
     let shapes =
         "pub trait Area { fn area(self: &Self) }\npub fn free() { }\nfn g<T: Area>(t: T) { t.area() }\n"
-    let (text:, cursor:) = unmarked(heap, text)
-    let areas = TestProgram(main: &text, shapes:, has_other: true).checked(heap)
+    let (text:, cursor:) = unmarked(heap, text)?
+    let areas = TestProgram(main: &text, shapes:, has_other: true).checked(heap)?
     for (has_declaration:, expected:) in &[
         (
             has_declaration: true,
@@ -376,7 +383,7 @@ test "references are of every file" fn(heap: Heap) {
         ),
         (has_declaration: false, expected: " main.hype:4:16 shapes.hype:3:25"),
     ] {
-        assert(places(&areas, cursor, *has_declaration).as_str() == *expected)
+        assert(places(&areas, cursor, *has_declaration)?.as_str() == *expected)
     }
     // A constant in a method of an `impl` is no item of its trait.
     for (text:, expected:) in &[
@@ -391,9 +398,10 @@ test "references are of every file" fn(heap: Heap) {
             expected: " main.hype:4:49 main.hype:5:9",
         ),
     ] {
-        let (text:, cursor:) = unmarked(heap, *text)
+        let (text:, cursor:) = unmarked(heap, *text)?
         let shapes = "pub trait One { type Item\n    fn one(self: &Self) -> Self.Item }\n"
-        let ones = TestProgram(main: &text, shapes:, has_other: true).checked(heap)
-        assert(places(&ones, cursor, true).as_str() == *expected)
+        let ones = TestProgram(main: &text, shapes:, has_other: true).checked(heap)?
+        assert(places(&ones, cursor, true)?.as_str() == *expected)
     }
+    Ok(())
 }

@@ -56,61 +56,78 @@ impl KnownBounds {
     }
 
     /// Learns that a value is in these bounds.
-    pub fn narrow(self: &mut Self, function: &Function, value: ValueId, to: Bounds) {
+    pub fn narrow(
+        self: &mut Self,
+        function: &Function,
+        value: ValueId,
+        to: Bounds,
+    ) -> Result<(), OutOfMemory> {
         let now = self.of(function, value)
         let least = max(now.least, to.least)
         let most = min(now.most, to.most)
         // None are left where no run comes.
         if least > most || (least == now.least && most == now.most) || now.least == now.most {
-            return
+            return Ok(())
         }
         if self.list.len() <= value.index() {
-            self.list.resize(value.index() + 1, ALL)
+            self.list.resize(value.index() + 1, ALL)?
         }
-        self.before.push((value:, bounds: self.list[value.index()]))
+        self.before.push((value:, bounds: self.list[value.index()]))?
         self.list[value.index()] = Bounds(least:, most:)
+        Ok(())
     }
 
     /// Learns what a test of two words says where it holds.
-    pub fn learn(self: &mut Self, function: &Function, test: Test) {
+    pub fn learn(self: &mut Self, function: &Function, test: Test) -> Result<(), OutOfMemory> {
         let Test(cond:, lhs:, rhs:) = test
         let a = self.of(function, lhs)
         let b = self.of(function, rhs)
         match cond {
             .Eq => {
-                self.narrow(function, lhs, b)
-                self.narrow(function, rhs, a)
+                self.narrow(function, lhs, b)?
+                self.narrow(function, rhs, a)?
             },
-            .Ne => if b.least == b.most { self.leave_out(function, lhs, b.least) },
+            .Ne => if b.least == b.most { self.leave_out(function, lhs, b.least)? },
             .Below if b.most > 0 && a.least < ALL.most => {
-                self.narrow(function, lhs, Bounds(least: 0, most: b.most - 1))
-                self.narrow(function, rhs, Bounds(least: a.least + 1, most: ALL.most))
+                self.narrow(function, lhs, Bounds(least: 0, most: b.most - 1))?
+                self.narrow(function, rhs, Bounds(least: a.least + 1, most: ALL.most))?
             },
             .BelowEq => {
-                self.narrow(function, lhs, Bounds(least: 0, most: b.most))
-                self.narrow(function, rhs, Bounds(least: a.least, most: ALL.most))
+                self.narrow(function, lhs, Bounds(least: 0, most: b.most))?
+                self.narrow(function, rhs, Bounds(least: a.least, most: ALL.most))?
             },
             .Above | .AboveEq =>
-                self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs)),
+                self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs))?,
             _ => { },
         }
+        Ok(())
     }
 
     /// Learns that a value is not a number, which says something of one at an end.
-    fn leave_out(self: &mut Self, function: &Function, value: ValueId, number: u64) {
+    fn leave_out(
+        self: &mut Self,
+        function: &Function,
+        value: ValueId,
+        number: u64,
+    ) -> Result<(), OutOfMemory> {
         let now = self.of(function, value)
         if now.least == number && number < now.most {
-            self.narrow(function, value, Bounds(least: number + 1, most: now.most))
+            self.narrow(function, value, Bounds(least: number + 1, most: now.most))?
         } else if now.most == number && number > now.least {
-            self.narrow(function, value, Bounds(least: now.least, most: number - 1))
+            self.narrow(function, value, Bounds(least: now.least, most: number - 1))?
         }
+        Ok(())
     }
 
     /// Learns what an operator says of what it gives, and of what it is given, where it did not panic.
-    pub fn learn_int(self: &mut Self, function: &Function, value: ValueId) {
-        let .Int(op:, ty:, lhs:, rhs:) = function.insts[value].op else { return }
+    pub fn learn_int(
+        self: &mut Self,
+        function: &Function,
+        value: ValueId,
+    ) -> Result<(), OutOfMemory> {
+        let .Int(op:, ty:, lhs:, rhs:) = function.insts[value].op else { return Ok(()) }
         if ty.is_signed() {
-            return
+            return Ok(())
         }
         let a = self.of(function, lhs)
         let b = self.of(function, rhs)
@@ -124,8 +141,8 @@ impl KnownBounds {
                         function,
                         value,
                         Bounds(least:, most: sum_up_to(a.most, b.most, most)),
-                    )
-                    self.narrow(function, lhs, Bounds(least: 0, most: most - b.least))
+                    )?
+                    self.narrow(function, lhs, Bounds(least: 0, most: most - b.least))?
                 },
             // What is added goes round to less where the number is as far below zero.
             .AddWrapping if b.least == b.most &&
@@ -134,49 +151,50 @@ impl KnownBounds {
                     a.least > most - b.most => {
                 let less = most - b.most + 1
                 let bounds = Bounds(least: a.least - less, most: a.most - less)
-                self.narrow(function, value, bounds)
+                self.narrow(function, value, bounds)?
             },
             .Sub | .SubWrapping if op == .Sub || a.least >= b.most => if a.most >= b.least {
                 let least = if a.least > b.most { a.least - b.most } else { 0 }
-                self.narrow(function, value, Bounds(least:, most: a.most - b.least))
-                self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))
+                self.narrow(function, value, Bounds(least:, most: a.most - b.least))?
+                self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))?
             },
             .Shr if b.least == b.most && b.most < 64 => self.narrow(
                 function,
                 value,
                 Bounds(least: a.least >> b.most, most: a.most >> b.most),
-            ),
-            .BitAnd => self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most))),
+            )?,
+            .BitAnd => self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most)))?,
             // It has no bit above the highest of either, and all that each has.
             .BitOr => self.narrow(
                 function,
                 value,
                 Bounds(least: max(a.least, b.least), most: ones_over(a.most | b.most)),
-            ),
+            )?,
             .BitXor =>
-                self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most))),
+                self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most)))?,
             // Where no run comes, a word may be known to be more than its type holds.
             .Mul | .MulWrapping if op == .Mul || product_fits(a.most, b.most, most) =>
                 if product_fits(a.least, b.least, most) {
                     let a_most = if b.least > 0 { min(a.most, most / b.least) } else { a.most }
                     let is_known = product_fits(a_most, b.most, most)
                     let to = if is_known { a_most * b.most } else { most }
-                    self.narrow(function, value, Bounds(least: a.least * b.least, most: to))
-                    self.narrow(function, lhs, Bounds(least: 0, most: a_most))
+                    self.narrow(function, value, Bounds(least: a.least * b.least, most: to))?
+                    self.narrow(function, lhs, Bounds(least: 0, most: a_most))?
                 },
             .Shl if b.least == b.most && b.most < 64 && a.most <= most >> b.most => self.narrow(
                 function,
                 value,
                 Bounds(least: a.least << b.most, most: a.most << b.most),
-            ),
+            )?,
             .Div if b.most > 0 => {
                 let most = a.most / max(b.least, 1)
-                self.narrow(function, value, Bounds(least: a.least / b.most, most:))
+                self.narrow(function, value, Bounds(least: a.least / b.most, most:))?
             },
             .Rem if b.most > 0 =>
-                self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1))),
+                self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1)))?,
             _ => { },
         }
+        Ok(())
     }
 
     /// Whether a test of two words holds, where what is known says so.
@@ -248,21 +266,21 @@ fn sum_up_to(a: u64, b: u64, most: u64) -> u64 {
 struct Tried { function: Function, known: KnownBounds, byte: ValueId }
 
 impl Tried {
-    fn new(heap: Heap) -> Self {
+    fn new(heap: Heap) -> Result<Self, OutOfMemory> {
         mut function = Function.new(heap)
         let origin = Id<Origin>.new(0)
-        let base = function.insts.push(Inst(op: .Param, class: .Word, origin:))
+        let base = function.insts.push(Inst(op: .Param, class: .Word, origin:))?
         let load = Op.Load(access: .U8, from: Address.of(base))
-        let byte = function.insts.push(Inst(op: load, class: .Word, origin:))
-        Tried(function: function.move(), known: KnownBounds.new(heap), byte:)
+        let byte = function.insts.push(Inst(op: load, class: .Word, origin:))?
+        Ok(Tried(function: function.move(), known: KnownBounds.new(heap), byte:))
     }
 
-    fn push(self: &mut Self, op: Op) -> ValueId {
+    fn push(self: &mut Self, op: Op) -> Result<ValueId, OutOfMemory> {
         self.function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))
     }
 
-    fn learn(self: &mut Self, cond: Cond, number: u64) {
-        let rhs = self.push(.Const(number))
+    fn learn(self: &mut Self, cond: Cond, number: u64) -> Result<(), OutOfMemory> {
+        let rhs = self.push(.Const(number))?
         self.known.learn(&self.function, Test(cond:, lhs: self.byte, rhs:))
     }
 
@@ -288,15 +306,15 @@ fn all_of(bytes: Bounds, gives: &fn(u64) -> Option<u64>) -> Option<Bounds> {
     found
 }
 
-test "a test bounds a byte as far as it says" fn(heap: Heap) {
+test "a test bounds a byte as far as it says" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let conds = [Cond.Eq, .Ne, .Below, .BelowEq, .Above, .AboveEq]
-    mut tried = Tried.new(heap)
+    mut tried = Tried.new(heap)?
     let byte = tried.byte
     assert(tried.of(byte) == BYTES)
     for cond in &conds {
         for number in &[0_u64, 1, 7, 254, 255, 256] {
             let start = tried.known.len()
-            tried.learn(*cond, *number)
+            tried.learn(*cond, *number)?
             // Where it never holds, nothing more is known.
             let expected = all_of(BYTES, |byte| cond.holds(byte, *number).then(|| byte))
             let now = tried.of(byte)
@@ -306,7 +324,7 @@ test "a test bounds a byte as far as it says" fn(heap: Heap) {
             })
             // A test is known where every byte that is left says the same.
             for other in &[0_u64, 1, 6, 7, 8, 254, 255] {
-                let rhs = tried.push(.Const(*other))
+                let rhs = tried.push(.Const(*other))?
                 let test = Test(cond: .Below, lhs: byte, rhs:)
                 let expected = if now.most < *other {
                     Some(true)
@@ -322,12 +340,15 @@ test "a test bounds a byte as far as it says" fn(heap: Heap) {
         }
     }
     // Of signed numbers nothing is learned, as those below zero are the largest words.
-    tried.learn(.Lt, 7)
+    tried.learn(.Lt, 7)?
     assert(tried.of(byte) == BYTES)
+    Ok(())
 }
 
-test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
-    mut tried = Tried.new(heap)
+test "what an operator gives is bounded by what it is given" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut tried = Tried.new(heap)?
     let byte = tried.byte
     let ty = int.named("u8")
     let ops = [
@@ -360,9 +381,9 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     continue
                 }
                 let start = tried.known.len()
-                tried.learn(.AboveEq, given.least)
-                tried.learn(.BelowEq, given.most)
-                let rhs = tried.push(.Const(*number))
+                tried.learn(.AboveEq, given.least)?
+                tried.learn(.BelowEq, given.most)?
+                let rhs = tried.push(.Const(*number))?
                 let is_below = Test(cond: .Below, lhs: byte, rhs:)
                 let fits = match *op {
                     .Add => tried.known.sum_fits(&tried.function, ty, byte, rhs),
@@ -370,8 +391,8 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     .Mul => tried.known.product_fits(&tried.function, ty, byte, rhs),
                     _ => false,
                 }
-                let value = tried.push(.Int(op: *op, ty:, lhs: byte, rhs:))
-                tried.known.learn_int(&tried.function, value)
+                let value = tried.push(.Int(op: *op, ty:, lhs: byte, rhs:))?
+                tried.known.learn_int(&tried.function, value)?
                 let words = all_of(*given, |byte| match op.eval_int(ty, byte, *number) {
                     Ok(word) => Some(word),
                     Err(_) => None,
@@ -398,9 +419,10 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
         }
     }
     // No byte is as large, so no run comes here, and nothing more is known whatever is added.
-    tried.learn(.Above, 300)
-    let rhs = tried.push(.Const(300))
-    let value = tried.push(.Int(op: .Add, ty:, lhs: byte, rhs:))
-    tried.known.learn_int(&tried.function, value)
+    tried.learn(.Above, 300)?
+    let rhs = tried.push(.Const(300))?
+    let value = tried.push(.Int(op: .Add, ty:, lhs: byte, rhs:))?
+    tried.known.learn_int(&tried.function, value)?
     assert(tried.of(byte) == BYTES)
+    Ok(())
 }

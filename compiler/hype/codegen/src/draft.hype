@@ -18,27 +18,28 @@ use target.platform.Target
 pub struct Draft { pub function: Function, origin: Id<Origin> }
 
 impl Draft {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
         mut function = Function.new(heap)
         let origin = function.origins.push(
             Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
-        )
-        Draft(function: function.move(), origin:)
+        )?
+        Ok(Draft(function: function.move(), origin:))
     }
 
     /// Begins a block: where its parameters start.
-    pub fn block(self: &mut Self, params: &[Class]) -> usize {
-        let block = self.function.start_block(params, self.origin)
-        self.function.blocks[block].params.start()
+    pub fn block(self: &mut Self, params: &[Class]) -> Result<usize, OutOfMemory> {
+        let block = self.function.start_block(params, self.origin)?
+        Ok(self.function.blocks[block].params.start())
     }
 
     pub fn end(self: &mut Self, end: End) {
         self.function.end_block(end, self.origin)
     }
 
-    pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) {
-        let args = self.function.push_list(args)
+    pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) -> Result<(), OutOfMemory> {
+        let args = self.function.push_list(args)?
         self.end(.Jump(to: BlockId.new(to), args:))
+        Ok(())
     }
 
     pub fn branch(
@@ -52,26 +53,36 @@ impl Draft {
         self.end(.Branch(test:, yes: BlockId.new(to.yes), no: BlockId.new(to.no)))
     }
 
-    pub fn give(self: &mut Self, class: Class, op: Op) -> ValueId {
+    pub fn give(self: &mut Self, class: Class, op: Op) -> Result<ValueId, OutOfMemory> {
         self.function.insts.push(Inst(op:, class:, origin: self.origin))
     }
 
-    pub fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+    pub fn int(
+        self: &mut Self,
+        op: BinOp,
+        lhs: ValueId,
+        rhs: ValueId,
+    ) -> Result<ValueId, OutOfMemory> {
         self.give(.Word, .Int(op:, ty: .Isize, lhs:, rhs:))
     }
 
-    pub fn float(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+    pub fn float(
+        self: &mut Self,
+        op: BinOp,
+        lhs: ValueId,
+        rhs: ValueId,
+    ) -> Result<ValueId, OutOfMemory> {
         self.give(.F64, .Float(op:, lhs:, rhs:))
     }
 
     /// Of a kernel's function, whose number is the first.
-    pub fn call_kernel(self: &mut Self, args: &[ValueId]) -> ValueId {
-        let args = self.function.push_list(args)
+    pub fn call_kernel(self: &mut Self, args: &[ValueId]) -> Result<ValueId, OutOfMemory> {
+        let args = self.function.push_list(args)?
         self.give(.Word, .Syscall(args:, run: None))
     }
 
-    pub fn call(self: &mut Self, args: &[ValueId]) -> ValueId {
-        let args = self.function.push_list(args)
+    pub fn call(self: &mut Self, args: &[ValueId]) -> Result<ValueId, OutOfMemory> {
+        let args = self.function.push_list(args)?
         self.give(.Nothing, .Call(callee: .Function(Id.new(0)), args:))
     }
 }
@@ -81,12 +92,16 @@ pub struct Chosen { pub registers: Registers, pub selected: Selected }
 
 /// Selects the instructions of a function of the program's own, which may be in `registers`. The program is any:
 /// it is asked of what C passes alone.
-pub fn chosen<M: Machine>(heap: Heap, function: &Function, registers: Registers) -> Chosen {
+pub fn chosen<M: Machine>(
+    heap: Heap,
+    function: &Function,
+    registers: Registers,
+) -> Result<Chosen, OutOfMemory> {
     let program = Program.new(heap, Target.from_name("x86_64-linux") else {
         panic("the compiler names the target")
-    })
+    })?
     mut selected = Selected.new(heap)
     let target = select.Target(program: &program, registers: &registers, linkage: .Own)
-    selected.select(&M.new(heap), target, function)
-    Chosen(registers: registers.move(), selected: selected.move())
+    selected.select(&M.new(heap), target, function)?
+    Ok(Chosen(registers: registers.move(), selected: selected.move()))
 }

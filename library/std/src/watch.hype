@@ -36,7 +36,11 @@ export effect Watches {
 
     /// Gives where to look of what came since the last call, by paths below the root with a `/` between the names. After a `wait` that
     /// gave no error it does not wait.
-    fn take(self: &Self, number: usize, give: &mut fn(&Str, Where))
+    fn take(
+        self: &Self,
+        number: usize,
+        give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory>
 
     fn end(self: &Self, number: usize)
 
@@ -45,7 +49,11 @@ export effect Watches {
 
     /// Gives each name in a folder, in any order, and what `look` gives of it. One that is no text or may not be looked at is left out, and
     /// the first such error is given after the others.
-    pub fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError>
+    pub fn list(
+        self: &Self,
+        path: &Str,
+        give: &mut fn(&Str, Seen) -> Result<(), OutOfMemory>,
+    ) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root of the disk, with no link in it.
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError>
@@ -110,6 +118,8 @@ export enum WatchError {
     /// The system tells of no change there, as on a disk of another machine.
     NotTold,
     Io(error: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl From<WaitError> for WatchError {
@@ -123,7 +133,11 @@ impl From<WaitError> for WatchError {
 
 impl From<IoError> for WatchError {
     fn from(error: IoError) -> WatchError {
-        if error == .NotFound { WatchError.NotFound } else { WatchError.Io(error) }
+        match error {
+            .NotFound => WatchError.NotFound,
+            .OutOfMemory => WatchError.OutOfMemory,
+            _ => WatchError.Io(error),
+        }
     }
 }
 
@@ -137,7 +151,14 @@ impl Show for WatchError {
             .TooMany => out.put(TOO_MANY),
             .NotTold => out.put("the system tells of no change there"),
             .Io(error) => error.show(out),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for WatchError {
+    fn from(_error: OutOfMemory) -> WatchError {
+        WatchError.OutOfMemory
     }
 }
 
@@ -188,7 +209,7 @@ impl Watch {
             self.settle().await()?
             let compared = Tasks.blocking(|| self.tree.compare(self.watches, self.number)).await()
             compared?
-            let changes = self.take_changes(heap)
+            let changes = self.take_changes(heap)?
             if !changes.is_empty() {
                 return Ok(changes.move())
             }
@@ -205,7 +226,7 @@ impl Watch {
         }
         while !self.tree.is_asked() {
             self.watches.wait(self.number).await()?
-            self.take_places().drop()
+            self.take_places()?.drop()
         }
         mut now = Clock.now()
         let end = now + LATE_MAX
@@ -218,7 +239,7 @@ impl Watch {
             }).await()
             now = Clock.now()
             match waited {
-                Ok(_) => if self.take_places() { quiet_end = now + self.quiet },
+                Ok(_) => if self.take_places()? { quiet_end = now + self.quiet },
                 Err(.TimedOut) => { },
                 Err(why) => fail why,
             }
@@ -227,28 +248,32 @@ impl Watch {
     }
 
     /// Notes where to look, and gives whether there is anywhere new.
-    fn take_places{Watches}(self: &mut Self) -> bool {
+    fn take_places{Watches}(self: &mut Self) -> Result<bool, OutOfMemory> {
         mut is_new = false
-        self.watches.take(self.number, |path, place| if self.tree.ask(path, place) {
-            is_new = true
-        })
-        is_new
+        self.watches.take(self.number, |path, place| {
+            if self.tree.ask(path, place)? {
+                is_new = true
+            }
+            Ok(())
+        })?
+        Ok(is_new)
     }
 
-    fn take_changes(self: &mut Self, heap: Heap) -> Vec<Change> {
+    fn take_changes(self: &mut Self, heap: Heap) -> Result<Vec<Change>, OutOfMemory> {
         mut changes = Vec<Change>.new(heap)
         let root = self.path.as_str()
         let is_folder = self.is_folder
-        while self.tree.next_change() is Some(change) {
-            let below = change.path.as_str()
+        for (path: below, kind:) in self.tree.changes() {
             let path = if is_folder && !below.is_empty() {
-                join(heap, root, below)
+                join(heap, root, below)?
             } else {
-                String.from(heap, root)
+                String.from(heap, root)?
             }
-            changes.push(Change(path: path.move(), kind: change.kind))
+            changes.push(Change(path: path.move(), kind:))?
         }
-        changes.move()
+        // Only now, as whoever is given an error was told of none.
+        self.tree.are_told()
+        Ok(changes.move())
     }
 
     export fn close{Watches}(self: Self) {
@@ -268,9 +293,9 @@ fn start{Watches}(
     let root = if is_folder { real } else { parent(real) else "" }
     let below = if is_folder { Below.Watched } else { Below.Unwatched }
     let only = if is_folder { None } else { name(real) }
-    mut tree = Tree.new(heap, root, only, options.skip, PATHS_MAX)
+    mut tree = Tree.new(heap, root, only, options.skip, PATHS_MAX)?
     let number = Watches.start(heap, root, below)?
-    tree.ask("", .AllBelow).drop()
+    tree.ask("", .AllBelow)?.drop()
     let compared = tree.compare(Watches, number)
     if compared is Err(why) {
         Watches.end(number)
@@ -283,11 +308,11 @@ fn start{Watches}(
     // Where a name alone is no text, the rest is told of.
     if tree.trouble() is Some(why) && why != .NotUtf8 {
         Watches.end(number)
-        fail .Io(why)
+        fail WatchError.from(why)
     }
     Ok(
         Watch(
-            path: String.from(heap, path),
+            path: String.from(heap, path)?,
             is_folder:,
             quiet: options.quiet,
             number:,
@@ -338,7 +363,11 @@ impl Watches for SystemWatches {
         }
     }
 
-    fn take(self: &Self, number: usize, give: &mut fn(&Str, Where)) {
+    fn take(
+        self: &Self,
+        number: usize,
+        give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             comptime match target.os {
                 .Linux => linux.take(number, give),
@@ -362,7 +391,11 @@ impl Watches for SystemWatches {
         unsafe { files.look(path) }
     }
 
-    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
+    fn list(
+        self: &Self,
+        path: &Str,
+        give: &mut fn(&Str, Seen) -> Result<(), OutOfMemory>,
+    ) -> Result<(), IoError> {
         mut first_error: Option<IoError> = None
         unsafe {
             let folder = OpenFolder.open(path, .Itself)?
@@ -372,7 +405,7 @@ impl Watches for SystemWatches {
                 let why = match Str.from_bytes(entry.name) {
                     Some(name) => match folder.look(&entry) {
                         Ok(seen) => {
-                            give(name, seen)
+                            give(name, seen)?
                             continue
                         },
                         // It is gone since.

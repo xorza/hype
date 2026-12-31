@@ -154,30 +154,37 @@ impl<A: Alloc + Copy> Block<A> {
         self.steps.len()
     }
 
-    pub fn literal(self: &mut Self, byte: u8) {
-        self.steps.push(u32.from(byte))
+    pub fn literal(self: &mut Self, byte: u8) -> Result<(), OutOfMemory> {
+        self.steps.push(u32.from(byte))?
         self.symbols[usize.from(byte)] += 1
+        Ok(())
     }
 
-    pub fn copy(self: &mut Self, len: usize, distance: usize) {
-        self.steps.push(u32.from(distance) << 16 | u32.from(len))
+    pub fn copy(self: &mut Self, len: usize, distance: usize) -> Result<(), OutOfMemory> {
+        self.steps.push(u32.from(distance) << 16 | u32.from(len))?
         let of_len = symbol_of_len(len)
         let of_distance = symbol_of_distance(distance)
         self.symbols[of_len.symbol] += 1
         self.distances[of_distance.symbol] += 1
         self.more_bits += u64.from(of_len.more_bits + of_distance.more_bits)
+        Ok(())
     }
 
     /// Writes it, where it gives `bytes`, and starts the next. One of no bytes has the fixed code, in which its end takes 7 bits.
-    pub fn end(self: &mut Self, writer: &mut BitWriter<A>, bytes: &[u8], is_last: bool) {
+    pub fn end(
+        self: &mut Self,
+        writer: &mut BitWriter<A>,
+        bytes: &[u8],
+        is_last: bool,
+    ) -> Result<(), OutOfMemory> {
         self.symbols[END] = 1
         mut symbol_lens = Array<u8, 286>.filled(0)
         mut distance_lens = Array<u8, 30>.filled(0)
-        self.lengths.find(&self.symbols, 15, &mut symbol_lens)
-        self.lengths.find(&self.distances, 15, &mut distance_lens)
+        self.lengths.find(&self.symbols, 15, &mut symbol_lens)?
+        self.lengths.find(&self.distances, 15, &mut distance_lens)?
         let symbols = Codes.of(symbol_lens)
         let distances = Codes.of(distance_lens)
-        let (codes: len_codes, bits: head) = self.pack_lens(&symbol_lens, &distance_lens)
+        let (codes: len_codes, bits: head) = self.pack_lens(&symbol_lens, &distance_lens)?
 
         let own = head +
             symbols.cost(&self.symbols) +
@@ -189,7 +196,7 @@ impl<A: Alloc + Copy> Block<A> {
         // Each has three bits, what is left of the byte, and its length twice.
         let parts = u64.from((max(bytes.len(), 1) + STORED_MAX - 1) / STORED_MAX)
         let stored = parts * 40 + u64.from(bytes.len()) * 8
-        writer.reserve(3 + min(stored, min(fixed, own)))
+        writer.reserve(3 + min(stored, min(fixed, own)))?
         if stored < fixed && stored < own {
             self.store(writer, bytes, is_last)
         } else if fixed <= own {
@@ -204,6 +211,7 @@ impl<A: Alloc + Copy> Block<A> {
         self.symbols = Array.filled(0)
         self.distances = Array.filled(0)
         self.more_bits = 0
+        Ok(())
     }
 
     fn store(self: &Self, writer: &mut BitWriter<A>, bytes: &[u8], is_last: bool) {
@@ -240,7 +248,7 @@ impl<A: Alloc + Copy> Block<A> {
         self: &mut Self,
         symbols: &Array<u8, 286>,
         distances: &Array<u8, 30>,
-    ) -> (codes: Codes<19>, bits: u64) {
+    ) -> Result<(codes: Codes<19>, bits: u64), OutOfMemory> {
         mut lens = Array<u8, 316>.filled(0)
         let symbol_count = count_of(symbols, 257)
         let distance_count = count_of(distances, 1)
@@ -257,7 +265,7 @@ impl<A: Alloc + Copy> Block<A> {
                 end += 1
             }
             if len > 0 {
-                self.runs.push(LenRun(symbol: len, more: 0))
+                self.runs.push(LenRun(symbol: len, more: 0))?
                 counts[usize.from(len)] += 1
                 at += 1
             }
@@ -270,24 +278,24 @@ impl<A: Alloc + Copy> Block<A> {
                     (symbol: 18, least: 11, most: 138)
                 }
                 let times = min(end - at, most)
-                self.runs.push(LenRun(symbol:, more: u8.wrapping_from(times - least)))
+                self.runs.push(LenRun(symbol:, more: u8.wrapping_from(times - least)))?
                 counts[usize.from(symbol)] += 1
                 at += times
             }
             while at < end {
-                self.runs.push(LenRun(symbol: len, more: 0))
+                self.runs.push(LenRun(symbol: len, more: 0))?
                 counts[usize.from(len)] += 1
                 at += 1
             }
         }
         mut code_lens = Array<u8, 19>.filled(0)
-        self.lengths.find(&counts, 7, &mut code_lens)
+        self.lengths.find(&counts, 7, &mut code_lens)?
         let codes = Codes.of(code_lens)
         mut bits = 14 + 3 * u64.from(lens_count(&code_lens)) + codes.cost(&counts)
         for nth in 0..3_usize {
             bits += u64.from(counts[16 + nth]) * u64.from(RUN_BITS[nth])
         }
-        (codes: codes.move(), bits:)
+        Ok((codes: codes.move(), bits:))
     }
 
     fn put_lens(

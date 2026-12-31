@@ -332,20 +332,22 @@ test "a block of its own pages is kept up to a bound" {
     }
 }
 
-test "empty runs change class and share the limit with larger blocks" fn(heap: Heap) {
+test "empty runs change class and share the limit with larger blocks" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let limit = KEPT_MAX + RUN
     mut pool = Pool.new(Counted(mapped: 0, limit:), 7)
     // Of sixteen 4 KiB slots the header takes one. Fill one run past the cache limit.
     let count = limit / RUN * 15
     mut held = Vec<*mut u8>.new(heap)
-    held.reserve(count)
+    held.reserve(count)?
     unsafe {
         for i in 0..count {
             let block = pool.alloc(4096, PAGE) else { panic("no memory") }
             assert(block.address() % PAGE == 0)
             assert(mark_of(block) == 7)
             *block = u8.wrapping_from(i)
-            held.push(block)
+            held.push(block)?
         }
         assert(pool.pages.mapped == limit)
         assert(pool.alloc(4096, PAGE) is None)
@@ -377,6 +379,7 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
         unmap_spare_runs(&mut pool)
         assert(pool.pages.mapped == 0)
     }
+    Ok(())
 }
 
 @when(test)

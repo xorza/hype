@@ -11,7 +11,7 @@ use sync.Atomic
 struct Counted { heap: Heap, asked: Atomic<usize> }
 
 unsafe impl Alloc for Counted {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.asked.add(size).drop()
         self.heap.alloc(size, align)
     }
@@ -21,11 +21,11 @@ unsafe impl Alloc for Counted {
     }
 }
 
-test "gaps are closed in place" fn(heap: Heap) {
+test "gaps are closed in place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let counted = Counted(heap:, asked: Atomic.new(0))
     mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
-        map.insert(key, key * 7)
+        map.insert(key, key * 7)?
     }
     let asked = counted.asked.load()
     // Of each five the first two stay. The gaps are closed once, with 495 left: 1,000 entries are
@@ -44,22 +44,25 @@ test "gaps are closed in place" fn(heap: Heap) {
         nth += 1
     }
     assert(nth == 400)
+    Ok(())
 }
 
-test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
+test "a map asks once for the room of as many as it is told of" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // With the one before them 6 of 8 places, one more, 12 of 16, one more, and as near a block of places.
     for count in &[0_u64, 5, 6, 11, 12, 383, 384, 5000] {
         let counted = Counted(heap:, asked: Atomic.new(0))
         mut map = Map<u64, u64, &Counted>.new(&counted)
-        map.insert(1_000_000, 1)
-        map.reserve(usize.from(*count))
+        map.insert(1_000_000, 1)?
+        map.reserve(usize.from(*count))?
         let asked = counted.asked.load()
         for key in 0..*count {
-            map.insert(key, key * 7)
+            map.insert(key, key * 7)?
         }
         assert(counted.asked.load() == asked)
         // Room that is there is not asked for again.
-        map.reserve(0)
+        map.reserve(0)?
         assert(counted.asked.load() == asked)
         assert(map.len() == usize.from(*count) + 1)
         assert(map.get(&1_000_000_u64) == Some(&1))
@@ -67,12 +70,15 @@ test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
             assert(map.get(&key) == Some(&(key * 7)))
         }
     }
+    Ok(())
 }
 
-test "those that go through a map know how many are left" fn(heap: Heap) {
+test "those that go through a map know how many are left" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut map = Map<u64, u64>.new(heap)
     for key in 0..6_u64 {
-        map.insert(key, key)
+        map.insert(key, key)?
     }
     // A place that is empty counts for none.
     for key in &[0_u64, 3, 5] {
@@ -98,20 +104,21 @@ test "those that go through a map know how many are left" fn(heap: Heap) {
         }
         assert(from_end.left_min() == left)
     }
+    Ok(())
 }
 
-test "values of no size are kept under their keys" fn(heap: Heap) {
+test "values of no size are kept under their keys" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = Map<u64, ()>.new(heap)
     // Of an ordered map 2,000 keys are three nodes high.
     mut ordered = OrderedMap<u64, ()>.new(heap)
     for key in 0..2000_u64 {
         // Prime to 2,000.
         let key = key * 7 % 2000
-        assert(map.replace(key, ()) is None)
-        assert(ordered.replace(key, ()) is None)
+        assert(map.replace(key, ())? is None)
+        assert(ordered.replace(key, ())? is None)
     }
-    assert(map.replace(3, ()) == Some(()))
-    assert(ordered.replace(3, ()) == Some(()))
+    assert(map.replace(3, ())? == Some(()))
+    assert(ordered.replace(3, ())? == Some(()))
     for key in 0..2000_u64 {
         if key % 3 != 0 {
             assert(map.remove(&key) == Some(()))
@@ -130,9 +137,12 @@ test "values of no size are kept under their keys" fn(heap: Heap) {
         nth += 1
     }
     assert(nth == 667)
+    Ok(())
 }
 
-test "a value is made where there is none, and changed where it lies" fn(heap: Heap) {
+test "a value is made where there is none, and changed where it lies" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut map = Map<u64, Vec<u64>>.new(heap)
     // Of an ordered map 2,000 keys are three nodes high, so nodes of each height are parted around what is added.
     mut ordered = OrderedMap<u64, Vec<u64>>.new(heap)
@@ -140,14 +150,16 @@ test "a value is made where there is none, and changed where it lies" fn(heap: H
         for key in 0..2000_u64 {
             // Prime to 2,000.
             let key = key * 7 % 2000
-            mut made = 0_u32
-            let make = || {
-                made += 1
-                Vec.from(heap, [key])
-            }
-            map.get_or_make(key, make.move()).push(round)
-            assert(made == if round == 0 { 1 } else { 0 })
-            ordered.get_or_make(key, || Vec.from(heap, [key])).push(round)
+            let is_first = round == 0
+            let first = Vec.from(heap, [key])?
+            map
+                .get_or_make(key, move || {
+                    assert(is_first)
+                    first.move()
+                })?
+                .push(round)?
+            let first = Vec.from(heap, [key])?
+            ordered.get_or_make(key, move || first.move())?.push(round)?
         }
     }
     assert(map.len() == 2000)
@@ -159,4 +171,5 @@ test "a value is made where there is none, and changed where it lies" fn(heap: H
         assert(map.get(key) == Some(value))
         next += 1
     }
+    Ok(())
 }

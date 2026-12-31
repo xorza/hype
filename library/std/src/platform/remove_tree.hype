@@ -16,7 +16,7 @@ comptime PASSES_MAX = 16_u32
 /// something stays, all else goes, and the first error is given.
 pub unsafe fn remove_tree(heap: Heap, path: &Str) -> Result<(), IoError> {
     mut removal = Removal(path:, names: Vec.new(heap), levels: Vec.new(heap), failed: None)
-    removal.run()
+    removal.run()?
     match removal.failed {
         Some(why) => fail why,
         None => Ok(()),
@@ -55,21 +55,22 @@ impl Level {
 }
 
 impl Removal {
-    fn run(self: &mut Self) {
-        self.levels.push(Level.new(0, 0))
+    fn run(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.levels.push(Level.new(0, 0))?
         while !self.levels.is_empty() {
             let last = self.levels.len() - 1
             let level = &self.levels[last]
             if level.folder is None {
                 self.reach(last)
             } else if level.is_unread {
-                self.list(last)
+                self.list(last)?
             } else if level.below < self.names.len() {
-                self.levels.push(Level.new(self.last_name(), self.names.len()))
+                self.levels.push(Level.new(self.last_name(), self.names.len()))?
             } else {
                 self.leave(last)
             }
         }
+        Ok(())
     }
 
     /// Goes on past something that stays.
@@ -119,7 +120,7 @@ impl Removal {
     }
 
     /// Takes away what a level holds that is no folder, and keeps the names of those that are.
-    fn list(self: &mut Self, at: usize) {
+    fn list(self: &mut Self, at: usize) -> Result<(), OutOfMemory> {
         let folder = self.folder(at)
         let level = &mut self.levels[at]
         level.passes += 1
@@ -129,8 +130,8 @@ impl Removal {
         loop {
             let entry = match unsafe { names.next() } {
                 Ok(Some(entry)) => entry.move(),
-                Ok(None) => return,
-                Err(why) => return self.pass(why),
+                Ok(None) => return Ok(()),
+                Err(why) => return Ok(self.pass(why)),
             }
             if entry.kind != Some(.Folder) {
                 match unsafe { folder.remove(entry.name, .File) } {
@@ -146,8 +147,8 @@ impl Removal {
                     },
                 }
             }
-            self.names.push_all(entry.name)
-            self.names.push(0)
+            self.names.push_all(entry.name)?
+            self.names.push(0)?
         }
     }
 

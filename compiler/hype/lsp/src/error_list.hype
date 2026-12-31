@@ -46,7 +46,7 @@ impl ErrorList {
         severity: Severity,
         message: String,
         related: Vec<RelatedInformation>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.errors.push(
             ToldError(
                 range: range(source, at, self.client.encoding),
@@ -62,14 +62,15 @@ impl ErrorList {
     }
 
     /// Adds the errors of a file's syntax.
-    pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) {
+    pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) -> Result<(), OutOfMemory> {
         // A document is the one file here, and none of its errors has a note, which would name it.
-        for diagnostic in told(self.heap, ast, FileId.new(0)) {
+        for diagnostic in told(self.heap, ast, FileId.new(0))? {
             let Diagnostic(message:, place:, severity:, ..) = diagnostic.move()
             if place is .Span(at) {
-                self.add(source, at.span, severity, message.move(), Vec.new(self.heap))
+                self.add(source, at.span, severity, message.move(), Vec.new(self.heap))?
             }
         }
+        Ok(())
     }
 
     /// Adds an error in one of `files` that a check found. A note with no place is a line of the message, and so is each one
@@ -79,33 +80,33 @@ impl ErrorList {
         files: &Table<SourceFile>,
         diagnostic: &Diagnostic,
         documents: &Documents,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let heap = self.heap
-        mut message = String.from(heap, diagnostic.message.as_str())
+        mut message = String.from(heap, diagnostic.message.as_str())?
         if &diagnostic.lines is Some(lines) {
-            message.append("\n${lines.as_str().trim_end()}")
+            message.append("\n${lines.as_str().trim_end()}")?
         }
         mut related = Vec<RelatedInformation>.new(heap)
         for note in &diagnostic.notes {
             let at = match note.location {
                 Some(at) if self.client.has_related => at,
                 _ => {
-                    message.append("\nnote: ")
-                    message.append(note.message.as_str())
+                    message.append("\nnote: ")?
+                    message.append(note.message.as_str())?
                     continue
                 },
             }
             let source = &files[at.file]
-            let uri = documents.name_of(source) else { continue }
+            let uri = documents.name_of(source)? else { continue }
             related.push(
                 RelatedInformation(
                     location: FilePlace(
                         uri: uri.move(),
                         range: range(source, at.span, self.client.encoding),
                     ),
-                    message: String.from(heap, note.message.as_str()),
+                    message: String.from(heap, note.message.as_str())?,
                 ),
-            )
+            )?
         }
         let span = match diagnostic.place {
             .Nowhere | .File(_) => Span.new(0, 0),

@@ -96,7 +96,7 @@ struct Later { fs: &dyn Fs, held: Mutex<Vec<Box<fn() -> i64 + Send>>>, heap: Hea
 
 impl{Fs} Log for Later {
     fn line(self: &Self, n: i64) -> i64 {
-        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
+        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n)) catch _ { return }).drop() })
         0
     }
     fn also(self: &Self, file: &File) -> i64 { 0 }

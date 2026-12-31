@@ -14,14 +14,14 @@ impl<T> Table<T> {
         Table(rows: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, row: T) -> Id<T> {
+    export fn push(self: &mut Self, row: T) -> Result<Id<T>, OutOfMemory> {
         let id = Id<T>.new(self.rows.len())
-        self.rows.push(row.move())
-        id
+        self.rows.push(row.move())?
+        Ok(id)
     }
 
     /// Holds room for `more` rows past those it has.
-    export fn reserve(self: &mut Self, more: usize) {
+    export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
         self.rows.reserve(more)
     }
 
@@ -54,7 +54,7 @@ impl<T> Table<T> {
 impl<T: Copy> Table<T> {
     /// Has the rows of another in the place of its own. One that had none gets room for those alone, where one that
     /// is pushed to has up to twice as much.
-    export fn copy_from(self: &mut Self, other: &Self) {
+    export fn copy_from(self: &mut Self, other: &Self) -> Result<(), OutOfMemory> {
         self.rows.clear()
         self.rows.push_all(&other.rows)
     }
@@ -114,10 +114,10 @@ impl<T, V> SideTable<T, V> {
     }
 
     /// Adds the value of the next row and returns that row's id.
-    export fn push(self: &mut Self, value: V) -> Id<T> {
+    export fn push(self: &mut Self, value: V) -> Result<Id<T>, OutOfMemory> {
         let id = Id<T>.new(self.values.len())
-        self.values.push(value.move())
-        id
+        self.values.push(value.move())?
+        Ok(id)
     }
 
     export fn len(self: &Self) -> usize {
@@ -143,7 +143,7 @@ impl<T, V> SideTable<T, V> {
 
 impl<T, V: Copy> SideTable<T, V> {
     /// Takes one value for each of `count` rows, in place of those it has.
-    export fn refill(self: &mut Self, count: usize, value: V) {
+    export fn refill(self: &mut Self, count: usize, value: V) -> Result<(), OutOfMemory> {
         self.values.refill(count, value)
     }
 }
@@ -170,14 +170,14 @@ impl<T, V> IntoIterator for &SideTable<T, V> {
     }
 }
 
-test "a row has the id of its place" fn(heap: Heap) {
+test "a row has the id of its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut rows = Table<usize>.new(heap)
     mut beside = SideTable<usize, usize>.new(heap)
     assert(rows.ids().next() is None)
     for nth in 0_usize..20 {
-        let id = rows.push(nth * 2)
+        let id = rows.push(nth * 2)?
         assert(id.index() == nth)
-        assert(beside.push(nth * 3) == id)
+        assert(beside.push(nth * 3)? == id)
     }
     // A row that is pushed meanwhile is not visited.
     mut seen = 0_usize
@@ -185,29 +185,33 @@ test "a row has the id of its place" fn(heap: Heap) {
         assert(id.index() == seen)
         assert(rows[id] == seen * 2)
         assert(beside[id] == seen * 3)
-        rows.push(1).drop()
+        rows.push(1)?.drop()
         seen += 1
     }
     assert(seen == 20)
     assert(rows.len() == 40)
     assert(beside.ids().count() == 20)
     assert(beside.move().into_values().len() == 20)
+    Ok(())
 }
 
-test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
+test "a table has a copy of another's rows, whatever it had" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut rows = Table<usize>.new(heap)
     for nth in 0_usize..5 {
-        rows.push(nth * 2).drop()
+        rows.push(nth * 2)?.drop()
     }
     mut copy = Table<usize>.new(heap)
-    copy.push(9_usize).drop()
-    copy.copy_from(&rows)
-    copy.push(10).drop()
+    copy.push(9_usize)?.drop()
+    copy.copy_from(&rows)?
+    copy.push(10)?.drop()
     assert(rows.move().into_rows().as_slice() == &[0, 2, 4, 6, 8])
     let none = Table<usize>.new(heap)
     mut other = Table<usize>.new(heap)
-    other.copy_from(&copy)
-    copy.copy_from(&none)
+    other.copy_from(&copy)?
+    copy.copy_from(&none)?
     assert(copy.len() == 0)
     assert(other.move().into_rows().as_slice() == &[0, 2, 4, 6, 8, 10])
+    Ok(())
 }

@@ -17,7 +17,7 @@ use types.unify.overlaps
 /// Holds every impl of a trait to where it is written and to the others: each parameter
 /// in its header, written in the module of its trait or of a type it names first, and
 /// none that overlaps another. Then lists them by their trait for the search.
-pub fn coherence(resolver: &mut Resolver) {
+pub fn coherence(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     mut found = Vec<(block: ImplId, def: DefId)>.new(resolver.program.heap)
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
@@ -26,26 +26,26 @@ pub fn coherence(resolver: &mut Resolver) {
         if !is_placed(resolver, header, block) {
             let at = resolver.program.header_location(block)
             let trait_at = resolver.program.def_location(header.def)
-            resolver.error(.Trait(.ImplOrphan(at:, trait_at:))).drop()
+            resolver.error(.Trait(.ImplOrphan(at:, trait_at:)))?.drop()
             continue
         }
         let row = resolver.program.defs.impl_generics[block]
-        let is_whole = names_each_param(resolver, header.args, row)
-        if is_whole && overlaps_builtin(resolver.program, header, row.len()) {
+        let is_whole = names_each_param(resolver, header.args, row)?
+        if is_whole && overlaps_builtin(resolver.program, header, row.len())? {
             let at = resolver.program.header_location(block)
-            resolver.error(.Trait(.ImplOfBuiltin(at))).drop()
+            resolver.error(.Trait(.ImplOfBuiltin(at)))?.drop()
             continue
         }
         if is_whole {
-            found.push((def: header.def, block:))
+            found.push((def: header.def, block:))?
         }
     }
-    let index = ImplIndex.of(resolver.program, found.move())
+    let index = ImplIndex.of(resolver.program, found.move())?
     for (def:, block:) in index.rows() {
-        if first_overlapped(resolver.program, &index, *def, *block) is Some(first) {
+        if first_overlapped(resolver.program, &index, *def, *block)? is Some(first) {
             let at = resolver.program.header_location(*block)
             let first = resolver.program.header_location(first)
-            resolver.error(.Trait(.ImplOverlap(at:, first:))).drop()
+            resolver.error(.Trait(.ImplOverlap(at:, first:)))?.drop()
         }
     }
     resolver.program.solver.set_impls(resolver.program.heap, index.move())
@@ -58,7 +58,7 @@ fn first_overlapped(
     index: &ImplIndex,
     def: DefId,
     block: ImplId,
-) -> Option<ImplId> {
+) -> Result<Option<ImplId>, OutOfMemory> {
     let header = header_of(program, block)
     let count = program.defs.impl_generics[block].len()
     let fits_with = |other: ImplId| {
@@ -69,13 +69,13 @@ fn first_overlapped(
     if head is .Any {
         for row in index.of_trait(def) {
             if row.block == block {
-                return None
+                return Ok(None)
             }
-            if fits_with(row.block) {
-                return Some(row.block)
+            if fits_with(row.block)? {
+                return Ok(Some(row.block))
             }
         }
-        return None
+        return Ok(None)
     }
     // Those of its head and those for any type are each in order.
     mut first: Option<ImplId> = None
@@ -84,55 +84,59 @@ fn first_overlapped(
             if *other >= block || first is Some(found) && *other > found {
                 break
             }
-            if fits_with(*other) {
+            if fits_with(*other)? {
                 first = Some(*other)
                 break
             }
         }
     }
-    first
+    Ok(first)
 }
 
 /// Reports each impl of `IntoIterator` that fits a type with an impl of `Iterator`, which the
 /// language makes an iterator by itself.
-fn converted_iterators(resolver: &mut Resolver) {
-    let iterator = resolver.program.lang.get(.Iterator) else { return }
-    let into_iterator = resolver.program.lang.get(.IntoIterator) else { return }
-    let iterators = headers_of(resolver, iterator)
+fn converted_iterators(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
+    let iterator = resolver.program.lang.get(.Iterator) else { return Ok(()) }
+    let into_iterator = resolver.program.lang.get(.IntoIterator) else { return Ok(()) }
+    let iterators = headers_of(resolver, iterator)?
     mut refused = Vec<ImplId>.new(resolver.program.heap)
-    for (block:, header:) in headers_of(resolver, into_iterator) {
+    for (block:, header:) in headers_of(resolver, into_iterator)? {
         let count = resolver.program.defs.impl_generics[block].len()
         for (block: other, header: iterated) in &iterators {
             let other_count = resolver.program.defs.impl_generics[*other].len()
-            if overlaps(resolver.program, header.args, count, iterated.args, other_count) {
+            if overlaps(resolver.program, header.args, count, iterated.args, other_count)? {
                 let at = resolver.program.header_location(block)
                 let iterator_at = resolver.program.header_location(*other)
-                resolver.error(.Trait(.IteratorConverted(at:, iterator_at:))).drop()
-                refused.push(block)
+                resolver.error(.Trait(.IteratorConverted(at:, iterator_at:)))?.drop()
+                refused.push(block)?
                 break
             }
         }
     }
     if refused.is_empty() {
-        return
+        return Ok(())
     }
     mut kept = Vec<(def: DefId, block: ImplId)>.new(resolver.program.heap)
     for row in resolver.program.solver.impls().rows() {
         if !refused.as_slice().contains(&row.block) {
-            kept.push(*row)
+            kept.push(*row)?
         }
     }
-    let index = ImplIndex.of(resolver.program, kept.move())
+    let index = ImplIndex.of(resolver.program, kept.move())?
     resolver.program.solver.set_impls(resolver.program.heap, index.move())
+    Ok(())
 }
 
 /// The impls of the trait `def`, each with its header.
-fn headers_of(resolver: &Resolver, def: DefId) -> Vec<(block: ImplId, header: TraitRef)> {
+fn headers_of(
+    resolver: &Resolver,
+    def: DefId,
+) -> Result<Vec<(block: ImplId, header: TraitRef)>, OutOfMemory> {
     mut all = Vec<(block: ImplId, header: TraitRef)>.new(resolver.program.heap)
     for row in resolver.program.solver.impls().of_trait(def) {
-        all.push((block: row.block, header: header_of(resolver.program, row.block)))
+        all.push((block: row.block, header: header_of(resolver.program, row.block)))?
     }
-    all.move()
+    Ok(all.move())
 }
 
 /// What `ty` is, a `&T` standing for its `T`.

@@ -105,8 +105,12 @@ impl State {
                 let shower = chooser.shower()
                 let handle = (*state).window(window).handle
                 (*state).inside += 1
-                let paths = shower.show((*state).heap, handle)
+                let shown = shower.show((*state).heap, handle)
                 (*state).inside -= 1
+                let paths = shown.move() catch _ {
+                    (*state).inbox.events.lose()
+                    Vec.new((*state).heap)
+                }
                 // Another may have come and gone meanwhile.
                 let at = (*state).choosers.iter().position(|it| it.window == window)
                 if at is Some(at) {
@@ -185,11 +189,11 @@ impl State {
         }
     }
 
-    pub fn has_pads(self: &mut Self) -> bool {
+    pub fn has_pads(self: &mut Self) -> Result<bool, OutOfMemory> {
         if self.has_pads is None {
-            self.has_pads = Some(pad_devices.are_there(self.heap))
+            self.has_pads = Some(pad_devices.are_there(self.heap)?)
         }
-        self.has_pads == Some(true)
+        Ok(self.has_pads == Some(true))
     }
 
     /// Has Windows make objects for this thread. What it refuses that with is its error.

@@ -127,7 +127,7 @@ pub fn handle_client_hello{Clock, Random}(
     // -- If TLS1.2 session resumption is offered by a ticket, see if there is a session of it. None is known by an ID alone, as none
     //    is kept here.
     if exts.session_ticket.as_ref() is Some(.Offer(ticket)) &&
-            config.open_session(heap, &ticket.bytes) is Some(session) &&
+            config.open_session(heap, &ticket.bytes)? is Some(session) &&
             can_resume(suite, &chosen.sni, &session) &&
             config.may_resume(heap, &session) {
         return start_resumption(
@@ -165,9 +165,9 @@ pub fn handle_client_hello{Clock, Random}(
         false,
         send_ticket,
     )?
-    flight.add(&mut transcript, &hello)
-    let certs = clone_chain(heap, &certified.cert)
-    flight.add(&mut transcript, &.Certificate(certs.move()))
+    flight.add(&mut transcript, &hello)?
+    let certs = clone_chain(heap, &certified.cert)?
+    flight.add(&mut transcript, &.Certificate(certs.move()))?
     let server_kx = emit_server_kx(
         &mut flight,
         &mut transcript,
@@ -178,10 +178,10 @@ pub fn handle_client_hello{Clock, Random}(
         &randoms,
     )?
     if config.client_auth.as_ref() is Some(client_auth) {
-        emit_certificate_req(&mut flight, &mut transcript, common, client_auth)
+        emit_certificate_req(&mut flight, &mut transcript, common, client_auth)?
     }
-    flight.add(&mut transcript, &.ServerHelloDone)
-    flight.move().finish(common)
+    flight.add(&mut transcript, &.ServerHelloDone)?
+    flight.move().finish(common)?
 
     let hs = Handshake(
         config:,
@@ -236,7 +236,7 @@ fn start_resumption(
         true,
         false,
     )?
-    emit(common, &mut transcript, &hello)
+    emit(common, &mut transcript, &hello)?
 
     let ServerSessionValue(master_secret:, client_cert_chain:, ..) = session.move()
     let secrets = ConnectionSecrets(
@@ -247,7 +247,7 @@ fn start_resumption(
     )
     common.peer_certificates = client_cert_chain.move()
     common.handshake_kind = Some(.Resumed)
-    emit_ccs_and_finished(common, &mut transcript, &secrets)
+    emit_ccs_and_finished(common, &mut transcript, &secrets)?
     Ok(
         .ExpectCcs(
             Ending(
@@ -310,21 +310,21 @@ fn emit_server_kx{Random}(
     scheme: SignatureScheme,
     randoms: &ConnectionRandoms,
 ) -> Result<ActiveKeyExchange, Error> {
-    let kx = group.start(common.heap)
+    let kx = group.start(common.heap)?
     let params = ServerEcdhParams(
         named_group: group.name(),
-        public: PayloadU8.new(kx.pub_key(common.heap)),
+        public: PayloadU8.new(kx.pub_key(common.heap)?),
     )
-    let message = signed_server_kx(common.heap, randoms, &params)
-    let sig = certified.key.sign(common.heap, scheme, &message) else {
+    let message = signed_server_kx(common.heap, randoms, &params)?
+    let sig = certified.key.sign(common.heap, scheme, &message)? else {
         fail common.send_fatal_alert(.InternalError, .SigningFailed)
     }
     let skx = ServerKeyExchange(
         params: params.move(),
         dss: DigitallySignedStruct.new(scheme, sig.move()),
     )
-    let skx = Payload(bytes: skx.get_encoding(common.heap))
-    flight.add(transcript, &.ServerKeyExchange(skx.move()))
+    let skx = Payload(bytes: skx.get_encoding(common.heap)?)
+    flight.add(transcript, &.ServerKeyExchange(skx.move()))?
     Ok(kx.move())
 }
 
@@ -333,11 +333,11 @@ fn emit_certificate_req(
     transcript: &mut HandshakeHash,
     common: &CommonState,
     client_auth: &ClientAuth,
-) {
+) -> Result<(), OutOfMemory> {
     let request = CertificateRequestPayload(
-        certtypes: Vec.from(common.heap, [ClientCertificateType.RsaSign, .EcdsaSign]),
-        sigschemes: Vec.from_slice(common.heap, &SUPPORTED_VERIFY_SCHEMES),
-        canames: client_auth.authorities.root_hint_subjects(common.heap),
+        certtypes: Vec.from(common.heap, [ClientCertificateType.RsaSign, .EcdsaSign])?,
+        sigschemes: Vec.from_slice(common.heap, &SUPPORTED_VERIFY_SCHEMES)?,
+        canames: client_auth.authorities.root_hint_subjects(common.heap)?,
     )
     flight.add(transcript, &.CertificateRequest(request.move()))
 }
@@ -359,7 +359,7 @@ impl ExpectCertificate {
                 (cert_chain: cert_chain.move(), encoded:),
             _ => fail unexpected,
         }
-        hs.transcript.add(encoded)
+        hs.transcript.add(encoded)?
 
         // If we can't determine if the auth is mandatory, abort
         if cert_chain.is_empty() {
@@ -370,7 +370,7 @@ impl ExpectCertificate {
             return Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
         }
         client_auth.authorities.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
-            fail common.send_cert_verify_error_alert(.InvalidCertificate(error))
+            fail common.send_cert_verify_error_alert(Error.from(error))
         }
         Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move()))))
     }
@@ -398,12 +398,15 @@ impl ExpectClientKx {
                 (client_kx:, encoded: *encoded),
             _ => fail inappropriate_message(m),
         }
-        transcript.add(encoded)
+        transcript.add(encoded)?
         let ems_seed = if using_ems { Some(transcript.current_hash()) } else { None }
 
         // Complete key agreement, and set up encryption with the resulting premaster secret.
         let peer = PayloadU8<NonEmpty>.read_bytes(common.heap, &client_kx.bytes)
-        let peer = peer.move() catch _ {
+        let peer = peer.move() catch why {
+            if why is .OutOfMemory {
+                fail .OutOfMemory
+            }
             fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.MissingKeyExchange))
         }
         let shared = server_kx.complete(&peer.bytes) catch error {
@@ -446,7 +449,7 @@ impl ExpectCertificateVerify {
             fail common.send_cert_verify_error_alert(error)
         }
         common.peer_certificates = Some(client_cert.move())
-        ending.transcript.add(encoded)
+        ending.transcript.add(encoded)?
         Ok(.ExpectCcs(ending.move()))
     }
 }
@@ -472,19 +475,22 @@ impl Ending {
         // Send our CCS and Finished.
         if !ending.resuming {
             if ending.send_ticket {
-                ending.emit_ticket(common)
+                ending.emit_ticket(common)?
             }
-            emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
+            emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)?
         }
         common.start_traffic()
         Ok(.ExpectTraffic(.Tls12(ending.secrets.move())))
     }
 
-    fn emit_ticket{Clock, Random}(self: &mut Self, common: &mut CommonState) {
+    fn emit_ticket{Clock, Random}(
+        self: &mut Self,
+        common: &mut CommonState,
+    ) -> Result<(), OutOfMemory> {
         let heap = common.heap
         mut client_cert_chain: Option<CertificateChain> = None
         if common.peer_certificates.as_ref() is Some(chain) {
-            client_cert_chain = Some(clone_chain(heap, chain))
+            client_cert_chain = Some(clone_chain(heap, chain)?)
         }
         let session = ServerSessionValue(
             sni: replace(&mut self.sni, None),
@@ -493,7 +499,7 @@ impl Ending {
             client_cert_chain: client_cert_chain.move(),
         )
         // If we can't produce a ticket for some reason, we can't report an error. Send an empty one.
-        let ticket = self.config.seal_session(heap, &session) else Vec.new(heap)
+        let ticket = self.config.seal_session(heap, &session)? else Vec.new(heap)
         let payload = NewSessionTicketPayload(
             lifetime_hint: TICKET_LIFETIME_S,
             ticket: PayloadU16.new(ticket.move()),

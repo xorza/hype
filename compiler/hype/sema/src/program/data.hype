@@ -46,12 +46,17 @@ impl Data {
         (ty:, bytes: items_of(&self.bytes, bytes), links: items_of(&self.links, links))
     }
 
-    pub fn push(self: &mut Self, def: Option<DefId>, ty: TyId, value: &Constant) -> GlobalId {
+    pub fn push(
+        self: &mut Self,
+        def: Option<DefId>,
+        ty: TyId,
+        value: &Constant,
+    ) -> Result<GlobalId, OutOfMemory> {
         let start = self.bytes.len()
-        self.bytes.push_all(&value.bytes)
+        self.bytes.push_all(&value.bytes)?
         let bytes = Run.new(start, self.bytes.len())
         let start = self.links.len()
-        self.links.push_all(&value.links)
+        self.links.push_all(&value.links)?
         let links = Run.new(start, self.links.len())
         self.globals.push(Global(def:, ty:, bytes:, links:))
     }
@@ -62,18 +67,29 @@ impl Data {
     }
 
     /// Adds what holds `value`, of the type `ty`, written out as `data`.
-    pub fn push_value(self: &mut Self, value: ValueId, ty: TyId, data: &Constant) -> GlobalId {
-        let global = self.push(None, ty, data)
-        self.of_values.insert(value, global)
-        global
+    pub fn push_value(
+        self: &mut Self,
+        value: ValueId,
+        ty: TyId,
+        data: &Constant,
+    ) -> Result<GlobalId, OutOfMemory> {
+        let global = self.push(None, ty, data)?
+        self.of_values.insert(value, global)?
+        Ok(global)
     }
 
     /// What a block of the heap held: an array of numbers of the size it is aligned to.
-    pub fn push_block(self: &mut Self, types: &mut Types, align: u64, data: &Constant) {
+    pub fn push_block(
+        self: &mut Self,
+        types: &mut Types,
+        align: u64,
+        data: &Constant,
+    ) -> Result<(), OutOfMemory> {
         let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
         let elem = IntType.Bits(signedness: .Unsigned, width:)
-        let elem = types.intern(.Int(elem))
-        self.push_list(types, elem, u64.from(data.bytes.len()) / align, data).drop()
+        let elem = types.intern(.Int(elem))?
+        self.push_list(types, elem, u64.from(data.bytes.len()) / align, data)?.drop()
+        Ok(())
     }
 
     /// `len` values of the type `elem`, one after another.
@@ -83,9 +99,9 @@ impl Data {
         elem: TyId,
         len: u64,
         values: &Constant,
-    ) -> GlobalId {
-        let len = types.values.intern(.Int(ty: .Usize, bits: len))
-        let array = types.intern(.ArrayTy(elem:, len:))
+    ) -> Result<GlobalId, OutOfMemory> {
+        let len = types.values.intern(.Int(ty: .Usize, bits: len))?
+        let array = types.intern(.ArrayTy(elem:, len:))?
         self.push(None, array, values)
     }
 
@@ -97,7 +113,7 @@ impl Data {
         symbols: &mut StrInterner,
         ty: TyId,
         texts: &[String],
-    ) -> GlobalId {
+    ) -> Result<GlobalId, OutOfMemory> {
         let text = match types[ty] {
             .Ref(pointee:, ..) => match types[pointee] {
                 .Slice(text) => text,
@@ -107,12 +123,12 @@ impl Data {
         }
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
         for one in texts {
-            let target = LinkTarget.Text(symbols.intern(one))
-            push_wide(&mut value, target, one.len())
+            let target = LinkTarget.Text(symbols.intern(one)?)
+            push_wide(&mut value, target, one.len())?
         }
-        let array = self.push_list(types, text, u64.from(texts.len()), &value)
+        let array = self.push_list(types, text, u64.from(texts.len()), &value)?
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
-        push_wide(&mut value, .Global(array), texts.len())
+        push_wide(&mut value, .Global(array), texts.len())?
         self.push(None, ty, &value)
     }
 }

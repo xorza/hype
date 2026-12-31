@@ -8,20 +8,20 @@ use syntax.power.Power
 pub struct Parents { above: Vec<Option<NodeId>> }
 
 impl Parents {
-    pub fn new(heap: Heap, ast: &Ast) -> Parents {
+    pub fn new(heap: Heap, ast: &Ast) -> Result<Parents, OutOfMemory> {
         mut above = Vec<Option<NodeId>>.new(heap)
         mut children = Vec<NodeId>.new(heap)
         for _ in 0..ast.node_count() {
-            above.push(None)
+            above.push(None)?
         }
         for node in ast.ids() {
             children.clear()
-            ast.children(node, &mut children)
+            ast.children(node, &mut children)?
             for child in &children {
                 above[child.index()] = Some(node)
             }
         }
-        Parents(above: above.move())
+        Ok(Parents(above: above.move()))
     }
 
     pub fn of(self: &Self, node: NodeId) -> Option<NodeId> {

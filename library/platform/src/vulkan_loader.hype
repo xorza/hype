@@ -1,7 +1,6 @@
 //! The system's Vulkan, opened as the program runs, so a machine without it gives an error where a program
 //! that names the library by `extern` would not start.
 
-use core.alloc.Alloc
 use core.mem.size_of
 use core.{slice, target}
 use linux.dynamic_library
@@ -50,45 +49,47 @@ impl Loader {
 
     /// A table of what `instance` is asked, which was made with the extension of the table, or the
     /// `GlobalCommands`, of no instance.
-    export unsafe fn commands<T: CommandTable, A: Alloc + Copy>(
+    export unsafe fn commands<T: CommandTable>(
         self: &Self,
-        alloc: A,
         instance: VkInstance,
     ) -> Result<T, LoadError> from static {
         let command = |name: *u8| unsafe { (self.instance_command)(instance, name) }
-        T.load(alloc, &command)
+        T.load(&command)
     }
 }
 
 /// A table of what `device` is asked, one of `instance`, which was made with the extension of the table.
-export unsafe fn device_commands<T: CommandTable, A: Alloc + Copy>(
-    alloc: A,
+export unsafe fn device_commands<T: CommandTable>(
     instance: &InstanceCommands,
     device: VkDevice,
 ) -> Result<T, LoadError> from static {
     let command = |name: *u8| unsafe { (instance.vkGetDeviceProcAddr)(device, name) }
-    T.load(alloc, &command)
+    T.load(&command)
 }
 
 /// A struct whose fields are functions, each of the type that the function of its name has.
 export trait CommandTable {
-    fn load<A: Alloc + Copy>(
-        alloc: A,
-        command: &fn(*u8) -> Option<*u8>,
-    ) -> Result<Self, LoadError> from static {
-        Ok(Self(comptime for f in Self.fields { f.name: function(alloc, f.name, command)? }))
+    fn load(command: &fn(*u8) -> Option<*u8>) -> Result<Self, LoadError> from static {
+        Ok(Self(comptime for f in Self.fields { f.name: function(f.name, command)? }))
     }
 }
 
-fn function<F, A: Alloc + Copy>(
-    alloc: A,
-    name: &Str,
-    command: &fn(*u8) -> Option<*u8>,
-) -> Result<F, LoadError> from name {
-    let ended = String.from(alloc, "${name}\0")
-    let address = command(ended.as_str().as_bytes().as_ptr()) else { fail .NoCommand(name) }
+fn function<F>(name: &Str, command: &fn(*u8) -> Option<*u8>) -> Result<F, LoadError> from name {
+    let ended = ended(name)
+    let address = command(ended.as_slice().as_ptr()) else { fail .NoCommand(name) }
     // With no `Ok`, the type asked for would be the `Result`.
     Ok(unsafe { as_function(address) })
+}
+
+/// How long the name of a command is at most, with the zero that ends it.
+comptime NAME_LEN_MAX = 128_usize
+
+/// `name` with a zero after it.
+fn ended(name: &Str) -> Array<u8, NAME_LEN_MAX> {
+    assert(name.len() < NAME_LEN_MAX)
+    mut bytes = Array<u8, NAME_LEN_MAX>.filled(0)
+    bytes.as_mut_slice()[..name.len()].copy_from(name.as_bytes())
+    bytes
 }
 
 /// The function at `address`, whose type the caller answers for.
@@ -130,25 +131,26 @@ unsafe fn text(name: *u8) -> &Str {
     }
 }
 
-test "each command of a table is the one of its name" fn(heap: Heap) {
+test "each command of a table is the one of its name" {
     let command = |name: *u8| match unsafe { text(name) } {
         "double" => address_of(doubled),
         "halve" => address_of(halved),
         _ => None,
     }
-    let table = TwoCommands.load(heap, &command) catch error { panic("${error}") }
+    let table = TwoCommands.load(&command) catch error { panic("${error}") }
     assert(unsafe { (table.double)(20) } == 40)
     assert(unsafe { (table.halve)(20) } == 10)
 }
 
-test "a command that is not there is named" fn(heap: Heap) {
+test "a command that is not there is named" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let command = |name: *u8| match unsafe { text(name) } {
         "double" => address_of(doubled),
         _ => None,
     }
-    let error = match TwoCommands.load(heap, &command) {
+    let error = match TwoCommands.load(&command) {
         Ok(_) => panic("half of the table is missing"),
-        Err(error) => String.from(heap, error),
+        Err(error) => String.from(heap, error)?,
     }
     assert(error.as_str() == "the system's Vulkan has no `halve`")
+    Ok(())
 }

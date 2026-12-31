@@ -72,18 +72,18 @@ local struct Aside {
 }
 
 impl Aside {
-    fn start(self: &mut Self, cells: usize) {
+    fn start(self: &mut Self, cells: usize) -> Result<(), OutOfMemory> {
         self.found.clear()
         self.lasts.refill(cells, None)
     }
 
     /// Of the code that several checks in a row go to, one is made.
-    fn add(self: &mut Self, found: Found) {
+    fn add(self: &mut Self, found: Found) -> Result<(), OutOfMemory> {
         if self.lasts[found.cell.index()] is Some(nth) {
             let last = &mut self.found[nth]
             if last.end == found.start && last.place == found.place {
                 last.end = found.end
-                return
+                return Ok(())
             }
         }
         self.lasts[found.cell.index()] = Some(self.found.len())
@@ -130,7 +130,7 @@ impl Walk {
         cells: &Cells,
         arrivals: &Arrivals,
         by_scope: &Groups<Id<Variable>>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut walking = Walking(known:, cells:, arrivals:, by_scope:, by: self)
         walking.run()
     }
@@ -138,20 +138,20 @@ impl Walk {
 
 impl Walking {
     /// Goes through the code, and finds where each cell is.
-    fn run(self: &mut Self) {
+    fn run(self: &mut Self) -> Result<(), OutOfMemory> {
         let known = self.known
         let function = known.function
         let blocks = function.blocks.len()
         let cells = self.cells.list.len()
         self.by.found.clear()
-        self.by.now.refill(cells, NOT_BEGUN)
-        self.by.aside.start(cells)
-        self.by.first_of.refill(function.insts.len(), None)
+        self.by.now.refill(cells, NOT_BEGUN)?
+        self.by.aside.start(cells)?
+        self.by.first_of.refill(function.insts.len(), None)?
         self.by.regs.occupied = NO_REGS
-        self.by.reg_of.refill(function.insts.len(), None)
-        self.by.ways.resize(blocks, self.by.regs)
+        self.by.reg_of.refill(function.insts.len(), None)?
+        self.by.ways.resize(blocks, self.by.regs)?
         self.by.stale.clear()
-        self.by.is_stale.refill(function.insts.len(), false)
+        self.by.is_stale.refill(function.insts.len(), false)?
         self.by.opening = None
 
         for cell in self.cells.list.ids() {
@@ -160,41 +160,42 @@ impl Walking {
             if bytes.size == 0 {
                 // It has no bytes to be anywhere, and is there all the same.
                 let place = Place.At(Address.new(.Caller, 0))
-                self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
+                self.by.found.push(Found(cell:, start: 0, end: known.size, place:))?
             } else if !has_marks &&
                     variable.home is Some(Home(base:, is_from_start: true, ..)) &&
                     !(base is .Value(_)) {
                 if self.place(cell, .Home) is Some(place) {
-                    self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
+                    self.by.found.push(Found(cell:, start: 0, end: known.size, place:))?
                 }
             }
         }
         let has_walk = !self.arrivals.is_empty() || function.marks.len() > 0
         if !has_walk {
-            return
+            return Ok(())
         }
         mut check = 0_usize
         for id in function.blocks.ids() {
-            self.start_block(id)
-            check = self.block(id, check)
+            self.start_block(id)?
+            check = self.block(id, check)?
         }
         for cell in self.cells.list.ids() {
-            self.close(cell, known.spots.blocks_end)
+            self.close(cell, known.spots.blocks_end)?
         }
+        Ok(())
     }
 
-    fn start_block(self: &mut Self, id: BlockId) {
+    fn start_block(self: &mut Self, id: BlockId) -> Result<(), OutOfMemory> {
         let known = self.known
         let spot = known.spots.blocks[id.index()]
         self.by.moved.clear()
-        self.by.moved.push_all(&self.by.stale)
+        self.by.moved.push_all(&self.by.stale)?
         for value in &self.by.stale {
             self.by.is_stale[value.index()] = false
         }
         self.by.stale.clear()
         for reg in self.by.regs.occupied.iter() {
             let value = self.by.regs.values[reg.index()]
-            self.by.moved.push(value)
+            self.by.moved.push(value)?
             self.by.reg_of[value.index()] = None
         }
         let preds = known.plan.preds.of(id)
@@ -210,7 +211,7 @@ impl Walking {
         for reg in self.by.regs.occupied.iter() {
             if known.registers.is_home(reg) {
                 let value = self.by.regs.values[reg.index()]
-                self.by.moved.push(value)
+                self.by.moved.push(value)?
                 self.by.reg_of[value.index()] = Some(reg)
             }
         }
@@ -218,22 +219,23 @@ impl Walking {
         self.by.opening = Some(id)
         for Arrival(cell:, state:, ..) in self.arrivals.into(id) {
             self.set_state(*cell, *state)
-            self.refresh(*cell, spot.start)
+            self.refresh(*cell, spot.start)?
         }
         for nth in 0..self.by.moved.len() {
-            self.touch(self.by.moved[nth], spot.start)
+            self.touch(self.by.moved[nth], spot.start)?
         }
         for nth in params {
-            self.touch(ValueId.new(nth), spot.start)
+            self.touch(ValueId.new(nth), spot.start)?
         }
         self.by.opening = None
         for nth in params {
-            self.touch(ValueId.new(nth), spot.body)
+            self.touch(ValueId.new(nth), spot.body)?
         }
+        Ok(())
     }
 
     /// Goes through a block, whose first check is `check`, and gives the first one after it.
-    fn block(self: &mut Self, id: BlockId, check: usize) -> usize {
+    fn block(self: &mut Self, id: BlockId, check: usize) -> Result<usize, OutOfMemory> {
         let known = self.known
         let block = known.function.blocks[id]
         let run = known.plan.blocks[id.index()]
@@ -241,7 +243,7 @@ impl Walking {
         mut check = check
         // Where the first instruction that the next check is of starts.
         mut since = 0_usize
-        mut mark = self.apply_marks(block, block.marks.start(), run, run.start(), spot.body)
+        mut mark = self.apply_marks(block, block.marks.start(), run, run.start(), spot.body)?
         for nth in run {
             let action = known.plan.actions[nth]
             let at = known.spots.actions[nth]
@@ -252,20 +254,20 @@ impl Walking {
                     if known.checks[check].first == value {
                         since = at.start
                     }
-                    self.panics(check, value, since)
+                    self.panics(check, value, since)?
                     check += 1
                 }
                 if check < known.checks.len() && known.checks[check].first == value {
                     since = at.start
                 }
             }
-            self.act(action, at.start, at.end)
+            self.act(action, at.start, at.end)?
             if action is .Inst(..) {
-                mark = self.apply_marks(block, mark, run, nth + 1, at.end)
+                mark = self.apply_marks(block, mark, run, nth + 1, at.end)?
             }
         }
-        self.leave(id, block.end)
-        check
+        self.leave(id, block.end)?
+        Ok(check)
     }
 
     /// Applies the marks from `mark` on that stand before the next instruction from the action `from` on,
@@ -277,10 +279,10 @@ impl Walking {
         run: Run,
         from: usize,
         at: usize,
-    ) -> usize {
+    ) -> Result<usize, OutOfMemory> {
         let known = self.known
         if mark == block.marks.end() {
-            return mark
+            return Ok(mark)
         }
         mut before = block.insts.end()
         for nth in from..run.end() {
@@ -291,82 +293,85 @@ impl Walking {
         }
         for nth in mark..block.marks.end() {
             if known.function.marks[nth].before > before {
-                return nth
+                return Ok(nth)
             }
             let cell = self.cells.of_mark[nth] else { continue }
             for other in self.cells.sharing(cell) {
                 if self.by.now[*other].state != .Gone {
                     self.set_state(*other, .Gone)
-                    self.refresh(*other, at)
+                    self.refresh(*other, at)?
                 }
             }
             self.set_state(cell, state_of(known.function, nth))
-            self.refresh(cell, at)
+            self.refresh(cell, at)?
         }
-        block.marks.end()
+        Ok(block.marks.end())
     }
 
     /// Runs one action, whose code is from `start` to `end`.
-    fn act(self: &mut Self, action: Action, start: usize, end: usize) {
+    fn act(self: &mut Self, action: Action, start: usize, end: usize) -> Result<(), OutOfMemory> {
         let known = self.known
         let lost = min(start + 1, end)
         match action {
             .Inst(value) if !(known.selected.insts[value.index()].op is .Given(..)) =>
                 for reg in known.selected.needs[value.index()].lost.iter() {
-                    self.lose(reg, lost)
+                    self.lose(reg, lost)?
                 },
-            .Store(value:, ..) | .CopyWords(to: value, ..) => self.lose_memory(value, lost),
+            .Store(value:, ..) | .CopyWords(to: value, ..) => self.lose_memory(value, lost)?,
             _ => { },
         }
         if change(known, action, &self.by.regs) is Some(Change(to:, value:)) {
-            self.lose(to, lost)
+            self.lose(to, lost)?
             if value is Some(value) {
                 self.by.regs.hold(to, value)
                 if self.by.reg_of[value.index()] is None && known.registers.is_home(to) {
                     self.by.reg_of[value.index()] = Some(to)
-                    self.touch(value, end)
+                    self.touch(value, end)?
                 }
             }
         }
+        Ok(())
     }
 
     /// Goes on from the end of a block.
-    fn leave(self: &mut Self, id: BlockId, end: End) {
+    fn leave(self: &mut Self, id: BlockId, end: End) -> Result<(), OutOfMemory> {
         let known = self.known
         let at = known.spots.blocks[id.index()].end
         match end {
-            .Jump(to:, ..) => self.go(id, 0, to),
+            .Jump(to:, ..) => self.go(id, 0, to)?,
             .Return(..) => {
                 // The caller has these back.
                 for reg in &known.plan.saved {
-                    self.lose(*reg, at + 1)
+                    self.lose(*reg, at + 1)?
                 }
                 for reg in &known.plan.saved_floats {
-                    self.lose(*reg, at + 1)
+                    self.lose(*reg, at + 1)?
                 }
             },
             .Stop => { },
             // One way's moves stand apart.
             .Branch(yes:, no:, ..) => if yes.index() == id.index() + 1 {
                 self.go_aside(id, 1, no)
-                self.go(id, 0, yes)
+                self.go(id, 0, yes)?
             } else {
                 self.go_aside(id, 0, yes)
-                self.go(id, 1, no)
+                self.go(id, 1, no)?
             },
         }
+        Ok(())
     }
 
     /// Goes on by the way whose moves stand here.
-    fn go(self: &mut Self, id: BlockId, way: usize, to: BlockId) {
+    fn go(self: &mut Self, id: BlockId, way: usize, to: BlockId) -> Result<(), OutOfMemory> {
         let known = self.known
         for nth in known.plan.way(id, way) {
             let at = known.spots.actions[nth]
-            self.act(known.plan.actions[nth], at.start, at.end)
+            self.act(known.plan.actions[nth], at.start, at.end)?
         }
         if id.index() + 1 != to.index() && known.plan.preds.of(to).len() == 1 {
             self.by.ways[to.index()] = self.by.regs
         }
+        Ok(())
     }
 
     /// Finds what the way whose moves stand apart leaves in the registers. A debugger stops nowhere in
@@ -391,7 +396,12 @@ impl Walking {
     /// Finds where the variables are that are seen from the code that a check goes to, as it fails at the
     /// instruction `value` or one before, from `since` on. That code calls the panic, so what it has is what
     /// a call keeps.
-    fn panics(self: &mut Self, check: usize, value: ValueId, since: usize) {
+    fn panics(
+        self: &mut Self,
+        check: usize,
+        value: ValueId,
+        since: usize,
+    ) -> Result<(), OutOfMemory> {
         let known = self.known
         let spot = known.spots.checks[check]
         mut kept = known.registers.kept
@@ -412,18 +422,19 @@ impl Walking {
                         None => true,
                     }
                     if is_there && start <= since {
-                        self.by.aside.add(Found(cell:, start: spot.start, end: spot.end, place:))
+                        self.by.aside.add(Found(cell:, start: spot.start, end: spot.end, place:))?
                     }
                 }
             }
             scope = known.scopes.list[scope else { break }].above
         }
+        Ok(())
     }
 
     /// A register holds nothing from `at` on.
-    fn lose(self: &mut Self, reg: AnyReg, at: usize) {
+    fn lose(self: &mut Self, reg: AnyReg, at: usize) -> Result<(), OutOfMemory> {
         let known = self.known
-        let value = self.by.regs.get(reg) else { return }
+        let value = self.by.regs.get(reg) else { return Ok(()) }
         self.by.regs.occupied.remove(reg)
         if self.by.reg_of[value.index()] == Some(reg) {
             let regs = &self.by.regs
@@ -431,25 +442,27 @@ impl Walking {
                 regs.values[other.index()] == value && known.registers.is_home(*other)
             })
             self.by.reg_of[value.index()] = other
-            self.touch(value, at)
+            self.touch(value, at)?
         }
+        Ok(())
     }
 
     /// The memory of a block's parameter has the next one from `at` on.
-    fn lose_memory(self: &mut Self, value: ValueId, at: usize) {
-        self.by.stale.push(value)
+    fn lose_memory(self: &mut Self, value: ValueId, at: usize) -> Result<(), OutOfMemory> {
+        self.by.stale.push(value)?
         self.by.is_stale[value.index()] = true
         self.touch(value, at)
     }
 
     /// Finds again where the cells are that need a value.
-    fn touch(self: &mut Self, value: ValueId, at: usize) {
+    fn touch(self: &mut Self, value: ValueId, at: usize) -> Result<(), OutOfMemory> {
         mut next = self.by.first_of[value.index()]
         // Each cell is in one list.
         while next is Some(cell) {
-            self.refresh(cell, at)
+            self.refresh(cell, at)?
             next = self.by.now[cell].after
         }
+        Ok(())
     }
 
     fn set_state(self: &mut Self, cell: Id<Cell>, state: State) {
@@ -500,26 +513,28 @@ impl Walking {
     }
 
     /// Has a cell be where it is from `at` on.
-    fn refresh(self: &mut Self, cell: Id<Cell>, at: usize) {
+    fn refresh(self: &mut Self, cell: Id<Cell>, at: usize) -> Result<(), OutOfMemory> {
         let place = self.place(cell, self.by.now[cell].state)
         let now = match self.by.now[cell].open {
             Some(Open(place:, ..)) => Some(place),
             None => None,
         }
         if place == now {
-            return
+            return Ok(())
         }
-        self.close(cell, at)
+        self.close(cell, at)?
         if place is Some(place) {
             self.by.now[cell].open = Some(Open(place:, start: at))
         }
+        Ok(())
     }
 
-    fn close(self: &mut Self, cell: Id<Cell>, at: usize) {
+    fn close(self: &mut Self, cell: Id<Cell>, at: usize) -> Result<(), OutOfMemory> {
         if self.by.now[cell].open is Some(Open(place:, start:)) && start < at {
-            self.by.found.push(Found(cell:, start:, end: at, place:))
+            self.by.found.push(Found(cell:, start:, end: at, place:))?
         }
         self.by.now[cell].open = None
+        Ok(())
     }
 
     /// Where a cell of a state is now, for a debugger to read the variable there.

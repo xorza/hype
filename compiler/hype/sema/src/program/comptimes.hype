@@ -82,18 +82,19 @@ impl Comptimes {
     }
 
     /// Starts to compute `waited`, whose tree has `height` levels, inside those being computed.
-    pub fn enter(self: &mut Self, waited: Waited, height: usize) {
-        self.chain.push(waited)
+    pub fn enter(self: &mut Self, waited: Waited, height: usize) -> Result<(), OutOfMemory> {
+        self.chain.push(waited)?
         self.levels += height
+        Ok(())
     }
 
-    pub fn hold(self: &mut Self, circular: Circular) {
+    pub fn hold(self: &mut Self, circular: Circular) -> Result<(), OutOfMemory> {
         for held in &mut self.held {
             if held.def == circular.def {
                 if circular.at.order(held.at) == .Less {
                     held.at = circular.at
                 }
-                return
+                return Ok(())
             }
         }
         self.held.push(circular)
@@ -109,7 +110,7 @@ impl Comptimes {
     }
 
     /// Whether `def`, which needs itself, is told of for the first time.
-    pub fn note_circular(self: &mut Self, def: DefId) -> bool {
+    pub fn note_circular(self: &mut Self, def: DefId) -> Result<bool, OutOfMemory> {
         self.circular.insert(def)
     }
 

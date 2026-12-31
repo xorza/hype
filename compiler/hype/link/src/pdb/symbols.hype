@@ -75,23 +75,23 @@ impl Symbols {
         scopes: &ScopeTree,
         outside: usize,
         file: &mut File,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let object = self.object
-        self.find(function, scopes)
-        self.put_variables(function, None, None, file)
-        self.put_blocks(function, scopes, outside, file)
+        self.find(function, scopes)?
+        self.put_variables(function, None, None, file)?
+        self.put_blocks(function, scopes, outside, file)?
         for step in &scopes.steps {
             match *step {
                 .Open(call) if object.scopes[call].call() is Some(inlined) => {
-                    let start = begin_record(file, S_INLINESITE)
-                    file.put_u32(*(self.open.last() else &outside))
+                    let start = begin_record(file, S_INLINESITE)?
+                    file.put_u32(*(self.open.last() else &outside))?
                     // Where it ends, filled in below.
-                    file.put_u32(0)
-                    file.put_u32(id_of(inlined.function))
-                    put_code_of_call(object, function, scopes, (scope: call, call: inlined), file)
+                    file.put_u32(0)?
+                    file.put_u32(id_of(inlined.function))?
+                    put_code_of_call(object, function, scopes, (scope: call, call: inlined), file)?
                     // The record ends in zeros, where one is no annotation.
-                    end_record(file, start, &[])
-                    self.open.push(start)
+                    end_record(file, start, &[])?
+                    self.open.push(start)?
                     let first = self.of_calls.as_slice().count_before(|of| of.call < call)
                     for nth in first..self.of_calls.len() {
                         let (call: of, scope:) = self.of_calls[nth]
@@ -99,20 +99,21 @@ impl Symbols {
                             break
                         }
                         let runs = scopes.runs_of(function, scope)
-                        self.put_variables(function, Some(scope), Some(runs), file)
+                        self.put_variables(function, Some(scope), Some(runs), file)?
                     }
                 },
                 .Close(call) if object.scopes[call].call() is Some(_) => {
                     let start = self.open.pop() else { panic("a call is open") }
-                    end_symbol(file, start, S_INLINESITE_END)
+                    end_symbol(file, start, S_INLINESITE_END)?
                 },
                 _ => { },
             }
         }
+        Ok(())
     }
 
     /// Finds the scopes that have variables.
-    fn find(self: &mut Self, function: &Function, scopes: &ScopeTree) {
+    fn find(self: &mut Self, function: &Function, scopes: &ScopeTree) -> Result<(), OutOfMemory> {
         self.blocks.clear()
         self.of_calls.clear()
         for nth in function.scopes {
@@ -121,12 +122,12 @@ impl Symbols {
                 continue
             }
             if self.object.call_around(Some(scope)) is Some(call) {
-                self.of_calls.push((call:, scope:))
+                self.of_calls.push((call:, scope:))?
                 continue
             }
             let runs = scopes.runs_of(function, scope)
             for run in 0..runs.len() {
-                self.blocks.push(Block(scope:, run:, start: runs[run].start, end: runs[run].end))
+                self.blocks.push(Block(scope:, run:, start: runs[run].start, end: runs[run].end))?
             }
         }
         // One in another starts no earlier, ends no later and was added after it.
@@ -143,6 +144,7 @@ impl Symbols {
                 order => order,
             }
         })
+        Ok(())
     }
 
     /// Puts the blocks of the function itself, whose symbol starts at `outside`.
@@ -152,35 +154,36 @@ impl Symbols {
         scopes: &ScopeTree,
         outside: usize,
         file: &mut File,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for nth in 0..self.blocks.len() {
             let Block(scope:, run:, start:, end:) = self.blocks[nth]
-            self.end_blocks(start, file)
-            let symbol = begin_record(file, S_BLOCK32)
+            self.end_blocks(start, file)?
+            let symbol = begin_record(file, S_BLOCK32)?
             file.put_u32(match self.open_blocks.last() {
                 Some((start: above, ..)) => *above,
                 None => outside,
-            })
+            })?
             // Where it ends, filled in as it does.
-            file.put_u32(0)
-            file.put_u32(end - start)
-            file.put_u32(start)
-            file.put_u16(TEXT)
+            file.put_u32(0)?
+            file.put_u32(end - start)?
+            file.put_u32(start)?
+            file.put_u16(TEXT)?
             // It has no name.
-            end_record(file, symbol, &[])
-            self.open_blocks.push((start: symbol, end:))
+            end_record(file, symbol, &[])?
+            self.open_blocks.push((start: symbol, end:))?
             let runs = &scopes.runs_of(function, scope)[run..run + 1]
-            self.put_variables(function, Some(scope), Some(runs), file)
+            self.put_variables(function, Some(scope), Some(runs), file)?
         }
         self.end_blocks(function.code.end(), file)
     }
 
     /// Ends the open blocks whose code ends before `at`.
-    fn end_blocks(self: &mut Self, at: usize, file: &mut File) {
+    fn end_blocks(self: &mut Self, at: usize, file: &mut File) -> Result<(), OutOfMemory> {
         while self.open_blocks.last() is Some((start:, end:)) && *end <= at {
-            end_symbol(file, *start, S_END)
+            end_symbol(file, *start, S_END)?
             self.open_blocks.pop().drop()
         }
+        Ok(())
     }
 
     /// Puts the variables of a scope as they are in some runs of its code, or those of the function itself.
@@ -190,19 +193,20 @@ impl Symbols {
         scope: Option<Id<Scope>>,
         runs: Option<&[ScopeRun]>,
         file: &mut File,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for variable in self.object.variables_of(function, scope) {
             let ty = self.types[variable.ty.index()]
-            self.variables.put(self.object, function, *variable, ty, runs, file)
+            self.variables.put(self.object, function, *variable, ty, runs, file)?
         }
+        Ok(())
     }
 }
 
 /// Ends the symbol at `start`, which what follows it was in.
-local fn end_symbol(file: &mut File, start: usize, kind: usize) {
+local fn end_symbol(file: &mut File, start: usize, kind: usize) -> Result<(), OutOfMemory> {
     let end = u32.from(file.len())
     end.put_le(&mut file.bytes[start + 8..])
-    file.put_u16(2)
+    file.put_u16(2)?
     file.put_u16(kind)
 }
 
@@ -220,7 +224,7 @@ fn put_code_of_call(
     scopes: &ScopeTree,
     of: (scope: Id<Scope>, call: InlinedCall),
     symbols: &mut File,
-) {
+) -> Result<(), OutOfMemory> {
     let rows = object.rows_of(function)
     let start = symbols.len()
     mut offset = function.code.start()
@@ -245,35 +249,37 @@ fn put_code_of_call(
             let lines = if lines < 0 { usize.from(-lines) << 1 | 1 } else { usize.from(lines) << 1 }
             let bytes = rows[nth].offset - offset
             if lines < 8 && bytes < 16 {
-                put_compressed(symbols, CHANGE_CODE_AND_LINE_OFFSET)
-                put_compressed(symbols, lines << 4 | bytes)
+                put_compressed(symbols, CHANGE_CODE_AND_LINE_OFFSET)?
+                put_compressed(symbols, lines << 4 | bytes)?
             } else {
                 if lines != 0 {
-                    put_compressed(symbols, CHANGE_LINE_OFFSET)
-                    put_compressed(symbols, lines)
+                    put_compressed(symbols, CHANGE_LINE_OFFSET)?
+                    put_compressed(symbols, lines)?
                 }
-                put_compressed(symbols, CHANGE_CODE_OFFSET)
-                put_compressed(symbols, bytes)
+                put_compressed(symbols, CHANGE_CODE_OFFSET)?
+                put_compressed(symbols, bytes)?
             }
             offset = rows[nth].offset
             line = i64.from(place.line)
         }
-        put_compressed(symbols, CHANGE_CODE_LENGTH)
-        put_compressed(symbols, run.end - offset)
+        put_compressed(symbols, CHANGE_CODE_LENGTH)?
+        put_compressed(symbols, run.end - offset)?
         offset = run.end
     }
+    Ok(())
 }
 
 /// A number in one, two or four bytes, the highest first, whose first bits say how many.
-fn put_compressed(file: &mut File, value: usize) {
+fn put_compressed(file: &mut File, value: usize) -> Result<(), OutOfMemory> {
     if value < 0x80 {
-        file.put_u8(u8.from(value))
+        file.put_u8(u8.from(value))?
     } else if value < 0x4000 {
-        file.put_u8(u8.from(value >> 8) | 0x80)
-        file.put_u8(u8.wrapping_from(value))
+        file.put_u8(u8.from(value >> 8) | 0x80)?
+        file.put_u8(u8.wrapping_from(value))?
     } else {
         // The code of a function and the lines of a file are far fewer.
         assert(value < 0x2000_0000)
-        file.put_u32_be(value | 0xc000_0000)
+        file.put_u32_be(value | 0xc000_0000)?
     }
+    Ok(())
 }

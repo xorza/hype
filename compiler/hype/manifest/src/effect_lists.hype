@@ -22,16 +22,20 @@ export struct EffectList {
 }
 
 impl Written for EffectLists {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        let lists = Vec<EffectList>.read(reader, value)?
-        Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value)))
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let lists = Vec<EffectList>.read(reader, value)? else { return Ok(None) }
+        Ok(Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value))))
     }
 }
 
 impl Entry for EffectList {
-    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
-        let packages = PackageList.read(reader, field.value)?
-        Some(EffectList(effect_name: name, packages: packages.move()))
+    fn read_entry(
+        reader: &mut Reader,
+        name: Id<Str>,
+        field: &NamedField,
+    ) -> Result<Option<Self>, OutOfMemory> {
+        let packages = PackageList.read(reader, field.value)? else { return Ok(None) }
+        Ok(Some(EffectList(effect_name: name, packages: packages.move())))
     }
 
     fn form() -> Form {

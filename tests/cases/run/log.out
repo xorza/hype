@@ -14,7 +14,7 @@ info served request=17 user=ann path=/b status=404 took_ms=1.5
 debug nothing kept request=17 user=ann
 debug asked request=17 user=ann part=db rows=3
 
-true false false
+Ok(true) Ok(false) Ok(false)
 info served path=/file status=200 took_ms=1.5
 info served request=1 path=/under status=200 took_ms=1.5
 info served path=/file status=200 took_ms=1.5

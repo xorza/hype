@@ -11,7 +11,7 @@ struct Keyed { key: String, line: UseLine }
 
 /// Neighbouring `use` lines: those of one module are one, and they and the names in each are in
 /// order.
-local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
+local fn use_run(f: &mut Formatter, run: Vec<UseLine>) -> Result<(), OutOfMemory> {
     let heap = f.heap
     let ast = f.ast
     let text = f.text
@@ -19,10 +19,10 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
     mut plain = Vec<Keyed>.new(heap)
     for line in run.move() {
         if line.line.is_alone() {
-            lines.push(line.move())
+            lines.push(line.move())?
         } else {
-            let module = line.names.module_text(heap, ast, text)
-            plain.push(Keyed(key: module.move(), line: line.move()))
+            let module = line.names.module_text(heap, ast, text)?
+            plain.push(Keyed(key: module.move(), line: line.move()))?
         }
     }
     plain.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
@@ -36,9 +36,9 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
         }
         if goes_on {
             let at = lines.len() - 1
-            lines[at].names.names.push_all(&line.names.names)
+            lines[at].names.names.push_all(&line.names.names)?
         } else {
-            lines.push(line.move())
+            lines.push(line.move())?
             last_module = Some(module.move())
         }
     }
@@ -54,33 +54,34 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
                     ),
                 )
         }
-        let path = line.names.path(heap, ast, text, line.names.names[0])
-        sorted.push(Keyed(key: path.move(), line: line.move()))
+        let path = line.names.path(heap, ast, text, line.names.names[0])?
+        sorted.push(Keyed(key: path.move(), line: line.move()))?
     }
     sorted.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
     for nth in 0..sorted.len() {
         if nth > 0 {
-            f.layout.push(.Hard(false))
+            f.layout.push(.Hard(false))?
         }
         let UseLine(names:, line:) = &sorted[nth].line
-        line.write(f, |f| write_names(f, names))
+        line.write(f, |f| write_names(f, names))?
     }
+    Ok(())
 }
 
 /// A `use` with no comment in it: in braces where it names more than one.
-fn write_names(f: &mut Formatter, names: &UsedNames) {
-    f.layout.push(.Token(.KwUse))
-    f.layout.push(.Space)
+fn write_names(f: &mut Formatter, names: &UsedNames) -> Result<(), OutOfMemory> {
+    f.layout.push(.Token(.KwUse))?
+    f.layout.push(.Space)?
     for name in &names.module {
-        f.layout.push(.Text(f.ast.tokens().span(f.text, *name)))
-        f.layout.push(.Token(.Dot))
+        f.layout.push(.Text(f.ast.tokens().span(f.text, *name)))?
+        f.layout.push(.Token(.Dot))?
     }
     let names = names.names.as_slice()
     if names.len() == 1 {
-        f.layout.push(.Text(f.ast.tokens().span(f.text, names[0])))
-        return
+        f.layout.push(.Text(f.ast.tokens().span(f.text, names[0])))?
+        return Ok(())
     }
-    f.layout.push(.Token(.LBrace))
+    f.layout.push(.Token(.LBrace))?
     f.made_list(names.len(), .Fill, .RBrace, |f, nth| {
         f.layout.push(.Text(f.ast.tokens().span(f.text, names[nth])))
     })

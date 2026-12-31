@@ -16,8 +16,8 @@ use hir.{BindingId, ExprId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.trait_error.TraitError
-use program.goal.StatedPair
-use program.reported.Reported
+use program.goal.{StatedPair, or_unmet}
+use program.reported.{Stopped, or_reported}
 use program.ty.{ArgsId, DynTy, InferVar, NO_THREADS, ThreadMarks, ThreadTrait, TyId}
 use resolve.MarkedArg
 use resolve.traits.conformance
@@ -100,21 +100,21 @@ pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }
 
 /// Every type the body inferred, settled: its last statement's, then each expression's,
 /// binding's and pattern's, and what is read of each type found.
-local fn settle_body(checker: &mut Checker) {
+local fn settle_body(checker: &mut Checker) -> Result<(), OutOfMemory> {
     // What the body's value holds is the last statement there is.
-    settle(checker, Marks(literals: 0, negations: 0, params: 0))
-    settle_put_off(checker)
-    settle_inferred(checker)
-    settle_put_off(checker)
-    tell_open_names(checker)
-    settle_moves(checker)
+    settle(checker, Marks(literals: 0, negations: 0, params: 0))?
+    settle_put_off(checker)?
+    settle_inferred(checker)?
+    settle_put_off(checker)?
+    tell_open_names(checker)?
+    settle_moves(checker)?
     assert(checker.body.pending.put_off.is_empty())
     for expr in checker.body.hir.exprs.ids() {
-        let ty = settled(checker, checker.body.hir.tys[expr])
-        let ty = checker.bounded(ty, checker.body.hir.nodes[expr])
+        let ty = settled(checker, checker.body.hir.tys[expr])?
+        let ty = checker.bounded(ty, checker.body.hir.nodes[expr])?
         checker.body.hir.tys[expr] = ty
         match checker.body.hir.exprs[expr] {
-            .Call(generics:, ..) => match settled_args(checker, generics) {
+            .Call(generics:, ..) => match or_reported(settled_args(checker, generics))? {
                 Ok(resolved) => {
                     let .Call(generics:, ..) = &mut checker.body.hir.exprs[expr] else {
                         unreachable()
@@ -123,151 +123,157 @@ local fn settle_body(checker: &mut Checker) {
                 },
                 Err(_) => checker.body.hir.tys[expr] = checker.error,
             },
-            .Constant(def:, generics:) => match settled_args(checker, generics) {
+            .Constant(def:, generics:) => match or_reported(settled_args(checker, generics))? {
                 Ok(generics) => {
                     checker.body.hir.exprs[expr] = .Constant(def:, generics:)
-                    settle_constant(checker, expr, def, generics)
+                    settle_constant(checker, expr, def, generics)?
                 },
                 Err(_) => checker.body.hir.tys[expr] = checker.error,
             },
             _ => { },
         }
     }
-    check_variadic(checker)
+    check_variadic(checker)?
     for binding in checker.body.hir.bindings.ids() {
-        let ty = settled(checker, checker.body.hir.bindings[binding].ty)
+        let ty = settled(checker, checker.body.hir.bindings[binding].ty)?
         checker.body.hir.bindings[binding].ty = ty
     }
     for pat in checker.body.hir.pats.ids() {
-        let ty = settled(checker, checker.body.hir.pat_tys[pat])
+        let ty = settled(checker, checker.body.hir.pat_tys[pat])?
         checker.body.hir.pat_tys[pat] = ty
     }
-    settle_closures(checker)
-    refuse_fn_of_closure(checker)
+    settle_closures(checker)?
+    refuse_fn_of_closure(checker)?
     // A missing bound can leave a field's associated type without a layout.
-    settle_obligations(checker)
+    settle_obligations(checker)?
     // What is read of the fields of a type with arguments, from here on, is found once.
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     for ty in &checker.body.hir.tys {
-        fill(program, *ty, &env)
+        fill(program, *ty, &env)?
     }
     for ty in &checker.body.hir.pat_tys {
-        fill(program, *ty, &env)
+        fill(program, *ty, &env)?
     }
-    settle_matched(checker)
-    settle_hidings(checker)
-    settle_crossings(checker)
+    settle_matched(checker)?
+    settle_hidings(checker)?
+    settle_crossings(checker)?
     note_bindings(checker)
 }
 
 /// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
 /// told of, and makes the type an error: past this no type holds one.
-local fn settled(checker: &mut Checker, ty: TyId) -> TyId {
-    let ty = resolved(checker, ty)
+local fn settled(checker: &mut Checker, ty: TyId) -> Result<TyId, OutOfMemory> {
+    let ty = resolved(checker, ty)?
     if checker.names.program.types.facts(ty).holds_infer {
         checker.names.assert_reported().drop()
-        return checker.error
+        return Ok(checker.error)
     }
-    ty
+    Ok(ty)
 }
 
 /// As [`settled`], for generic arguments: an error where one is.
-fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Reported> {
+fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Stopped> {
     let args = resolved_args(checker, args)?
     if checker.names.program.types.args_facts(args).holds_infer {
-        fail checker.names.assert_reported()
+        fail .Reported(checker.names.assert_reported())
     }
     Ok(args)
 }
 
 /// Notes that the name `binding`, which is declared here, is of a type not known yet, where it is. One that is made
 /// of a name noted before is told of by that one.
-local fn note_open(checker: &mut Checker, binding: BindingId) {
-    let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
-    if checker.names.program.types.facts(ty).holds_infer && !is_noted(checker, ty) {
-        checker.body.pending.open_names.push(binding)
+local fn note_open(checker: &mut Checker, binding: BindingId) -> Result<(), OutOfMemory> {
+    let ty = resolved(checker, checker.body.hir.bindings[binding].ty)?
+    if checker.names.program.types.facts(ty).holds_infer && !is_noted(checker, ty)? {
+        checker.body.pending.open_names.push(binding)?
     }
+    Ok(())
 }
 
 /// Whether each type that `ty` waits for is one that a name noted before waits for.
-fn is_noted(checker: &mut Checker, ty: TyId) -> bool {
+fn is_noted(checker: &mut Checker, ty: TyId) -> Result<bool, OutOfMemory> {
     mut is_noted = false
     mut from = 0_usize
     while checker.body.infer.next_free(from) is Some(own) {
         from = own + 1
-        if !holds_var(checker, ty, |var| var.index == own) {
+        if !holds_var(checker, ty, |var| var.index == own)? {
             continue
         }
         is_noted = false
         for nth in 0..checker.body.pending.open_names.len() {
             let other = checker.body.pending.open_names[nth]
             let other = checker.body.hir.bindings[other].ty
-            if holds_var(checker, other, |var| var.index == own) {
+            if holds_var(checker, other, |var| var.index == own)? {
                 is_noted = true
                 break
             }
         }
         if !is_noted {
-            return false
+            return Ok(false)
         }
     }
-    is_noted
+    Ok(is_noted)
 }
 
 /// Tells of each name of the body whose type only a later line states. One that none does is told of where it is made.
-fn tell_open_names(checker: &mut Checker) {
+fn tell_open_names(checker: &mut Checker) -> Result<(), OutOfMemory> {
     for nth in 0..checker.body.pending.open_names.len() {
         let binding = checker.body.pending.open_names[nth]
-        let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
+        let ty = resolved(checker, checker.body.hir.bindings[binding].ty)?
         let facts = checker.names.program.types.facts(ty)
         if !facts.holds_infer && !facts.holds_error {
             let name = checker.body.hir.bindings[binding].name
             let at = checker.names.at_token(checker.body.hir.binding_tokens[binding.index()])
-            checker.names.error(.Check(.NameWithoutType(name:, ty:, at:))).drop()
+            checker.names.error(.Check(.NameWithoutType(name:, ty:, at:)))?.drop()
         }
     }
     checker.body.pending.open_names.clear()
+    Ok(())
 }
 
 /// Whether `ty` is known where a value of it is used at `at`, which is reported where it is not. A name of no
 /// known type is reported where it is declared, and what is made of it is not.
-local fn is_known_there(checker: &mut Checker, ty: TyId, at: Location) -> bool {
-    if !is_open(checker, ty) {
-        return true
+local fn is_known_there(
+    checker: &mut Checker,
+    ty: TyId,
+    at: Location,
+) -> Result<bool, OutOfMemory> {
+    if !is_open(checker, ty)? {
+        return Ok(true)
     }
     if checker.body.pending.open_names.is_empty() {
-        checker.names.error(.Check(.TypeNotKnown(at))).drop()
+        checker.names.error(.Check(.TypeNotKnown(at)))?.drop()
         forget_ty(checker, ty)
-        return false
+        return Ok(false)
     }
-    true
+    Ok(true)
 }
 
 /// Compares again the types put off, for as long as one tells more of another. One that
 /// differs is reported where it was taken as the other.
-local fn settle_put_off(checker: &mut Checker) {
+local fn settle_put_off(checker: &mut Checker) -> Result<(), OutOfMemory> {
     loop {
-        settle_stated(checker)
+        settle_stated(checker)?
         let put_off = replace(&mut checker.body.pending.put_off, Vec.new(checker.heap))
         for PutOff(found:, expected:, at:) in &put_off {
-            let found = resolved(checker, *found)
-            let expected = resolved(checker, *expected)
-            if !fits(checker, found, expected, *at) {
-                checker.names.error(.Check(.Mismatch(expected:, found:, at: *at))).drop()
+            let found = resolved(checker, *found)?
+            let expected = resolved(checker, *expected)?
+            if !fits(checker, found, expected, *at)? {
+                checker.names.error(.Check(.Mismatch(expected:, found:, at: *at)))?.drop()
                 forget_ty(checker, found)
                 forget_ty(checker, expected)
             }
         }
         // What is put off again is resolved, so each round but the last knows more of a type.
         if checker.body.pending.put_off.as_slice() == put_off.as_slice() {
-            return
+            return Ok(())
         }
     }
 }
 
 /// Compares again each of the types put off that is wrong by now, so that what waits for it is told of no more.
-local fn settle_wrong(checker: &mut Checker) {
+local fn settle_wrong(checker: &mut Checker) -> Result<(), OutOfMemory> {
     let count = checker.body.pending.put_off.len()
     mut is_changed = true
     // Each round but the last makes an error of a type that is open.
@@ -275,36 +281,38 @@ local fn settle_wrong(checker: &mut Checker) {
         is_changed = false
         for nth in 0..count {
             let PutOff(found:, expected:, at:) = checker.body.pending.put_off[nth]
-            let found = resolved(checker, found)
-            let expected = resolved(checker, expected)
+            let found = resolved(checker, found)?
+            let expected = resolved(checker, expected)?
             let types = &checker.names.program.types
             let is_wrong = types.facts(found).holds_error || types.facts(expected).holds_error
             if !is_wrong || !(types.facts(found).holds_infer || types.facts(expected).holds_infer) {
                 continue
             }
             // What differs beside the error is told of as the body ends.
-            fits(checker, found, expected, at).drop()
+            fits(checker, found, expected, at)?.drop()
             is_changed = is_changed ||
-                resolved(checker, found) != found ||
-                resolved(checker, expected) != expected
+                resolved(checker, found)? != found ||
+                resolved(checker, expected)? != expected
         }
     }
     checker.body.pending.put_off.truncate(count)
+    Ok(())
 }
 
 /// Makes a copy of each move of the body whose type is copied, as it is known now.
-fn settle_moves(checker: &mut Checker) {
+fn settle_moves(checker: &mut Checker) -> Result<(), OutOfMemory> {
     for nth in 0..checker.body.pending.open_moves.len() {
         let moved = checker.body.pending.open_moves[nth]
-        let ty = checker.ty(moved)
-        let ty = resolved(checker, ty)
+        let ty = checker.ty(moved)?
+        let ty = resolved(checker, ty)?
         if checker.body.hir.exprs[moved] is .Move(place) &&
-                is_copy(checker.names.program, ty, checker.names.scope.env) {
+                is_copy(checker.names.program, ty, checker.names.scope.env)? {
             let taken = checker.body.hir.exprs[place]
             checker.body.hir.exprs[moved] = taken
         }
     }
     checker.body.pending.open_moves.clear()
+    Ok(())
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
@@ -323,14 +331,14 @@ enum Free { Ty(var: InferVar), Value(index: usize) }
 
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
-local fn settle_inferred(checker: &mut Checker) {
+local fn settle_inferred(checker: &mut Checker) -> Result<(), OutOfMemory> {
     // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
     // the order they stand in says nothing.
     mut beside_error = Vec<ArgsId>.new(checker.heap)
     for nth in 0..checker.body.pending.inferred.len() {
         let args = checker.body.pending.inferred[nth].args
-        if resolved_args(checker, args) is Err(_) {
-            beside_error.push(args)
+        if or_reported(resolved_args(checker, args))? is Err(_) {
+            beside_error.push(args)?
         }
     }
     for args in &beside_error {
@@ -364,7 +372,7 @@ local fn settle_inferred(checker: &mut Checker) {
                 let name = checker.names.program.defs.generic_params[slot].name
                 let at = checker.names.at(node)
                 let error = SemaError.Check(.CannotInfer(name:, at:))
-                let reported = checker.names.error(error)
+                let reported = checker.names.error(error)?
                 match free {
                     .Ty(var) => checker.body.infer.bind(var, checker.error),
                     .Value(index) => checker.body.infer.bind_value(index, Err(reported)),
@@ -376,17 +384,18 @@ local fn settle_inferred(checker: &mut Checker) {
     // One left free is the error by now.
     for nth in 0..checker.body.pending.held.len() {
         mut held = checker.body.pending.held[nth]
-        held.ty = resolved(checker, held.ty)
-        marked_arg(&mut checker.names, held)
+        held.ty = resolved(checker, held.ty)?
+        marked_arg(&mut checker.names, held)?
     }
     checker.body.pending.held.clear()
+    Ok(())
 }
 
 /// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
 /// known, of which there are as many as the body has.
-local fn settle_stated(checker: &mut Checker) {
+local fn settle_stated(checker: &mut Checker) -> Result<(), OutOfMemory> {
     if !checker.names.program.traits.has_stated {
-        return
+        return Ok(())
     }
     mut is_told = true
     while is_told {
@@ -394,28 +403,30 @@ local fn settle_stated(checker: &mut Checker) {
         for nth in 0..checker.body.pending.obligations.len() {
             let Obligation(callee:, args:, node:, ..) = checker.body.pending.obligations[nth]
             let is_first = nth == 0 || checker.body.pending.obligations[nth - 1].node != node
-            is_told = is_first && infer_stated(checker, callee, args, node) || is_told
+            is_told = is_first && infer_stated(checker, callee, args, node)? || is_told
         }
     }
+    Ok(())
 }
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
 /// of the function being checked hold.
-local fn settle_obligations(checker: &mut Checker) {
+local fn settle_obligations(checker: &mut Checker) -> Result<(), OutOfMemory> {
     let env = checker.names.scope.env
     let obligations = replace(&mut checker.body.pending.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
-        let goal = goal_of(checker, *obligation) else { continue }
-        match solve_asked(checker.names.program, goal, env) {
+        let goal = goal_of(checker, *obligation)? else { continue }
+        match or_unmet(solve_asked(checker.names.program, goal, env))? {
             Ok(_) => { },
             Err(unmet) => {
-                bound_unmet(checker, *obligation, unmet.move())
+                bound_unmet(checker, *obligation, unmet.move())?
                 forget_text(checker, obligation.node)
             },
         }
     }
     checker.body.pending.obligations = obligations.move()
     checker.body.pending.obligations.clear()
+    Ok(())
 }
 
 /// Takes the text pattern at `node`, where one stands there, for an error: nothing matches a value with it.
@@ -428,49 +439,56 @@ fn forget_text(checker: &mut Checker, node: NodeId) {
 }
 
 /// Holds each value hidden behind a `dyn` to implement its trait.
-local fn settle_hidings(checker: &mut Checker) {
+local fn settle_hidings(checker: &mut Checker) -> Result<(), OutOfMemory> {
     let env = checker.names.scope.env
     for nth in 0..checker.body.pending.hidings.len() {
         let Hiding(ty:, dyn_ty:, node:) = checker.body.pending.hidings[nth]
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         // What is an error, or holds one, is reported.
         if checker.names.program.types.facts(ty).holds_error {
             continue
         }
-        let args = resolved_args(checker, dyn_ty.args) catch _ { continue }
+        let args = or_reported(resolved_args(checker, dyn_ty.args))? catch _ { continue }
         let DynTy(def:, stated:, threads:, ..) = dyn_ty
         let dyn_ty = DynTy(def:, args:, stated:, threads:)
         let program = &mut *checker.names.program
-        let goal = dyn_trait_ref(program, ty, dyn_ty)
-        match solve(program, goal, env) {
+        let goal = dyn_trait_ref(program, ty, dyn_ty)?
+        match or_unmet(solve(program, goal, env))? {
             Err(unmet) => {
                 let at = checker.names.at(node)
-                conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                conformance.unmet(&mut checker.names, unmet.move(), at, None)?.drop()
             },
             Ok(_) =>
-                if hides_other(checker, ty, dyn_ty) is Some(StatedPair(item:, found:, stated:)) {
+                if hides_other(checker, ty, dyn_ty)? is Some(StatedPair(item:, found:, stated:)) {
                     let at = checker.names.at(node)
                     let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
-                    checker.names.error(.Trait(error)).drop()
+                    checker.names.error(.Trait(error))?.drop()
                 },
         }
     }
     checker.body.pending.hidings.clear()
+    Ok(())
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
-local fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
+local fn crosses(
+    checker: &mut Checker,
+    ty: TyId,
+    threads: ThreadMarks,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     if threads != NO_THREADS {
-        checker.body.pending.crossings.push(Crossing(ty:, threads:, node:))
+        checker.body.pending.crossings.push(Crossing(ty:, threads:, node:))?
     }
+    Ok(())
 }
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
-local fn settle_crossings(checker: &mut Checker) {
+local fn settle_crossings(checker: &mut Checker) -> Result<(), OutOfMemory> {
     let env = checker.names.scope.env
     for nth in 0..checker.body.pending.crossings.len() {
         let Crossing(ty:, threads:, node:) = checker.body.pending.crossings[nth]
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         if checker.names.program.types.facts(ty).holds_error {
             continue
         }
@@ -478,11 +496,11 @@ local fn settle_crossings(checker: &mut Checker) {
         for which in &listed {
             let program = &mut *checker.names.program
             if threads.has(*which) {
-                if thread_goal(program, *which, ty) is Some(goal) {
-                    match solve(program, goal, env) {
+                if thread_goal(program, *which, ty)? is Some(goal) {
+                    match or_unmet(solve(program, goal, env))? {
                         Err(unmet) => {
                             let at = checker.names.at(node)
-                            conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                            conformance.unmet(&mut checker.names, unmet.move(), at, None)?.drop()
                             // What is in the way of one is most often in the way of the other.
                             break
                         },
@@ -493,4 +511,5 @@ local fn settle_crossings(checker: &mut Checker) {
         }
     }
     checker.body.pending.crossings.clear()
+    Ok(())
 }

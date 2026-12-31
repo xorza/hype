@@ -32,11 +32,12 @@ impl Spots {
     }
 
     /// Makes room for a function of so many actions.
-    pub fn start(self: &mut Self, actions: usize) {
-        self.actions.resize(actions, NOWHERE)
+    pub fn start(self: &mut Self, actions: usize) -> Result<(), OutOfMemory> {
+        self.actions.resize(actions, NOWHERE)?
         self.blocks.clear()
         self.checks.clear()
         self.blocks_end = 0
+        Ok(())
     }
 
     /// Has each spot be where its code is now.

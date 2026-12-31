@@ -50,7 +50,8 @@ fn set{Env}(name: &Str) -> Option<&Str> from static {
     match Env.var(name) {
         Ok(Some(value)) => (!value.is_empty()).then(|| value),
         Ok(None) => None,
-        // It is none of the values that are asked for, and set all the same.
+        // It is none of the values that are asked for, and set all the same. So is one there is no memory to read: no color
+        // is what every terminal shows.
         Err(_) => Some("?"),
     }
 }

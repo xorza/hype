@@ -7,19 +7,19 @@ use side_table.SideTable
 use slot_map.{Id, SlotMap}
 use sync.Atomic
 
-test "a table holds a value for some of the ids" fn(heap: Heap) {
+test "a table holds a value for some of the ids" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut items = SlotMap<u8>.new(heap)
     mut ids = Vec<Id<u8>>.new(heap)
     for _ in 0..40_usize {
-        ids.push(items.add(0))
+        ids.push(items.add(0)?)?
     }
     mut table = SideTable<u8, i32>.new(heap)
     assert(table.is_empty())
     assert(table.get(ids[0]) is None)
     for nth in &[30_usize, 2, 17] {
-        assert(table.insert(ids[*nth], i32.from(*nth)) is None)
+        assert(table.insert(ids[*nth], i32.from(*nth))? is None)
     }
-    assert(table.insert(ids[2], 200) == Some(2))
+    assert(table.insert(ids[2], 200)? == Some(2))
     assert(table.len() == 3)
     table[ids[30]] += 1
     assert(table[ids[30]] == 31)
@@ -29,7 +29,7 @@ test "a table holds a value for some of the ids" fn(heap: Heap) {
     // The last takes the place of the first, and is found there.
     assert(table.remove(ids[30]) == Some(31))
     assert(table.remove(ids[30]) is None)
-    assert(table.iter().map(|entry| *entry.value).collect(heap).as_slice() == &[17, 200])
+    assert(table.iter().map(|entry| *entry.value).collect(heap)?.as_slice() == &[17, 200])
     assert(table[ids[17]] == 17)
     // The last itself.
     assert(table.remove(ids[2]) == Some(200))
@@ -42,19 +42,20 @@ test "a table holds a value for some of the ids" fn(heap: Heap) {
         assert(id == ids[17])
         assert(value == 34)
     }
+    Ok(())
 }
 
 /// A page is 256 numbers of four bytes, and the slots are numbered from 16 on: 239 is the last of the first page.
-test "a table has memory for the ids it was given alone" fn(heap: Heap) {
+test "a table has memory for the ids it was given alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let counted = Counted.new(heap)
     mut items = SlotMap<()>.new(heap)
     mut ids = Vec<Id<()>>.new(heap)
     for _ in 0..1000_usize {
-        ids.push(items.add(()))
+        ids.push(items.add(())?)?
     }
     mut table = SideTable<(), i32, &Counted>.new(&counted)
     assert(counted.is_unused())
-    table.insert(ids[999], 1).drop()
+    table.insert(ids[999], 1)?.drop()
     // The list of pages, one page, and the first run of values.
     assert(counted.blocks.load() == 3)
     for nth in &[0_usize, 239, 240, 998] {
@@ -62,11 +63,11 @@ test "a table has memory for the ids it was given alone" fn(heap: Heap) {
         assert(table.remove(ids[*nth]) is None)
     }
     assert(counted.blocks.load() == 3)
-    table.insert(ids[239], 2).drop()
+    table.insert(ids[239], 2)?.drop()
     assert(counted.blocks.load() == 4)
-    table.insert(ids[0], 3).drop()
+    table.insert(ids[0], 3)?.drop()
     assert(counted.blocks.load() == 4)
-    table.insert(ids[240], 4).drop()
+    table.insert(ids[240], 4)?.drop()
     assert(counted.blocks.load() == 5)
     assert(
         table[ids[999]] + table[ids[239]] * 10 + table[ids[0]] * 100 + table[ids[240]] * 1000 ==
@@ -74,37 +75,41 @@ test "a table has memory for the ids it was given alone" fn(heap: Heap) {
     )
     table.drop()
     assert(counted.is_unused())
+    Ok(())
 }
 
 test "what a table holds for an older id is given back, and one for a later id stays" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut items = SlotMap<u8>.new(heap)
-    let old = items.add(0)
+    let old = items.add(0)?
     items.remove(old).drop()
-    let new = items.add(1)
+    let new = items.add(1)?
     assert(old.slot == new.slot)
     mut table = SideTable<u8, i32>.new(heap)
-    assert(table.insert(old, 1) is None)
+    assert(table.insert(old, 1)? is None)
     assert(table.get(new) is None)
     assert(table.remove(new) is None)
-    assert(table.insert(new, 2) == Some(1))
+    assert(table.insert(new, 2)? == Some(1))
     assert(table.get(old) is None)
-    assert(table.insert(old, 3) == Some(3))
+    assert(table.insert(old, 3)? == Some(3))
     assert(table[new] == 2)
     assert(table.len() == 1)
+    Ok(())
 }
 
-test "a sweep ends the values of ids that are gone, each once" fn(heap: Heap) {
+test "a sweep ends the values of ids that are gone, each once" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let ends = Atomic.new(0_u64)
     let counted = Counted.new(heap)
     mut items = SlotMap<u64>.new(heap)
     mut table = SideTable<u64, Ended, &Counted>.new(&counted)
     mut ids = Vec<Id<u64>>.new(heap)
     for nth in 0..50_u64 {
-        let id = items.add(nth)
-        ids.push(id)
-        table.insert(id, Ended.new(&ends, 1 << nth)).drop()
+        let id = items.add(nth)?
+        ids.push(id)?
+        table.insert(id, Ended.new(&ends, 1 << nth))?.drop()
     }
     table.sweep(&items)
     assert(table.len() == 50)
@@ -127,21 +132,22 @@ test "a sweep ends the values of ids that are gone, each once" fn(heap: Heap) {
     table.clear()
     assert(ends.load() == (1 << 50) - 1)
     assert(table.get(ids[0]) is None)
-    table.insert(ids[3], Ended.new(&ends, 1 << 50)).drop()
+    table.insert(ids[3], Ended.new(&ends, 1 << 50))?.drop()
     assert(table.len() == 1)
     table.drop()
     assert(ends.load() == (1 << 51) - 1)
     assert(counted.is_unused())
+    Ok(())
 }
 
-test "a table is what a map from ids is" fn(heap: Heap) {
+test "a table is what a map from ids is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut state = 1_u64
     mut items = SlotMap<()>.new(heap)
     mut ids = Vec<Id<()>>.new(heap)
     mut table = SideTable<(), u64>.new(heap)
     mut model = Map<Id<()>, u64>.new(heap)
     for _ in 0..200_usize {
-        ids.push(items.add(()))
+        ids.push(items.add(())?)?
     }
     for step in 0..6000_u64 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -149,13 +155,13 @@ test "a table is what a map from ids is" fn(heap: Heap) {
         match (state >> 50) % 8 {
             0 => {
                 items.remove(ids[nth]).drop()
-                ids[nth] = items.add(())
+                ids[nth] = items.add(())?
             },
             1 | 2 | 3 => assert(table.remove(ids[nth]) == model.remove(&ids[nth])),
             _ => {
                 // What it gives is of the same id, as the model has it, or of an older one.
-                let was = table.insert(ids[nth], step)
-                let modeled = model.replace(ids[nth], step)
+                let was = table.insert(ids[nth], step)?
+                let modeled = model.replace(ids[nth], step)?
                 assert(modeled is None || was == modeled)
             },
         }
@@ -171,4 +177,5 @@ test "a table is what a map from ids is" fn(heap: Heap) {
             }
         }
     }
+    Ok(())
 }

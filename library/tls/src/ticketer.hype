@@ -48,30 +48,38 @@ impl TicketRotator {
     }
 
     /// The ticket of `message`, or `None` where that is too long for one.
-    pub fn encrypt{Clock, Random}(self: &Self, heap: Heap, message: &[u8]) -> Option<Vec<u8>> {
+    pub fn encrypt{Clock, Random}(
+        self: &Self,
+        heap: Heap,
+        message: &[u8],
+    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
         if message.len() + KEY_NAME_SIZE + NONCE_SIZE + TAG_SIZE > TICKET_LEN_MAX {
-            return None
+            return Ok(None)
         }
         let now_s = Clock.time().unix_s()
         self.state.lock(|state| {
             state.maybe_roll(now_s)
-            Some(state.current.encrypt(heap, message))
+            Ok(Some(state.current.encrypt(heap, message)?))
         })
     }
 
     /// What was sealed as `ticket`, where that was done here and not too long ago.
-    pub fn decrypt{Clock, Random}(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>> {
+    pub fn decrypt{Clock, Random}(
+        self: &Self,
+        heap: Heap,
+        ticket: &[u8],
+    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
         let now_s = Clock.time().unix_s()
         self.state.lock(|state| {
             state.maybe_roll(now_s)
             // Decrypt with the current key; if that fails, try with the previous.
-            if state.current.decrypt(heap, ticket) is Some(plain) {
-                return Some(plain.move())
+            if state.current.decrypt(heap, ticket)? is Some(plain) {
+                return Ok(Some(plain.move()))
             }
             if state.previous.as_ref() is Some(previous) {
                 return previous.decrypt(heap, ticket)
             }
-            None
+            Ok(None)
         })
     }
 }
@@ -111,98 +119,114 @@ impl AeadTicketer {
     }
 
     /// Encrypt `message` and return the ciphertext.
-    fn encrypt{Random}(self: &Self, heap: Heap, message: &[u8]) -> Vec<u8> {
+    fn encrypt{Random}(self: &Self, heap: Heap, message: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
         // Random nonce, because a counter is a privacy leak.
         mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         Random.fill(&mut nonce)
         mut ticket = Vec<u8>.new(heap)
-        ticket.reserve(KEY_NAME_SIZE + NONCE_SIZE + message.len() + TAG_SIZE)
-        ticket.push_all(&self.key_name)
-        ticket.push_all(&nonce)
+        ticket.reserve(KEY_NAME_SIZE + NONCE_SIZE + message.len() + TAG_SIZE)?
+        ticket.push_all(&self.key_name)?
+        ticket.push_all(&nonce)?
         let start = ticket.len()
-        ticket.push_all(message)
+        ticket.push_all(message)?
         // The name of the key is no secret, and is held to be the one that was sealed.
         let tag = self.key.seal(&nonce, &mut ticket[start..], &self.key_name)
-        ticket.push_all(&tag)
-        ticket
+        ticket.push_all(&tag)?
+        Ok(ticket.move())
     }
 
     /// Decrypt `ticket` and recover the original message.
-    fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>> {
+    fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Result<Option<Vec<u8>>, OutOfMemory> {
         let start = KEY_NAME_SIZE + NONCE_SIZE
         if ticket.len() < start + TAG_SIZE {
-            return None
+            return Ok(None)
         }
         if &ticket[..KEY_NAME_SIZE] != &self.key_name {
-            return None
+            return Ok(None)
         }
         let end = ticket.len() - TAG_SIZE
         mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         nonce.as_mut_slice().copy_from(&ticket[KEY_NAME_SIZE..start])
         mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&ticket[end..])
-        mut plain = Vec.from_slice(heap, &ticket[start..end])
-        self.key.open(&nonce, &mut plain, &tag, &self.key_name) catch _ { return None }
-        Some(plain.move())
+        mut plain = Vec.from_slice(heap, &ticket[start..end])?
+        self.key.open(&nonce, &mut plain, &tag, &self.key_name) catch _ { return Ok(None) }
+        Ok(Some(plain.move()))
     }
+}
+
+@when(test)
+fn sealed_at{Random}(
+    heap: Heap,
+    tickets: &TicketRotator,
+    unix_s: i64,
+) -> Result<Vec<u8>, OutOfMemory> {
+    with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
+        Ok(some(tickets.encrypt(heap, &[1, 2, 3])?))
+    }
+}
+
+@when(test)
+fn is_opened_at{Random}(
+    heap: Heap,
+    tickets: &TicketRotator,
+    ticket: &Vec<u8>,
+    unix_s: i64,
+) -> Result<bool, OutOfMemory> {
+    let plain = with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
+        tickets.decrypt(heap, ticket)?
+    }
+    let plain = plain.move() else { return Ok(false) }
+    assert(plain.as_slice() == &[1, 2, 3])
+    Ok(true)
 }
 
 test "a ticket is opened by the key that sealed it and until the one after it is over" fn{Random}(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let tickets = with Clock = SetClock.at(Time.from_unix(0, 0)) { TicketRotator.new() }
-    let seal_at = |unix_s: i64| {
-        with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
-            some(tickets.encrypt(heap, &[1, 2, 3]))
-        }
-    }
-    let opens_at = |ticket: &Vec<u8>, unix_s: i64| {
-        with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
-            match tickets.decrypt(heap, ticket) {
-                Some(plain) => {
-                    assert(plain.as_slice() == &[1, 2, 3])
-                    true
-                },
-                None => false,
-            }
-        }
-    }
-    let first = seal_at(0)
+    let seal_at = |unix_s: i64| sealed_at(heap, &tickets, unix_s)
+    let opens_at = |ticket: &Vec<u8>, unix_s: i64| is_opened_at(heap, &tickets, ticket, unix_s)
+    let first = seal_at(0)?
     // The name of the key, the nonce, the three bytes and the tag.
     assert(first.len() == 16 + 12 + 3 + 16)
-    assert(opens_at(&first, KEY_LIFETIME_S))
-    let same_key = seal_at(KEY_LIFETIME_S)
+    assert(opens_at(&first, KEY_LIFETIME_S)?)
+    let same_key = seal_at(KEY_LIFETIME_S)?
     assert(&same_key[..16] == &first[..16])
     assert(&same_key[16..28] != &first[16..28])
 
-    let second = seal_at(KEY_LIFETIME_S + 1)
+    let second = seal_at(KEY_LIFETIME_S + 1)?
     assert(&second[..16] != &first[..16])
-    assert(opens_at(&first, 2 * KEY_LIFETIME_S))
-    assert(!opens_at(&first, 2 * KEY_LIFETIME_S + 1))
-    assert(opens_at(&second, 2 * KEY_LIFETIME_S + 1))
+    assert(opens_at(&first, 2 * KEY_LIFETIME_S)?)
+    assert(!opens_at(&first, 2 * KEY_LIFETIME_S + 1)?)
+    assert(opens_at(&second, 2 * KEY_LIFETIME_S + 1)?)
     // Nobody came for longer than a key opens.
-    assert(!opens_at(&second, 9 * KEY_LIFETIME_S))
+    assert(!opens_at(&second, 9 * KEY_LIFETIME_S)?)
 
     // That one was due at ten times the lifetime, and somebody comes only as it is about to end.
-    let late = seal_at(9 * KEY_LIFETIME_S)
-    assert(opens_at(&late, 11 * KEY_LIFETIME_S))
-    assert(!opens_at(&late, 11 * KEY_LIFETIME_S + 1))
+    let late = seal_at(9 * KEY_LIFETIME_S)?
+    assert(opens_at(&late, 11 * KEY_LIFETIME_S)?)
+    assert(!opens_at(&late, 11 * KEY_LIFETIME_S + 1)?)
+    Ok(())
 }
 
-test "a ticket that another made, or changed, is not opened" fn{Random}(heap: Heap) {
+test "a ticket that another made, or changed, is not opened" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     with Clock = SetClock.at(Time.from_unix(0, 0)) {
         let tickets = TicketRotator.new()
-        let ticket = some(tickets.encrypt(heap, &[1, 2, 3]))
-        assert(TicketRotator.new().decrypt(heap, &ticket) is None)
+        let ticket = some(tickets.encrypt(heap, &[1, 2, 3])?)
+        assert(TicketRotator.new().decrypt(heap, &ticket)? is None)
         for i in 0..ticket.len() {
-            mut changed = Vec.from_slice(heap, &ticket)
+            mut changed = Vec.from_slice(heap, &ticket)?
             changed[i] ^= 1
-            assert(tickets.decrypt(heap, &changed) is None)
-            assert(tickets.decrypt(heap, &ticket[..i]) is None)
+            assert(tickets.decrypt(heap, &changed)? is None)
+            assert(tickets.decrypt(heap, &ticket[..i])? is None)
         }
         let most = TICKET_LEN_MAX - KEY_NAME_SIZE - NONCE_SIZE - TAG_SIZE
-        let message = Vec.filled(heap, most + 1, 0_u8)
-        assert(some(tickets.encrypt(heap, &message[1..])).len() == TICKET_LEN_MAX)
-        assert(tickets.encrypt(heap, &message) is None)
+        let message = Vec.filled(heap, most + 1, 0_u8)?
+        assert(some(tickets.encrypt(heap, &message[1..])?).len() == TICKET_LEN_MAX)
+        assert(tickets.encrypt(heap, &message)? is None)
     }
+    Ok(())
 }

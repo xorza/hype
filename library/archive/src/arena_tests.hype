@@ -2,27 +2,30 @@
 @when(test) module
 
 use core.arena.Arena
+use core.failing_alloc.FailingAlloc
 use entry.Entry
 use tar_reader.TarReader
 use tar_writer.TarWriter
 use zip.Zip
 use zip_writer.{ZipMethod, ZipWriter}
 
-test "an archive is written and read on an arena, of entries that lie on the heap" fn(heap: Heap) {
-    let arena = Arena.new(heap)
+test "an archive is written and read on an arena, of entries that lie on the heap" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
     let name = String.from(
         heap,
         "notes/a name that is longer than the head of a tar has room for, so that a line of its own is written before it, as it has to be.txt",
-    )
+    )?
     let bytes = "what it holds".as_bytes()
     let entry = Entry(name: name.move(), size: u64.from(bytes.len()))
 
     mut on_heap = TarWriter.new(heap)
-    on_heap.add(&entry, bytes)
+    on_heap.add(&entry, bytes)?
     mut writer = TarWriter.new(&arena)
-    writer.add(&entry, bytes)
-    let tar: Vec<u8, &Arena> = writer.move().finish()
-    assert(tar.as_slice() == on_heap.move().finish().as_slice())
+    writer.add(&entry, bytes)?
+    let tar: Vec<u8, &Arena> = writer.move().finish()?
+    assert(tar.as_slice() == on_heap.move().finish()?.as_slice())
     mut reader = TarReader.new(&arena)
     let step = reader.step(&tar) catch _ { panic("it was written here") }
     let found: &Entry<&Arena> = match &step.part {
@@ -35,11 +38,59 @@ test "an archive is written and read on an arena, of entries that lie on the hea
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Fast)] {
         mut writer = ZipWriter.new(&arena, *method)
         assert(writer.add(&entry, bytes) == Ok(()))
-        let packed: Vec<u8, &Arena> = writer.move().finish()
+        let packed: Vec<u8, &Arena> = writer.move().finish()?
         let zip = Zip.open(&arena, &packed, 10) catch _ { panic("it was written here") }
         assert(zip.find(&entry.name) == Some(0))
         assert(zip.entries()[0].kind is .File)
         let held = zip.read(&arena, 0, 100) catch _ { panic("it was written here") }
         assert(held.as_slice() == bytes)
     }
+    Ok(())
+}
+
+test "what finds no memory leaves an archive as it was" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let bytes = Vec.filled(heap, 700, 0x61_u8)?
+    let long =
+        "a name that is longer than the head of a tar has room for, so that a line of its own is written before it, as it has to be"
+    let entries = [
+        Entry(name: String.from(heap, "one")?, size: 700),
+        Entry(name: String.from(heap, long)?, size: 700),
+    ]
+    mut tar = TarWriter.new(heap)
+    mut zip = ZipWriter.new(heap, .Deflate(.Fast))
+    for entry in &entries {
+        tar.add(entry, &bytes)?
+        assert(zip.add(entry, &bytes) == Ok(()))
+    }
+    let (tar:, zip:) = (tar: tar.move().finish()?, zip: zip.move().finish()?)
+    // Each that fails is asked for once more.
+    FailingAlloc.each(heap, |alloc| {
+        mut writer = TarWriter.new(alloc)
+        mut result: Result<(), OutOfMemory> = Ok(())
+        for entry in &entries {
+            if writer.add(entry, &bytes) is Err(why) {
+                result = Err(why)
+                writer.add(entry, &bytes)?
+            }
+        }
+        assert(writer.move().finish()?.as_slice() == tar.as_slice())
+        result
+    })
+    FailingAlloc.each(heap, |alloc| {
+        mut writer = ZipWriter.new(alloc, .Deflate(.Fast))
+        mut result: Result<(), OutOfMemory> = Ok(())
+        for entry in &entries {
+            if writer.add(entry, &bytes) is Err(why) {
+                assert(why == .OutOfMemory)
+                result = Err(OutOfMemory())
+                if writer.add(entry, &bytes) is Err(why) {
+                    assert(why == .OutOfMemory)
+                    return result
+                }
+            }
+        }
+        assert(writer.move().finish()?.as_slice() == zip.as_slice())
+        result
+    })
+    Ok(())
 }

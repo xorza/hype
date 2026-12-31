@@ -26,11 +26,11 @@ export struct Unstated {
     export is_placed: bool,
 }
 
-export fn unstated(code: &Code, node: NodeId) -> Unstated {
+export fn unstated(code: &Code, node: NodeId) -> Result<Unstated, OutOfMemory> {
     let heap = code.program.heap
     mut open = Open(code:, numbers: Vec.new(heap), by_node: Vec.new(heap))
-    let is_placed = open.said(node) == .Place
-    Unstated(numbers: open.numbers.move(), is_placed:)
+    let is_placed = open.said(node)? == .Place
+    Ok(Unstated(numbers: open.numbers.move(), is_placed:))
 }
 
 struct Open {
@@ -58,7 +58,7 @@ struct Given { ty: TyId, value: ExprId }
 
 impl Open {
     /// Pushes the numbers of `node` where it says nothing, and none elsewhere.
-    fn said(self: &mut Self, node: NodeId) -> Said {
+    fn said(self: &mut Self, node: NodeId) -> Result<Said, OutOfMemory> {
         let ast = self.code.ast()
         match ast.node(node) {
             .Int | .Float => self.number(node, node),
@@ -84,10 +84,10 @@ impl Open {
                 rhs:,
             ) => self.alike(&[lhs, rhs]),
             // A comparison is a `bool`, and an assignment has no value.
-            .Binary(..) | .Is(..) => .Type,
-            .Field(base:, ..) => match self.name(node) {
+            .Binary(..) | .Is(..) => Ok(.Type),
+            .Field(base:, ..) => match self.name(node)? {
                 .Type => self.said(base),
-                said => said,
+                said => Ok(said),
             },
             .Tuple(values) | .Fields(values) => self.any(ast.list(values)),
             .ArrayLiteral(values) => self.alike(ast.list(values)),
@@ -102,9 +102,9 @@ impl Open {
             .Arm(value:, ..) => self.part(value),
             .Block(statements) => match ast.list(statements).last() {
                 Some(last) => self.part(*last),
-                None => .Type,
+                None => Ok(.Type),
             },
-            .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => .NoValue,
+            .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => Ok(.NoValue),
             .Name => self.name(node),
             .Char |
             .True |
@@ -120,7 +120,7 @@ impl Open {
             .ComptimeCheck(..) |
             .Defer(_) |
             .ComptimeFn(..) |
-            .Error => .Type,
+            .Error => Ok(.Type),
             // No value is one of these.
             .File(..) |
             .Doc |
@@ -158,118 +158,126 @@ impl Open {
             .FnType(..) |
             .ExternFnType(..) |
             .MutBind(_) |
-            .Wildcard => .Type,
+            .Wildcard => Ok(.Type),
         }
     }
 
     /// The number written at `literal`, which `whole` is with its sign.
-    fn number(self: &mut Self, literal: NodeId, whole: NodeId) -> Said {
+    fn number(self: &mut Self, literal: NodeId, whole: NodeId) -> Result<Said, OutOfMemory> {
         let code = self.code
         let file = &code.program.sources.files()[code.file]
         let number = NumberLiteral.read(file.slice(code.ast().span(file.text(), literal))) else {
-            return .Type
+            return Ok(.Type)
         }
         if number.suffix is Some(_) {
-            return .Type
+            return Ok(.Type)
         }
-        let expr = self.expr_at(whole, |expr| expr is .Literal(_)) else { return .Type }
-        self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tables.tys[expr]))
-        Said.Nothing
+        let expr = self.expr_at(whole, |expr| expr is .Literal(_))? else { return Ok(.Type) }
+        self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tables.tys[expr]))?
+        Ok(Said.Nothing)
     }
 
     /// Values that are each a part of one.
-    fn any(self: &mut Self, nodes: &[NodeId]) -> Said {
+    fn any(self: &mut Self, nodes: &[NodeId]) -> Result<Said, OutOfMemory> {
         mut said = Said.Type
         for node in nodes {
-            match self.part(*node) {
+            match self.part(*node)? {
                 .Place => said = .Place,
                 .Nothing if said != .Place => said = .Nothing,
                 _ => { },
             }
         }
-        said
+        Ok(said)
     }
 
     /// Values of one type that are there together, so the first says it for the others.
-    fn alike(self: &mut Self, nodes: &[NodeId]) -> Said {
+    fn alike(self: &mut Self, nodes: &[NodeId]) -> Result<Said, OutOfMemory> {
         let start = self.numbers.len()
         mut end = start
         for node in nodes {
-            if self.part(*node) == .Type {
+            if self.part(*node)? == .Type {
                 self.numbers.truncate(start)
-                return .Type
+                return Ok(.Type)
             }
             if end == start {
                 end = self.numbers.len()
             }
             self.numbers.truncate(end)
         }
-        if end == start { Said.Place } else { Said.Nothing }
+        Ok(if end == start { Said.Place } else { Said.Nothing })
     }
 
     /// Values of one type of which one is there, any of which says it. Each number is told, as the others may go.
-    fn one_of(self: &mut Self, nodes: &[NodeId]) -> Said {
+    fn one_of(self: &mut Self, nodes: &[NodeId]) -> Result<Said, OutOfMemory> {
         let start = self.numbers.len()
         mut said = Said.NoValue
         for node in nodes {
-            match self.part(*node) {
+            match self.part(*node)? {
                 .Nothing => said = .Nothing,
                 .Place if said != .Nothing => said = .Place,
                 .Type => {
                     self.numbers.truncate(start)
-                    return .Type
+                    return Ok(.Type)
                 },
                 .Place | .NoValue => { },
             }
         }
-        said
+        Ok(said)
     }
 
     /// What a value says that is a part of another, or one of several: nothing where it is taken there for one
     /// of another type.
-    fn part(self: &mut Self, node: NodeId) -> Said {
-        if self.is_taken_for_another(node) { Said.Place } else { self.said(node) }
+    fn part(self: &mut Self, node: NodeId) -> Result<Said, OutOfMemory> {
+        Ok(if self.is_taken_for_another(node)? { Said.Place } else { self.said(node)? })
     }
 
-    fn is_taken_for_another(self: &mut Self, node: NodeId) -> bool {
+    fn is_taken_for_another(self: &mut Self, node: NodeId) -> Result<bool, OutOfMemory> {
         let hir = &self.code.body.hir
-        self.expr_at(self.code.ast().unwrapped(node), |expr| is_taken_for_another(expr)) is Some(_)
+        Ok(
+            self.expr_at(self.code.ast().unwrapped(node), |expr| is_taken_for_another(expr))? is
+                Some(_),
+        )
     }
 
     /// A variant with no fields, written as a name.
-    fn name(self: &mut Self, node: NodeId) -> Said {
+    fn name(self: &mut Self, node: NodeId) -> Result<Said, OutOfMemory> {
         let hir = &self.code.body.hir
-        let expr = self.expr_at(node, |expr| expr is .Variant(..)) else { return .Type }
+        let expr = self.expr_at(node, |expr| expr is .Variant(..))? else { return Ok(.Type) }
         self.made(expr)
     }
 
-    fn call(self: &mut Self, node: NodeId, callee: NodeId, args: &[NodeId]) -> Said {
+    fn call(
+        self: &mut Self,
+        node: NodeId,
+        callee: NodeId,
+        args: &[NodeId],
+    ) -> Result<Said, OutOfMemory> {
         let code = self.code
         let program = code.program
         let hir = &code.body.hir
         // What it is of is written.
         let is_stated = self.is_stated(callee)
-        if self.expr_at(node, |expr| expr is .Call(..)) is Some(expr) {
+        if self.expr_at(node, |expr| expr is .Call(..))? is Some(expr) {
             if program.types[hir.tables.tys[expr]] is .NeverTy {
-                return .NoValue
+                return Ok(.NoValue)
             }
             if is_stated {
-                return .Type
+                return Ok(.Type)
             }
             let (callee:, given:) = match hir.tables.exprs[expr] {
                 .Call(callee:, args:, ..) => (callee:, given: hir.tables.lists.get(args)),
-                _ => return .Type,
+                _ => return Ok(.Type),
             }
-            let .Done(Ok(signature)) = program.defs.signatures[callee] else { return .Type }
+            let .Done(Ok(signature)) = program.defs.signatures[callee] else { return Ok(.Type) }
             let params = &program.types.lists[signature.params]
             mut pairs = Vec<Given>.new(program.heap)
             for nth in 0..given.len() {
-                pairs.push(Given(ty: params[nth], value: given[nth]))
+                pairs.push(Given(ty: params[nth], value: given[nth]))?
             }
             return self.of_params(node, callee, Some(signature.ret), &pairs)
         }
-        let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
-        if is_stated { Said.Type } else { self.made(made else { return .Type }) }
+        let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))?
+        Ok(if is_stated { Said.Type } else { self.made(made else { return Ok(.Type) })? })
     }
 
     /// Whether a callee is written with what it is of, or with what its type is of.
@@ -282,22 +290,22 @@ impl Open {
     }
 
     /// A struct or a variant that is made, `expr`.
-    fn made(self: &mut Self, expr: ExprId) -> Said {
+    fn made(self: &mut Self, expr: ExprId) -> Result<Said, OutOfMemory> {
         let program = self.code.program
         let tables = &self.code.body.hir.tables
         let def = match program.types[tables.tys[expr]] {
             .Adt(def:, args:) if !program.types.args[args].is_empty() => def,
-            _ => return .Type,
+            _ => return Ok(.Type),
         }
         let (fields:, inits:) = match tables.exprs[expr] {
             .Variant(variant:, inits:) => (fields: variants(program, def)[variant].fields, inits:),
-            .Struct(inits) => (fields: adt_fields(program, def) else { return .Type }, inits:),
-            _ => return .Type,
+            .Struct(inits) => (fields: adt_fields(program, def) else { return Ok(.Type) }, inits:),
+            _ => return Ok(.Type),
         }
         let fields = items_of(&program.adts.fields, fields)
         mut pairs = Vec<Given>.new(program.heap)
         for init in items_of(&tables.inits, inits) {
-            pairs.push(Given(ty: fields[init.field].ty, value: init.value))
+            pairs.push(Given(ty: fields[init.field].ty, value: init.value))?
         }
         self.of_params(tables.nodes[expr], def, None, &pairs)
     }
@@ -310,7 +318,7 @@ impl Open {
         def: DefId,
         ret: Option<TyId>,
         given: &[Given],
-    ) -> Said {
+    ) -> Result<Said, OutOfMemory> {
         let program = self.code.program
         let types = &program.types
         let start = self.numbers.len()
@@ -321,28 +329,30 @@ impl Open {
             let what = if at == node {
                 Said.Type
             } else if types[one.ty] is .Param(_) {
-                self.part(at)
+                self.part(at)?
             } else {
-                self.said(at)
+                self.said(at)?
             }
-            said.push((what:, end: self.numbers.len()))
+            said.push((what:, end: self.numbers.len()))?
         }
         mut is_open = Vec<bool>.new(program.heap)
         for _ in 0..given.len() {
-            is_open.push(false)
+            is_open.push(false)?
         }
         mut is_placed = false
         for param in 0..program.defs.generics[def].len() {
             let holds = |nth: usize| types.holds_param(.Ty(given[nth].ty), param)
-            let says = |what: Said| (0..given.len()).any(|nth| holds(nth) && said[nth].what == what)
-            if ret is Some(ret) && !types.holds_param(.Ty(ret), param) || says(.Type) {
+            let says = |what: Said| (0..given.len()).try_any(
+                |nth| Ok(holds(nth)? && said[nth].what == what),
+            )
+            if ret is Some(ret) && !types.holds_param(.Ty(ret), param)? || says(.Type)? {
                 continue
             }
-            if !says(.Nothing) {
+            if !says(.Nothing)? {
                 is_placed = true
             }
             for nth in 0..given.len() {
-                if holds(nth) && said[nth].what == .Nothing {
+                if holds(nth)? && said[nth].what == .Nothing {
                     is_open[nth] = true
                 }
             }
@@ -352,23 +362,27 @@ impl Open {
             let from = if nth == 0 { start } else { said[nth - 1].end }
             if is_open[nth] {
                 for number in &self.numbers[from..said[nth].end] {
-                    kept.push(*number)
+                    kept.push(*number)?
                 }
             }
         }
         self.numbers.truncate(start)
         for number in &kept {
-            self.numbers.push(*number)
+            self.numbers.push(*number)?
         }
-        if is_placed { Said.Place } else if kept.is_empty() { Said.Type } else { Said.Nothing }
+        Ok(if is_placed { Said.Place } else if kept.is_empty() { Said.Type } else { Said.Nothing })
     }
 
     /// The expression written at `node` that `is_one` says it is, as the language may add others there.
-    fn expr_at(self: &mut Self, node: NodeId, is_one: &fn(Expr) -> bool) -> Option<ExprId> {
+    fn expr_at(
+        self: &mut Self,
+        node: NodeId,
+        is_one: &fn(Expr) -> bool,
+    ) -> Result<Option<ExprId>, OutOfMemory> {
         let hir = &self.code.body.hir
         if self.by_node.is_empty() {
             for expr in hir.tables.exprs.ids() {
-                self.by_node.push(expr)
+                self.by_node.push(expr)?
             }
             self.by_node
                 .as_mut_slice()
@@ -382,9 +396,9 @@ impl Open {
                 break
             }
             if is_one(hir.tables.exprs[*expr]) {
-                return Some(*expr)
+                return Ok(Some(*expr))
             }
         }
-        None
+        Ok(None)
     }
 }

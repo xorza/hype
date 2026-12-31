@@ -62,29 +62,32 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
 
     /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept, with
     /// its place in the order.
-    export fn insert(self: &mut Self, key: K, value: V) {
-        self.replace(key.move(), value.move()).drop()
+    export fn insert(self: &mut Self, key: K, value: V) -> Result<(), OutOfMemory> {
+        self.replace(key.move(), value.move())?.drop()
+        Ok(())
     }
 
     /// As `insert`, and gives the value that was there.
-    export fn replace(self: &mut Self, key: K, value: V) -> Option<V> {
+    export fn replace(self: &mut Self, key: K, value: V) -> Result<Option<V>, OutOfMemory> {
         let hash = hash_of(&key, self.key)
         if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
             let entry = self.entry_mut(nth)
-            return Some(replace(&mut entry.value, value.move()))
+            return Ok(Some(replace(&mut entry.value, value.move())))
         }
-        self.add(hash, key.move(), value.move()).drop()
-        None
+        self.add(hash, key.move(), value.move())?.drop()
+        Ok(None)
     }
 
     /// Puts a key that is not there after all others, and gives its place among them.
-    fn add(self: &mut Self, hash: u64, key: K, value: V) -> usize {
-        mut is_full = !has_room(self.entries.len() + 1, self.places.len()) && self.grow()
+    fn add(self: &mut Self, hash: u64, key: K, value: V) -> Result<usize, OutOfMemory> {
+        // Before the places are made anew, so nothing is left to fail after that.
+        self.entries.reserve(1)?
+        mut is_full = !has_room(self.entries.len() + 1, self.places.len()) && self.grow()?
         let nth = self.entries.len()
         // The number and one more take 32 bits.
         assert(nth < 0xffff_fffe)
-        self.entries.push(Some(Entry(key: key.move(), value: value.move())))
+        self.entries.push(Some(Entry(key: key.move(), value: value.move())))?
         self.len += 1
         let at = put(&mut self.places, hash, nth)
         if !self.taken.is_empty() && count_in(&mut self.taken, at) {
@@ -93,29 +96,30 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         if is_full {
             self.take_key()
         }
-        nth
+        Ok(nth)
     }
 
     /// The value under `key`, which `make` makes where there is none.
-    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> &mut V {
+    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> Result<&mut V, OutOfMemory> {
         let hash = hash_of(&key, self.key)
         let nth = match self.place_of(hash, |there| *there == key) {
             Some(at) => entry_at(self.places[at]),
-            None => self.add(hash, key.move(), make()),
+            None => self.add(hash, key.move(), make())?,
         }
-        &mut self.entry_mut(nth).value
+        Ok(&mut self.entry_mut(nth).value)
     }
 
     /// Holds room for `more` keys past those it has, so as many are put in with none of them moved.
-    export fn reserve(self: &mut Self, more: usize) {
-        self.entries.reserve(more)
+    export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        self.entries.reserve(more)?
         mut count = self.places.len()
         while !has_room(self.entries.len() + more, count) {
             count = twice(count)
         }
-        if count > self.places.len() && self.put_anew(count) {
+        if count > self.places.len() && self.put_anew(count)? {
             self.take_key()
         }
+        Ok(())
     }
 
     /// Hashes every key anew with a key of the map's own.
@@ -158,7 +162,8 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         self.free_place(at)
         self.len -= 1
         if self.entries.len() > self.len * 2 + PLACES_MIN {
-            self.close_gaps()
+            // With no memory for it the gaps stay, until the next is taken out.
+            self.close_gaps() catch _ { }
         }
         let Entry(value:, ..) = entry.move()
         Some(value.move())
@@ -252,21 +257,21 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
     /// Makes room for as many entries again as there are, or more: with the places there are where that is so once
     /// the gaps are closed, and else with twice as many. With less, each few that come and go would move them all.
     /// Says whether a block is full then, of a map with no key.
-    fn grow(self: &mut Self) -> bool {
+    fn grow(self: &mut Self) -> Result<bool, OutOfMemory> {
         if self.entries.len() > self.len {
-            self.close_gaps()
+            self.close_gaps()?
             if self.len * 2 <= self.places.len() / 4 * 3 {
-                return false
+                return Ok(false)
             }
         }
         self.put_anew(twice(self.places.len()))
     }
 
     /// Puts what the places say in `count` new ones, and says whether a block is full then, of a map with no key.
-    fn put_anew(self: &mut Self, count: usize) -> bool {
-        mut places = Vec<u64, A>.filled(self.alloc, count, 0)
+    fn put_anew(self: &mut Self, count: usize) -> Result<bool, OutOfMemory> {
+        mut places = Vec<u64, A>.filled(self.alloc, count, 0)?
         let is_counted = self.key is None && count > BLOCK
-        mut taken = Vec<u16, A>.filled(self.alloc, if is_counted { count / BLOCK } else { 0 }, 0)
+        mut taken = Vec<u16, A>.filled(self.alloc, if is_counted { count / BLOCK } else { 0 }, 0)?
         mut is_full = false
         for place in self.places.as_slice() {
             if *place != 0 {
@@ -278,17 +283,17 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
         }
         self.places = places.move()
         self.taken = taken.move()
-        is_full
+        Ok(is_full)
     }
 
     /// Moves each entry to the front, over what was removed before it. The list keeps its room.
-    fn close_gaps(self: &mut Self) {
+    fn close_gaps(self: &mut Self) -> Result<(), OutOfMemory> {
         // Where each entry goes, by where it is.
         mut to = Vec<u32, A>.new(self.alloc)
-        to.reserve(self.entries.len())
+        to.reserve(self.entries.len())?
         mut len = 0_usize
         for nth in 0..self.entries.len() {
-            to.push(u32.from(len))
+            to.push(u32.from(len))?
             if &self.entries[nth] is Some(_) {
                 if len < nth {
                     self.entries.as_mut_slice().swap(len, nth)
@@ -302,6 +307,7 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
                 *place = filled(*place, usize.from(to[entry_at(*place)]))
             }
         }
+        Ok(())
     }
 }
 
@@ -562,11 +568,13 @@ impl<K, V, A: Alloc> DoubleEndedIterator for Drain<K, V, A> {
     }
 }
 
-test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
+test "a map with few gaps grows, and one with many does not" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut map = Map<u64, u64>.new(heap)
     // Of 16 places 12 are taken at most.
     for key in 0..12_u64 {
-        map.insert(key, key)
+        map.insert(key, key)?
     }
     assert(map.places.len() == 16)
     for key in 0..6_u64 {
@@ -574,12 +582,12 @@ test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
     }
     // 6 are left, half of the room, and their gaps make place for 6 more.
     for key in 12..18_u64 {
-        map.insert(key, key)
+        map.insert(key, key)?
         assert(map.places.len() == 16)
     }
     assert(map.remove(&6_u64) == Some(6))
     // 11 are left, so another would close the gaps again soon.
-    map.insert(18, 18)
+    map.insert(18, 18)?
     assert(map.places.len() == 32)
     mut before = 6_u64
     for (key:, value:) in &map {
@@ -588,6 +596,7 @@ test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
         before = *key
     }
     assert(before == 18)
+    Ok(())
 }
 
 /// The key that hashes to `hash` with no key of the map's own: the seed's inverse takes the seed out.
@@ -598,26 +607,26 @@ fn chosen(hash: u64) -> u64 {
 
 /// The first half of 1,024 places, by keys that are searched for from the first place on, and by keys each at a
 /// place of its own, whose searches end at once while they come in.
-test "a full block of places has the keys hashed anew" fn(heap: Heap) {
+test "a full block of places has the keys hashed anew" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for apart in [0_u64, 1 << 54].as_slice() {
         let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
         mut map = Map<u64, u64>.new(heap)
         for nth in 0..511_u64 {
-            assert(map.replace(key_of(nth), nth) is None)
+            assert(map.replace(key_of(nth), nth)? is None)
         }
         assert(map.places.len() == 1024)
         // One goes and another comes, so as many places are taken.
         assert(map.remove(&key_of(100)) == Some(100))
         assert(map.taken[0] == 510)
-        assert(map.replace(key_of(511), 511) is None)
+        assert(map.replace(key_of(511), 511)? is None)
         assert(map.taken[0] == 511)
         assert(map.key is None)
-        assert(map.replace(key_of(512 - 412), 512) is None)
+        assert(map.replace(key_of(512 - 412), 512)? is None)
         assert(map.key is Some(_))
         assert(map.taken.is_empty())
         // More come, for which it grows.
         for nth in 512..2000_u64 {
-            assert(map.replace(key_of(nth), nth) is None)
+            assert(map.replace(key_of(nth), nth)? is None)
         }
         assert(map.taken.is_empty())
         assert(map.len() == 2000)
@@ -655,19 +664,20 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
         assert(map.get(&key_of(1)) is None)
         assert(map.iter().next() is None)
         for nth in 0..2000_u64 {
-            assert(map.replace(key_of(nth), nth + 1) is None)
+            assert(map.replace(key_of(nth), nth + 1)? is None)
         }
         for nth in 0..2000_u64 {
             assert(map.get(&key_of(nth)) == Some(&(nth + 1)))
         }
     }
+    Ok(())
 }
 
 /// 1,000 keys nobody chose, which no block of 2,048 places is full of.
-test "a map of other keys keeps the fast hash" fn(heap: Heap) {
+test "a map of other keys keeps the fast hash" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = Map<u64, u64>.new(heap)
     for nth in 0..1000_u64 {
-        map.insert(nth, nth)
+        map.insert(nth, nth)?
     }
     assert(map.key is None)
     mut taken = 0_usize
@@ -677,4 +687,5 @@ test "a map of other keys keeps the fast hash" fn(heap: Heap) {
     assert(taken == 1000)
     map.clear()
     assert(map.taken[0] == 0)
+    Ok(())
 }

@@ -71,10 +71,10 @@ impl Transport {
     }
 
     /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
-    pub fn is_of_two(self: &Self, heap: Heap) -> bool {
+    pub fn is_of_two(self: &Self, heap: Heap) -> Result<bool, OutOfMemory> {
         match self {
-            .Plain(_) => false,
-            .Tls(stream) => stream.protocol(heap) is Some(protocol) && protocol.as_str() == H2,
+            .Plain(_) => Ok(false),
+            .Tls(stream) => Ok(stream.protocol(heap)? is Some(protocol) && protocol.as_str() == H2),
         }
     }
 
@@ -157,9 +157,12 @@ impl Transport {
     }
 
     /// The certificates that the other end showed, each in DER and its own first.
-    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    pub fn peer_certificates<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         match self {
-            .Plain(_) => Vec.new(alloc),
+            .Plain(_) => Ok(Vec.new(alloc)),
             .Tls(stream) => stream.peer_certificates(alloc),
         }
     }

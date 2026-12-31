@@ -16,7 +16,7 @@ pub struct OfRoot { }
 /// A type that a value of a manifest is read as.
 pub trait Written {
     /// Reads `value`. What is wrong with it is reported.
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self>
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory>
 
     /// What a field of it is that a file leaves out. `None` where that is wrong.
     fn where_missing(heap: Heap) -> Option<Self> {
@@ -24,16 +24,24 @@ pub trait Written {
     }
 
     /// Offers what may be written at `cursor`, which stands from a value of the type on. Nothing of a text or a number.
-    fn offer(cursor: Cursor, offers: &mut Offers) { }
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
+        Ok(())
+    }
 }
 
 /// An entry of a list whose names the file chooses: `json: Path("../json")`.
 pub trait Entry {
     /// Reads the entry that `field` is, by `name`. What is wrong with it is reported.
-    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self>
+    fn read_entry(
+        reader: &mut Reader,
+        name: Id<Str>,
+        field: &NamedField,
+    ) -> Result<Option<Self>, OutOfMemory>
 
     /// Offers what may be written at `cursor`, which stands from the value of an entry on.
-    fn offer_entry(cursor: Cursor, offers: &mut Offers) { }
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
+        Ok(())
+    }
 
     /// What a list of them is written as.
     fn form() -> Form
@@ -71,24 +79,24 @@ pub trait Fields {
     }
 
     /// Reads the struct that `value` is. Everything wrong is reported.
-    fn read_fields(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read_fields(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let ast = reader.ast
         let (at:, args:) = (Self.written(reader, value) else {
-            reader.expected(Self.form(), value)
-            return None
+            reader.expected(Self.form(), value)?
+            return Ok(None)
         })
         mut slots = Slots<Self>(comptime for f in Self.fields { f.name: .Missing })
         for arg in ast.list(args) {
-            let field = reader.field(*arg, .Field) else { continue }
+            let field = reader.field(*arg, .Field)? else { continue }
             mut is_known = false
             comptime for f in Self.fields {
                 if reader.text_at(field.name_at) == f.name {
                     is_known = true
-                    fill(reader, &field, &mut slots.field<f.name>())
+                    fill(reader, &field, &mut slots.field<f.name>())?
                 }
             }
             if !is_known {
-                reader.error(.UnknownField(field.name_at))
+                reader.error(.UnknownField(field.name_at))?
             }
         }
         mut is_whole = true
@@ -109,41 +117,44 @@ pub trait Fields {
             }
         }
         if !is_whole {
-            reader.error(.Expected(form: Self.form(), at:))
+            reader.error(.Expected(form: Self.form(), at:))?
         }
-        Some(
-            Self(comptime for f in Self.fields {
-                f.name: match slots.field<f.name>().move() {
-                    .Read(value) => value.move(),
-                    _ => return None,
-                },
-            }),
+        Ok(
+            Some(
+                Self(comptime for f in Self.fields {
+                    f.name: match slots.field<f.name>().move() {
+                        .Read(value) => value.move(),
+                        _ => return Ok(None),
+                    },
+                }),
+            ),
         )
     }
 
     /// Offers the struct, or what may be written in it.
-    fn offer_fields(cursor: Cursor, offers: &mut Offers) {
+    fn offer_fields(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         if cursor.is_here() {
             comptime ABOUT = Self.attr<About>() else { panic("a struct says what it is") }
-            offers.add(Self.name, .Fields, ABOUT.text)
+            offers.add(Self.name, .Fields, ABOUT.text)?
         }
-        let (field:, rest:) = (cursor.within(Self.name) else { return })
+        let (field:, rest:) = (cursor.within(Self.name) else { return Ok(()) })
         comptime for f in Self.fields {
             if field is Some(name) {
                 if name == f.name {
-                    offer<f.type>(rest, offers)
+                    offer<f.type>(rest, offers)?
                 }
             } else {
                 comptime ABOUT = f.attr<About>() else { panic("a field says what it is") }
-                offers.add(f.name, .Field, ABOUT.text)
+                offers.add(f.name, .Field, ABOUT.text)?
             }
         }
+        Ok(())
     }
 
     /// Reports each field of the root's that `value` has: a member has none.
-    fn leave_to_root(reader: &mut Reader, value: NodeId) {
+    fn leave_to_root(reader: &mut Reader, value: NodeId) -> Result<(), OutOfMemory> {
         let ast = reader.ast
-        let (args:, ..) = (Self.written(reader, value) else { return })
+        let (args:, ..) = (Self.written(reader, value) else { return Ok(()) })
         for arg in ast.list(args) {
             // One with no name is told of as the fields are read.
             let .Labeled(name:, ..) = ast.node(*arg) else { continue }
@@ -151,26 +162,32 @@ pub trait Fields {
             comptime for f in Self.fields {
                 comptime if f.attr<OfRoot>() is Some(_) {
                     if reader.text_at(at) == f.name {
-                        reader.error(.OfWorkspace(at))
+                        reader.error(.OfWorkspace(at))?
                     }
                 }
             }
         }
+        Ok(())
     }
 }
 
-fn fill<T: Written>(reader: &mut Reader, field: &NamedField, slot: &mut Slot<T>) {
+fn fill<T: Written>(
+    reader: &mut Reader,
+    field: &NamedField,
+    slot: &mut Slot<T>,
+) -> Result<(), OutOfMemory> {
     if !(slot is .Missing) {
-        reader.error(.DuplicateField(field.name_at))
-        return
+        reader.error(.DuplicateField(field.name_at))?
+        return Ok(())
     }
-    *slot = match T.read(reader, field.value) {
+    *slot = match T.read(reader, field.value)? {
         Some(value) => .Read(value.move()),
         None => .Wrong,
     }
+    Ok(())
 }
 
-fn offer<T: Written>(cursor: Cursor, offers: &mut Offers) {
+fn offer<T: Written>(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
     T.offer(cursor, offers)
 }
 
@@ -180,60 +197,61 @@ fn where_missing<T: Written>(heap: Heap) -> Option<T> {
 
 /// What a list of names holds: a field for each, a name once. Everything wrong is reported.
 impl<T: Entry> Written for Vec<T> {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         mut entries = Vec<T>.new(reader.heap)
         mut names = Vec<Id<Str>>.new(reader.heap)
         let fields = match reader.ast.node(value) {
             .Tuple(fields) => reader.ast.list(fields),
-            .Unit => return Some(entries.move()),
+            .Unit => return Ok(Some(entries.move())),
             _ => {
-                reader.expected(T.form(), value)
-                return None
+                reader.expected(T.form(), value)?
+                return Ok(None)
             },
         }
         for field in fields {
-            let field = reader.field(*field, T.form()) else { continue }
+            let field = reader.field(*field, T.form())? else { continue }
             let text = reader.text
-            let name = reader.symbols.intern(&text[field.name_at.start()..field.name_at.end()])
+            let name = reader.symbols.intern(&text[field.name_at.start()..field.name_at.end()])?
             if names.contains(&name) {
-                reader.error(.DuplicateName(field.name_at))
+                reader.error(.DuplicateName(field.name_at))?
                 continue
             }
-            names.push(name)
-            if T.read_entry(reader, name, &field) is Some(entry) {
-                entries.push(entry.move())
+            names.push(name)?
+            if T.read_entry(reader, name, &field)? is Some(entry) {
+                entries.push(entry.move())?
             }
         }
-        Some(entries.move())
+        Ok(Some(entries.move()))
     }
 
     fn where_missing(heap: Heap) -> Option<Self> {
         if T.is_required() { None } else { Some(Vec.new(heap)) }
     }
 
-    fn offer(cursor: Cursor, offers: &mut Offers) {
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         if cursor.within("") is Some((field: Some(_), rest:)) {
-            T.offer_entry(rest, offers)
+            T.offer_entry(rest, offers)?
         }
+        Ok(())
     }
 }
 
 impl<T: Written> Written for Stated<T> {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        let of = T.read(reader, value)?
-        Some(Stated(of: of.move(), at: reader.ast.span(reader.text, value)))
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let of = T.read(reader, value)? else { return Ok(None) }
+        Ok(Some(Stated(of: of.move(), at: reader.ast.span(reader.text, value))))
     }
 }
 
 impl<T: Written> Written for Option<T> {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         if reader.is_name(value, "None") {
-            return Some(None)
+            return Ok(Some(None))
         }
-        Some(Some(T.read(reader, value)?))
+        Ok(Some(Some((T.read(reader, value)? else { return Ok(None) }))))
     }
 
-    fn offer(cursor: Cursor, offers: &mut Offers) {
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         T.offer(cursor, offers)
     }
 
@@ -243,34 +261,35 @@ impl<T: Written> Written for Option<T> {
 }
 
 impl Written for Repository {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
         reader.read_text(value, .Repository, |text| Repository.new(heap, text))
     }
 }
 
 impl Written for ContentHash {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        reader.read_text(value, .Hash, |text| ContentHash.new(text))
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        reader.read_text(value, .Hash, |text| Ok(ContentHash.new(text)))
     }
 }
 
 impl Written for bool {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         match reader.ast.node(value) {
-            .True => Some(true),
-            .False => Some(false),
+            .True => Ok(Some(true)),
+            .False => Ok(Some(false)),
             _ => {
-                reader.expected(.Bool, value)
-                None
+                reader.expected(.Bool, value)?
+                Ok(None)
             },
         }
     }
 
-    fn offer(cursor: Cursor, offers: &mut Offers) {
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         if cursor.is_here() {
-            offers.add("true", .Word, "")
-            offers.add("false", .Word, "")
+            offers.add("true", .Word, "")?
+            offers.add("false", .Word, "")?
         }
+        Ok(())
     }
 }

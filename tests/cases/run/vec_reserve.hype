@@ -1,11 +1,11 @@
 //- package.hon
 Package(
-    name: "corpus.panic_vec_reserve",
+    name: "corpus.vec_reserve",
 )
 //- src/main.hype
 // More bytes than any whole pages are.
 
-fn main(heap: Heap) {
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
     mut list: Vec<u8> = Vec.new(heap)
     list.reserve(!0_usize - 10)
 }

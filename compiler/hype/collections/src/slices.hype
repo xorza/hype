@@ -11,12 +11,12 @@ impl<T: Copy> Slices<T> {
         Slices(items: Vec.new(heap), runs: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, slice: &[T]) -> Id<[T]> {
+    export fn push(self: &mut Self, slice: &[T]) -> Result<Id<[T]>, OutOfMemory> {
         let start = self.items.len()
-        self.items.push_all(slice)
+        self.items.push_all(slice)?
         let id = Id<[T]>.new(self.runs.len())
-        self.runs.push(Run.new(start, self.items.len()))
-        id
+        self.runs.push(Run.new(start, self.items.len()))?
+        Ok(id)
     }
 
     /// How many slices there are.
@@ -30,8 +30,13 @@ impl<T: Copy> Slices<T> {
     }
 
     /// Others under the same ids, in room for those alone.
-    export fn copied(self: &Self, heap: Heap) -> Slices<T> {
-        Slices(items: Vec.from_slice(heap, &self.items), runs: Vec.from_slice(heap, &self.runs))
+    export fn copied(self: &Self, heap: Heap) -> Result<Slices<T>, OutOfMemory> {
+        Ok(
+            Slices(
+                items: Vec.from_slice(heap, &self.items)?,
+                runs: Vec.from_slice(heap, &self.runs)?,
+            ),
+        )
     }
 }
 
@@ -43,17 +48,19 @@ impl<T: Copy> Index<Id<[T]>> for Slices<T> {
     }
 }
 
-test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
+test "a slice is had by its id, and a copy grows by itself" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut slices = Slices<u8>.new(heap)
-    let first = slices.push(&[3, 5])
-    let none = slices.push(&[])
-    let equal = slices.push(&[3, 5])
+    let first = slices.push(&[3, 5])?
+    let none = slices.push(&[])?
+    let equal = slices.push(&[3, 5])?
     assert(slices.len() == 3)
     assert(first != equal)
     assert(slices[none].is_empty())
 
-    mut copy = slices.copied(heap)
-    let last = copy.push(&[7])
+    mut copy = slices.copied(heap)?
+    let last = copy.push(&[7])?
     for item in copy.items_mut() {
         *item += 1
     }
@@ -64,4 +71,5 @@ test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
     assert(&copy[last] == &[8])
     assert(slices.len() == 3)
     assert(&slices[equal] == &[3, 5])
+    Ok(())
 }

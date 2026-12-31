@@ -1,6 +1,6 @@
 # A failed allocation is an error
 
-A program survives any allocation that fails. Today it is a panic, which ends the program, and no container can say that it failed.
+A program survives any allocation that fails. Whatever asks for memory gives a `Result` now. A program cannot yet say how much it may take, and the library's connections take the heap alone.
 
 ## What it looks like
 
@@ -50,7 +50,7 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 
 - **Every allocator reports it, the heap too.** One rule, as Zig has it, and it reaches what takes a `Heap` alone: files, `tls` and `http`.
   - Refused: `try_` calls beside those that panic, as [Rust's](https://rust-lang.github.io/rfcs/2116-alloc-me-maybe.html), two ways to do one thing, by which a library still ends the program; a failure type that belongs to the allocator, by which code on the heap still panics.
-  - Cost: some 8,200 functions of ours of 23,200 come to give a `Result`, and 36,000 calls have a `?`, by the calls that each checked body has: a function that calls one that allocates is one too.
+  - Cost: some 7,300 functions of ours of 23,200 come to give a `Result`, as a function that calls one that allocates is one too.
 - **The heap has a limit that a program may set, as Linux seldom refuses memory.** It [grants more than it has](https://docs.kernel.org/mm/overcommit-accounting.html) and kills the process that touches it: a program held to 200 MiB by a cgroup died with status 137 and no panic. The limit is on the pages of the heap, so it is looked at where pages are mapped and not at each allocation. Stacks and what a C library takes are not in it.
   - Refused: a limit taken from the container by itself, as [.NET](https://devblogs.microsoft.com/dotnet/running-with-server-gc-in-a-small-container-scenario-part-1-hard-limit-for-the-gc-heap/) does, a file read at each start and a failure at a number nobody wrote.
 - **`Limited` is for one part of a program**, as the heap's limit lets one request take what all others need.
@@ -58,16 +58,22 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 - **An error type that holds it has a variant `OutOfMemory` and a `From`**, so `?` converts it as any other. A function that gave an `Option` and allocates gives a `Result` of one, as `None` would say that there is no such value.
 - **A text reports once, at its end.** `Show` and `Writer` stay as they are: the `String` that is written to keeps that it failed, takes no more, and `append` says so.
 - **A closure given to `map` that allocates gives way to a loop**, in which `?` leaves the function around it. One given to what hands on whatever it gives, as `Mutex.lock` or `Tasks.join`, gives a `Result`, and the `?` stands after that call.
-- **`Tasks.each` has room for a run before it asks for the next item**, so it holds no item that it can not hand over. Where there is none it waits for the runs there are, and gives the error.
+- **`Tasks.each` has room for a run before it asks for the next item**, so it holds no item that it can not hand over. Where there is none it waits for one that runs to end, and goes on with its room. It gives the error where none runs.
 - **A destructor asks for no memory**, as it has nowhere to report to. Eight of `gpu` and `window` do, as each gives back by a queue that may grow: what they need is asked for as the thing is made.
 - **Two panics stay**: a program out of stack, and one that has no memory to start its runtime, before `main`.
 
 ## Batches
 
-1. **What needs thought goes before the change**, each a commit of its own and green: destructors that allocate, the traits whose methods come to allocate, closures that a `?` has to leave.
-2. **`Alloc`, the containers and all that calls them report it, in one commit**, as nothing between the two compiles. A script does it by the calls that the compiler found, and what it can not decide is done by hand. Both compilers and the shared cases change with it.
-3. **`Limited`, and the heap's limit.**
-4. **An allocator for tests that fails the nth allocation**, and tests that run the containers, `serial` and an `http` request with each n until none fails, as Zig's `checkAllAllocationFailures`. Each run gives back all it took.
-5. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
+What is left, the change itself being made.
+
+1. **What a library exports takes any allocator**, so a program may give it an arena, and a `Limited` once there is one. Each exported function and type that holds a `Heap` is looked at, those of `crypto`, `gpu` and `window` first, and what a connection of `tls` or `http` holds too, which `library/AGENTS.md` keeps on the heap today. Two reasons remain for a `Heap`: an operation of an effect or of a `dyn`, whose table has one function for all, and what `Decode` or `Args` fills, as the type that is read names its allocator itself.
+2. **`Limited`, and the heap's limit.**
+3. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The writers of `serial` and of `archive` and the unpackers of `compress` are run by it already. The containers and what batch 1 has take any allocator come next, and with them what a sweep of the heap found and no test holds yet:
+   - An answer of HTTP/1.1 whose head finds no memory is given up, and nothing goes out behind it.
+   - A connection of HTTP/2 for whose requests there is no room ends, and its client does not wait for its time.
+   - A body whose unpacked bytes find no memory gives that error from there on, and none of the next bytes.
+   - `Authorities.add_pem` and `Trust.add_pem` trust none of a text that they fail on.
+   - `Watch.next` tells after an error what it had not told.
+4. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
 
 Then `DESIGN.md` has the rules under "Allocators", and this file is deleted.

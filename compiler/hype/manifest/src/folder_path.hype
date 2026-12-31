@@ -11,28 +11,28 @@ export fn is_inward(path: &Str) -> bool {
 
 /// The folder that `path` leads to from `folder`, each of a tree whose root is the empty path. `None`
 /// where it leaves the tree.
-export fn within(heap: Heap, folder: &Str, path: &Str) -> Option<String> {
+export fn within(heap: Heap, folder: &Str, path: &Str) -> Result<Option<String>, OutOfMemory> {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
-        return None
+        return Ok(None)
     }
     mut names = Vec<&Str>.new(heap)
     for part in &[folder, path] {
         for name in part.split('/') {
             match name {
                 "" | "." => { },
-                ".." => names.pop()?.drop(),
-                _ => names.push(name),
+                ".." => (names.pop() else { return Ok(None) }).drop(),
+                _ => names.push(name)?,
             }
         }
     }
     mut whole = String.new(heap)
     for name in &names {
-        whole = join(heap, &whole, *name)
+        whole = join(heap, &whole, *name)?
     }
-    Some(whole.move())
+    Ok(Some(whole.move()))
 }
 
-test "a path leads to a folder of its tree" fn(heap: Heap) {
+test "a path leads to a folder of its tree" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paths = [
         (folder: "", path: "a", to: Some("a")),
         (folder: "a/b", path: "../c", to: Some("a/c")),
@@ -46,10 +46,11 @@ test "a path leads to a folder of its tree" fn(heap: Heap) {
         (folder: "a", path: "..\\b", to: None),
     ]
     for one in &paths {
-        let given = within(heap, one.folder, one.path)
+        let given = within(heap, one.folder, one.path)?
         assert((given is Some(_)) == (one.to is Some(_)))
         if &given is Some(folder) {
             assert(Some(folder.as_str()) == one.to)
         }
     }
+    Ok(())
 }

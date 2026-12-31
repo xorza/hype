@@ -179,16 +179,16 @@ impl LangOperator {
 }
 
 @when(test)
-fn all_of<T>(heap: Heap) -> Vec<T> {
+fn all_of<T>(heap: Heap) -> Result<Vec<T>, OutOfMemory> {
     mut all = Vec<T>.new(heap)
     comptime for v in T.variants {
-        all.push(v())
+        all.push(v())?
     }
-    all
+    Ok(all.move())
 }
 
-test "an operator is found by its method" fn(heap: Heap) {
-    for op in &all_of<BinOp>(heap) {
+test "an operator is found by its method" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    for op in &all_of<BinOp>(heap)? {
         for operator in &[LangOperator.Binary(*op), .Assign(*op)] {
             if operator.method() is Some(method) {
                 assert(LangOperator.find(method.item, method.name) == Some(*operator))
@@ -200,6 +200,7 @@ test "an operator is found by its method" fn(heap: Heap) {
     }
     assert(LangOperator.find(.Eq, "add") is None)
     assert(LangOperator.find(.OptionTy, "add") is None)
+    Ok(())
 }
 
 test "a type has the traits of its operators" {

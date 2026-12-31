@@ -78,7 +78,7 @@ impl DeframerVecBuffer {
     ///
     /// The room doubles each time that all of it was used, so a connection that receives little holds little. One larger than a
     /// record takes was of a handshake, and is given back once it is empty.
-    pub fn unfilled(self: &mut Self, in_handshake: bool) -> Option<&mut [u8]> {
+    pub fn unfilled(self: &mut Self, in_handshake: bool) -> Result<Option<&mut [u8]>, OutOfMemory> {
         let allow_max = if in_handshake { MAX_HANDSHAKE_SIZE } else { MAX_WIRE_SIZE }
         if self.start > 0 {
             self.buf.as_mut_slice().copy_within(self.start..self.end, 0)
@@ -86,16 +86,16 @@ impl DeframerVecBuffer {
             self.start = 0
         }
         if self.end >= allow_max {
-            return None
+            return Ok(None)
         }
         if self.end == 0 && self.buf.len() > MAX_WIRE_SIZE {
             self.buf = Vec.new(self.heap)
         }
         let room = self.buf.len()
         if self.end == room {
-            self.buf.resize(min(max(2 * room, FIRST_ROOM), allow_max), 0)
+            self.buf.resize(min(max(2 * room, FIRST_ROOM), allow_max), 0)?
         }
-        Some(&mut self.buf[self.end..min(self.buf.len(), allow_max)])
+        Ok(Some(&mut self.buf[self.end..min(self.buf.len(), allow_max)]))
     }
 
     /// `count` bytes were written to what `unfilled` gave.
@@ -105,54 +105,60 @@ impl DeframerVecBuffer {
     }
 }
 
-test "the room for what is received doubles where all of it was used, and has an end" fn(
-    heap: Heap,
-) {
-    mut buffer = DeframerVecBuffer.new(heap)
-    let room = |buffer: &mut DeframerVecBuffer, in_handshake: bool| {
-        match buffer.unfilled(in_handshake) {
-            Some(room) => room.len(),
-            None => 0,
-        }
+@when(test)
+fn room_of(buffer: &mut DeframerVecBuffer, in_handshake: bool) -> Result<usize, OutOfMemory> {
+    match buffer.unfilled(in_handshake)? {
+        Some(room) => Ok(room.len()),
+        None => Ok(0),
     }
-    assert(room(&mut buffer, false) == 4096)
-    buffer.received(96)
-    assert(room(&mut buffer, false) == 4000)
-    buffer.received(4000)
-    assert(room(&mut buffer, false) == 4096)
-    buffer.received(4096)
-    assert(room(&mut buffer, false) == 8192)
-    buffer.received(8192)
-    // 2^14 and 2 KB, and a header of five bytes, of which there is one too few.
-    assert(room(&mut buffer, false) == 18437 - 16384)
-    buffer.received(18437 - 16384)
-    assert(room(&mut buffer, false) == 0)
-    assert(room(&mut buffer, true) == 18437)
-    buffer.discard(37)
-    assert(buffer.filled().len() == 18400)
-    assert(room(&mut buffer, true) == 18437 + 37)
-    buffer.received(18437 + 37)
-    // 2 * 18437 doubled is more than the 65535 there may be.
-    assert(room(&mut buffer, true) == 65535 - 36874)
-    buffer.received(65535 - 36874)
-    assert(room(&mut buffer, true) == 0)
-    // Of a handshake that is over nothing is kept, and neither is its room.
-    buffer.discard(65535)
-    assert(room(&mut buffer, false) == 4096)
 }
 
-test "what is left after a part was discarded moves to the front" fn(heap: Heap) {
+test "the room for what is received doubles where all of it was used, and has an end" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut buffer = DeframerVecBuffer.new(heap)
-    let room = buffer.unfilled(false) else { panic("full") }
+    assert(room_of(&mut buffer, false)? == 4096)
+    buffer.received(96)
+    assert(room_of(&mut buffer, false)? == 4000)
+    buffer.received(4000)
+    assert(room_of(&mut buffer, false)? == 4096)
+    buffer.received(4096)
+    assert(room_of(&mut buffer, false)? == 8192)
+    buffer.received(8192)
+    // 2^14 and 2 KB, and a header of five bytes, of which there is one too few.
+    assert(room_of(&mut buffer, false)? == 18437 - 16384)
+    buffer.received(18437 - 16384)
+    assert(room_of(&mut buffer, false)? == 0)
+    assert(room_of(&mut buffer, true)? == 18437)
+    buffer.discard(37)
+    assert(buffer.filled().len() == 18400)
+    assert(room_of(&mut buffer, true)? == 18437 + 37)
+    buffer.received(18437 + 37)
+    // 2 * 18437 doubled is more than the 65535 there may be.
+    assert(room_of(&mut buffer, true)? == 65535 - 36874)
+    buffer.received(65535 - 36874)
+    assert(room_of(&mut buffer, true)? == 0)
+    // Of a handshake that is over nothing is kept, and neither is its room.
+    buffer.discard(65535)
+    assert(room_of(&mut buffer, false)? == 4096)
+    Ok(())
+}
+
+test "what is left after a part was discarded moves to the front" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut buffer = DeframerVecBuffer.new(heap)
+    let room = buffer.unfilled(false)? else { panic("full") }
     (&mut room[..5]).copy_from(&[1, 2, 3, 4, 5])
     buffer.received(5)
     buffer.discard(2)
     assert(buffer.filled() == &[3, 4, 5])
-    buffer.unfilled(false).drop()
+    buffer.unfilled(false)?.drop()
     assert(buffer.filled() == &[3, 4, 5])
     assert(buffer.filled_mut() == &mut [3, 4, 5])
     buffer.discard(3)
     assert(buffer.filled().is_empty())
+    Ok(())
 }
 
 test "what is discarded is no more of what was processed" {

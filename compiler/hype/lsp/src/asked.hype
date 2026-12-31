@@ -24,8 +24,8 @@ impl Decode for Given {
         Ok(.Here)
     }
 
-    fn where_missing(_heap: Heap) -> Option<Given> {
-        Some(.Missing)
+    fn where_missing(_heap: Heap) -> Result<Option<Given>, OutOfMemory> {
+        Ok(Some(.Missing))
     }
 }
 
@@ -34,6 +34,7 @@ impl Head {
         let head: Head = json.read(heap, message) catch error {
             fail match error.kind() {
                 .WrongKind(_) | .Twice => .BadRequest,
+                .OutOfMemory => .OutOfMemory,
                 _ => .NoJson,
             }
         }
@@ -51,7 +52,9 @@ struct Message<T> { params: T }
 
 /// The parameters of `message`, or that they are not what its method takes.
 pub fn params<T: Decode>(heap: Heap, message: &Str) -> Result<T, Failure> {
-    let message: Message<T> = json.read(heap, message) catch _ { fail .BadParams }
+    let message: Message<T> = json.read(heap, message) catch error {
+        fail if error.kind() == .OutOfMemory { Failure.OutOfMemory } else { Failure.BadParams }
+    }
     let Message(params:) = message.move()
     Ok(params.move())
 }

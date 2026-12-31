@@ -74,16 +74,18 @@ fn symbol_of_len(len: u32) -> u8 {
 }
 
 impl<A: Alloc + Copy> Coder<A> {
-    fn new(alloc: A, log_max: u32, usual: &Shares) -> Coder<A> {
-        Coder(
-            log_max:,
-            usual:,
-            codes: [Box.new(alloc, StateCodes.new()), Box.new(alloc, StateCodes.new())],
-            now: 0,
-            used: 0,
-            has_codes: false,
-            symbols: Vec.new(alloc),
-            counts: Array.filled(0),
+    fn new(alloc: A, log_max: u32, usual: &Shares) -> Result<Coder<A>, OutOfMemory> {
+        Ok(
+            Coder(
+                log_max:,
+                usual:,
+                codes: [Box.new(alloc, StateCodes.new())?, Box.new(alloc, StateCodes.new())?],
+                now: 0,
+                used: 0,
+                has_codes: false,
+                symbols: Vec.new(alloc),
+                counts: Array.filled(0),
+            ),
         )
     }
 
@@ -92,13 +94,18 @@ impl<A: Alloc + Copy> Coder<A> {
         self.counts = Array.filled(0)
     }
 
-    fn push(self: &mut Self, symbol: u8) {
-        self.symbols.push(symbol)
+    fn push(self: &mut Self, symbol: u8) -> Result<(), OutOfMemory> {
+        self.symbols.push(symbol)?
         self.counts[usize.from(symbol)] += 1
+        Ok(())
     }
 
     /// Has the codes `used` be those that take the fewest bits, writes what the reader makes it of, and gives its two bits.
-    fn choose(self: &mut Self, writer: &mut BitWriter<A>, scratch: &mut BitWriter<A>) -> u64 {
+    fn choose(
+        self: &mut Self,
+        writer: &mut BitWriter<A>,
+        scratch: &mut BitWriter<A>,
+    ) -> Result<u64, OutOfMemory> {
         let as_before = if self.has_codes {
             cost_of(&self.counts, &self.codes[self.now].shares)
         } else {
@@ -112,36 +119,36 @@ impl<A: Alloc + Copy> Coder<A> {
             if count <= 2 && cost_of(&self.counts, self.usual) is Some(_) {
                 codes.shares = *self.usual
                 codes.set()
-                return USUAL
+                return Ok(USUAL)
             }
             mut shares = Shares.none()
             shares.of[usize.from(first)] = 1
             shares.count = usize.from(first) + 1
             codes.shares = shares
             codes.set()
-            writer.reserve(8)
+            writer.reserve(8)?
             writer.put(u64.from(first), 8)
-            return ONE
+            return Ok(ONE)
         }
         let usual = cost_of(&self.counts, self.usual)
         share_out(&self.counts, self.log_max, &mut codes.shares)
         scratch.cut(0)
-        put_shares(scratch, &codes.shares)
+        put_shares(scratch, &codes.shares)?
         let own = (cost_of(&self.counts, &codes.shares) else 0) +
             (u64.from(scratch.as_slice().len()) * 8 << 16)
         if as_before is Some(cost) && cost <= min(own, usual else own) {
             self.used = self.now
-            return AS_BEFORE
+            return Ok(AS_BEFORE)
         }
         if usual is Some(cost) && cost <= own {
             codes.shares = *self.usual
             codes.set()
-            return USUAL
+            return Ok(USUAL)
         }
         codes.set()
-        writer.reserve(8 * u64.from(scratch.as_slice().len()))
+        writer.reserve(8 * u64.from(scratch.as_slice().len()))?
         writer.put_bytes(scratch.as_slice())
-        OWN
+        Ok(OWN)
     }
 
     /// What the reader has from then on.
@@ -152,19 +159,21 @@ impl<A: Alloc + Copy> Coder<A> {
 }
 
 impl<A: Alloc + Copy> BlockWriter<A> {
-    pub fn new(alloc: A) -> BlockWriter<A> {
-        BlockWriter(
-            writer: BitWriter.new(alloc),
-            codes: [
-                Box.new(alloc, LiteralCodes.new(alloc)),
-                Box.new(alloc, LiteralCodes.new(alloc)),
-            ],
-            now: 0,
-            has_codes: false,
-            runs: Coder.new(alloc, 9, &USUAL_RUNS),
-            distances: Coder.new(alloc, 8, &USUAL_DISTANCES),
-            lens: Coder.new(alloc, 9, &USUAL_LENS),
-            shares: BitWriter.new(alloc),
+    pub fn new(alloc: A) -> Result<BlockWriter<A>, OutOfMemory> {
+        Ok(
+            BlockWriter(
+                writer: BitWriter.new(alloc),
+                codes: [
+                    Box.new(alloc, LiteralCodes.new(alloc))?,
+                    Box.new(alloc, LiteralCodes.new(alloc))?,
+                ],
+                now: 0,
+                has_codes: false,
+                runs: Coder.new(alloc, 9, &USUAL_RUNS)?,
+                distances: Coder.new(alloc, 8, &USUAL_DISTANCES)?,
+                lens: Coder.new(alloc, 9, &USUAL_LENS)?,
+                shares: BitWriter.new(alloc),
+            ),
         )
     }
 
@@ -175,16 +184,16 @@ impl<A: Alloc + Copy> BlockWriter<A> {
         bytes: &[u8],
         steps: &mut Steps<A>,
         is_last: bool,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.writer.cut(0)
-        let has_new = self.put_literals(steps.literals())
-        self.put_steps(steps)
+        let has_new = self.put_literals(steps.literals())?
+        self.put_steps(steps)?
         let len = self.writer.as_slice().len()
         let is_packed = len < bytes.len()
         steps.clear(is_packed)
         if is_packed {
-            put_head(into, 2, len, is_last)
-            into.push_all(self.writer.as_slice())
+            put_head(into, 2, len, is_last)?
+            into.push_all(self.writer.as_slice())?
             if has_new {
                 self.now = 1 - self.now
                 self.has_codes = true
@@ -195,32 +204,33 @@ impl<A: Alloc + Copy> BlockWriter<A> {
                 self.lens.keep()
             }
         } else {
-            put_head(into, 0, bytes.len(), is_last)
-            into.push_all(bytes)
+            put_head(into, 0, bytes.len(), is_last)?
+            into.push_all(bytes)?
         }
+        Ok(())
     }
 
     /// Gives whether the reader has other codes from then on.
-    fn put_literals(self: &mut Self, literals: &[u8]) -> bool {
+    fn put_literals(self: &mut Self, literals: &[u8]) -> Result<bool, OutOfMemory> {
         let count = literals.len()
         mut counts = Array<u32, 256>.filled(0)
         for literal in literals {
             counts[usize.from(*literal)] += 1
         }
         if count > 0 && usize.from(counts[usize.from(literals[0])]) == count {
-            self.put_literals_head(1, count)
-            self.writer.reserve(8)
+            self.put_literals_head(1, count)?
+            self.writer.reserve(8)?
             self.writer.put(u64.from(literals[0]), 8)
-            return false
+            return Ok(false)
         }
         // So much has to be saved for what a reader has to do for it.
         let most = u64.from(count - min(count, count / 64 + 2))
         let as_before = if self.has_codes { self.codes[self.now].cost_of(&counts) } else { None }
         mut own = 0xffff_ffff_ffff_u64
         if count >= 16 {
-            self.codes[1 - self.now].set(&counts)
+            self.codes[1 - self.now].set(&counts)?
             self.shares.cut(0)
-            if self.codes[1 - self.now].put(&mut self.shares) {
+            if self.codes[1 - self.now].put(&mut self.shares)? {
                 own = (self.codes[1 - self.now].cost_of(&counts) else own) +
                     8 * u64.from(self.shares.as_slice().len())
             }
@@ -230,29 +240,29 @@ impl<A: Alloc + Copy> BlockWriter<A> {
             own = as_before else own
         }
         if own / 8 + 5 >= most {
-            self.put_literals_head(0, count)
-            self.writer.reserve(8 * u64.from(count))
+            self.put_literals_head(0, count)?
+            self.writer.reserve(8 * u64.from(count))?
             self.writer.put_bytes(literals)
-            return false
+            return Ok(false)
         }
         // The head says how long all of it is, which is known behind it.
         let is_one = count < 256
         let head_len = if count < 1_024 { 3_usize } else if count < 16_384 { 4 } else { 5 }
         let head = self.writer.as_slice().len()
-        self.writer.reserve(256)
+        self.writer.reserve(256)?
         self.writer.put(0, 8 * u32.wrapping_from(head_len))
         let codes = if is_as_before {
             &*self.codes[self.now]
         } else {
-            self.writer.reserve(8 * u64.from(self.shares.as_slice().len()))
+            self.writer.reserve(8 * u64.from(self.shares.as_slice().len()))?
             self.writer.put_bytes(self.shares.as_slice())
             &*self.codes[1 - self.now]
         }
         if is_one {
-            codes.put_stream(&mut self.writer, literals)
+            codes.put_stream(&mut self.writer, literals)?
         } else {
             let lens = self.writer.as_slice().len()
-            self.writer.reserve(48)
+            self.writer.reserve(48)?
             self.writer.put(0, 48)
             let part = (count + 3) / 4
             for nth in 0..4_usize {
@@ -260,7 +270,7 @@ impl<A: Alloc + Copy> BlockWriter<A> {
                 codes.put_stream(
                     &mut self.writer,
                     &literals[part * nth..min(part * (nth + 1), count)],
-                )
+                )?
                 let len = self.writer.as_slice().len() - start
                 if nth < 3 {
                     mut bytes = [0_u8, 0]
@@ -280,13 +290,13 @@ impl<A: Alloc + Copy> BlockWriter<A> {
         mut bytes = Array<u8, 8>.filled(0)
         said.put_le(&mut bytes)
         self.writer.set_bytes(head, &bytes[..head_len])
-        !is_as_before
+        Ok(!is_as_before)
     }
 
     /// Of literals that are not packed by codes.
-    fn put_literals_head(self: &mut Self, way: u64, count: usize) {
+    fn put_literals_head(self: &mut Self, way: u64, count: usize) -> Result<(), OutOfMemory> {
         let count = u64.from(count)
-        self.writer.reserve(24)
+        self.writer.reserve(24)?
         if count < 32 {
             self.writer.put(way | count << 3, 8)
         } else if count < 4_096 {
@@ -294,15 +304,16 @@ impl<A: Alloc + Copy> BlockWriter<A> {
         } else {
             self.writer.put(way | 3 << 2 | count << 4, 24)
         }
+        Ok(())
     }
 
-    fn put_steps(self: &mut Self, steps: &Steps<A>) {
+    fn put_steps(self: &mut Self, steps: &Steps<A>) -> Result<(), OutOfMemory> {
         self.runs.clear()
         self.distances.clear()
         self.lens.clear()
         let steps = steps.all.as_slice()
         let count = steps.len()
-        self.writer.reserve(32)
+        self.writer.reserve(32)?
         if count < 128 {
             self.writer.put(u64.from(count), 8)
         } else if count < 0x7f00 {
@@ -311,25 +322,25 @@ impl<A: Alloc + Copy> BlockWriter<A> {
             self.writer.put(255 | u64.from(count - 0x7f00) << 8, 24)
         }
         if count == 0 {
-            return
+            return Ok(())
         }
         for step in steps {
-            self.runs.push(symbol_of_run(step.run))
-            self.distances.push(u8.wrapping_from(log_of(step.number)))
-            self.lens.push(symbol_of_len(step.len))
+            self.runs.push(symbol_of_run(step.run))?
+            self.distances.push(u8.wrapping_from(log_of(step.number)))?
+            self.lens.push(symbol_of_len(step.len))?
         }
         let ways = self.writer.as_slice().len()
-        self.writer.reserve(8)
+        self.writer.reserve(8)?
         self.writer.put(0, 8)
-        let runs_way = self.runs.choose(&mut self.writer, &mut self.shares)
-        let distances_way = self.distances.choose(&mut self.writer, &mut self.shares)
-        let lens_way = self.lens.choose(&mut self.writer, &mut self.shares)
+        let runs_way = self.runs.choose(&mut self.writer, &mut self.shares)?
+        let distances_way = self.distances.choose(&mut self.writer, &mut self.shares)?
+        let lens_way = self.lens.choose(&mut self.writer, &mut self.shares)?
         self.writer.set_bytes(
             ways,
             &[u8.wrapping_from(runs_way << 6 | distances_way << 4 | lens_way << 2)],
         )
         // A step takes 90 bits at the most: 26 of states, 16 and 16 of a run and a length, and 32 of a distance.
-        self.writer.reserve(96 * u64.from(count) + 64)
+        self.writer.reserve(96 * u64.from(count) + 64)?
         let runs = &*self.runs.codes[self.runs.used]
         let distances = &*self.distances.codes[self.distances.used]
         let lens = &*self.lens.codes[self.lens.used]
@@ -382,6 +393,7 @@ impl<A: Alloc + Copy> BlockWriter<A> {
         self.writer.put(low(run_state, runs.shares.log), runs.shares.log)
         self.writer.put(1, 1)
         self.writer.end_byte()
+        Ok(())
     }
 }
 
@@ -392,7 +404,12 @@ fn low(number: u32, count: u32) -> u64 {
 }
 
 /// The three bytes before a block.
-pub fn put_head<A: Alloc>(into: &mut Vec<u8, A>, kind: usize, len: usize, is_last: bool) {
+pub fn put_head<A: Alloc>(
+    into: &mut Vec<u8, A>,
+    kind: usize,
+    len: usize,
+    is_last: bool,
+) -> Result<(), OutOfMemory> {
     let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
     mut bytes = [0_u8, 0, 0]
     u24.wrapping_from(head).put_le(&mut bytes)

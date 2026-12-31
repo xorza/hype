@@ -10,26 +10,26 @@ comptime LEN = 33_177_600_usize
 @derive(Copy, GpuData)
 struct Corner { at: Vec3, out_of: Vec3, side: u16, bent: u16, shade: f32 }
 
-fn time<T: GpuData>(heap: Heap, bench: Bench, item: T) {
-    let from = Vec.filled(heap, LEN / T.layout().size, item)
-    mut to = Vec.filled(heap, LEN, 0_u8)
+fn time<T: GpuData>(heap: Heap, bench: Bench, item: T) -> Result<(), OutOfMemory> {
+    let from = Vec.filled(heap, LEN / T.layout().size, item)?
+    mut to = Vec.filled(heap, LEN, 0_u8)?
     bench.move().run(|| T.write_all(&from, &mut to))
 }
 
-bench "a picture by one copy" fn(heap: Heap, bench: Bench) {
-    let from = Vec.filled(heap, LEN, 1_u8)
-    mut to = Vec.filled(heap, LEN, 0_u8)
+bench "a picture by one copy" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    let from = Vec.filled(heap, LEN, 1_u8)?
+    mut to = Vec.filled(heap, LEN, 0_u8)?
     bench.move().run(|| to.as_mut_slice().copy_from(&from))
 }
 
-bench "a picture by bytes" fn(heap: Heap, bench: Bench) {
+bench "a picture by bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     time(heap, bench.move(), 1_u8)
 }
 
-bench "a picture by four numbers a pixel" fn(heap: Heap, bench: Bench) {
+bench "a picture by four numbers a pixel" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     time(heap, bench.move(), [1_u8, 2, 3, 4])
 }
 
-bench "as many corners" fn(heap: Heap, bench: Bench) {
+bench "as many corners" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     time(heap, bench.move(), Corner(at: Vec3.X, out_of: Vec3.Y, side: 1, bent: 2, shade: 1.0))
 }

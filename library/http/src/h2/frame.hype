@@ -121,6 +121,13 @@ impl Code {
     }
 }
 
+/// Nothing else goes wrong within an end, so the code says that alone.
+impl From<OutOfMemory> for Code {
+    fn from(_error: OutOfMemory) -> Code {
+        Code.InternalError
+    }
+}
+
 impl Setting {
     pub fn of(number: u32) -> Setting {
         match number {
@@ -149,19 +156,21 @@ impl FrameHeader {
         self.flags & flag != 0
     }
 
-    pub fn put(self: Self, out: &mut Vec<u8>) {
+    /// Puts it behind `out`, with room for the frame it starts: that goes out whole, or none of it.
+    pub fn put(self: Self, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         assert(self.length <= PAYLOAD_MAX)
+        out.reserve(HEADER_LENGTH + self.length)?
         mut length = [0_u8, 0, 0]
         u24.from(self.length).put_be(&mut length)
-        out.push_all(&length)
-        out.push(self.kind.number())
-        out.push(self.flags)
+        out.push_all(&length)?
+        out.push(self.kind.number())?
+        out.push(self.flags)?
         put_number(out, self.stream)
     }
 }
 
 /// Puts four bytes behind `out`, the highest first.
-pub fn put_number(out: &mut Vec<u8>, number: u32) {
+pub fn put_number(out: &mut Vec<u8>, number: u32) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 4>.filled(0)
     number.put_be(&mut bytes)
     out.push_all(&bytes)

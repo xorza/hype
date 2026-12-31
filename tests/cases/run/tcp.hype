@@ -86,9 +86,9 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
-    let bytes: Vec<u8> = Vec.filled(heap, 3_000_000, 7)
-    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)
-    mut back: Vec<u8> = Vec.filled(heap, 65536, 0)
+    let bytes: Vec<u8> = Vec.filled(heap, 3_000_000, 7)?
+    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)?
+    mut back: Vec<u8> = Vec.filled(heap, 65536, 0)?
     let (left: sides, right: echoed) = Tasks.join(
         async || Tasks.join(
             async || write_all(&near, bytes.as_slice()).await(),
@@ -136,7 +136,7 @@ async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(
     defer near.move().close{Net}()
     defer far.move().close{Net}()
     assert(near.write_some{Net}(&[]).await()? == 0)
-    let bytes: Vec<u8> = Vec.filled(heap, 100_000, 1)
+    let bytes: Vec<u8> = Vec.filled(heap, 100_000, 1)?
     mut written = 0_u64
     mut is_full = false
     while !is_full {
@@ -154,7 +154,7 @@ async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(
             Err(error) => fail error,
         }
     }
-    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)
+    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)?
     let (left:, right:) = Tasks.join(
         async || read_all(&far, there.as_mut_slice()).await(),
         async || write_last(&near, &[2, 2, 2]).await(),
@@ -173,7 +173,7 @@ async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(),
     defer near.move().close{Net}()
     defer far.move().close{Net}()
     assert(near.try_write{Net}(&[]) == Ok(0))
-    let bytes: Vec<u8> = Vec.filled(heap, 100_000, 1)
+    let bytes: Vec<u8> = Vec.filled(heap, 100_000, 1)?
     mut written = 0_u64
     loop {
         let count = near.try_write{Net}(bytes.as_slice())?
@@ -183,7 +183,7 @@ async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(),
         written += u64.from(count)
     }
     near.finish{Net}()?
-    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)
+    mut there: Vec<u8> = Vec.filled(heap, 65536, 0)?
     let (count:, sum:) = read_all(&far, there.as_mut_slice()).await()?
     assert(count == written)
     assert(sum == written)
@@ -361,9 +361,9 @@ async fn turns{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
-    let ones: Vec<u8> = Vec.filled(heap, 1_000_000, 1)
-    let twos: Vec<u8> = Vec.filled(heap, 1_000_000, 2)
-    mut into: Vec<u8> = Vec.filled(heap, 65536, 0)
+    let ones: Vec<u8> = Vec.filled(heap, 1_000_000, 1)?
+    let twos: Vec<u8> = Vec.filled(heap, 1_000_000, 2)?
+    mut into: Vec<u8> = Vec.filled(heap, 65536, 0)?
     let (left: _, right: changes) = Tasks.join(
         async || {
             let (left: one, right: other) = Tasks.join(
@@ -394,7 +394,11 @@ comptime CLIENTS = 200_u64
 struct Counts { opened: Atomic<u64>, closed: Atomic<u64>, answers: Atomic<u64> }
 
 // Takes connections, and answers what each sends, until it is stopped.
-async fn serve{Net, Tasks}(heap: Heap, listener: &Listener, counts: &Counts) {
+async fn serve{Net, Tasks}(
+    heap: Heap,
+    listener: &Listener,
+    counts: &Counts,
+) -> Result<(), OutOfMemory> {
     Tasks.each(
         heap,
         1000,

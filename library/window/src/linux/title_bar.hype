@@ -198,19 +198,24 @@ impl TitleBar {
 
     /// Shows the bar above a content of `extent`, or hides it with the edges, where that is not so yet. The next commit of the
     /// content brings it. `scale` is how many pixels a point is.
-    pub unsafe fn show(self: &mut Self, extent: Extent, scale: f64, is_hidden: bool) {
+    pub unsafe fn show(
+        self: &mut Self,
+        extent: Extent,
+        scale: f64,
+        is_hidden: bool,
+    ) -> Result<(), OutOfMemory> {
         let covered = |points: i32| u32.from((f64.from(points) * scale + 0.5).floor())
         let size = Pixels(width: covered(extent.width), height: covered(BAR_HEIGHT))
         let look = self.look
         let now = Shown(extent:, size:, look: if is_hidden { None } else { Some(look) })
         if self.shown == Some(now) {
-            return
+            return Ok(())
         }
         self.is_late = false
         unsafe {
             if &mut self.edge is Some(edge) {
                 // A window that fills the monitor has no edges.
-                edge.show(extent, is_hidden || look.is_maximized)
+                edge.show(extent, is_hidden || look.is_maximized)?
             }
             if is_hidden {
                 self.bar.show(None)
@@ -218,10 +223,10 @@ impl TitleBar {
             } else {
                 let height = extent.height + BAR_HEIGHT
                 self.window.set_window_geometry(0, -BAR_HEIGHT, extent.width, height)
-                let picture = self.canvas.paint(size, |pixels| look.paint(pixels, size, scale))
+                let picture = self.canvas.paint(size, |pixels| look.paint(pixels, size, scale))?
                 if picture is None {
                     self.is_late = true
-                    return
+                    return Ok(())
                 }
                 match self.bar.viewport {
                     Some(viewport) => viewport.set_destination(extent.width, BAR_HEIGHT),
@@ -231,6 +236,7 @@ impl TitleBar {
             }
         }
         self.shown = Some(now)
+        Ok(())
     }
 
     /// Whether there is a picture again for a bar that waits for one.
@@ -315,24 +321,25 @@ impl TitleBar {
 }
 
 impl EdgePart {
-    unsafe fn show(self: &mut Self, extent: Extent, is_hidden: bool) {
+    unsafe fn show(self: &mut Self, extent: Extent, is_hidden: bool) -> Result<(), OutOfMemory> {
         unsafe {
             if is_hidden {
                 self.is_painted = false
                 self.part.show(None)
-                return
+                return Ok(())
             }
             let height = extent.height + BAR_HEIGHT + 2 * EDGE
             self.viewport.set_destination(extent.width + 2 * EDGE, height)
             if self.is_painted {
                 self.part.surface.commit()
-                return
+                return Ok(())
             }
             let size = Pixels(width: 1, height: 1)
-            if self.canvas.paint(size, |pixels| pixels[0] = 0) is Some(picture) {
+            if self.canvas.paint(size, |pixels| pixels[0] = 0)? is Some(picture) {
                 self.is_painted = true
                 self.part.show(Some(picture))
             }
         }
+        Ok(())
     }
 }

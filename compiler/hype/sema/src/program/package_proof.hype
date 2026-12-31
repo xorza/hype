@@ -27,19 +27,20 @@ export struct ProvenEffect { export name: String, export at: Location }
 /// Takes `package` for one that is right, as a check of the same files found it: its bodies are checked as they are
 /// reached, or taken where the proof has them. For a program that is not checked yet. An editor's takes none, as it asks what
 /// each expression of a body is.
-export fn prove(program: &mut Program, proof: PackageProof) {
+export fn prove(program: &mut Program, proof: PackageProof) -> Result<(), OutOfMemory> {
     let PackageProof(package:, effects:, bodies:) = proof.move()
     let proven = Proven(is_started: false, is_checked_too: false)
     program.sources.packages[package].bodies = .Proven(proven)
     if program.editor is None &&
             !program.sources.is_ambiguous &&
-            KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
-        program.bodies.taken.insert(package, bodies.move())
+            KeptBodies.new(program.heap, bodies.move())? is Some(bodies) {
+        program.bodies.taken.insert(package, bodies.move())?
     }
     for ProvenEffect(name:, at:) in &effects {
-        let effect_name = program.symbols.intern(name)
-        program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at)
+        let effect_name = program.symbols.intern(name)?
+        program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at)?
     }
+    Ok(())
 }
 
 /// Has the check of `program`, which is not begun, make what an executable of `package` starts at, though the package is
@@ -58,35 +59,35 @@ export fn leave_bodies(program: &mut Program) {
 }
 
 /// Those of `package` that `program` leaves, with nothing in them where it leaves none.
-fn bodies_of(program: &Program, package: PackageId) -> Vec<u8> {
+fn bodies_of(program: &Program, package: PackageId) -> Result<Vec<u8>, OutOfMemory> {
     let rows = match &program.bodies.left {
         Some(left) => left.get(&package),
         None => None,
     }
-    let rows = rows else { return Vec.new(program.heap) }
+    let rows = rows else { return Ok(Vec.new(program.heap)) }
     rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
 }
 
 /// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
 /// matter to them.
-export fn proofs(program: &Program) -> Vec<PackageProof> {
+export fn proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
     mut wrong = Set<PackageId>.new(program.heap)
     // A program with a syntax error has no body checked, so none has passed, but for an editor.
     for file in program.sources.files().ids() {
         if !program.sources.ast(file).errors().is_empty() {
             if package_of_file(program, file) is Some(package) {
-                wrong.insert(package).drop()
+                wrong.insert(package)?.drop()
             }
         }
     }
     for error in program.told.errors() {
-        let file = match error.diagnostic(program).place {
+        let file = match error.diagnostic(program)?.place {
             .Nowhere => continue,
             .File(file) => file,
             .Span(at) => at.file,
         }
         if package_of_file(program, file) is Some(package) {
-            wrong.insert(package).drop()
+            wrong.insert(package)?.drop()
         }
     }
     // All depend on what is of the library.
@@ -94,14 +95,14 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         .iter()
         .any(|package| *package is Some(package) && wrong.contains(&package))
     if is_library_wrong {
-        return Vec.new(program.heap)
+        return Ok(Vec.new(program.heap))
     }
     mut right = Set<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.packages[package].bodies == .Passed &&
                 !wrong.contains(&package) &&
                 !program.frames.is_left_out(package) {
-            right.insert(package).drop()
+            right.insert(package)?.drop()
         }
     }
     // One that depends on another that is not right goes too, until none does.
@@ -118,21 +119,21 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
     mut proofs = Vec<PackageProof>.new(program.heap)
     for package in program.sources.packages.ids() {
         if right.contains(&package) {
-            let effects = effects_of(program, package)
-            let bodies = bodies_of(program, package)
-            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
+            let effects = effects_of(program, package)?
+            let bodies = bodies_of(program, package)?
+            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))?
         }
     }
-    proofs
+    Ok(proofs.move())
 }
 
 /// The packages asked for that this check, which is through, found right with nothing to tell of them, and that were not known
 /// to be. What an instance has wrong is told where it is written, and may be of the package that asks for it, so none is
 /// known to be right where there is an error.
-export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
+export fn asked_proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
     mut proofs = Vec<PackageProof>.new(program.heap)
     if program.has_error() {
-        return proofs
+        return Ok(proofs.move())
     }
     let has_warning = |package: PackageId| program.told.warnings().iter().any(|warning| {
         package_of_file(program, warning.at.file) == Some(package)
@@ -141,23 +142,23 @@ export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
         if program.sources.packages[package].is_built() &&
                 !program.sources.packages[package].is_proven() &&
                 !has_warning(package) {
-            let effects = effects_of(program, package)
+            let effects = effects_of(program, package)?
             let bodies = Vec<u8>.new(program.heap)
-            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
+            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))?
         }
     }
-    proofs
+    Ok(proofs.move())
 }
 
-fn effects_of(program: &Program, package: PackageId) -> Vec<ProvenEffect> {
+fn effects_of(program: &Program, package: PackageId) -> Result<Vec<ProvenEffect>, OutOfMemory> {
     mut effects = Vec<ProvenEffect>.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
-            let name = String.from(program.heap, &program.symbols[used.effect_name])
-            effects.push(ProvenEffect(name: name.move(), at: *at))
+            let name = String.from(program.heap, &program.symbols[used.effect_name])?
+            effects.push(ProvenEffect(name: name.move(), at: *at))?
         }
     }
-    effects
+    Ok(effects.move())
 }
 
 export fn package_of_file(program: &Program, file: FileId) -> Option<PackageId> {
@@ -176,16 +177,18 @@ fn three_packages(
     main: &Str,
     near: &Str,
     far: &Str,
-) -> (program: Program, near: PackageId, far: PackageId) {
-    (mut program:, package: let near) = dependent_program(heap, main, near)
-    let far_id = add_package(&mut program, "Package(name: \"test.far\")", .Dependency)
-    let name = program.symbols.intern("far")
-    program.add_dependency(near, name, far_id)
-    program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)).drop()
-    (program: program.move(), near:, far: far_id)
+) -> Result<(program: Program, near: PackageId, far: PackageId), OutOfMemory> {
+    (mut program:, package: let near) = dependent_program(heap, main, near)?
+    let far_id = add_package(&mut program, "Package(name: \"test.far\")", .Dependency)?
+    let name = program.symbols.intern("far")?
+    program.add_dependency(near, name, far_id)?
+    program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)?)?.drop()
+    Ok((program: program.move(), near:, far: far_id))
 }
 
-test "a dependency is found right by its own check, whatever the program is" fn(heap: Heap) {
+test "a dependency is found right by its own check, whatever the program is" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let main = "use lib.lib.near\nfn main() { near(1) }"
     let near = "use far.far.far\nexport fn near(n: i32) { far(n) }"
     let far = "export fn far(n: i32) { n.drop() }"
@@ -273,17 +276,37 @@ test "a dependency is found right by its own check, whatever the program is" fn(
             *main,
             *near,
             *far,
-        )
-        check(&mut program)
-        let found = proofs(&program)
+        )?
+        check(&mut program)?
+        let found = proofs(&program)?
         let is_found = |package: PackageId| found.iter().any(|proof| proof.package == package)
         if is_found(near_id) != *near_is || is_found(far_id) != *far_is {
-            panic("${*why}:\n${rendered(&program)}")
+            panic("${*why}:\n${rendered(&program)?}")
         }
     }
+    Ok(())
 }
 
-test "a package that is taken for right uses the effects that it was found to" fn(heap: Heap) {
+/// The effects that `program` is told are used, each with its package and its place.
+@when(test)
+fn used_told(heap: Heap, program: &Program) -> Result<String, OutOfMemory> {
+    mut told = String.new(heap)
+    for (key: used, value: at) in &program.told.effect_uses {
+        let name = &program.symbols[used.effect_name]
+        let manifest = program.sources.packages[used.package].manifest() catch _ {
+            panic("it is right")
+        }
+        let text = program.sources.files()[at.file].text()
+        told.append(
+            "${manifest.name().text} ${name} ${&text[at.span.start()..at.span.end()]} ${at.span.start()}\n",
+        )?
+    }
+    Ok(told.move())
+}
+
+test "a package that is taken for right uses the effects that it was found to" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let main = "use lib.lib.near\nfn main() { near() }"
     let near = "
         use far.far.Net
@@ -292,57 +315,44 @@ test "a package that is taken for right uses the effects that it was found to" f
         export fn asks_again{Net}() { Net.ask() }
     "
     let far = "export effect Net { export fn ask(self: &Self) }"
-    let used = |program: &Program| {
-        mut told = String.new(heap)
-        for (key: used, value: at) in &program.told.effect_uses {
-            let name = &program.symbols[used.effect_name]
-            let manifest = program.sources.packages[used.package].manifest() catch _ {
-                panic("it is right")
-            }
-            let text = program.sources.files()[at.file].text()
-            told.append(
-                "${manifest.name().text} ${name} ${&text[at.span.start()..at.span.end()]} ${at.span.start()}\n",
-            )
-        }
-        told.move()
-    }
-    (mut program:, near: let near_id, far: let far_id) = three_packages(heap, main, near, far)
-    check(&mut program)
-    let found = proofs(&program)
+    (mut program:, near: let near_id, far: let far_id) = three_packages(heap, main, near, far)?
+    check(&mut program)?
+    let found = proofs(&program)?
     assert(found.len() == 2)
-    let first = used(&program)
+    let first = used_told(heap, &program)?
     assert(!first.is_empty())
 
     // Of it no body that uses one is checked now.
-    (program: mut again, ..) = three_packages(heap, main, near, far)
+    (program: mut again, ..) = three_packages(heap, main, near, far)?
     for proof in found.move() {
-        prove(&mut again, proof.move())
+        prove(&mut again, proof.move())?
     }
     assert(again.sources.packages[near_id].is_proven())
-    check(&mut again)
+    check(&mut again)?
     // The program does not list it for one, and is told so at the same place.
-    assert(rendered(&again).as_str().contains("lib/src/lib.hype:3:"))
-    assert(rendered(&again) == rendered(&program))
-    assert(used(&again) == first)
-    assert(proofs(&again).is_empty())
+    assert(rendered(&again)?.as_str().contains("lib/src/lib.hype:3:"))
+    assert(rendered(&again)? == rendered(&program)?)
+    assert(used_told(heap, &again)? == first)
+    assert(proofs(&again)?.is_empty())
 
     // Once they are checked too, what is told is told once, and that they are right is nothing new.
     assert(again.is_taken(near_id))
-    check_proven(&mut again, &[near_id])
+    check_proven(&mut again, &[near_id])?
     assert(!again.is_taken(near_id))
     assert(again.is_taken(far_id))
-    assert(check_more(&mut again, || false))
-    check_proven(&mut again, &[near_id, far_id])
+    assert(check_more(&mut again, || false)?)
+    check_proven(&mut again, &[near_id, far_id])?
     assert(!again.is_taken(far_id))
-    assert(check_more(&mut again, || false))
-    assert(rendered(&again) == rendered(&program))
-    assert(used(&again) == first)
-    assert(proofs(&again).is_empty())
+    assert(check_more(&mut again, || false)?)
+    assert(rendered(&again)? == rendered(&program)?)
+    assert(used_told(heap, &again)? == first)
+    assert(proofs(&again)?.is_empty())
+    Ok(())
 }
 
 test "a package known to be right has what it starts at made where an executable of it is asked for" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // Whether it is started before it is asked to be checked too, or after.
     for (starts:, checks:, starts_after:) in &[
         (starts: false, checks: false, starts_after: false),
@@ -351,16 +361,16 @@ test "a package known to be right has what it starts at made where an executable
         (starts: true, checks: true, starts_after: false),
         (starts: false, checks: true, starts_after: true),
     ] {
-        (mut program:, let package:) = empty_program(heap)
-        let main = file_of(heap, "src/main.hype", "fn main() { }")
-        program.add_module(package, &["main"], main.move()).drop()
+        (mut program:, let package:) = empty_program(heap)?
+        let main = file_of(heap, "src/main.hype", "fn main() { }")?
+        program.add_module(package, &["main"], main.move())?.drop()
         let proof = PackageProof(package:, effects: Vec.new(heap), bodies: Vec.new(heap))
-        prove(&mut program, proof.move())
+        prove(&mut program, proof.move())?
         if *starts {
             start_proven(&mut program, package)
         }
         if *checks {
-            check_proven(&mut program, &[package])
+            check_proven(&mut program, &[package])?
         }
         if *starts_after {
             start_proven(&mut program, package)
@@ -368,45 +378,50 @@ test "a package known to be right has what it starts at made where an executable
         let is_started = *starts || *starts_after
         let proven = Proven(is_started:, is_checked_too: *checks)
         assert(program.sources.packages[package].bodies == .Proven(proven))
-        check(&mut program)
+        check(&mut program)?
         assert(program.is_sound())
         assert((program.entry(package) is Some(_)) == (is_started || *checks))
     }
+    Ok(())
 }
 
-test "a body that is kept is taken where each package has a name of its own" fn(heap: Heap) {
+test "a body that is kept is taken where each package has a name of its own" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for (other:, is_taken:) in &[
         (other: "test.other", is_taken: true),
         (other: "test.lib", is_taken: false),
         (other: "test.program", is_taken: false),
     ] {
-        (mut program:, let package:) = dependent_program(heap, "fn main() { }", "fn near() { }")
-        let manifest = String.from(heap, "Package(name: \"${other}\")")
-        add_package(&mut program, &manifest, .Dependency).drop()
+        (mut program:, let package:) = dependent_program(heap, "fn main() { }", "fn near() { }")?
+        let manifest = String.from(heap, "Package(name: \"${other}\")")?
+        add_package(&mut program, &manifest, .Dependency)?.drop()
         // The head of the bodies of a package that has none.
-        let bodies = Vec.filled(heap, 12, 0_u8)
-        prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))
+        let bodies = Vec.filled(heap, 12, 0_u8)?
+        prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))?
         assert((program.bodies.taken.get(&package) is Some(_)) == *is_taken)
     }
+    Ok(())
 }
 
 test "a dependency with a syntax error is not found right, though an editor has the rest of it checked" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     for (lib:, count:) in &[
         (lib: "export fn near() { }", count: 1_usize),
         (lib: "export fn near() { }\nfn far( {", count: 0),
     ] {
         let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-        mut program = Program.for_editor(heap, target, None)
-        let root = add_package(&mut program, "Package(name: \"test.program\")", .Built)
-        let near = add_package(&mut program, "Package(name: \"test.lib\")", .Dependency)
-        let name = program.symbols.intern("lib")
-        program.add_dependency(root, name, near)
-        let main = file_of(heap, "src/main.hype", "use lib.lib.near\nfn main() { near() }")
-        program.add_module(root, &["main"], main.move()).drop()
-        program.add_module(near, &["lib"], file_of(heap, "lib/src/lib.hype", *lib)).drop()
-        check(&mut program)
-        assert(proofs(&program).len() == *count)
+        mut program = Program.for_editor(heap, target, None)?
+        let root = add_package(&mut program, "Package(name: \"test.program\")", .Built)?
+        let near = add_package(&mut program, "Package(name: \"test.lib\")", .Dependency)?
+        let name = program.symbols.intern("lib")?
+        program.add_dependency(root, name, near)?
+        let main = file_of(heap, "src/main.hype", "use lib.lib.near\nfn main() { near() }")?
+        program.add_module(root, &["main"], main.move())?.drop()
+        program.add_module(near, &["lib"], file_of(heap, "lib/src/lib.hype", *lib)?)?.drop()
+        check(&mut program)?
+        assert(proofs(&program)?.len() == *count)
     }
+    Ok(())
 }

@@ -68,13 +68,13 @@ impl Instances {
         )
     }
 
-    pub fn name(self: &mut Self, instance: Instance) -> InstanceId {
-        let id = self.named.intern(instance)
+    pub fn name(self: &mut Self, instance: Instance) -> Result<InstanceId, OutOfMemory> {
+        let id = self.named.intern(instance)?
         if id.index() == self.rows.len() {
-            let row = self.rows.push(InstanceRow(caller: None, body: .Named, is_runnable: false))
+            let row = self.rows.push(InstanceRow(caller: None, body: .Named, is_runnable: false))?
             assert(row == id)
         }
-        id
+        Ok(id)
     }
 
     /// The id of one that is named.
@@ -120,17 +120,24 @@ impl Instances {
 
     /// Keeps the body of `id`, a function of `signature` where no more was said as it was begun. It is a copy
     /// in lists of its size, as is every body kept: those of `mir` have room to grow by.
-    pub fn keep(self: &mut Self, heap: Heap, id: InstanceId, mir: &Mir, signature: Signature) {
+    pub fn keep(
+        self: &mut Self,
+        heap: Heap,
+        id: InstanceId,
+        mir: &Mir,
+        signature: Signature,
+    ) -> Result<(), OutOfMemory> {
         let signature = match self.rows[id].body {
             .Named => signature,
             .Checking(signature) => signature,
             .Made(_) | .Failed(_) => panic("an instance is made once"),
         }
-        let made = self.made.push(MadeInstance(instance: id, mir: mir.copied(heap), signature:))
+        let made = self.made.push(MadeInstance(instance: id, mir: mir.copied(heap)?, signature:))?
         self.rows[id].body = .Made(made)
         if self.named[id].args != NO_ARGS {
             self.generic_count += 1
         }
+        Ok(())
     }
 
     /// Says that the body of `id` has an error. One that names a constant which calls it has it twice.
@@ -170,9 +177,15 @@ impl Instances {
         }
     }
 
-    pub fn keep_generic(self: &mut Self, heap: Heap, def: DefId, mir: &Mir) {
-        let before = self.generic.replace(def, mir.copied(heap))
+    pub fn keep_generic(
+        self: &mut Self,
+        heap: Heap,
+        def: DefId,
+        mir: &Mir,
+    ) -> Result<(), OutOfMemory> {
+        let before = self.generic.replace(def, mir.copied(heap)?)?
         assert(before is None)
+        Ok(())
     }
 
     pub fn generic(self: &Self, def: DefId) -> Option<&Mir> {
@@ -190,15 +203,15 @@ impl Index<InstanceId> for Instances {
 
 test "a function with one list of arguments is one instance, which its first caller is kept of" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut instances = Instances.new(heap)
     let (one:, other:) = (
         one: Instance(def: DefId.new(3), args: ArgsId.new(1)),
         other: Instance(def: DefId.new(3), args: ArgsId.new(2)),
     )
-    let id = instances.name(one)
-    assert(instances.name(other) != id)
-    assert(instances.name(one) == id)
+    let id = instances.name(one)?
+    assert(instances.name(other)? != id)
+    assert(instances.name(one)? == id)
     assert(instances.find(&one) == Some(id))
     assert(instances.find(&Instance(def: DefId.new(4), args: ArgsId.new(1))) is None)
     assert(instances[id] == one)
@@ -208,24 +221,27 @@ test "a function with one list of arguments is one instance, which its first cal
     instances.reach(id, first)
     instances.reach(id, Caller(instance: Some(id), at:))
     assert(instances.caller(id) == Some(first))
+    Ok(())
 }
 
-test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
-    let of = Checked.new(heap, "fn main() { }")
+test "an instance is named, checked, and then made or given up" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let of = Checked.new(heap, "fn main() { }")?
     let program = &of.program
     let main = &program.instances.made()[Id.new(0)]
     let signature = main.signature
     mut instances = Instances.new(heap)
     mut ids = Vec<InstanceId>.new(heap)
     for nth in 1_usize..4 {
-        ids.push(instances.name(Instance(def: DefId.new(nth), args: NO_ARGS)))
+        ids.push(instances.name(Instance(def: DefId.new(nth), args: NO_ARGS))?)?
     }
     assert(instances.body(ids[0]) == .Named)
     instances.begin(ids[0], signature)
     assert(instances.body(ids[0]) == .Checking(signature))
-    instances.keep(heap, ids[0], &main.mir, signature)
+    instances.keep(heap, ids[0], &main.mir, signature)?
     // One that nothing checks by itself is made as it is.
-    instances.keep(heap, ids[2], &main.mir, signature)
+    instances.keep(heap, ids[2], &main.mir, signature)?
     assert(instances.body(ids[2]) == .Made(Id.new(1)))
     assert(instances.made_of(ids[1]) is None)
     assert(instances.made().len() == 2)
@@ -235,7 +251,8 @@ test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     assert(instances.generic_count() == 0)
     let args = ArgsId.new(1)
     assert(args != NO_ARGS)
-    let of_generic = instances.name(Instance(def: DefId.new(4), args:))
-    instances.keep(heap, of_generic, &main.mir, signature)
+    let of_generic = instances.name(Instance(def: DefId.new(4), args:))?
+    instances.keep(heap, of_generic, &main.mir, signature)?
     assert(instances.generic_count() == 1)
+    Ok(())
 }

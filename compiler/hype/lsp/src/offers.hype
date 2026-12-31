@@ -47,12 +47,12 @@ pub fn completion_list(
     source: &SourceFile,
     completion: &Completion,
     client: Client,
-) -> CompletionList from completion {
+) -> Result<CompletionList, OutOfMemory> from completion {
     mut items = Vec<CompletionItem>.new(heap)
     for item in &completion.items {
-        items.push(offer(heap, source, completion.at, item, client))
+        items.push(offer(heap, source, completion.at, item, client)?)?
     }
-    CompletionList(is_incomplete: completion.is_incomplete, items: items.move())
+    Ok(CompletionList(is_incomplete: completion.is_incomplete, items: items.move()))
 }
 
 fn offer(
@@ -61,7 +61,7 @@ fn offer(
     at: Span,
     item: &Item,
     client: Client,
-) -> CompletionItem from item {
+) -> Result<CompletionItem, OutOfMemory> from item {
     let name = item.name.as_str()
     let rank = match item.rank {
         .Near => 0_u8,
@@ -76,25 +76,27 @@ fn offer(
         .Label => ":",
     }
     let has_cursor = item.form == .Call && client.has_snippets
-    CompletionItem(
-        label: name,
-        label_details: match &item.from {
-            Some(from) => Some(LabelDetails(description: from)),
-            None => None,
-        },
-        kind: item_kind(item.kind),
-        detail: (!item.detail.is_empty()).then(|| item.detail.as_str()),
-        documentation: documentation(&item.docs),
-        sort_text: String.from(heap, "${rank}${name}"),
-        insert_text_format: has_cursor.then(|| SNIPPET),
-        text_edit: Edit(
-            range: range(source, at, client.encoding),
-            new_text: String.from(heap, "${name}${end}"),
+    Ok(
+        CompletionItem(
+            label: name,
+            label_details: match &item.from {
+                Some(from) => Some(LabelDetails(description: from)),
+                None => None,
+            },
+            kind: item_kind(item.kind),
+            detail: (!item.detail.is_empty()).then(|| item.detail.as_str()),
+            documentation: documentation(&item.docs),
+            sort_text: String.from(heap, "${rank}${name}")?,
+            insert_text_format: has_cursor.then(|| SNIPPET),
+            text_edit: Edit(
+                range: range(source, at, client.encoding),
+                new_text: String.from(heap, "${name}${end}")?,
+            ),
+            additional_text_edits: match &item.used {
+                Some(used) => Some([edit(heap, source, used, client.encoding)?]),
+                None => None,
+            },
         ),
-        additional_text_edits: match &item.used {
-            Some(used) => Some([edit(heap, source, used, client.encoding)]),
-            None => None,
-        },
     )
 }
 
@@ -125,38 +127,40 @@ pub fn workspace_edit(
     changes: &[Change],
     documents: &Documents,
     client: Client,
-) -> WorkspaceEdit {
+) -> Result<WorkspaceEdit, OutOfMemory> {
     let heap = program.heap
     mut files = Vec<TextDocumentEdit>.new(heap)
     mut last: Option<FileId> = None
     for change in changes {
         let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
-            let uri = documents.name_of(source) else { panic("only a file of a folder is changed") }
+            let uri = documents.name_of(source)? else {
+                panic("only a file of a folder is changed")
+            }
             let version = match documents.get(&uri) {
                 Some(document) => document.version,
                 None => None,
             }
             let text_document = VersionedDocument(uri: uri.move(), version:)
-            files.push(TextDocumentEdit(text_document: text_document.move(), edits: Vec.new(heap)))
+            files.push(TextDocumentEdit(text_document: text_document.move(), edits: Vec.new(heap)))?
             last = Some(change.file)
         }
         let file = files.last_mut() else { panic("one was put there") }
         file.edits.push(
             Edit(
                 range: range(source, change.at, client.encoding),
-                new_text: String.from(heap, change.text.as_str()),
+                new_text: String.from(heap, change.text.as_str())?,
             ),
-        )
+        )?
     }
     if client.has_versions {
-        return WorkspaceEdit(document_changes: Some(files.move()), changes: None)
+        return Ok(WorkspaceEdit(document_changes: Some(files.move()), changes: None))
     }
     mut by_name = OrderedMap<String, Vec<Edit>>.new(heap)
     for TextDocumentEdit(text_document:, edits:) in files.move() {
-        by_name.insert(text_document.move().uri.move(), edits.move())
+        by_name.insert(text_document.move().uri.move(), edits.move())?
     }
-    WorkspaceEdit(document_changes: None, changes: Some(by_name.move()))
+    Ok(WorkspaceEdit(document_changes: None, changes: Some(by_name.move())))
 }
 
 @derive(Encode)
@@ -177,23 +181,25 @@ struct SignatureInformation {
 @derive(Encode)
 struct ParameterInformation { label: Array<usize, 2> }
 
-pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
+pub fn signature_help(heap: Heap, parameters: &Parameters) -> Result<SignatureHelp, OutOfMemory> {
     let head = parameters.head.as_str()
     mut all = Vec<ParameterInformation>.new(heap)
     for at in &parameters.all {
         let start = units(&head[..at.start()], .Utf16)
         let end = units(&head[..at.end()], .Utf16)
-        all.push(ParameterInformation(label: [start, end]))
+        all.push(ParameterInformation(label: [start, end]))?
     }
-    SignatureHelp(
-        signatures: [
-            SignatureInformation(
-                label: head,
-                documentation: documentation(&parameters.docs),
-                parameters: all.move(),
-            ),
-        ],
-        active_parameter: parameters.active,
+    Ok(
+        SignatureHelp(
+            signatures: [
+                SignatureInformation(
+                    label: head,
+                    documentation: documentation(&parameters.docs),
+                    parameters: all.move(),
+                ),
+            ],
+            active_parameter: parameters.active,
+        ),
     )
 }
 
@@ -234,19 +240,19 @@ pub fn offered(
     heap: Heap,
     actions: &[Action],
     asked: &AskedActions,
-) -> Vec<CodeAction> from actions {
+) -> Result<Vec<CodeAction>, OutOfMemory> from actions {
     mut offered = Vec<CodeAction>.new(heap)
     for action in actions {
         if asked.has(action_kind(action.kind)) {
             let text_document = TextDocument(
-                uri: String.from(heap, asked.name),
+                uri: String.from(heap, asked.name)?,
                 version: asked.version,
             )
             let data = ActionData(text_document: text_document.move(), range: asked.range)
-            offered.push(code_action(action, None, Some(data.move())))
+            offered.push(code_action(action, None, Some(data.move())))?
         }
     }
-    offered
+    Ok(offered.move())
 }
 
 pub fn code_action(

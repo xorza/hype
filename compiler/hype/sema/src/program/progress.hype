@@ -45,16 +45,22 @@ pub struct Checking {
 
 impl Checking {
     /// Before anything of the `end` definitions of `program` is checked.
-    pub fn new(program: &Program, end: usize, left: Vec<PackageId>) -> Checking {
-        Checking(
-            end:,
-            part: .Built,
-            step: .Bodies(0),
-            error_count: 0,
-            left: left.move(),
-            import_checked: BitSet.new(program.heap, program.sources.modules.len()),
-            reach: Reach.new(program, Vec.new(program.heap), .Executable),
-            is_held: false,
+    pub fn new(
+        program: &Program,
+        end: usize,
+        left: Vec<PackageId>,
+    ) -> Result<Checking, OutOfMemory> {
+        Ok(
+            Checking(
+                end:,
+                part: .Built,
+                step: .Bodies(0),
+                error_count: 0,
+                left: left.move(),
+                import_checked: BitSet.new(program.heap, program.sources.modules.len())?,
+                reach: Reach.new(program, Vec.new(program.heap), .Executable)?,
+                is_held: false,
+            ),
         )
     }
 

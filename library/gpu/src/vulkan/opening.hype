@@ -71,9 +71,9 @@ enum Presents {
 pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
     unsafe {
         let loader = Loader.open() catch error { fail GpuError.of_load(error) }
-        let global: GlobalCommands = load(loader.commands(heap, VkInstance()))?
+        let global: GlobalCommands = load(loader.commands(VkInstance()))?
         let (instance:, presents:) = open_instance(heap, &global)?
-        let commands: InstanceCommands = load(loader.commands(heap, instance))?
+        let commands: InstanceCommands = load(loader.commands(instance))?
         match open_on(heap, &loader, instance, commands, presents) {
             Ok(device) => Ok(device.move()),
             Err(error) => {
@@ -105,15 +105,15 @@ unsafe fn open_instance(
         if SURFACE_EXTENSIONS.iter().all(|it| has(&found, *it)) {
             presents = .Yes
             for name in &SURFACE_EXTENSIONS {
-                names.push(name.as_bytes().as_ptr())
+                names.push(name.as_bytes().as_ptr())?
             }
             if has(&found, COLORS_EXTENSION) {
-                names.push(COLORS_EXTENSION.as_bytes().as_ptr())
+                names.push(COLORS_EXTENSION.as_bytes().as_ptr())?
             }
             if SURFACE_FENCES_EXTENSIONS.iter().all(|it| has(&found, *it)) {
                 presents = .WithFences
                 for name in &SURFACE_FENCES_EXTENSIONS {
-                    names.push(name.as_bytes().as_ptr())
+                    names.push(name.as_bytes().as_ptr())?
                 }
             }
         }
@@ -143,7 +143,7 @@ pub fn listed<T: Copy>(
     loop {
         mut count = 0_u32
         check(list(&mut count, None))?
-        mut found = Vec.filled(heap, usize.from(count), empty)
+        mut found = Vec.filled(heap, usize.from(count), empty)?
         let code = list(&mut count, Some(found.as_mut_slice().as_mut_ptr()))
         check(code)?
         if code != vulkan.VK_INCOMPLETE {
@@ -181,7 +181,7 @@ unsafe fn open_on(
             if !Features.are_there(&commands, *physical) {
                 continue
             }
-            let family = drawing_family(heap, &commands, *physical) else { continue }
+            let family = drawing_family(heap, &commands, *physical)? else { continue }
             let rank = rank_of(properties.properties.deviceType)
             if best is None || best is Some(other) && other.rank < rank {
                 best = Some((physical: *physical, family:, rank:))
@@ -205,17 +205,8 @@ unsafe fn open_on(
             presents
         }
         let handle = open_handle(heap, &commands, physical, family, presents, extras)?
-        let device_table: DeviceCommands = load(device_commands(heap, &commands, handle))?
-        match Shared.new(
-            heap,
-            loader,
-            instance,
-            &commands,
-            &device_table,
-            handle,
-            presents,
-            extras,
-        ) {
+        let device_table: DeviceCommands = load(device_commands(&commands, handle))?
+        match Shared.new(loader, instance, &commands, &device_table, handle, presents, extras) {
             Ok(shared) => {
                 mut queue = VkQueue()
                 (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
@@ -267,20 +258,22 @@ unsafe fn drawing_family(
     heap: Heap,
     commands: &InstanceCommands,
     physical: VkPhysicalDevice,
-) -> Option<u32> {
+) -> Result<Option<u32>, OutOfMemory> {
     mut count = 0_u32
-    unsafe {
+    Ok(unsafe {
         (commands.vkGetPhysicalDeviceQueueFamilyProperties)(physical, &mut count, None)
-        mut families = Vec.filled(heap, usize.from(count), VkQueueFamilyProperties())
+        mut families = Vec.filled(heap, usize.from(count), VkQueueFamilyProperties())?
         (commands.vkGetPhysicalDeviceQueueFamilyProperties)(
             physical,
             &mut count,
             Some(families.as_mut_slice().as_mut_ptr()),
         )
         let needed = vulkan.VK_QUEUE_GRAPHICS_BIT | vulkan.VK_QUEUE_COMPUTE_BIT
-        let at = families.iter().position(|it| it.queueFlags & needed == needed)?
+        let at = families.iter().position(|it| it.queueFlags & needed == needed) else {
+            return Ok(None)
+        }
         Some(u32.from(at))
-    }
+    })
 }
 
 /// The device with one queue.
@@ -301,17 +294,17 @@ unsafe fn open_handle(
     mut features = Features.needed()
     mut names = Vec<*u8>.new(heap)
     if presents != .No {
-        names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())
+        names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())?
     }
     if presents == .WithFences {
-        names.push(FENCES_EXTENSION.as_bytes().as_ptr())
+        names.push(FENCES_EXTENSION.as_bytes().as_ptr())?
     }
     if extras.has_meshes {
-        names.push(MESHES_EXTENSION.as_bytes().as_ptr())
+        names.push(MESHES_EXTENSION.as_bytes().as_ptr())?
     }
     if extras.has_rays {
         for name in &RAY_EXTENSIONS {
-            names.push(name.as_bytes().as_ptr())
+            names.push(name.as_bytes().as_ptr())?
         }
     }
     let info = VkDeviceCreateInfo(
@@ -339,7 +332,6 @@ struct Shared {
 
 impl Shared {
     unsafe fn new(
-        heap: Heap,
         loader: &Loader,
         instance: VkInstance,
         instance_commands: &InstanceCommands,
@@ -352,12 +344,12 @@ impl Shared {
             let presenting = if presents != .No {
                 Some(
                     Presenting(
-                        surface: load(loader.commands(heap, instance))?,
+                        surface: load(loader.commands(instance))?,
                         window: comptime match target.os {
-                            .Windows => .Win32(load(loader.commands(heap, instance))?),
-                            _ => .Wayland(load(loader.commands(heap, instance))?),
+                            .Windows => .Win32(load(loader.commands(instance))?),
+                            _ => .Wayland(load(loader.commands(instance))?),
                         },
-                        swapchain: load(device_commands(heap, instance_commands, device))?,
+                        swapchain: load(device_commands(instance_commands, device))?,
                         has_fences: presents == .WithFences,
                     ),
                 )
@@ -365,12 +357,12 @@ impl Shared {
                 None
             }
             let meshes: Option<MeshCommands> = if extras.has_meshes {
-                Some(load(device_commands(heap, instance_commands, device))?)
+                Some(load(device_commands(instance_commands, device))?)
             } else {
                 None
             }
             let rays: Option<RayCommands> = if extras.has_rays {
-                Some(load(device_commands(heap, instance_commands, device))?)
+                Some(load(device_commands(instance_commands, device))?)
             } else {
                 None
             }

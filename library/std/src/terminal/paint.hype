@@ -94,7 +94,7 @@ impl Painted {
     }
 }
 
-test "text is painted for the colors there are" fn(heap: Heap) {
+test "text is painted for the colors there are" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let rgb = Color.Rgb(r: 250, g: 10, b: 10)
     let cases = [
         (style: Style(), sixteen: "a", all: "a"),
@@ -117,17 +117,19 @@ test "text is painted for the colors there are" fn(heap: Heap) {
     ]
     for case in &cases {
         let text = |colors: Colors| String.from(heap, Paint(colors:).of(&"a", case.style))
-        assert(text(.Plain).as_str() == "a")
-        assert(text(.Sixteen).as_str() == case.sixteen)
-        assert(text(.All).as_str() == case.all)
+        assert(text(.Plain)?.as_str() == "a")
+        assert(text(.Sixteen)?.as_str() == case.sixteen)
+        assert(text(.All)?.as_str() == case.all)
     }
     let of_palette = Paint(colors: .Palette).of(&"a", Style(color: rgb))
-    assert(String.from(heap, of_palette).as_str() == "\x1b[38;5;196ma\x1b[0m")
+    assert(String.from(heap, of_palette)?.as_str() == "\x1b[38;5;196ma\x1b[0m")
+    Ok(())
 }
 
-test "what is around a painted value goes on after it" fn(heap: Heap) {
+test "what is around a painted value goes on after it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paint = Paint(colors: .Sixteen)
     let inner = paint.of(&"b", Style(color: .Green))
-    let text = String.from(heap, paint.of(&"a${inner}c", Style(is_bold: true)))
+    let text = String.from(heap, paint.of(&"a${inner}c", Style(is_bold: true)))?
     assert(text.as_str() == "\x1b[1ma\x1b[32mb\x1b[0m\x1b[1mc\x1b[0m")
+    Ok(())
 }

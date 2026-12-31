@@ -90,7 +90,7 @@ impl Choice {
         )
         for (key: _, value: fixed) in &roots.fixed {
             if fixed is .Release(release:, by:) {
-                let origin = release.origin.copy(heap)
+                let origin = release.origin.copy(heap)?
                 choice.node(Some(&release.name), origin.move(), by)?.drop()
             }
         }
@@ -104,7 +104,7 @@ impl Choice {
         if self.is_fixed(&release.name, release.origin.at, by)? {
             return Ok(())
         }
-        let node = self.node(Some(&release.name), release.origin.copy(heap), by)?
+        let node = self.node(Some(&release.name), release.origin.copy(heap)?, by)?
         self.add_candidate(&release.name, node, by)
     }
 
@@ -114,11 +114,11 @@ impl Choice {
             Some(.Folder(folder:, version: Some(version), naming: .Dependency, ..)) => {
                 if at is .Tag(asked) && *version < asked {
                     fail .OldFolder(
-                        name: String.from(self.heap, name.text.as_str()),
-                        folder: String.from(self.heap, folder.as_str()),
+                        name: String.from(self.heap, name.text.as_str())?,
+                        folder: String.from(self.heap, folder.as_str())?,
                         version: *version,
                         asked:,
-                        by: String.from(self.heap, by),
+                        by: String.from(self.heap, by)?,
                     )
                 }
                 Ok(true)
@@ -140,8 +140,8 @@ impl Choice {
             let place = *place
             if name is Some(name) {
                 match &self.nodes[place].name {
-                    Some(known) => if *known != *name { fail other_name(heap, name, known, by) },
-                    None => self.nodes[place].name = Some(name.copy(heap)),
+                    Some(known) => if *known != *name { fail other_name(heap, name, known, by)? },
+                    None => self.nodes[place].name = Some(name.copy(heap)?),
                 }
             }
             return Ok(place)
@@ -152,13 +152,16 @@ impl Choice {
         }
         self.nodes.push(
             Node(
-                origin: origin.copy(heap),
-                name: name.map(|name| name.copy(heap)),
-                by: String.from(heap, by),
+                origin: origin.copy(heap)?,
+                name: match name {
+                    Some(name) => Some(name.copy(heap)?),
+                    None => None,
+                },
+                by: String.from(heap, by)?,
                 needs: Vec.new(heap),
             ),
-        )
-        self.places.insert(origin.move(), place)
+        )?
+        self.places.insert(origin.move(), place)?
         Ok(place)
     }
 
@@ -171,8 +174,8 @@ impl Choice {
     ) -> Result<(), Conflict> {
         let heap = self.heap
         let candidates = self.names.get_mut(&name.text) else {
-            let name = String.from(heap, name.text.as_str())
-            self.names.insert(name.move(), Vec.from(heap, [node]))
+            let name = String.from(heap, name.text.as_str())?
+            self.names.insert(name.move(), Vec.from(heap, [node])?)?
             return Ok(())
         }
         if candidates.contains(&node) {
@@ -183,23 +186,23 @@ impl Choice {
             let known = &self.nodes[*known]
             if !known.origin.is_same_package(origin) {
                 fail .TwoOrigins(
-                    name: String.from(heap, name.text.as_str()),
-                    first: String.from(heap, &known.origin),
-                    first_by: String.from(heap, known.by.as_str()),
-                    second: String.from(heap, origin),
-                    second_by: String.from(heap, by),
+                    name: String.from(heap, name.text.as_str())?,
+                    first: String.from(heap, &known.origin)?,
+                    first_by: String.from(heap, known.by.as_str())?,
+                    second: String.from(heap, origin)?,
+                    second_by: String.from(heap, by)?,
                 )
             }
             if known.origin.at == origin.at {
                 fail .TwoHashes(
-                    name: String.from(heap, name.text.as_str()),
+                    name: String.from(heap, name.text.as_str())?,
                     at: origin.at,
-                    first_by: String.from(heap, known.by.as_str()),
-                    second_by: String.from(heap, by),
+                    first_by: String.from(heap, known.by.as_str())?,
+                    second_by: String.from(heap, by)?,
                 )
             }
         }
-        candidates.push(node)
+        candidates.push(node)?
         Ok(())
     }
 
@@ -230,7 +233,7 @@ impl Choice {
         mut latest = Vec<usize>.new(heap)
         for (key: name, value: nodes) in &self.names {
             match self.latest(name, nodes)? {
-                .Node(node) => latest.push(node),
+                .Node(node) => latest.push(node)?,
                 .History(history) => return Ok(.History(history)),
             }
         }
@@ -243,10 +246,10 @@ impl Choice {
                     None => panic("a pin is asked for first"),
                 },
             }
-            names.insert(String.from(heap, name.as_str()), taken)
+            names.insert(String.from(heap, name.as_str())?, taken)?
         }
         for (at: nth, item: (key: name, ..)) in self.names.iter().enumerate() {
-            names.insert(String.from(heap, name.as_str()), .Release(latest[nth]))
+            names.insert(String.from(heap, name.as_str())?, .Release(latest[nth]))?
         }
         let taken = |name: &Str| match names.get(name) {
             Some(taken) => *taken,
@@ -263,9 +266,9 @@ impl Choice {
                         // Its manifest has errors.
                         None => .Release(*neighbour),
                     },
-                })
+                })?
             }
-            releases.push(SettledRelease(origin: node.origin.copy(heap), needs: needs.move()))
+            releases.push(SettledRelease(origin: node.origin.copy(heap)?, needs: needs.move()))?
         }
         Ok(.Settled(Settled(releases: releases.move(), names: names.move())))
     }
@@ -275,7 +278,7 @@ impl Choice {
         (later: self.wanted_at(history.later), earlier: self.wanted_at(history.earlier))
     }
 
-    export fn tell(self: &mut Self, history: History, holds: bool) {
+    export fn tell(self: &mut Self, history: History, holds: bool) -> Result<(), OutOfMemory> {
         self.histories.insert(history, holds)
     }
 
@@ -299,7 +302,7 @@ impl Choice {
             let is_later = self.is_later(history) else { return Ok(.History(history)) }
             if !is_later {
                 fail .NoLatest(
-                    name: String.from(self.heap, name),
+                    name: String.from(self.heap, name)?,
                     first: self.nodes[*node].origin.at,
                     second: self.nodes[best].origin.at,
                 )
@@ -321,16 +324,16 @@ impl Choice {
         let heap = self.heap
         let manifest = fetched.manifest.as_ref() else { return Ok(()) }
         let name = manifest.name()
-        let origin = self.nodes[node].origin.copy(heap)
+        let origin = self.nodes[node].origin.copy(heap)?
         let path = fetched.path.as_str()
         match &self.nodes[node].name {
             Some(asked) => if *asked != *name {
-                fail other_name(heap, asked, name, &self.nodes[node].by)
+                fail other_name(heap, asked, name, &self.nodes[node].by)?
             },
             // It was reached by a path, from another package of its repository.
             None => {
-                let by = String.from(heap, self.nodes[node].by.as_str())
-                self.nodes[node].name = Some(name.copy(heap))
+                let by = String.from(heap, self.nodes[node].by.as_str())?
+                self.nodes[node].name = Some(name.copy(heap)?)
                 if self.is_fixed(name, origin.at, &by)? {
                     return Ok(())
                 }
@@ -339,7 +342,7 @@ impl Choice {
         }
         if origin.at is .Tag(version) && manifest.version() != Some(version) {
             fail .OtherVersion(
-                name: String.from(heap, name.text.as_str()),
+                name: String.from(heap, name.text.as_str())?,
                 at: origin.at,
                 found: manifest.version(),
             )
@@ -349,33 +352,40 @@ impl Choice {
             needs.push(match &dependency.source {
                 .Repository(release) => {
                     self.ask(release, path)?
-                    Need.Name(String.from(heap, release.name.text.as_str()))
+                    Need.Name(String.from(heap, release.name.text.as_str())?)
                 },
                 .Folder(written) => {
                     let from = match dependency.stated_by {
                         .Itself => origin.folder.as_str(),
                         .Workspace => &fetched.workspace,
                     }
-                    let folder = within(heap, from, written) else {
+                    let folder = within(heap, from, written)? else {
                         fail .OutsideRepository(
-                            path: String.from(heap, written.as_str()),
-                            by: String.from(heap, path),
+                            path: String.from(heap, written.as_str())?,
+                            by: String.from(heap, path)?,
                         )
                     }
-                    let neighbour = origin.neighbour(heap, folder.move())
+                    let neighbour = origin.neighbour(heap, folder.move())?
                     Need.Neighbour(self.node(None, neighbour.move(), path)?)
                 },
-            })
+            })?
         }
         self.nodes[node].needs = needs.move()
         Ok(())
     }
 }
 
-fn other_name(heap: Heap, name: &PackageName, found: &PackageName, by: &Str) -> Conflict {
-    Conflict.OtherName(
-        name: String.from(heap, name.text.as_str()),
-        found: String.from(heap, found.text.as_str()),
-        by: String.from(heap, by),
+fn other_name(
+    heap: Heap,
+    name: &PackageName,
+    found: &PackageName,
+    by: &Str,
+) -> Result<Conflict, OutOfMemory> {
+    Ok(
+        Conflict.OtherName(
+            name: String.from(heap, name.text.as_str())?,
+            found: String.from(heap, found.text.as_str())?,
+            by: String.from(heap, by)?,
+        ),
     )
 }

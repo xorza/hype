@@ -34,10 +34,10 @@ fn pair_of<T: Conv>(from: &T) -> (a: T.Out, b: Option<T.Out>) {
     (a: from.conv(), b: Some(from.conv()))
 }
 
-fn list_of<T: Conv>(from: &T, heap: Heap) -> Vec<T.Out> {
+fn list_of<T: Conv>(from: &T, heap: Heap) -> Result<Vec<T.Out>, OutOfMemory> {
     mut found = Vec<T.Out>.new(heap)
-    found.push(from.conv())
-    found.move()
+    found.push(from.conv())?
+    Ok(found.move())
 }
 
 fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out {
@@ -49,21 +49,21 @@ fn twice(x: u8) -> u8 {
 }
 
 /// 7, 7 and 7.
-fn stated(heap: Heap) -> u8 {
+fn stated(heap: Heap) -> Result<u8, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     let x: u8 = conv_of(&v)
     let pair: (a: u8, b: Option<u8>) = pair_of(&v)
     let part = pair_of(&v).b
-    v.push(1_u8)
-    x + pair.a + held(part)
+    v.push(1_u8)?
+    Ok(x + pair.a + held(part))
 }
 
 /// The bool of the other impl.
-fn other(heap: Heap) -> bool {
+fn other(heap: Heap) -> Result<bool, OutOfMemory> {
     mut v = Vec<u16>.new(heap)
     let x: bool = conv_of(&v)
-    v.push(1_u16)
-    x
+    v.push(1_u16)?
+    Ok(x)
 }
 
 trait Count {
@@ -83,47 +83,47 @@ fn count_of<T: Count>(from: &T) -> T.Out {
 }
 
 /// An operator is one that a bound of the associated type gives: 9 + 1 = 10, and 10 + 7 = 17.
-fn operators(heap: Heap) -> u8 {
+fn operators(heap: Heap) -> Result<u8, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     let x = count_of(&v)
     let is_same = x == count_of(&v)
     let y: u8 = x + 1_u8
     let z = 10_u8 + conv_of(&v)
-    v.push(1_u8)
-    if is_same && y == 10 { z } else { 0 }
+    v.push(1_u8)?
+    Ok(if is_same && y == 10 { z } else { 0 })
 }
 
 /// 7, 7 and 14.
-fn closures(heap: Heap) -> u8 {
+fn closures(heap: Heap) -> Result<u8, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     let a = apply(&v, |x| x)
     let b = apply(&v, |x: u8| x)
     let c = apply(&v, twice)
-    v.push(1_u8)
-    a + b + c
+    v.push(1_u8)?
+    Ok(a + b + c)
 }
 
 /// The type of `a` is known by that of `b`, stated after it.
-fn chained(heap: Heap) -> u8 {
+fn chained(heap: Heap) -> Result<u8, OutOfMemory> {
     mut b = Vec<u8>.new(heap)
-    mut a = list_of(&b, heap)
+    mut a = list_of(&b, heap)?
     let x: u8 = conv_of(&a)
-    b.push(1_u8)
-    a.push(2)
-    x + a[0] + a[1]
+    b.push(1_u8)?
+    a.push(2)?
+    Ok(x + a[0] + a[1])
 }
 
 /// The place in a returned `Some` states what a call infers.
-fn returned(heap: Heap, nth: i32) -> Option<u8> {
+fn returned(heap: Heap, nth: i32) -> Result<Option<u8>, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     if nth == 0 {
-        return Some(conv_of(&v))
+        return Ok(Some(conv_of(&v)))
     }
     if nth == 1 {
-        return pair_of(&v).b
+        return Ok(pair_of(&v).b)
     }
-    v.push(1_u8)
-    None
+    v.push(1_u8)?
+    Ok(None)
 }
 
 fn held(of: Option<u8>) -> u8 {
@@ -131,7 +131,7 @@ fn held(of: Option<u8>) -> u8 {
 }
 
 /// A literal that is matched states its type, as an argument does: 1, 20 and 300.
-fn matched(heap: Heap) -> i32 {
+fn matched(heap: Heap) -> Result<i32, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     let a: i32 = match conv_of(&v) {
         6_u8 => 0,
@@ -139,16 +139,22 @@ fn matched(heap: Heap) -> i32 {
         _ => 2,
     }
     let b: i32 = if count_of(&v) is 9_u8 { 20 } else { 0 }
-    v.push(1_u8)
+    v.push(1_u8)?
     mut w = Vec<u16>.new(heap)
     let c: i32 = if conv_of(&w) is true { 300 } else { 0 }
-    w.push(1_u16)
-    a + b + c
+    w.push(1_u16)?
+    Ok(a + b + c)
 }
 
 struct Small { code: i32 }
 
 struct Big { code: i32 }
+
+impl From<OutOfMemory> for Big {
+    fn from(_error: OutOfMemory) -> Big {
+        Big(code: 100)
+    }
+}
 
 impl From<Small> for Big {
     fn from(value: Small) -> Self {
@@ -183,7 +189,7 @@ fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
 fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
-    v.push(1_u8)
+    v.push(1_u8)?
     Ok(x)
 }
 
@@ -191,7 +197,7 @@ fn converted(heap: Heap) -> Result<i32, Big> {
 fn passed_on(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u16>.new(heap)
     let x = tried(&v)?
-    v.push(1_u16)
+    v.push(1_u16)?
     Ok(x)
 }
 
@@ -220,12 +226,12 @@ fn end<T>(items: &[T]) -> Slot<T> {
     Slot(index: items.len())
 }
 
-fn inferred(heap: Heap) -> i32 {
-    mut slots: Vec<Option<i32>> = (0_usize..3).map(|_| None).collect(heap)
+fn inferred(heap: Heap) -> Result<i32, OutOfMemory> {
+    mut slots: Vec<Option<i32>> = (0_usize..3).map(|_| None).collect(heap)?
     let empty: Slot<u8> = end(&[])
     let first = Slot<u8>(index: 0)
     slots[first.field(1)] = Some(42_i32)
-    if empty == first { slots[1] else 0 } else { -1 }
+    Ok(if empty == first { slots[1] else 0 } else { -1 })
 }
 
 struct Counted { ends: &mut u32 }
@@ -247,12 +253,13 @@ fn beside() -> (ends: u32, copied: u8) {
     (ends:, copied: applied(|a, b| b, 2_u8, 3_u8))
 }
 
-fn main{Out}(heap: Heap) {
-    Out.print("${stated(heap)} ${other(heap)}")
-    Out.print("${operators(heap)} ${closures(heap)} ${chained(heap)}")
-    Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    Out.print("${stated(heap)?} ${other(heap)?}")
+    Out.print("${operators(heap)?} ${closures(heap)?} ${chained(heap)?}")
+    Out.print("${held(returned(heap, 0)?)} ${held(returned(heap, 1)?)} ${held(returned(heap, 2)?)}")
     Out.print("${code(converted(heap))} ${code(passed_on(heap))}")
-    Out.print("${inferred(heap)} ${matched(heap)}")
+    Out.print("${inferred(heap)?} ${matched(heap)?}")
     let (ends:, copied:) = beside()
     Out.print("${ends} ${copied}")
+    Ok(())
 }

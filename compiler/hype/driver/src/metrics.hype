@@ -39,6 +39,14 @@ impl Stage {
     }
 }
 
+fn variant_count<T>() -> usize {
+    mut count = 0_usize
+    comptime for _variant in T.variants {
+        count += 1
+    }
+    count
+}
+
 /// Who is told what the compiler is at.
 pub effect Metrics {
     /// A stage begins, by which the one before it ends.
@@ -83,20 +91,27 @@ struct StageCost {
 
 impl Measured {
     /// Of a command that begins to load.
-    pub fn new{Clock, Usage}(heap: Heap) -> Measured from (Clock, Usage) {
+    pub fn new{Clock, Usage}(heap: Heap) -> Result<Measured, OutOfMemory> from (Clock, Usage) {
+        // So the start of a stage asks for none.
+        mut ended = Vec<StageCost>.new(heap)
+        ended.reserve(variant_count<Stage>())?
         let programs = ProgramSize(packages: 0, proven: 0, files: 0, lines: 0, instances: 0)
         let taken = Taken(
             stage: .Load,
             since: Reading(at: Clock.now(), processor: Usage.processor_time(), heap: Usage.heap()),
-            ended: Vec.new(heap),
+            ended: ended.move(),
             programs: programs.move(),
         )
-        Measured(clock: Clock, usage: Usage, at: Mutex.new(taken.move()))
+        Ok(Measured(clock: Clock, usage: Usage, at: Mutex.new(taken.move())))
     }
 
     /// A line for each stage that was at work, and one each for the programs, the files and the process: a name, and numbers with
     /// theirs.
-    pub fn told{Clock, Usage}(self: Self, heap: Heap, files: &FileCounts) -> String {
+    pub fn told{Clock, Usage}(
+        self: Self,
+        heap: Heap,
+        files: &FileCounts,
+    ) -> Result<String, OutOfMemory> {
         with Metrics = &self {
             Metrics.begin(.Load)
         }
@@ -105,22 +120,24 @@ impl Measured {
         let Taken(ended:, programs:, ..) = at.move().into_value()
         mut told = String.new(heap)
         for StageCost(stage:, took:, processor:, heap:) in &ended {
-            told.append("stage ${stage.name()}: us=${took.ns / 1000} cpu_us=${processor.ns / 1000}")
+            told.append(
+                "stage ${stage.name()}: us=${took.ns / 1000} cpu_us=${processor.ns / 1000}",
+            )?
             if heap is Some(HeapUsage(blocks:, bytes:, mapped_max:, ..)) {
-                told.append(" blocks=${blocks} bytes=${bytes} heap_max=${mapped_max}")
+                told.append(" blocks=${blocks} bytes=${bytes} heap_max=${mapped_max}")?
             }
-            told.append("\n")
+            told.append("\n")?
         }
         let ProgramSize(packages:, proven:, files: sources, lines:, instances:, ..) = programs
-        told.append("programs: packages=${packages} proven=${proven} files=${sources}")
-        told.append(" lines=${lines} instances=${instances}\n")
-        told.append("files: opened=${files.opened} looked_up=${files.looked_up}")
-        told.append(" changed=${files.changed} flushed=${files.flushed}")
-        told.append(" read_bytes=${files.read_bytes} written_bytes=${files.written_bytes}\n")
+        told.append("programs: packages=${packages} proven=${proven} files=${sources}")?
+        told.append(" lines=${lines} instances=${instances}\n")?
+        told.append("files: opened=${files.opened} looked_up=${files.looked_up}")?
+        told.append(" changed=${files.changed} flushed=${files.flushed}")?
+        told.append(" read_bytes=${files.read_bytes} written_bytes=${files.written_bytes}\n")?
         if memory_max is Some(bytes) {
-            told.append("process: memory_max=${bytes}\n")
+            told.append("process: memory_max=${bytes}\n")?
         }
-        told
+        Ok(told.move())
     }
 }
 
@@ -136,7 +153,7 @@ impl{Clock, Usage} Metrics for Measured {
             let index = match taken.ended.iter().position(|ended| ended.stage == taken.stage) {
                 Some(index) => index,
                 None => {
-                    taken.ended.push(
+                    let kept = taken.ended.push(
                         StageCost(
                             stage: taken.stage,
                             took: Duration(ns: 0),
@@ -144,6 +161,7 @@ impl{Clock, Usage} Metrics for Measured {
                             heap: None,
                         ),
                     )
+                    assert(kept is Ok(_))
                     taken.ended.len() - 1
                 },
             }
@@ -204,7 +222,7 @@ impl Usage for SteadyUsage {
     }
 }
 
-test "what each stage took is one line" fn(heap: Heap) {
+test "what each stage took is one line" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let files = FileCounts(
         opened: 1,
         looked_up: 2,
@@ -224,13 +242,13 @@ test "what each stage took is one line" fn(heap: Heap) {
         )
         let told = with Clock = &clock {
             with Usage = &usage {
-                let measured = Measured.new(heap)
+                let measured = Measured.new(heap)?
                 with Metrics = &measured {
                     for stage in &[Stage.Check, .Write, .Load, .Check] {
                         Metrics.begin(*stage)
                     }
                 }
-                measured.move().told(heap, &files)
+                measured.move().told(heap, &files)?
             }
         }
         // Six readings: load, check, write, load, check and the end.
@@ -240,6 +258,7 @@ test "what each stage took is one line" fn(heap: Heap) {
             "stage load: us=3000 cpu_us=4000\nstage check: us=3000 cpu_us=4000\nstage write: us=1500 cpu_us=2000\n"
         }
         let end = if *is_counted { "process: memory_max=77\n" } else { "" }
-        assert(told.as_str() == String.from(heap, "${stages}${rest}${end}").as_str())
+        assert(told.as_str() == String.from(heap, "${stages}${rest}${end}")?.as_str())
     }
+    Ok(())
 }

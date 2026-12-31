@@ -4,34 +4,40 @@ Package(name: "corpus.err_beside_wrong_bounds")
 // A function with a bound that is wrong holds what calls it to nothing.
 trait Shape { fn area(self: &Self) -> i64 }
 struct Shelf { heap: Heap, kept: Box<dyn Shape> }
-fn good<T: Shape>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
-fn wrong<T: put>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
-fn half<T: Shape + put>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+fn good<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
+Ok(()) }
+fn wrong<T: put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
+Ok(()) }
+fn half<T: Shape + put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
+Ok(()) }
 struct Side { length: &i64 }
 impl Shape for Side { fn area(self: &Self) -> i64 { *self.length } }
-fn a(shelf: &mut Shelf) {
+fn a(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
     good(shelf, Side(length: &short))
 }
-fn b(shelf: &mut Shelf) {
+fn b(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
     wrong(shelf, Side(length: &short))
 }
-fn c(shelf: &mut Shelf) {
+fn c(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
     half(shelf, Side(length: &short))
 }
-fn d(shelf: &mut Shelf, other: Missing) {
+fn d(shelf: &mut Shelf, other: Missing) -> Result<(), OutOfMemory> {
     let short = 2_i64
-    shelf.kept = Box.new(shelf.heap, Side(length: &short))
+    shelf.kept = Box.new(shelf.heap, Side(length: &short))?
+    Ok(())
 }
-trait Put<T> { fn put(self: &mut Self, x: T) }
+trait Put<T> { fn put(self: &mut Self, x: T) -> Result<(), OutOfMemory> }
 impl<T: P> Put<T> for Shelf {
-    fn put(self: &mut Self, x: T) { self.kept = Box.new(self.heap, x.move()) }
+    fn put(self: &mut Self, x: T) -> Result<(), OutOfMemory> { self.kept = Box.new(self.heap, x.move())?
+Ok(()) }
 }
-fn run(f: fn()) { f() }
-fn later<T: put>(shelf: &mut Shelf, x: T) { run(move || shelf.kept = Box.new(shelf.heap, x.move())) }
-fn e(shelf: &mut Shelf) {
+fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> { f() }
+fn later<T: put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { run(move || { shelf.kept = Box.new(shelf.heap, x.move())?
+Ok(()) }) }
+fn e(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
     later(shelf, Side(length: &short))
 }

@@ -37,6 +37,8 @@ export enum TrustError {
     NoAuthorities,
     /// There is a list, and it cannot be read.
     Unreadable(error: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Trust {
@@ -51,12 +53,15 @@ impl Trust {
         if system.IS_ASKED {
             return Ok(Trust(judge: .System(heap:, extra_roots: Vec.new(heap))))
         }
-        let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
+        let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)?
         mut authorities = Authorities.new(heap)
         for cert in found.certs.iter() {
             // "Parse the given DER-encoded certificates and add all that can be parsed in a best-effort fashion", as rustls does:
             // the lists of the systems often include very old or otherwise nonstandard certificates.
-            let _ = authorities.add_der(cert)
+            match authorities.add_der(cert) {
+                Err(.OutOfMemory) => fail .OutOfMemory,
+                Ok(_) | Err(_) => { },
+            }
         }
         if authorities.len() == 0 {
             fail if found.error is Some(error) {
@@ -74,7 +79,7 @@ impl Trust {
             .WebPki(authorities) => authorities.add_der(certificate),
             .System(heap:, extra_roots:) => {
                 check_extra(certificate)?
-                extra_roots.push(Vec.from_slice(*heap, certificate))
+                extra_roots.push(Vec.from_slice(*heap, certificate)?)?
                 Ok(())
             },
         }
@@ -90,8 +95,9 @@ impl Trust {
                 for certificate in &certificates {
                     check_extra(certificate)?
                 }
+                extra_roots.reserve(certificates.len())?
                 for certificate in certificates.move() {
-                    extra_roots.push(certificate.move())
+                    extra_roots.push(certificate.move())?
                 }
                 Ok(())
             },
@@ -158,7 +164,14 @@ impl Show for TrustError {
             .NoAuthorities => out.put("the system has no list of authorities to trust"),
             .Unreadable(error) =>
                 out.write("the system's list of authorities to trust cannot be read: ${error}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for TrustError {
+    fn from(_error: OutOfMemory) -> TrustError {
+        TrustError.OutOfMemory
     }
 }
 
@@ -170,9 +183,9 @@ fn check_extra(certificate: &[u8]) -> Result<(), AddError> {
 
 /// The certificate of an authority whose key nobody can read.
 @when(test)
-fn with_broken_key(heap: Heap, party: &Party) -> Vec<u8> {
-    mut certificate = authority(heap, party, party)
-    let spki = party.spki(heap)
+fn with_broken_key(heap: Heap, party: &Party) -> Result<Vec<u8>, OutOfMemory> {
+    mut certificate = authority(heap, party, party)?
+    let spki = party.spki(heap)?
     mut at = 0_usize
     while &certificate[at..at + spki.len()] != spki.as_slice() {
         at += 1
@@ -182,32 +195,32 @@ fn with_broken_key(heap: Heap, party: &Party) -> Vec<u8> {
     for i in end - 64..end {
         certificate[i] = 0xff
     }
-    certificate
+    Ok(certificate.move())
 }
 
 /// Holds a trust that trusts nobody of the test to who is added to it.
 @when(test)
-fn hold(heap: Heap, mut trust: Trust) {
-    let root = Party.new(heap, "Test Root", 1)
-    let middle = Party.new(heap, "Test Intermediate", 2)
-    let server = Party.new(heap, "server", 3)
-    let trusted = authority(heap, &root, &root)
-    let of_middle = authority(heap, &middle, &root)
-    let san = dns_name(heap, "example.com")
+fn hold(heap: Heap, mut trust: Trust) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "Test Root", 1)?
+    let middle = Party.new(heap, "Test Intermediate", 2)?
+    let server = Party.new(heap, "server", 3)?
+    let trusted = authority(heap, &root, &root)?
+    let of_middle = authority(heap, &middle, &root)?
+    let san = dns_name(heap, "example.com")?
     let extensions = [san.as_slice(), &IS_SERVER]
     let params = Params(
         extensions: &extensions,
         not_before: "20250101000000Z",
         not_after: "20260101000000Z",
     )
-    let of_server = certificate(heap, &server, &middle, params.move())
+    let of_server = certificate(heap, &server, &middle, params.move())?
     let extensions = [san.as_slice(), &IS_CLIENT]
     let params = Params(
         extensions: &extensions,
         not_before: "20250101000000Z",
         not_after: "20260101000000Z",
     )
-    let of_client = certificate(heap, &server, &middle, params.move())
+    let of_client = certificate(heap, &server, &middle, params.move())?
     // What the server says of its being revoked is nothing that can be read, and counts for nothing.
     let verify = |trust: &Trust, end_entity: &[u8], name: &Str, unix_s: i64| {
         let name = named(name)
@@ -221,7 +234,7 @@ fn hold(heap: Heap, mut trust: Trust) {
     assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
     assert(trust.add_der(&[0x30, 1, 0]) is Err(.Certificate(.BadEncoding)))
     // An authority whose key is no point of its curve is nobody's, and no other suffers for it.
-    let broken = with_broken_key(heap, &Party.new(heap, "Broken Root", 4))
+    let broken = with_broken_key(heap, &Party.new(heap, "Broken Root", 4)?)?
     assert(trust.add_der(&broken) is Ok(_))
     assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
     assert(trust.add_der(&trusted) is Ok(_))
@@ -235,15 +248,18 @@ fn hold(heap: Heap, mut trust: Trust) {
     assert(verify(&trust, of_server, "example.com", 1_767_225_601) is Err(.Expired(Some(_))))
     assert(verify(&trust, of_server, "example.com", 1_735_689_599) is Err(.NotValidYet(_)))
     assert(verify(&trust, &of_server[..100], "example.com", now) is Err(.BadEncoding))
+    Ok(())
 }
 
-test "a server is trusted by the word of who is added" fn(heap: Heap) {
+test "a server is trusted by the word of who is added" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(heap, Trust.of(Authorities.new(heap)))
 }
 
-test "a text of certificates is trusted by the system too, or none of it" fn(heap: Heap) {
-    let one = Party.new(heap, "one", 1)
-    let text = pem(heap, &authority(heap, &one, &one))
+test "a text of certificates is trusted by the system too, or none of it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let one = Party.new(heap, "one", 1)?
+    let text = pem(heap, &authority(heap, &one, &one)?)?
     mut trust = Trust(judge: .System(heap:, extra_roots: Vec.new(heap)))
     let count = |trust: &Trust| match &trust.judge {
         .WebPki(_) => 0,
@@ -251,29 +267,35 @@ test "a text of certificates is trusted by the system too, or none of it" fn(hea
     }
     assert(trust.add_pem(text.as_str().as_bytes()) is Ok(_))
     assert(count(&trust) == 1)
-    let bad = String.from(heap, "${text}${BAD_PEM}")
+    let bad = String.from(heap, "${text}${BAD_PEM}")?
     let expected = AddError.Certificate(.BadEncoding)
     assert(trust.add_pem(bad.as_str().as_bytes()) == Err(expected))
     assert(count(&trust) == 1)
+    Ok(())
 }
 
-test "a server is trusted by the word of who is added beside the system's" fn{Fs}(heap: Heap) {
+test "a server is trusted by the word of who is added beside the system's" fn{Fs}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     match Trust.system(heap) {
-        Ok(trust) => hold(heap, trust.move()),
+        Ok(trust) => hold(heap, trust.move())?,
         // A Linux with no list, as one in a container.
         Err(error) => assert(error == .NoAuthorities),
     }
+    Ok(())
 }
 
-test "a certificate is for whom it says, or for all where it says nothing" fn(heap: Heap) {
-    let root = Party.new(heap, "root", 1)
-    let someone = Party.new(heap, "someone", 2)
-    let of_root = authority(heap, &root, &root)
+test "a certificate is for whom it says, or for all where it says nothing" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "root", 1)?
+    let someone = Party.new(heap, "someone", 2)?
+    let of_root = authority(heap, &root, &root)?
     mut authorities = Authorities.new(heap)
     assert(authorities.add_der(&of_root) is Ok(_))
     mut trust = Trust.of(Authorities.new(heap))
     assert(trust.add_der(&of_root) is Ok(_))
-    let san = dns_name(heap, "example.com")
+    let san = dns_name(heap, "example.com")?
     let name = named("example.com")
     let now = Time.from_unix(1_750_000_000, 0)
     let refused: Result<(), CertificateError> = Err(.InvalidPurpose)
@@ -284,10 +306,11 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
         (usage: &IS_CLIENT, as_server: refused, as_client: Ok(())),
     ] {
         let extensions = [san.as_slice(), *usage]
-        let der = certificate(heap, &someone, &root, Params.new(&extensions))
+        let der = certificate(heap, &someone, &root, Params.new(&extensions))?
         let verified = trust.verify_server(heap, &der, &[], name, &[], now)
         assert(verified == *as_server)
-        let chain = CertificateChain.from(heap, [PayloadU24.new(der.move())])
+        let chain = CertificateChain.from(heap, [PayloadU24.new(der.move())])?
         assert(authorities.verify_client(heap, &chain, now) == *as_client)
     }
+    Ok(())
 }

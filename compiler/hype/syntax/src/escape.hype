@@ -87,23 +87,23 @@ impl Digits {
 
 /// Appends the text a `StrText` token stands for to `out`, each escape as its character. `text` is
 /// the token's whole text. One that is wrong, as the tree's errors tell, stands for nothing.
-pub fn unescape(text: &Str, out: &mut String) {
+pub fn unescape(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     mut rest = 0_usize
     loop {
         let start = scan.end_while(text, rest, |c| c != '\\')
-        out.append(&text[rest..start])
+        out.append(&text[rest..start])?
         if start == text.len() {
-            return
+            return Ok(())
         }
         let escape = Escape.scan(text, start)
         if escape.value is Ok(value) {
-            out.append(value)
+            out.append(value)?
         }
         rest = escape.end
     }
 }
 
-test "a text is its characters with each escape read" fn(heap: Heap) {
+test "a text is its characters with each escape read" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         // What `out` held stays before it.
         (text: "", read: ">"),
@@ -113,10 +113,11 @@ test "a text is its characters with each escape read" fn(heap: Heap) {
         (text: "a\\n\\\"b\\u{e9} {x} $5 \\\${y}\\x41", read: ">a\n\"bé {x} $5 \${y}A"),
     ]
     for (text:, read:) in &cases {
-        mut out = String.from(heap, ">")
-        unescape(*text, &mut out)
+        mut out = String.from(heap, ">")?
+        unescape(*text, &mut out)?
         assert(out.as_str() == *read)
     }
+    Ok(())
 }
 
 test "every escape gives its character" {

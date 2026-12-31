@@ -115,7 +115,8 @@ impl Git {
     pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
         let program = match find_program{Env, Fs}(heap, "git") {
             Ok(program) => program.move(),
-            Err(_) => fail .Variable(String.from(heap, "PATH")),
+            Err(.OutOfMemory) => fail .OutOfMemory,
+            Err(_) => fail .Variable(String.from(heap, "PATH")?),
         }
         let program = program.move() else { fail .NoGit }
         Ok(
@@ -143,7 +144,7 @@ impl Git {
             .Commit(commit) => commit,
             .Tag(_) => self.tagged(scratch, at)?,
         }
-        let revision = String.from(self.heap, commit)
+        let revision = String.from(self.heap, commit)?
         // Without the sizes, for which `git` would fetch what is large.
         let listed = self.asked(scratch, &["ls-tree", "-r", "-z", "--full-tree", &revision])?
         let listed = listed_in(self.heap, &listed)?
@@ -160,11 +161,11 @@ impl Git {
 
     /// The commit that a tag which was fetched names.
     fn tagged{Processes}(self: &Self, scratch: &Str, tag: At) -> Result<CommitId, ReleaseError> {
-        let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")
+        let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")?
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", &revision])?
         let id = Str.from_bytes(&given) else ""
         Ok(CommitId.new(id.trim()) else {
-            fail .Git(String.from(self.heap, "`git rev-parse` prints no commit"))
+            fail .Git(String.from(self.heap, "`git rev-parse` prints no commit")?)
         })
     }
 
@@ -179,8 +180,8 @@ impl Git {
     ) -> Result<bool, ReleaseError> {
         self.make(scratch)?
         self.fetch(scratch, repository, &[.Commit(other), .Commit(commit)], .History)?
-        let other = String.from(self.heap, other)
-        let commit = String.from(self.heap, commit)
+        let other = String.from(self.heap, other)?
+        let commit = String.from(self.heap, commit)?
         let given = self.run(scratch, &["merge-base", "--is-ancestor", &other, &commit])?
         match given.ended {
             .Exited(0) => Ok(true),
@@ -202,7 +203,7 @@ impl Git {
     ) -> Result<Vec<Version>, ReleaseError> {
         self.make(scratch)?
         mut args = self.transport(scratch)?
-        args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
+        args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])?
         let output = self.asked(scratch, &args)?
         mut versions = Vec<Version>.new(self.heap)
         // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
@@ -217,7 +218,7 @@ impl Git {
                 continue
             })
             if Version.of_tag(tag) is Some(version) {
-                versions.push(version)
+                versions.push(version)?
             }
         }
         Ok(versions.move())
@@ -230,7 +231,7 @@ impl Git {
         // `git` run it for an address of `https` too.
         if self.is_ssh_free &&
                 !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well() {
-            options.push_all(&["-c", SSH])
+            options.push_all(&["-c", SSH])?
         }
         Ok(options.move())
     }
@@ -247,35 +248,35 @@ impl Git {
         mut wanted = Vec<String>.new(heap)
         for at in commits {
             wanted.push(match *at {
-                .Tag(_) => String.from(heap, "+refs/tags/${*at}:refs/tags/${*at}"),
-                .Commit(commit) => String.from(heap, commit),
-            })
+                .Tag(_) => String.from(heap, "+refs/tags/${*at}:refs/tags/${*at}")?,
+                .Commit(commit) => String.from(heap, commit)?,
+            })?
         }
         mut args = self.transport(scratch)?
-        args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])
+        args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])?
         let common = args.len()
         match extent {
-            .Files => args.push_all(&["--depth=1", SMALL_FILES]),
-            .History => args.push(COMMITS_ALONE),
+            .Files => args.push_all(&["--depth=1", SMALL_FILES])?,
+            .History => args.push(COMMITS_ALONE)?,
         }
-        args.push(repository.as_str())
+        args.push(repository.as_str())?
         for one in &wanted {
-            args.push(one)
+            args.push(one)?
         }
         let given = self.run(scratch, &args)?
         if given.is_well() {
             return Ok(())
         }
-        if !is_refused(heap, &given.error, commits) {
+        if !is_refused(heap, &given.error, commits)? {
             fail .Git(given.error.move())
         }
         // A server may give no commit by its name, and then it is looked for in all there is.
         args.truncate(common)
         if extent == .History {
-            args.push(COMMITS_ALONE)
+            args.push(COMMITS_ALONE)?
         }
-        args.push(repository.as_str())
-        args.push_all(ALL)
+        args.push(repository.as_str())?
+        args.push_all(ALL)?
         self.asked(scratch, &args)?.drop()
         Ok(())
     }
@@ -288,10 +289,10 @@ impl Git {
         files: &mut Vec<ContentFile>,
     ) -> Result<(), ReleaseError> {
         mut args = self.transport(scratch)?
-        args.push_all(&["cat-file", "--batch"])
+        args.push_all(&["cat-file", "--batch"])?
         mut input = String.new(self.heap)
         for file in listed {
-            input.append("${file.object}\n")
+            input.append("${file.object}\n")?
         }
         let len_max = BYTES_MAX + listed.len() * ABOUT_LEN_MAX
         let given = self.run_with(scratch, &args, input.as_str().as_bytes(), len_max) catch error {
@@ -330,11 +331,11 @@ impl Git {
         len_max: usize,
     ) -> Result<Given, ReleaseError> {
         let heap = self.heap
-        let git_dir = String.from(heap, "--git-dir=${scratch}")
+        let git_dir = String.from(heap, "--git-dir=${scratch}")?
         mut all = Vec<&Str>.new(heap)
-        all.push(&git_dir)
-        all.push_all(OPTIONS)
-        all.push_all(args)
+        all.push(&git_dir)?
+        all.push_all(OPTIONS)?
+        all.push_all(args)?
         mut vars = Vec<Variable>.new(heap)
         vars.push_all(
             &[
@@ -344,12 +345,12 @@ impl Git {
                 Variable(name: "GIT_ASKPASS", value: Some("")),
                 Variable(name: "GIT_DEFAULT_HASH", value: Some("sha1")),
             ],
-        )
+        )?
         for name in OF_A_REPOSITORY {
-            vars.push(Variable(name: *name, value: None))
+            vars.push(Variable(name: *name, value: None))?
         }
         if self.is_protocol_free {
-            vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: Some("https:ssh")))
+            vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: Some("https:ssh")))?
         }
         let command = Command(
             program: &self.program,
@@ -370,11 +371,12 @@ fn output_of{Processes}(
     let Output(ended:, output:, error:, ..) = command.output{Processes}(heap, len_max) catch error {
         fail match error {
             .TooLarge => .TooManyNames,
-            .Io(cause) => .NotRun(program: String.from(heap, command.program), cause:),
+            .OutOfMemory | .Io(.OutOfMemory) => .OutOfMemory,
+            .Io(cause) => .NotRun(program: String.from(heap, command.program)?, cause:),
             _ => panic("${error}"),
         }
     }
-    let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))
+    let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))?
     Ok(Given(ended:, output: output.move(), error: error.move()))
 }
 
@@ -414,9 +416,9 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
             continue
         }
         let line = Str.from_bytes(line) else {
-            let line = lossy.shown(heap, line)
+            let line = lossy.shown(heap, line)?
             let (after: path, ..) = (line.as_str().split_once('\t') else { continue })
-            fail .NameNotText(String.from(heap, path))
+            fail .NameNotText(String.from(heap, path)?)
         }
         let (before: about, after: path) = (line.split_once('\t') else { continue })
         mut words = about.split_whitespace()
@@ -427,12 +429,12 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         if path.split('/').any(|name| is_passed_over(name)) {
             continue
         }
-        if !names.add(path) {
-            fail .FileName(String.from(heap, path))
+        if !names.add(path)? {
+            fail .FileName(String.from(heap, path)?)
         }
         words.next().drop()
         let object = words.next() else ""
-        files.push(Listed(object: String.from(heap, object), path: String.from(heap, path)))
+        files.push(Listed(object: String.from(heap, object)?, path: String.from(heap, path)?))?
     }
     Ok(files.move())
 }
@@ -466,10 +468,10 @@ fn push_contents(
         }
         files.push(
             ContentFile(
-                path: String.from(heap, file.path.as_str()),
-                bytes: Vec.from_slice(heap, &left[start..start + size]),
+                path: String.from(heap, file.path.as_str())?,
+                bytes: Vec.from_slice(heap, &left[start..start + size])?,
             ),
-        )
+        )?
         left = &left[start + size + 1..]
     }
     Ok(())
@@ -478,10 +480,10 @@ fn push_contents(
 /// Whether what `git` says is of one of the commits: each server
 /// [refuses one](https://git-scm.com/docs/git-config#Documentation/git-config.txt-uploadpackallowReachableSHA1InWant) in words of
 /// its own, which all name it.
-fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> bool {
-    commits.iter().any(|at| match *at {
-        .Tag(_) => false,
-        .Commit(commit) => error.contains(String.from(heap, commit).as_str()),
+fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> Result<bool, OutOfMemory> {
+    commits.iter().try_any(|at| match *at {
+        .Tag(_) => Ok(false),
+        .Commit(commit) => Ok(error.contains(String.from(heap, commit)?.as_str())),
     })
 }
 
@@ -525,17 +527,19 @@ fn paths_in(heap: Heap, lines: &[(mode: &Str, path: &Str)]) -> Result<String, Re
     mut text = String.new(heap)
     let object = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
     for (mode:, path:) in lines {
-        text.append("${*mode} blob ${object}\t${*path}\0")
+        text.append("${*mode} blob ${object}\t${*path}\0")?
     }
     mut paths = String.new(heap)
     for file in &listed_in(heap, text.as_str().as_bytes())? {
         assert(file.object.as_str() == object)
-        paths.append("${file.path} ")
+        paths.append("${file.path} ")?
     }
     Ok(paths.move())
 }
 
-test "the files of a list are those of code whose names every system can have" fn(heap: Heap) {
+test "the files of a list are those of code whose names every system can have" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let some = [
         (mode: "100644", path: "a.hype"),
         (mode: "100644", path: "a.txt"),
@@ -550,22 +554,24 @@ test "the files of a list are those of code whose names every system can have" f
     assert(paths_in(heap, &[]) is Ok(paths) && paths.is_empty())
     let twice = [(mode: "100644", path: "a.hype"), (mode: "100644", path: "A.hype")]
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
-    mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())
+    mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())?
     bytes[15] = 0xff
     assert(listed_in(heap, &bytes) is Err(.NameNotText(shown)) && shown.as_str() == "\u{fffd}.hype")
+    Ok(())
 }
 
 /// `a.hype` and `b.hype`, whose objects are `0a` and `0b`.
 @when(test)
-fn two_listed(heap: Heap) -> Vec<Listed> {
-    let of = |object: &Str, path: &Str| {
-        Listed(object: String.from(heap, object), path: String.from(heap, path))
+fn two_listed(heap: Heap) -> Result<Vec<Listed>, OutOfMemory> {
+    mut listed = Vec<Listed>.new(heap)
+    for (object:, path:) in &[(object: "0a", path: "a.hype"), (object: "0b", path: "b.hype")] {
+        listed.push(Listed(object: String.from(heap, *object)?, path: String.from(heap, *path)?))?
     }
-    Vec.from(heap, [of("0a", "a.hype"), of("0b", "b.hype")])
+    Ok(listed.move())
 }
 
-test "the bytes of files are parted by their sizes" fn(heap: Heap) {
-    let listed = two_listed(heap)
+test "the bytes of files are parted by their sizes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let listed = two_listed(heap)?
     mut files = Vec<ContentFile>.new(heap)
     let output = "0a blob 5\nx\n0b\n\n0b blob 0\n\n"
     assert(push_contents(heap, output.as_bytes(), &listed, &mut files) is Ok(_))
@@ -591,15 +597,18 @@ test "the bytes of files are parted by their sizes" fn(heap: Heap) {
             _ => panic("${*output}"),
         }
     }
+    Ok(())
 }
 
-test "the files of a release have less than 64 MiB in all" fn(heap: Heap) {
-    let listed = two_listed(heap)
+test "the files of a release have less than 64 MiB in all" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let listed = two_listed(heap)?
     for (len:, is_well:) in &[(len: 0xf_usize, is_well: true), (len: 0x10, is_well: false)] {
         mut files = Vec<ContentFile>.new(heap)
-        files.push(ContentFile(path: String.new(heap), bytes: Vec.filled(heap, 0x3ff_fff0, 0_u8)))
+        files.push(ContentFile(path: String.new(heap), bytes: Vec.filled(heap, 0x3ff_fff0, 0_u8)?))?
         let bytes = "0123456789abcdef"
-        let output = String.from(heap, "0a blob ${*len}\n${&bytes[..*len]}\n")
+        let output = String.from(heap, "0a blob ${*len}\n${&bytes[..*len]}\n")?
         let read = push_contents(heap, output.as_str().as_bytes(), &listed[..1], &mut files)
         match read {
             Ok(()) => assert(*is_well),
@@ -607,9 +616,10 @@ test "the files of a release have less than 64 MiB in all" fn(heap: Heap) {
             Err(_) => panic("it is as it is printed"),
         }
     }
+    Ok(())
 }
 
-test "a commit is refused by an error that names it" fn(heap: Heap) {
+test "a commit is refused by an error that names it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let id = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
     let commit = CommitId.new(id) else { panic("40 digits") }
     let tag = Version.of_tag("v1.0.0") else { panic("a version") }
@@ -619,12 +629,13 @@ test "a commit is refused by an error that names it" fn(heap: Heap) {
         "error: Server does not allow request for unadvertised object ",
         "fatal: remote error: want ",
     ] {
-        let error = String.from(heap, "${*refusal}${id}")
-        assert(is_refused(heap, &error, &commits))
-        assert(!is_refused(heap, &error, &commits[..1]))
-        let other = String.from(heap, "${*refusal}1${id.as_bytes().len()}")
-        assert(!is_refused(heap, &other, &commits))
+        let error = String.from(heap, "${*refusal}${id}")?
+        assert(is_refused(heap, &error, &commits)?)
+        assert(!is_refused(heap, &error, &commits[..1])?)
+        let other = String.from(heap, "${*refusal}1${id.as_bytes().len()}")?
+        assert(!is_refused(heap, &other, &commits)?)
     }
-    assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits))
-    assert(!is_refused(heap, "", &commits))
+    assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits)?)
+    assert(!is_refused(heap, "", &commits)?)
+    Ok(())
 }

@@ -1,6 +1,7 @@
 //! The arms of a `match` and the fields of a value that are left out.
 
 use actions.rewrite.Rewrite
+use no_edit.NoEdit
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.missing.MissingField
@@ -10,16 +11,22 @@ use source.span.Span
 use syntax.node.NodeId
 
 /// Puts a comma after the last of `written` where it has none, so that more may be written after it.
-pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &mut Rewrite) {
-    let last = written.last() else { return }
+pub fn end_list(
+    program: &Program,
+    file: FileId,
+    written: &[NodeId],
+    rewrite: &mut Rewrite,
+) -> Result<(), OutOfMemory> {
+    let last = written.last() else { return Ok(()) }
     let ast = program.sources.ast(file)
     let last = ast.last_token(*last)
     let kind = ast.tokens().kind_at(last.index() + 1)
     // The colon of a field written short is after its last token.
     if kind != .Comma {
         let end = ast.tokens().span(program.sources.files()[file].text(), last).end()
-        rewrite.put(Span.new(end, end), String.from(program.heap, ","))
+        rewrite.put(Span.new(end, end), String.from(program.heap, ",")?)?
     }
+    Ok(())
 }
 
 /// Writes the arms that the `match` of what is at `at` lacks after those it has.
@@ -28,7 +35,7 @@ pub fn write_arms(
     file: FileId,
     at: Span,
     rewrite: &mut Rewrite,
-) -> Result<(), String> {
+) -> Result<(), NoEdit> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -45,13 +52,13 @@ pub fn write_arms(
         if ast.span(text, scrutinees[0]).start() != at.start() {
             continue
         }
-        end_list(program, file, ast.list(written), rewrite)
+        end_list(program, file, ast.list(written), rewrite)?
         mut lines = String.new(heap)
         for pattern in &arms.patterns {
-            lines.append("${pattern} => not_implemented(),\n")
+            lines.append("${pattern} => not_implemented(),\n")?
         }
         let close = ast.tokens().get(ast.last_token(id)).start
-        rewrite.put(Span.new(close, close), lines.move())
+        rewrite.put(Span.new(close, close), lines.move())?
         for def in &arms.named {
             rewrite.name(*def)?
         }
@@ -87,30 +94,30 @@ pub fn write_fields(
     at: Span,
     fields: &[MissingField],
     rewrite: &mut Rewrite,
-) -> Result<(), String> {
+) -> Result<(), NoEdit> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let (node:, fields: written) = (value_at(program, file, at) else { panic("it was offered") })
-    end_list(program, file, written, rewrite)
+    end_list(program, file, written, rewrite)?
     mut more = String.new(heap)
     for MissingField(name:, given:, ..) in fields {
         let name = program.text(*name)
         match given {
-            .Binding => more.append("${name}:, "),
-            .Moved => more.append("${name}: ${name}.move(), "),
+            .Binding => more.append("${name}:, ")?,
+            .Moved => more.append("${name}: ${name}.move(), ")?,
             .Nothing => {
-                more.append("${name}: not_implemented(), ")
+                more.append("${name}: not_implemented(), ")?
                 rewrite.name(not_implemented(program)?)?
             },
         }
     }
     let close = ast.tokens().get(ast.last_token(node)).start
-    rewrite.put(Span.new(close, close), more.move())
+    rewrite.put(Span.new(close, close), more.move())?
     Ok(())
 }
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.
-pub fn not_implemented(program: &Program) -> Result<DefId, String> {
+pub fn not_implemented(program: &Program) -> Result<DefId, NoEdit> {
     if program.sources.core is Some(core) {
         for (key: path, value: module) in &program.sources.packages[core].modules {
             let names = &program.paths[*path]
@@ -124,5 +131,5 @@ pub fn not_implemented(program: &Program) -> Result<DefId, String> {
             }
         }
     }
-    fail String.from(program.heap, "`core` has no `not_implemented` to write")
+    fail .Refused(String.from(program.heap, "`core` has no `not_implemented` to write")?)
 }

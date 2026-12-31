@@ -69,7 +69,7 @@ impl List {
 
 async fn main{Env, Out, Screens, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let choices = asked.choices.as_slice()
     if choices.is_empty() {
@@ -124,24 +124,24 @@ fn draw{Out}(
     size: Size,
     paint: &Paint,
 ) -> Result<(), IoError> {
-    mut text = String.from(heap, CLEAR)
+    mut text = String.from(heap, CLEAR)?
     let last = min(list.top + size.rows, choices.len())
     for nth in list.top..last {
         let end = if nth + 1 < last { "\n" } else { "" }
         // The mark takes two cells.
-        let choice = start_of(heap, &choices[nth], size.columns - min(size.columns, 2))
+        let choice = start_of(heap, &choices[nth], size.columns - min(size.columns, 2))?
         if nth == list.at {
             let style = Style(color: .Green, is_bold: true)
-            text.append("${paint.of(&"> ", style)}${paint.of(&choice, style)}${end}")
+            text.append("${paint.of(&"> ", style)}${paint.of(&choice, style)}${end}")?
         } else {
-            text.append("  ${choice}${end}")
+            text.append("  ${choice}${end}")?
         }
     }
     Out.write_error(text.as_str().as_bytes())
 }
 
 // As much of the text as `columns` cells show.
-fn start_of(heap: Heap, text: &Str, columns: usize) -> String {
+fn start_of(heap: Heap, text: &Str, columns: usize) -> Result<String, OutOfMemory> {
     mut start = String.new(heap)
     mut taken = 0_usize
     for c in text.chars() {
@@ -149,17 +149,18 @@ fn start_of(heap: Heap, text: &Str, columns: usize) -> String {
         if taken > columns {
             break
         }
-        start.append(c)
+        start.append(c)?
     }
-    start
+    Ok(start.move())
 }
 
-test "a word is cut where the window ends" fn(heap: Heap) {
-    assert(start_of(heap, "abc", 3).as_str() == "abc")
-    assert(start_of(heap, "abc", 2).as_str() == "ab")
+test "a word is cut where the window ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(start_of(heap, "abc", 3)?.as_str() == "abc")
+    assert(start_of(heap, "abc", 2)?.as_str() == "ab")
     // Each takes two cells.
-    assert(start_of(heap, "日本", 3).as_str() == "日")
-    assert(start_of(heap, "abc", 0).as_str() == "")
+    assert(start_of(heap, "日本", 3)?.as_str() == "日")
+    assert(start_of(heap, "abc", 0)?.as_str() == "")
+    Ok(())
 }
 
 test "the keys go through a list of three, and stop at its ends" {

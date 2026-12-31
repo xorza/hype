@@ -23,11 +23,11 @@ pub fn answer_symbols(
     documents: &Documents,
     encoding: Encoding,
     out: &mut String,
-) {
-    let found = found(heap, programs, query)
+) -> Result<(), OutOfMemory> {
+    let found = found(heap, programs, query)?
     mut all = Vec<SymbolInformation>.new(heap)
     for one in &found {
-        let uri = documents.name_of(one.source) else { continue }
+        let uri = documents.name_of(one.source)? else { continue }
         all.push(
             SymbolInformation(
                 name: &one.name,
@@ -38,7 +38,7 @@ pub fn answer_symbols(
                     range: range(one.source, one.name_at, encoding),
                 ),
             ),
-        )
+        )?
     }
     answer(heap, id, all.move(), out)
 }

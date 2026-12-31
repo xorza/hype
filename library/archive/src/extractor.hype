@@ -114,12 +114,19 @@ impl Stream {
             return self.unpack(file.move(), bytes)
         }
         let len = min(bytes.len(), TOLD_BY - self.start.len())
-        self.start.push_all(&bytes[..len])
+        self.start.push_all(&bytes[..len]) catch _ {
+            close(file.move())
+            fail .OutOfMemory
+        }
         if self.start.len() < TOLD_BY {
             return Ok(file.move())
         }
         let start = mem.replace(&mut self.start, Vec.new(self.heap))
-        self.packing = Some(Packing.of(self.heap, &start, self.window_max))
+        let packing = Packing.of(self.heap, &start, self.window_max) catch _ {
+            close(file.move())
+            fail .OutOfMemory
+        }
+        self.packing = Some(packing.move())
         let file = self.unpack(file.move(), &start)?
         self.unpack(file.move(), &bytes[len..])
     }
@@ -137,7 +144,7 @@ impl Stream {
         while !is_all {
             let step = packing.step(rest) catch why {
                 close(file.move())
-                fail .Packing(why)
+                fail ExtractError.from(why)
             }
             rest = &rest[step.read..]
             self.is_done = step.is_done
@@ -167,7 +174,7 @@ impl Tar {
                 fail if why == .Malformed(0) {
                     ExtractError.UnknownFormat
                 } else {
-                    ExtractError.Archive(why)
+                    ExtractError.from(why)
                 }
             }
             rest = &rest[step.read..]

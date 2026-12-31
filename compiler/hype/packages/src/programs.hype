@@ -11,15 +11,15 @@ use std.fs.Fs
 /// that it has none where it is checked.
 export fn all{Fs}(graph: &PackageGraph) -> Result<Vec<usize>, LoadError> {
     let heap = graph.heap
-    let place = graph.asked_workspace else { return Ok(Vec.from_slice(heap, &graph.roots)) }
+    let place = graph.asked_workspace else { return Ok(Vec.from_slice(heap, &graph.roots)?) }
     mut programs = Vec<usize>.new(heap)
     for root in &graph.roots {
         if has_program(heap, &graph.nodes[*root].folder.at)? {
-            programs.push(*root)
+            programs.push(*root)?
         }
     }
     if programs.is_empty() {
-        fail .NoProgram(graph.workspace_file(place))
+        fail .NoProgram(graph.workspace_file(place)?)
     }
     Ok(programs.move())
 }
@@ -33,13 +33,11 @@ export fn only{Fs}(graph: &PackageGraph) -> Result<usize, LoadError> {
         if found is Some(one) {
             return Ok(*one)
         }
-        fail .SeveralPrograms(
-            workspace: graph.workspace_file(place),
-            programs: programs
-                .iter()
-                .map(|one| String.from(graph.heap, graph.nodes[*one].folder.shown.as_str()))
-                .collect(graph.heap),
-        )
+        mut folders = Vec<String>.new(graph.heap)
+        for one in &programs {
+            folders.push(String.from(graph.heap, graph.nodes[*one].folder.shown.as_str())?)?
+        }
+        fail .SeveralPrograms(workspace: graph.workspace_file(place)?, programs: folders.move())
     }
     Ok(programs[0])
 }
@@ -50,11 +48,11 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
     let heap = graph.heap
     graph.require(node)?
     let place = graph.nodes[node].workspace else {
-        return Ok(String.from(heap, graph.whole_manifest(node).executable_name()))
+        return Ok(String.from(heap, graph.whole_manifest(node).executable_name())?)
     }
     mut members = Vec<usize>.new(heap)
-    for path in graph.member_paths(place) {
-        members.push(graph.reach_from(.Workspace(place), &path))
+    for path in graph.member_paths(place)? {
+        members.push(graph.reach_from(.Workspace(place), &path)?)?
     }
     let manifest = graph.whole_manifest(node)
     let name = manifest.executable_name()
@@ -66,17 +64,19 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
             has_program(heap, &graph.nodes[*member].folder.at)?
         if is_shared {
             fail .SameExecutable(
-                workspace: graph.workspace_file(place),
-                name: String.from(heap, name),
-                first: String.from(heap, manifest.name().text.as_str()),
-                second: String.from(heap, other.name().text.as_str()),
+                workspace: graph.workspace_file(place)?,
+                name: String.from(heap, name)?,
+                first: String.from(heap, manifest.name().text.as_str())?,
+                second: String.from(heap, other.name().text.as_str())?,
             )
         }
     }
-    Ok(String.from(heap, name))
+    Ok(String.from(heap, name)?)
 }
 
-test "a command takes the members of a workspace, and the program of one" fn{Fs}(heap: Heap) {
+test "a command takes the members of a workspace, and the program of one" fn{Fs}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let files = ListedFs.new(
         heap,
         "/",
@@ -106,7 +106,7 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
             (path: "far/in/a/package.hon", text: "Package(name: \"mona.a\")\n"),
             (path: "far/in/a/src/main.hype", text: ""),
         ],
-    )
+    )?
     let several =
         "two/workspace.hon: error: several members have a program: `two/b`, `two/a`: the command takes the folder of one\n"
     let far =
@@ -129,35 +129,28 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         let graph = match asked.move() {
             Ok(graph) => graph.move(),
             Err(error) => {
-                let told = told(heap, error.move())
+                let told = told(heap, error.move())?
                 assert(told.as_str() == *packages)
                 assert(*programs == *packages && *program == *packages)
                 continue
             },
         }
-        let shown = |nodes: &[usize]| {
-            mut text = String.new(heap)
-            for node in nodes {
-                text.append(if text.is_empty() { "" } else { " " })
-                text.append(graph.nodes[*node].folder.shown.as_str())
-            }
-            text
-        }
-        assert(shown(&graph.roots).as_str() == *packages)
+        assert(shown(&graph, &graph.roots)?.as_str() == *packages)
         let found = match with Fs = &files { all(&graph) } {
-            Ok(nodes) => shown(&nodes),
-            Err(error) => told(heap, error.move()),
+            Ok(nodes) => shown(&graph, &nodes)?,
+            Err(error) => told(heap, error.move())?,
         }
         assert(found.as_str() == *programs)
         let found = match with Fs = &files { only(&graph) } {
-            Ok(node) => shown(&[node]),
-            Err(error) => told(heap, error.move()),
+            Ok(node) => shown(&graph, &[node])?,
+            Err(error) => told(heap, error.move())?,
         }
         assert(found.as_str() == *program)
     }
+    Ok(())
 }
 
-test "two programs of a workspace have two names" fn(heap: Heap) {
+test "two programs of a workspace have two names" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let files = ListedFs.new(
         heap,
         "/",
@@ -180,7 +173,7 @@ test "two programs of a workspace have two names" fn(heap: Heap) {
             (path: "e/package.hon", text: "Package(name: \"rita.d\")\n"),
             (path: "e/src/main.hype", text: ""),
         ],
-    )
+    )?
     let two =
         "workspace.hon: error: the executables of `mona.d` and `rita.d` are both `d`: an `executable` in the manifest of one names it another way\n"
     for (folder:, name:) in &[(folder: "a", name: "game"), (folder: "d", name: two)] {
@@ -196,14 +189,26 @@ test "two programs of a workspace have two names" fn(heap: Heap) {
         }
         match found.move() {
             Ok(found) => assert(found.as_str() == *name),
-            Err(error) => assert(told(heap, error.move()).as_str() == *name),
+            Err(error) => assert(told(heap, error.move())?.as_str() == *name),
         }
     }
+    Ok(())
+}
+
+/// The folders of `nodes` as they are shown, a space between them.
+@when(test)
+fn shown(graph: &PackageGraph, nodes: &[usize]) -> Result<String, OutOfMemory> {
+    mut text = String.new(graph.heap)
+    for node in nodes {
+        text.append(if text.is_empty() { "" } else { " " })?
+        text.append(graph.nodes[*node].folder.shown.as_str())?
+    }
+    Ok(text.move())
 }
 
 @when(test)
-fn told(heap: Heap, error: LoadError) -> String {
+fn told(heap: Heap, error: LoadError) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
-    error.move().report(heap).render(Page(), &mut text)
-    text
+    error.move().report(heap)?.render(Page(), &mut text)?
+    Ok(text.move())
 }

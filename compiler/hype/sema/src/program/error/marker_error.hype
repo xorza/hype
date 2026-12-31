@@ -33,83 +33,83 @@ pub enum MarkerError {
 }
 
 impl MarkerError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
-            .Misplaced(kind:, at:) => (message: misplaced(program, kind, at), location: at),
+            .Misplaced(kind:, at:) => (message: misplaced(program, kind, at)?, location: at),
             .LayoutMarker(at) => (
                 message: String.from(
                     program.heap,
                     "the one layout a marker names is C's: `@layout(c)`",
-                ),
+                )?,
                 location: at,
             ),
             .ExactAlready(at) => (
                 message: String.from(
                     program.heap,
                     "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it",
-                ),
+                )?,
                 location: at,
             ),
             .TestMarker(kind:, at:) => (
                 message: String.from(program.heap, match kind {
                     .Test => "a test takes no marker but `@cases(100)`, how many times it runs",
                     .Bench => "a bench takes no marker",
-                }),
+                })?,
                 location: at,
             ),
             .CasesForm(at) => (
                 message: String.from(
                     program.heap,
                     "`@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`",
-                ),
+                )?,
                 location: at,
             ),
             .CasesAlike(at) => (
                 message: String.from(
                     program.heap,
                     "each run of the test is alike: it takes no value beside the heap, and names no `Random`",
-                ),
+                )?,
                 location: at,
             ),
             .TestPlace(kind:, at:) => (
                 message: String.from(
                     program.heap,
                     "a ${kind.word()} stands in a module, and in no other item",
-                ),
+                )?,
                 location: at,
             ),
             .DeprecatedForm(at) => (
                 message: String.from(
                     program.heap,
                     "`@deprecated` takes one text, which says what to use and has no `\${}`: `@deprecated(\"use `push`\")`",
-                ),
+                )?,
                 location: at,
             ),
             .MarkerForm(at) => (
                 message: String.from(
                     program.heap,
                     "a marker is a value of a struct: `@Range(min: 0, max: 100)`",
-                ),
+                )?,
                 location: at,
             ),
             .MarkerTwice(ty:, at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "two markers of the type `${ty_name(program, ty)}`",
-                    ),
+                    )?,
                     location: at,
                 )
             },
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
 /// Says what a marker of `kind`, written at `at` where it says nothing, stands on.
-fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> String {
+fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String, OutOfMemory> {
     let place = match kind {
         .Derive => "`@derive` stands on a struct or an enum",
         .Lang => "`@lang` stands on an item of a module, and on an `impl` block of a built-in type",

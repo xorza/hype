@@ -47,7 +47,7 @@ local struct Unwind {
 }
 
 impl Unwind {
-    local fn new(heap: Heap, object: &Object) -> Self {
+    local fn new(heap: Heap, object: &Object) -> Result<Self, OutOfMemory> {
         mut records = File.new(heap)
         mut places = Vec<usize>.new(heap)
         // Where each record is, and how long: one for each set of the five registers a call keeps, and a few of
@@ -58,25 +58,25 @@ impl Unwind {
             assert(function.caller == .OfRecord)
             assert(code.starts_with(&PROLOGUE))
             let saved = items_of(&object.saved, function.saved)
-            let new = record(heap, saved)
+            let new = record(heap, saved)?
             let bytes = new.bytes.as_slice()
             let same = runs.iter().find(|run| items_of(&records.bytes, **run) == bytes)
             if same is Some(run) {
-                places.push(run.start())
+                places.push(run.start())?
                 continue
             }
             let at = records.len()
             assert(at % 4 == 0)
-            runs.push(Run.new(at, at + new.len()))
-            places.push(at)
-            records.put_bytes(bytes)
+            runs.push(Run.new(at, at + new.len()))?
+            places.push(at)?
+            records.put_bytes(bytes)?
         }
-        Unwind(records: records.bytes.move(), places: places.move())
+        Ok(Unwind(records: records.bytes.move(), places: places.move()))
     }
 }
 
 /// The record of the functions that save `saved`, in this order.
-fn record(heap: Heap, saved: &[SavedReg]) -> File {
+fn record(heap: Heap, saved: &[SavedReg]) -> Result<File, OutOfMemory> {
     mut below = 0_usize
     mut prologue = SET_AT
     for reg in saved {
@@ -93,40 +93,40 @@ fn record(heap: Heap, saved: &[SavedReg]) -> File {
         let place = base - reg.below
         match reg.kind {
             .General => {
-                code(&mut codes, u8.from(reg.at), UWOP_SAVE_NONVOL, reg.number)
-                codes.put_u16(place / 8)
+                code(&mut codes, u8.from(reg.at), UWOP_SAVE_NONVOL, reg.number)?
+                codes.put_u16(place / 8)?
             },
             .Float => {
                 assert(place % 16 == 0)
-                code(&mut codes, u8.from(reg.at), UWOP_SAVE_XMM128, reg.number)
-                codes.put_u16(place / 16)
+                code(&mut codes, u8.from(reg.at), UWOP_SAVE_XMM128, reg.number)?
+                codes.put_u16(place / 16)?
             },
         }
     }
-    code(&mut codes, SET_AT, UWOP_SET_FPREG, 0)
+    code(&mut codes, SET_AT, UWOP_SET_FPREG, 0)?
     if base > SMALL_MAX {
-        code(&mut codes, SET_AT, UWOP_ALLOC_LARGE, 0)
-        codes.put_u16(base / 8)
+        code(&mut codes, SET_AT, UWOP_ALLOC_LARGE, 0)?
+        codes.put_u16(base / 8)?
     } else if base > 0 {
-        code(&mut codes, SET_AT, UWOP_ALLOC_SMALL, u8.from(base / 8 - 1))
+        code(&mut codes, SET_AT, UWOP_ALLOC_SMALL, u8.from(base / 8 - 1))?
     }
-    code(&mut codes, PUSHED_AT, UWOP_PUSH_NONVOL, RBP)
+    code(&mut codes, PUSHED_AT, UWOP_PUSH_NONVOL, RBP)?
 
     mut file = File.new(heap)
     // No handler.
-    file.put_u8(VERSION)
-    file.put_u8(prologue)
-    file.put_u8(u8.from(codes.len() / 2))
-    file.put_u8(RBP | u8.from(base / 16) << 4)
-    file.put_bytes(&codes.bytes)
+    file.put_u8(VERSION)?
+    file.put_u8(prologue)?
+    file.put_u8(u8.from(codes.len() / 2))?
+    file.put_u8(RBP | u8.from(base / 16) << 4)?
+    file.put_bytes(&codes.bytes)?
     let end = next_multiple(file.len(), 4)
-    file.pad_to(end)
-    file
+    file.pad_to(end)?
+    Ok(file.move())
 }
 
 /// What the instruction that ends at `at` did.
-fn code(codes: &mut File, at: u8, op: u8, info: u8) {
-    codes.put_u8(at)
+fn code(codes: &mut File, at: u8, op: u8, info: u8) -> Result<(), OutOfMemory> {
+    codes.put_u8(at)?
     codes.put_u8(op | info << 4)
 }
 
@@ -135,26 +135,28 @@ fn general(at: usize, number: u8, below: usize) -> SavedReg {
     SavedReg(at:, kind: .General, number:, below:)
 }
 
-test "a record says where each register is from the frame pointer" fn(heap: Heap) {
+test "a record says where each register is from the frame pointer" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let frame_alone = [1_u8, 4, 2, 5, 4, 3, 1, 0x50]
-    assert(record(heap, &[]).bytes.as_slice() == frame_alone.as_slice())
+    assert(record(heap, &[])?.bytes.as_slice() == frame_alone.as_slice())
 
     // `rbx` and `r12`, one word and two below `rbp`: 8 and 0 above what is 16 below it.
     let two = [general(5, 3, 8), general(7, 12, 16)]
     let expected = [1_u8, 7, 7, 0x15, 7, 0xc4, 0, 0, 5, 0x34, 1, 0, 4, 3, 4, 0x12, 1, 0x50, 0, 0]
-    assert(record(heap, &two).bytes.as_slice() == expected.as_slice())
+    assert(record(heap, &two)?.bytes.as_slice() == expected.as_slice())
 
     // All that a function which Windows calls may save: 7 words, and 10 floats, the first the
     // lowest, from 224 below up to 80.
     mut all = Vec<SavedReg>.new(heap)
     for nth in 0..7_usize {
-        all.push(general(5 + nth, 3 + u8.from(nth), 8 + 8 * nth))
+        all.push(general(5 + nth, 3 + u8.from(nth), 8 + 8 * nth))?
     }
     for nth in 0..10_usize {
         let number = 6 + u8.from(nth)
-        all.push(SavedReg(at: 20 + nth, kind: .Float, number:, below: 224 - 16 * nth))
+        all.push(SavedReg(at: 20 + nth, kind: .Float, number:, below: 224 - 16 * nth))?
     }
-    let all = record(heap, &all)
+    let all = record(heap, &all)?
     let bytes = all.bytes.as_slice()
     // 2 for each register, and 1, 2 and 1: 38 codes. 224 is 14 times 16.
     assert(&bytes[..4] == &[1, 29, 38, 0xe5])
@@ -163,4 +165,5 @@ test "a record says where each register is from the frame pointer" fn(heap: Heap
     // The first word is 216 above it, 27 words.
     assert(&bytes[68..72] == &[5, 0x34, 27, 0])
     assert(&bytes[72..] == &[4, 3, 4, 1, 28, 0, 1, 0x50])
+    Ok(())
 }

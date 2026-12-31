@@ -69,15 +69,17 @@ pub unsafe fn show(window: isize, area: Option<KeptArea>) {
 /// Has what is offered to the person stand beside the caret.
 pub unsafe fn place(window: isize, area: KeptArea) {
     let at = POINT(x: area.caret.left, y: area.caret.top)
-    with_context(window, |context| unsafe {
-        let composition = COMPOSITIONFORM(dwStyle: imm32.CFS_POINT, ptCurrentPos: at)
-        ImmSetCompositionWindow(context, &composition).drop()
-        let candidates = CANDIDATEFORM(
-            dwStyle: imm32.CFS_EXCLUDE,
-            ptCurrentPos: at,
-            rcArea: area.caret,
-        )
-        ImmSetCandidateWindow(context, &candidates).drop()
+    with_context(window, |context| {
+        unsafe {
+            let composition = COMPOSITIONFORM(dwStyle: imm32.CFS_POINT, ptCurrentPos: at)
+            ImmSetCompositionWindow(context, &composition).drop()
+            let candidates = CANDIDATEFORM(
+                dwStyle: imm32.CFS_EXCLUDE,
+                ptCurrentPos: at,
+                rcArea: area.caret,
+            )
+            ImmSetCandidateWindow(context, &candidates).drop()
+        }
     })
 }
 
@@ -89,6 +91,27 @@ fn with_context(window: isize, act: &mut fn(isize)) {
             ImmReleaseContext(window, context).drop()
         }
     }
+}
+
+/// What a `WM_IME_COMPOSITION` brings.
+struct Brought { text: Option<String>, composing: Option<(text: String, caret: Caret)> }
+
+unsafe fn brought(heap: Heap, context: isize, what: u32) -> Result<Brought, OutOfMemory> {
+    mut brought = Brought(text: None, composing: None)
+    unsafe {
+        if what & imm32.GCS_RESULTSTR != 0 {
+            let units = units_of(heap, context, imm32.GCS_RESULTSTR)?
+            brought.text = Some(narrow(heap, &units)?)
+        }
+        if what & imm32.GCS_COMPSTR != 0 {
+            let units = units_of(heap, context, imm32.GCS_COMPSTR)?
+            let looks = bytes_of(heap, context, imm32.GCS_COMPATTR)?
+            let cursor = ImmGetCompositionStringW(context, imm32.GCS_CURSORPOS, None, 0)
+            let caret = caret_in(heap, &units, &looks, cursor)?
+            brought.composing = Some((text: narrow(heap, &units)?, caret:))
+        }
+    }
+    Ok(brought.move())
 }
 
 /// What a method of input has so far in the window of the keys.
@@ -106,23 +129,12 @@ impl Composition {
         handle: isize,
         window: WindowId,
         events: &mut EventQueue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let what = u32.wrapping_from(what)
         let heap = self.heap
-        mut text: Option<String> = None
-        mut composing: Option<(text: String, caret: Caret)> = None
-        with_context(handle, |context| unsafe {
-            if what & imm32.GCS_RESULTSTR != 0 {
-                text = Some(narrow(heap, &units_of(heap, context, imm32.GCS_RESULTSTR)))
-            }
-            if what & imm32.GCS_COMPSTR != 0 {
-                let units = units_of(heap, context, imm32.GCS_COMPSTR)
-                let looks = bytes_of(heap, context, imm32.GCS_COMPATTR)
-                let cursor = ImmGetCompositionStringW(context, imm32.GCS_CURSORPOS, None, 0)
-                let caret = caret_in(heap, &units, &looks, cursor)
-                composing = Some((text: narrow(heap, &units), caret:))
-            }
-        })
+        mut come: Result<Brought, OutOfMemory> = Ok(Brought(text: None, composing: None))
+        with_context(handle, |context| come = unsafe { brought(heap, context, what) })
+        let Brought(text:, composing:) = come.move()?
         if text.move() is Some(text) && !text.is_empty() {
             self.end(window, events)
             events.push(.Text(window:, text: text.move()))
@@ -136,6 +148,7 @@ impl Composition {
             // With neither of the two it is given up.
             None => if what & imm32.GCS_RESULTSTR == 0 { self.end(window, events) },
         }
+        Ok(())
     }
 
     /// Nothing is composed any more.
@@ -147,31 +160,31 @@ impl Composition {
     }
 }
 
-unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Vec<u8> {
-    unsafe {
+unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Result<Vec<u8>, OutOfMemory> {
+    Ok(unsafe {
         let size = ImmGetCompositionStringW(context, index, None, 0)
         if size <= 0 {
-            return Vec.new(heap)
+            return Ok(Vec.new(heap))
         }
-        mut bytes = Vec.filled(heap, usize.from(size), 0_u8)
+        mut bytes = Vec.filled(heap, usize.from(size), 0_u8)?
         let to = bytes.as_mut_slice().as_mut_ptr()
         let written = ImmGetCompositionStringW(context, index, Some(to), u32.from(size))
         bytes.truncate(if written > 0 { usize.from(written) } else { 0 })
         bytes.move()
-    }
+    })
 }
 
-unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Vec<u16> {
-    let bytes = unsafe { bytes_of(heap, context, index) }
-    mut units = Vec.filled(heap, bytes.len() / 2, 0_u16)
+unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Result<Vec<u16>, OutOfMemory> {
+    let bytes = unsafe { bytes_of(heap, context, index)? }
+    mut units = Vec.filled(heap, bytes.len() / 2, 0_u16)?
     for at in 0..units.len() {
         units[at] = u16.from_le(&bytes[at * 2..])
     }
-    units.move()
+    Ok(units.move())
 }
 
 /// The part that the person is choosing for, by the look of each unit, or the place of the cursor.
-fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Caret {
+fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Result<Caret, OutOfMemory> {
     let is_chosen = |at: usize| {
         looks[at] == imm32.ATTR_TARGET_CONVERTED || looks[at] == imm32.ATTR_TARGET_NOTCONVERTED
     }
@@ -188,18 +201,21 @@ fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Caret {
         start = min(usize.from(max(cursor, 0)), units.len())
         end = start
     }
-    let bytes_before = |at: usize| narrow(heap, &units[..at]).len()
-    Caret(start: bytes_before(start), end: bytes_before(end))
+    let before = narrow(heap, &units[..start])?.len()
+    Ok(Caret(start: before, end: before + narrow(heap, &units[start..end])?.len()))
 }
 
-test "a caret is the part that is chosen for, or the cursor" fn(heap: Heap) {
+test "a caret is the part that is chosen for, or the cursor" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // `ね`, `ん` and `a`: 3 bytes, 3 and 1.
     let units = [0x306d_u16, 0x3093, 0x61]
-    assert(caret_in(heap, &units, &[0_u8, 0, 0], 1) == Caret(start: 3, end: 3))
-    assert(caret_in(heap, &units, &[0_u8, 0, 0], 3) == Caret(start: 7, end: 7))
-    assert(caret_in(heap, &units, &[2_u8, 1, 1], 0) == Caret(start: 3, end: 7))
-    assert(caret_in(heap, &units, &[3_u8, 2, 2], 3) == Caret(start: 0, end: 3))
-    assert(caret_in(heap, &units, &[], -1) == Caret(start: 0, end: 0))
+    assert(caret_in(heap, &units, &[0_u8, 0, 0], 1)? == Caret(start: 3, end: 3))
+    assert(caret_in(heap, &units, &[0_u8, 0, 0], 3)? == Caret(start: 7, end: 7))
+    assert(caret_in(heap, &units, &[2_u8, 1, 1], 0)? == Caret(start: 3, end: 7))
+    assert(caret_in(heap, &units, &[3_u8, 2, 2], 3)? == Caret(start: 0, end: 3))
+    assert(caret_in(heap, &units, &[], -1)? == Caret(start: 0, end: 0))
+    Ok(())
 }
 
 test "a text area is the caret in whole pixels, all of it" {

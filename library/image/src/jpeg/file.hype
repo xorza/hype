@@ -142,7 +142,7 @@ impl<A: Alloc + Copy> Reader<A> {
             },
             0xe2 => {
                 if data.len() >= 14 && data.starts_with("ICC_PROFILE\0".as_bytes()) {
-                    self.profile.push((nth: data[12], start: end - data.len() + 14, end:))
+                    self.profile.push((nth: data[12], start: end - data.len() + 14, end:))?
                     self.profile_count = data[13]
                 }
                 true
@@ -252,7 +252,7 @@ impl<A: Alloc + Copy> Reader<A> {
             if across == 0 || across > 4 || down == 0 || down > 4 || part[2] > 3 {
                 fail .Malformed(start)
             }
-            frame.parts.push(Component.new(self.alloc, part[0], across, down, part[2]))
+            frame.parts.push(Component.new(self.alloc, part[0], across, down, part[2]))?
         }
         let blocks = frame.measure()
         // A pixel between samples in any other way has no filter.
@@ -266,7 +266,7 @@ impl<A: Alloc + Copy> Reader<A> {
         if blocks / 8 > self.bytes.len() {
             fail .CutShort
         }
-        frame.make_room()
+        frame.make_room()?
         self.frame = Some(frame.move())
         Ok(())
     }
@@ -279,25 +279,25 @@ impl<A: Alloc + Copy> Reader<A> {
         Ok(())
     }
 
-    fn color(self: &Self) -> Color<A> {
+    fn color(self: &Self) -> Result<Color<A>, OutOfMemory> {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
-            return .Unsaid
+            return Ok(.Unsaid)
         }
         mut whole = Vec<u8>.new(self.alloc)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
-                return .Unsaid
+                return Ok(.Unsaid)
             }
-            whole.push_all(&self.bytes[self.profile[part].start..self.profile[part].end])
+            whole.push_all(&self.bytes[self.profile[part].start..self.profile[part].end])?
         }
-        Color.Profile(whole.move())
+        Ok(Color.Profile(whole.move()))
     }
 
     /// Reads a scan, whose bits start at `at`, and gives where they end.
     fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result<usize, ImageError> {
         let frame = self.frame.as_mut() else { fail .Malformed(start) }
-        let scan = scan_of(self.alloc, frame, data) else { fail .Malformed(start) }
+        let scan = scan_of(self.alloc, frame, data)? else { fail .Malformed(start) }
         self.scan_count += 1
         if self.scan_count > self.limits.scans_max {
             fail .TooLarge
@@ -355,7 +355,7 @@ impl<A: Alloc + Copy> Reader<A> {
                 },
                 frame: frame.move(),
                 turn: self.turn,
-                color: self.color(),
+                color: self.color()?,
             ),
         )
     }
@@ -377,9 +377,13 @@ fn is_open(bytes: &[u8], start: usize) -> bool {
 }
 
 /// What stands before the bits of a scan, by B.2.3.
-fn scan_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, data: &[u8]) -> Option<Scan<A>> {
+fn scan_of<A: Alloc + Copy>(
+    alloc: A,
+    frame: &Frame<A>,
+    data: &[u8],
+) -> Result<Option<Scan<A>>, OutOfMemory> {
     if data.is_empty() || data[0] == 0 || data[0] > 4 || data.len() != 4 + usize.from(data[0]) * 2 {
-        return None
+        return Ok(None)
     }
     let count = usize.from(data[0])
     let end = &data[1 + count * 2..]
@@ -394,19 +398,19 @@ fn scan_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, data: &[u8]) -> Option<S
     for nth in 0..count {
         let id = data[1 + nth * 2]
         let tables = data[2 + nth * 2]
-        let component = frame.parts.iter().position(|part| part.id == id)?
+        let component = frame.parts.iter().position(|part| part.id == id) else { return Ok(None) }
         if scan.parts.iter().any(|part| part.component == component) ||
                 tables >> 4 > 3 ||
                 tables & 15 > 3 {
-            return None
+            return Ok(None)
         }
         blocks += frame.parts[component].across * frame.parts[component].down
         scan.parts.push(
             ScanPart(component:, dc: usize.from(tables >> 4), ac: usize.from(tables & 15)),
-        )
+        )?
     }
     if count > 1 && blocks > 10 {
-        return None
+        return Ok(None)
     }
     let is_right = if frame.is_progressive {
         let is_of_first = scan.first == 0 && scan.last == 0
@@ -417,5 +421,5 @@ fn scan_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, data: &[u8]) -> Option<S
     } else {
         scan.first == 0 && scan.last == 63 && scan.before == 0 && scan.after == 0
     }
-    if is_right { Some(scan.move()) } else { None }
+    Ok(if is_right { Some(scan.move()) } else { None })
 }

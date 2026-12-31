@@ -11,17 +11,20 @@ use syntax.node.NodeId
 
 /// The result and the parameters of a closure: what it captures, then its own, each
 /// binding it captures reached through the first. Its value.
-local fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId {
-    lowerer.builder.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
+local fn closure_params(
+    lowerer: &mut Lowerer,
+    closure: &ClosureBody,
+) -> Result<ExprId, OutOfMemory> {
+    lowerer.builder.locals.push(Local(ty: closure.ret, name: None, known: None))?.drop()
     let signature = lowerer.program.signature(closure.def)
     let env_ty = lowerer.program.types.lists[signature.params][0]
-    let captures_symbol = lowerer.program.symbols.intern("captures")
+    let captures_symbol = lowerer.program.symbols.intern("captures")?
     let name = LocalName.Name(captures_symbol)
-    let env = lowerer.builder.locals.push(Local(ty: env_ty, name: Some(name), known: None))
+    let env = lowerer.builder.locals.push(Local(ty: env_ty, name: Some(name), known: None))?
     let known = span_of(lowerer, lowerer.hir.tables.nodes[closure.root])
     lowerer.param_count = closure.params.end() - closure.params.start() + 1
     for binding in closure.params {
-        declare(lowerer, BindingId.new(binding), known).drop()
+        declare(lowerer, BindingId.new(binding), known)?.drop()
     }
     let hir = lowerer.hir
     let captures = &hir.tables.captures[closure.captures.start()..closure.captures.end()]
@@ -29,19 +32,19 @@ local fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId 
         let capture = &captures[field]
         mut place = Place.whole(env)
         if closure.env != .Owned {
-            place = lowerer.builder.part(place, .Deref)
+            place = lowerer.builder.part(place, .Deref)?
         }
-        place = lowerer.builder.part(place, .Field(field))
+        place = lowerer.builder.part(place, .Field(field))?
         if capture.by != .Value {
-            place = lowerer.builder.part(place, .Deref)
+            place = lowerer.builder.part(place, .Deref)?
         }
-        hold_elsewhere(lowerer, capture.binding, place)
+        hold_elsewhere(lowerer, capture.binding, place)?
         if is_named(lowerer, capture.binding) {
             let name = lowerer.hir.tables.bindings[capture.binding].name
-            lowerer.captured.push(Captured(name:, place:))
+            lowerer.captured.push(Captured(name:, place:))?
         }
     }
-    closure.root
+    Ok(closure.root)
 }
 
 /// Where a binding is: its local, or where a closure being lowered holds it.
@@ -85,21 +88,25 @@ local fn known_after_let(
 }
 
 /// The local of a binding, which is declared here, and whose name stands for it in `known`.
-local fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> LocalId {
+local fn declare(
+    lowerer: &mut Lowerer,
+    binding: BindingId,
+    known: Span,
+) -> Result<LocalId, OutOfMemory> {
     let Binding(name:, ty:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let name = match role {
         .Pattern => LocalName.Pattern(name),
         .Named | .Made | .Effect(..) | .Implementation(..) => .Name(name),
     }
     let known = is_named(lowerer, binding).then(|| known)
-    let local = lowerer.builder.locals.push(Local(ty:, name: Some(name), known:))
+    let local = lowerer.builder.locals.push(Local(ty:, name: Some(name), known:))?
     let nth = binding.index() - lowerer.first_binding
     if nth >= lowerer.binding_locals.len() {
-        lowerer.binding_locals.resize(nth + 1, None)
+        lowerer.binding_locals.resize(nth + 1, None)?
     }
     lowerer.binding_locals[nth] = Some(local)
-    note_given(lowerer, binding, Place.whole(local))
-    local
+    note_given(lowerer, binding, Place.whole(local))?
+    Ok(local)
 }
 
 /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
@@ -110,39 +117,44 @@ local fn declare_bindings(
     scrutinee: ExprId,
     end: usize,
     locals: &mut Vec<LocalId>,
-) {
-    bindings_of(lowerer, pat)
+) -> Result<(), OutOfMemory> {
+    bindings_of(lowerer, pat)?
     let known = known_after(lowerer, &lowerer.pat_bindings, end)
     for nth in 0..lowerer.pat_bindings.len() {
         let binding = lowerer.pat_bindings[nth]
-        let local = declare(lowerer, binding, known)
-        locals.push(local)
+        let local = declare(lowerer, binding, known)?
+        locals.push(local)?
         if lowerer.hir.tables.bindings[binding].role is .Implementation(effect_def) {
             let node = lowerer.hir.tables.nodes[scrutinee]
-            lowerer.implementations.push(Implementation(effect_def:, local:, node:))
+            lowerer.implementations.push(Implementation(effect_def:, local:, node:))?
         }
     }
     lowerer.pat_bindings.clear()
+    Ok(())
 }
 
 /// Has `binding` be at `place`, which is in no local of its own.
-local fn hold_elsewhere(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
-    lowerer.elsewhere.push((binding:, place:))
+local fn hold_elsewhere(
+    lowerer: &mut Lowerer,
+    binding: BindingId,
+    place: Place,
+) -> Result<(), OutOfMemory> {
+    lowerer.elsewhere.push((binding:, place:))?
     note_given(lowerer, binding, place)
 }
 
 /// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
 /// parameter, what a closure captured, and what a `with` passes.
-fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
+fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) -> Result<(), OutOfMemory> {
     let Binding(name:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let given = match role {
         .Effect(effect_def) => GivenAs.Effect(effect_def),
         .Named | .Made | .Pattern => if place.local.index() <= lowerer.param_count {
             GivenAs.Value(name)
         } else {
-            return
+            return Ok(())
         },
-        .Implementation(..) => return,
+        .Implementation(..) => return Ok(()),
     }
     lowerer.given.push(Given(place:, given:))
 }

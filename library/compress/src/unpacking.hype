@@ -125,7 +125,7 @@ impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
                     guessed = 0
                     let room_min = it.stages.room_min()
                     let least = it.place.at + max(likely, room_min) + room_min
-                    it.room.resize(max(least, min(it.room.len() * 2, bytes_max)), 0)
+                    it.room.resize(max(least, min(it.room.len() * 2, bytes_max)), 0)?
                 },
                 .End => {
                     if read == bytes.len() {
@@ -150,7 +150,11 @@ impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
             let from = self.place.at
             let stop = self.run(input, &mut read)?
             if stop is .MoreRoom && self.place.at == from {
-                self.make_room()
+                self.make_room() catch _ {
+                    // What was read of `input` is told of by nobody.
+                    self.state = .Failed(.OutOfMemory)
+                    fail .OutOfMemory
+                }
                 continue
             }
             return Ok(
@@ -164,14 +168,14 @@ impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
     }
 
     /// Has room for more: until the window and `fresh` fit there is more of it, and from then on the front of it again.
-    fn make_room(self: &mut Self) {
+    fn make_room(self: &mut Self) -> Result<(), OutOfMemory> {
         let room_min = self.stages.room_min()
         let window = self.place.window
         let fresh = max(2 * room_min, FRESH_MIN)
         let whole = window + min(fresh, LARGEST - window)
         if self.room.len() < whole {
             let least = self.place.at + room_min
-            self.room.resize(min(max(least, self.room.len() * 2), max(whole, least)), 0)
+            self.room.resize(min(max(least, self.room.len() * 2), max(whole, least)), 0)?
         } else if window <= fresh / 2 {
             // It is moved for less than what copies across the front of the room take.
             let gone = self.place.at - min(window, self.place.at)
@@ -183,5 +187,6 @@ impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
             self.place.begin = 0
             self.place.at = 0
         }
+        Ok(())
     }
 }

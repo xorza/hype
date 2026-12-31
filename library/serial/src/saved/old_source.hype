@@ -52,7 +52,7 @@ impl OldSource {
         }
     }
 
-    fn start(self: &mut Self, is_variant: bool) {
+    fn start(self: &mut Self, is_variant: bool) -> Result<(), OutOfMemory> {
         self.open.push(Open(step: self.step, next: 0, is_variant:))
     }
 
@@ -245,7 +245,7 @@ impl Source for OldSource {
         if !(self.plan.step(self.step) is .List(_)) {
             other_shape()
         }
-        self.start(false)
+        self.start(false)?
         self.bytes.list()
     }
 
@@ -253,7 +253,7 @@ impl Source for OldSource {
         if !(self.plan.step(self.step) is .Row(..)) {
             other_shape()
         }
-        self.start(false)
+        self.start(false)?
         self.bytes.array(len)
     }
 
@@ -285,7 +285,7 @@ impl Source for OldSource {
         if !(self.plan.step(self.step) is .Map(..)) {
             other_shape()
         }
-        self.start(false)
+        self.start(false)?
         self.bytes.map()
     }
 
@@ -309,7 +309,7 @@ impl Source for OldSource {
 
     fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result<(), ReadError> {
         if self.plan.step(self.step) is .Fields(len:, ..) {
-            self.start(false)
+            self.start(false)?
             self.bytes.fields(name, len)
         } else {
             other_shape()
@@ -363,7 +363,7 @@ impl Source for OldSource {
             fail ReadError.new(self.bytes.heap(), .Unknown, at)
         }
         self.step = to.step
-        self.start(true)
+        self.start(true)?
         Ok(Found(place: to.place, tag_at: None, is_wrapped: false))
     }
 

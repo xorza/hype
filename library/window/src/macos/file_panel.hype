@@ -146,14 +146,18 @@ unsafe fn tell(state: *mut State, view: Id, panel: Id, is_chosen: bool) {
         let heap = (*state).heap
         let methods = &(*state).methods
         let ask = PanelMethods.load()
-        let paths = if !is_chosen {
-            Vec.new(heap)
+        let paths: Result<Vec<String>, OutOfMemory> = if !is_chosen {
+            Ok(Vec.new(heap))
         } else if is_save {
             let list = methods.object.arrayWithObject_
             let url = (ask.URL.call)(panel, ask.URL.name)
             paths_of(heap, methods, (list.call)(class("NSArray\0"), list.name, url))
         } else {
             paths_of(heap, methods, (ask.URLs.call)(panel, ask.URLs.name))
+        }
+        let paths = paths.move() catch _ {
+            (*state).inbox.events.lose()
+            Vec.new(heap)
         }
         (*state).inbox.events.push(.FilesChosen(window:, paths: paths.move()))
     }

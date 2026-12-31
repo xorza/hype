@@ -66,23 +66,29 @@ pub struct Constant { pub bytes: Vec<u8>, pub links: Vec<GlobalLink> }
 
 impl Constant {
     /// `size` bytes that are zeros, and no reference.
-    pub fn zeroed(heap: Heap, size: u64) -> Self {
-        Self(bytes: Vec.filled(heap, usize.from(size), 0), links: Vec.new(heap))
+    pub fn zeroed(heap: Heap, size: u64) -> Result<Self, OutOfMemory> {
+        Ok(Self(bytes: Vec.filled(heap, usize.from(size), 0)?, links: Vec.new(heap)))
     }
 
     /// Writes `value`, one a type can name, `at` bytes into the data.
-    pub fn write_value(self: &mut Self, program: &Program, at: u64, value: Value) {
+    pub fn write_value(
+        self: &mut Self,
+        program: &Program,
+        at: u64,
+        value: Value,
+    ) -> Result<(), OutOfMemory> {
         match value {
             .Text(text) => {
-                self.reference(at, .Text(text))
+                self.reference(at, .Text(text))?
                 self.len(at, program.text_len(text))
             },
             value => self.put(at, scalar_of(value).size(), bits_of(value)),
         }
+        Ok(())
     }
 
     /// Writes a reference to the start of `target`.
-    pub fn reference(self: &mut Self, at: u64, target: LinkTarget) {
+    pub fn reference(self: &mut Self, at: u64, target: LinkTarget) -> Result<(), OutOfMemory> {
         self.links.push(GlobalLink(at:, target:, offset: 0))
     }
 
@@ -102,47 +108,52 @@ impl Constant {
 }
 
 /// Appends a reference to a text or a slice of `len`: where it is, and that.
-pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) {
-    value.links.push(GlobalLink(at: u64.from(value.bytes.len()), target:, offset: 0))
+pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) -> Result<(), OutOfMemory> {
+    value.links.push(GlobalLink(at: u64.from(value.bytes.len()), target:, offset: 0))?
     for word in &[0_u64, u64.from(len)] {
         for nth in 0_u64..8 {
-            value.bytes.push(u8.from((*word >> (nth * 8)) & 0xff))
+            value.bytes.push(u8.from((*word >> (nth * 8)) & 0xff))?
         }
     }
+    Ok(())
 }
 
 /// Appends a binding's data as its path, and a constant's as its type and its bytes, then what
 /// each reference in it refers to, by its place.
-export fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
-    out.append("const ")
+export fn dump_global(
+    program: &Program,
+    global: GlobalId,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
+    out.append("const ")?
     if program.data.def_of(global) is Some(def) {
-        out.append("${def_path(program, def)}")
-        return
+        out.append("${def_path(program, def)}")?
+        return Ok(())
     }
     let (ty:, bytes:, links:) = program.data.get(global)
-    out.append("${ty_name(program, ty)} \"")
+    out.append("${ty_name(program, ty)} \"")?
     let digits = "0123456789abcdef"
     for byte in bytes {
         for digit in &[usize.from(*byte >> 4), usize.from(*byte & 15)] {
-            out.append(&digits[*digit..*digit + 1])
+            out.append(&digits[*digit..*digit + 1])?
         }
     }
-    out.append('"')
+    out.append('"')?
     if links.is_empty() {
-        return
+        return Ok(())
     }
     for nth in 0..links.len() {
         let link = links[nth]
-        out.append(if nth == 0 { " (" } else { ", " })
-        out.append("${link.at}: ")
+        out.append(if nth == 0 { " (" } else { ", " })?
+        out.append("${link.at}: ")?
         match link.target {
             .Text(text) => out.append(
                 "${ValueText(value: .Text(text), texts: &program.symbols, is_typed: false)}",
-            ),
-            .Global(global) => dump_global(program, global, out),
+            )?,
+            .Global(global) => dump_global(program, global, out)?,
         }
         if link.offset > 0 {
-            out.append(" + ${link.offset}")
+            out.append(" + ${link.offset}")?
         }
     }
     out.append(')')

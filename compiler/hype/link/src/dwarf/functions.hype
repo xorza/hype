@@ -49,7 +49,7 @@ comptime DW_RLE_OFFSET_PAIR: u8 = 4
 comptime PART_LEN: usize = 128
 
 /// What the entry of each kind holds.
-local fn put_abbreviations(file: &mut File) {
+local fn put_abbreviations(file: &mut File) -> Result<(), OutOfMemory> {
     let function = [
         (name: DW_AT_NAME, form: DW_FORM_STRING),
         (name: DW_AT_EXTERNAL, form: DW_FORM_FLAG_PRESENT),
@@ -66,12 +66,12 @@ local fn put_abbreviations(file: &mut File) {
         (name: DW_AT_CALL_LINE, form: DW_FORM_UDATA),
         (name: DW_AT_CALL_COLUMN, form: DW_FORM_UDATA),
     ]
-    abbreviation(file, FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..6])
-    abbreviation(file, OPEN_FUNCTION, DW_TAG_SUBPROGRAM, 1, &function)
+    abbreviation(file, FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..6])?
+    abbreviation(file, OPEN_FUNCTION, DW_TAG_SUBPROGRAM, 1, &function)?
     // No file declares it.
-    abbreviation(file, RUNTIME_FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..4])
-    abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, &call)
-    abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, &call)
+    abbreviation(file, RUNTIME_FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..4])?
+    abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, &call)?
+    abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, &call)?
     let block = [(name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET)]
     abbreviation(file, BLOCK, DW_TAG_LEXICAL_BLOCK, 1, &block)
 }
@@ -94,7 +94,7 @@ local fn put{Threads}(
     mut start = 0_usize
     while start < count {
         let end = min(start + PART_LEN, count)
-        parts.push(Part(functions: Run.new(start, end), written: Written.new(heap)))
+        parts.push(Part(functions: Run.new(start, end), written: Written.new(heap)))?
         start = end
     }
     Threads.each(&mut parts, |part| {
@@ -106,16 +106,17 @@ local fn put{Threads}(
             written: &mut part.written,
         )
         for id in Ids<Function>.of(part.functions) {
-            writer.function(&placed.object.functions[id])
+            writer.function(&placed.object.functions[id])?
         }
-    })
+        Ok(())
+    })?
     for part in &parts {
         let written = &part.written
         joined_len(&[unit.entries.len(), written.entries.len()])?.drop()
         joined_len(&[unit.ranges.len(), written.ranges.len()])?.drop()
         joined_len(&[unit.places.len(), written.places.len()])?.drop()
         let entries = unit.entries.len()
-        unit.entries.put_bytes(&written.entries.bytes)
+        unit.entries.put_bytes(&written.entries.bytes)?
         for link in &written.links {
             let first = match link.to {
                 .Ranges => unit.ranges.len(),
@@ -125,8 +126,8 @@ local fn put{Threads}(
             let offset = u32.from_le(&bytes[entries + link.at..])
             (offset + u32.wrapping_from(first)).put_le(&mut bytes[entries + link.at..])
         }
-        unit.ranges.put_bytes(&written.ranges.bytes)
-        unit.places.put_bytes(&written.places.bytes)
+        unit.ranges.put_bytes(&written.ranges.bytes)?
+        unit.places.put_bytes(&written.places.bytes)?
     }
     Ok(())
 }
@@ -140,9 +141,9 @@ struct Writer {
 }
 
 impl Writer {
-    fn function(self: &mut Self, function: &Function) {
+    fn function(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let object = self.placed.object
-        self.scopes.fill(object, function)
+        self.scopes.fill(object, function)?
         let is_open = !self.scopes.steps.is_empty() ||
             !object.variables_of(function, None).is_empty()
         let declared = object.rows_of(function)[0].place
@@ -156,56 +157,57 @@ impl Writer {
             } else {
                 FUNCTION
             },
-        )
-        file.put_text(object.text(function.name))
-        file.put_u64(self.placed.addrs.text + function.code.start())
-        file.put_u32(function.code.len())
+        )?
+        file.put_text(object.text(function.name))?
+        file.put_u64(self.placed.addrs.text + function.code.start())?
+        file.put_u32(function.code.len())?
         if declared is Some(place) {
-            file.put_uleb(place.source.index())
-            file.put_uleb(place.line)
+            file.put_uleb(place.source.index())?
+            file.put_uleb(place.line)?
         }
         if is_open {
-            file.put_uleb(1)
-            file.put_u8(DW_OP_CALL_FRAME_CFA)
+            file.put_uleb(1)?
+            file.put_u8(DW_OP_CALL_FRAME_CFA)?
         }
-        self.put_variables(function, None)
+        self.put_variables(function, None)?
         for nth in 0..self.scopes.steps.len() {
             match self.scopes.steps[nth] {
-                .Open(scope) => self.open(function, scope),
+                .Open(scope) => self.open(function, scope)?,
                 .Close(scope) => if self.is_open(function, scope) {
-                    self.written.entries.put_uleb(0)
+                    self.written.entries.put_uleb(0)?
                 },
             }
         }
         if is_open {
-            self.written.entries.put_uleb(0)
+            self.written.entries.put_uleb(0)?
         }
+        Ok(())
     }
 
-    fn open(self: &mut Self, function: &Function, scope: Id<Scope>) {
+    fn open(self: &mut Self, function: &Function, scope: Id<Scope>) -> Result<(), OutOfMemory> {
         let object = self.placed.object
         let call = object.scopes[scope].call()
         if call is Some(call) {
             let is_open = self.is_open(function, scope)
-            self.written.entries.put_uleb(if is_open { OPEN_CALL } else { CALL })
-            self.written.entries.put_u32(self.named.inlinees[call.function.index()])
+            self.written.entries.put_uleb(if is_open { OPEN_CALL } else { CALL })?
+            self.written.entries.put_u32(self.named.inlinees[call.function.index()])?
         } else {
-            self.written.entries.put_uleb(BLOCK)
+            self.written.entries.put_uleb(BLOCK)?
         }
-        self.written.put_link(.Ranges)
+        self.written.put_link(.Ranges)?
         if call is Some(call) {
-            self.written.entries.put_uleb(call.place.source.index())
-            self.written.entries.put_uleb(call.place.line)
-            self.written.entries.put_uleb(call.place.col)
+            self.written.entries.put_uleb(call.place.source.index())?
+            self.written.entries.put_uleb(call.place.line)?
+            self.written.entries.put_uleb(call.place.col)?
         }
         // Each run by its distance from the unit's code.
         let ranges = &mut self.written.ranges
         for run in self.scopes.runs_of(function, scope) {
-            ranges.put_u8(DW_RLE_OFFSET_PAIR)
-            ranges.put_uleb(run.start)
-            ranges.put_uleb(run.end)
+            ranges.put_u8(DW_RLE_OFFSET_PAIR)?
+            ranges.put_uleb(run.start)?
+            ranges.put_uleb(run.end)?
         }
-        ranges.put_u8(DW_RLE_END_OF_LIST)
+        ranges.put_u8(DW_RLE_END_OF_LIST)?
         self.put_variables(function, Some(scope))
     }
 
@@ -217,7 +219,11 @@ impl Writer {
             !object.variables_of(function, Some(scope)).is_empty()
     }
 
-    fn put_variables(self: &mut Self, function: &Function, scope: Option<Id<Scope>>) {
+    fn put_variables(
+        self: &mut Self,
+        function: &Function,
+        scope: Option<Id<Scope>>,
+    ) -> Result<(), OutOfMemory> {
         for variable in self.placed.object.variables_of(function, scope) {
             self.variables.put(
                 self.placed,
@@ -226,7 +232,8 @@ impl Writer {
                 *variable,
                 &self.scopes,
                 &mut *self.written,
-            )
+            )?
         }
+        Ok(())
     }
 }

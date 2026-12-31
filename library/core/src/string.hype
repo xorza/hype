@@ -16,10 +16,10 @@ impl<A: Alloc> String<A> {
     }
 
     /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
-    export fn from<T: Show>(alloc: A, value: T) -> String<A> {
+    export fn from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory> {
         mut string = String.new(alloc.move())
-        string.append(value.move())
-        string.move()
+        string.append(value.move())?
+        Ok(string.move())
     }
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
@@ -41,12 +41,12 @@ impl<A: Alloc> String<A> {
     }
 
     /// The text in memory that has room for no more.
-    export fn into_box(self: Self) -> Box<Str, A> {
+    export fn into_box(self: Self) -> Result<Box<Str, A>, OutOfMemory> {
         let String(bytes:) = self.move()
-        let (pointer:, alloc:) = bytes.move().into_box().into_parts()
+        let (pointer:, alloc:) = bytes.move().into_box()?.into_parts()
         // The bytes are of a `Str`, or were read as one.
         let text: *Str = unsafe { Str.from_bytes_unchecked(&*pointer) }
-        unsafe { Box.from_parts(text.cast_mut(), alloc.move()) }
+        Ok(unsafe { Box.from_parts(text.cast_mut(), alloc.move()) })
     }
 
     /// How many bytes it has.
@@ -58,13 +58,23 @@ impl<A: Alloc> String<A> {
         self.bytes.is_empty()
     }
 
-    /// Puts the text of `value` after its end: `log.append("${name} died")`.
-    export fn append<T: Show>(self: &mut Self, value: T) {
-        value.show(&mut Writer.new(|text| self.push_text(text)))
-    }
-
-    fn push_text(self: &mut Self, text: &Str) {
-        self.bytes.push_all(text.as_bytes())
+    /// Puts the text of `value` after its end: `log.append("${name} died")?`. Where there is no memory for all of it, none of it is there.
+    export fn append<T: Show>(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
+        let len = self.bytes.len()
+        // What shows itself does not ask how the text is kept, so that is told once all was written.
+        mut is_short = false
+        value.show(
+            &mut Writer.new(|text| {
+                if !is_short && self.bytes.push_all(text.as_bytes()) is Err(_) {
+                    is_short = true
+                }
+            }),
+        )
+        if is_short {
+            self.bytes.truncate(len)
+            fail OutOfMemory()
+        }
+        Ok(())
     }
 
     /// Leaves no byte, and keeps the memory.

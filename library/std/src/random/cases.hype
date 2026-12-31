@@ -4,6 +4,7 @@
 use core.number.Parse
 use core.sync.Atomic
 use core.text_buffer.show_buffered
+use intrinsics.out_of_memory
 use platform.{files, program, terminal}
 use random.{Random, SeededRandom}
 use random.case_numbers.{BY_CHANCE, CaseNumbers}
@@ -95,9 +96,10 @@ impl Random for Cases {
 /// seed, and `numbers` one case of the numbers that the standard input holds.
 @lang(test_cases)
 fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases {
-    let args = unsafe { program.start_words().read() }
+    // A test that has no memory for its values is one that fails.
+    let args = unsafe { (program.start_words() catch _ { out_of_memory() }).read() }
     if args == 3 && argument(2) == "numbers" {
-        let (of_values:, of_test:) = handed(heap)
+        let (of_values:, of_test:) = handed(heap) catch _ { out_of_memory() }
         return Cases(
             seed: None,
             next: 0,
@@ -133,7 +135,7 @@ fn next_case(cases: &mut Cases) -> bool {
 /// made.
 @lang(made_value)
 fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T {
-    let value = with Random = OfValues(cases:) { T.made(heap) }
+    let value = with Random = OfValues(cases:) { T.made(heap) catch _ { out_of_memory() } }
     if cases.is_told {
         let told = Told(name:, value: &value)
         // A test whose output is closed runs on.
@@ -164,7 +166,7 @@ impl<T: Show> Show for Told<T> {
 
 /// The numbers on the standard input, words of 8 bytes, the lowest first: how many the values are made of,
 /// those, and then the test's own.
-fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
+fn handed(heap: Heap) -> Result<(of_values: Numbers, of_test: Numbers), OutOfMemory> {
     mut words = Vec<u64>.new(heap)
     mut room = Array<u8, 4096>.filled(0)
     mut word = 0_u64
@@ -180,7 +182,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
             word |= u64.from(*byte) << 8 * u64.from(len % 8)
             len += 1
             if len % 8 == 0 {
-                words.push(word)
+                words.push(word)?
                 word = 0
             }
         }
@@ -189,9 +191,14 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
     assert(!words.is_empty())
     let own = words.remove(0)
     let count = usize.from(own)
-    let of_test = Vec.from_slice(heap, &words[count..])
+    let of_test = Vec.from_slice(heap, &words[count..])?
     words.truncate(count)
-    (of_values: Numbers.new(.Handed(words.move())), of_test: Numbers.new(.Handed(of_test.move())))
+    Ok(
+        (
+            of_values: Numbers.new(.Handed(words.move())),
+            of_test: Numbers.new(.Handed(of_test.move())),
+        ),
+    )
 }
 
 fn argument(at: usize) -> &Str {
@@ -206,7 +213,10 @@ fn number(at: usize) -> u64 {
 }
 
 @cases(20)
-test "a case has the numbers of its place, whatever ran before it" fn(heap: Heap, seed: u64) {
+test "a case has the numbers of its place, whatever ran before it" fn(
+    heap: Heap,
+    seed: u64,
+) -> Result<(), OutOfMemory> {
     mut both = Cases.of_seed(seed, 0, 3)
     assert(next_case(&mut both))
     let _: u64 = made_value(heap, "a", &both)
@@ -224,21 +234,22 @@ test "a case has the numbers of its place, whatever ran before it" fn(heap: Heap
     let again: u64 = made_value(heap, "a", &alone)
     assert(again == second)
     assert(CaseNumbers.new(seed, 0).of_test.next() != own)
+    Ok(())
 }
 
-test "zeros come after the numbers of a value" fn(heap: Heap) {
-    let words = Vec.from(heap, [1_u64])
+test "zeros come after the numbers of a value" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let words = Vec.from(heap, [1_u64])?
     let cases = Cases(
         seed: None,
         next: 0,
         end: 1,
         of_values: Numbers.new(.Handed(words.move())),
-        of_test: Numbers.new(.Handed(Vec.from(heap, [7]))),
+        of_test: Numbers.new(.Handed(Vec.from(heap, [7])?)),
         is_told: false,
     )
     let list: Vec<bool> = made_value(heap, "a", &cases)
     // The one number says that a value comes, which is made of zeros, and so is the end.
-    assert(list == Vec.from(heap, [false]))
+    assert(list == Vec.from(heap, [false])?)
     assert(cases.of_test.next() == 7)
     assert(cases.of_test.next() == 0)
 
@@ -249,4 +260,5 @@ test "zeros come after the numbers of a value" fn(heap: Heap) {
         assert(seeded.of_test.next() != 0)
     }
     assert(seeded.of_test.next() != 0)
+    Ok(())
 }

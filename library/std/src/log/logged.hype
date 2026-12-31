@@ -33,6 +33,8 @@ export trait Logged: Show {
 
 impl Logged for IoError { }
 
+impl Logged for OutOfMemory { }
+
 impl Logged for ParseError { }
 
 impl Logged for bool {

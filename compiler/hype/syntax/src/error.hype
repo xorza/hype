@@ -23,9 +23,9 @@ export struct SyntaxError { export kind: SyntaxErrorKind, export at: Span }
 
 impl SyntaxError {
     /// The error as a reader sees it, in the file it is of.
-    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
+    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Result<Diagnostic, OutOfMemory> {
         let place = Place.Span(Location(file:, span: self.at))
-        Diagnostic.error(heap, place, self.kind.message(heap))
+        Ok(Diagnostic.error(heap, place, self.kind.message(heap)?))
     }
 }
 
@@ -212,14 +212,17 @@ impl Expected {
 
 impl SyntaxErrorKind {
     /// The error as a reader sees it.
-    export fn message(self: Self, heap: Heap) -> String {
-        mut text = String.new(heap)
-        self.write_message(&mut Writer.new(|piece| text.append(piece)))
-        text
+    export fn message(self: Self, heap: Heap) -> Result<String, OutOfMemory> {
+        String.from(heap, Message(kind: self))
     }
+}
 
-    fn write_message(self: Self, out: &mut Writer) {
-        let text = match self {
+/// An error as a reader sees it.
+struct Message { kind: SyntaxErrorKind }
+
+impl Show for Message {
+    fn show(self: &Self, out: &mut Writer) {
+        let text = match self.kind {
             .ByteOrderMark =>
                 "this file starts with a byte order mark: run `hype fmt` to remove it",
             .Hidden(c) => return describe(c, out),
@@ -333,4 +336,23 @@ impl SyntaxErrorKind {
         }
         out.put(text)
     }
+}
+
+test "a character that starts no token is named where its line does not show it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let cases = [
+        (c: '#', shown: "no token starts with this character"),
+        (c: 'é', shown: "no token starts with this character"),
+        (c: '\u{a0}', shown: "no token starts with U+00A0, which looks like a space"),
+        (c: '\u{3000}', shown: "no token starts with U+3000, which looks like a space"),
+        (c: '\u{200b}', shown: "no token starts with U+200B, which has no width"),
+        (c: '\u{e0101}', shown: "no token starts with U+E0101, which has no width"),
+        // Told of by itself, by its number.
+        (c: '\x1b', shown: "no token starts with this character"),
+    ]
+    for case in &cases {
+        assert(SyntaxErrorKind.InvalidCharacter(case.c).message(heap)?.as_str() == case.shown)
+    }
+    Ok(())
 }

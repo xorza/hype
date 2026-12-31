@@ -19,16 +19,16 @@ local struct Libraries {
 impl Libraries {
     local fn new(heap: Heap, object: &Object) -> Result<Self, LinkError> {
         mut paths = Vec<&Str>.new(heap)
-        paths.push(LIB_SYSTEM)
+        paths.push(LIB_SYSTEM)?
         mut numbers = Vec<usize>.new(heap)
         for library in &object.libraries {
             let path = object.text(library.name)
             if path == LIB_SYSTEM {
-                numbers.push(1_usize)
+                numbers.push(1_usize)?
                 continue
             }
-            paths.push(path)
-            numbers.push(paths.len())
+            paths.push(path)?
+            numbers.push(paths.len())?
         }
         if paths.len() > LIBRARIES_MAX {
             fail .TooLarge
@@ -42,15 +42,17 @@ impl Libraries {
     }
 }
 
-test "an executable loads as many libraries as an import can number" fn(heap: Heap) {
+test "an executable loads as many libraries as an import can number" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
     // The system's library is the first, so 239 others fit, and it is no other where an import names it.
     for nth in 0..239_u32 {
-        let path = String.from(heap, "/lib/${nth}.dylib")
-        object.add_import("f", &path).drop()
+        let path = String.from(heap, "/lib/${nth}.dylib")?
+        object.add_import("f", &path)?.drop()
     }
-    let last = object.add_import("g", "/lib/238.dylib")
-    let system = object.add_import("write", LIB_SYSTEM)
+    let last = object.add_import("g", "/lib/238.dylib")?
+    let system = object.add_import("write", LIB_SYSTEM)?
     let libraries = Libraries.new(heap, &object) catch _ { panic("240 are loaded") }
     assert(libraries.paths.len() == 240)
     assert(libraries.paths[0] == LIB_SYSTEM)
@@ -58,6 +60,7 @@ test "an executable loads as many libraries as an import can number" fn(heap: He
     assert(libraries.number_of(object.imports[last]) == 240)
     assert(libraries.number_of(object.imports[system]) == 1)
     libraries.drop()
-    object.add_import("f", "/lib/239.dylib").drop()
+    object.add_import("f", "/lib/239.dylib")?.drop()
     assert(Libraries.new(heap, &object) is Err(.TooLarge))
+    Ok(())
 }

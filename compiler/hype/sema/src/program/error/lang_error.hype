@@ -46,11 +46,11 @@ pub enum LangError {
 }
 
 impl LangError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .LangUnknown(at) => (
-                message: String.from(program.heap, "`${text_at(program, at)}` names no lang item"),
+                message: String.from(program.heap, "`${text_at(program, at)}` names no lang item")?,
                 location: at,
             ),
             .LangKind(item:, at:) => {
@@ -65,7 +65,7 @@ impl LangError {
                     message: String.from(
                         program.heap,
                         "`@lang(${program.lang_shapes.marker(item)})` marks ${shown}",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -73,16 +73,16 @@ impl LangError {
                 message: String.from(
                     program.heap,
                     "the item `@lang(${program.lang_shapes.marker(item)})` marks is named `${program.lang_shapes.name(item)}`",
-                ),
+                )?,
                 location: at,
             ),
             .LangTwice(item:, at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "`${program.lang_shapes.name(item)}` is already declared",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -90,7 +90,7 @@ impl LangError {
                 message: String.from(
                     program.heap,
                     "`@lang(${program.lang_shapes.marker(item)})` marks an item of another shape: ${LangShape.new(&program.lang_shapes, item)}",
-                ),
+                )?,
                 location: at,
             ),
             .LangMissing(item:, by:, at:) => {
@@ -123,7 +123,7 @@ impl LangError {
                     message: String.from(
                         program.heap,
                         "${what} marked `@lang(${program.lang_shapes.marker(item)})`, which no package of the program declares",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -131,53 +131,53 @@ impl LangError {
                 message: String.from(
                     program.heap,
                     "an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`",
-                ),
+                )?,
                 location: at,
             ),
             .LangImplOfType(at) => (
                 message: String.from(
                     program.heap,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker",
-                ),
+                )?,
                 location: at,
             ),
             .LangImplElsewhere(at) => (
                 message: String.from(
                     program.heap,
                     "`@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait",
-                ),
+                )?,
                 location: at,
             ),
             .LangImplForm(at) => (
                 message: String.from(
                     program.heap,
                     "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array<T, N>`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter",
-                ),
+                )?,
                 location: at,
             ),
             .UnknownIntrinsic(at) => (
                 message: String.from(
                     program.heap,
                     "the compiler supplies no function `${text_at(program, at)}` here: `@intrinsic` marks one it does",
-                ),
+                )?,
                 location: at,
             ),
             .IntrinsicShape(intrinsic:, at:) => (
                 message: String.from(
                     program.heap,
                     "the compiler supplies `${text_at(program, at)}` as `${program.lang_shapes.intrinsic_text(intrinsic)}`",
-                ),
+                )?,
                 location: at,
             ),
             .IntrinsicBody(at) => (
                 message: String.from(
                     program.heap,
                     "a function marked `@intrinsic` has no body: the compiler supplies it",
-                ),
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 

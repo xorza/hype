@@ -12,14 +12,14 @@ pub fn hash_of(words: &[u64]) -> u64 {
     hash
 }
 
-pub fn words(heap: Heap, count: usize) -> Vec<u64> {
+pub fn words(heap: Heap, count: usize) -> Result<Vec<u64>, OutOfMemory> {
     mut words: Vec<u64> = Vec.new(heap)
     mut state = 1_u64
     for _ in 0..count {
         state = mixed(state)
-        words.push(state)
+        words.push(state)?
     }
-    words
+    Ok(words.move())
 }
 
 test "a hash is made of each word in turn" {
@@ -30,7 +30,7 @@ test "a hash is made of each word in turn" {
     assert(hash_of(&[2, 1]) == 0x6c07_9593_b6c9_8c79)
 }
 
-bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) {
-    let words = words(heap, hidden(100_000))
+bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    let words = words(heap, hidden(100_000))?
     bench.move().run(|| hash_of(&words))
 }

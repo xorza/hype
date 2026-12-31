@@ -38,7 +38,7 @@ fn first<T: Fielded>(it: &T) -> i32 {
     }
     it.field(1)
 }
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let held = Held(field: 1, other: 2)
     Out.print("${held} ${held == Held(field: 1, other: 2)} ${held == Held(field: 2, other: 2)}")
     let asked = Asked(a: 3, b: 4)
@@ -46,6 +46,7 @@ fn main{Out}(heap: Heap) {
     Out.print("${Open(a: 5)} ${Open(a: 5).field<"a">()}")
     let called = Called(field: |x| x + 1)
     Out.print((called.field)(1))
-    let boxed = Box.new(heap, Asked(a: 8, b: 9))
+    let boxed = Box.new(heap, Asked(a: 8, b: 9))?
     Out.print("${boxed.field<"a">()} ${boxed.field(1)} ${first(&held)} ${held.field(5)}")
+    Ok(())
 }

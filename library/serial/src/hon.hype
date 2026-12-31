@@ -27,22 +27,27 @@ use hon.hon_source.HonSource
 use layout.Layout
 use read_error.ReadError
 
-export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, layout: Layout) -> String<A> {
+export fn write<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    layout: Layout,
+) -> Result<String<A>, OutOfMemory> {
     mut out = String.new(alloc)
-    write_to(alloc, value, layout, &mut out)
-    out.move()
+    write_to(alloc, value, layout, &mut out)?
+    Ok(out.move())
 }
 
-/// Writes after what is in `out`, whose room is kept from one value to the next.
+/// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
 export fn write_to<T: Encode, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     layout: Layout,
     out: &mut String<A>,
-) {
+) -> Result<(), OutOfMemory> {
+    let start = out.len()
     mut to = HonSink.new(alloc, replace(out, String.new(alloc)), layout)
     value.encode(&mut to)
-    *out = to.move().finish()
+    to.move().finish(out, start)
 }
 
 /// The value that `text` is.

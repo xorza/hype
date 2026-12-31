@@ -45,6 +45,8 @@ export enum UrlError {
     BadPort,
     /// The path, the query or what follows the `#` has a character that stands there as a `%` and two digits.
     BadCharacter,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Scheme {
@@ -99,30 +101,30 @@ impl Url {
         let (before: base_path, after: base_query) = split_at_first(self.target(), "?")
         let origin = match parts.authority {
             Some(authority) => parse_origin(heap, scheme, authority)?,
-            None => self.origin.copied(heap),
+            None => self.origin.copied(heap)?,
         }
         mut path = String.new(heap)
         mut query = parts.query
         if parts.authority is None && !parts.path.starts_with("/") {
             if parts.path.is_empty() {
-                path.append(base_path)
+                path.append(base_path)?
                 if query is None {
                     query = base_query
                 }
             } else {
                 let folder = base_path.rfind("/") else { panic("a path starts with a `/`") }
-                path.append(&base_path[..folder + 1])
+                path.append(&base_path[..folder + 1])?
             }
         }
-        path.append(parts.path)
-        let path = if parts.path.is_empty() { path.move() } else { without_dots(heap, &path) }
+        path.append(parts.path)?
+        let path = if parts.path.is_empty() { path.move() } else { without_dots(heap, &path)? }
         let target = target_of(heap, &path, query, parts.fragment)?
         Ok(Url(origin: origin.move(), target: target.move()))
     }
 
     /// The same, in memory of its own.
-    pub fn copied(self: &Self, heap: Heap) -> Url {
-        Url(origin: self.origin.copied(heap), target: String.from(heap, &self.target))
+    pub fn copied(self: &Self, heap: Heap) -> Result<Url, OutOfMemory> {
+        Ok(Url(origin: self.origin.copied(heap)?, target: String.from(heap, &self.target)?))
     }
 
     export fn scheme(self: &Self) -> Scheme {
@@ -152,8 +154,8 @@ impl Show for Url {
 }
 
 impl Origin {
-    pub fn copied(self: &Self, heap: Heap) -> Origin {
-        Origin(scheme: self.scheme, host: String.from(heap, &self.host), port: self.port)
+    pub fn copied(self: &Self, heap: Heap) -> Result<Origin, OutOfMemory> {
+        Ok(Origin(scheme: self.scheme, host: String.from(heap, &self.host)?, port: self.port))
     }
 }
 
@@ -232,8 +234,8 @@ fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result<Origin, U
     let machine = Machine.of(authority)?
     let host = match machine.host {
         // One address has one text, so one server is one origin.
-        .Address(ip) => String.from(heap, ip),
-        .Name(name) => name.to_ascii_lower(heap),
+        .Address(ip) => String.from(heap, ip)?,
+        .Name(name) => name.to_ascii_lower(heap)?,
     }
     Ok(Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?))
 }
@@ -304,11 +306,11 @@ fn target_of(
     check(fragment else "", &QUERY)?
     mut target = String.new(heap)
     if path.is_empty() {
-        target.append("/")
+        target.append("/")?
     }
-    target.append(path)
+    target.append(path)?
     if query is Some(query) {
-        target.append("?${query}")
+        target.append("?${query}")?
     }
     Ok(target.move())
 }
@@ -322,7 +324,7 @@ fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
 
 /// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
 /// [5.2.4](https://www.rfc-editor.org/rfc/rfc3986#section-5.2.4).
-fn without_dots(heap: Heap, path: &Str) -> String {
+fn without_dots(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
     mut kept = Vec<&Str>.new(heap)
     mut ends_in_folder = false
     // What stands before the first `/` is empty.
@@ -330,16 +332,16 @@ fn without_dots(heap: Heap, path: &Str) -> String {
     parts.next().drop()
     for part in parts.move() {
         ends_in_folder = part == "." || part == ".."
-        if part == ".." { kept.pop().drop() } else if part != "." { kept.push(part) }
+        if part == ".." { kept.pop().drop() } else if part != "." { kept.push(part)? }
     }
     mut text = String.new(heap)
     for part in kept.iter() {
-        text.append("/${*part}")
+        text.append("/${*part}")?
     }
     if ends_in_folder || kept.is_empty() {
-        text.append("/")
+        text.append("/")?
     }
-    text
+    Ok(text.move())
 }
 
 impl Show for UrlError {
@@ -352,11 +354,18 @@ impl Show for UrlError {
             .BadPort => "a port is a number from 1 to 65535",
             .BadCharacter =>
                 "the address has a character that stands there as a `%` and two digits",
+            .OutOfMemory => "there is no more memory",
         })
     }
 }
 
-test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) {
+impl From<OutOfMemory> for UrlError {
+    fn from(_error: OutOfMemory) -> UrlError {
+        UrlError.OutOfMemory
+    }
+}
+
+test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (
             text: "http://example.org",
@@ -415,8 +424,9 @@ test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) {
         assert(url.host() == *host)
         assert(url.port() == *port)
         assert(url.target() == *target)
-        assert(String.from(heap, &url).as_str() == *shown)
+        assert(String.from(heap, &url)?.as_str() == *shown)
     }
+    Ok(())
 }
 
 test "a text that two programs could read apart is no address" fn(heap: Heap) {
@@ -467,7 +477,7 @@ test "a text that two programs could read apart is no address" fn(heap: Heap) {
 }
 
 // Those of https://www.rfc-editor.org/rfc/rfc3986#section-5.4 whose scheme is known here.
-test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
+test "a reference is followed as RFC 3986 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let of = |base: &Str| Url.parse(heap, base) catch error { panic("${error}") }
     // One whose path starts with an empty folder.
     for (base:, reference:, shown:) in &[
@@ -476,7 +486,7 @@ test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
         (base: "http://a//x", reference: "y", shown: "http://a//y"),
     ] {
         let url = of(*base).join(heap, *reference) catch error { panic("${error}") }
-        assert(String.from(heap, &url).as_str() == *shown)
+        assert(String.from(heap, &url)?.as_str() == *shown)
     }
     let base = of("http://a/b/c/d;p?q")
     let cases = [
@@ -523,7 +533,7 @@ test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
     ]
     for (reference:, shown:) in &cases {
         let url = base.join(heap, *reference) catch error { panic("`${*reference}`: ${error}") }
-        let text = String.from(heap, &url)
+        let text = String.from(heap, &url)?
         if text.as_str() != *shown {
             panic("`${*reference}` is ${text}")
         }
@@ -539,4 +549,5 @@ test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
             Err(refused) => assert(refused == *error),
         }
     }
+    Ok(())
 }

@@ -176,8 +176,8 @@ impl Show for LangShape {
     }
 }
 
-test "a shape is told from its parts" fn(heap: Heap) {
-    let shapes = LangShapes.new(heap)
+test "a shape is told from its parts" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let shapes = LangShapes.new(heap)?
     let cases = [
         (
             item: LangItem.OptionTy,
@@ -255,6 +255,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         ),
     ]
     for (item:, shape:) in &cases {
-        assert(String.from(heap, LangShape.new(&shapes, *item)).as_str() == *shape)
+        assert(String.from(heap, LangShape.new(&shapes, *item))?.as_str() == *shape)
     }
+    Ok(())
 }

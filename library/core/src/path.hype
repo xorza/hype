@@ -48,32 +48,32 @@ export fn stem(path: &Str) -> Option<&Str> {
 /// The path of `path` as read from the folder `folder`: `path` itself where it is absolute, and on Windows
 /// where it has a drive. There `/a` is on the drive or the share of `folder`, and where that starts with `\\?\` the names of `path` are
 /// each looked at, as Windows goes by no `..` there, and takes a `/` for a part of a name.
-export fn join<A: Alloc>(alloc: A, folder: &Str, path: &Str) -> String<A> {
+export fn join<A: Alloc>(alloc: A, folder: &Str, path: &Str) -> Result<String<A>, OutOfMemory> {
     mut joined = String.new(alloc.move())
     let bytes = folder.as_bytes()
     let above = root(bytes)
     let own = root(path.as_bytes())
     if own.is_absolute || own.volume > 0 {
         // It says where it is by itself.
-        joined.append(path)
-        return joined.move()
+        joined.append(path)?
+        return Ok(joined.move())
     }
-    joined.append(if own.is_at_top { &folder[..above.volume] } else { folder })
+    joined.append(if own.is_at_top { &folder[..above.volume] } else { folder })?
     if has_mark(bytes) {
-        push_names(&mut joined, path)
-        return joined.move()
+        push_names(&mut joined, path)?
+        return Ok(joined.move())
     }
     // `C:/a` is not what `a` is in the folder `C:`.
     let is_bare = above.volume == bytes.len() && !above.is_absolute
     if !own.is_at_top && !is_bare && !above.parts(bytes[bytes.len() - 1]) {
-        joined.append("/")
+        joined.append("/")?
     }
-    joined.append(path)
-    joined.move()
+    joined.append(path)?
+    Ok(joined.move())
 }
 
 /// Goes from the folder `joined`, which starts with `\\?\`, by each name of `path`.
-fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) {
+fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) -> Result<(), OutOfMemory> {
     for part in path.split('\\') {
         for name in part.split('/') {
             if name == ".." {
@@ -84,33 +84,34 @@ fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) {
                 joined.truncate(len)
             } else if !name.is_empty() && name != "." {
                 if !joined.as_str().ends_with('\\') {
-                    joined.append("\\")
+                    joined.append("\\")?
                 }
-                joined.append(name)
+                joined.append(name)?
             }
         }
     }
     // The start of a drive is no folder without it.
     if root(joined.as_str().as_bytes()).volume == joined.len() {
-        joined.append("\\")
+        joined.append("\\")?
     }
+    Ok(())
 }
 
 /// `path` with a `/` between its names on every system, so that one is shown alike however it was written: one that
 /// starts with `\\?\` is as it was, as Windows takes a `/` there for a part of a name.
-export fn slashed<A: Alloc>(alloc: A, path: &Str) -> String<A> {
+export fn slashed<A: Alloc>(alloc: A, path: &Str) -> Result<String<A>, OutOfMemory> {
     mut text = String.new(alloc.move())
     if target.os != .Windows || has_mark(path.as_bytes()) {
-        text.append(path)
-        return text.move()
+        text.append(path)?
+        return Ok(text.move())
     }
     for (at: nth, item: part) in path.split('\\').enumerate() {
         if nth > 0 {
-            text.append("/")
+            text.append("/")?
         }
-        text.append(part)
+        text.append(part)?
     }
-    text.move()
+    Ok(text.move())
 }
 
 /// Whether `path` starts with the names of the folder `folder` and goes on: by their texts, so each is to be
@@ -238,7 +239,7 @@ fn dot_of(name: &Str) -> Option<usize> {
     if at == 0 { None } else { Some(at) }
 }
 
-test "a path is shown with one separator" fn(heap: Heap) {
+test "a path is shown with one separator" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paths = [
         (path: "", shown: ""),
         (path: "a/b", shown: "a/b"),
@@ -249,8 +250,9 @@ test "a path is shown with one separator" fn(heap: Heap) {
     ]
     for one in &paths {
         let shown = if target.os == .Windows { one.shown } else { one.path }
-        assert(slashed(heap, one.path).as_str() == shown)
+        assert(slashed(heap, one.path)?.as_str() == shown)
     }
+    Ok(())
 }
 
 test "a path is inside of the folder it starts with" {

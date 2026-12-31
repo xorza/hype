@@ -6,6 +6,7 @@ use program.audience.{Audience, with_args, with_def}
 use program.def.{Def, DefId}
 use program.goal.self_arg
 use program.impl_block.ImplId
+use program.reported.or_reported
 use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId}
@@ -23,19 +24,25 @@ use types.stated.{asked_of, stated_in}
 use value.symbol.Symbol
 
 /// Reads the type each associated type of an impl of a trait states.
-pub fn assoc_values(resolver: &mut Resolver) {
+pub fn assoc_values(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     for def in resolver.program.defs.ids() {
         let Def(kind: .AssocType, parent: .Impl(block), ..) = resolver.program.defs[def] else {
             continue
         }
         let header = resolver.program.defs.impls[block].header() else { continue }
-        assoc_value(resolver, def, block, header).drop()
+        assoc_value(resolver, def, block, header)?.drop()
     }
+    Ok(())
 }
 
 /// The type that the associated type `def` of the impl `block` of `header` states, read once: one
 /// that needs itself is reported, and is the error.
-fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: TraitRef) -> TyId {
+fn assoc_value(
+    resolver: &mut Resolver,
+    def: DefId,
+    block: ImplId,
+    header: TraitRef,
+) -> Result<TyId, OutOfMemory> {
     let known = match resolver.program.traits.assoc_values.get(&def) {
         Some(known) => *known,
         None => .Pending,
@@ -44,35 +51,41 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
         .Done(value) => value,
         .Running => return circle(resolver, .Assoc(def)),
         .Pending => {
-            resolver.program.traits.assoc_values.insert(def, .Running)
+            resolver.program.traits.assoc_values.insert(def, .Running)?
             let at = resolver.program.def_location(def)
-            start_reading(resolver.program, .Assoc(def), at)
-            let audience = audience_of_impl(resolver.program, block, header)
-            let value = resolver.read_of(def, |resolver| {
-                let node = resolver.program.defs[def].node
-                let .AssocType(attributes:, bounds:, ty:, ..) = resolver.node(node) else {
-                    panic("an associated type's node is its declaration")
-                }
-                // What it may be, the trait says.
-                if !attributes.is_empty() || bounds is Some(_) {
-                    resolver.error(.Trait(.AssocBoundInImpl(at))).drop()
-                }
-                if ty is Some(ty) {
-                    Ok(ty_behind(resolver, ty, audience, .Mark))
-                } else {
-                    Err(resolver.error(.Trait(.AssocTypeUnset(at))))
-                }
-            })
+            start_reading(resolver.program, .Assoc(def), at)?
+            let audience = audience_of_impl(resolver.program, block, header)?
+            let value = or_reported(
+                resolver.read_of(def, |resolver| {
+                    let node = resolver.program.defs[def].node
+                    let .AssocType(attributes:, bounds:, ty:, ..) = resolver.node(node) else {
+                        panic("an associated type's node is its declaration")
+                    }
+                    // What it may be, the trait says.
+                    if !attributes.is_empty() || bounds is Some(_) {
+                        resolver.error(.Trait(.AssocBoundInImpl(at)))?.drop()
+                    }
+                    if ty is Some(ty) {
+                        Ok(ty_behind(resolver, ty, audience, .Mark)?)
+                    } else {
+                        fail .Reported(resolver.error(.Trait(.AssocTypeUnset(at)))?)
+                    }
+                }),
+            )?
             end_reading(resolver.program, .Assoc(def))
-            resolver.program.traits.assoc_values.insert(def, .Done(value))
+            resolver.program.traits.assoc_values.insert(def, .Done(value))?
             value
         },
     }
-    read catch _ { resolver.intern(.Error) }
+    Ok(read catch _ { resolver.intern(.Error)? })
 }
 
 /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of it.
-fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audience {
+fn audience_of_impl(
+    program: &Program,
+    block: ImplId,
+    header: TraitRef,
+) -> Result<Audience, OutOfMemory> {
     let package = program.sources.modules[program.defs.impls[block].module].package
     let audience = with_def(program, .Everyone, header.def, package)
     with_args(program, audience, header.args, package)
@@ -81,9 +94,13 @@ fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audie
 /// Holds each type an impl gives for an associated type to what the trait says of it: its bounds,
 /// where the impl's own, `env`, hold, and that it has a size where the trait does not mark it
 /// `@unsized`.
-local fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
-    for (def:, ty:) in assoc_types(resolver, block) {
-        let ty = assoc_with_values(resolver.program, def, ty)
+local fn assoc_impl(
+    resolver: &mut Resolver,
+    block: ImplId,
+    header: TraitRef,
+) -> Result<(), OutOfMemory> {
+    for (def:, ty:) in assoc_types(resolver, block)? {
+        let ty = assoc_with_values(resolver.program, def, ty)?
         if resolver.program.types[ty] == .Error {
             continue
         }
@@ -92,61 +109,77 @@ local fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         if resolver.program.defs[item].kind != .AssocType {
             continue
         }
-        hold_assoc(resolver, item, header, ty, resolver.program.def_location(def))
+        hold_assoc(resolver, item, header, ty, resolver.program.def_location(def))?
     }
+    Ok(())
 }
 
 /// Holds `ty`, which is given at `at` for the associated type `item` of `of`, a trait with its
 /// arguments, to what the trait says of it.
-pub fn hold_assoc(resolver: &mut Resolver, item: DefId, of: TraitRef, ty: TyId, at: Location) {
+pub fn hold_assoc(
+    resolver: &mut Resolver,
+    item: DefId,
+    of: TraitRef,
+    ty: TyId,
+    at: Location,
+) -> Result<(), OutOfMemory> {
     if is_unsized(resolver.program, ty) && !resolver.program.traits.unsized_assocs.contains(&item) {
         let declared = resolver.program.def_location(item)
-        resolver.error(.Trait(.AssocUnsized(ty:, at:, declared:))).drop()
+        resolver.error(.Trait(.AssocUnsized(ty:, at:, declared:)))?.drop()
     }
     for nth in own_assoc_bounds(resolver.program, item) {
         let bound = resolver.program.defs.predicates[nth]
-        let asked = asked_of(resolver.program, bound, of.args, ty)
-        resolver.hold(asked, at, resolver.program.location(of.def, bound.node))
+        let asked = asked_of(resolver.program, bound, of.args, ty)?
+        resolver.hold(asked, at, resolver.program.location(of.def, bound.node))?
     }
+    Ok(())
 }
 
 /// The associated types the impl `block` gives, each with its type.
-local fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty: TyId)> {
+local fn assoc_types(
+    resolver: &Resolver,
+    block: ImplId,
+) -> Result<Vec<(def: DefId, ty: TyId)>, OutOfMemory> {
     mut values = Vec<(def: DefId, ty: TyId)>.new(resolver.program.heap)
     for def in resolver.program.members.items_of_impl(block) {
         match resolver.program.traits.assoc_values.get(def) {
-            Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
+            Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty))?,
             _ => { },
         }
     }
-    values.move()
+    Ok(values.move())
 }
 
 /// Refuses `ty`, given at `at` for an associated type, where it is must-close.
-pub fn dropped_assoc(resolver: &mut Resolver, ty: TyId, at: Location) {
+pub fn dropped_assoc(resolver: &mut Resolver, ty: TyId, at: Location) -> Result<(), OutOfMemory> {
     if is_must_close(resolver.program, ty) {
-        resolver.error(.Trait(.AssocMustClose(ty:, at:))).drop()
+        resolver.error(.Trait(.AssocMustClose(ty:, at:)))?.drop()
     }
+    Ok(())
 }
 
 /// Whether `args`, those of the header of a block, hold each parameter of the block, the run
 /// `row`: one they do not is reported, but where a type in the header that is wrong may be what names it.
-pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool {
+pub fn names_each_param(
+    resolver: &mut Resolver,
+    args: ArgsId,
+    row: Run,
+) -> Result<bool, OutOfMemory> {
     let may_hold = resolver.program.types.args_facts(args).holds_error
     mut is_whole = true
     for nth in 0..row.end() - row.start() {
         if !resolver.program.types.args[args]
             .iter()
-            .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
+            .try_any(|arg| resolver.program.types.holds_param(*arg, nth))? {
             let param = resolver.program.defs.generic_params[row.start() + nth]
             if !may_hold {
                 let at = resolver.at(param.node)
-                resolver.error(.Trait(.ImplParamUnused(at))).drop()
+                resolver.error(.Trait(.ImplParamUnused(at)))?.drop()
             }
             is_whole = false
         }
     }
-    is_whole
+    Ok(is_whole)
 }
 
 /// Whether the trait of the impl `block` has an associated type `name`.
@@ -163,7 +196,7 @@ pub fn member_ty(
     of: TyId,
     name: TokenId,
     node: NodeId,
-) -> TyId {
+) -> Result<TyId, OutOfMemory> {
     // By the name: the type an impl is for is another's to state, as `I` in `impl<I> X for I`.
     let is_self = resolver.node(base) is .Name && resolver.is_self_name(resolver.first_token(base))
     let own = match resolver.scope.self_of {
@@ -182,19 +215,23 @@ pub fn member_ty(
 }
 
 /// The associated type `name` that the impl being read states: `Self.Item`, in one for `self_ty`.
-fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
+fn own_assoc_ty(
+    resolver: &mut Resolver,
+    self_ty: TyId,
+    name: TokenId,
+) -> Result<TyId, OutOfMemory> {
     let block = match resolver.current_parent() {
         Some(.Impl(block)) => block,
         _ => panic("`Self` of an impl is read in an item of one"),
     }
-    let symbol = resolver.symbol(name)
+    let symbol = resolver.symbol(name)?
     let def = match resolver.program.members.impl_item(block, symbol) {
         Some(def) if resolver.program.defs[def].kind == .AssocType => def,
         // What the impl lacks of its trait is told of the impl.
         _ if is_of_trait(resolver, block, symbol) => return resolver.intern(.Error),
         _ => return no_assoc_ty(resolver, self_ty, name),
     }
-    resolver.note_def(name, def)
+    resolver.note_def(name, def)?
     match resolver.program.defs.impls[block].header() {
         Some(header) => assoc_value(resolver, def, block, header),
         // What is wrong with the header is reported.
@@ -204,88 +241,95 @@ fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
 
 /// The associated type `name` of the type `base`, written at `node`: a parameter's, or an
 /// associated type's, of the trait that one of its bounds leads to.
-fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
+fn assoc_ty(
+    resolver: &mut Resolver,
+    base: TyId,
+    name: TokenId,
+    node: NodeId,
+) -> Result<TyId, OutOfMemory> {
     let bounds = match resolver.program.types[base] {
-        .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
-        .Error => return base,
+        .Param(..) | .Assoc(..) => stated_bounds(resolver, base)?,
+        .Error => return Ok(base),
         _ => {
             let at = resolver.at(node)
-            resolver.error(.Resolve(.AssocOfKnown(at))).drop()
+            resolver.error(.Resolve(.AssocOfKnown(at)))?.drop()
             return resolver.intern(.Error)
         },
     }
-    let symbol = resolver.symbol(name)
+    let symbol = resolver.symbol(name)?
     mut found: Option<(assoc: AssocTy, of: TraitRef)> = None
-    for of in with_supertraits(resolver.program, bounds.move()) {
+    for of in with_supertraits(resolver.program, bounds.move())? {
         let item = resolver.program.members.item(of.def, symbol) else { continue }
         if resolver.program.defs[item].kind != .AssocType {
             continue
         }
         if found is Some((of: first, ..)) {
             let at = resolver.at_token(name)
-            resolver.error(.Trait(.AssocOfTwo(ty: base, first:, second: of, at:))).drop()
+            resolver.error(.Trait(.AssocOfTwo(ty: base, first:, second: of, at:)))?.drop()
             return resolver.intern(.Error)
         }
         found = Some((assoc: AssocTy(item:, args: of.args), of:))
     }
     let (assoc:, ..) = (found else { return no_assoc_ty(resolver, base, name) })
-    resolver.note_def(name, assoc.item)
+    resolver.note_def(name, assoc.item)?
     let env = resolver.scope.env
-    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc, .Open)
+    Ok(stated_in(resolver.program, assoc, &env)? else normalize(resolver.program, assoc, .Open)?)
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.
-local fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
+local fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Result<Vec<TraitRef>, OutOfMemory> {
     mut bounds = Vec<TraitRef>.new(resolver.program.heap)
     for bound in &resolver.program.defs.predicates[
         resolver.scope.env.start()..resolver.scope.env.end()
     ] {
         if self_arg(resolver.program, bound.trait_ref) == ty {
-            bounds.push(bound.trait_ref)
+            bounds.push(bound.trait_ref)?
         }
     }
     if resolver.program.types[ty] is .Assoc(assoc) {
-        assoc_bounds(resolver.program, assoc, &mut bounds)
+        assoc_bounds(resolver.program, assoc, &mut bounds)?
     }
-    bounds
+    Ok(bounds.move())
 }
 
 /// Whether a bound of `ty` is unread, so that what `ty` lacks may be what that one gives: a bound of
 /// the item being read, of its block or of its trait, or one of a trait that a bound of `ty` leads
 /// to.
-pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
+pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> Result<bool, OutOfMemory> {
     if resolver.program.traits.unread_bounds.is_empty() {
-        return false
+        return Ok(false)
     }
     if resolver.scope.reading is Some(reading) {
         let (own:, around:) = bounds_over(resolver.program, reading)
         for nth in 0..resolver.program.traits.unread_bounds.len() {
             let UnreadBound(of:, ty: bounded) = resolver.program.traits.unread_bounds[nth]
             let is_around = of == own || Some(of) == around
-            if is_around && resolver.in_instance(bounded) == ty {
-                return true
+            if is_around && resolver.in_instance(bounded)? == ty {
+                return Ok(true)
             }
         }
     }
     if resolver.program.types[ty] is .Assoc(assoc) {
         let of = BoundsOf.Def(assoc.item)
         if resolver.program.traits.unread_bounds.iter().any(|unread| unread.of == of) {
-            return true
+            return Ok(true)
         }
     }
-    let bounds = stated_bounds(resolver, ty)
-    let held = with_supertraits(resolver.program, bounds.move())
+    let bounds = stated_bounds(resolver, ty)?
+    let held = with_supertraits(resolver.program, bounds.move())?
     let program = &*resolver.program
-    program.traits.unread_bounds.iter().any(|unread| {
-        is_self(program, unread.ty) && held.iter().any(|held| unread.of == .Def(held.def))
-    })
+    Ok(
+        program.traits.unread_bounds.iter().any(|unread| {
+            is_self(program, unread.ty) && held.iter().any(|held| unread.of == .Def(held.def))
+        }),
+    )
 }
 
 /// Reports that `ty` has no associated type `name`.
-fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
-    if !has_unread_bound(resolver, ty) {
+fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> Result<TyId, OutOfMemory> {
+    if !has_unread_bound(resolver, ty)? {
         let at = resolver.at_token(name)
-        resolver.error(.Trait(.NoAssocType(ty:, at:))).drop()
+        resolver.error(.Trait(.NoAssocType(ty:, at:)))?.drop()
     }
     resolver.intern(.Error)
 }

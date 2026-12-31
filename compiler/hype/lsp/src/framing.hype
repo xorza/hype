@@ -12,14 +12,20 @@ export struct Frames { heap: Heap, bytes: Vec<u8> }
 
 /// A stream of which nothing more can be read.
 @derive(Copy, Eq, Show)
-export enum FrameError { NoLength, TooLong, NotUtf8 }
+export enum FrameError { NoLength, TooLong, NotUtf8, OutOfMemory }
+
+impl From<OutOfMemory> for FrameError {
+    fn from(_error: OutOfMemory) -> FrameError {
+        FrameError.OutOfMemory
+    }
+}
 
 impl Frames {
     export fn new(heap: Heap) -> Frames {
         Frames(heap:, bytes: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, bytes: &[u8]) {
+    export fn push(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         self.bytes.push_all(bytes)
     }
 
@@ -36,8 +42,8 @@ impl Frames {
         if bytes.len() - start < len {
             return Ok(None)
         }
-        let message = Vec<u8>.from_slice(self.heap, &bytes[start..start + len])
-        let rest = Vec<u8>.from_slice(self.heap, &bytes[start + len..])
+        let message = Vec<u8>.from_slice(self.heap, &bytes[start..start + len])?
+        let rest = Vec<u8>.from_slice(self.heap, &bytes[start + len..])?
         self.bytes = rest.move()
         Ok(Some(message.move()))
     }
@@ -78,19 +84,19 @@ fn is_length(name: &Str) -> bool {
 }
 
 /// Appends a message with the lines before it.
-pub fn write_message(message: &Str, out: &mut String) {
+pub fn write_message(message: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     out.append("Content-Length: ${message.len()}\r\n\r\n${message}")
 }
 
-test "messages come in pieces" fn(heap: Heap) {
+test "messages come in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let stream = "content-length: 2\r\nX: y\r\n\r\n{}Content-Length: 3\r\n\r\n\"é"
     // However it is cut, the first is there once all its 29 bytes are.
     for cut in 0..=stream.len() {
         mut frames = Frames.new(heap)
-        frames.push(&stream.as_bytes()[..cut])
+        frames.push(&stream.as_bytes()[..cut])?
         let early = frames.next()
         assert((early is Ok(Some(_))) == (cut >= 29))
-        frames.push(&stream.as_bytes()[cut..])
+        frames.push(&stream.as_bytes()[cut..])?
         let first = if early is Ok(Some(_)) { early.move() } else { frames.next() }
         match &first {
             Ok(Some(message)) => assert(message.as_slice() == "{}".as_bytes()),
@@ -102,9 +108,10 @@ test "messages come in pieces" fn(heap: Heap) {
         }
         assert(frames.next() is Ok(None))
     }
+    Ok(())
 }
 
-test "a stream that says no length ends" fn(heap: Heap) {
+test "a stream that says no length ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let streams = [
         (text: "X: y\r\n\r\n{}", error: FrameError.NoLength),
         (text: "Content-Length: x\r\n\r\n{}", error: .NoLength),
@@ -114,19 +121,20 @@ test "a stream that says no length ends" fn(heap: Heap) {
     ]
     for one in &streams {
         mut frames = Frames.new(heap)
-        frames.push(one.text.as_bytes())
+        frames.push(one.text.as_bytes())?
         match frames.next() {
             Err(error) => assert(error == one.error),
             Ok(_) => panic("it has no message"),
         }
     }
     mut frames = Frames.new(heap)
-    frames.push(&[0xff])
-    frames.push(": 1\r\n\r\n".as_bytes())
+    frames.push(&[0xff])?
+    frames.push(": 1\r\n\r\n".as_bytes())?
     assert(frames.next() is Err(.NotUtf8))
+    Ok(())
 }
 
-test "a header has a bound, with an end and without one" fn(heap: Heap) {
+test "a header has a bound, with an end and without one" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let line = "Content-Length: 0\r\nX: "
     let end = "\r\n\r\n"
     for (len:, has_end:, is_well:) in &[
@@ -137,11 +145,11 @@ test "a header has a bound, with an end and without one" fn(heap: Heap) {
     ] {
         let end = if *has_end { end } else { "" }
         mut frames = Frames.new(heap)
-        frames.push(line.as_bytes())
+        frames.push(line.as_bytes())?
         for _ in 0..*len - line.len() - end.len() {
-            frames.push("x".as_bytes())
+            frames.push("x".as_bytes())?
         }
-        frames.push(end.as_bytes())
+        frames.push(end.as_bytes())?
         match frames.next() {
             Ok(message) => {
                 assert(*is_well)
@@ -153,11 +161,13 @@ test "a header has a bound, with an end and without one" fn(heap: Heap) {
             },
         }
     }
+    Ok(())
 }
 
-test "a message is written with its bytes counted" fn(heap: Heap) {
+test "a message is written with its bytes counted" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut out = String.new(heap)
-    write_message("é", &mut out)
-    write_message("{}", &mut out)
+    write_message("é", &mut out)?
+    write_message("{}", &mut out)?
     assert(out.as_str() == "Content-Length: 2\r\n\r\néContent-Length: 2\r\n\r\n{}")
+    Ok(())
 }

@@ -31,17 +31,17 @@ impl Reading {
         Reading(pipe: pipe.move(), bytes: Vec.new(heap))
     }
 
-    pub unsafe fn go_on(self: &mut Self) -> Option<End> {
+    pub unsafe fn go_on(self: &mut Self) -> Result<Option<End>, OutOfMemory> {
         let len = self.bytes.len()
         if len >= READ_LEN_MAX {
-            return Some(.Broken)
+            return Ok(Some(.Broken))
         }
-        self.bytes.resize(len + TURN_LEN, 0)
+        self.bytes.resize(len + TURN_LEN, 0)?
         let room = &mut self.bytes.as_mut_slice()[len..]
         let count = unsafe { system.read(self.pipe.number, room.as_mut_ptr(), TURN_LEN) }
         let has_failed = count < 0 && !is_later()
         self.bytes.truncate(len + if count > 0 { usize.from(count) } else { 0 })
-        if has_failed { Some(.Broken) } else if count == 0 { Some(.Whole) } else { None }
+        Ok(if has_failed { Some(.Broken) } else if count == 0 { Some(.Whole) } else { None })
     }
 
     /// Nothing where it has none: a compositor that lets no program read ends the text at once.

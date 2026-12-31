@@ -43,39 +43,39 @@ impl Placing {
         held: &Held,
         apart: &Vec<BitSet<Local>>,
         stays: &BitSet<Local>,
-    ) -> Placing from (held, apart, stays) {
+    ) -> Result<Placing, OutOfMemory> from (held, apart, stays) {
         let wait_count = held.waits.len()
-        mut waits_of: Vec<BitSet<HeldAt>> = (0..apart.len())
-            .map(|_| BitSet.new(heap, wait_count))
-            .collect(heap)
+        mut waits_of = BitSet<HeldAt>.several(heap, apart.len(), wait_count)?
         for nth in 0..wait_count {
             for local in &held.waits[nth].locals {
                 waits_of[local.index()].insert(Id.new(nth))
             }
         }
-        Placing(held:, apart:, stays:, waits_of: waits_of.move(), taken: Vec.new(heap))
+        Ok(Placing(held:, apart:, stays:, waits_of: waits_of.move(), taken: Vec.new(heap)))
     }
 
     /// Gives a room the first bytes that none it is apart from has, or `None` past the most there are.
-    local fn place(self: &mut Self, room: Room) -> Option<u64> {
+    local fn place(self: &mut Self, room: Room) -> Result<Option<u64>, OutOfMemory> {
         let Layout(size:, align:) = room.layout
         assert(size > 0)
-        mut start = rounded_up(STATE.size, align)?
+        mut start = rounded_up(STATE.size, align) else { return Ok(None) }
         for taken in &self.taken {
             if taken.start >= start + size {
                 break
             }
             if start < taken.end && self.are_apart(room.of, taken.of) {
-                start = rounded_up(taken.end, align)?
+                start = (rounded_up(taken.end, align) else { return Ok(None) })
             }
         }
-        let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
-        self.give(.Room(room.of), start, size)
-        Some(start)
+        let (layout: _, offset: _) = (Layout(size: start, align: 1).extend(room.layout) else {
+            return Ok(None)
+        })
+        self.give(.Room(room.of), start, size)?
+        Ok(Some(start))
     }
 
     /// Gives the bytes from `start` on away, as those are that the caller has a place for.
-    local fn give(self: &mut Self, of: TakenBy, start: u64, size: u64) {
+    local fn give(self: &mut Self, of: TakenBy, start: u64, size: u64) -> Result<(), OutOfMemory> {
         let at = self.taken.as_slice().count_before(|taken| taken.start <= start)
         self.taken.insert(at, Taken(of:, start:, end: start + size))
     }

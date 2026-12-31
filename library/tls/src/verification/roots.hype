@@ -29,16 +29,28 @@ impl RootCertStore {
         RootCertStore(bytes: Vec.new(heap), roots: Vec.new(heap))
     }
 
-    /// Adds a copy of what is trusted of an authority.
-    pub fn add(self: &mut Self, anchor: &TrustAnchor) {
+    /// Adds a copy of what is trusted of each authority, or of none where there is no memory for all.
+    pub fn add(self: &mut Self, anchors: &[TrustAnchor]) -> Result<(), OutOfMemory> {
+        let (len:, count:) = (len: self.bytes.len(), count: self.roots.len())
+        for anchor in anchors {
+            self.put(anchor) catch why {
+                self.bytes.truncate(len)
+                self.roots.truncate(count)
+                fail why
+            }
+        }
+        Ok(())
+    }
+
+    fn put(self: &mut Self, anchor: &TrustAnchor) -> Result<(), OutOfMemory> {
         let start = self.bytes.len()
-        self.bytes.push_all(anchor.subject)
+        self.bytes.push_all(anchor.subject)?
         let subject_end = self.bytes.len()
-        self.bytes.push_all(anchor.subject_public_key_info)
+        self.bytes.push_all(anchor.subject_public_key_info)?
         let spki_end = self.bytes.len()
         mut name_constraints_end: Option<usize> = None
         if anchor.name_constraints is Some(name_constraints) {
-            self.bytes.push_all(name_constraints)
+            self.bytes.push_all(name_constraints)?
             name_constraints_end = Some(self.bytes.len())
         }
         self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
@@ -50,20 +62,20 @@ impl RootCertStore {
     }
 
     /// The names of the roots, each in DER.
-    pub fn subjects(self: &Self, heap: Heap) -> Vec<DistinguishedName> {
+    pub fn subjects(self: &Self, heap: Heap) -> Result<Vec<DistinguishedName>, OutOfMemory> {
         mut subjects = Vec<PayloadU16<NonEmpty>>.new(heap)
         for root in &self.roots {
-            let subject = der.sequence(heap, &self.bytes[root.start..root.subject_end])
-            subjects.push(DistinguishedName.new(subject.move()))
+            let subject = der.sequence(heap, &self.bytes[root.start..root.subject_end])?
+            subjects.push(DistinguishedName.new(subject.move()))?
         }
-        subjects
+        Ok(subjects.move())
     }
 
     /// The roots, as webpki takes them.
-    pub fn anchors(self: &Self, heap: Heap) -> Vec<TrustAnchor> {
+    pub fn anchors(self: &Self, heap: Heap) -> Result<Vec<TrustAnchor>, OutOfMemory> {
         let bytes = self.bytes.as_slice()
         mut anchors = Vec<TrustAnchor>.new(heap)
-        anchors.reserve(self.roots.len())
+        anchors.reserve(self.roots.len())?
         for root in self.roots.iter() {
             mut name_constraints: Option<&[u8]> = None
             if root.name_constraints_end is Some(end) {
@@ -75,8 +87,8 @@ impl RootCertStore {
                     subject_public_key_info: &bytes[root.subject_end..root.spki_end],
                     name_constraints:,
                 ),
-            )
+            )?
         }
-        anchors
+        Ok(anchors.move())
     }
 }

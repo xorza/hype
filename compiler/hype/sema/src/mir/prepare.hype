@@ -5,7 +5,7 @@ use mir.{Mir, Operand, Place}
 use program.Program
 use program.adt.{field_ty_in, variant_field_ty_in}
 use program.def.DefId
-use program.reported.Reported
+use program.reported.Stopped
 use program.ty.TyId
 use types.fill.{fill, is_broken}
 use types.layouts.{elem, has_reported, layout, range_ty}
@@ -17,7 +17,7 @@ use types.subst.is_concrete
 /// is too large to lay out, which no struct holds, is reported at the function, `def`. An error
 /// where a local holds one, as what an impl gives for an associated type may be, so the body
 /// does not run.
-pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Reported> {
+pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Stopped> {
     let errors = program.told.errors().len()
     for local in &mir.locals {
         prepare_ty(program, local.ty, &mir.env, def, errors)?
@@ -85,10 +85,10 @@ fn prepare_ty(
     env: &Run,
     def: DefId,
     errors: usize,
-) -> Result<(), Reported> {
-    fill(program, ty, env)
+) -> Result<(), Stopped> {
+    fill(program, ty, env)?
     if program.types.facts(ty).holds_error || is_broken(program, ty, env) {
-        fail program.assert_reported()
+        fail .Reported(program.assert_reported())
     }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
         return Ok(())
@@ -100,7 +100,7 @@ fn prepare_ty(
     })
     if !is_said {
         let at = program.def_location(def)
-        program.report(.Instance(.ValueTooLarge(ty:, at:))).drop()
+        program.report(.Instance(.ValueTooLarge(ty:, at:)))?.drop()
     }
     Ok(())
 }
@@ -111,7 +111,7 @@ fn prepare_operand(
     operand: Operand,
     def: DefId,
     errors: usize,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     match operand.place() {
         Some(place) => prepare_place(program, mir, place, def, errors),
         None => Ok(()),
@@ -125,7 +125,7 @@ fn prepare_place(
     place: Place,
     def: DefId,
     errors: usize,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     mut ty = mir.locals[place.local].ty
     for step in mir.projection(place) {
         // What a reference leads to may be too large, and then no part of it has a place.
@@ -137,7 +137,7 @@ fn prepare_place(
         ty = match *step {
             .Deref => {
                 let pointee = program.pointee(ty)
-                fill(program, pointee, &mir.env)
+                fill(program, pointee, &mir.env)?
                 pointee
             },
             .Field(field) => field_ty_in(program, ty, field, &mir.env),
@@ -147,14 +147,14 @@ fn prepare_place(
             .Range(..) => {
                 if program.types[ty] != .StrTy {
                     let elem = elem(program, ty)
-                    program.types.intern(.Slice(elem)).drop()
+                    program.types.intern(.Slice(elem))?.drop()
                 }
                 range_ty(program, ty)
             },
         }
     }
     match program.types[ty] {
-        .Ptr(pointee:, ..) => fill(program, pointee, &mir.env),
+        .Ptr(pointee:, ..) => fill(program, pointee, &mir.env)?,
         _ => { },
     }
     Ok(())

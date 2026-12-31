@@ -31,19 +31,20 @@ fn say_info{Clock, Fs, Out}(path: &Str) {
     }
 }
 
-fn say_list{Fs, Out}(heap: Heap, path: &Str) {
+fn say_list{Fs, Out}(heap: Heap, path: &Str) -> Result<(), OutOfMemory> {
     mut line = String.new(heap)
     match Fs.list(heap, path) {
         Ok(entries) => for entry in entries.move() {
             match entry.move() {
-                Ok(entry) => line.append("${entry.name}:${entry.kind}"),
-                Err(why) => line.append("${why}"),
+                Ok(entry) => line.append("${entry.name}:${entry.kind}")?,
+                Err(why) => line.append("${why}")?,
             }
-            line.append(" ")
+            line.append(" ")?
         },
-        Err(e) => line.append(e),
+        Err(e) => line.append(e)?,
     }
     Out.print(line.move())
+    Ok(())
 }
 
 fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
@@ -62,18 +63,18 @@ fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
     touch("folders/a/z.txt", OpenMode.Write)?
     touch("folders/a/B", OpenMode.WriteProgram)?
     Fs.make_folder("folders/a/м")?
-    say_list(heap, "folders/a")
-    say_list(heap, "folders/b/c/d")
-    say_list(heap, "folders/none")
-    say_list(heap, "folders/a/B")
+    say_list(heap, "folders/a")?
+    say_list(heap, "folders/b/c/d")?
+    say_list(heap, "folders/none")?
+    say_list(heap, "folders/a/B")?
     // More than one read of a folder gives.
     for n in 100..300_i64 {
-        let name = String.from(heap, "folders/b/a name to fill a buffer with, the ${n}th")
+        let name = String.from(heap, "folders/b/a name to fill a buffer with, the ${n}th")?
         touch(name.as_str(), OpenMode.Write)?
     }
     mut many: Vec<String> = Vec.new(heap)
     for entry in Fs.list(heap, "folders/b")? {
-        many.push(entry.move()?.name.move())
+        many.push(entry.move()?.name.move())?
     }
     Out.print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
 
@@ -88,7 +89,7 @@ fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
     say(Fs.remove("folders/a/B"))
     say(Fs.remove("folders/a/B"))
     say(Fs.remove("folders/a"))
-    say_list(heap, "folders/a")
+    say_list(heap, "folders/a")?
 
     let real = Fs.real_path(heap, "folders/b/../a/./")?
     Out.print(path.is_absolute(real.as_str()))

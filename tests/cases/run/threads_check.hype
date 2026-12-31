@@ -6,7 +6,10 @@ Package(
 // As `threads_panic`, of a check that the compiler writes.
 use std.threads.Threads
 
-fn main{Threads}() {
+fn main{Threads}() -> Result<(), OutOfMemory> {
     mut items = [1_i64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-    Threads.each(&mut items, |item| *item /= *item - 1)
+    Threads.each(&mut items, |item| {
+        *item /= *item - 1
+        Ok(())
+    })
 }

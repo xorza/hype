@@ -13,10 +13,10 @@ use core.sync.Atomic
 use std.out.Out
 
 comptime LIMIT = 1000_usize
-comptime PRIME_COUNT = fn(heap: Heap) -> usize {
+comptime PRIME_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
     mut is_prime = Vec<bool>.new(heap)
     for _ in 0..LIMIT {
-        is_prime.push(true)
+        is_prime.push(true)?
     }
     mut count = 0_usize
     for n in 2..LIMIT {
@@ -30,20 +30,20 @@ comptime PRIME_COUNT = fn(heap: Heap) -> usize {
             multiple += n
         }
     }
-    count
+    Ok(count)
 }
 
 // The heap by another name, and the value of a `return`.
-pub comptime DIGITS = fn(own: Heap) -> Array<u8, 4> {
+pub comptime DIGITS = fn(own: Heap) -> Result<Array<u8, 4>, OutOfMemory> {
     mut text = String.new(own)
     for n in 0_u32..4 {
-        text.append(n)
+        text.append(n)?
     }
     let bytes = text.as_str().as_bytes()
     if bytes.len() != 4 {
-        return [0, 0, 0, 0]
+        return Ok([0, 0, 0, 0])
     }
-    [bytes[3], bytes[2], bytes[1], bytes[0]]
+    Ok([bytes[3], bytes[2], bytes[1], bytes[0]])
 }
 
 // Where the function returns a `Result` the binding holds what an `Ok` does, so `?` is written in it as anywhere.
@@ -57,9 +57,9 @@ comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> {
 }
 comptime WORDS_LENT = fn(heap: Heap) -> Result<&[usize], &Str> {
     mut lengths = Vec<usize>.new(heap)
-    lengths.push(longest(heap, &["one"])?)
-    lengths.push(PARSED)
-    Ok(lengths.move().into_box().leak())
+    lengths.push_all(&[longest(heap, &["one"])?, PARSED]) catch _ { fail "no memory" }
+    let lengths = lengths.move().into_box() catch _ { fail "no memory" }
+    Ok(lengths.move().leak())
 }
 comptime MAYBE = fn(heap: Heap) -> Option<usize> { Some(longest(heap, &["to"]) catch _ { 0 }) }
 // A `Result` that no function gives by its body is a value as any other.
@@ -83,7 +83,7 @@ impl<T> Table<T> {
 fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
     mut lengths = Vec<usize>.new(heap)
     for word in words {
-        lengths.push(word.len())
+        lengths.push(word.len()) catch _ { fail "no memory" }
     }
     mut longest = lengths.pop() else { fail "no word" }
     for length in &lengths {
@@ -94,61 +94,61 @@ fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
     Ok(longest)
 }
 
-comptime SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 5) }
-comptime NO_SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 0) }
+comptime SQUARES = fn(heap: Heap) -> Result<&[i64], OutOfMemory> { squares(heap, 5) }
+comptime NO_SQUARES = fn(heap: Heap) -> Result<&[i64], OutOfMemory> { squares(heap, 0) }
 
-fn squares(heap: Heap, count: i64) -> &[i64] {
+fn squares(heap: Heap, count: i64) -> Result<&[i64], OutOfMemory> {
     mut list = Vec<i64>.new(heap)
     for n in 0..count {
-        list.push(n * n)
+        list.push(n * n)?
     }
     // No value past the end is kept.
-    list.push(-1)
+    list.push(-1)?
     list.pop().drop()
-    list.move().into_box().leak()
+    Ok(list.move().into_box()?.leak())
 }
 
 // A list of texts, of the heap and of the program, and one of lists.
-comptime NAMES = fn(heap: Heap) -> &[&Str] {
+comptime NAMES = fn(heap: Heap) -> Result<&[&Str], OutOfMemory> {
     mut names = Vec<&Str>.new(heap)
     for n in 0_u32..2 {
-        names.push(String.from(heap, "né ${n}").into_box().leak())
+        names.push(String.from(heap, "né ${n}")?.into_box()?.leak())?
     }
-    names.push("literal")
-    names.push("")
-    names.move().into_box().leak()
+    names.push("literal")?
+    names.push("")?
+    Ok(names.move().into_box()?.leak())
 }
-comptime TRIANGLE = fn(heap: Heap) -> &[&[i64]] {
+comptime TRIANGLE = fn(heap: Heap) -> Result<&[&[i64]], OutOfMemory> {
     mut rows = Vec<&[i64]>.new(heap)
     for n in 0_i64..4 {
-        rows.push(squares(heap, n))
+        rows.push(squares(heap, n)?)?
     }
-    rows.move().into_box().leak()
+    Ok(rows.move().into_box()?.leak())
 }
 
 // Two references to one block, one to its middle, and a block that only a reference to its middle keeps.
 struct Views { whole: &[u16], tail: &[u16], last: &u16, other: Option<&[u16]>, none: Option<&u16> }
 
-comptime VIEWS = fn(heap: Heap) -> Views {
-    let whole = Vec.from(heap, [1_u16, 2, 3]).into_box().leak()
-    let other = Vec.from(heap, [4_u16, 5, 6]).into_box().leak()
-    Views(whole:, tail: &whole[1..3], last: &whole[2], other: Some(&other[1..2]), none: None)
+comptime VIEWS = fn(heap: Heap) -> Result<Views, OutOfMemory> {
+    let whole = Vec.from(heap, [1_u16, 2, 3])?.into_box()?.leak()
+    let other = Vec.from(heap, [4_u16, 5, 6])?.into_box()?.leak()
+    Ok(Views(whole:, tail: &whole[1..3], last: &whole[2], other: Some(&other[1..2]), none: None))
 }
 
 // As many blocks as no recursion over them holds.
 @derive(Copy)
 struct Node { value: i64, next: Option<&Node> }
 
-comptime CHAIN = fn(heap: Heap) -> &Node {
-    mut last = Box.new(heap, Node(value: 0, next: None)).leak()
+comptime CHAIN = fn(heap: Heap) -> Result<&Node, OutOfMemory> {
+    mut last = Box.new(heap, Node(value: 0, next: None))?.leak()
     for value in 1_i64..20000 {
-        last = Box.new(heap, Node(value:, next: Some(last))).leak()
+        last = Box.new(heap, Node(value:, next: Some(last)))?.leak()
     }
-    last
+    Ok(last)
 }
 
-fn print_leaked{Out}(heap: Heap) {
-    Out.print("${SQUARES.len()} ${SQUARES[4]} ${NO_SQUARES.len()} ${squares(heap, 7)[6]}")
+fn print_leaked{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    Out.print("${SQUARES.len()} ${SQUARES[4]} ${NO_SQUARES.len()} ${squares(heap, 7)?[6]}")
     for name in NAMES {
         Out.print("[${name}] ${name.len()}")
     }
@@ -171,42 +171,45 @@ fn print_leaked{Out}(heap: Heap) {
         sum += node.value
     }
     Out.print(sum)
+    Ok(())
 }
 
 // Each value that is kept is asked, and no type that none is of.
 struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
 struct Pair { a: i32, b: i32 }
-comptime REFS = fn(heap: Heap) -> Refs<Pair> {
-    Refs(a: Box.new(heap, 3_i32).leak(), b: Box.new(heap, 4_i32).leak())
+comptime REFS = fn(heap: Heap) -> Result<Refs<Pair>, OutOfMemory> {
+    Ok(Refs(a: Box.new(heap, 3_i32)?.leak(), b: Box.new(heap, 4_i32)?.leak()))
 }
-comptime NO_ATOMIC = fn(heap: Heap) -> Option<&Atomic<i32>> {
-    Box.new(heap, 1_i32).drop()
-    None
+comptime NO_ATOMIC = fn(heap: Heap) -> Result<Option<&Atomic<i32>>, OutOfMemory> {
+    Box.new(heap, 1_i32)?.drop()
+    Ok(None)
 }
 struct Gen<T> { of: T }
 struct Outer { inner: Option<&Gen<u8>>, n: i32 }
 impl Copy for Outer { }
-comptime OUTER = fn(heap: Heap) -> &Outer { Box.new(heap, Outer(inner: None, n: 1)).leak() }
+comptime OUTER = fn(heap: Heap) -> Result<&Outer, OutOfMemory> {
+    Ok(Box.new(heap, Outer(inner: None, n: 1))?.leak())
+}
 
 // A block that was asked for with a wider alignment than its values have.
-comptime WIDE = fn(heap: Heap) -> &[u16] {
-    let bytes = heap.alloc(4, 16)
+comptime WIDE = fn(heap: Heap) -> Result<&[u16], OutOfMemory> {
+    let bytes = heap.alloc(4, 16)?
     let p: *mut u16 = bytes.cast()
-    unsafe {
+    Ok(unsafe {
         *p = 258
         *p.add(1) = 772
         from_parts(p, 2)
-    }
+    })
 }
 
-fn main{Out}(heap: Heap) {
-    print_leaked(heap)
-    comptime DISTINCT = fn(heap: Heap) -> usize {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    print_leaked(heap)?
+    comptime DISTINCT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
         mut seen = Map<&Str, ()>.new(heap)
         for word in &["a", "b", "a"] {
-            seen.insert(*word, ())
+            seen.insert(*word, ())?
         }
-        seen.len()
+        Ok(seen.len())
     }
     comptime if DISTINCT == 2 {
         Out.print("two")
@@ -225,6 +228,7 @@ fn main{Out}(heap: Heap) {
     Out.print("${Table<u8>.BYTES} ${Table<u64>.ROOM} ${Table<u32>.bytes()}")
     let _ = KEPT catch error {
         Out.print(error)
-        return
+        return Ok(())
     }
+    Ok(())
 }

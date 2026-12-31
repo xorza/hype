@@ -86,11 +86,16 @@ impl Frame {
     }
 
     /// Lays out the frame of a function: whether it is inside the bound.
-    pub fn lay_out(self: &mut Self, function: &Function, selected: &Selected, plan: &Plan) -> bool {
+    pub fn lay_out(
+        self: &mut Self,
+        function: &Function,
+        selected: &Selected,
+        plan: &Plan,
+    ) -> Result<bool, OutOfMemory> {
         mut end = selected.passed_size
-        self.spills.refill(function.insts.len(), None)
-        self.slots.resize(function.slots.len(), 0)
-        self.gather(function, selected, plan)
+        self.spills.refill(function.insts.len(), None)?
+        self.slots.resize(function.slots.len(), 0)?
+        self.gather(function, selected, plan)?
         // From the frame pointer down what is named most, then from the stack pointer up, and the rest between.
         let saved_size = WORD * u64.from(plan.saved.len()) +
             WHOLE_FLOAT * u64.from(plan.saved_floats.len())
@@ -121,20 +126,25 @@ impl Frame {
         for (value:, offset:) in &plan.came_on_stack {
             came = max(came, *offset + function.insts[*value].class.bytes())
         }
-        let size = bounded(end, saved, came) else { return false }
+        let size = bounded(end, saved, came) else { return Ok(false) }
         self.size = size
         self.record = size + saved
         // Those the caller passed on the stack are read where they came.
         for (value:, offset:) in &plan.came_on_stack {
             self.spills[value.index()] = Some(self.record + RECORD_SIZE + *offset)
         }
-        true
+        Ok(true)
     }
 
     /// Finds what the frame holds, that which is named most for each of its bytes first.
-    fn gather(self: &mut Self, function: &Function, selected: &Selected, plan: &Plan) {
-        self.value_uses.refill(function.insts.len(), 0)
-        self.slot_uses.refill(function.slots.len(), 0)
+    fn gather(
+        self: &mut Self,
+        function: &Function,
+        selected: &Selected,
+        plan: &Plan,
+    ) -> Result<(), OutOfMemory> {
+        self.value_uses.refill(function.insts.len(), 0)?
+        self.slot_uses.refill(function.slots.len(), 0)?
         for action in &plan.actions {
             match *action {
                 .Load(value:, ..) | .Store(value:, ..) => self.value_uses[value.index()] += 1,
@@ -166,17 +176,18 @@ impl Frame {
             let size = function.insts[*value].class.bytes()
             // It is written once where it is given.
             let uses = self.value_uses[value.index()] + 1
-            self.parts.push(Part(of: .Value(*value), size:, align: min(size, ALIGN), uses:))
+            self.parts.push(Part(of: .Value(*value), size:, align: min(size, ALIGN), uses:))?
         }
         for id in function.slots.ids() {
             let Slot(size:, align:, ..) = function.slots[id]
             assert(align <= ALIGN)
-            self.parts.push(Part(of: .Slot(id), size:, align:, uses: self.slot_uses[id.index()]))
+            self.parts.push(Part(of: .Slot(id), size:, align:, uses: self.slot_uses[id.index()]))?
         }
         self.parts.as_mut_slice().sort_by(|a, b| {
             // The greater share first: a.uses / a.size > b.uses / b.size.
             (u64.from(b.uses) * a.share()).cmp(&(u64.from(a.uses) * b.share()))
         })
+        Ok(())
     }
 
     /// Counts the slot that a load is of which an instruction, or a block's end, does itself.

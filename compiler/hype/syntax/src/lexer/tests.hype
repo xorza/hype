@@ -9,23 +9,28 @@ use tokens.{Tokens, token_text}
 
 /// Holds `text` to the tokens `expected`, each its kind and its text, all but the closing `Eof`,
 /// and to nothing wrong.
-fn lexes(heap: Heap, text: &Str, expected: &[&Str]) {
+fn lexes(heap: Heap, text: &Str, expected: &[&Str]) -> Result<(), OutOfMemory> {
     lexes_with(heap, text, expected, &[])
 }
 
 /// As `lexes`, and to what is wrong.
-fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) {
+fn lexes_with(
+    heap: Heap,
+    text: &Str,
+    expected: &[&Str],
+    wrong: &[SyntaxError],
+) -> Result<(), OutOfMemory> {
     mut errors = Vec<SyntaxError>.new(heap)
-    let tokens = Tokens.lex(heap, text, &mut errors)
+    let tokens = Tokens.lex(heap, text, &mut errors)?
     ends_before_the_next(&tokens, text)
     mut found = String.new(heap)
     let last = tokens.count() - 1
     for at in 0..last {
-        found.append("${tokens.kind_at(at)} ${token_text(&tokens, text, TokenId.new(at))}\n")
+        found.append("${tokens.kind_at(at)} ${token_text(&tokens, text, TokenId.new(at))}\n")?
     }
     mut wanted = String.new(heap)
     for line in expected {
-        wanted.append("${line}\n")
+        wanted.append("${line}\n")?
     }
     assert(found.as_str() == wanted.as_str())
     assert(tokens.kind_at(last) == .Eof)
@@ -35,19 +40,21 @@ fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) 
     for at in 0..wrong.len() {
         assert(errors[at] == wrong[at])
     }
+    Ok(())
 }
 
 /// Holds `text` to tokens of the kinds `expected`, which has a space between each two.
-fn has_kinds(heap: Heap, text: &Str, expected: &Str) {
-    let tokens = lex_right(heap, text)
+fn has_kinds(heap: Heap, text: &Str, expected: &Str) -> Result<(), OutOfMemory> {
+    let tokens = lex_right(heap, text)?
     mut found = String.new(heap)
     for at in 0..tokens.count() - 1 {
         if at > 0 {
-            found.append(" ")
+            found.append(" ")?
         }
-        found.append("${tokens.kind_at(at)}")
+        found.append("${tokens.kind_at(at)}")?
     }
     assert(found.as_str() == expected)
+    Ok(())
 }
 
 fn ends_before_the_next(tokens: &Tokens, text: &Str) {
@@ -57,26 +64,27 @@ fn ends_before_the_next(tokens: &Tokens, text: &Str) {
 }
 
 /// The tokens of a text with nothing wrong.
-fn lex_right(heap: Heap, text: &Str) -> Tokens {
+fn lex_right(heap: Heap, text: &Str) -> Result<Tokens, OutOfMemory> {
     mut errors = Vec<SyntaxError>.new(heap)
-    let tokens = Tokens.lex(heap, text, &mut errors)
+    let tokens = Tokens.lex(heap, text, &mut errors)?
     ends_before_the_next(&tokens, text)
     assert(errors.is_empty())
-    tokens
+    Ok(tokens.move())
 }
 
 fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
     SyntaxError(kind:, at: Span.new(start, end))
 }
 
-test "text with no token is `Eof` alone" fn(heap: Heap) {
+test "text with no token is `Eof` alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = ["", " ", "\n\n", "// a comment", "  // one\n\t// two\r\n"]
     for text in &texts {
-        lexes(heap, *text, &[])
+        lexes(heap, *text, &[])?
     }
+    Ok(())
 }
 
-test "every word and mark is one token" fn(heap: Heap) {
+test "every word and mark is one token" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         "KwAsync async",
         "KwAwait await",
@@ -176,71 +184,72 @@ test "every word and mark is one token" fn(heap: Heap) {
     ]
     for case in &cases {
         let (after: text, ..) = (case.split_once(' ') else { panic("no space in a case") })
-        lexes(heap, text, &[*case])
+        lexes(heap, text, &[*case])?
         // The same between blanks, and against a neighbour that is no part of it.
-        lexes(heap, &String.from(heap, " ${text}\t"), &[*case])
-        lexes(heap, &String.from(heap, "(${text})"), &["LParen (", *case, "RParen )"])
+        lexes(heap, &String.from(heap, " ${text}\t")?, &[*case])?
+        lexes(heap, &String.from(heap, "(${text})")?, &["LParen (", *case, "RParen )"])?
     }
+    Ok(())
 }
 
-test "a mark is the longest that fits" fn(heap: Heap) {
-    has_kinds(heap, "....", "DotDotDot Dot")
-    has_kinds(heap, "..=.", "DotDotEq Dot")
-    has_kinds(heap, "..==", "DotDotEq Eq")
-    has_kinds(heap, "&&&", "AmpAmp Amp")
-    has_kinds(heap, "|||", "PipePipe Pipe")
-    has_kinds(heap, "-->", "Minus Arrow")
-    has_kinds(heap, "==>", "EqEq Gt")
-    has_kinds(heap, "!==", "BangEq Eq")
-    has_kinds(heap, "<<<=", "Shl LtEq")
-    has_kinds(heap, ">>>=", "Gt Gt Gt Eq")
-    has_kinds(heap, "a/b", "Ident Slash Ident")
+test "a mark is the longest that fits" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    has_kinds(heap, "....", "DotDotDot Dot")?
+    has_kinds(heap, "..=.", "DotDotEq Dot")?
+    has_kinds(heap, "..==", "DotDotEq Eq")?
+    has_kinds(heap, "&&&", "AmpAmp Amp")?
+    has_kinds(heap, "|||", "PipePipe Pipe")?
+    has_kinds(heap, "-->", "Minus Arrow")?
+    has_kinds(heap, "==>", "EqEq Gt")?
+    has_kinds(heap, "!==", "BangEq Eq")?
+    has_kinds(heap, "<<<=", "Shl LtEq")?
+    has_kinds(heap, ">>>=", "Gt Gt Gt Eq")?
+    has_kinds(heap, "a/b", "Ident Slash Ident")?
     // Two slashes are a comment, wherever they stand.
-    has_kinds(heap, "a//b", "Ident")
+    has_kinds(heap, "a//b", "Ident")?
     has_kinds(heap, "a / /b", "Ident Slash Slash Ident")
 }
 
-test "lines of the language" fn(heap: Heap) {
+test "lines of the language" fn(heap: Heap) -> Result<(), OutOfMemory> {
     has_kinds(
         heap,
         "fn load{Fs}(path: &Str) -> Result<Config, Error>     // may read files",
         "KwFn Ident LBrace Ident RBrace LParen Ident Colon Amp Ident RParen Arrow Ident Lt Ident Comma Ident Gt",
-    )
+    )?
     has_kinds(
         heap,
         "let p: *mut u8 = raw_alloc(64_usize)",
         "KwLet Ident Colon Star KwMut Ident Eq Ident LParen Int RParen",
-    )
+    )?
     has_kinds(
         heap,
         "@derive(Copy)\nstruct Vec2 { x: f32, y: f32 }\n",
         "At Ident LParen Ident RParen Newline KwStruct Ident LBrace Ident Colon Ident Comma Ident Colon Ident RBrace Newline",
-    )
+    )?
     has_kinds(
         heap,
         "let dmg = world.find(id)?.weapon()?.damage",
         "KwLet Ident Eq Ident Dot Ident LParen Ident RParen Question Dot Ident LParen RParen Question Dot Ident",
-    )
+    )?
     has_kinds(
         heap,
         "run(move || store(name.move()))",
         "Ident LParen KwMove PipePipe Ident LParen Ident Dot KwMove LParen RParen RParen RParen",
-    )
+    )?
     has_kinds(
         heap,
         "players.for_each(|p| total += p.hp)",
         "Ident Dot Ident LParen Pipe Ident Pipe Ident PlusEq Ident Dot Ident RParen",
-    )
+    )?
     has_kinds(
         heap,
         "Shape.Circle { r } => 3.14 * r * r,",
         "Ident Dot Ident LBrace Ident RBrace FatArrow Float Star Ident Star Ident Comma",
-    )
+    )?
     has_kinds(
         heap,
         "if v < r.min || v > r.max { return false }",
         "KwIf Ident Lt Ident Dot Ident PipePipe Ident Gt Ident Dot Ident LBrace KwReturn KwFalse RBrace",
-    )
+    )?
     has_kinds(
         heap,
         "for i in 0..10_usize { q.hp -= 10_i32 }",
@@ -248,7 +257,9 @@ test "lines of the language" fn(heap: Heap) {
     )
 }
 
-test "a line end closes a statement after a token that can end one" fn(heap: Heap) {
+test "a line end closes a statement after a token that can end one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let enders = [
         "a",
         "_",
@@ -269,7 +280,7 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "Vec<a>",
     ]
     for ender in &enders {
-        let tokens = lex_right(heap, &String.from(heap, "${ender}\nx"))
+        let tokens = lex_right(heap, &String.from(heap, "${ender}\nx")?)?
         assert(count_newlines(&tokens) == 1)
         // Before the `x` and the `Eof`.
         assert(tokens.kind_at(tokens.count() - 3) == .Newline)
@@ -309,9 +320,10 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "-",
     ]
     for opener in &openers {
-        let tokens = lex_right(heap, &String.from(heap, "${opener}\nx"))
+        let tokens = lex_right(heap, &String.from(heap, "${opener}\nx")?)?
         assert(count_newlines(&tokens) == 0)
     }
+    Ok(())
 }
 
 fn count_newlines(tokens: &Tokens) -> usize {
@@ -324,53 +336,58 @@ fn count_newlines(tokens: &Tokens) -> usize {
     count
 }
 
-test "a line that starts with a dot or a closing bracket continues" fn(heap: Heap) {
+test "a line that starts with a dot or a closing bracket continues" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     has_kinds(
         heap,
         "let total = price\n    .scale(2_i32)\n    .round()\n",
         "KwLet Ident Eq Ident Dot Ident LParen Int RParen Dot Ident LParen RParen Newline",
-    )
-    has_kinds(heap, "f(\n    a,\n    b\n)\n", "Ident LParen Ident Comma Ident RParen Newline")
-    has_kinds(heap, "[\n    a\n]", "LBracket Ident RBracket")
-    has_kinds(heap, "a\n..b", "Ident DotDot Ident")
+    )?
+    has_kinds(heap, "f(\n    a,\n    b\n)\n", "Ident LParen Ident Comma Ident RParen Newline")?
+    has_kinds(heap, "[\n    a\n]", "LBracket Ident RBracket")?
+    has_kinds(heap, "a\n..b", "Ident DotDot Ident")?
     // A comment and blank lines between change nothing.
-    has_kinds(heap, "a\n\n  // c\n  .b", "Ident Dot Ident")
+    has_kinds(heap, "a\n\n  // c\n  .b", "Ident Dot Ident")?
     // A closing brace does not continue: a block's last statement ends at its line.
-    has_kinds(heap, "{\n    a\n}", "LBrace Ident Newline RBrace")
+    has_kinds(heap, "{\n    a\n}", "LBrace Ident Newline RBrace")?
     has_kinds(heap, "a\n(b)", "Ident Newline LParen Ident RParen")
 }
 
 /// Holds `text` to tokens that start at `expected`, `Eof` among them.
-fn starts_at(heap: Heap, text: &Str, expected: &[usize]) {
-    let tokens = lex_right(heap, text)
+fn starts_at(heap: Heap, text: &Str, expected: &[usize]) -> Result<(), OutOfMemory> {
+    let tokens = lex_right(heap, text)?
     assert(tokens.count() == expected.len())
     for at in 0..expected.len() {
         assert(tokens.get(TokenId.new(at)).start == expected[at])
     }
+    Ok(())
 }
 
-test "a `Newline` token is the first line end after the statement" fn(heap: Heap) {
+test "a `Newline` token is the first line end after the statement" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // Blank lines and comments after a statement give one `Newline`, at the first line end.
-    has_kinds(heap, "a // c\n\n// d\n\nb", "Ident Newline Ident")
-    starts_at(heap, "a // c\n\n// d\n\nb", &[0, 6, 14, 15])
+    has_kinds(heap, "a // c\n\n// d\n\nb", "Ident Newline Ident")?
+    starts_at(heap, "a // c\n\n// d\n\nb", &[0, 6, 14, 15])?
     // Of `\r\n` it is the `\n`.
-    has_kinds(heap, "a\r\nb\r\n", "Ident Newline Ident Newline")
-    starts_at(heap, "a\r\nb\r\n", &[0, 2, 3, 5, 6])
+    has_kinds(heap, "a\r\nb\r\n", "Ident Newline Ident Newline")?
+    starts_at(heap, "a\r\nb\r\n", &[0, 2, 3, 5, 6])?
     // None before the first token, and none where the text ends with no line end.
-    has_kinds(heap, "\n\na", "Ident")
+    has_kinds(heap, "\n\na", "Ident")?
     starts_at(heap, "\n\na", &[2, 3])
 }
 
-test "a string is lexed in pieces" fn(heap: Heap) {
-    lexes(heap, "\"hello\"", &["StrStart \"", "StrText hello", "StrEnd \""])
-    lexes(heap, "\"\"", &["StrStart \"", "StrEnd \""])
+test "a string is lexed in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    lexes(heap, "\"hello\"", &["StrStart \"", "StrText hello", "StrEnd \""])?
+    lexes(heap, "\"\"", &["StrStart \"", "StrEnd \""])?
     // Escapes stay in the text as written; a brace and a `$` alone are text, and `//` is no
     // comment in a string.
     lexes(
         heap,
         "\"a\\n\\\"b\\u{e9} {x} }{ $5 $ // é\"",
         &["StrStart \"", "StrText a\\n\\\"b\\u{e9} {x} }{ $5 $ // é", "StrEnd \""],
-    )
+    )?
     lexes(
         heap,
         "print(\"\${p.name}: \${p.hp} hp\")",
@@ -393,7 +410,7 @@ test "a string is lexed in pieces" fn(heap: Heap) {
             "StrEnd \"",
             "RParen )",
         ],
-    )
+    )?
     // One substitution: a `{` with no `$` before it and a `$` with no `{` after it open none.
     lexes(
         heap,
@@ -406,7 +423,7 @@ test "a string is lexed in pieces" fn(heap: Heap) {
             "StrText  {b} $c",
             "StrEnd \"",
         ],
-    )
+    )?
     // Braces around a substitution, and a `$` before one.
     lexes(
         heap,
@@ -420,20 +437,20 @@ test "a string is lexed in pieces" fn(heap: Heap) {
             "StrText }",
             "StrEnd \"",
         ],
-    )
+    )?
     // A `$` that ends the text.
-    lexes(heap, "\"a$\"", &["StrStart \"", "StrText a$", "StrEnd \""])
+    lexes(heap, "\"a$\"", &["StrStart \"", "StrText a$", "StrEnd \""])?
     // `\$` keeps a `${` text.
     lexes(heap, "\"\\\${a}\"", &["StrStart \"", "StrText \\\${a}", "StrEnd \""])
 }
 
-test "a substitution holds brackets and a format" fn(heap: Heap) {
+test "a substitution holds brackets and a format" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The braces of a block inside one are its own: the last `}` closes the substitution.
     has_kinds(
         heap,
         "\"\${if a { b } else { c }}\"",
         "StrStart SubstOpen KwIf Ident LBrace Ident RBrace KwElse LBrace Ident RBrace SubstClose StrEnd",
-    )
+    )?
     lexes(
         heap,
         "\"\${price:.2} \${id:x}\${n:5}\"",
@@ -454,13 +471,13 @@ test "a substitution holds brackets and a format" fn(heap: Heap) {
             "SubstClose }",
             "StrEnd \"",
         ],
-    )
+    )?
     // A colon inside brackets is the expression's own.
     has_kinds(
         heap,
         "\"\${f(P(x: 1)):>4}\"",
         "StrStart SubstOpen Ident LParen Ident LParen Ident Colon Int RParen RParen FmtSpec SubstClose StrEnd",
-    )
+    )?
     lexes(
         heap,
         "\"\${a[i]}\${'}'}\"",
@@ -480,7 +497,9 @@ test "a substitution holds brackets and a format" fn(heap: Heap) {
     )
 }
 
-test "a block is its lines less the white space they share" fn(heap: Heap) {
+test "a block is its lines less the white space they share" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     lexes(
         heap,
         "\"\r\n  a\r\n\r\n   b \r\n\".len",
@@ -494,21 +513,21 @@ test "a block is its lines less the white space they share" fn(heap: Heap) {
             "Dot .",
             "Ident len",
         ],
-    )
+    )?
     lexes(
         heap,
         "  f(\"\n  \")",
         &["Ident f", "LParen (", "BlockStart \"", "BlockEnd \"", "RParen )"],
-    )
-    lexes(heap, "\"\n\"", &["BlockStart \"", "BlockEnd \""])
+    )?
+    lexes(heap, "\"\n\"", &["BlockStart \"", "BlockEnd \""])?
     // Blanks after the quote that opens it, and a blank line of any white space.
-    lexes(heap, "\" \t\n \n\n\"", &["BlockStart \"", "BlockLine \n", "BlockEnd \""])
+    lexes(heap, "\" \t\n \n\n\"", &["BlockStart \"", "BlockLine \n", "BlockEnd \""])?
     // The least of the lines, wherever it is.
     lexes(
         heap,
         "\"\n    a\n  b\n\"",
         &["BlockStart \"", "BlockText   a", "BlockLine \n", "BlockText b", "BlockEnd \""],
-    )
+    )?
     // A blank line may have less than the others, and keeps what it has more.
     lexes(
         heap,
@@ -521,13 +540,13 @@ test "a block is its lines less the white space they share" fn(heap: Heap) {
             "BlockText   ",
             "BlockEnd \"",
         ],
-    )
+    )?
     // Its quotes are text and its escapes a string's, and nothing in it is a comment.
     lexes(
         heap,
         "\"\n \"a\" \"\"\" // /// $ \\\${ \\n\n\"",
         &["BlockStart \"", "BlockText \"a\" \"\"\" // /// $ \\\${ \\n", "BlockEnd \""],
-    )
+    )?
     // As far in as the line that opens it, wherever on that line it opens.
     lexes(
         heap,
@@ -542,12 +561,12 @@ test "a block is its lines less the white space they share" fn(heap: Heap) {
             "BlockEnd \"",
             "RParen )",
         ],
-    )
+    )?
     // Its end closes a statement, and two quotes open no block.
     has_kinds(heap, "\"\n\"\n\"\"", "BlockStart BlockEnd Newline StrStart StrEnd")
 }
 
-test "what is wrong in a block" fn(heap: Heap) {
+test "what is wrong in a block" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // With no quote that closes it, what stands deeper is its text, and the line after a statement of its
     // own.
     lexes_with(
@@ -555,29 +574,29 @@ test "what is wrong in a block" fn(heap: Heap) {
         "x = \"\n  a\n\ny",
         &["Ident x", "Eq =", "BlockStart \"", "Newline \n", "Ident y"],
         &[error(.UnterminatedBlock, 4, 5)],
-    )
-    lexes_with(heap, "\"\n  a", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])
-    lexes_with(heap, "\"", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])
+    )?
+    lexes_with(heap, "\"\n  a", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])?
+    lexes_with(heap, "\"", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])?
     // A quote less far in closes it, and so does one behind other white space.
     lexes_with(
         heap,
         "  \"\n    a\n \"",
         &["BlockStart \"", "BlockText a", "BlockEnd \""],
         &[error(.UnterminatedBlock, 2, 3)],
-    )
+    )?
     lexes_with(
         heap,
         "\t\"\n\t\ta\n \"",
         &["BlockStart \"", "BlockText a", "BlockEnd \""],
         &[error(.UnterminatedBlock, 1, 2)],
-    )
+    )?
     // A tab is not the spaces of the first line.
     lexes_with(
         heap,
         "\"\n  a\n\t\tb\n\"",
         &["BlockStart \"", "BlockText a", "BlockLine \n", "BlockText b", "BlockEnd \""],
         &[error(.BlockIndent, 8, 9)],
-    )
+    )?
     // A substitution cut by its line, from its `${`, and one with a string in it.
     lexes_with(
         heap,
@@ -598,24 +617,24 @@ test "what is wrong in a block" fn(heap: Heap) {
     )
 }
 
-test "three quotes are one mistake" fn(heap: Heap) {
+test "three quotes are one mistake" fn(heap: Heap) -> Result<(), OutOfMemory> {
     lexes_with(
         heap,
         "\"\"\"\na\n\"\"\"",
         &["Invalid \"\"\"\na\n\"\"\""],
         &[error(.TripleQuotes, 0, 3)],
-    )
-    lexes_with(heap, "\"\"\"a\"\"\"", &["Invalid \"\"\"a\"\"\""], &[error(.TripleQuotes, 0, 3)])
+    )?
+    lexes_with(heap, "\"\"\"a\"\"\"", &["Invalid \"\"\"a\"\"\""], &[error(.TripleQuotes, 0, 3)])?
     // With none below that close it, only they are.
     lexes_with(heap, "\"\"\"\nb", &["Invalid \"\"\"", "Ident b"], &[error(.TripleQuotes, 0, 3)])
 }
 
-test "documentation is a token a line" fn(heap: Heap) {
+test "documentation is a token a line" fn(heap: Heap) -> Result<(), OutOfMemory> {
     lexes(
         heap,
         "//! a\r\n//!\n// b\n  /// c //\n///\n//// d\nx",
         &["ModuleDoc //! a", "ModuleDoc //!", "Doc /// c //", "Doc ///", "Ident x"],
-    )
+    )?
     // One that stands elsewhere is reported, and passed as a comment is.
     lexes_with(
         heap,
@@ -625,7 +644,7 @@ test "documentation is a token a line" fn(heap: Heap) {
     )
 }
 
-test "what is wrong in a string" fn(heap: Heap) {
+test "what is wrong in a string" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // `\q` is bytes 2..4 and `\x9` bytes 7..10. The `}` between them is text.
     lexes_with(
         heap,
@@ -635,12 +654,12 @@ test "what is wrong in a string" fn(heap: Heap) {
     )
 }
 
-test "a substitution holds strings that hold more" fn(heap: Heap) {
+test "a substitution holds strings that hold more" fn(heap: Heap) -> Result<(), OutOfMemory> {
     has_kinds(
         heap,
         "\"a\${f(\"}\\\"\", \"\${b:x}\")}c\" d",
         "StrStart StrText SubstOpen Ident LParen StrStart StrText StrEnd Comma StrStart SubstOpen Ident FmtSpec SubstClose StrEnd RParen SubstClose StrText StrEnd Ident",
-    )
+    )?
     // Two quotes are an empty string, and three are nothing.
     lexes_with(
         heap,
@@ -657,7 +676,7 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
             "StrEnd \"",
         ],
         &[error(.TripleQuotes, 8, 11)],
-    )
+    )?
     // Those on the lines below close nothing of the line they are on.
     lexes_with(
         heap,
@@ -679,7 +698,7 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
     )
 }
 
-test "a string open at its line end is cut there" fn(heap: Heap) {
+test "a string open at its line end is cut there" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let kind = SyntaxErrorKind.UnterminatedString
     // The quote is byte 8 and the line ends at byte 12: the next line is a statement of its own.
     lexes_with(
@@ -699,24 +718,24 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
             "Newline \n",
         ],
         &[error(kind, 8, 12)],
-    )
+    )?
     // Open in a substitution, before `\r\n`: the error runs to the `\n`, as trivia is skipped.
     lexes_with(
         heap,
         "\"\${a +\r\n.b",
         &["StrStart \"", "SubstOpen \${", "Ident a", "Plus +", "Newline \n", "Dot .", "Ident b"],
         &[error(kind, 0, 7)],
-    )
+    )?
     // Open where the text ends, in each mode.
-    lexes_with(heap, "\"ab", &["StrStart \"", "StrText ab"], &[error(kind, 0, 3)])
-    lexes_with(heap, "\"\${a", &["StrStart \"", "SubstOpen \${", "Ident a"], &[error(kind, 0, 4)])
+    lexes_with(heap, "\"ab", &["StrStart \"", "StrText ab"], &[error(kind, 0, 3)])?
+    lexes_with(heap, "\"\${a", &["StrStart \"", "SubstOpen \${", "Ident a"], &[error(kind, 0, 4)])?
     lexes_with(
         heap,
         "\"\${a:x",
         &["StrStart \"", "SubstOpen \${", "Ident a", "FmtSpec :x"],
         &[error(kind, 0, 6)],
-    )
-    lexes_with(heap, "\"\${", &["StrStart \"", "SubstOpen \${"], &[error(kind, 0, 3)])
+    )?
+    lexes_with(heap, "\"\${", &["StrStart \"", "SubstOpen \${"], &[error(kind, 0, 3)])?
     // The one that is not closed may be any of them, and the outermost is reported.
     lexes_with(
         heap,
@@ -731,7 +750,7 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
             "Newline \n",
         ],
         &[error(kind, 0, 9)],
-    )
+    )?
     // A backslash before the line end escapes nothing and does not join the lines.
     lexes_with(
         heap,
@@ -741,17 +760,17 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
     )
 }
 
-test "character literals" fn(heap: Heap) {
+test "character literals" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = ["'a'", "'é'", "'\\n'", "'\\''", "'\\\\'", "'\"'", "'\\u{1F600}'", "'{'", "' '"]
     for text in &texts {
-        lexes(heap, *text, &[&String.from(heap, "Char ${text}")])
+        lexes(heap, *text, &[&String.from(heap, "Char ${text}")?])?
     }
-    lexes_with(heap, "''", &["Char ''"], &[error(.NotOneChar, 0, 2)])
-    lexes_with(heap, "'ab'", &["Char 'ab'"], &[error(.NotOneChar, 0, 4)])
-    lexes_with(heap, "'a\\n'", &["Char 'a\\n'"], &[error(.NotOneChar, 0, 5)])
-    lexes_with(heap, "'\\q'", &["Char '\\q'"], &[error(.UnknownEscape, 1, 3)])
-    lexes_with(heap, "'a", &["Char 'a"], &[error(.UnterminatedChar, 0, 2)])
-    lexes_with(heap, "'", &["Char '"], &[error(.UnterminatedChar, 0, 1)])
+    lexes_with(heap, "''", &["Char ''"], &[error(.NotOneChar, 0, 2)])?
+    lexes_with(heap, "'ab'", &["Char 'ab'"], &[error(.NotOneChar, 0, 4)])?
+    lexes_with(heap, "'a\\n'", &["Char 'a\\n'"], &[error(.NotOneChar, 0, 5)])?
+    lexes_with(heap, "'\\q'", &["Char '\\q'"], &[error(.UnknownEscape, 1, 3)])?
+    lexes_with(heap, "'a", &["Char 'a"], &[error(.UnterminatedChar, 0, 2)])?
+    lexes_with(heap, "'", &["Char '"], &[error(.UnterminatedChar, 0, 1)])?
     // Open at its line end: the next line is untouched.
     lexes_with(
         heap,
@@ -761,14 +780,14 @@ test "character literals" fn(heap: Heap) {
     )
 }
 
-test "a wrong number is one token with one error" fn(heap: Heap) {
+test "a wrong number is one token with one error" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // `5u8` is bytes 8..11.
     lexes_with(
         heap,
         "let x = 5u8 + 0x1_f32 + 2_px",
         &["KwLet let", "Ident x", "Eq =", "Int 5u8", "Plus +", "Int 0x1_f32", "Plus +", "Int 2_px"],
         &[error(.SuffixWithoutUnderscore, 9, 11), error(.UnknownSuffix, 26, 28)],
-    )
+    )?
     has_kinds(
         heap,
         "5.drop() 1..2 1.5.x",
@@ -776,36 +795,38 @@ test "a wrong number is one token with one error" fn(heap: Heap) {
     )
 }
 
-test "characters that start no token are one invalid token" fn(heap: Heap) {
+test "characters that start no token are one invalid token" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     lexes_with(
         heap,
         "a # b",
         &["Ident a", "Invalid #", "Ident b"],
         &[error(.InvalidCharacter('#'), 2, 3)],
-    )
+    )?
     // "日" and "本" are three bytes each: the run is bytes 4..11.
     lexes_with(
         heap,
         "x = 日本; y",
         &["Ident x", "Eq =", "Invalid 日本;", "Ident y"],
         &[error(.InvalidCharacter('日'), 4, 11)],
-    )
+    )?
     for c in &['#', '$', ';', '\\', '`', '~', 'é', '\u{a0}'] {
-        let text = String.from(heap, "${c}")
-        let expected = String.from(heap, "Invalid ${c}")
+        let text = String.from(heap, "${c}")?
+        let expected = String.from(heap, "Invalid ${c}")?
         let kind = SyntaxErrorKind.InvalidCharacter(*c)
-        lexes_with(heap, &text, &[&expected], &[error(kind, 0, text.len())])
+        lexes_with(heap, &text, &[&expected], &[error(kind, 0, text.len())])?
     }
     // It is no token that ends a statement.
     lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(.InvalidCharacter('#'), 0, 1)])
 }
 
-test "what nobody sees is told of and passed over" fn(heap: Heap) {
+test "what nobody sees is told of and passed over" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let mark = SyntaxErrorKind.ByteOrderMark
     let letters = ["Ident a", "Ident b"]
     // A mark is three bytes, and what is after it on its line is the first there.
-    lexes_with(heap, "\u{feff}a b", &letters, &[error(mark, 0, 3)])
-    lexes_with(heap, "\u{feff}//! a", &["ModuleDoc //! a"], &[error(mark, 0, 3)])
+    lexes_with(heap, "\u{feff}a b", &letters, &[error(mark, 0, 3)])?
+    lexes_with(heap, "\u{feff}//! a", &["ModuleDoc //! a"], &[error(mark, 0, 3)])?
     let between = [
         (text: "a\u{feff}b", c: '\u{feff}', end: 4_usize),
         (text: "a\0b", c: '\0', end: 2),
@@ -815,9 +836,9 @@ test "what nobody sees is told of and passed over" fn(heap: Heap) {
     ]
     for case in &between {
         let errors = [error(.Hidden(case.c), 1, case.end)]
-        lexes_with(heap, case.text, &letters, &errors)
+        lexes_with(heap, case.text, &letters, &errors)?
     }
-    lexes_with(heap, "a\tb", &letters, &[])
+    lexes_with(heap, "a\tb", &letters, &[])?
     let ends = [
         (text: "// \u{202a}\u{202e}", first: '\u{202a}', last: '\u{202e}'),
         (text: "// \u{2066}\u{2069}", first: '\u{2066}', last: '\u{2069}'),
@@ -825,11 +846,11 @@ test "what nobody sees is told of and passed over" fn(heap: Heap) {
     for case in &ends {
         let first = error(.Hidden(case.first), 3, 6)
         let last = error(.Hidden(case.last), 6, 9)
-        lexes_with(heap, case.text, &[], &[first, last])
+        lexes_with(heap, case.text, &[], &[first, last])?
     }
     // Their neighbours are seen, or turn nothing.
-    lexes_with(heap, "// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[])
+    lexes_with(heap, "// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[])?
     let text = error(.Hidden('\u{202e}'), 1, 4)
-    lexes_with(heap, "\"\u{202e}\"", &["StrStart \"", "StrText \u{202e}", "StrEnd \""], &[text])
+    lexes_with(heap, "\"\u{202e}\"", &["StrStart \"", "StrText \u{202e}", "StrEnd \""], &[text])?
     lexes_with(heap, "'\\u{202e}'", &["Char '\\u{202e}'"], &[])
 }

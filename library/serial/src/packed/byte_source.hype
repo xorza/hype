@@ -180,7 +180,7 @@ impl ByteSource {
         mut whole = 0_usize
         for _ in 0..count {
             let len = self.count()?
-            parts.push(Span(at: whole, end: whole + len))
+            parts.push(Span(at: whole, end: whole + len))?
             whole += len
             if whole > self.now.end - self.now.at {
                 fail self.error(.CutShort)
@@ -290,7 +290,7 @@ impl Source for ByteSource {
 
     fn text(self: &mut Self) -> Result<String, ReadError> {
         let text = self.str()?
-        Ok(String.from(self.heap, text))
+        Ok(String.from(self.heap, text)?)
     }
 
     fn is_some(self: &mut Self) -> Result<bool, ReadError> {

@@ -43,15 +43,15 @@ pub struct Regions {
 pub struct PlaceRegions { local start: usize, local len: usize }
 
 impl Points {
-    local fn new(heap: Heap, mir: &Mir) -> Self {
+    local fn new(heap: Heap, mir: &Mir) -> Result<Self, OutOfMemory> {
         mut starts = Vec<usize>.new(heap)
         mut count = 0_usize
         for block in &mir.blocks {
-            starts.push(count)
+            starts.push(count)?
             count += block.statements.end() - block.statements.start() + 1
         }
-        starts.push(count)
-        Points(starts: starts.move())
+        starts.push(count)?
+        Ok(Points(starts: starts.move()))
     }
 
     local fn count(self: &Self) -> usize {
@@ -98,19 +98,21 @@ impl PlaceRegions {
 
 impl Regions {
     /// The regions of the locals' types, with no constraint.
-    local fn new(program: &Program, mir: &Mir) -> Self {
+    local fn new(program: &Program, mir: &Mir) -> Result<Self, OutOfMemory> {
         mut local_starts = Vec<usize>.new(program.heap)
         mut count = CONSTANT.index() + 1
         for local in &mir.locals {
-            local_starts.push(count)
-            count += region_count(program, local.ty)
+            local_starts.push(count)?
+            count += region_count(program, local.ty)?
         }
-        local_starts.push(count)
+        local_starts.push(count)?
         let universal_count = local_starts[mir.param_count + 1]
-        Regions(local_starts: local_starts.move(), universal_count:, lists: {
-            let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)
-            found.move()
-        })
+        Ok(
+            Regions(local_starts: local_starts.move(), universal_count:, lists: {
+                let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)?
+                found.move()
+            }),
+        )
     }
 
     local fn universal_count(self: &Self) -> usize {

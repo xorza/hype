@@ -125,7 +125,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
         let name = "hype.watch\0".as_bytes().as_ptr()
         watched.write(
             Watched(
-                root: String.from(heap, root),
+                root: String.from(heap, root)?,
                 stream: 0,
                 queue: dispatch_queue_create(name, 0),
                 told: Mutex.new(told.move()),
@@ -263,11 +263,14 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     }
 }
 
-local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(
+    number: usize,
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     unsafe {
         (*at(number)).told.lock(|told| unsafe {
             if told.is_lost {
-                give("", .AllBelow)
+                give("", .AllBelow)?
             } else {
                 mut rest = slice.from_parts(told.bytes, told.len)
                 while !rest.is_empty() {
@@ -276,14 +279,15 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
                     rest = &rest[path.len() + 2..]
                     // One that is no text is an error of the list.
                     match Str.from_bytes(path) {
-                        Some(path) => give(path, place),
-                        None => give("", .AllBelow),
+                        Some(path) => give(path, place)?,
+                        None => give("", .AllBelow)?,
                     }
                 }
             }
             told.len = 0
             told.is_lost = false
             told.bell.is_rung = false
+            Ok(())
         })
     }
 }
@@ -314,7 +318,7 @@ extern fn nothing(_context: usize) { }
 
 /// Notes what the system tells of `paths` where `top` is watched, and gives what is kept of it.
 @when(test)
-fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
+fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> Result<String, OutOfMemory> {
     mut room = Array<u8, 64>.filled(0)
     mut told = Told(
         bytes: room.as_mut_slice().as_mut_ptr(),
@@ -332,14 +336,15 @@ fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
             0 => " ",
             1 => "*",
             _ => ".",
-        })
+        })?
     }
-    kept.move()
+    Ok(kept.move())
 }
 
-test "of one file nothing below its folder is noted" fn(heap: Heap) {
+test "of one file nothing below its folder is noted" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paths = ["/top/ab", "/top/c/d", "/top/e/"]
     // Each a mark, its bytes and a zero.
-    assert(kept_of(heap, .Unwatched, &paths).as_str() == "*.. *. ")
-    assert(kept_of(heap, .Watched, &paths).as_str() == "*.. *... *. ")
+    assert(kept_of(heap, .Unwatched, &paths)?.as_str() == "*.. *. ")
+    assert(kept_of(heap, .Watched, &paths)?.as_str() == "*.. *... *. ")
+    Ok(())
 }

@@ -60,10 +60,10 @@ fn summed<V: ViewMut<Of = [i32]>>(value: &mut V) -> i32 {
     total(value)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut items = Vec<i32>.new(heap)
-    items.push(3)
-    items.push(4)
+    items.push(3)?
+    items.push(4)?
     // An argument, of a `&`, of a `&mut` and of one lent as shared.
     let given = total(&items)
     zero(&mut items)
@@ -74,7 +74,7 @@ fn main{Out}(heap: Heap) {
     )
 
     // A result and a `return`.
-    mut whole = Named(name: String.from(heap, "abc"), at: items.move())
+    mut whole = Named(name: String.from(heap, "abc")?, at: items.move())
     whole.at()[1] += 1
     Out.print("${whole.name()} ${whole.at[1]}")
 
@@ -100,4 +100,5 @@ fn main{Out}(heap: Heap) {
     let held: &mut i32 = &mut own
     *held += 1
     Out.print("${twice(&own)} ${len_of(&whole.name)}")
+    Ok(())
 }

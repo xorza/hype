@@ -19,12 +19,12 @@ comptime MARK: &Str = "//- "
 export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
-    let files = split(heap, &text) else { fail .NoFiles(String.from(heap, INPUT)) }
-    Ok(ListedFs.new(heap, &folder, &files))
+    let files = split(heap, &text)? else { fail .NoFiles(String.from(heap, INPUT)?) }
+    Ok(ListedFs.new(heap, &folder, &files)?)
 }
 
 /// The files that stand in one text. `None` where it is none of such.
-fn split(heap: Heap, text: &Str) -> Option<Vec<(path: &Str, text: &Str)>> {
+fn split(heap: Heap, text: &Str) -> Result<Option<Vec<(path: &Str, text: &Str)>>, OutOfMemory> {
     mut files = Vec<(path: &Str, text: &Str)>.new(heap)
     mut last: Option<&Str> = None
     // Where the text of the last file starts, and where the line does.
@@ -35,21 +35,21 @@ fn split(heap: Heap, text: &Str) -> Option<Vec<(path: &Str, text: &Str)>> {
         let next = at + line.len() + 1
         if line.strip_prefix(MARK) is Some(path) {
             if last is Some(path) {
-                files.push((path:, text: &text[start..at]))
+                files.push((path:, text: &text[start..at]))?
             }
             let path = path.trim_end()
             if !is_within(path) {
-                return None
+                return Ok(None)
             }
             last = Some(path)
             start = if next > text.len() { text.len() } else { next }
         } else if last is None {
-            return None
+            return Ok(None)
         }
         at = next
     }
-    files.push((path: last?, text: &text[start..]))
-    Some(files.move())
+    files.push((path: (last else { return Ok(None) }), text: &text[start..]))?
+    Ok(Some(files.move()))
 }
 
 /// Whether a path names a file in the folder of the files on every system.
@@ -76,18 +76,18 @@ impl GivenFs {
 
     /// How `disk` finds what is at `path`, or `None` where that is in the folder of what is given, of whose folders `disk`
     /// knows none: a path through them is told from where it leaves.
-    fn on_disk(self: &Self, path: &Str) -> Option<String> {
-        if self.given.is_inside(path) {
-            return None
+    fn on_disk(self: &Self, path: &Str) -> Result<Option<String>, OutOfMemory> {
+        if self.given.is_inside(path)? {
+            return Ok(None)
         }
         let heap = self.given.heap
         mut inside = path
-        while !self.given.is_inside(inside) {
-            inside = parent(inside) else { return Some(String.from(heap, path)) }
+        while !self.given.is_inside(inside)? {
+            inside = parent(inside) else { return Ok(Some(String.from(heap, path)?)) }
         }
         let rest = &path[inside.len()..]
         let rest = rest.strip_prefix('/') else rest
-        Some(join(heap, &self.given.folder, rest))
+        Ok(Some(join(heap, &self.given.folder, rest)?))
     }
 }
 
@@ -97,12 +97,12 @@ impl{Fs} Fs for GivenFs {
             fail .NoPermission
         }
         let heap = self.given.heap
-        let bytes = match self.on_disk(path) {
+        let bytes = match self.on_disk(path)? {
             Some(path) => with Fs = self.disk { Fs.read_all(heap, &path)? },
             None => with Fs = self.given { Fs.read_all(heap, path)? },
         }
         self.opened.lock(move |opened| {
-            opened.push(Opened(bytes: bytes.move(), read_size: 0))
+            opened.push(Opened(bytes: bytes.move(), read_size: 0))?
             Ok(i32.wrapping_from(opened.len() - 1))
         })
     }
@@ -127,28 +127,28 @@ impl{Fs} Fs for GivenFs {
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.info{Fs}(&path),
             None => with Fs = self.given { Fs.info(path) },
         }
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.info_itself{Fs}(&path),
             None => with Fs = self.given { Fs.info_itself(path) },
         }
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.read_link{Fs}(heap, &path),
             None => with Fs = self.given { Fs.read_link(heap, path) },
         }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.is_program{Fs}(&path),
             None => with Fs = self.given { Fs.is_program(path) },
         }
@@ -159,14 +159,14 @@ impl{Fs} Fs for GivenFs {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.list{Fs}(heap, &path),
             None => with Fs = self.given { Fs.list(heap, path) },
         }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        match self.on_disk(path) {
+        match self.on_disk(path)? {
             Some(path) => self.disk.real_path{Fs}(heap, &path),
             None => with Fs = self.given { Fs.real_path(heap, path) },
         }
@@ -225,7 +225,9 @@ impl{Fs} Fs for GivenFs {
     }
 }
 
-test "a text holds files where each starts with its path in the folder" fn(heap: Heap) {
+test "a text holds files where each starts with its path in the folder" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for (text:, files:) in &[
         (text: "//- a", files: Some("a[]")),
         (text: "//- a\n", files: Some("a[]")),
@@ -244,26 +246,33 @@ test "a text holds files where each starts with its path in the folder" fn(heap:
         (text: "//- C:a\n", files: None),
         (text: "//- a\\b\n", files: None),
     ] {
-        match split(heap, *text) {
+        match split(heap, *text)? {
             Some(found) => {
                 mut told = String.new(heap)
                 for (path:, text:) in &found {
-                    told.append(String.from(heap, "${*path}[${*text}]").as_str())
+                    told.append(String.from(heap, "${*path}[${*text}]")?.as_str())?
                 }
                 assert(Some(told.as_str()) == *files)
             },
             None => assert(files is None),
         }
     }
+    Ok(())
 }
 
-test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(heap: Heap) {
-    let given = ListedFs.new(heap, "/w/a", &[(path: "src/x", text: "given"), (path: "p", text: "")])
+test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let given = ListedFs.new(
+        heap,
+        "/w/a",
+        &[(path: "src/x", text: "given"), (path: "p", text: "")],
+    )?
     let disk = ListedFs.new(
         heap,
         "/w/a",
         &[(path: "gone", text: ""), (path: "p", text: "not this"), (path: "../ab/x", text: "disk")],
-    )
+    )?
     with Fs = &disk {
         with Fs = GivenFs.new(heap, &given, Fs) {
             for (path:, text:) in &[
@@ -300,4 +309,5 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(hea
             assert(Fs.make_folder("../ab/y") is Err(.NoPermission))
         }
     }
+    Ok(())
 }

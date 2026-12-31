@@ -60,14 +60,14 @@ impl Tls12MessageEncrypter {
         payload: &[u8],
         seq: u64,
         out: &mut Vec<u8>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let total_len = self.explicit_nonce_len + payload.len() + TAG_SIZE
         let nonce = self.iv.nonce(seq)
-        out.reserve(HEADER_SIZE + total_len)
-        out.push_all(&encode_header(typ, version, total_len))
-        out.push_all(&nonce[NONCE_SIZE - self.explicit_nonce_len..])
+        out.reserve(HEADER_SIZE + total_len)?
+        out.push_all(&encode_header(typ, version, total_len))?
+        out.push_all(&nonce[NONCE_SIZE - self.explicit_nonce_len..])?
         let start = out.len()
-        out.push_all(payload)
+        out.push_all(payload)?
         let aad = make_tls12_aad(seq, typ, version, payload.len())
         let tag = self.enc_key.seal(&nonce, &mut out[start..], &aad)
         out.push_all(&tag)
@@ -130,7 +130,9 @@ fn make_tls12_aad(
     out
 }
 
-test "a record opens to its text, by its number, its type and its version alone" fn(heap: Heap) {
+test "a record opens to its text, by its number, its type and its version alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let data = ContentType.ApplicationData
     let tls12 = ProtocolVersion.Tls12
     for algorithm in &[AeadAlgorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305] {
@@ -141,7 +143,7 @@ test "a record opens to its text, by its number, its type and its version alone"
         let sealer = Tls12MessageEncrypter(enc_key: key(), iv:, explicit_nonce_len:)
         let opener = Tls12MessageDecrypter(dec_key: key(), iv:, explicit_nonce_len:)
         mut record = Vec<u8>.new(heap)
-        sealer.encrypt(data, tls12, &[1, 2, 3, 0], 5, &mut record)
+        sealer.encrypt(data, tls12, &[1, 2, 3, 0], 5, &mut record)?
         // The nonce, the text and the tag.
         assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, u8.from(explicit_nonce_len) + 4 + 16])
         assert(record.len() == HEADER_SIZE + explicit_nonce_len + 20)
@@ -149,13 +151,15 @@ test "a record opens to its text, by its number, its type and its version alone"
             assert(&record[HEADER_SIZE..HEADER_SIZE + 8] == &[3, 3, 3, 3, 3, 3, 3, 3 ^ 5])
         }
 
-        let refuses = |typ: ContentType, version: ProtocolVersion, seq: u64| {
-            mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
-            opener.decrypt(typ, version, &mut copy, seq) is Err(.DecryptError)
+        let others = [
+            (typ: data, version: tls12, seq: 6_u64),
+            (typ: .Handshake, version: tls12, seq: 5),
+            (typ: data, version: .Tls10, seq: 5),
+        ]
+        for (typ:, version:, seq:) in &others {
+            mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])?
+            assert(opener.decrypt(*typ, *version, &mut copy, *seq) is Err(.DecryptError))
         }
-        assert(refuses(data, tls12, 6))
-        assert(refuses(.Handshake, tls12, 5))
-        assert(refuses(data, .Tls10, 5))
         let payload = &mut record[HEADER_SIZE..]
         let span = opener.decrypt(data, tls12, payload, 5) catch _ { panic("it does not open") }
         assert(span.typ == data)
@@ -163,7 +167,7 @@ test "a record opens to its text, by its number, its type and its version alone"
         assert(span.start == explicit_nonce_len)
         assert(&payload[span.start..span.end] == &[1, 2, 3, 0])
 
-        let short = Vec.filled(heap, explicit_nonce_len + 15, 0_u8)
+        let short = Vec.filled(heap, explicit_nonce_len + 15, 0_u8)?
         mut short = short.move()
         let opened = opener.decrypt(data, tls12, &mut short, 0)
         assert(opened is Err(.DecryptError))
@@ -171,7 +175,7 @@ test "a record opens to its text, by its number, its type and its version alone"
         // As much as a record holds, and a byte more.
         for len in &[MAX_FRAGMENT_LEN, MAX_FRAGMENT_LEN + 1] {
             mut full = Vec<u8>.new(heap)
-            sealer.encrypt(data, tls12, &Vec.filled(heap, *len, 0_u8), 0, &mut full)
+            sealer.encrypt(data, tls12, &Vec.filled(heap, *len, 0_u8)?, 0, &mut full)?
             let opened = opener.decrypt(data, tls12, &mut full[HEADER_SIZE..], 0)
             if *len == MAX_FRAGMENT_LEN {
                 assert(opened is Ok(_))
@@ -180,4 +184,5 @@ test "a record opens to its text, by its number, its type and its version alone"
             }
         }
     }
+    Ok(())
 }

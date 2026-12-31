@@ -27,7 +27,9 @@ impl Fingers {
         // A number is given anew once its finger is gone, of which the system may have said nothing.
         self.cancel(number, events)
         let finger = Finger(number:, window:, place:)
-        self.list.push(finger)
+        if self.list.push(finger) is Err(_) {
+            return events.lose()
+        }
         events.push(finger.event(.Down))
     }
 

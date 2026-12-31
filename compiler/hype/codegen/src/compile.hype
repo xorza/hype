@@ -62,7 +62,7 @@ fn object_of<M: Machine + Send>{Threads}(
     entry: InstanceId,
     verify: Verify,
 ) -> Result<Object, CodegenError> {
-    let registers = M.registers(heap, system)
+    let registers = M.registers(heap, system)?
     let job = Job(
         program:,
         entry:,
@@ -71,41 +71,45 @@ fn object_of<M: Machine + Send>{Threads}(
         registers: &registers,
         verify:,
     )
-    mut writers: Vec<Writer<M>> = write_all(heap, job, &functions)
+    mut writers: Vec<Writer<M>> = write_all(heap, job, &functions)?
     mut places = Map<Item, (writer: usize, index: usize)>.new(heap)
-    places.reserve(functions.list.len())
+    places.reserve(functions.list.len())?
     // The object is as large as what they wrote, and the functions are read no more.
     functions.drop()
     for writer in 0..writers.len() {
         let functions = writers[writer].functions.as_slice()
         for index in 0..functions.len() {
-            places.insert(functions[index].item, (writer:, index:))
+            places.insert(functions[index].item, (writer:, index:))?
         }
     }
     // Where one could not be written nothing is the same as another, so that the walk below tells of the first one it
     // names. The writers have theirs in the order that the threads took them.
-    let written = all_written(heap, program, &writers) catch _ { Vec.new(heap) }
-    let alike = Alike.find(heap, &written)
+    let written = match all_written(heap, program, &writers) {
+        Ok(written) => written.move(),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(_) => Vec.new(heap),
+    }
+    let alike = Alike.find(heap, &written)?
     written.drop()
-    mut symbols = Symbols.new(heap, system, &alike)
+    mut symbols = Symbols.new(heap, system, &alike)?
     mut parts = FunctionParts()
     for writer in &writers {
         writer.count(&mut parts)
     }
-    symbols.reserve(parts)
-    symbols.function(.Start).drop()
+    symbols.reserve(parts)?
+    symbols.function(.Start)?.drop()
     // A function is there once, so this ends after the program's functions and the few of the runtime.
     while symbols.next() is Some(item) {
         let (writer:, index:) = match places.get(&item) {
             Some(place) => *place,
             None => {
-                writers[0].write_runtime(job, item)
+                writers[0].write_runtime(job, item)?
                 (writer: 0, index: writers[0].functions.len() - 1)
             },
         }
-        symbols.add(program, writers[writer].function(index)?)
+        symbols.add(program, writers[writer].function(index)?)?
     }
-    Ok(symbols.move().finish(program))
+    Ok(symbols.move().finish(program)?)
 }
 
 /// The instances that the writers wrote, or the error of any that could not be.
@@ -119,7 +123,7 @@ fn all_written<M: Machine>(
         for index in 0..writer.functions.len() {
             let .Instance(instance) = writer.functions[index].item else { continue }
             let def = program.instances[instance].def
-            all.push(WrittenInstance(instance:, def:, function: writer.function(index)?))
+            all.push(WrittenInstance(instance:, def:, function: writer.function(index)?))?
         }
     }
     Ok(all.move())
@@ -130,16 +134,19 @@ fn write_all<M: Machine + Send>{Threads}(
     heap: Heap,
     job: Job,
     functions: &Functions,
-) -> Vec<Writer<M>> {
+) -> Result<Vec<Writer<M>>, OutOfMemory> {
     mut waiting = Vec<(instance: InstanceId, function: &Function)>.new(heap)
     for (key: instance, value: function) in &functions.list {
-        waiting.push((instance: *instance, function:))
+        waiting.push((instance: *instance, function:))?
     }
     // The largest first, so none is left for one thread at the end.
     waiting.as_mut_slice().sort_by(|a, b| b.function.insts.len().cmp(&a.function.insts.len()))
     let waiting = waiting.as_slice()
     let count = min(1 + waiting.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
-    mut writers = (0..count).map(|_| Writer<M>.new(heap)).collect(heap)
+    mut writers = Vec<Writer<M>>.new(heap)
+    for _ in 0..count {
+        writers.push(Writer.new(heap)?)?
+    }
     let next = Atomic.new(0_usize)
     Threads.each(&mut writers, |writer| {
         loop {
@@ -147,8 +154,9 @@ fn write_all<M: Machine + Send>{Threads}(
             if nth >= waiting.len() {
                 break
             }
-            writer.write(job, waiting[nth].instance, waiting[nth].function)
+            writer.write(job, waiting[nth].instance, waiting[nth].function)?
         }
-    })
-    writers.move()
+        Ok(())
+    })?
+    Ok(writers.move())
 }

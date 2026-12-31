@@ -1,0 +1,34 @@
+//! Why what a person asks for is not done.
+
+/// Why there is no edit.
+export enum NoEdit {
+    /// As the person is told.
+    Refused(why: String),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for NoEdit {
+    fn from(_error: OutOfMemory) -> NoEdit {
+        NoEdit.OutOfMemory
+    }
+}
+
+/// Whether `edit` was made: a lack of memory is no reason that a person is told of.
+pub fn is_made(edit: Result<(), NoEdit>) -> Result<bool, OutOfMemory> {
+    match edit.move() {
+        Ok(_) => Ok(true),
+        Err(.Refused(_)) => Ok(false),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+    }
+}
+
+impl NoEdit {
+    /// What the person is told.
+    export fn told(self: Self) -> Result<String, OutOfMemory> {
+        match self.move() {
+            .Refused(why) => Ok(why.move()),
+            .OutOfMemory => fail OutOfMemory(),
+        }
+    }
+}

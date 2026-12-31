@@ -16,7 +16,7 @@ use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
 use platform.{kernel32, windows_folder, windows_start}
 use platform.utf16.{Units, push_utf8}
-use platform.windows_command.{WideText, is_batch}
+use platform.windows_command.is_batch
 use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go, is_open_file_gone}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
@@ -98,26 +98,35 @@ comptime MAKING: u64 = !0
 
 /// Writes the first three of the words a program starts with, where that is still to be done: the
 /// system leaves them zero. The first thread to ask makes them, and one that asks meanwhile waits. The
-/// first, how many arguments there are, is at least 1 once they are made: the program's own name.
-local unsafe fn fill_start(words: *mut usize) {
+/// first, how many arguments there are, is at least 1 once they are made: the program's own name. Where there is no memory
+/// for them they are as before, and the next to ask makes them.
+local unsafe fn fill_start(words: *mut usize) -> Result<(), OutOfMemory> {
     unsafe {
         let count: *mut u64 = words.cast()
         loop {
             let found = atomic_load(count)
             if found != 0 && found != MAKING {
-                return
+                return Ok(())
             }
             if found == 0 && atomic_compare_swap(count, 0, MAKING) == 0 {
                 break
             }
             kernel32.Sleep(0)
         }
-        let texts = windows_start.args_of(kernel32.GetCommandLineW())
-        assert(texts.count > 0)
-        words.add(1).cast().write(texts.starts)
-        words.add(2).cast().write(windows_start.vars_of(kernel32.GetEnvironmentStringsW()))
-        atomic_store(count, u64.from(texts.count))
+        let made = windows_start.args_and_vars(
+            kernel32.GetCommandLineW(),
+            kernel32.GetEnvironmentStringsW(),
+        )
+        let (args:, vars:) = made.move() catch why {
+            atomic_store(count, 0)
+            fail why
+        }
+        assert(args.count > 0)
+        words.add(1).cast().write(args.starts)
+        words.add(2).cast().write(vars)
+        atomic_store(count, u64.from(args.count))
     }
+    Ok(())
 }
 
 /// Whether the system takes two names, the first of a byte or more, for one.
@@ -125,17 +134,25 @@ local fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
     !b.is_empty() && variable_order(a, b) == .Equal
 }
 
-/// The order the system has two names in, of a byte or more each: whatever case their letters are in.
+/// The order the system has two names in: whatever case their letters are in. It compares one unit after another, so each is
+/// asked for alone, which takes no text of units.
 local fn variable_order(a: &[u8], b: &[u8]) -> Ordering {
-    let a = WideText.of(a)
-    let b = WideText.of(b)
-    let order = unsafe {
-        kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
-    }
-    match order {
-        1 => .Less,
-        2 => .Equal,
-        _ => .Greater,
+    mut left = Units.new(a)
+    mut right = Units.new(b)
+    loop {
+        let (a:, b:) = match left.next(), right.next() {
+            Some(a), Some(b) => (a:, b:),
+            None, None => return .Equal,
+            None, Some(_) => return .Less,
+            Some(_), None => return .Greater,
+        }
+        if a != b {
+            match unsafe { kernel32.CompareStringOrdinal(&a, 1, &b, 1, 1) } {
+                1 => return .Less,
+                2 => { },
+                _ => return .Greater,
+            }
+        }
     }
 }
 
@@ -414,7 +431,7 @@ local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
     if len > 260 {
         fail .InvalidPath
     }
-    push_utf8(&units.as_slice()[..usize.from(len)], into)
+    push_utf8(&units.as_slice()[..usize.from(len)], into)?
     Ok(())
 }
 
@@ -429,7 +446,7 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     if usize.from(len) >= SIZE {
         fail .InvalidPath
     }
-    push_utf8(&units.as_slice()[..usize.from(len)], into)
+    push_utf8(&units.as_slice()[..usize.from(len)], into)?
     Ok(())
 }
 
@@ -705,7 +722,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
                 fail .InvalidPath
             }
             if windows_folder.is_at(handle(file), start) {
-                push_utf8(without_mark(&mut units[..usize.from(len)]), into)
+                push_utf8(without_mark(&mut units[..usize.from(len)]), into)?
                 return Ok(())
             }
         }
@@ -1064,11 +1081,11 @@ test "a folder is listed and taken away by each path it has" fn{Fs}(
     Fs.make_folder("build/fs-listed/a")?
     let real = Fs.real_path(heap, "build/fs-listed")?
     let paths = [
-        String.from(heap, "build/fs-listed/"),
-        String.from(heap, real.as_str()),
-        String.from(heap, "${real}\\"),
-        String.from(heap, "\\\\?\\${real}"),
-        String.from(heap, "\\\\?\\${real}\\"),
+        String.from(heap, "build/fs-listed/")?,
+        String.from(heap, real.as_str())?,
+        String.from(heap, "${real}\\")?,
+        String.from(heap, "\\\\?\\${real}")?,
+        String.from(heap, "\\\\?\\${real}\\")?,
     ]
     for path in &paths {
         let names = names_in(heap, path)?
@@ -1244,7 +1261,7 @@ test "a name with half of a pair in it is listed as no text and taken away with 
     make_empty(heap, "build/fs-half")?
     unsafe { make_odd_name("build/fs-half") }?
     let names: Array<Result<Entry, NotUtf8Name>, 1> = [
-        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b"))),
+        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b")?)),
     ]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?

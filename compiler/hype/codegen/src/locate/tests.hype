@@ -63,27 +63,29 @@ struct Told { variable: usize, start: usize, end: usize, from: usize, size: usiz
 
 impl Case {
     /// Of a function that is drafted, whose instructions lose nothing yet.
-    fn new(heap: Heap, function: Function) -> Self {
+    fn new(heap: Heap, function: Function) -> Result<Self, OutOfMemory> {
         mut plan = Plan.new(heap)
-        plan.start(&function)
+        plan.start(&function)?
         mut selected = Selected.new(heap)
         for inst in &function.insts {
-            selected.insts.push(Instruction.new(inst.op))
-            selected.needs.push(Needs.any())
+            selected.insts.push(Instruction.new(inst.op))?
+            selected.needs.push(Needs.any())?
         }
         mut rows = Rows.new(heap)
-        rows.push(0, CodePlace(call: None, source: 0))
-        Case(
-            heap:,
-            function: function.move(),
-            plan: plan.move(),
-            selected: selected.move(),
-            spots: Spots.new(heap),
-            checks: Vec.new(heap),
-            rows: rows.move(),
-            names: Vec.new(heap),
-            marks: Vec.new(heap),
-            size: 0,
+        rows.push(0, CodePlace(call: None, source: 0))?
+        Ok(
+            Case(
+                heap:,
+                function: function.move(),
+                plan: plan.move(),
+                selected: selected.move(),
+                spots: Spots.new(heap),
+                checks: Vec.new(heap),
+                rows: rows.move(),
+                names: Vec.new(heap),
+                marks: Vec.new(heap),
+                size: 0,
+            ),
         )
     }
 
@@ -106,14 +108,14 @@ impl Case {
         Spot(start:, end: self.size)
     }
 
-    fn actions(self: &mut Self, steps: &[Action]) -> Run {
+    fn actions(self: &mut Self, steps: &[Action]) -> Result<Run, OutOfMemory> {
         let start = self.plan.actions.len()
         for action in steps {
-            self.plan.actions.push(*action)
+            self.plan.actions.push(*action)?
             let spot = self.step()
-            self.spots.actions.push(spot)
+            self.spots.actions.push(spot)?
         }
-        Run.new(start, self.plan.actions.len())
+        Ok(Run.new(start, self.plan.actions.len()))
     }
 
     /// Writes the next block: what the registers hold as it begins, its actions, and the moves of the way on
@@ -123,12 +125,12 @@ impl Case {
         held: &[(reg: usize, value: usize)],
         steps: &[Action],
         moves: &[Action],
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let nth = self.spots.blocks.len()
         let start = self.size
         let first = self.plan.held.len()
         for (reg:, value:) in held {
-            self.plan.held.push(Held(reg: AnyReg.of(*reg), value: ValueId.new(*value)))
+            self.plan.held.push(Held(reg: AnyReg.of(*reg), value: ValueId.new(*value)))?
         }
         self.plan.starts[nth] = Run.new(first, self.plan.held.len())
         let block = self.function.blocks[BlockId.new(nth)]
@@ -141,9 +143,9 @@ impl Case {
             self.step().drop()
         }
         let body = self.size
-        let run = self.actions(steps)
+        let run = self.actions(steps)?
         self.plan.blocks[nth] = run
-        self.spots.blocks.push(BlockSpot(start:, body:, end: self.size))
+        self.spots.blocks.push(BlockSpot(start:, body:, end: self.size))?
         let way = match block.end {
             .Jump(..) | .Stop => 0_usize,
             .Return(..) => {
@@ -155,28 +157,35 @@ impl Case {
                 if yes.index() == nth + 1 { 0 } else { 1 }
             },
         }
-        let run = self.actions(moves)
+        let run = self.actions(moves)?
         self.plan.ways[2 * nth + way] = run
         self.spots.blocks_end = self.size
+        Ok(())
     }
 
     /// Writes the moves of a way that stand after the blocks.
-    fn aside(self: &mut Self, block: usize, way: usize, moves: &[Action]) {
-        let run = self.actions(moves)
+    fn aside(
+        self: &mut Self,
+        block: usize,
+        way: usize,
+        moves: &[Action],
+    ) -> Result<(), OutOfMemory> {
+        let run = self.actions(moves)?
         self.plan.ways[2 * block + way] = run
+        Ok(())
     }
 
     /// Writes the code that a check goes to, which is of the instructions from `first` to `last`.
-    fn check(self: &mut Self, first: usize, last: usize) {
+    fn check(self: &mut Self, first: usize, last: usize) -> Result<(), OutOfMemory> {
         self.checks.push(
             Check(
                 kind: .Overflow,
                 origin: Id.new(0),
-                label: Code.new(self.heap).label(),
+                label: Code.new(self.heap).label()?,
                 first: ValueId.new(first),
                 last: ValueId.new(last),
             ),
-        )
+        )?
         let spot = self.step()
         self.spots.checks.push(spot)
     }
@@ -188,30 +197,34 @@ impl Case {
         reach: Reach,
         home: Option<Home>,
         marks: &[(block: usize, before: usize, from: u64, size: u64, shown: Shown)],
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let variable = self.function.variables.push(
             Variable(instance: Id.new(0), call: None, named: .Captured(0), size:, reach:, home:),
-        )
-        self.names.push(None)
+        )?
+        self.names.push(None)?
         for (block:, before:, from:, size:, shown:) in marks {
             let bytes = Bytes(offset: *from, size: *size)
             let mark = Mark(before: *before, variable:, bytes:, shown: *shown)
-            self.marks.push(MarkIn(block: *block, mark:))
+            self.marks.push(MarkIn(block: *block, mark:))?
         }
+        Ok(())
     }
 
     /// Adds a variable of 8 bytes, all of which its marks tell of.
-    fn word(self: &mut Self, marks: &[(block: usize, before: usize, shown: Shown)]) {
+    fn word(
+        self: &mut Self,
+        marks: &[(block: usize, before: usize, shown: Shown)],
+    ) -> Result<(), OutOfMemory> {
         mut all = Vec<(before: usize, block: usize, from: u64, shown: Shown, size: u64)>.new(
             self.heap,
         )
         for (block:, before:, shown:) in marks {
-            all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))
+            all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))?
         }
         self.add(8, .Own, None, &all)
     }
 
-    fn locate(self: &mut Self) -> Locator {
+    fn locate(self: &mut Self) -> Result<Locator, OutOfMemory> {
         self.marks.as_mut_slice().sort_by(|a, b| {
             match a.block.cmp(&b.block) {
                 .Equal => a.mark.before.cmp(&b.mark.before),
@@ -222,14 +235,14 @@ impl Case {
         for nth in 0..self.function.blocks.len() {
             let start = next
             while next < self.marks.len() && self.marks[next].block == nth {
-                self.function.marks.push(self.marks[next].mark)
+                self.function.marks.push(self.marks[next].mark)?
                 next += 1
             }
             self.function.blocks[BlockId.new(nth)].marks = Run.new(start, next)
         }
         mut frame = Frame.new(self.heap)
-        assert(frame.lay_out(&self.function, &self.selected, &self.plan))
-        let registers = X64Assembler.registers(self.heap, .Linux)
+        assert(frame.lay_out(&self.function, &self.selected, &self.plan)?)
+        let registers = X64Assembler.registers(self.heap, .Linux)?
         let scopes = Scopes.of_names(
             self.heap,
             &self.function,
@@ -238,7 +251,7 @@ impl Case {
             &[],
             self.size,
             self.spots.blocks_end,
-        )
+        )?
         let known = Known(
             function: &self.function,
             selected: &self.selected,
@@ -252,9 +265,9 @@ impl Case {
         )
         mut locator = Locator.new(self.heap)
         // One that is used again forgets the function before.
-        locator.fill(known)
-        locator.fill(known)
-        locator
+        locator.fill(known)?
+        locator.fill(known)?
+        Ok(locator.move())
     }
 }
 
@@ -302,72 +315,76 @@ fn moved(to: usize, from: usize) -> Action {
     Action.Move(to: AnyReg.of(to), from: AnyReg.of(from), class: .Word)
 }
 
-fn sum(draft: &mut Draft, lhs: usize, rhs: usize) {
-    draft.int(.Add, ValueId.new(lhs), ValueId.new(rhs)).drop()
+fn sum(draft: &mut Draft, lhs: usize, rhs: usize) -> Result<(), OutOfMemory> {
+    draft.int(.Add, ValueId.new(lhs), ValueId.new(rhs))?.drop()
+    Ok(())
 }
 
-fn give_back(draft: &mut Draft) {
-    let none = draft.function.push_list(&[])
+fn give_back(draft: &mut Draft) -> Result<(), OutOfMemory> {
+    let none = draft.function.push_list(&[])?
     draft.end(.Return(none))
+    Ok(())
 }
 
 fn branch(draft: &mut Draft, lhs: usize, rhs: usize, yes: usize, no: usize) {
     draft.branch(.Lt, ValueId.new(lhs), ValueId.new(rhs), (yes:, no:))
 }
 
-test "a variable is where the values are that its marks name" fn(heap: Heap) {
+test "a variable is where the values are that its marks name" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // 0(v0): v1 = v0 + v0, which is checked, a call, v3 = v1 + v1, and a jump to 1(v3).
     // 1(v4): return.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 0, 0)
-    draft.call(&[]).drop()
-    sum(&mut draft, 1, 1)
-    draft.jump(1, &[ValueId.new(3)])
-    draft.block(&[.Word]).drop()
-    give_back(&mut draft)
-    draft.function.slots.push(Slot(size: 8, align: 8)).drop()
-    mut case = Case.new(heap, draft.function.move())
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 0, 0)?
+    draft.call(&[])?.drop()
+    sum(&mut draft, 1, 1)?
+    draft.jump(1, &[ValueId.new(3)])?
+    draft.block(&[.Word])?.drop()
+    give_back(&mut draft)?
+    draft.function.slots.push(Slot(size: 8, align: 8))?.drop()
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 1, reg: RBX), (value: 3, reg: RAX)])
     case.loses(2, &[RAX, RDI])
-    case.plan.saved.push(AnyReg.of(RBX))
+    case.plan.saved.push(AnyReg.of(RBX))?
     let steps = [inst(1), inst(2), inst(3)]
-    case.block(&[(reg: RDI, value: 0)], &steps, &[moved(RDI, RAX)])
-    case.block(&[(reg: RDI, value: 4)], &[], &[])
-    case.check(1, 1)
+    case.block(&[(reg: RDI, value: 0)], &steps, &[moved(RDI, RAX)])?
+    case.block(&[(reg: RDI, value: 4)], &[], &[])?
+    case.check(1, 1)?
 
     // From the first instruction on, before the body even, to one byte into the call, which loses it.
-    case.word(&[(block: 0, before: 1, shown: value(0))])
+    case.word(&[(block: 0, before: 1, shown: value(0))])?
     // Over the call and into the next block, up to where the caller has its register back.
-    case.word(&[(block: 0, before: 2, shown: value(1))])
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
     // In its slot always.
-    case.add(8, .Own, Some(Home(base: .Slot(Id.new(0)), offset: 0)), &[])
+    case.add(8, .Own, Some(Home(base: .Slot(Id.new(0)), offset: 0)), &[])?
     // In two parts, both gone at the end of the first block.
     let parts = [
         (block: 0_usize, before: 3_usize, from: 0_u64, size: 8_u64, shown: Shown.Const(7)),
         (block: 0, before: 3, from: 8, size: 8, shown: value(1)),
         (block: 0, before: 4, from: 0, size: 16, shown: .Nowhere),
     ]
-    case.add(16, .Own, None, &parts)
+    case.add(16, .Own, None, &parts)?
     // A number, which the code that panics shows too.
-    case.word(&[(block: 0, before: 1, shown: .Const(9))])
+    case.word(&[(block: 0, before: 1, shown: .Const(9))])?
     // Where a jump copies a value, it is still in the register it was given in.
-    case.word(&[(block: 0, before: 4, shown: value(3))])
+    case.word(&[(block: 0, before: 4, shown: value(3))])?
     // Of no bytes.
-    case.add(0, .Own, None, &[])
+    case.add(0, .Own, None, &[])?
     // 24 bytes past where a value points, all of them.
     let points = [(block: 0_usize, before: 2_usize, from: 0_u64, size: 8_u64, shown: value(1))]
-    case.add(40, .Through(24), None, &points)
+    case.add(40, .Through(24), None, &points)?
     // In a slot that others share: where it is said to be, and nowhere where nothing says so.
     let shared = Home(base: .Slot(Id.new(0)), offset: 0, is_from_start: false)
-    case.add(8, .Own, Some(shared), &[])
+    case.add(8, .Own, Some(shared), &[])?
     let there = [
         (block: 0_usize, before: 2_usize, from: 0_u64, size: 8_u64, shown: Shown.Home),
         (block: 0, before: 3, from: 0, size: 8, shown: .Nowhere),
     ]
-    case.add(8, .Own, Some(shared), &there)
+    case.add(8, .Own, Some(shared), &there)?
 
-    let locator = case.locate()
+    let locator = case.locate()?
     assert(locator.variables.as_slice().iter().all(|located| located.scope is None))
     // The slot is at the stack pointer. Above it are 8 bytes of nothing or of `rbx`, and the 16 of the
     // caller's frame pointer and of the address to return to: 32 in all.
@@ -390,24 +407,25 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
             whole(9, 8, 12, slot),
         ],
     )
+    Ok(())
 }
 
-test "no variable is told to be in a scratch register" fn(heap: Heap) {
+test "no variable is told to be in a scratch register" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A call that takes the two parameters the other way round, so that a ring of moves goes by `r11`.
     let ring = [moved(R11, RDI), moved(RDI, RSI), moved(RSI, R11)]
     let held = [(reg: RDI, value: 0_usize), (reg: RSI, value: 1)]
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word, .Word]).drop()
-    draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
+    draft.call(&[ValueId.new(1), ValueId.new(0)])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.loses(2, &[RAX, RSI, RDI])
-    case.block(&held, &[ring[0], ring[1], ring[2], inst(2)], &[])
-    case.word(&[(block: 0, before: 2, shown: value(0))])
-    case.word(&[(block: 0, before: 2, shown: value(1))])
+    case.block(&held, &[ring[0], ring[1], ring[2], inst(2)], &[])?
+    case.word(&[(block: 0, before: 2, shown: value(0))])?
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
     // The moves are at 4, 8 and 12, and the call at 16.
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[
             whole(0, 0, 9, reg(RDI)),
             whole(0, 16, 17, reg(RSI)),
@@ -417,27 +435,27 @@ test "no variable is told to be in a scratch register" fn(heap: Heap) {
     )
 
     // The same ring on the way to the second block, whose moves stand apart.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word, .Word]).drop()
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
     branch(&mut draft, 0, 1, 1, 2)
-    draft.block(&[]).drop()
-    draft.jump(3, &[])
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
-    case.block(&held, &[], &[])
-    case.block(&[], &[], &[moved(RDI, RSI)])
-    case.block(&[], &[], &[])
-    case.block(&[], &[], &[])
-    case.aside(0, 1, &ring)
-    case.word(&[(block: 0, before: 2, shown: value(0))])
-    case.word(&[(block: 0, before: 2, shown: value(1))])
+    draft.block(&[])?.drop()
+    draft.jump(3, &[])?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
+    case.block(&held, &[], &[])?
+    case.block(&[], &[], &[moved(RDI, RSI)])?
+    case.block(&[], &[], &[])?
+    case.block(&[], &[], &[])?
+    case.aside(0, 1, &ring)?
+    case.word(&[(block: 0, before: 2, shown: value(0))])?
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
     // The move at 8 loses the first value at 9. The ring brings it back from 12 to 16.
     // At 16 the jump from the first arm leaves the second value in both rsi and rdi.
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[
             whole(0, 0, 9, reg(RDI)),
             whole(0, 12, 16, reg(RSI)),
@@ -445,36 +463,39 @@ test "no variable is told to be in a scratch register" fn(heap: Heap) {
             whole(1, 12, 20, reg(RDI)),
         ],
     )
+    Ok(())
 }
 
-test "a loop has what its first way there and its last turn agree of" fn(heap: Heap) {
+test "a loop has what its first way there and its last turn agree of" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // 0(v0): jump to 1(v0).
     // 1(v1): v2 = v1 + v0, and on to 1(v2) or 2.
     // 2: return.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    draft.jump(1, &[ValueId.new(0)])
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 1, 0)
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    draft.jump(1, &[ValueId.new(0)])?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 1, 0)?
     branch(&mut draft, 2, 0, 1, 2)
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 2, reg: RAX)])
-    case.plan.saved.push(AnyReg.of(RBX))
-    case.block(&[(reg: RDI, value: 0)], &[], &[moved(RBX, RDI)])
-    case.block(&[(reg: RBX, value: 1), (reg: RDI, value: 0)], &[inst(2)], &[])
-    case.block(&[], &[], &[])
-    case.aside(1, 0, &[moved(RBX, RAX)])
+    case.plan.saved.push(AnyReg.of(RBX))?
+    case.block(&[(reg: RDI, value: 0)], &[], &[moved(RBX, RDI)])?
+    case.block(&[(reg: RBX, value: 1), (reg: RDI, value: 0)], &[inst(2)], &[])?
+    case.block(&[], &[], &[])?
+    case.aside(1, 0, &[moved(RBX, RAX)])?
     // The parameter of the loop, which the block after it has too, up to where the caller has `rbx` back.
-    case.word(&[(block: 1, before: 2, shown: value(1))])
+    case.word(&[(block: 1, before: 2, shown: value(1))])?
     // One from before the loop.
-    case.word(&[(block: 0, before: 1, shown: value(0))])
+    case.word(&[(block: 0, before: 1, shown: value(0))])?
     // One that is another number at the end of a turn than before the first.
-    case.word(&[(block: 0, before: 1, shown: .Const(1)), (block: 1, before: 3, shown: .Const(2))])
+    case.word(&[(block: 0, before: 1, shown: .Const(1)), (block: 1, before: 3, shown: .Const(2))])?
     // The loop is at 8, its branch at 12, the block after it at 16, and the blocks end at 20.
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[
             whole(0, 8, 17, reg(RBX)),
             whole(1, 0, 20, reg(RDI)),
@@ -482,73 +503,79 @@ test "a loop has what its first way there and its last turn agree of" fn(heap: H
             whole(2, 12, 20, .Const(2)),
         ],
     )
+    Ok(())
 }
 
-test "where two ways meet a value is in the register that both have it in" fn(heap: Heap) {
+test "where two ways meet a value is in the register that both have it in" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // 0(v0, v1): on to 1 or 2.
     // 1: v2 = v0 + v0, and a jump to 3.
     // 2: a call, and a jump to 3.
     // 3: return.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word, .Word]).drop()
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
     branch(&mut draft, 0, 1, 1, 2)
-    draft.block(&[]).drop()
-    sum(&mut draft, 0, 0)
-    draft.jump(3, &[])
-    draft.block(&[]).drop()
-    draft.call(&[]).drop()
-    draft.jump(3, &[])
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    draft.block(&[])?.drop()
+    sum(&mut draft, 0, 0)?
+    draft.jump(3, &[])?
+    draft.block(&[])?.drop()
+    draft.call(&[])?.drop()
+    draft.jump(3, &[])?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 2, reg: RCX)])
     case.loses(3, &[RSI])
-    case.block(&[(reg: RDI, value: 0), (reg: RSI, value: 1)], &[], &[])
-    case.block(&[], &[inst(2)], &[])
-    case.block(&[], &[moved(RCX, RSI), moved(RAX, RSI), inst(3)], &[])
-    case.block(&[(reg: RDI, value: 0)], &[], &[])
-    case.word(&[(block: 0, before: 2, shown: value(0))])
+    case.block(&[(reg: RDI, value: 0), (reg: RSI, value: 1)], &[], &[])?
+    case.block(&[], &[inst(2)], &[])?
+    case.block(&[], &[moved(RCX, RSI), moved(RAX, RSI), inst(3)], &[])?
+    case.block(&[(reg: RDI, value: 0)], &[], &[])?
+    case.word(&[(block: 0, before: 2, shown: value(0))])?
     // The call at 20 loses rsi. Both copies survive, so the first register in order, rax, wins
     // until the join at 24, where the other way has the value in rsi alone.
-    case.word(&[(block: 0, before: 2, shown: value(1))])
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[whole(0, 0, 28, reg(RDI)), whole(1, 0, 21, reg(RSI)), whole(1, 21, 24, reg(RAX))],
     )
+    Ok(())
 }
 
-test "a value that has memory is there from where it is written on" fn(heap: Heap) {
+test "a value that has memory is there from where it is written on" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // The memory is right under the frame pointer, 8 bytes under the 16 of that and of the address to
     // return to.
     let memory = past(.Caller, -24)
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 0, 0)
-    draft.call(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 0, 0)?
+    draft.call(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 1, reg: RAX)])
-    case.plan.spill(ValueId.new(1))
+    case.plan.spill(ValueId.new(1))?
     case.loses(2, &[RAX])
-    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2)], &[])
-    case.word(&[(block: 0, before: 2, shown: value(1))])
-    is_told(&case.locate(), &[whole(0, 8, 16, .At(memory))])
+    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2)], &[])?
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
+    is_told(&case.locate()?, &[whole(0, 8, 16, .At(memory))])
 
     // A parameter is in its register until the block has written it.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 0, 0)
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 0, 0)?
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 0, reg: RDI), (value: 1, reg: RAX)])
-    case.plan.spill(ValueId.new(0))
-    case.block(&[(reg: RDI, value: 0)], &[inst(1)], &[])
-    case.add(8, .Own, Some(Home(base: .Value(ValueId.new(0)), offset: 8)), &[])
+    case.plan.spill(ValueId.new(0))?
+    case.block(&[(reg: RDI, value: 0)], &[inst(1)], &[])?
+    case.add(8, .Own, Some(Home(base: .Value(ValueId.new(0)), offset: 8)), &[])?
     mut behind = memory
     behind.loads[0] = 8
     behind.load_count = 1
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[whole(0, 0, 4, .At(past(.Reg(u8.from(RDI)), 8))), whole(0, 4, 12, .At(behind))],
     )
 
@@ -556,50 +583,53 @@ test "a value that has memory is there from where it is written on" fn(heap: Hea
     // 1(v1): v2 = v1 + v0, and on to 2 or 3.
     // 2: v3 = v1 + v1, and a jump to 1(v3).
     // 3: return.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    draft.jump(1, &[ValueId.new(0)])
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 1, 0)
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    draft.jump(1, &[ValueId.new(0)])?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 1, 0)?
     branch(&mut draft, 2, 0, 2, 3)
-    draft.block(&[]).drop()
-    sum(&mut draft, 1, 1)
-    draft.jump(1, &[ValueId.new(3)])
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    draft.block(&[])?.drop()
+    sum(&mut draft, 1, 1)?
+    draft.jump(1, &[ValueId.new(3)])?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     let param = ValueId.new(1)
     case.given(&[(value: 2, reg: RCX), (value: 3, reg: RAX)])
-    case.plan.spill(param)
+    case.plan.spill(param)?
     let first = [Action.Store(value: param, from: AnyReg.of(RDI))]
-    case.block(&[(reg: RDI, value: 0)], &[], &first)
-    case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])
-    case.block(&[], &[inst(3)], &[.Store(value: param, from: AnyReg.of(RAX))])
-    case.block(&[], &[], &[])
-    case.word(&[(block: 1, before: 2, shown: value(1))])
+    case.block(&[(reg: RDI, value: 0)], &[], &first)?
+    case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])?
+    case.block(&[], &[inst(3)], &[.Store(value: param, from: AnyReg.of(RAX))])?
+    case.block(&[], &[], &[])?
+    case.word(&[(block: 1, before: 2, shown: value(1))])?
     // The next one is written at 20, at the end of the turn, and the last block is at 24.
-    is_told(&case.locate(), &[whole(0, 8, 21, .At(memory)), whole(0, 24, 28, .At(memory))])
+    is_told(&case.locate()?, &[whole(0, 8, 21, .At(memory)), whole(0, 24, 28, .At(memory))])
+    Ok(())
 }
 
-test "where a check fails is told what was so before its first instruction" fn(heap: Heap) {
+test "where a check fails is told what was so before its first instruction" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // v2 = v0 + v1 and v3 = v2 + v0, with one check of both.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word, .Word]).drop()
-    sum(&mut draft, 0, 1)
-    sum(&mut draft, 2, 0)
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
+    sum(&mut draft, 0, 1)?
+    sum(&mut draft, 2, 0)?
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
     case.given(&[(value: 2, reg: RAX), (value: 3, reg: RCX)])
-    case.block(&[(reg: RDI, value: 0), (reg: RBX, value: 1)], &[inst(2), inst(3)], &[])
-    case.check(2, 3)
+    case.block(&[(reg: RDI, value: 0), (reg: RBX, value: 1)], &[inst(2), inst(3)], &[])?
+    case.check(2, 3)?
     // The panic that is called loses `rdi`, and keeps `rbx`.
-    case.word(&[(block: 0, before: 2, shown: value(0))])
-    case.word(&[(block: 0, before: 2, shown: value(1))])
+    case.word(&[(block: 0, before: 2, shown: value(0))])?
+    case.word(&[(block: 0, before: 2, shown: value(1))])?
     // From between the two on.
-    case.word(&[(block: 0, before: 3, shown: .Const(5))])
+    case.word(&[(block: 0, before: 3, shown: .Const(5))])?
     // The return is at 12, and the check goes to 16.
     is_told(
-        &case.locate(),
+        &case.locate()?,
         &[
             whole(0, 0, 16, reg(RDI)),
             whole(1, 0, 16, reg(RBX)),
@@ -607,35 +637,36 @@ test "where a check fails is told what was so before its first instruction" fn(h
             whole(2, 8, 16, .Const(5)),
         ],
     )
+    Ok(())
 }
 
-test "a variable is told of in the code of its scope" fn(heap: Heap) {
+test "a variable is told of in the code of its scope" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The bytes 10 to 50 of the source are a block, and in it 20 to 40 are another. Of three instructions the
     // first and the last are in the outer one, and the second in the inner one, with a check of each of
     // the last two.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
     for _ in 0_usize..3 {
-        sum(&mut draft, 0, 0)
+        sum(&mut draft, 0, 0)?
     }
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
-    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2), inst(3)], &[])
-    case.check(2, 2)
-    case.check(3, 3)
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
+    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2), inst(3)], &[])?
+    case.check(2, 2)?
+    case.check(3, 3)?
     let places = [(at: 4_usize, source: 12_usize), (at: 8, source: 22), (at: 12, source: 45)]
     for (at:, source:) in &places {
-        case.rows.push(*at, CodePlace(call: None, source: *source))
+        case.rows.push(*at, CodePlace(call: None, source: *source))?
     }
-    case.rows.push(20, CodePlace(call: None, source: 22))
-    case.rows.push(24, CodePlace(call: None, source: 45))
+    case.rows.push(20, CodePlace(call: None, source: 22))?
+    case.rows.push(24, CodePlace(call: None, source: 45))?
     // The inner one's stands first, and is the last told of.
-    case.word(&[(block: 0, before: 1, shown: .Const(3)), (block: 0, before: 2, shown: .Const(4))])
-    case.word(&[(block: 0, before: 1, shown: .Const(2))])
-    case.word(&[(block: 0, before: 1, shown: .Const(1))])
+    case.word(&[(block: 0, before: 1, shown: .Const(3)), (block: 0, before: 2, shown: .Const(4))])?
+    case.word(&[(block: 0, before: 1, shown: .Const(2))])?
+    case.word(&[(block: 0, before: 1, shown: .Const(1))])?
     case.names[0] = Some(Span.new(20, 40))
     case.names[1] = Some(Span.new(10, 50))
-    let locator = case.locate()
+    let locator = case.locate()?
     let expected = [
         (variable: 2_usize, scope: None),
         (variable: 1, scope: Some(0_usize)),
@@ -657,36 +688,38 @@ test "a variable is told of in the code of its scope" fn(heap: Heap) {
             whole(0, 20, 24, .Const(4)),
         ],
     )
+    Ok(())
 }
 
 test "what every way goes by stays known where a way leads out of the scope and back" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // 0(v0): v1 = v0 + v0, and a jump to 1.
     // 1: v2 = v0 + v0, and on to 2 or 3.
     // 2: v3 = v0 + v0, and a jump to 1.
     // 3: return.
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word]).drop()
-    sum(&mut draft, 0, 0)
-    draft.jump(1, &[])
-    draft.block(&[]).drop()
-    sum(&mut draft, 0, 0)
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    sum(&mut draft, 0, 0)?
+    draft.jump(1, &[])?
+    draft.block(&[])?.drop()
+    sum(&mut draft, 0, 0)?
     branch(&mut draft, 2, 0, 2, 3)
-    draft.block(&[]).drop()
-    sum(&mut draft, 0, 0)
-    draft.jump(1, &[])
-    draft.block(&[]).drop()
-    give_back(&mut draft)
-    mut case = Case.new(heap, draft.function.move())
-    case.block(&[(reg: RDI, value: 0)], &[inst(1)], &[])
-    case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])
-    case.block(&[(reg: RDI, value: 0)], &[inst(3)], &[])
-    case.block(&[], &[], &[])
+    draft.block(&[])?.drop()
+    sum(&mut draft, 0, 0)?
+    draft.jump(1, &[])?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+    mut case = Case.new(heap, draft.function.move())?
+    case.block(&[(reg: RDI, value: 0)], &[inst(1)], &[])?
+    case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])?
+    case.block(&[(reg: RDI, value: 0)], &[inst(3)], &[])?
+    case.block(&[], &[], &[])?
     // The bytes 10 to 50 of the source are the scope, which the blocks from 16 on are not in.
-    case.rows.push(4, CodePlace(call: None, source: 12))
-    case.rows.push(16, CodePlace(call: None, source: 60))
-    case.word(&[(block: 0, before: 1, shown: .Const(1))])
+    case.rows.push(4, CodePlace(call: None, source: 12))?
+    case.rows.push(16, CodePlace(call: None, source: 60))?
+    case.word(&[(block: 0, before: 1, shown: .Const(1))])?
     case.names[0] = Some(Span.new(10, 50))
-    is_told(&case.locate(), &[whole(0, 4, 16, .Const(1))])
+    is_told(&case.locate()?, &[whole(0, 4, 16, .Const(1))])
+    Ok(())
 }

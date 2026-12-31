@@ -110,25 +110,28 @@ test "a method is what its name says" {
 }
 
 @when(test)
-fn shown<T: Parse + Show>(heap: Heap, text: &Str) -> Option<String> {
+fn shown<T: Parse + Show>(heap: Heap, text: &Str) -> Result<Option<String>, OutOfMemory> {
     match T.parse(text) {
-        Ok(value) => Some(String.from(heap, "${value}")),
-        Err(_) => None,
+        Ok(value) => Ok(Some(String.from(heap, "${value}")?)),
+        Err(_) => Ok(None),
     }
 }
 
-test "each of what a program reads of a text is read by one trait" fn(heap: Heap) {
-    assert(shown<Method>(heap, "PUT") == Some(String.from(heap, "PUT")))
-    assert(shown<Ip>(heap, "::1") == Some(String.from(heap, "::1")))
-    assert(shown<Address>(heap, "[::1]:2") == Some(String.from(heap, "[::1]:2")))
+test "each of what a program reads of a text is read by one trait" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    assert(shown<Method>(heap, "PUT")? == Some(String.from(heap, "PUT")?))
+    assert(shown<Ip>(heap, "::1")? == Some(String.from(heap, "::1")?))
+    assert(shown<Address>(heap, "[::1]:2")? == Some(String.from(heap, "[::1]:2")?))
     let date = "2026-12-24T18:30:00Z"
-    assert(shown<Date>(heap, date) == Some(String.from(heap, date)))
+    assert(shown<Date>(heap, date)? == Some(String.from(heap, date)?))
     for none in &[
-        shown<Method>(heap, ""),
-        shown<Ip>(heap, ""),
-        shown<Address>(heap, ""),
-        shown<Date>(heap, ""),
+        shown<Method>(heap, "")?,
+        shown<Ip>(heap, "")?,
+        shown<Address>(heap, "")?,
+        shown<Date>(heap, "")?,
     ] {
         assert(none is None)
     }
+    Ok(())
 }

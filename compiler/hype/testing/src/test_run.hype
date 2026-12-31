@@ -59,11 +59,11 @@ export fn run{Clock, Out, Processes, Threads}(
     for package in packages {
         let place = TestPlace(executable: &package.executable, folder: &package.folder)
         for test in &package.tests {
-            tests.push(Listed(place:, test:))
-            names.push(String.from(heap, test.label.shown.as_str()))
+            tests.push(Listed(place:, test:))?
+            names.push(String.from(heap, test.label.shown.as_str())?)?
         }
     }
-    let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
+    let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed)?)
     // Those that failed in one of their cases.
     let failures = Mutex<Vec<(at: usize, first: Outcome)>>.new(Vec.new(heap))
     let next = Atomic.new(0_usize)
@@ -83,7 +83,13 @@ export fn run{Clock, Out, Processes, Threads}(
                 match tests[at].run(heap, options, at, &report) {
                     Ok(outcome) => {
                         if !outcome.is_passed() && tests[at].test.runs is .Cases(_) {
-                            failures.lock(move |all| all.push((at:, first: outcome.move())))
+                            let kept: Result<(), OutOfMemory> = failures.lock(
+                                move |all| all.push((at:, first: outcome.move())),
+                            )
+                            if kept is Err(_) {
+                                failed.lock(|failed| *failed = Some(.OutOfMemory))
+                                break
+                            }
                             continue
                         }
                         TestEnd.Ran(outcome: outcome.move(), case: None)
@@ -92,8 +98,8 @@ export fn run{Clock, Out, Processes, Threads}(
                 }
             }
             // Printed inside the lock, so the lines keep their order.
-            let printed = report.lock(
-                move |report| print_all{Out}(heap, &report.ended(at, end.move())),
+            let printed: Result<(), LoadError> = report.lock(
+                move |report| print_all{Out}(heap, &report.ended(at, end.move())?),
             )
             if printed.move() is Err(error) {
                 failed.lock(move |failed| *failed = Some(error.move()))
@@ -110,10 +116,10 @@ export fn run{Clock, Out, Processes, Threads}(
     failures.as_mut_slice().sort_by_key(|it| it.at)
     mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
-        let end = tests[at].case_test(options).find(heap, first.move(), &mut left)
-        print_all{Out}(heap, &report.ended(at, end.move()))?
+        let end = tests[at].case_test(options).find(heap, first.move(), &mut left)?
+        print_all{Out}(heap, &report.ended(at, end.move())?)?
     }
-    print_all{Out}(heap, &report.summary())?
+    print_all{Out}(heap, &report.summary()?)?
     Ok(TestsRan(has_failed: report.move().into_failed()))
 }
 
@@ -141,7 +147,14 @@ impl Listed {
         match run.move().read(Some(slow))? {
             .Ended(outcome) => Ok(outcome.move()),
             .Late(run) => {
-                report.lock(|report| tell{Out}(&report.slow(at, SLOW_S)))
+                let done: Result<(), OutOfMemory> = report.lock(|report| {
+                    tell{Out}(&report.slow(at, SLOW_S)?)
+                    Ok(())
+                })
+                if done is Err(_) {
+                    run.move().stop()
+                    fail .OutOfMemory
+                }
                 run.move().to_end()
             },
         }
@@ -178,22 +191,25 @@ impl Listed {
 
 /// A package `p` of the tests named, that all run so.
 @when(test)
-fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> PackageTests {
-    let tests = names
-        .iter()
-        .map(
-            |name| PackageTest(
-                label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
+fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> Result<PackageTests, OutOfMemory> {
+    mut tests = Vec<PackageTest>.new(heap)
+    for name in names {
+        let shown = String.from(heap, *name)?
+        tests.push(
+            PackageTest(
+                label: TestLabel.new(heap, Some("p"), shown.move())?,
                 runs:,
                 has_effects: false,
                 has_passed: false,
             ),
-        )
-        .collect(heap)
-    PackageTests(
-        tests: tests.move(),
-        executable: String.from(heap, "x"),
-        folder: String.from(heap, "."),
+        )?
+    }
+    Ok(
+        PackageTests(
+            tests: tests.move(),
+            executable: String.from(heap, "x")?,
+            folder: String.from(heap, ".")?,
+        ),
     )
 }
 
@@ -210,8 +226,10 @@ impl Script for OneMissing {
     }
 }
 
-test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
-    let package = package_of(heap, &["a", "b", "c"], .Alike)
+test "a test that takes long is named once" fn{Clock, Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let package = package_of(heap, &["a", "b", "c"], .Alike)?
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
     with Out = &printed {
@@ -233,10 +251,13 @@ test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
+    Ok(())
 }
 
-test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap) {
-    mut package = package_of(heap, &["c", "a"], .Alike)
+test "a test that is known to pass is not started" fn{Clock, Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut package = package_of(heap, &["c", "a"], .Alike)?
     package.tests[0].has_passed = true
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
@@ -256,18 +277,19 @@ test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
+    Ok(())
 }
 
 /// Keeps the lines that say how a test ended.
 @when(test)
-fn ends(text: &Str, heap: Heap) -> String {
+fn ends(text: &Str, heap: Heap) -> Result<String, OutOfMemory> {
     mut ends = String.new(heap)
     for line in text.lines() {
         if line.contains(" ... ") {
-            ends.append("${line}\n")
+            ends.append("${line}\n")?
         }
     }
-    ends.move()
+    Ok(ends.move())
 }
 
 /// Each fails, and where `a` and `b` run at once `a` ends last.
@@ -283,8 +305,8 @@ impl Script for SecondFirst {
 
 test "failures are searched in the order of the tests, whichever ended first" fn{Clock, Threads}(
     heap: Heap,
-) {
-    let package = package_of(heap, &["a", "b"], .Cases(1))
+) -> Result<(), OutOfMemory> {
+    let package = package_of(heap, &["a", "b"], .Cases(1))?
     let children = ScriptedChildren.new(heap, SecondFirst())
     let printed = Printed.new(heap)
     with Out = &printed {
@@ -298,10 +320,15 @@ test "failures are searched in the order of the tests, whichever ended first" fn
         test p/b ... failed at case 1 of 1
 
     "
-    printed.text.lock(|text| assert(ends(text, heap).as_str() == expected))
+    printed.text.lock(|text| {
+        assert(ends(text, heap)?.as_str() == expected)
+        Ok(())
+    })
 }
 
-test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
+test "the tries of a test run at once where it uses no effect" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let cases = [
         (jobs: None, has_effects: false, width: 16_usize),
         (jobs: Some(3_usize), has_effects: false, width: 3),
@@ -309,7 +336,7 @@ test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
         (jobs: Some(3), has_effects: true, width: 1),
         (jobs: None, has_effects: true, width: 1),
     ]
-    mut package = package_of(heap, &["a"], .Cases(1))
+    mut package = package_of(heap, &["a"], .Cases(1))?
     let test = &mut package.tests[0]
     let place = TestPlace(executable: "x", folder: ".")
     for case in &cases {
@@ -318,4 +345,5 @@ test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
         let options = TestOptions(jobs:, seed: None, times: 1, is_rerun: false)
         assert(Listed(place:, test:).case_test(options).width == width)
     }
+    Ok(())
 }

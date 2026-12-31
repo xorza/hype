@@ -3,7 +3,7 @@
 
 use core.cmp.Ordering
 use core.ops.Destroy
-use intrinsics.{heap_alloc, heap_free, out_of_memory}
+use intrinsics.{heap_alloc, heap_free}
 use platform.contract.bytes_at
 use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units}
 use platform.variables.each_kept
@@ -15,33 +15,23 @@ local struct WideText { pub start: *mut u16, pub len: usize, room: usize }
 
 impl WideText {
     /// Room for `room` units.
-    fn new(room: usize) -> WideText {
-        let start: *mut u16 = match unsafe { heap_alloc(room * 2, 2) } {
-            Some(start) => start.cast(),
-            None => out_of_memory(),
-        }
-        WideText(start:, len: 0, room:)
-    }
-
-    local fn of(bytes: &[u8]) -> WideText {
-        // A byte is a unit at most.
-        mut text = WideText.new(bytes.len())
-        text.push_text(bytes)
-        text.move()
+    fn new(room: usize) -> Result<WideText, OutOfMemory> {
+        let start = unsafe { heap_alloc(room * 2, 2) } else { fail OutOfMemory() }
+        Ok(WideText(start: start.cast(), len: 0, room:))
     }
 
     /// The command line of a program, with a zero at its end, by the
     /// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments):
     /// each argument between quotes, one inside after a backslash, and the backslashes before a quote
     /// doubled.
-    pub fn line(command: &Command) -> WideText {
+    pub fn line(command: &Command) -> Result<WideText, OutOfMemory> {
         // A byte is a unit at most, and two where it is one that takes a backslash; then two quotes and
         // a space or the zero.
         mut room = command.program.len() * 2 + 3
         for arg in command.args {
             room += arg.len() * 2 + 3
         }
-        mut line = WideText.new(room)
+        mut line = WideText.new(room)?
         // The backslashes of the name are themselves, and it holds no quote.
         line.push(QUOTE)
         line.push_text(command.program.as_bytes())
@@ -51,36 +41,39 @@ impl WideText {
             line.push_arg(*arg)
         }
         line.push(0)
-        line.move()
+        Ok(line.move())
     }
 
     /// The environment of a command's child, each variable with a zero after it and another at the end.
     /// They are in the order of their names, [as the system asks](https://learn.microsoft.com/en-us/windows/win32/procthread/changing-environment-variables):
     /// this program's are, as it was started so.
-    pub fn vars(command: &Command, order: &fn(&[u8], &[u8]) -> Ordering) -> WideText {
+    pub fn vars(
+        command: &Command,
+        order: &fn(&[u8], &[u8]) -> Ordering,
+    ) -> Result<WideText, OutOfMemory> {
         // A byte is a unit at most.
         mut room = 2_usize
-        each_kept(command, |text| room += unsafe { bytes_at(text) }.len() + 1)
+        each_kept(command, |text| room += unsafe { bytes_at(text) }.len() + 1)?
         for one in command.vars {
             if one.value is Some(value) {
                 room += one.name.len() + value.len() + 2
             }
         }
-        mut vars = WideText.new(room)
+        mut vars = WideText.new(room)?
         mut last: Option<usize> = None
         each_kept(command, |text| {
             let text = unsafe { bytes_at(text) }
             last = vars.push_vars(command.vars, last, Some(name_of(text)), order)
             vars.push_text(text)
             vars.push(0)
-        })
+        })?
         vars.push_vars(command.vars, last, None, order).drop()
         // Of none there are two zeros too.
         if vars.len == 0 {
             vars.push(0)
         }
         vars.push(0)
-        vars.move()
+        Ok(vars.move())
     }
 
     /// Those of `from` whose names are after that of the one at `last`, where there is one, and before
@@ -198,7 +191,7 @@ fn is_end(units: &[u16], end: &Str) -> bool {
 }
 
 /// What a command line is written of is what the library reads from it.
-test "a line is split into the arguments it is of" {
+test "a line is split into the arguments it is of" fn() -> Result<(), OutOfMemory> {
     let args = [
         "",
         " ",
@@ -214,8 +207,8 @@ test "a line is split into the arguments it is of" {
         "\"\"",
     ]
     let program = "a b\\c.exe"
-    let line = WideText.line(&Command(program:, args: &args))
-    let texts = unsafe { args_of(line.start) }
+    let line = WideText.line(&Command(program:, args: &args))?
+    let texts = unsafe { args_of(line.start) }?
     assert(texts.count == args.len() + 1)
     unsafe {
         assert(bytes_at(texts.starts.read()) == program.as_bytes())
@@ -223,12 +216,13 @@ test "a line is split into the arguments it is of" {
             assert(bytes_at(texts.starts.add(at + 1).read()) == args[at].as_bytes())
         }
     }
+    Ok(())
 }
 
-test "a line is quoted by the rules of C" {
+test "a line is quoted by the rules of C" fn() -> Result<(), OutOfMemory> {
     // The name's backslash is itself, and of an argument those before a quote are doubled.
     let args = ["a\\\"b\\", "c\\d"]
-    let line = WideText.line(&Command(program: "p\\", args: &args))
+    let line = WideText.line(&Command(program: "p\\", args: &args))?
     let expected = "\"p\\\" \"a\\\\\\\"b\\\\\" \"c\\d\"\0"
     assert(line.len == expected.len())
     mut at = 0_usize
@@ -236,16 +230,18 @@ test "a line is quoted by the rules of C" {
         assert(unsafe { line.start.add(at).read() } == unit)
         at += 1
     }
+    Ok(())
 }
 
-test "a batch file is told by the end of its name" fn(heap: Heap) {
+test "a batch file is told by the end of its name" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let units = |name: &Str| Units.new(name.as_bytes()).collect(heap)
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
-        assert(is_batch(&units(*name)))
+        assert(is_batch(&units(*name)?))
     }
     for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". .", "é.ba", "😀a"] {
-        assert(!is_batch(&units(*name)))
+        assert(!is_batch(&units(*name)?))
     }
+    Ok(())
 }
 
 /// The order of two names that differ in their first byte, whatever case it is in.
@@ -254,7 +250,7 @@ fn by_first(a: &[u8], b: &[u8]) -> Ordering {
     (a[0] | 0x20).cmp(&(b[0] | 0x20))
 }
 
-test "the variables of a child are in the order of their names" {
+test "the variables of a child are in the order of their names" fn() -> Result<(), OutOfMemory> {
     let vars = [
         Variable(name: "e", value: Some("")),
         Variable(name: "Z", value: Some("26")),
@@ -263,7 +259,7 @@ test "the variables of a child are in the order of their names" {
         Variable(name: "f", value: None),
         Variable(name: "a", value: Some("1")),
     ]
-    mut found = WideText.new(64)
+    mut found = WideText.new(64)?
     mut last: Option<usize> = None
     for text in &["=D:=D:\\x", "B=2", "d=4"] {
         last = found.push_vars(&vars, last, Some(name_of(text.as_bytes())), by_first)
@@ -280,4 +276,5 @@ test "the variables of a child are in the order of their names" {
     }
     assert(name_of("=D:=D:\\x".as_bytes()) == "=D:".as_bytes())
     assert(name_of("PATH=a=b".as_bytes()) == "PATH".as_bytes())
+    Ok(())
 }

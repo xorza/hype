@@ -36,37 +36,40 @@ impl Checks {
 impl Site {
     /// Where the operation branches to panic. An operation with two checks of one kind, as a
     /// product has, takes one label after the other, and they share the code.
-    pub fn label(self: &mut Self, code: &mut Code, kind: PanicKind) -> Label {
+    pub fn label(self: &mut Self, code: &mut Code, kind: PanicKind) -> Result<Label, OutOfMemory> {
         if self.checks.list.last() is Some(check) &&
                 check.kind == kind &&
                 check.origin == self.origin {
             let label = check.label
             let last = self.checks.list.last_mut() else { panic("there is one") }
             last.last = self.value
-            return label
+            return Ok(label)
         }
-        let label = code.label()
+        let label = code.label()?
         self.checks.list.push(
             Check(kind:, origin: self.origin, label:, first: self.value, last: self.value),
-        )
-        label
+        )?
+        Ok(label)
     }
 }
 
-test "checks of one kind in a row share the code that panics" fn(heap: Heap) {
+test "checks of one kind in a row share the code that panics" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut checks = Checks.new(heap)
     mut code = Code.new(heap)
     let origin = Id<Origin>.new(0)
     let (overflow:, index:) = (overflow: PanicKind.Overflow, index: PanicKind.IndexOutOfBounds)
-    let first = checks.at(ValueId.new(1), origin).label(&mut code, overflow)
-    assert(checks.at(ValueId.new(2), origin).label(&mut code, overflow) == first)
+    let first = checks.at(ValueId.new(1), origin).label(&mut code, overflow)?
+    assert(checks.at(ValueId.new(2), origin).label(&mut code, overflow)? == first)
     assert(checks.list.len() == 1)
     assert(checks.list[0].first == ValueId.new(1))
     assert(checks.list[0].last == ValueId.new(2))
     // Of another kind, of the first again past that one, and of another place.
-    checks.at(ValueId.new(3), origin).label(&mut code, index).drop()
-    assert(checks.at(ValueId.new(4), origin).label(&mut code, overflow) != first)
+    checks.at(ValueId.new(3), origin).label(&mut code, index)?.drop()
+    assert(checks.at(ValueId.new(4), origin).label(&mut code, overflow)? != first)
     assert(checks.list.len() == 3)
-    checks.at(ValueId.new(5), Id.new(1)).label(&mut code, overflow).drop()
+    checks.at(ValueId.new(5), Id.new(1)).label(&mut code, overflow)?.drop()
     assert(checks.list.len() == 4)
+    Ok(())
 }

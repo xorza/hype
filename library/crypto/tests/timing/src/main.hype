@@ -12,17 +12,17 @@ use std.env.Env
 use std.out.Out
 use std.random.Random
 
-fn main{Env, Out}(heap: Heap) {
+fn main{Env, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(is_under_valgrind())
     if has_leaked() {
-        return
+        return Ok(())
     }
     by_hash(sha256.Digest.new())
     by_hash(sha512.Digest.new384())
     by_hash(sha3.Digest.new256())
-    by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))
-    by_cipher(heap, &AesGcm.from_128(&secret(Array.filled(1))))
-    by_cipher(heap, &AesGcm.from_256(&secret(Array.filled(1))))
+    by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))?
+    by_cipher(heap, &AesGcm.from_128(&secret(Array.filled(1))))?
+    by_cipher(heap, &AesGcm.from_256(&secret(Array.filled(1))))?
     for curve in &[ecdh.Curve.X25519, .P256, .P384] {
         by_agreement(*curve)
     }
@@ -32,6 +32,7 @@ fn main{Env, Out}(heap: Heap) {
     by_mlkem()
     by_rsa()
     Out.print("every function ran")
+    Ok(())
 }
 
 fn by_hash<H: Hash>(new: H) {
@@ -55,12 +56,12 @@ fn by_hash<H: Hash>(new: H) {
     hkdf.expand(new.move(), out, &[1, 2, 3], &mut made)
 }
 
-fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
+fn by_cipher<C: Aead>(heap: Heap, cipher: &C) -> Result<(), OutOfMemory> {
     let nonce = Array<u8, 12>.filled(2)
     for len in &[0_usize, 1, 15, 16, 63, 64, 65, 128, 1000] {
         mut text = Vec<u8>.new(heap)
         for _ in 0..*len {
-            text.push_all(&secret([3]))
+            text.push_all(&secret([3]))?
         }
         mut tag = cipher.seal(&nonce, &mut text, &[1, 2, 3])
         public(&mut text)
@@ -68,6 +69,7 @@ fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
         assert(cipher.open(&nonce, &mut text, &tag, &[1, 2, 3]) is Ok(_))
         assert(cipher.open(&nonce, &mut text, &tag, &[1, 2]) is Err(_))
     }
+    Ok(())
 }
 
 fn by_agreement(curve: ecdh.Curve) {

@@ -4,6 +4,7 @@ use program.def.DefId
 use program.error.trait_error.{DynWhy, NoDyn}
 use program.goal.self_arg
 use program.names.def_path
+use program.reported.or_reported
 use program.signature.Signature
 use program.trait_ref.{Bound, NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId}
@@ -40,31 +41,39 @@ pub fn stated_ty(program: &Program, dyn_ty: DynTy, item: DefId) -> Option<TyId> 
 }
 
 /// What the associated type `assoc` of `dyn_ty` is: what it states, or a bound of its trait's does.
-pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Option<TyId> {
+pub fn dyn_assoc_ty(
+    program: &mut Program,
+    dyn_ty: DynTy,
+    assoc: AssocTy,
+) -> Result<Option<TyId>, OutOfMemory> {
     if stated_ty(program, dyn_ty, assoc.item) is Some(ty) {
-        return Some(ty)
+        return Ok(Some(ty))
     }
-    let ty = program.types.intern(.Dyn(dyn_ty))
-    let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
-    let held = Vec.from(program.heap, [StatedBound(trait_ref:, stated: NO_STATED)])
+    let ty = program.types.intern(.Dyn(dyn_ty))?
+    let trait_ref = dyn_trait_ref(program, ty, dyn_ty)?
+    let held = Vec.from(program.heap, [StatedBound(trait_ref:, stated: NO_STATED)])?
     stated_of(program, held.move(), assoc)
 }
 
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
-pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
+pub fn dyn_trait_ref(
+    program: &mut Program,
+    self_ty: TyId,
+    dyn_ty: DynTy,
+) -> Result<TraitRef, OutOfMemory> {
     mut args = Vec<Arg>.new(program.heap)
-    args.push(.Ty(self_ty))
-    args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])
-    let args = program.types.args.intern(&args)
-    program.trait_ref(dyn_ty.def, args)
+    args.push(.Ty(self_ty))?
+    args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])?
+    let args = program.types.args.intern(&args)?
+    Ok(program.trait_ref(dyn_ty.def, args))
 }
 
 /// The trait of `dyn_ty` and every trait it builds on, in turn, each once, the `dyn`
 /// itself their `Self`: the traits a `dyn` implements. Traits that bound each other in a
 /// circle are reported, and this stops where they are.
-pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec<TraitRef> {
-    let ty = program.types.intern(.Dyn(dyn_ty))
-    let held = Vec.from(program.heap, [dyn_trait_ref(program, ty, dyn_ty)])
+pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Result<Vec<TraitRef>, OutOfMemory> {
+    let ty = program.types.intern(.Dyn(dyn_ty))?
+    let held = Vec.from(program.heap, [dyn_trait_ref(program, ty, dyn_ty)?])?
     with_supertraits(program, held.move())
 }
 
@@ -72,8 +81,11 @@ pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec<TraitRef> {
 /// trait, the `dyn` its `Self`: every function of [`dyn_traits`] that
 /// takes `self` by reference, in the order each trait declares them. One that takes
 /// `self` by value is not called through a `dyn`.
-pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec<(def: DefId, args: ArgsId)> {
-    let traits = dyn_traits(program, dyn_ty)
+pub fn dyn_slots(
+    program: &mut Program,
+    dyn_ty: DynTy,
+) -> Result<Vec<(def: DefId, args: ArgsId)>, OutOfMemory> {
+    let traits = dyn_traits(program, dyn_ty)?
     mut slots = Vec<(args: ArgsId, def: DefId)>.new(program.heap)
     for held in traits.move() {
         for item in program.members.items_of(held.def) {
@@ -87,11 +99,11 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec<(def: DefId, args:
                 !is_own_generic &&
                 program.types[program.types.lists[signature.params][0]] is .Ref(..)
             if takes_reference {
-                slots.push((def: *item, args: held.args))
+                slots.push((def: *item, args: held.args))?
             }
         }
     }
-    slots
+    Ok(slots.move())
 }
 
 /// The signature of a trait's function, which is read with the declarations. None where it has an
@@ -113,52 +125,56 @@ fn takes_value(program: &Program, signature: Signature) -> bool {
 /// The first of what the trait of `dyn_ty` and those it builds on declare that a `dyn` cannot have,
 /// and why, as Rust's dyn compatibility rules say: a function that takes `self` by value is not
 /// called through a `dyn`, and is no obstacle.
-pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
+pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Result<Option<NoDyn>, OutOfMemory> {
     let dyn_ty = dyn_ty.unmarked()
     if program.traits.dyn_refusals.get(&dyn_ty) is Some(found) {
-        return *found
+        return Ok(*found)
     }
-    let found = find_dyn_refusal(program, dyn_ty)
-    program.traits.dyn_refusals.insert(dyn_ty, found)
-    found
+    let found = find_dyn_refusal(program, dyn_ty)?
+    program.traits.dyn_refusals.insert(dyn_ty, found)?
+    Ok(found)
 }
 
-fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
-    for held in dyn_traits(program, dyn_ty) {
+fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Result<Option<NoDyn>, OutOfMemory> {
+    for held in dyn_traits(program, dyn_ty)? {
         mut open = Vec<DefId>.new(program.heap)
         for item in program.members.items_of(held.def) {
             if program.defs[*item].kind == .AssocType {
-                open.push(*item)
+                open.push(*item)?
             }
         }
         mut unstated = Vec<DefId>.new(program.heap)
         for item in open.move() {
-            if dyn_assoc_ty(program, dyn_ty, AssocTy(item:, args: held.args)) is None {
-                unstated.push(item)
+            if dyn_assoc_ty(program, dyn_ty, AssocTy(item:, args: held.args))? is None {
+                unstated.push(item)?
             }
         }
-        if trait_refusal(program, held.def, &unstated) is Some(why) {
-            return Some(why)
+        if trait_refusal(program, held.def, &unstated)? is Some(why) {
+            return Ok(Some(why))
         }
     }
-    None
+    Ok(None)
 }
 
 /// Whether the trait of `of` has a `dyn`, once that states what it has to.
-pub fn has_dyn(program: &mut Program, of: TraitRef) -> bool {
-    let held = with_supertraits(program, Vec.from(program.heap, [of]))
-    held.iter().all(|held| trait_refusal(program, held.def, &[]) is None)
+pub fn has_dyn(program: &mut Program, of: TraitRef) -> Result<bool, OutOfMemory> {
+    let held = with_supertraits(program, Vec.from(program.heap, [of])?)?
+    held.iter().try_all(|held| Ok(trait_refusal(program, held.def, &[])? is None))
 }
 
 /// Why a `dyn` that has the trait `def` has no table, where nothing states the types `unstated` of it.
-fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option<NoDyn> {
-    if gives_self(program, def) {
-        return Some(.SelfGiven(def))
+fn trait_refusal(
+    program: &Program,
+    def: DefId,
+    unstated: &[DefId],
+) -> Result<Option<NoDyn>, OutOfMemory> {
+    if gives_self(program, def)? {
+        return Ok(Some(.SelfGiven(def)))
     }
     for item in program.members.items_of(def) {
         if program.defs[*item].kind == .AssocType {
             if unstated.contains(item) {
-                return Some(.AssocType(*item))
+                return Ok(Some(.AssocType(*item)))
             }
             continue
         }
@@ -176,31 +192,31 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option<No
         }
         // An effect's is called with the room of the largest implementation, which are known.
         if signature.asyncness == .Async && !is_effect(program, def) {
-            return Some(.Function(def: *item, why: .Async))
+            return Ok(Some(.Function(def: *item, why: .Async)))
         }
-        if dyn_why(program, def, *item, signature) is Some(why) {
-            return Some(.Function(def: *item, why:))
+        if dyn_why(program, def, *item, signature)? is Some(why) {
+            return Ok(Some(.Function(def: *item, why:)))
         }
     }
-    None
+    Ok(None)
 }
 
 /// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds, or that
 /// states it for an associated type.
-fn gives_self(program: &Program, def: DefId) -> bool {
+fn gives_self(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
     for nth in program.defs.bounds[def] {
         let Bound(trait_ref: bound, stated:, ..) = program.defs.predicates[nth]
         let own = if is_self(program, self_arg(program, bound)) { 1_usize } else { 0 }
         mut given = program.types.args[bound.args][own..].iter()
-        if given.any(|arg| program.types.holds_param(*arg, 0)) {
-            return true
+        if given.try_any(|arg| program.types.holds_param(*arg, 0))? {
+            return Ok(true)
         }
         mut stated = program.types.lists[stated.tys].iter()
-        if stated.any(|ty| program.types.holds_param(.Ty(*ty), 0)) {
-            return true
+        if stated.try_any(|ty| program.types.holds_param(.Ty(*ty), 0))? {
+            return Ok(true)
         }
     }
-    false
+    Ok(false)
 }
 
 /// Why a table cannot hold the function `item`, of `signature`, of the trait or the effect
@@ -210,53 +226,58 @@ pub fn dyn_why(
     owner: DefId,
     item: DefId,
     signature: Signature,
-) -> Option<DynWhy> {
+) -> Result<Option<DynWhy>, OutOfMemory> {
     let params = &program.types.lists[signature.params]
     let written = written_generic_count(program, item)
     if takes_value(program, signature) {
-        None
+        Ok(None)
     } else if written != program.defs.generics[owner].len() {
-        Some(.Generic)
+        Ok(Some(.Generic))
     } else if written != program.defs.generics[item].len() {
-        Some(.Effect)
+        Ok(Some(.Effect))
     } else if !signature.has_receiver {
-        Some(.NoSelf)
+        Ok(Some(.NoSelf))
     } else {
         mut others = params[1..].iter()
-        let is_named = others.any(|ty| names_self(program, .Ty(*ty))) ||
-            names_self(program, .Ty(signature.ret))
-        is_named.then(|| DynWhy.SelfType)
+        let is_named = others.try_any(|ty| names_self(program, .Ty(*ty)))? ||
+            names_self(program, .Ty(signature.ret))?
+        Ok(is_named.then(|| DynWhy.SelfType))
     }
 }
 
 /// Whether an argument in a trait's declaration names its `Self`, the first parameter, but for an
 /// associated type of it, which a `dyn` states.
-fn names_self(program: &Program, arg: Arg) -> bool {
-    if !program.types.holds_param(arg, 0) {
-        return false
+fn names_self(program: &Program, arg: Arg) -> Result<bool, OutOfMemory> {
+    if !program.types.holds_param(arg, 0)? {
+        return Ok(false)
     }
     let ty = match arg {
         .Ty(ty) => ty,
-        .Value(_) => return true,
+        .Value(_) => return Ok(true),
     }
     match program.types[ty] {
-        .Param(_) => true,
+        .Param(_) => Ok(true),
         .Assoc(AssocTy(args:, ..)) => {
             let args = &program.types.args[args]
             let is_own = args[0] is .Ty(of) && is_self(program, of)
             let from = if is_own { 1_usize } else { 0 }
-            args[from..].iter().any(|arg| names_self(program, *arg))
+            args[from..].iter().try_any(|arg| names_self(program, *arg))
         },
         _ => program.types.any_part(ty, |part| names_self(program, part)),
     }
 }
 
 /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.
-local fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: DefId, args: ArgsId) -> usize {
-    let slots = dyn_slots(program, dyn_ty)
+local fn dyn_slot(
+    program: &mut Program,
+    dyn_ty: DynTy,
+    def: DefId,
+    args: ArgsId,
+) -> Result<usize, OutOfMemory> {
+    let slots = dyn_slots(program, dyn_ty)?
     let slot = slots.iter().position(|slot| slot.def == def && slot.args == args)
     let slot = slot else { panic("a function called through a `dyn` is in its table") }
-    first_slot(program) + slot
+    Ok(first_slot(program) + slot)
 }
 
 /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure
@@ -284,17 +305,19 @@ export fn upcast_slot(program: &Program, from: TyId, to: TyId) -> Option<usize> 
 
 /// The tables that a table names, each of the same type, in the order of their slots, which
 /// follow those of its instances.
-export fn vtable_upcasts(program: &Program, table: VTableId) -> Vec<VTableId> {
+export fn vtable_upcasts(program: &Program, table: VTableId) -> Result<Vec<VTableId>, OutOfMemory> {
     let VTable(ty:, of:) = program.tables[table]
     let tables = program.tables
         .upcasts(&program.types, of)
         .iter()
         .map(|to| vtable(program, ty, *to))
-        .collect(program.heap)
-    tables.move()
+        .collect(program.heap)?
+    Ok(tables.move())
 }
 
-test "a call through a `dyn` finds the function of the type in the slot it counts" fn(heap: Heap) {
+test "a call through a `dyn` finds the function of the type in the slot it counts" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let of = Checked.new(heap, "
         trait Super { fn s(self: &Self) -> u8 }
         trait Sub: Super {
@@ -308,15 +331,15 @@ test "a call through a `dyn` finds the function of the type in the slot it count
         fn main() {
             let of: &dyn Sub = &6_u32
         }
-    ")
+    ")?
     mut program = of.program.move()
     assert(program.tables.len() == 1)
     let table = VTableId.new(0)
     let VTable(ty:, of:) = program.tables[table]
     let .Dyn(dyn_ty) = program.types[of] else { panic("the table is of a `dyn`") }
     mut found = Vec<usize>.new(heap)
-    for held in dyn_traits(&mut program, dyn_ty) {
-        let own = program.types.args.intern(&[.Ty(ty)])
+    for held in dyn_traits(&mut program, dyn_ty)? {
+        let own = program.types.args.intern(&[.Ty(ty)])?
         for name in &["s", "a", "d"] {
             let def = program.members
                 .items_of(held.def)
@@ -324,19 +347,20 @@ test "a call through a `dyn` finds the function of the type in the slot it count
                 .find(|item| program.name(**item) == *name)
                 .map(|item| *item)
             let def = def else { continue }
-            let slot = match instance_of(&mut program, def, held.args) {
+            let slot = match or_reported(instance_of(&mut program, def, held.args))? {
                 Ok(.Virtual(slot)) => slot,
                 _ => panic("a call through a `dyn` is by its table"),
             }
-            let called = match instance_of(&mut program, def, own) {
+            let called = match or_reported(instance_of(&mut program, def, own))? {
                 Ok(.Instance(called)) => called,
                 _ => panic("a call of a value of the type is of its function"),
             }
             assert(program.instances[program.tables.slots(table)[slot]] == called)
-            found.push(slot)
+            found.push(slot)?
         }
     }
     // What takes `self` by value has no slot.
     assert(found.as_slice() == &[0_usize, 1, 2])
     assert(program.tables.slots(table).len() == 3)
+    Ok(())
 }

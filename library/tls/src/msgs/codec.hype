@@ -62,16 +62,16 @@ impl Reader {
 /// Trait for implementing encoding and decoding functionality on something. What is read owns its bytes.
 pub trait Codec {
     /// Encodes itself by appending itself to the provided vec of bytes.
-    fn encode(self: &Self, bytes: &mut Vec<u8>)
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory>
 
     /// Decodes itself by fallibly reading from the provided reader.
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage>
 
     /// Encodes itself into a new vec.
-    fn get_encoding(self: &Self, heap: Heap) -> Vec<u8> {
+    fn get_encoding(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         mut bytes = Vec<u8>.new(heap)
-        self.encode(&mut bytes)
-        bytes
+        self.encode(&mut bytes)?
+        Ok(bytes.move())
     }
 
     /// Reads itself from bytes, and fails if any are left over.
@@ -84,7 +84,7 @@ pub trait Codec {
 }
 
 impl Codec for u8 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         bytes.push(*self)
     }
 
@@ -100,7 +100,7 @@ pub fn put_u16(v: u16, out: &mut [u8]) {
 }
 
 impl Codec for u16 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         mut b16 = [0_u8, 0]
         put_u16(*self, &mut b16)
         bytes.push_all(&b16)
@@ -117,7 +117,7 @@ impl Codec for u16 {
 pub struct U24 { pub value: u32 }
 
 impl Codec for U24 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         let v = self.value
         bytes.push_all(&[u8.wrapping_from(v >> 16), u8.wrapping_from(v >> 8), u8.wrapping_from(v)])
     }
@@ -129,8 +129,8 @@ impl Codec for U24 {
 }
 
 impl Codec for u32 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
-        u16.wrapping_from(*self >> 16).encode(bytes)
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+        u16.wrapping_from(*self >> 16).encode(bytes)?
         u16.wrapping_from(*self).encode(bytes)
     }
 
@@ -150,7 +150,7 @@ pub fn put_u64(v: u64, bytes: &mut [u8]) {
 }
 
 impl Codec for u64 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         mut b64 = Array<u8, 8>.filled(0)
         put_u64(*self, &mut b64)
         bytes.push_all(&b64)
@@ -169,17 +169,18 @@ impl Codec for u64 {
 ///
 /// `TlsListElement` provides the size of the length prefix for the list.
 impl<T: Codec + TlsListElement> Codec for Vec<T> {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
-        let nest = LengthPrefixedBuffer.new(T.size_len(), bytes)
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+        let nest = LengthPrefixedBuffer.new(T.size_len(), bytes)?
         for i in self {
-            i.encode(nest.buf)
+            i.encode(nest.buf)?
         }
+        Ok(())
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut ret = Vec<T>.new(r.heap)
         for item in TlsListIter<T>.new(r)? {
-            ret.push(item.move()?)
+            ret.push(item.move()?)?
         }
         Ok(ret.move())
     }
@@ -210,7 +211,9 @@ impl<T: Codec> Iterator for TlsListIter<T> {
 
 /// An extension with nothing in it.
 impl Codec for () {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) { }
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+        Ok(())
+    }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         r.expect_empty()
@@ -310,10 +313,13 @@ impl LengthPrefixedBuffer {
     /// Inserts a dummy length into `buf`, and remembers where it went.
     ///
     /// After this, the body of the length-delimited structure should be appended to `LengthPrefixedBuffer.buf`.
-    pub fn new(size_len: ListLength, buf: &mut Vec<u8>) -> LengthPrefixedBuffer {
+    pub fn new(
+        size_len: ListLength,
+        buf: &mut Vec<u8>,
+    ) -> Result<LengthPrefixedBuffer, OutOfMemory> {
         let len_offset = buf.len()
-        buf.push_all(&[0xff_u8, 0xff, 0xff][..size_len.size()])
-        LengthPrefixedBuffer(buf:, len_offset:, size_len:)
+        buf.push_all(&[0xff_u8, 0xff, 0xff][..size_len.size()])?
+        Ok(LengthPrefixedBuffer(buf:, len_offset:, size_len:))
     }
 }
 

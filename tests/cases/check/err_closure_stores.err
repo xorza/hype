@@ -1,48 +1,48 @@
 src/main.hype:18:26: error: `text` ends while a reference to it is still used
-        run(|| keep.push(text.as_str()))
+        run(|| keep.push(text.as_str()))?
                          ^^^^
-src/main.hype:19:5: note: it ends here
-    }
-    ^
-src/main.hype:27:63: error: `text` ends while a reference to it is still used
+src/main.hype:18:41: note: it ends here
+        run(|| keep.push(text.as_str()))?
+                                        ^
+src/main.hype:28:63: error: `text` ends while a reference to it is still used
         items.update(one, |_, others| { others.add(Item(name: text.as_str())).drop() }).drop()
                                                               ^^^^
-src/main.hype:28:5: note: it ends here
+src/main.hype:29:5: note: it ends here
     }
     ^
-src/main.hype:35:39: error: `text` ends while a reference to it is still used
-        names.lock(|names| names.push(text.as_str()))
+src/main.hype:37:39: error: `text` ends while a reference to it is still used
+        names.lock(|names| names.push(text.as_str()))?
                                       ^^^^
-src/main.hype:36:5: note: it ends here
-    }
-    ^
-src/main.hype:43:16: error: `text` ends while a reference to it is still used
-        keepit(text.as_str(), |x| keep.push(x))
+src/main.hype:37:54: note: it ends here
+        names.lock(|names| names.push(text.as_str()))?
+                                                     ^
+src/main.hype:46:16: error: `text` ends while a reference to it is still used
+        keepit(text.as_str(), |x| keep.push(x))?
                ^^^^
-src/main.hype:44:5: note: it ends here
-    }
-    ^
-src/main.hype:50:14: error: a reference from `x` is stored in what `keep` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:46:48: note: it ends here
+        keepit(text.as_str(), |x| keep.push(x))?
+                                               ^
+src/main.hype:54:14: error: a reference from `x` is stored in what `keep` reaches, which no `fn` type can show: the closure returns a new value instead
     lend(|x| keep.push(x))
              ^^^^
-src/main.hype:55:27: error: a reference from `y` is stored in what `keep` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:59:27: error: a reference from `y` is stored in what `keep` reaches, which no `fn` type can show: the closure returns a new value instead
     both(&mut one, |x, y| keep.push(y))
                           ^^^^
-src/main.hype:57:25: error: a reference from `b` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:61:25: error: a reference from `b` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
 fn two() { apart(|a, b| *a = b) }
                         ^^^^^^
-src/main.hype:58:48: error: a reference from `text` is stored in what `names` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:62:48: error: a reference from `text` is stored in what `names` reaches, which no signature can show: the function returns a new value instead
 fn of_param(names: &Mutex<&Str>, text: &Str) { names.lock(|name| *name = text) }
                                                ^^^^^
-src/main.hype:61:10: error: the result refers to `text`, which ends with the call
-    Some(text.as_str()).map(|x| x)
-         ^^^^
-src/main.hype:62:1: note: it ends here
+src/main.hype:65:13: error: the result refers to `text`, which ends with the call
+    Ok(Some(text.as_str()).map(|x| x))
+            ^^^^
+src/main.hype:66:1: note: it ends here
 }
 ^
-src/main.hype:68:33: error: `text` ends while a reference to it is still used
-        run(|| run(|| keep.push(text.as_str())))
+src/main.hype:72:33: error: `text` ends while a reference to it is still used
+        run(|| run(|| keep.push(text.as_str())))?
                                 ^^^^
-src/main.hype:69:5: note: it ends here
-    }
-    ^
+src/main.hype:72:49: note: it ends here
+        run(|| run(|| keep.push(text.as_str())))?
+                                                ^

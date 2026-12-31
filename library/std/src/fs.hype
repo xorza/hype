@@ -232,7 +232,10 @@ impl Fs {
         write: &mut fn{dyn Fs}(&File) -> Result<(), E>,
     ) -> Result<(), E> {
         let real = match Fs.real_path(heap, path) {
-            Err(.NotFound) => String.from(heap, path),
+            Err(.NotFound) => match String.from(heap, path) {
+                Ok(path) => path.move(),
+                Err(_) => Err(IoError.OutOfMemory)?,
+            },
             real => real.move()?,
         }
         let real = real.as_str()

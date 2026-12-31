@@ -27,11 +27,12 @@ fn in_force() {
     let _: Option<u16> = none
 }
 
-fn boxed(heap: Heap) {
+fn boxed(heap: Heap) -> Result<(), OutOfMemory> {
     let none: Option<u16> = None
-    let told: Box<dyn Told> = Box.new(heap, Held(value: none))
+    let told: Box<dyn Told> = Box.new(heap, Held(value: none))?
     told.told().drop()
     let _: Option<u16> = none
+    Ok(())
 }
 
 fn lent() {
@@ -42,8 +43,9 @@ fn lent() {
     let _: Option<u16> = none
 }
 
-fn never_stated(heap: Heap) {
-    let _: Box<dyn Told> = Box.new(heap, Held(value: None))
+fn never_stated(heap: Heap) -> Result<(), OutOfMemory> {
+    let _: Box<dyn Told> = Box.new(heap, Held(value: None))?
+    Ok(())
 }
 
 fn main() { }

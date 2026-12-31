@@ -45,10 +45,10 @@ impl<@unsized T> ListPool<T> {
         ListPool(ids: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, ids: &[Id<T>]) -> IdList<T> {
+    export fn push(self: &mut Self, ids: &[Id<T>]) -> Result<IdList<T>, OutOfMemory> {
         let start = self.ids.len()
-        self.ids.push_all(ids)
-        IdList(run: Run.new(start, self.ids.len()))
+        self.ids.push_all(ids)?
+        Ok(IdList(run: Run.new(start, self.ids.len())))
     }
 
     export fn get(self: &Self, list: IdList<T>) -> &[Id<T>] {
@@ -56,14 +56,15 @@ impl<@unsized T> ListPool<T> {
     }
 }
 
-test "a list is read back" fn(heap: Heap) {
+test "a list is read back" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut pool = ListPool<i32>.new(heap)
     let ids = [Id<i32>.new(3), Id<i32>.new(5), Id<i32>.new(3)]
-    let first = pool.push(&ids[..2])
-    let second = pool.push(&ids[2..3])
+    let first = pool.push(&ids[..2])?
+    let second = pool.push(&ids[2..3])?
     assert(pool.get(first) == &ids[..2])
     assert(pool.get(second) == &ids[2..3])
     assert(pool.get(no_ids()).is_empty())
     assert(first.len() == 2 && !first.is_empty())
     assert(first != second)
+    Ok(())
 }

@@ -58,88 +58,95 @@ pub struct TestReport {
 }
 
 impl TestReport {
-    pub fn new(heap: Heap, names: Vec<String>, left_out: usize, seed: Option<u64>) -> TestReport {
-        let held: Vec<Option<String>> = (0..names.len()).map(|_| None).collect(heap)
-        let has_failed = Vec.filled(heap, names.len(), false)
-        TestReport(
-            heap:,
-            names: names.move(),
-            seed:,
-            left_out:,
-            held: held.move(),
-            printed: 0,
-            has_failed: has_failed.move(),
-            cached: 0,
+    pub fn new(
+        heap: Heap,
+        names: Vec<String>,
+        left_out: usize,
+        seed: Option<u64>,
+    ) -> Result<TestReport, OutOfMemory> {
+        let held: Vec<Option<String>> = (0..names.len()).map(|_| None).collect(heap)?
+        let has_failed = Vec.filled(heap, names.len(), false)?
+        Ok(
+            TestReport(
+                heap:,
+                names: names.move(),
+                seed:,
+                left_out:,
+                held: held.move(),
+                printed: 0,
+                has_failed: has_failed.move(),
+                cached: 0,
+            ),
         )
     }
 
     /// Takes the end of the test at a position, and gives what there is to print now.
-    pub fn ended(self: &mut Self, at: usize, end: TestEnd) -> String {
+    pub fn ended(self: &mut Self, at: usize, end: TestEnd) -> Result<String, OutOfMemory> {
         let name = &self.names[at]
         mut text = String.new(self.heap)
         match end.move() {
             .Ran(outcome:, case:) => if outcome.is_passed() {
-                text.append("test ${*name} ... ok\n")
+                text.append("test ${*name} ... ok\n")?
             } else {
                 self.has_failed[at] = true
-                text.append("test ${*name} ... failed")
+                text.append("test ${*name} ... failed")?
                 if case is Some(.Found(nth:, count:, ..)) {
-                    text.append(" at case ${nth + 1} of ${count}")
+                    text.append(" at case ${nth + 1} of ${count}")?
                 }
                 if self.seed is Some(seed) {
-                    text.append(" with --seed ${seed}")
+                    text.append(" with --seed ${seed}")?
                 }
-                text.append("\n")
-                outcome.show(self.heap, &mut text)
-                case_note(case, &mut text)
+                text.append("\n")?
+                outcome.show(self.heap, &mut text)?
+                case_note(case, &mut text)?
             },
             .Cached => {
                 self.cached += 1
-                text.append("test ${*name} ... ok (cached)\n")
+                text.append("test ${*name} ... ok (cached)\n")?
             },
             .NotRun(cause) => {
                 self.has_failed[at] = true
-                text.append("test ${*name} ... failed\n    not run: ${cause}\n")
+                text.append("test ${*name} ... failed\n    not run: ${cause}\n")?
             },
         }
         self.held[at] = Some(text.move())
         mut ready = String.new(self.heap)
         while self.printed < self.held.len() {
             match replace(&mut self.held[self.printed], None) {
-                Some(text) => ready.append(text.as_str()),
+                Some(text) => ready.append(text.as_str())?,
                 None => break,
             }
             self.printed += 1
         }
-        ready.move()
+        Ok(ready.move())
     }
 
     /// What is printed of a test that has run for `seconds` and goes on.
-    pub fn slow(self: &Self, at: usize, seconds: i64) -> String {
+    pub fn slow(self: &Self, at: usize, seconds: i64) -> Result<String, OutOfMemory> {
         String.from(self.heap, "test ${self.names[at]} has run for ${seconds} s\n")
     }
 
-    pub fn summary(self: &Self) -> String {
+    pub fn summary(self: &Self) -> Result<String, OutOfMemory> {
         let count = self.names.len()
         // Each test ended before it.
         assert(self.printed == count)
-        mut text = String.from(self.heap, if count == 0 { "" } else { "\n" })
+        mut text = String.from(self.heap, if count == 0 { "" } else { "\n" })?
         let tests = if count == 1 { "test" } else { "tests" }
         let failed = self.has_failed.iter().filter(|has_failed| **has_failed).count()
         if failed == 0 {
-            text.append("${count} ${tests} passed")
+            text.append("${count} ${tests} passed")?
         } else {
-            text.append("${failed} of ${count} ${tests} failed")
+            text.append("${failed} of ${count} ${tests} failed")?
         }
         if self.cached > 0 {
             let among = if failed == 0 { "of them " } else { "" }
-            text.append(", ${self.cached} ${among}cached")
+            text.append(", ${self.cached} ${among}cached")?
         }
         if self.left_out > 0 {
-            text.append(", ${self.left_out} not run")
+            text.append(", ${self.left_out} not run")?
         }
-        text.append("\n")
-        text.move()
+        text.append("\n")?
+        Ok(text.move())
     }
 
     /// Of each test, whether it failed.
@@ -150,56 +157,61 @@ impl TestReport {
 }
 
 /// What is said of a failure that may be made of less than what is shown.
-fn case_note(case: Option<FailedCase>, text: &mut String) {
+fn case_note(case: Option<FailedCase>, text: &mut String) -> Result<(), OutOfMemory> {
     match case {
         None | Some(.Found(end: .Least, is_cut: false, ..)) => { },
         Some(.Found(end: .Least, is_cut: true, ..)) => text.append(
             "    a try that ran far longer was stopped, so a smaller one may fail too\n",
-        ),
+        )?,
         Some(.Found(end: .Stopped(.TimeUp), ..)) => text.append(
             "    the time to make it smaller is up, ${SMALLER_S} s for all that fail\n",
-        ),
+        )?,
         Some(.Found(end: .Stopped(.NotRun(cause)), ..)) =>
-            text.append("    no more was run to make it smaller: ${cause}\n"),
+            text.append("    no more was run to make it smaller: ${cause}\n")?,
         Some(.Found(end: .NotRepeated, ..)) => text.append(
             "    not made smaller, as it does not fail so by the numbers it began with alone\n",
-        ),
-        Some(.NotFound(cause)) => text.append("    which case it is was not found: ${cause}\n"),
-        Some(.Unsteady) => text.append("    it does not fail each time\n"),
+        )?,
+        Some(.NotFound(cause)) => text.append("    which case it is was not found: ${cause}\n")?,
+        Some(.Unsteady) => text.append("    it does not fail each time\n")?,
     }
+    Ok(())
 }
 
 @when(test)
-fn passed(heap: Heap) -> TestEnd {
+fn passed(heap: Heap) -> Result<TestEnd, OutOfMemory> {
     exited(heap, 0)
 }
 
 @when(test)
-fn exited(heap: Heap, status: u32) -> TestEnd {
-    TestEnd.Ran(outcome: outcome(heap, status, ""), case: None)
+fn exited(heap: Heap, status: u32) -> Result<TestEnd, OutOfMemory> {
+    Ok(TestEnd.Ran(outcome: outcome(heap, status, "")?, case: None))
 }
 
 /// A report of tests with these names.
 @when(test)
-fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
-    let owned = names.iter().map(|name| String.from(heap, *name)).collect(heap)
+fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> Result<TestReport, OutOfMemory> {
+    mut owned = Vec<String>.new(heap)
+    for name in names {
+        owned.push(String.from(heap, *name)?)?
+    }
     TestReport.new(heap, owned.move(), left_out, None)
 }
 
-test "a test is printed once those before it are" fn(heap: Heap) {
-    mut report = report_of(heap, &["a", "b", "c", "d"], 0)
-    assert(report.ended(1, passed(heap)).as_str() == "")
-    assert(report.ended(2, .NotRun(.NotFound)).as_str() == "")
+test "a test is printed once those before it are" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut report = report_of(heap, &["a", "b", "c", "d"], 0)?
+    assert(report.ended(1, passed(heap)?)?.as_str() == "")
+    assert(report.ended(2, .NotRun(.NotFound))?.as_str() == "")
     assert(
-        report.ended(0, passed(heap)).as_str() ==
+        report.ended(0, passed(heap)?)?.as_str() ==
             "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
     )
-    assert(report.ended(3, .Cached).as_str() == "test d ... ok (cached)\n")
-    assert(report.summary().as_str() == "\n1 of 4 tests failed, 1 cached\n")
+    assert(report.ended(3, .Cached)?.as_str() == "test d ... ok (cached)\n")
+    assert(report.summary()?.as_str() == "\n1 of 4 tests failed, 1 cached\n")
     assert(report.move().into_failed().as_slice() == &[false, false, true, false])
+    Ok(())
 }
 
-test "a status no text tells of is told" fn(heap: Heap) {
+test "a status no text tells of is told" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (ended: Ended.Exited(1), told: ""),
         (ended: .Exited(101), told: ""),
@@ -207,21 +219,22 @@ test "a status no text tells of is told" fn(heap: Heap) {
         (ended: .Killed(1), told: "    ended by signal 1\n"),
     ]
     for case in &cases {
-        mut report = report_of(heap, &["a"], 0)
+        mut report = report_of(heap, &["a"], 0)?
         mut output = Tail.new(heap)
-        output.push("out".as_bytes())
+        output.push("out".as_bytes())?
         mut error = Tail.new(heap)
-        error.push("err\n".as_bytes())
+        error.push("err\n".as_bytes())?
         let outcome = Outcome(ended: case.ended, output: output.move(), error: error.move())
         let end = TestEnd.Ran(outcome: outcome.move(), case: None)
         assert(
-            report.ended(0, end.move()).as_str() ==
-                String.from(heap, "test a ... failed\n    out\n    err\n${case.told}").as_str(),
+            report.ended(0, end.move())?.as_str() ==
+                String.from(heap, "test a ... failed\n    out\n    err\n${case.told}")?.as_str(),
         )
     }
+    Ok(())
 }
 
-test "a summary counts the tests" fn(heap: Heap) {
+test "a summary counts the tests" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (count: 0_usize, cached: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
         (count: 1, cached: 0, left_out: 0, summary: "\n1 test passed\n"),
@@ -235,16 +248,19 @@ test "a summary counts the tests" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        mut report = report_of(heap, &["a", "b"][..case.count], case.left_out)
+        mut report = report_of(heap, &["a", "b"][..case.count], case.left_out)?
         for at in 0..case.count {
-            let end = if at < case.cached { TestEnd.Cached } else { passed(heap) }
-            report.ended(at, end.move()).drop()
+            let end = if at < case.cached { TestEnd.Cached } else { passed(heap)? }
+            report.ended(at, end.move())?.drop()
         }
-        assert(report.summary().as_str() == case.summary)
+        assert(report.summary()?.as_str() == case.summary)
     }
+    Ok(())
 }
 
-test "a failure says which case it is and how far it was made smaller" fn(heap: Heap) {
+test "a failure says which case it is and how far it was made smaller" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let found = |end: CaseEnd| Some(FailedCase.Found(nth: 3, count: 100, end:, is_cut: false))
     let cases: Array<(seed: Option<u64>, case: Option<FailedCase>, told: &Str), 9> = [
         (seed: None, case: None, told: "test a ... failed\n    err\n"),
@@ -287,10 +303,11 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
         ),
     ]
     for case in &cases {
-        mut report = report_of(heap, &["a"], 0)
+        mut report = report_of(heap, &["a"], 0)?
         report.seed = case.seed
-        let outcome = outcome(heap, 101, "err\n")
-        let text = report.ended(0, .Ran(outcome: outcome.move(), case: case.case))
+        let outcome = outcome(heap, 101, "err\n")?
+        let text = report.ended(0, .Ran(outcome: outcome.move(), case: case.case))?
         assert(text.as_str() == case.told)
     }
+    Ok(())
 }

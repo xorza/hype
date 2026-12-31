@@ -1,15 +1,15 @@
 src/main.hype:7:25: error: the result refers to `arena`, which ends with the call
-    let list = Vec.from(&arena, [1_i64])
+    let list = Vec.from(&arena, [1_i64])?
                         ^^^^^^
-src/main.hype:9:1: note: it ends here
-}
-^
+src/main.hype:7:41: note: it ends here
+    let list = Vec.from(&arena, [1_i64])?
+                                        ^
 src/main.hype:13:32: error: the result refers to `near`, which ends with the call
-    let list = Vec.from(heap, [&near])
+    let list = Vec.from(heap, [&near])?
                                ^^^^^
-src/main.hype:15:1: note: it ends here
-}
-^
+src/main.hype:13:39: note: it ends here
+    let list = Vec.from(heap, [&near])?
+                                      ^
 src/main.hype:17:62: error: the result refers to `number`, and `from static` says that it refers to nothing lent
 fn as_static(number: Box<i64, &Arena>) -> &i64 from static { number.move().leak() }
                                                              ^^^^^^^^^^^^^^^^^^^^
@@ -23,5 +23,5 @@ src/main.hype:27:12: note: moved here
     forget(number.move())
            ^^^^^^
 src/main.hype:34:34: error: `items` is not declared
-    let items = Vec.from(heap, [&items])
+    let items = Vec.from(heap, [&items])?
                                  ^^^^^

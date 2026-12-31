@@ -15,7 +15,11 @@ impl ComputePipeline {
         device: &Device,
         shader: Shader,
     ) -> Result<ComputePipeline, GpuError> from device {
-        let handle = unsafe { device.driver.new_compute_pipeline(shader)? }
+        device.expect()?
+        let handle = unsafe { device.driver.new_compute_pipeline(shader) } catch error {
+            device.forget()
+            fail error
+        }
         Ok(ComputePipeline(device:, handle:))
     }
 }

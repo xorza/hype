@@ -12,10 +12,10 @@ use syntax.ast.Ast
 /// The result is parsed again and has the same tree and the same comments, but for neighbouring
 /// `use` lines and derives, which name the same in another order and grouping. A difference is a bug here, and panics: no caller is given a text
 /// that says something else.
-export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> String {
+export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Result<String, OutOfMemory> {
     assert(ast.errors().is_empty())
-    let layout = Formatter.run(heap, ast, text)
-    let formatted = print(heap, text, &layout)
-    assert_same(heap, name, ast, text, &formatted)
-    formatted
+    let layout = Formatter.run(heap, ast, text)?
+    let formatted = print(heap, text, &layout)?
+    assert_same(heap, name, ast, text, &formatted)?
+    Ok(formatted.move())
 }

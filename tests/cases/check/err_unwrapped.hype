@@ -21,7 +21,8 @@ fn part(h: Held) -> Option<P> { h.p }
 fn borrowed(h: &Held) -> Option<P> { h.p }
 fn copied(h: Held) -> Result<i32, u8> { h.n }
 fn generic<T>(x: T) -> Option<T> { x }
-fn call(heap: Heap) -> Result<Box<dyn Shape>, i32> { Box.new(heap, P(n: 1)) }
+fn boxed() -> Box<P> { loop { } }
+fn call() -> Result<Box<dyn Shape>, i32> { boxed() }
 fn text() -> Option<&Str> { ("a") }
 fn number() -> Option<u8> { 5 }
 fn negative() -> Result<f32, u8> { -1.5 }

@@ -41,7 +41,7 @@ fn writes{Out}(text: &Str) {
     Out.print("${count} of ${longest} at most")
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(true)
     Out.print('é')
     Out.print(-5_i8)
@@ -50,26 +50,27 @@ fn main{Out}(heap: Heap) {
     let name = "Ann"
     Out.print("${name}: ${7_u8}")
 
-    mut line = String.from(heap, 12_i64)
-    line.append('é')
-    line.append("; ${name}")
-    line.append(false)
+    mut line = String.from(heap, 12_i64)?
+    line.append('é')?
+    line.append("; ${name}")?
+    line.append(false)?
     Out.print(line.as_str())
     Out.print(line.len())
-    Out.print(String.from(heap, "").is_empty())
+    Out.print(String.from(heap, "")?.is_empty())
     Out.print(line.move())
 
     // 511 bytes and the line end fill the buffer, and one more byte is a write of its own.
     mut long = String.new(heap)
     for _ in 0..511_usize {
-        long.append('a')
+        long.append('a')?
     }
     writes(long.as_str())
-    long.append('a')
+    long.append('a')?
     writes(long.as_str())
     // A piece the buffer has no room for is written as it is, a character never in two.
-    long.append('é')
+    long.append('é')?
     writes(long.as_str())
     Out.print(long.as_str())
     Out.print("${long}${long}")
+    Ok(())
 }

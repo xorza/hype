@@ -88,31 +88,33 @@ impl Plan {
     }
 
     /// Makes room for the plan of a function, and forgets the one before.
-    pub fn start(self: &mut Self, function: &Function) {
+    pub fn start(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let insts = function.insts.len()
         let blocks = function.blocks.len()
-        self.preds.find(function)
+        self.preds.find(function)?
         self.actions.clear()
-        self.blocks.resize(blocks, NO_RUN)
-        self.ways.resize(2 * blocks, NO_RUN)
-        self.starts.resize(blocks, NO_RUN)
+        self.blocks.resize(blocks, NO_RUN)?
+        self.ways.resize(2 * blocks, NO_RUN)?
+        self.starts.resize(blocks, NO_RUN)?
         self.held.clear()
-        self.given.refill(insts, None)
-        self.reads.resize(insts, NO_READS)
-        self.ends.resize(blocks, NO_READS)
+        self.given.refill(insts, None)?
+        self.reads.resize(insts, NO_READS)?
+        self.ends.resize(blocks, NO_READS)?
         self.spilled.clear()
-        self.is_in_memory.refill(insts, false)
+        self.is_in_memory.refill(insts, false)?
         self.came_on_stack.clear()
         self.saved.clear()
         self.saved_floats.clear()
+        Ok(())
     }
 
     /// The value has a place in memory from now on.
-    pub fn spill(self: &mut Self, value: ValueId) {
+    pub fn spill(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
         if !self.is_in_memory[value.index()] {
             self.is_in_memory[value.index()] = true
-            self.spilled.push(value)
+            self.spilled.push(value)?
         }
+        Ok(())
     }
 
     /// Where the next block jumps if a branch can go there directly and fall through to its other arm.

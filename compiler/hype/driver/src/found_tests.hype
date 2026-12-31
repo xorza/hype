@@ -77,16 +77,16 @@ fn kept_tests{Clock, Fs}(
     keys: &Option<PackageKeys>,
     known: &[Option<DeclaredTests>],
     made: &Made,
-) -> (kept: Vec<Option<Kept>>, started: Vec<usize>) {
+) -> Result<(kept: Vec<Option<Kept>>, started: Vec<usize>), OutOfMemory> {
     mut kept = Vec<Option<Kept>>.new(heap)
     mut started = Vec<usize>.new(heap)
     for (at: root, item: node) in graph.roots.iter().enumerate() {
-        let output = destination.of_tests(heap, graph, *node, kind, host()) else {
-            kept.push(None)
+        let output = destination.of_tests(heap, graph, *node, kind, host())? else {
+            kept.push(None)?
             continue
         }
         let passed = match options {
-            Some(options) => made.passed(keys, root, options),
+            Some(options) => made.passed(keys, root, options)?,
             None => Vec.new(heap),
         }
         let tests = match known.get(root) {
@@ -97,13 +97,13 @@ fn kept_tests{Clock, Fs}(
             Some(tests) => tests.iter().any(|test| !is_left_out(&test.name, &passed, options)),
             None => true,
         }
-        let built = if has_some_to_run { made.program(keys, root, &output) } else { None }
+        let built = if has_some_to_run { made.program(keys, root, &output)? } else { None }
         if tests is Some(_) && has_some_to_run && built is None {
-            started.push(root)
+            started.push(root)?
         }
-        kept.push(Some(Kept(output: output.move(), passed: passed.move(), built: built.move())))
+        kept.push(Some(Kept(output: output.move(), passed: passed.move(), built: built.move())))?
     }
-    (kept: kept.move(), started: started.move())
+    Ok((kept: kept.move(), started: started.move()))
 }
 
 /// Whether a test that is among those that passed does not run by `options`.
@@ -125,48 +125,52 @@ impl FoundTests {
         kind: TestKind,
         options: Option<TestOptions>,
         made: &mut Made,
-    ) -> Option<FoundTests> from static {
+    ) -> Result<Option<FoundTests>, OutOfMemory> from static {
         mut graph = match PackageGraph.asked{Fs}(heap, folder, .Command) {
             Ok(graph) => graph.move(),
             Err(error) => {
-                tell_report{Out, Terminal}(heap, &error.move().report(heap))
-                return None
+                tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+                return Ok(None)
             },
         }
         let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made) catch error {
-            tell_report{Out, Terminal}(heap, &error.move().report(heap))
-            return None
+            tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+            return Ok(None)
         }
         mut proofs = Vec<Option<RootProof>>.new(heap)
         mut known = Vec<Option<DeclaredTests>>.new(heap)
-        for root in made.roots(&read.keys) {
+        for root in made.roots(&read.keys)? {
             if root.move() is Some(KnownRoot(proof:, tests:)) {
-                proofs.push(Some(proof.move()))
-                known.push(Some(tests.move()))
+                proofs.push(Some(proof.move()))?
+                known.push(Some(tests.move()))?
             } else {
-                proofs.push(None)
-                known.push(None)
+                proofs.push(None)?
+                known.push(None)?
             }
         }
-        let (kept:, started:) = kept_tests(heap, &graph, kind, options, &read.keys, &known, made)
-        let is_known = made.is_right(&read.keys) && known.iter().all(|root| root is Some(_))
+        let (kept:, started:) = kept_tests(heap, &graph, kind, options, &read.keys, &known, made)?
+        let is_known = made.is_right(&read.keys)? && known.iter().all(|root| root is Some(_))
         let (stage:, declared:) = if is_known {
             let declared = known
                 .move()
                 .into_iter()
                 .map(|root| root.move() else { unreachable() })
-                .collect(heap)
+                .collect(heap)?
             (
                 stage: Stage.Read(packages: read.move(), known: proofs.move()),
                 declared: declared.move(),
             )
         } else {
             let roots = Roots(known: proofs.move(), started: started.move())
-            let checked = read.move().check(heap, &graph, .Taken, &roots, None, made)?
-            let declared = declared_tests(heap, &checked, known.move(), kind)?
-            made.keep_roots(&checked.keys, &checked.session.program, &declared)
+            let checked = read.move().check(heap, &graph, .Taken, &roots, None, made)? else {
+                return Ok(None)
+            }
+            let declared = declared_tests(heap, &checked, known.move(), kind)? else {
+                return Ok(None)
+            }
+            made.keep_roots(&checked.keys, &checked.session.program, &declared)?
             if checked.is_silent {
-                made.keep_right(&checked.keys)
+                made.keep_right(&checked.keys)?
             }
             (stage: .Checked(checked.move()), declared: declared.move())
         }
@@ -186,10 +190,10 @@ impl FoundTests {
                     Some(name) => Some(name.as_str()),
                     None => None,
                 }
-                let label = TestLabel.new(heap, package, test_name.move())
+                let label = TestLabel.new(heap, package, test_name.move())?
                 if label.shown.as_str().contains(only else "") {
                     let has_passed = is_left_out(&label.name, &passed, options)
-                    listed.push(PackageTest(label: label.move(), runs:, has_effects:, has_passed:))
+                    listed.push(PackageTest(label: label.move(), runs:, has_effects:, has_passed:))?
                 } else {
                     left_out += 1
                 }
@@ -203,25 +207,27 @@ impl FoundTests {
                     tests: listed.move(),
                     executable: output.move(),
                     // A program is started in no folder of an empty path.
-                    folder: String.from(heap, if folder.is_empty() { "." } else { folder }),
+                    folder: String.from(heap, if folder.is_empty() { "." } else { folder })?,
                 ),
-            )
+            )?
             of.push(
                 FoundPackage(root:, name: name.move(), passed: passed.move(), built: built.move()),
-            )
+            )?
         }
         if only is Some(only) && packages.is_empty() {
-            let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
-            tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move()))
-            return None
+            let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")?
+            tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move())?)?
+            return Ok(None)
         }
-        Some(
-            FoundTests(
-                graph: graph.move(),
-                stage: stage.move(),
-                packages: packages.move(),
-                of: of.move(),
-                left_out:,
+        Ok(
+            Some(
+                FoundTests(
+                    graph: graph.move(),
+                    stage: stage.move(),
+                    packages: packages.move(),
+                    of: of.move(),
+                    left_out:,
+                ),
             ),
         )
     }
@@ -235,7 +241,7 @@ impl FoundTests {
         has_failed: &[bool],
         options: TestOptions,
         made: &mut Made,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut has_failed = has_failed.iter()
         for nth in 0..self.of.len() {
             let package = &self.packages[nth]
@@ -249,7 +255,7 @@ impl FoundTests {
                     is_changed = true
                 }
                 if known is None && !has_failed && !test.has_effects {
-                    passed.push(String.from(heap, test.label.name.as_str()))
+                    passed.push(String.from(heap, test.label.name.as_str())?)?
                     is_changed = true
                 }
             }
@@ -257,14 +263,18 @@ impl FoundTests {
                 continue
             }
             let of = &self.of[nth]
-            if &of.built is Some(built) && !built.is_there(heap) {
-                let path = String.from(heap, built.path())
-                let message = String.from(heap, REPLACED)
-                tell_report{Out, Terminal}(heap, &Report.of_path(heap, path.move(), message.move()))
+            if &of.built is Some(built) && !built.is_there(heap)? {
+                let path = String.from(heap, built.path())?
+                let message = String.from(heap, REPLACED)?
+                tell_report{Out, Terminal}(
+                    heap,
+                    &Report.of_path(heap, path.move(), message.move())?,
+                )?
             } else {
-                made.keep_passed(self.keys(), of.root, options, &of.passed)
+                made.keep_passed(self.keys(), of.root, options, &of.passed)?
             }
         }
+        Ok(())
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
@@ -272,7 +282,7 @@ impl FoundTests {
         self: &mut Self,
         heap: Heap,
         made: &mut Made,
-    ) -> Option<()> {
+    ) -> Result<Option<()>, OutOfMemory> {
         // Every package runs much of `core` and `std`.
         mut forms = Forms.shared(heap)
         for nth in 0..self.packages.len() {
@@ -282,12 +292,14 @@ impl FoundTests {
             let started = (nth..self.packages.len())
                 .filter(|one| self.needs_executable(*one))
                 .map(|one| self.of[one].root)
-                .collect(heap)
+                .collect(heap)?
             if self.stage is .Read(..) &&
                     replace(&mut self.stage, .Wrong) is .Read(packages:, known:) {
                 let roots = Roots(known: known.move(), started: started.move())
                 self.stage = .Checked(
-                    packages.move().check(heap, &self.graph, .Taken, &roots, None, made)?,
+                    (packages.move().check(heap, &self.graph, .Taken, &roots, None, made)? else {
+                        return Ok(None)
+                    }),
                 )
             }
             let .Checked(checked) = &mut self.stage else { panic("it is checked") }
@@ -304,10 +316,10 @@ impl FoundTests {
                 .Skip,
                 &mut forms,
                 made,
-            )?
+            )? else { return Ok(None) }
             self.of[nth].built = Some(built.move())
         }
-        Some(())
+        Ok(Some(()))
     }
 
     /// Whether the `nth` package has something to run, and no executable that does.
@@ -323,20 +335,20 @@ impl FoundTests {
         only: &Str,
     ) -> Result<OlderBuild, OlderBuildError> {
         if self.packages.len() > 1 {
-            let folders = self.packages
-                .iter()
-                .map(|package| String.from(heap, package.folder.as_str()))
-                .collect(heap)
+            mut folders = Vec<String>.new(heap)
+            for package in &self.packages {
+                folders.push(String.from(heap, package.folder.as_str())?)?
+            }
             fail .Several(folders.move())
         }
         let real = Fs.real_path(heap, executable) catch cause {
-            fail .NotRun(executable: String.from(heap, executable), cause:)
+            fail OlderBuildError.not_run(String.from(heap, executable)?, cause)
         }
         for package in &self.packages {
             // One that is not there yet is no file.
             let output = Fs.real_path(heap, &package.executable) catch _ { continue }
             if output == real {
-                fail .IsNew(String.from(heap, executable))
+                fail .IsNew(String.from(heap, executable)?)
             }
         }
         let package = match self.of.first() {
@@ -361,29 +373,35 @@ fn declared_tests{Out, Terminal}(
     checked: &CheckedPackages,
     known: Vec<Option<DeclaredTests>>,
     kind: TestKind,
-) -> Option<Vec<DeclaredTests>> {
+) -> Result<Option<Vec<DeclaredTests>>, OutOfMemory> {
     let program = &checked.session.program
     mut declared = Vec<DeclaredTests>.new(heap)
     mut known = known.move().into_iter()
     for root in &checked.roots {
         if known.next() is Some(Some(tests)) {
-            declared.push(tests.move())
+            declared.push(tests.move())?
             continue
         }
         mut listed = Vec<DeclaredTest>.new(heap)
         if program.tests(*root) is Some(tests) {
             for test in &tests.tests {
-                let name = String.from(heap, test_name(program, test.def))
+                let name = String.from(heap, test_name(program, test.def))?
                 let runs = test.runs
-                listed.push(DeclaredTest(name: name.move(), runs:, has_effects: test.has_effects))
+                listed.push(DeclaredTest(name: name.move(), runs:, has_effects: test.has_effects))?
             }
         } else if kind == .Test && program.sources.core == Some(*root) && program.has_tests(*root) {
             // It has no benches, as what times one is `std`'s.
-            tell_report{Out, Terminal}(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
-            return None
+            tell_report{Out, Terminal}(
+                heap,
+                &Report.nowhere(heap, String.from(heap, CORE_ALONE)?)?,
+            )?
+            return Ok(None)
         }
-        let package = program.package_name(*root).map(|name| String.from(heap, name))
-        declared.push(DeclaredTests(package: package.move(), tests: listed.move()))
+        let package = match program.package_name(*root) {
+            Some(name) => Some(String.from(heap, name)?),
+            None => None,
+        }
+        declared.push(DeclaredTests(package: package.move(), tests: listed.move()))?
     }
-    Some(declared.move())
+    Ok(Some(declared.move()))
 }

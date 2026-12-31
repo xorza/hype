@@ -7,27 +7,27 @@ use actions.slot.JOINED
 use sema.code.tested.guards_alike
 use syntax.node.NodeId
 
-pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
-    let form = TestForm.new(asked, |node| node is .If(otherwise: None, ..))?
-    let (condition: first, then: block) = alone(&form, form.node)?
+pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
+    let form = TestForm.new(asked, |node| node is .If(otherwise: None, ..)) else { return Ok(None) }
+    let (condition: first, then: block) = (alone(&form, form.node) else { return Ok(None) })
     let ast = form.ast()
     let inner = match ast.node(block) {
         .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
-        _ => return None,
+        _ => return Ok(None),
     }
-    let (condition: second, then:) = alone(&form, inner)?
-    if !guards_alike(form.code, first, .Kept) || !guards_alike(form.code, second, .Kept) {
-        return None
+    let (condition: second, then:) = (alone(&form, inner) else { return Ok(None) })
+    if !guards_alike(form.code, first, .Kept)? || !guards_alike(form.code, second, .Kept)? {
+        return Ok(None)
     }
     mut written = Rewritten.new(&form)
-    written.text("if ")
-    written.value(first, JOINED)
-    written.text(" && ")
-    written.value(second, JOINED)
-    written.text(" ")
-    written.kept(then)
-    written.move().put(ast.node(form.node), rewrite)
-    Some(())
+    written.text("if ")?
+    written.value(first, JOINED)?
+    written.text(" && ")?
+    written.value(second, JOINED)?
+    written.text(" ")?
+    written.kept(then)?
+    written.move().put(ast.node(form.node), rewrite)?
+    Ok(Some(()))
 }
 
 /// The parts of an `if` with no `else`.

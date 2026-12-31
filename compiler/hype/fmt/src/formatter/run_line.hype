@@ -10,13 +10,13 @@ local struct RunLine {
 
 impl RunLine {
     /// Takes what was laid out from `start` on as the line, and the comment that is next in the text.
-    local fn take(f: &mut Formatter, start: usize) -> Self {
+    local fn take(f: &mut Formatter, start: usize) -> Result<Self, OutOfMemory> {
         mut ops = Vec<Op>.new(f.heap)
-        f.layout.take_from(start, &mut ops)
-        f.trailing()
+        f.layout.take_from(start, &mut ops)?
+        f.trailing()?
         mut trailing = Vec<Op>.new(f.heap)
-        f.layout.take_from(start, &mut trailing)
-        RunLine(ops: ops.move(), trailing: trailing.move())
+        f.layout.take_from(start, &mut trailing)?
+        Ok(RunLine(ops: ops.move(), trailing: trailing.move()))
     }
 
     /// Whether it stays a line of its own: a comment is of what it stands beside.
@@ -31,18 +31,23 @@ impl RunLine {
 
     /// Writes it as it is in the text where a comment is in it, else by `write`, then the comment after
     /// it.
-    local fn write(self: &Self, f: &mut Formatter, mut write: &mut fn(&mut Formatter)) {
+    local fn write(
+        self: &Self,
+        f: &mut Formatter,
+        mut write: &mut fn(&mut Formatter) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         if self.is_commented() {
-            push_all(f, &self.ops)
+            push_all(f, &self.ops)?
         } else {
-            write(f)
+            write(f)?
         }
         push_all(f, &self.trailing)
     }
 }
 
-fn push_all(f: &mut Formatter, ops: &[Op]) {
+fn push_all(f: &mut Formatter, ops: &[Op]) -> Result<(), OutOfMemory> {
     for op in ops {
-        f.layout.push(*op)
+        f.layout.push(*op)?
     }
+    Ok(())
 }

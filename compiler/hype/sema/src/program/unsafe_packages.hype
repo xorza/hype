@@ -6,7 +6,7 @@ use source.location.Location
 
 /// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, so
 /// this holds for every target. Of a package that is known to be right nothing is asked.
-pub fn hold_to_own_words(program: &mut Program) {
+pub fn hold_to_own_words(program: &mut Program) -> Result<(), OutOfMemory> {
     mut errors = Vec<SemaError>.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.is_brought(package) || program.is_taken(package) {
@@ -24,10 +24,11 @@ pub fn hold_to_own_words(program: &mut Program) {
         })
         if !may_have {
             let at = Location(file: program.sources.packages[package].manifest_file, span: at)
-            errors.push(.Package(.UnsafeOfNothing(at)))
+            errors.push(.Package(.UnsafeOfNothing(at)))?
         }
     }
     for error in errors.move() {
-        program.report(error).drop()
+        program.report(error)?.drop()
     }
+    Ok(())
 }

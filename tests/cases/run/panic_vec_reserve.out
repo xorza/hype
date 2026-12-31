@@ -1,3 +1,0 @@
---- stderr
-hype.core/src/alloc.hype:LL:COL: panic: memory allocation failed
---- status 101

@@ -71,7 +71,7 @@ impl TextInput {
         event: &ZwpTextInputV3Event,
         windows: &[Toplevel],
         events: &mut EventQueue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             match *event {
                 .Enter(surface) => if window_of(windows, surface) is Some(window) {
@@ -83,14 +83,14 @@ impl TextInput {
                 },
                 .Leave(_) => self.leave(events),
                 .PreeditString(text: composing, cursor_begin:, cursor_end:) => {
-                    let composing = composing else { return }
+                    let composing = composing else { return Ok(()) }
                     let composing = text(composing)
                     self.next.caret = caret_in(composing, cursor_begin, cursor_end)
-                    self.next.composing = Some(String.from(self.heap, composing))
+                    self.next.composing = Some(String.from(self.heap, composing)?)
                 },
                 .CommitString(done) => {
-                    let done = done else { return }
-                    self.next.text = Some(String.from(self.heap, text(done)))
+                    let done = done else { return Ok(()) }
+                    self.next.text = Some(String.from(self.heap, text(done))?)
                 },
                 .DeleteSurroundingText(before_length:, after_length:) => {
                     self.next.before = usize.from(before_length)
@@ -99,6 +99,7 @@ impl TextInput {
                 .Done(_) => self.done(events),
             }
         }
+        Ok(())
     }
 
     /// Tells what the last events said, in the order that the protocol has for them.
@@ -204,18 +205,20 @@ impl TextInput {
 }
 
 impl KeptArea {
-    pub fn new(heap: Heap, area: &TextArea) -> KeptArea {
+    pub fn new(heap: Heap, area: &TextArea) -> Result<KeptArea, OutOfMemory> {
         let around = match area.around {
             Some(around) => {
                 let Around(text:, caret:) = fitting(around)
-                Some(KeptAround(text: String.from(heap, "${text}\0"), caret:))
+                Some(KeptAround(text: String.from(heap, "${text}\0")?, caret:))
             },
             None => None,
         }
-        KeptArea(
-            caret: Rectangle.of(area),
-            content: Content.of(area.purpose),
-            around: around.move(),
+        Ok(
+            KeptArea(
+                caret: Rectangle.of(area),
+                content: Content.of(area.purpose),
+                around: around.move(),
+            ),
         )
     }
 
@@ -335,7 +338,9 @@ fn fitted(text: &Str, start: usize, end: usize) -> Fitted {
     Fitted(len: text.len(), start: caret.start, end: caret.end)
 }
 
-test "a text area is told again only where it is another" fn(heap: Heap) {
+test "a text area is told again only where it is another" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let of = |x: f64, width: f64, text: Option<&Str>, end: usize, purpose: TextPurpose| {
         TextArea(
             place: Place(x:, y: 2.0),
@@ -344,7 +349,7 @@ test "a text area is told again only where it is another" fn(heap: Heap) {
             around: text.map(|text| Around(text:, caret: Caret(start: 1, end:))),
         )
     }
-    let kept = KeptArea.new(heap, &of(1.0, 3.0, Some("ab"), 2, .Text))
+    let kept = KeptArea.new(heap, &of(1.0, 3.0, Some("ab"), 2, .Text))?
     // The compositor is told of whole points.
     assert(kept.is_of(&of(1.5, 2.5, Some("ab"), 2, .Text)))
     assert(!kept.is_of(&of(2.0, 3.0, Some("ab"), 2, .Text)))
@@ -353,17 +358,20 @@ test "a text area is told again only where it is another" fn(heap: Heap) {
     assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 1, .Text)))
     assert(!kept.is_of(&of(1.0, 3.0, None, 2, .Text)))
     assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 2, .Url)))
-    assert(KeptArea.new(heap, &of(1.0, 3.0, None, 0, .Pin)).is_of(&of(1.0, 3.0, None, 0, .Pin)))
+    assert(KeptArea.new(heap, &of(1.0, 3.0, None, 0, .Pin))?.is_of(&of(1.0, 3.0, None, 0, .Pin)))
+    Ok(())
 }
 
-test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) {
+test "the text around a caret is cut to what the protocol takes" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut text = String.new(heap)
     for _ in 0..4_000_usize {
-        text.append("a")
+        text.append("a")?
     }
     assert(fitted(&text, 4_000, 3) == Fitted(len: 4_000, start: 4_000, end: 3))
     for _ in 0..3_000_usize {
-        text.append("é")
+        text.append("é")?
     }
     // 10,000 bytes. The caret has 2,000 before it, and where the text ends sooner, more.
     let text = text.as_str()
@@ -376,4 +384,5 @@ test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) 
     assert(fitted(text, 6_000, 6_002) == Fitted(len: 3_998, start: 1_998, end: 2_000))
     // 5,000 are selected.
     assert(fitted(text, 1_000, 6_000) == Fitted(len: 4_000, start: 2_000, end: 2_000))
+    Ok(())
 }

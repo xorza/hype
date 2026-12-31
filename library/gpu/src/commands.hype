@@ -105,17 +105,22 @@ struct Part { nth: usize, recording: Recording }
 
 impl Commands {
     export fn new(device: &Device) -> Result<Commands, GpuError> {
-        let recorder = device.take_recorder()?
+        let ticket = device.begin()?
+        let recorder = device.take_recorder() catch error {
+            device.give_up(ticket)
+            fail error
+        }
         let commands = recorder.handles.whole
         if unsafe { device.driver.begin(commands) } is Err(error) {
             unsafe { device.put_back(recorder.move()) }
+            device.give_up(ticket)
             fail error
         }
         Ok(
             Commands(
                 device:,
                 recording: Recording.new(recorder.move(), commands),
-                ticket: device.begin(),
+                ticket:,
                 is_submitted: false,
                 frame: None,
                 order: .InTurn,
@@ -158,30 +163,36 @@ impl Commands {
         draw: &fn(usize, &mut DrawPass) + Sync,
     ) {
         let device = self.device
-        let (formats:, size:) = self.begin_pass(targets, .InParts)
         mut parts = Vec<Part>.new(device.heap)
+        if parts.reserve(count) is Err(_) || self.parts.reserve(count) is Err(_) {
+            self.recording.fail_by(.OutOfMemory)
+            return
+        }
+        let (formats:, size:) = self.begin_pass(targets, .InParts)
         for nth in 0..count {
             match device.take_recorder() {
                 Ok(recorder) => {
                     let commands = recorder.handles.part
-                    parts.push(Part(nth:, recording: Recording.new(recorder.move(), commands)))
+                    parts.push(
+                        Part(nth:, recording: Recording.new(recorder.move(), commands)),
+                    ) catch _ { unreachable() }
                 },
                 Err(error) => self.recording.fail_by(error),
             }
         }
         let whole = self.handle()
         let count = parts.len()
-        Threads.each(
-            &mut parts,
-            &|part: &mut Part| part.record(device, formats, size, whole, count, draw),
-        )
+        Threads.each(&mut parts, &|part: &mut Part| {
+            part.record(device, formats, size, whole, count, draw)
+            Ok(())
+        }) catch _ { unreachable() }
         for part in parts.move() {
             let Recording(recorder:, error:, ..) = part.move().recording.move()
             match error {
                 Some(error) => self.recording.fail_by(error),
                 None => unsafe { self.driver().run_part(self.handle(), recorder.handles.part) },
             }
-            self.parts.push(recorder.move())
+            self.parts.push(recorder.move()) catch _ { unreachable() }
         }
         unsafe { self.driver().end_pass(self.handle(), .InParts) }
     }
@@ -288,6 +299,10 @@ impl Commands {
     /// Memory for the driver to build something of `shape` in, until these commands are done.
     fn scratch(self: &mut Self, shape: &RayShape) -> Option<BufferPlace> {
         let size = unsafe { self.driver().ray_needs(shape) }.scratch
+        if self.device.expect() is Err(_) {
+            self.recording.fail_by(.OutOfMemory)
+            return None
+        }
         match self.device.take_buffer(size, .Gpu) {
             Ok(scratch) => {
                 // These commands were begun before, so it is there as long as they are.
@@ -295,6 +310,7 @@ impl Commands {
                 Some(scratch)
             },
             Err(error) => {
+                self.device.forget()
                 self.recording.fail_by(error)
                 None
             },

@@ -111,14 +111,14 @@ fn compress(state: &mut Array<u32, 8>, block: &[u8], schedule: &mut Array<u32, 6
 }
 
 @when(test)
-fn digits(heap: Heap, message: &[u8]) -> String {
+fn digits(heap: Heap, message: &[u8]) -> Result<String, OutOfMemory> {
     String.from(heap, hex.of(&digest(message)))
 }
 
 /// The examples of FIPS 180-4's
 /// [SHA-256 test vectors](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf),
 /// and the lengths around the end of a block and of the next: 55 bytes leave room for the length, 56 do not.
-test "a message hashes to its published digest" fn(heap: Heap) {
+test "a message hashes to its published digest" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = [
         (text: "", hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
         (text: "abc", hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
@@ -128,7 +128,7 @@ test "a message hashes to its published digest" fn(heap: Heap) {
         ),
     ]
     for (text:, hash:) in &texts {
-        assert(digits(heap, text.as_bytes()).as_str() == *hash)
+        assert(digits(heap, text.as_bytes())?.as_str() == *hash)
     }
     let runs = [
         (count: 55_usize, hash: "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
@@ -139,7 +139,8 @@ test "a message hashes to its published digest" fn(heap: Heap) {
         (count: 120, hash: "2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c"),
     ]
     for (count:, hash:) in &runs {
-        let message = Vec.filled(heap, *count, 0x61_u8)
-        assert(digits(heap, &message).as_str() == *hash)
+        let message = Vec.filled(heap, *count, 0x61_u8)?
+        assert(digits(heap, &message)?.as_str() == *hash)
     }
+    Ok(())
 }

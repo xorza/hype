@@ -4,9 +4,9 @@ use core.target.Os
 
 /// Where in the folder an entry of this name is, with a `/` between names: nothing for the folder itself, and `None` where it leads out or
 /// `os` takes it for something else than a name. Nothing is mended but a `.`, which says no more.
-pub fn place(heap: Heap, name: &Str, os: Os) -> Option<String> {
+pub fn place(heap: Heap, name: &Str, os: Os) -> Result<Option<String>, OutOfMemory> {
     if name.is_empty() || name.starts_with("/") {
-        return None
+        return Ok(None)
     }
     mut place = String.new(heap)
     for part in name.split('/') {
@@ -14,14 +14,14 @@ pub fn place(heap: Heap, name: &Str, os: Os) -> Option<String> {
             continue
         }
         if part == ".." || !is_name(part, os) {
-            return None
+            return Ok(None)
         }
         if !place.is_empty() {
-            place.append("/")
+            place.append("/")?
         }
-        place.append(part)
+        place.append(part)?
     }
-    Some(place.move())
+    Ok(Some(place.move()))
 }
 
 /// Whether a link at this place that says `to` leads to what is in the folder. No `..` may stand behind a name: that name may be a link, and
@@ -80,7 +80,7 @@ comptime DEVICES: &[&Str] = &["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
 comptime NUMBERED: &[&Str] = &["COM", "LPT"]
 comptime DIGITS = "123456789¹²³"
 
-test "a name is a place in the folder or none" fn(heap: Heap) {
+test "a name is a place in the folder or none" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (name:, expected:) in &[
         (name: "a", expected: Some("a")),
         (name: "a/b", expected: Some("a/b")),
@@ -98,12 +98,21 @@ test "a name is a place in the folder or none" fn(heap: Heap) {
         (name: "a/../b", expected: None),
         (name: "./../a", expected: None),
     ] {
-        let found = place(heap, *name, .Linux)
-        assert(found == expected.map(|place| String.from(heap, place)))
+        let found = place(heap, *name, .Linux)?
+        assert(
+            found ==
+                (match expected {
+                    Some(place) => Some(String.from(heap, place)?),
+                    None => None,
+                }),
+        )
     }
+    Ok(())
 }
 
-test "what Windows takes for something else is no name there" fn(heap: Heap) {
+test "what Windows takes for something else is no name there" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for name in &[
         "C:a",
         "a:b",
@@ -127,13 +136,14 @@ test "what Windows takes for something else is no name there" fn(heap: Heap) {
         "conout$",
         "prn",
     ] {
-        assert(place(heap, *name, .Windows) is None)
-        assert(place(heap, *name, .Linux) is Some(_))
-        assert(place(heap, *name, .Macos) is Some(_))
+        assert(place(heap, *name, .Windows)? is None)
+        assert(place(heap, *name, .Linux)? is Some(_))
+        assert(place(heap, *name, .Macos)? is Some(_))
     }
     for name in &["a.b", " a", "nul1", "com", "com0", "com10", "console", "a.nul", "lpt", "comé"] {
-        assert(place(heap, *name, .Windows) is Some(_))
+        assert(place(heap, *name, .Windows)? is Some(_))
     }
+    Ok(())
 }
 
 test "a link leads to what is in the folder or is none" fn() {

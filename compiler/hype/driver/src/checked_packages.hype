@@ -56,7 +56,7 @@ impl ReadPackages {
         made: &Made,
     ) -> Result<ReadPackages, LoadError> {
         let texts = PackageTexts.read{Loading}(heap, graph)?
-        let keys = made.keys(graph, &texts, target, tests)
+        let keys = made.keys(graph, &texts, target, tests)?
         Ok(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
     }
 
@@ -71,22 +71,24 @@ impl ReadPackages {
         known: &Roots,
         hir: Option<&mut String>,
         made: &mut Made,
-    ) -> Option<CheckedPackages> {
+    ) -> Result<Option<CheckedPackages>, OutOfMemory> {
         let (session:, roots:, keys:) = self
             .move()
-            .checked(heap, graph, bodies, known, hir.move(), made)
+            .checked(heap, graph, bodies, known, hir.move(), made)?
         mut report = String.new(heap)
-        let error_count = session.report(page{Terminal}(), &mut report)
+        let error_count = session.report(page{Terminal}(), &mut report)?
         tell{Out}(&report)
         if error_count > 0 {
-            return None
+            return Ok(None)
         }
-        Some(
-            CheckedPackages(
-                session: session.move(),
-                roots: roots.move(),
-                is_silent: report.is_empty(),
-                keys: keys.move(),
+        Ok(
+            Some(
+                CheckedPackages(
+                    session: session.move(),
+                    roots: roots.move(),
+                    is_silent: report.is_empty(),
+                    keys: keys.move(),
+                ),
             ),
         )
     }
@@ -97,14 +99,15 @@ impl ReadPackages {
         heap: Heap,
         graph: &PackageGraph,
         made: &mut Made,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
-        let (session:, ..) = self.move().checked(heap, graph, .Taken, &known, None, made)
+        let (session:, ..) = self.move().checked(heap, graph, .Taken, &known, None, made)?
         mut told = String.new(heap)
-        for warning in &grant_warnings(&session.program) {
-            warning.render(session.program.sources.files(), page{Terminal}(), &mut told)
+        for warning in &grant_warnings(&session.program)? {
+            warning.render(session.program.sources.files(), page{Terminal}(), &mut told)?
         }
         tell{Out}(&told)
+        Ok(())
     }
 
     /// Checks the packages, as [`check`](Self.check) does, whatever is wrong with them.
@@ -116,26 +119,26 @@ impl ReadPackages {
         known: &Roots,
         hir: Option<&mut String>,
         made: &mut Made,
-    ) -> (session: Session, roots: Vec<PackageId>, keys: Option<PackageKeys>) {
+    ) -> Result<(session: Session, roots: Vec<PackageId>, keys: Option<PackageKeys>), OutOfMemory> {
         let ReadPackages(texts:, target:, tests:, keys:) = self.move()
-        mut session = Session.new(heap, target, tests)
-        let roots = session.take(graph, texts.move())
+        mut session = Session.new(heap, target, tests)?
+        let roots = session.take(graph, texts.move())?
         if &keys is Some(keys) {
-            made.prove(keys, known, bodies, &mut session.program)
+            made.prove(keys, known, bodies, &mut session.program)?
         }
         if hir is Some(_) {
             drive.keep_hir(&mut session.program)
         }
         Metrics.begin(.Declare)
-        read_program(&mut session.program, RUN)
+        read_program(&mut session.program, RUN)?
         Metrics.begin(.Check)
-        assert(drive.check_more(&mut session.program, || false))
+        assert(drive.check_more(&mut session.program, || false)?)
         Metrics.checked(&session.program)
         if hir.move() is Some(out) {
-            drive.append_hir(&mut session.program, out)
+            drive.append_hir(&mut session.program, out)?
         }
-        made.keep_proofs(&keys, &session.program)
-        (session: session.move(), roots: roots.move(), keys: keys.move())
+        made.keep_proofs(&keys, &session.program)?
+        Ok((session: session.move(), roots: roots.move(), keys: keys.move()))
     }
 }
 
@@ -151,19 +154,19 @@ impl CheckedPackages {
         verify: Verify,
         forms: &mut Forms,
         made: &mut Made,
-    ) -> Option<BuiltProgram> {
-        lay_out_frames_of(&mut self.session.program, self.roots[nth])
+    ) -> Result<Option<BuiltProgram>, OutOfMemory> {
+        lay_out_frames_of(&mut self.session.program, self.roots[nth])?
         let program = &self.session.program
         match executable.write(heap, program, entry, output, verify, forms) {
             Ok(built) => {
-                made.keep_program(&self.keys, nth, &built)
-                Some(built.move())
+                made.keep_program(&self.keys, nth, &built)?
+                Ok(Some(built.move()))
             },
             Err(error) => {
                 mut told = String.new(heap)
-                error.render(heap, program, page{Terminal}(), &mut told)
+                error.render(heap, program, page{Terminal}(), &mut told)?
                 tell{Out}(&told)
-                None
+                Ok(None)
             },
         }
     }

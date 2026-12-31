@@ -18,11 +18,11 @@ export fn read<A: Alloc + Copy>(
 ) -> Result<Image<A>, ImageError> {
     let File(frame:, is_rgb:, turn:, color:) = File.read(alloc, bytes, limits)?
     let channels = if frame.parts.len() == 1 { Channels.Gray } else { Channels.Rgb }
-    let samples = samples_of(alloc, &frame, is_rgb)
+    let samples = samples_of(alloc, &frame, is_rgb)?
     let Frame(width:, height:, parts:, ..) = frame.move()
     // They are let go of before the picture is there twice.
     parts.drop()
-    let upright = turn.back(alloc, samples.move(), width, height, channels.count())
+    let upright = turn.back(alloc, samples.move(), width, height, channels.count())?
     let (width:, height:) = turn.size_of(width, height)
     mut image = Image.new(width, height, channels, .Bits8(upright.move()))
     image.color = color.move()
@@ -39,15 +39,19 @@ export fn write<A: Alloc + Copy, B: Alloc + Copy>(
     write_file(alloc, image, quality)
 }
 
-fn samples_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, is_rgb: bool) -> Vec<u8, A> {
+fn samples_of<A: Alloc + Copy>(
+    alloc: A,
+    frame: &Frame<A>,
+    is_rgb: bool,
+) -> Result<Vec<u8, A>, OutOfMemory> {
     let count = frame.parts.len()
     let row_len = usize.from(frame.width) * count
     mut wideners = Vec<Widener<A>>.new(alloc)
     for part in &frame.parts {
-        wideners.push(Widener.new(alloc, frame, part))
+        wideners.push(Widener.new(alloc, frame, part)?)?
     }
     let width = usize.from(frame.width)
-    mut samples = Vec.filled(alloc, row_len * usize.from(frame.height) + SPARE, 0_u8)
+    mut samples = Vec.filled(alloc, row_len * usize.from(frame.height) + SPARE, 0_u8)?
     for y in 0..usize.from(frame.height) {
         for (at:, item: part) in frame.parts.iter().enumerate() {
             wideners[at].read(part, y)
@@ -67,5 +71,5 @@ fn samples_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, is_rgb: bool) -> Vec<
         }
     }
     samples.truncate(row_len * usize.from(frame.height))
-    samples.move()
+    Ok(samples.move())
 }

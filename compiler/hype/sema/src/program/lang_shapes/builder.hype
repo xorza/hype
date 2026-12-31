@@ -34,15 +34,17 @@ pub struct KnownTys {
 }
 
 impl KnownTys {
-    pub fn new(shapes: &mut ShapeBuilder) -> KnownTys {
-        let byte = shapes.push_ty(.Int(U8))
-        KnownTys(
-            word: shapes.pointer(.Mutable, .Int(U64)),
-            bytes: shapes.pointer(.Mutable, .Int(U8)),
-            read_bytes: shapes.pointer(.Shared, .Int(U8)),
-            byte_slice: shapes.reference(.Shared, .Slice(byte)),
-            text: shapes.reference(.Shared, .StrTy),
-            job: shapes.reference(.Mutable, .AsyncFn),
+    pub fn new(shapes: &mut ShapeBuilder) -> Result<KnownTys, OutOfMemory> {
+        let byte = shapes.push_ty(.Int(U8))?
+        Ok(
+            KnownTys(
+                word: shapes.pointer(.Mutable, .Int(U64))?,
+                bytes: shapes.pointer(.Mutable, .Int(U8))?,
+                read_bytes: shapes.pointer(.Shared, .Int(U8))?,
+                byte_slice: shapes.reference(.Shared, .Slice(byte))?,
+                text: shapes.reference(.Shared, .StrTy)?,
+                job: shapes.reference(.Mutable, .AsyncFn)?,
+            ),
         )
     }
 }
@@ -78,14 +80,20 @@ impl ShapeBuilder {
         shapes
     }
 
-    fn begin(self: &mut Self, item: LangItem, kind: DefKind, marker: &Str, name: &Str) {
+    fn begin(
+        self: &mut Self,
+        item: LangItem,
+        kind: DefKind,
+        marker: &Str,
+        name: &Str,
+    ) -> Result<(), OutOfMemory> {
         // The declaration's order.
         assert(self.shapes.specs.len() == item.variant_index())
         self.shapes.specs.push(
             LangSpec(
                 item:,
-                marker: self.shapes.names.intern(marker),
-                name: self.shapes.names.intern(name),
+                marker: self.shapes.names.intern(marker)?,
+                name: self.shapes.names.intern(name)?,
                 kind:,
                 params: Run.new(self.shapes.param_names.len(), self.shapes.param_names.len()),
                 variants: Run.new(self.shapes.variants.len(), self.shapes.variants.len()),
@@ -101,32 +109,34 @@ impl ShapeBuilder {
     }
 
     /// The type parameters of the item begun last.
-    fn with_params(self: &mut Self, params: &[&Str]) {
-        let params = self.push_names(params)
+    fn with_params(self: &mut Self, params: &[&Str]) -> Result<(), OutOfMemory> {
+        let params = self.push_names(params)?
         self.last().params = params
+        Ok(())
     }
 
-    fn push_names(self: &mut Self, names: &[&Str]) -> Run {
+    fn push_names(self: &mut Self, names: &[&Str]) -> Result<Run, OutOfMemory> {
         let start = self.shapes.param_names.len()
         for name in names {
-            self.shapes.param_names.push(self.shapes.names.intern(*name))
+            self.shapes.param_names.push(self.shapes.names.intern(*name)?)?
         }
-        Run.new(start, self.shapes.param_names.len())
+        Ok(Run.new(start, self.shapes.param_names.len()))
     }
 
-    fn push_fields(self: &mut Self, fields: &[LangField]) -> Run {
+    fn push_fields(self: &mut Self, fields: &[LangField]) -> Result<Run, OutOfMemory> {
         let start = self.shapes.fields.len()
-        self.shapes.fields.push_all(fields)
-        Run.new(start, self.shapes.fields.len())
+        self.shapes.fields.push_all(fields)?
+        Ok(Run.new(start, self.shapes.fields.len()))
     }
 
     /// A variant of the enum begun last.
-    fn variant(self: &mut Self, name: &Str, fields: &[LangField]) {
-        let fields = self.push_fields(fields)
-        self.shapes.variants.push(LangVariant(name: self.shapes.names.intern(name), fields:))
+    fn variant(self: &mut Self, name: &Str, fields: &[LangField]) -> Result<(), OutOfMemory> {
+        let fields = self.push_fields(fields)?
+        self.shapes.variants.push(LangVariant(name: self.shapes.names.intern(name)?, fields:))?
         let end = self.shapes.variants.len()
         let spec = self.last()
         spec.variants = Run.new(spec.variants.start(), end)
+        Ok(())
     }
 
     fn structure(
@@ -136,36 +146,53 @@ impl ShapeBuilder {
         name: &Str,
         params: &[&Str],
         fields: &[LangField],
-    ) {
-        self.begin(item, .Struct, marker, name)
-        self.with_params(params)
-        let fields = self.push_fields(fields)
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Struct, marker, name)?
+        self.with_params(params)?
+        let fields = self.push_fields(fields)?
         self.last().fields = fields
+        Ok(())
     }
 
-    fn push_item(self: &mut Self, name: Symbol, function: Option<FnShape>) {
-        self.shapes.items.push(LangTraitItem(name:, function:))
+    fn push_item(
+        self: &mut Self,
+        name: Symbol,
+        function: Option<FnShape>,
+    ) -> Result<(), OutOfMemory> {
+        self.shapes.items.push(LangTraitItem(name:, function:))?
         let end = self.shapes.items.len()
         let spec = self.last()
         spec.items = Run.new(spec.items.start(), end)
+        Ok(())
     }
 
     /// An associated type of the trait begun last.
-    fn assoc(self: &mut Self, name: &Str) {
-        let name = self.shapes.names.intern(name)
+    fn assoc(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
+        let name = self.shapes.names.intern(name)?
         self.push_item(name, None)
     }
 
     /// A function of the trait begun last, with no generic parameter of its own.
-    fn method(self: &mut Self, name: &Str, params: &[LangField], ret: LangTy) {
-        let params = self.push_fields(params)
+    fn method(
+        self: &mut Self,
+        name: &Str,
+        params: &[LangField],
+        ret: LangTy,
+    ) -> Result<(), OutOfMemory> {
+        let params = self.push_fields(params)?
         let names = self.last().params
-        let shape = self.push_fn(name, SAFE, names, 0, "", params, ret)
+        let shape = self.push_fn(name, SAFE, names, 0, "", params, ret)?
         self.push_item(shape.name, Some(shape))
     }
 
     /// A function that is a lang item, whose marker is its name.
-    fn begin_fn(self: &mut Self, item: LangItem, name: &Str, params: &[StatedParam], ret: LangTy) {
+    fn begin_fn(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        params: &[StatedParam],
+        ret: LangTy,
+    ) -> Result<(), OutOfMemory> {
         self.begin_generic(item, name, &[], "", params, ret)
     }
 
@@ -178,12 +205,13 @@ impl ShapeBuilder {
         generics: &Str,
         params: &[StatedParam],
         ret: LangTy,
-    ) {
-        self.begin(item, .Fn, name, name)
-        let own = self.push_names(names)
-        let params = self.push_params(params)
-        let shape = self.push_fn(name, SAFE, own, names.len(), generics, params, ret)
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Fn, name, name)?
+        let own = self.push_names(names)?
+        let params = self.push_params(params)?
+        let shape = self.push_fn(name, SAFE, own, names.len(), generics, params, ret)?
         self.last().function = Some(shape)
+        Ok(())
     }
 
     /// The intrinsic after the last one, with the generic parameters `own` beside those of its block.
@@ -196,24 +224,24 @@ impl ShapeBuilder {
         own: &[&Str],
         params: &[StatedParam],
         ret: LangTy,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         assert(self.shapes.intrinsics.len() == intrinsic.variant_index())
         assert(own.len() <= 1)
         let generics = if own.is_empty() { "" } else { own[0] }
-        let start = self.push_names(place.names()).start()
-        let names = Run.new(start, self.push_names(own).end())
-        let params = self.push_params(params)
-        let shape = self.push_fn(name, kind, names, own.len(), generics, params, ret)
+        let start = self.push_names(place.names())?.start()
+        let names = Run.new(start, self.push_names(own)?.end())
+        let params = self.push_params(params)?
+        let shape = self.push_fn(name, kind, names, own.len(), generics, params, ret)?
         self.shapes.intrinsics.push(IntrinsicShape(intrinsic:, place:, shape:))
     }
 
-    fn push_params(self: &mut Self, params: &[StatedParam]) -> Run {
+    fn push_params(self: &mut Self, params: &[StatedParam]) -> Result<Run, OutOfMemory> {
         let start = self.shapes.fields.len()
         for param in params {
-            let field = self.field(param.name, param.ty)
-            self.shapes.fields.push(field)
+            let field = self.field(param.name, param.ty)?
+            self.shapes.fields.push(field)?
         }
-        Run.new(start, self.shapes.fields.len())
+        Ok(Run.new(start, self.shapes.fields.len()))
     }
 
     fn push_fn(
@@ -225,266 +253,291 @@ impl ShapeBuilder {
         generics: &Str,
         params: Run,
         ret: LangTy,
-    ) -> FnShape {
-        FnShape(
-            name: self.shapes.names.intern(name),
-            kind:,
-            names:,
-            own:,
-            generics: self.shapes.names.intern(generics),
-            params:,
-            ret: self.shapes.tys.push(ret),
+    ) -> Result<FnShape, OutOfMemory> {
+        Ok(
+            FnShape(
+                name: self.shapes.names.intern(name)?,
+                kind:,
+                names:,
+                own:,
+                generics: self.shapes.names.intern(generics)?,
+                params:,
+                ret: self.shapes.tys.push(ret)?,
+            ),
         )
     }
 
-    pub fn push_ty(self: &mut Self, ty: LangTy) -> Id<LangTy> {
+    pub fn push_ty(self: &mut Self, ty: LangTy) -> Result<Id<LangTy>, OutOfMemory> {
         self.shapes.tys.push(ty)
     }
 
-    pub fn pointer(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
-        LangTy.Pointer(mutability:, pointee: self.shapes.tys.push(pointee))
+    pub fn pointer(
+        self: &mut Self,
+        mutability: Mutability,
+        pointee: LangTy,
+    ) -> Result<LangTy, OutOfMemory> {
+        Ok(LangTy.Pointer(mutability:, pointee: self.shapes.tys.push(pointee)?))
     }
 
-    fn field(self: &mut Self, name: &Str, ty: LangTy) -> LangField {
-        LangField(name: self.shapes.names.intern(name), ty: self.shapes.tys.push(ty))
+    fn field(self: &mut Self, name: &Str, ty: LangTy) -> Result<LangField, OutOfMemory> {
+        Ok(LangField(name: self.shapes.names.intern(name)?, ty: self.shapes.tys.push(ty)?))
     }
 
-    pub fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
-        LangTy.Ref(mutability:, pointee: self.shapes.tys.push(pointee))
+    pub fn reference(
+        self: &mut Self,
+        mutability: Mutability,
+        pointee: LangTy,
+    ) -> Result<LangTy, OutOfMemory> {
+        Ok(LangTy.Ref(mutability:, pointee: self.shapes.tys.push(pointee)?))
     }
 
-    fn assoc_ty(self: &mut Self, name: &Str) -> LangTy {
-        LangTy.Assoc(self.shapes.names.intern(name))
+    fn assoc_ty(self: &mut Self, name: &Str) -> Result<LangTy, OutOfMemory> {
+        Ok(LangTy.Assoc(self.shapes.names.intern(name)?))
     }
 
     /// `a + b`, which takes both.
-    fn operator(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
-        self.begin(item, .Trait, name, trait_name)
-        self.with_params(&["Rhs"])
-        self.assoc("Output")
-        let params = [self.field("self", .SelfTy), self.field("rhs", .Param(0))]
-        let output = self.assoc_ty("Output")
+    fn operator(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        trait_name: &Str,
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Trait, name, trait_name)?
+        self.with_params(&["Rhs"])?
+        self.assoc("Output")?
+        let params = [self.field("self", .SelfTy)?, self.field("rhs", .Param(0))?]
+        let output = self.assoc_ty("Output")?
         self.method(name, &params, output)
     }
 
     /// `-a`, which takes it.
-    fn unary_operator(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
-        self.begin(item, .Trait, name, trait_name)
-        self.assoc("Output")
-        let params = [self.field("self", .SelfTy)]
-        let output = self.assoc_ty("Output")
+    fn unary_operator(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        trait_name: &Str,
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Trait, name, trait_name)?
+        self.assoc("Output")?
+        let params = [self.field("self", .SelfTy)?]
+        let output = self.assoc_ty("Output")?
         self.method(name, &params, output)
     }
 
     /// `a += b`, which takes `b` and changes `a`.
-    fn assigning(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
-        self.begin(item, .Trait, name, trait_name)
-        self.with_params(&["Rhs"])
-        let by_mut = self.reference(.Mutable, .SelfTy)
-        let params = [self.field("self", by_mut), self.field("rhs", .Param(0))]
+    fn assigning(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        trait_name: &Str,
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Trait, name, trait_name)?
+        self.with_params(&["Rhs"])?
+        let by_mut = self.reference(.Mutable, .SelfTy)?
+        let params = [self.field("self", by_mut)?, self.field("rhs", .Param(0))?]
         self.method(name, &params, .Unit)
     }
 
     /// `a == b`, which borrows both.
-    fn comparison(self: &mut Self, name: &Str, ret: LangTy) {
-        let by_ref = self.reference(.Shared, .SelfTy)
-        let params = [self.field("self", by_ref), self.field("other", by_ref)]
+    fn comparison(self: &mut Self, name: &Str, ret: LangTy) -> Result<(), OutOfMemory> {
+        let by_ref = self.reference(.Shared, .SelfTy)?
+        let params = [self.field("self", by_ref)?, self.field("other", by_ref)?]
         self.method(name, &params, ret)
     }
 
     /// A variant of `Piece`, whose value is shown in no fewer characters than its width.
-    fn piece(self: &mut Self, name: &Str, value: LangTy) {
-        let fields = [self.field("value", value), self.field("width", .Int(.Usize))]
+    fn piece(self: &mut Self, name: &Str, value: LangTy) -> Result<(), OutOfMemory> {
+        let fields = [self.field("value", value)?, self.field("width", .Int(.Usize))?]
         self.variant(name, &fields)
     }
 
     /// The same of a number, which zeros may stand before.
-    fn number_piece(self: &mut Self, name: &Str, value: LangTy) {
+    fn number_piece(self: &mut Self, name: &Str, value: LangTy) -> Result<(), OutOfMemory> {
         let fields = [
-            self.field("value", value),
-            self.field("width", .Int(.Usize)),
-            self.field("fill", .Item(.Fill)),
+            self.field("value", value)?,
+            self.field("width", .Int(.Usize))?,
+            self.field("fill", .Item(.Fill))?,
         ]
         self.variant(name, &fields)
     }
 
-    pub fn declare(self: &mut Self) {
-        let by_ref = self.reference(.Shared, .SelfTy)
-        let by_mut = self.reference(.Mutable, .SelfTy)
-        let KnownTys(word:, bytes:, read_bytes:, text:, job:, ..) = KnownTys.new(self)
+    pub fn declare(self: &mut Self) -> Result<(), OutOfMemory> {
+        let by_ref = self.reference(.Shared, .SelfTy)?
+        let by_mut = self.reference(.Mutable, .SelfTy)?
+        let KnownTys(word:, bytes:, read_bytes:, text:, job:, ..) = KnownTys.new(self)?
         let size = LangTy.Int(.Usize)
         // The one field of a variant whose value is written with no name.
-        let unnamed = [self.field("", .Param(0)), self.field("", .Param(1))]
+        let unnamed = [self.field("", .Param(0))?, self.field("", .Param(1))?]
 
-        self.begin(.OptionTy, .Enum, "option", "Option")
-        self.with_params(&["T"])
-        self.variant("Some", &unnamed[..1])
-        self.variant("None", &[])
-        self.begin(.ResultTy, .Enum, "result", "Result")
-        self.with_params(&["T", "E"])
-        self.variant("Ok", &unnamed[..1])
-        self.variant("Err", &unnamed[1..2])
-        self.begin(.Copy, .Trait, "copy", "Copy")
-        self.begin(.Send, .Trait, "send", "Send")
-        self.begin(.Sync, .Trait, "sync", "Sync")
-        self.begin(.Destroy, .Trait, "destroy", "Destroy")
-        let params = [self.field("self", by_mut)]
-        self.method("destroy", &params, .Unit)
-        self.operator(.Add, "add", "Add")
-        self.operator(.Sub, "sub", "Sub")
-        self.operator(.Mul, "mul", "Mul")
-        self.operator(.Div, "div", "Div")
-        self.operator(.Rem, "rem", "Rem")
-        self.unary_operator(.Neg, "neg", "Neg")
-        self.assigning(.AddAssign, "add_assign", "AddAssign")
-        self.assigning(.SubAssign, "sub_assign", "SubAssign")
-        self.assigning(.MulAssign, "mul_assign", "MulAssign")
-        self.assigning(.DivAssign, "div_assign", "DivAssign")
-        self.assigning(.RemAssign, "rem_assign", "RemAssign")
-        self.operator(.BitAnd, "bit_and", "BitAnd")
-        self.operator(.BitOr, "bit_or", "BitOr")
-        self.operator(.BitXor, "bit_xor", "BitXor")
-        self.operator(.Shl, "shl", "Shl")
-        self.operator(.Shr, "shr", "Shr")
-        self.unary_operator(.Not, "not", "Not")
-        self.assigning(.BitAndAssign, "bit_and_assign", "BitAndAssign")
-        self.assigning(.BitOrAssign, "bit_or_assign", "BitOrAssign")
-        self.assigning(.BitXorAssign, "bit_xor_assign", "BitXorAssign")
-        self.assigning(.ShlAssign, "shl_assign", "ShlAssign")
-        self.assigning(.ShrAssign, "shr_assign", "ShrAssign")
-        self.begin(.Eq, .Trait, "eq", "Eq")
-        self.comparison("eq", .Bool)
-        self.comparison("ne", .Bool)
-        self.begin(.Ord, .Trait, "ord", "Ord")
-        self.comparison("cmp", .Item(.Ordering))
-        self.comparison("lt", .Bool)
-        self.comparison("le", .Bool)
-        self.comparison("gt", .Bool)
-        self.comparison("ge", .Bool)
+        self.begin(.OptionTy, .Enum, "option", "Option")?
+        self.with_params(&["T"])?
+        self.variant("Some", &unnamed[..1])?
+        self.variant("None", &[])?
+        self.begin(.ResultTy, .Enum, "result", "Result")?
+        self.with_params(&["T", "E"])?
+        self.variant("Ok", &unnamed[..1])?
+        self.variant("Err", &unnamed[1..2])?
+        self.begin(.Copy, .Trait, "copy", "Copy")?
+        self.begin(.Send, .Trait, "send", "Send")?
+        self.begin(.Sync, .Trait, "sync", "Sync")?
+        self.begin(.Destroy, .Trait, "destroy", "Destroy")?
+        let params = [self.field("self", by_mut)?]
+        self.method("destroy", &params, .Unit)?
+        self.operator(.Add, "add", "Add")?
+        self.operator(.Sub, "sub", "Sub")?
+        self.operator(.Mul, "mul", "Mul")?
+        self.operator(.Div, "div", "Div")?
+        self.operator(.Rem, "rem", "Rem")?
+        self.unary_operator(.Neg, "neg", "Neg")?
+        self.assigning(.AddAssign, "add_assign", "AddAssign")?
+        self.assigning(.SubAssign, "sub_assign", "SubAssign")?
+        self.assigning(.MulAssign, "mul_assign", "MulAssign")?
+        self.assigning(.DivAssign, "div_assign", "DivAssign")?
+        self.assigning(.RemAssign, "rem_assign", "RemAssign")?
+        self.operator(.BitAnd, "bit_and", "BitAnd")?
+        self.operator(.BitOr, "bit_or", "BitOr")?
+        self.operator(.BitXor, "bit_xor", "BitXor")?
+        self.operator(.Shl, "shl", "Shl")?
+        self.operator(.Shr, "shr", "Shr")?
+        self.unary_operator(.Not, "not", "Not")?
+        self.assigning(.BitAndAssign, "bit_and_assign", "BitAndAssign")?
+        self.assigning(.BitOrAssign, "bit_or_assign", "BitOrAssign")?
+        self.assigning(.BitXorAssign, "bit_xor_assign", "BitXorAssign")?
+        self.assigning(.ShlAssign, "shl_assign", "ShlAssign")?
+        self.assigning(.ShrAssign, "shr_assign", "ShrAssign")?
+        self.begin(.Eq, .Trait, "eq", "Eq")?
+        self.comparison("eq", .Bool)?
+        self.comparison("ne", .Bool)?
+        self.begin(.Ord, .Trait, "ord", "Ord")?
+        self.comparison("cmp", .Item(.Ordering))?
+        self.comparison("lt", .Bool)?
+        self.comparison("le", .Bool)?
+        self.comparison("gt", .Bool)?
+        self.comparison("ge", .Bool)?
         // What `Ord.cmp` of a number is made of.
-        self.begin(.Ordering, .Enum, "ordering", "Ordering")
-        self.variant("Less", &[])
-        self.variant("Equal", &[])
-        self.variant("Greater", &[])
-        self.begin(.Index, .Trait, "index", "Index")
-        self.with_params(&["Idx"])
-        self.assoc("Output")
-        let params = [self.field("self", by_ref), self.field("index", .Param(0))]
-        let output = self.assoc_ty("Output")
-        let output = self.reference(.Shared, output)
-        self.method("index", &params, output)
-        self.begin(.IndexMut, .Trait, "index_mut", "IndexMut")
-        self.with_params(&["Idx"])
-        let params = [self.field("self", by_mut), self.field("index", .Param(0))]
-        let output = self.assoc_ty("Output")
-        let output = self.reference(.Mutable, output)
-        self.method("index_mut", &params, output)
-        self.begin(.View, .Trait, "view", "View")
-        self.assoc("Of")
-        let of = self.assoc_ty("Of")
-        let params = [self.field("self", by_ref)]
-        let viewed = self.reference(.Shared, of)
-        self.method("view", &params, viewed)
-        self.begin(.ViewMut, .Trait, "view_mut", "ViewMut")
-        let of = self.assoc_ty("Of")
-        let params = [self.field("self", by_mut)]
-        let viewed = self.reference(.Mutable, of)
-        self.method("view_mut", &params, viewed)
-        self.begin(.From, .Trait, "from", "From")
-        self.with_params(&["T"])
-        let params = [self.field("value", .Param(0))]
-        self.method("from", &params, .SelfTy)
-        let fields = [self.field("start", .Param(0)), self.field("end", .Param(0))]
-        self.structure(.Range, "range", "Range", &["T"], &fields)
+        self.begin(.Ordering, .Enum, "ordering", "Ordering")?
+        self.variant("Less", &[])?
+        self.variant("Equal", &[])?
+        self.variant("Greater", &[])?
+        self.begin(.Index, .Trait, "index", "Index")?
+        self.with_params(&["Idx"])?
+        self.assoc("Output")?
+        let params = [self.field("self", by_ref)?, self.field("index", .Param(0))?]
+        let output = self.assoc_ty("Output")?
+        let output = self.reference(.Shared, output)?
+        self.method("index", &params, output)?
+        self.begin(.IndexMut, .Trait, "index_mut", "IndexMut")?
+        self.with_params(&["Idx"])?
+        let params = [self.field("self", by_mut)?, self.field("index", .Param(0))?]
+        let output = self.assoc_ty("Output")?
+        let output = self.reference(.Mutable, output)?
+        self.method("index_mut", &params, output)?
+        self.begin(.View, .Trait, "view", "View")?
+        self.assoc("Of")?
+        let of = self.assoc_ty("Of")?
+        let params = [self.field("self", by_ref)?]
+        let viewed = self.reference(.Shared, of)?
+        self.method("view", &params, viewed)?
+        self.begin(.ViewMut, .Trait, "view_mut", "ViewMut")?
+        let of = self.assoc_ty("Of")?
+        let params = [self.field("self", by_mut)?]
+        let viewed = self.reference(.Mutable, of)?
+        self.method("view_mut", &params, viewed)?
+        self.begin(.From, .Trait, "from", "From")?
+        self.with_params(&["T"])?
+        let params = [self.field("value", .Param(0))?]
+        self.method("from", &params, .SelfTy)?
+        let fields = [self.field("start", .Param(0))?, self.field("end", .Param(0))?]
+        self.structure(.Range, "range", "Range", &["T"], &fields)?
         let item = LangItem.RangeInclusive
-        self.structure(item, "range_inclusive", "RangeInclusive", &["T"], &fields)
-        self.structure(.RangeFrom, "range_from", "RangeFrom", &["T"], &fields[..1])
-        self.begin(.Iterator, .Trait, "iterator", "Iterator")
-        self.assoc("Item")
-        let params = [self.field("self", by_mut)]
-        let item = self.assoc_ty("Item")
-        let item = self.shapes.tys.push(item)
-        self.method("next", &params, .OptionTy(item))
-        self.begin(.IntoIterator, .Trait, "into_iterator", "IntoIterator")
-        self.assoc("IntoIter")
-        let params = [self.field("self", .SelfTy)]
-        let made = self.assoc_ty("IntoIter")
-        self.method("into_iter", &params, made)
+        self.structure(item, "range_inclusive", "RangeInclusive", &["T"], &fields)?
+        self.structure(.RangeFrom, "range_from", "RangeFrom", &["T"], &fields[..1])?
+        self.begin(.Iterator, .Trait, "iterator", "Iterator")?
+        self.assoc("Item")?
+        let params = [self.field("self", by_mut)?]
+        let item = self.assoc_ty("Item")?
+        let item = self.shapes.tys.push(item)?
+        self.method("next", &params, .OptionTy(item))?
+        self.begin(.IntoIterator, .Trait, "into_iterator", "IntoIterator")?
+        self.assoc("IntoIter")?
+        let params = [self.field("self", .SelfTy)?]
+        let made = self.assoc_ty("IntoIter")?
+        self.method("into_iter", &params, made)?
         // The variants of `Arch` and `Os` are `target`'s, in its order.
-        self.begin(.Arch, .Enum, "arch", "Arch")
-        self.variant("Aarch64", &[])
-        self.variant("X86_64", &[])
-        self.begin(.Os, .Enum, "os", "Os")
-        self.variant("Linux", &[])
-        self.variant("Macos", &[])
-        self.variant("Windows", &[])
+        self.begin(.Arch, .Enum, "arch", "Arch")?
+        self.variant("Aarch64", &[])?
+        self.variant("X86_64", &[])?
+        self.begin(.Os, .Enum, "os", "Os")?
+        self.variant("Linux", &[])?
+        self.variant("Macos", &[])?
+        self.variant("Windows", &[])?
         // What `main` is given, which no other package can make.
-        let fields = [self.field("private", .Unit)]
-        self.structure(.Heap, "heap", "Heap", &[], &fields)
+        let fields = [self.field("private", .Unit)?]
+        self.structure(.Heap, "heap", "Heap", &[], &fields)?
         // What an executable's heap allocates and frees with, given the one block of `S` the
         // runtime keeps, all its bytes zero before the first call.
-        let state = LangTy.Any(self.shapes.names.intern("S"))
-        let state = stated("state", self.pointer(.Mutable, state))
-        let block = self.shapes.tys.push(bytes)
+        let state = LangTy.Any(self.shapes.names.intern("S")?)
+        let state = stated("state", self.pointer(.Mutable, state)?)
+        let block = self.shapes.tys.push(bytes)?
         self.begin_fn(
             .RuntimeAlloc,
             "runtime_alloc",
             &[state, stated("size", size), stated("align", size)],
             .OptionTy(block),
-        )
+        )?
         self.begin_fn(
             .RuntimeFree,
             "runtime_free",
             &[state, stated("pointer", bytes), stated("size", size), stated("align", size)],
             .Unit,
-        )
+        )?
         // What an executable's `copy_bytes` and `random_word` call.
         self.begin_fn(
             .RuntimeCopy,
             "runtime_copy",
             &[stated("from", read_bytes), stated("to", bytes), stated("size", size)],
             .Unit,
-        )
-        self.begin_fn(.RuntimeRandom, "runtime_random", &[], .Int(U64))
+        )?
+        self.begin_fn(.RuntimeRandom, "runtime_random", &[], .Int(U64))?
         // What an executable's `panic_text` calls.
-        self.begin_fn(.RuntimePanic, "runtime_panic", &[stated("text", text)], .Unit)
+        self.begin_fn(.RuntimePanic, "runtime_panic", &[stated("text", text)], .Unit)?
         // What an executable's `lock` and `unlock` call.
-        self.begin_fn(.RuntimeLock, "runtime_lock", &[stated("word", word)], .Unit)
-        self.begin_fn(.RuntimeUnlock, "runtime_unlock", &[stated("word", word)], .Unit)
+        self.begin_fn(.RuntimeLock, "runtime_lock", &[stated("word", word)], .Unit)?
+        self.begin_fn(.RuntimeUnlock, "runtime_unlock", &[stated("word", word)], .Unit)?
         // What an executable's `start_thread` calls, and what the thread runs.
         let thread = [stated("thread", word), stated("argument", bytes)]
-        self.begin_fn(.RuntimeStartThread, "runtime_start_thread", &thread, .Bool)
-        self.begin_fn(.RuntimeThread, "runtime_thread", &[stated("argument", bytes)], .Unit)
+        self.begin_fn(.RuntimeStartThread, "runtime_start_thread", &thread, .Bool)?
+        self.begin_fn(.RuntimeThread, "runtime_thread", &[stated("argument", bytes)], .Unit)?
         // What an executable's fault runs.
         self.begin_fn(
             .RuntimeFault,
             "runtime_fault",
             &[stated("info", bytes), stated("context", bytes)],
             .Unit,
-        )
+        )?
         // What a child runs on Linux until it is another program.
-        self.begin_fn(.RuntimeChild, "runtime_child", &[stated("argument", bytes)], .Unit)
+        self.begin_fn(.RuntimeChild, "runtime_child", &[stated("argument", bytes)], .Unit)?
         // What a panic calls before it prints: it returns to the first thread that panics alone.
-        self.begin_fn(.RuntimePanicLock, "runtime_panic_lock", &[], .Unit)
+        self.begin_fn(.RuntimePanicLock, "runtime_panic_lock", &[], .Unit)?
         // What an executable calls before its first function.
-        self.begin_fn(.RuntimeStart, "runtime_start", &[], .Unit)
+        self.begin_fn(.RuntimeStart, "runtime_start", &[], .Unit)?
         // How a thread starts and is waited for, and how on Linux in a program that loads a library.
-        self.begin_fn(.StartThread, "start_thread", &thread, .Bool)
-        self.begin_fn(.WaitThread, "wait_thread", &[thread[0]], .Unit)
-        self.begin_fn(.StartLinkedThread, "start_linked_thread", &thread, .Bool)
-        self.begin_fn(.WaitLinkedThread, "wait_linked_thread", &[thread[0]], .Unit)
+        self.begin_fn(.StartThread, "start_thread", &thread, .Bool)?
+        self.begin_fn(.WaitThread, "wait_thread", &[thread[0]], .Unit)?
+        self.begin_fn(.StartLinkedThread, "start_linked_thread", &thread, .Bool)?
+        self.begin_fn(.WaitLinkedThread, "wait_linked_thread", &[thread[0]], .Unit)?
         // What runs a `main` or a test that may wait.
-        self.begin_fn(.RuntimeRun, "runtime_run", &[stated("job", job)], .Unit)
+        self.begin_fn(.RuntimeRun, "runtime_run", &[stated("job", job)], .Unit)?
         // What the compiler makes a `Box<dyn T>` and a `Box<fn(…)>` of.
-        let held = self.shapes.tys.push(.Param(0))
+        let held = self.shapes.tys.push(.Param(0))?
         let fields = [
-            self.field("pointer", .Pointer(mutability: .Mutable, pointee: held)),
-            self.field("alloc", .Param(1)),
+            self.field("pointer", .Pointer(mutability: .Mutable, pointee: held))?,
+            self.field("alloc", .Param(1))?,
         ]
-        self.structure(.Box, "box", "Box", &["T", "A"], &fields)
+        self.structure(.Box, "box", "Box", &["T", "A"], &fields)?
         // How the value of a `Box` is reached, to read and to change.
-        let of = self.reference(.Shared, .Of(.Box))
-        let held = self.reference(.Shared, .Param(0))
+        let of = self.reference(.Shared, .Of(.Box))?
+        let held = self.reference(.Shared, .Param(0))?
         self.begin_generic(
             .BoxGet,
             "box_get",
@@ -492,9 +545,9 @@ impl ShapeBuilder {
             "@unsized T, A",
             &[stated("of", of)],
             held,
-        )
-        let of = self.reference(.Mutable, .Of(.Box))
-        let held = self.reference(.Mutable, .Param(0))
+        )?
+        let of = self.reference(.Mutable, .Of(.Box))?
+        let held = self.reference(.Mutable, .Param(0))?
         self.begin_generic(
             .BoxGetMut,
             "box_get_mut",
@@ -502,67 +555,67 @@ impl ShapeBuilder {
             "@unsized T, A",
             &[stated("of", of)],
             held,
-        )
+        )?
         // What may change behind a `&`, so no tag is hidden in it.
-        let fields = [self.field("value", .Param(0))]
-        self.structure(.Shared, "shared", "Shared", &["T"], &fields)
-        self.begin(.Show, .Trait, "show", "Show")
-        let writer = self.reference(.Mutable, .Item(.Writer))
-        let params = [self.field("self", by_ref), self.field("out", writer)]
-        self.method("show", &params, .Unit)
-        let written = self.shapes.tys.push(text)
-        let sink = self.reference(.Mutable, .Fn(written))
-        let fields = [self.field("sink", sink), self.field("is_inside", .Bool)]
-        self.structure(.Writer, "writer", "Writer", &[], &fields)
+        let fields = [self.field("value", .Param(0))?]
+        self.structure(.Shared, "shared", "Shared", &["T"], &fields)?
+        self.begin(.Show, .Trait, "show", "Show")?
+        let writer = self.reference(.Mutable, .Item(.Writer))?
+        let params = [self.field("self", by_ref)?, self.field("out", writer)?]
+        self.method("show", &params, .Unit)?
+        let written = self.shapes.tys.push(text)?
+        let sink = self.reference(.Mutable, .Fn(written))?
+        let fields = [self.field("sink", sink)?, self.field("is_inside", .Bool)?]
+        self.structure(.Writer, "writer", "Writer", &[], &fields)?
         // What the compiler makes a literal with substitutions of.
-        let piece = self.shapes.tys.push(.Item(.Piece))
-        let pieces = self.reference(.Shared, .Slice(piece))
-        let fields = [self.field("pieces", pieces)]
-        self.structure(.FmtTy, "fmt", "Fmt", &[], &fields)
+        let piece = self.shapes.tys.push(.Item(.Piece))?
+        let pieces = self.reference(.Shared, .Slice(piece))?
+        let fields = [self.field("pieces", pieces)?]
+        self.structure(.FmtTy, "fmt", "Fmt", &[], &fields)?
         // In the order of `FillKind`.
-        self.begin(.Fill, .Enum, "fill", "Fill")
-        self.variant("Spaces", &[])
-        self.variant("Zeros", &[])
+        self.begin(.Fill, .Enum, "fill", "Fill")?
+        self.variant("Spaces", &[])?
+        self.variant("Zeros", &[])?
         // In the order of `PieceKind`.
-        self.begin(.Piece, .Enum, "piece", "Piece")
-        self.piece("Text", text)
-        self.number_piece("Signed", bits_64(.Signed))
-        self.number_piece("Unsigned", bits_64(.Unsigned))
-        self.number_piece("Hex", bits_64(.Unsigned))
-        self.number_piece("F16", .Float(.F32))
-        self.number_piece("F32", .Float(.F32))
-        self.number_piece("F64", .Float(.F64))
+        self.begin(.Piece, .Enum, "piece", "Piece")?
+        self.piece("Text", text)?
+        self.number_piece("Signed", bits_64(.Signed))?
+        self.number_piece("Unsigned", bits_64(.Unsigned))?
+        self.number_piece("Hex", bits_64(.Unsigned))?
+        self.number_piece("F16", .Float(.F32))?
+        self.number_piece("F32", .Float(.F32))?
+        self.number_piece("F64", .Float(.F64))?
         let fields = [
-            self.field("value", .Float(.F64)),
-            self.field("width", .Int(.Usize)),
-            self.field("fill", .Item(.Fill)),
-            self.field("precision", .Int(.Usize)),
+            self.field("value", .Float(.F64))?,
+            self.field("width", .Int(.Usize))?,
+            self.field("fill", .Item(.Fill))?,
+            self.field("precision", .Int(.Usize))?,
         ]
-        self.variant("Fixed", &fields)
-        self.piece("Bool", .Bool)
-        self.piece("Char", .Char)
-        let shown = self.reference(.Shared, .Dyn(.Show))
-        let fields = [self.field("value", shown)]
-        self.variant("Value", &fields)
+        self.variant("Fixed", &fields)?
+        self.piece("Bool", .Bool)?
+        self.piece("Char", .Char)?
+        let shown = self.reference(.Shared, .Dyn(.Show))?
+        let fields = [self.field("value", shown)?]
+        self.variant("Value", &fields)?
         // How a number, a `bool` and a `char` are shown.
-        let shown_piece = self.reference(.Shared, .Item(.Piece))
+        let shown_piece = self.reference(.Shared, .Item(.Piece))?
         self.begin_fn(
             .ShowPiece,
             "show_piece",
             &[stated("piece", shown_piece), stated("out", writer)],
             .Unit,
-        )
+        )?
         // What a call of `panic` runs, given its place.
         self.begin_fn(
             .PanicAt,
             "panic_at",
             &[stated("place", text), stated("message", .Item(.FmtTy))],
             .NeverTy,
-        )
+        )?
         // What tells of the error a `main` returns.
-        self.begin_fn(.MainFailed, "main_failed", &[stated("error", shown)], .Unit)
+        self.begin_fn(.MainFailed, "main_failed", &[stated("error", shown)], .Unit)?
         // What tells of the error the function of a `comptime` binding returns.
-        self.begin_fn(.ComptimeFailed, "comptime_failed", &[stated("error", shown)], .NeverTy)
+        self.begin_fn(.ComptimeFailed, "comptime_failed", &[stated("error", shown)], .NeverTy)?
         // What an `assert` of a comparison runs where it does not hold, given its place.
         self.begin_fn(
             .AssertFailedAt,
@@ -574,23 +627,23 @@ impl ShapeBuilder {
                 stated("right", shown),
             ],
             .NeverTy,
-        )
+        )?
         // What an executable of tests asks whether to run the one named.
-        self.begin_fn(.IsTest, "is_test", &[stated("name", text)], .Bool)
+        self.begin_fn(.IsTest, "is_test", &[stated("name", text)], .Bool)?
         // What it calls where it ran none.
-        self.begin_fn(.NoTest, "no_test", &[], .Int(U8))
+        self.begin_fn(.NoTest, "no_test", &[], .Int(U8))?
         // What the cases of a test are run by: `Cases` is what the library names so.
-        let cases = LangTy.Any(self.shapes.names.intern("Cases"))
-        let read_cases = self.reference(.Shared, cases)
-        let changed_cases = self.reference(.Mutable, cases)
+        let cases = LangTy.Any(self.shapes.names.intern("Cases")?)
+        let read_cases = self.reference(.Shared, cases)?
+        let changed_cases = self.reference(.Mutable, cases)?
         let heap = stated("heap", .Item(.Heap))
         self.begin_fn(
             .TestCases,
             "test_cases",
             &[heap, stated("name", text), stated("count", .Int(U32))],
             cases,
-        )
-        self.begin_fn(.NextCase, "next_case", &[stated("cases", changed_cases)], .Bool)
+        )?
+        self.begin_fn(.NextCase, "next_case", &[stated("cases", changed_cases)], .Bool)?
         self.begin_generic(
             .MadeValue,
             "made_value",
@@ -598,37 +651,44 @@ impl ShapeBuilder {
             "T: Made + Show",
             &[heap, stated("name", text), stated("cases", read_cases)],
             .Param(0),
-        )
+        )?
         // What makes what times a bench: `Bench` is what the library names so.
-        let bench = LangTy.Any(self.shapes.names.intern("Bench"))
-        self.begin_fn(.BenchOf, "bench_of", &[heap], bench)
-        self.begin(.Parse, .Trait, "parse", "Parse")
-        self.assoc("Error")
-        let params = [self.field("text", text)]
-        let error = self.assoc_ty("Error")
+        let bench = LangTy.Any(self.shapes.names.intern("Bench")?)
+        self.begin_fn(.BenchOf, "bench_of", &[heap], bench)?
+        self.begin(.Parse, .Trait, "parse", "Parse")?
+        self.assoc("Error")?
+        let params = [self.field("text", text)?]
+        let error = self.assoc_ty("Error")?
         let read = LangTy.ResultTy(
-            value: self.shapes.tys.push(.SelfTy),
-            error: self.shapes.tys.push(error),
+            value: self.shapes.tys.push(.SelfTy)?,
+            error: self.shapes.tys.push(error)?,
         )
-        self.method("parse", &params, read)
+        self.method("parse", &params, read)?
         // What is wrong with the text of a number.
-        self.begin(.ParseError, .Enum, "parse_error", "ParseError")
-        self.variant("Empty", &[])
-        let fields = [self.field("at", .Int(.Usize))]
-        self.variant("NotANumber", &fields)
-        self.variant("OutOfRange", &[])
+        self.begin(.ParseError, .Enum, "parse_error", "ParseError")?
+        self.variant("Empty", &[])?
+        let fields = [self.field("at", .Int(.Usize))?]
+        self.variant("NotANumber", &fields)?
+        self.variant("OutOfRange", &[])?
         // How a number is read, whichever it is.
-        let value = self.shapes.tys.push(.Param(0))
-        let error = self.shapes.tys.push(.Item(.ParseError))
+        let value = self.shapes.tys.push(.Param(0))?
+        let error = self.shapes.tys.push(.Item(.ParseError))?
         let read = LangTy.ResultTy(value:, error:)
-        self.begin_generic(.ParseNumber, "parse_number", &["T"], "T", &[stated("text", text)], read)
-        self.begin(.Hash, .Trait, "hash", "Hash")
-        let hasher = LangTy.Named(self.shapes.names.intern("Hasher"))
-        let hasher = self.reference(.Mutable, hasher)
-        let params = [self.field("self", by_ref), self.field("into", hasher)]
-        self.method("hash", &params, .Unit)
+        self.begin_generic(
+            .ParseNumber,
+            "parse_number",
+            &["T"],
+            "T",
+            &[stated("text", text)],
+            read,
+        )?
+        self.begin(.Hash, .Trait, "hash", "Hash")?
+        let hasher = LangTy.Named(self.shapes.names.intern("Hasher")?)
+        let hasher = self.reference(.Mutable, hasher)?
+        let params = [self.field("self", by_ref)?, self.field("into", hasher)?]
+        self.method("hash", &params, .Unit)?
         // What a number, a `bool` and a `char` add to a hash.
-        let value = self.reference(.Shared, .Param(0))
+        let value = self.reference(.Shared, .Param(0))?
         self.begin_generic(
             .HashNumber,
             "hash_number",
@@ -636,10 +696,10 @@ impl ShapeBuilder {
             "T",
             &[stated("value", value), stated("into", hasher)],
             .Unit,
-        )
+        )?
         // What the backend keeps in registers of several numbers.
-        let parts = LangTy.ArrayOf(elem: self.shapes.tys.push(.Param(0)), len: .Param(1))
-        let fields = [self.field("parts", parts)]
+        let parts = LangTy.ArrayOf(elem: self.shapes.tys.push(.Param(0))?, len: .Param(1))
+        let fields = [self.field("parts", parts)?]
         self.structure(.Simd, "simd", "Simd", &["T", "N"], &fields)
     }
 }

@@ -25,7 +25,7 @@ impl ContentHash {
     }
 
     /// Its digits alone, which name a folder on every system.
-    export fn digits(self: &Self, heap: Heap) -> String {
+    export fn digits(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         String.from(heap, hex.of(&self.digest))
     }
 }
@@ -45,16 +45,17 @@ impl Show for ContentHash {
     }
 }
 
-test "a hash is written and read" fn(heap: Heap) {
+test "a hash is written and read" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // Of nothing.
     let none = "h2:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     let read = ContentHash.new(none) else { panic("a hash") }
     assert(ContentHash.of_bytes(&[]) == read)
-    assert(String.from(heap, read).as_str() == none)
-    assert(read.digits(heap).as_str() == &none[3..])
+    assert(String.from(heap, read)?.as_str() == none)
+    assert(read.digits(heap)?.as_str() == &none[3..])
     assert(ContentHash.of_digits(&none[3..]) == Some(read))
-    let capitals = none.replace(heap, "e3b0", "E3B0")
+    let capitals = none.replace(heap, "e3b0", "E3B0")?
     for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66], &capitals] {
         assert(ContentHash.new(*wrong) is None)
     }
+    Ok(())
 }

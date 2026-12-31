@@ -93,7 +93,7 @@ export enum Form {
 
 impl ManifestError {
     /// The error as a reader sees it, in the file it is about.
-    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
+    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Result<Diagnostic, OutOfMemory> {
         let (message:, at:) = match self {
             .Expected(form:, at:) => (message: form.expected(), at:),
             .UnknownField(at) => (message: "there is no field of this name", at:),
@@ -132,11 +132,13 @@ impl ManifestError {
             ),
             .DuplicatePackage(at) => (message: "this package is listed twice", at:),
         }
-        Diagnostic(
-            severity: .Error,
-            message: String.from(heap, message),
-            place: .Span(Location(file:, span: at)),
-            notes: Vec.new(heap),
+        Ok(
+            Diagnostic(
+                severity: .Error,
+                message: String.from(heap, message)?,
+                place: .Span(Location(file:, span: at)),
+                notes: Vec.new(heap),
+            ),
         )
     }
 }

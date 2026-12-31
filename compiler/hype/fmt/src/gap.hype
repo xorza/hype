@@ -25,7 +25,7 @@ impl Gap {
 
     /// Reads the gap of `text` from the end of one token, or the text's start, to the start of
     /// the next. It holds blanks, comments and the commas that are not written as they stood.
-    pub fn read(self: &mut Self, text: &Str, start: usize, end: usize) {
+    pub fn read(self: &mut Self, text: &Str, start: usize, end: usize) -> Result<(), OutOfMemory> {
         self.comments.clear()
         self.written = 0
         // A comment at the start of the text is on the line of no token.
@@ -41,7 +41,7 @@ impl Gap {
                     let comment_end = at + line.trim_ascii().len()
                     self.comments.push(
                         Comment(at: Span.new(at, comment_end), line_ends: self.line_ends),
-                    )
+                    )?
                     self.line_ends = 0
                     at = comment_end
                     continue
@@ -50,6 +50,7 @@ impl Gap {
             }
             at += 1
         }
+        Ok(())
     }
 
     /// The next comment not written yet.
@@ -87,11 +88,11 @@ impl Gap {
     }
 }
 
-test "a gap is its comments and its line ends" fn(heap: Heap) {
+test "a gap is its comments and its line ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // `a` is byte 0 and `b` the last.
     let text = "a, // one \r\n\n  // two\n// three\n\nb"
     mut gap = Gap.new(heap)
-    gap.read(text, 1, text.len() - 1)
+    gap.read(text, 1, text.len() - 1)?
     for (is_blank:, comment:, line_ends:) in &[
         (is_blank: false, comment: "// one", line_ends: 0_usize),
         (is_blank: true, comment: "// two", line_ends: 2),
@@ -106,9 +107,10 @@ test "a gap is its comments and its line ends" fn(heap: Heap) {
     assert(gap.take() is None)
 
     // At the start of a text no comment is on the line of a token.
-    gap.read("// a\nb", 0, 5)
+    gap.read("// a\nb", 0, 5)?
     assert(gap.take_trailing() is None)
     assert(gap.take() == Some(Comment(at: Span.new(0, 4), line_ends: 1)))
-    gap.read(" // a\nb", 1, 6)
+    gap.read(" // a\nb", 1, 6)?
     assert(gap.take_trailing() == Some(Comment(at: Span.new(1, 5), line_ends: 0)))
+    Ok(())
 }

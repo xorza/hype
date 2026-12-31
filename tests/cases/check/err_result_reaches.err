@@ -20,11 +20,11 @@ src/main.hype:37:5: error: two parts of the result reach the same reference, thr
     (one:, other: one)
     ^^^^^^^^^^^^^^^^^^
 src/main.hype:47:18: error: `short` ends while a reference to it is still used
-        all.push(short.as_str())
+        all.push(short.as_str())?
                  ^^^^^
-src/main.hype:48:5: note: it ends here
-    }
-    ^
+src/main.hype:47:33: note: it ends here
+        all.push(short.as_str())?
+                                ^
 src/main.hype:61:28: error: `near` ends while a reference to it is still used
         put(once(|| lent), &near)
                            ^^^^^

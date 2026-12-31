@@ -13,7 +13,7 @@ use types.regions.hides
 /// fields' only grows, from nothing to a region that holds a `&mut`, hides a type and is
 /// invariant, and one that is in doubt stays so, so each round but the last makes one of the five
 /// steps for some struct or enum.
-pub fn find_adt_regions(program: &mut Program) {
+pub fn find_adt_regions(program: &mut Program) -> Result<(), OutOfMemory> {
     let defs = program.defs.len()
     for _ in 0..=5 * defs {
         mut is_changed = false
@@ -30,25 +30,28 @@ pub fn find_adt_regions(program: &mut Program) {
                 continue
             }
             if !was_in_doubt &&
-                    adt.fields(program, fields).iter().any(|field| is_in_doubt(program, field.ty)) {
+                    adt
+                        .fields(program, fields)
+                        .iter()
+                        .try_any(|field| is_in_doubt(program, field.ty))? {
                 program.adts.facts_mut().in_doubt.insert(def)
                 is_changed = true
             }
             mut found: Option<AdtRegion> = None
             for field in adt.fields(program, fields) {
-                let region = field_region(program, field.ty) else { continue }
+                let region = field_region(program, field.ty)? else { continue }
                 found = Some(match found {
                     Some(before) => before.join(region),
                     None => region,
                 })
             }
             if found is Some(found) && program.adts.facts().regions.get(&def) != Some(&found) {
-                program.adts.facts_mut().regions.insert(def, found)
+                program.adts.facts_mut().regions.insert(def, found)?
                 is_changed = true
             }
         }
         if !is_changed {
-            return
+            return Ok(())
         }
     }
     panic("each round but the last makes a step")
@@ -57,10 +60,10 @@ pub fn find_adt_regions(program: &mut Program) {
 /// Finds how the fields of each generic struct and enum hold its type parameters, once
 /// every one's fields are read. A parameter that none uses may be used by its `unsafe` code in
 /// any way, so it is invariant, as one in `marked` and one that a bound names are.
-pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
+pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) -> Result<(), OutOfMemory> {
     hold_all_params(program)
     mut is_known = Vec<bool>.new(program.heap)
-    is_known.resize(program.defs.generic_params.len(), false)
+    is_known.resize(program.defs.generic_params.len(), false)?
     for def in program.defs.ids() {
         if adt_fields(program, def) is None {
             continue
@@ -72,22 +75,23 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
             held.invariant = held.invariant || !held.is_used
         }
     }
-    hold_bounded_params(program)
+    hold_bounded_params(program)?
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
         if is_known[*param] && program.defs.generic_params[*param].held.invariant {
-            program.report(.Marker(.ExactAlready(*at))).drop()
+            program.report(.Marker(.ExactAlready(*at)))?.drop()
         }
     }
     for ExactParam(param:, ..) in marked {
         program.defs.generic_params[*param].held.invariant = true
     }
     hold_all_params(program)
+    Ok(())
 }
 
 /// Makes invariant each parameter that a bound of its struct or its enum names: a value keeps the
 /// lifetimes it was made with, for which the bound was met, wherever it is moved.
-fn hold_bounded_params(program: &mut Program) {
+fn hold_bounded_params(program: &mut Program) -> Result<(), OutOfMemory> {
     for def in program.defs.ids() {
         if adt_fields(program, def) is None {
             continue
@@ -98,30 +102,32 @@ fn hold_bounded_params(program: &mut Program) {
             let Bound(trait_ref:, stated:, ..) = program.defs.predicates[nth]
             for arg in &program.types.args[trait_ref.args] {
                 if *arg is .Ty(ty) {
-                    params_named(program, ty, &mut named)
+                    params_named(program, ty, &mut named)?
                 }
             }
             for ty in &program.types.lists[stated.tys] {
-                params_named(program, *ty, &mut named)
+                params_named(program, *ty, &mut named)?
             }
         }
         for param in &named {
             program.defs.generic_params[start + *param].held.invariant = true
         }
     }
+    Ok(())
 }
 
 /// The type parameters that the type names, anywhere in it, by their positions.
-fn params_named(program: &Program, ty: TyId, out: &mut Vec<usize>) {
+fn params_named(program: &Program, ty: TyId, out: &mut Vec<usize>) -> Result<(), OutOfMemory> {
     if program.types[ty] is .Param(param) {
-        out.push(param.index)
+        out.push(param.index)?
     }
     let _ = program.types.any_part(ty, |part| {
         if part is .Ty(ty) {
-            params_named(program, ty, out)
+            params_named(program, ty, out)?
         }
-        false
-    })
+        Ok(false)
+    })?
+    Ok(())
 }
 
 /// Adds to what each generic struct and enum holds of its type parameters what its fields say.
@@ -235,13 +241,14 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
 /// What a field of the type gives its struct's own region: every region of the field's
 /// type as declared, which is invariant where any of them is. A parameter has none there:
 /// its argument's are beside the struct's own.
-fn field_region(program: &Program, ty: TyId) -> Option<AdtRegion> {
+fn field_region(program: &Program, ty: TyId) -> Result<Option<AdtRegion>, OutOfMemory> {
     mut variance: Option<Variance> = None
     regions_of_type(program, ty, .Covariant, |each| {
         variance = Some(match variance {
             Some(found) => found.or(each.variance),
             None => each.variance,
         })
-    })
-    variance.map(|variance| AdtRegion(hides: hides(program, ty), variance:))
+        Ok(())
+    })?
+    Ok(variance.map(|variance| AdtRegion(hides: hides(program, ty), variance:)))
 }

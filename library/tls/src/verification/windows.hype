@@ -182,9 +182,9 @@ pub fn verify_certificate(
     // Encode UTF-16, null-terminated: each byte is of ASCII, so it is a unit.
     mut server = Vec<u16>.new(heap)
     for byte in host.as_bytes() {
-        server.push(u16.from(*byte))
+        server.push(u16.from(*byte))?
     }
-    server.push(0)
+    server.push(0)?
 
     mut cert_chain = store.new_chain_in(&primary_cert, now, None, network.left_ms())?
 

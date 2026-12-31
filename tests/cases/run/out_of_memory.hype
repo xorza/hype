@@ -1,0 +1,24 @@
+//- package.hon
+Package(
+    name: "corpus.out_of_memory",
+)
+//- src/main.hype
+// More of the heap than any system gives: the one who asks is told, and `main` may give the error on. An error that holds
+// another has it in one place.
+use core.alloc.Alloc
+use core.io_error.IoError
+use std.out.Out
+use std.process.OutputError
+use std.terminal.screen.OpenError
+use std.watch.WatchError
+
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(OutputError.from(IoError.OutOfMemory) == .OutOfMemory)
+    assert(OpenError.from(IoError.OutOfMemory) == .OutOfMemory)
+    assert(WatchError.from(IoError.OutOfMemory) == .OutOfMemory)
+    assert(OutputError.from(IoError.NoSpace) == .Io(.NoSpace))
+    Out.print(1_i64)
+    let block = heap.alloc(1 << 62, 8)?
+    Out.print(2_i64)
+    Ok(())
+}

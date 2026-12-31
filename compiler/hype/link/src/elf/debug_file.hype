@@ -23,34 +23,34 @@ local fn write{Threads}(
 ) -> Result<DebugFile, LinkError> {
     let Headers(header:, segments:, code_section:, ..) = headers
     let debug = dwarf.sections(heap, placed)?
-    mut section_names = File(bytes: Vec.from_slice(heap, &headers.names.bytes))
-    mut sections = Vec.from(heap, [headers.sections[0]])
+    mut section_names = File(bytes: Vec.from_slice(heap, &headers.names.bytes)?)
+    mut sections = Vec.from(heap, [headers.sections[0]])?
     let note_offset = HEADER_LEN + PROGRAM_HEADER_LEN * segments.len()
     for section in &headers.sections[1..] {
-        sections.push(section.in_debug_file(note_offset))
+        sections.push(section.in_debug_file(note_offset))?
     }
     mut debug_end = note_offset + NOTE_LEN
     for section in &debug {
-        let name = add_name(&mut section_names, ".", section.name)
-        sections.push(Section.of_file(name, SHT_PROGBITS, debug_end, section.bytes.len()))
+        let name = add_name(&mut section_names, ".", section.name)?
+        sections.push(Section.of_file(name, SHT_PROGBITS, debug_end, section.bytes.len()))?
         debug_end += section.bytes.len()
     }
     // A symbol a function after the null one, and the names.
     mut names = File.new(heap)
-    names.put_u8(0)
+    names.put_u8(0)?
     mut symbols = File.new(heap)
-    symbols.pad_to(SYMBOL_LEN)
+    symbols.pad_to(SYMBOL_LEN)?
     for function in &placed.object.functions {
-        symbols.put_u32(add_name(&mut names, "", placed.object.text(function.name)))
-        symbols.put_u8(GLOBAL_FUNCTION)
-        symbols.put_u8(0)
-        symbols.put_u16(*code_section)
-        symbols.put_u64(placed.addrs.text + function.code.start())
-        symbols.put_u64(function.code.len())
+        symbols.put_u32(add_name(&mut names, "", placed.object.text(function.name))?)?
+        symbols.put_u8(GLOBAL_FUNCTION)?
+        symbols.put_u8(0)?
+        symbols.put_u16(*code_section)?
+        symbols.put_u64(placed.addrs.text + function.code.start())?
+        symbols.put_u64(function.code.len())?
     }
     let symtab_offset = next_multiple(debug_end, 8)
     let strtab_offset = symtab_offset + symbols.len()
-    let symtab_name = add_name(&mut section_names, "", ".symtab")
+    let symtab_name = add_name(&mut section_names, "", ".symtab")?
     mut symtab = Section.of_file(symtab_name, SHT_SYMTAB, symtab_offset, symbols.len())
     // Its symbols' names are in the section after it, and the first symbol that is not
     // local is the one after the null symbol.
@@ -58,27 +58,27 @@ local fn write{Threads}(
     symtab.info = 1
     symtab.align = 8
     symtab.entry_len = SYMBOL_LEN
-    sections.push(symtab)
-    let strtab_name = add_name(&mut section_names, "", ".strtab")
-    sections.push(Section.of_file(strtab_name, SHT_STRTAB, strtab_offset, names.len()))
+    sections.push(symtab)?
+    let strtab_name = add_name(&mut section_names, "", ".strtab")?
+    sections.push(Section.of_file(strtab_name, SHT_STRTAB, strtab_offset, names.len()))?
     let names_offset = strtab_offset + names.len()
-    let sections_offset = add_names(&mut sections, &mut section_names, names_offset)
+    let sections_offset = add_names(&mut sections, &mut section_names, names_offset)?
 
     let size = sections_offset + SECTION_HEADER_LEN * sections.len()
-    mut file = File.with_room(heap, size)
-    header.put(&mut file, segments.len(), sections_offset, sections.len())
+    mut file = File.with_room(heap, size)?
+    header.put(&mut file, segments.len(), sections_offset, sections.len())?
     for segment in segments {
-        segment.in_debug_file().write(&mut file)
+        segment.in_debug_file().write(&mut file)?
     }
-    let id_at = put_note(&mut file)
+    let id_at = put_note(&mut file)?
     // Each ends once the file has it.
     for section in debug.move() {
-        file.put_bytes(&section.bytes)
+        file.put_bytes(&section.bytes)?
     }
-    file.pad_to(symtab_offset)
-    file.put_bytes(&symbols.bytes)
-    file.put_bytes(&names.bytes)
-    put_sections(&mut file, &sections, &section_names, sections_offset)
+    file.pad_to(symtab_offset)?
+    file.put_bytes(&symbols.bytes)?
+    file.put_bytes(&names.bytes)?
+    put_sections(&mut file, &sections, &section_names, sections_offset)?
     assert(file.len() == size)
     Ok(DebugFile(bytes: file.bytes.move(), id_at:))
 }

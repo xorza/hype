@@ -97,11 +97,11 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
             syscall(CLOSE, file, 0, 0, 0, 0, 0).drop()
             fail error(-isize.from(code))
         }
-        let place: *mut Watched = heap.alloc(size_of<Watched>(), align_of<Watched>()).cast()
+        let place: *mut Watched = heap.alloc(size_of<Watched>(), align_of<Watched>())?.cast()
         place.write(
             Watched(
                 heap:,
-                root: String.from(heap, root),
+                root: String.from(heap, root)?,
                 source:,
                 folders: Map.new(heap),
                 words: Array.filled(0),
@@ -122,7 +122,7 @@ fn error(code: isize) -> WatchError {
 local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
     unsafe {
         let watched = &mut *at(number)
-        let path = join(watched.heap, &watched.root, folder)
+        let path = join(watched.heap, &watched.root, folder)?
         let path = posix.zero_ended(path.as_str().as_bytes())
         let path = path.as_slice().as_ptr().address()
         // A `struct statfs`, 120 bytes, the kind of the file system first.
@@ -141,7 +141,7 @@ local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
             fail error(place)
         }
         // One that was moved here has the number that it had.
-        watched.folders.insert(i32.from(place), String.from(watched.heap, folder))
+        watched.folders.insert(i32.from(place), String.from(watched.heap, folder)?)?
         Ok(usize.from(place))
     }
 }
@@ -177,7 +177,10 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     }
 }
 
-local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(
+    number: usize,
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     let watched = unsafe { &mut *at(number) }
     mut nth = 0_usize
     while nth * 4 < watched.len {
@@ -190,15 +193,16 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
         let name = posix.until_zero(unsafe { slice.from_parts(bytes, words * 4) })
         nth += 4 + words
         if what & IN_Q_OVERFLOW != 0 {
-            give("", .AllBelow)
+            give("", .AllBelow)?
             continue
         }
-        tell(watched.heap, &watched.folders, id, what, name, give)
+        tell(watched.heap, &watched.folders, id, what, name, give)?
         if what & IN_IGNORED != 0 {
             watched.folders.remove(&id).drop()
         }
     }
     watched.len = 0
+    Ok(())
 }
 
 /// Gives where to look for one event, of a folder that is still watched.
@@ -208,9 +212,9 @@ fn tell(
     id: i32,
     what: u32,
     name: &[u8],
-    give: &mut fn(&Str, Where),
-) {
-    let folder = folders.get(&id) else { return }
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
+    let folder = folders.get(&id) else { return Ok(()) }
     if what & IN_UNMOUNT != 0 {
         return give(folder, if folder.is_empty() { Where.Gone } else { Where.AllBelow })
     }
@@ -218,17 +222,17 @@ fn tell(
     if name.is_empty() {
         if folder.is_empty() {
             let is_gone = what & (IN_DELETE_SELF | IN_MOVE_SELF) != 0
-            give("", if is_gone { Where.Gone } else { Where.Itself })
+            return give("", if is_gone { Where.Gone } else { Where.Itself })
         }
-        return
+        return Ok(())
     }
     // One that is no text is an error of the list.
     let name = Str.from_bytes(name) else { return give(folder, .AllBelow) }
-    mut path = String.from(heap, folder)
+    mut path = String.from(heap, folder)?
     if !path.is_empty() {
-        path.append("/")
+        path.append("/")?
     }
-    path.append(name)
+    path.append(name)?
     let is_new = what & (IN_CREATE | IN_MOVED_TO) != 0
     give(&path, if is_new { Where.AllBelow } else { Where.Itself })
 }

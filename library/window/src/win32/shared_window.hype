@@ -21,7 +21,7 @@ pub struct SharedWindow {
 
 impl SharedWindow {
     /// Holds `window`, which nobody else destroys. It is not seen before its first picture.
-    pub unsafe fn new(heap: Heap, window: isize) -> *mut SharedWindow {
+    pub unsafe fn new(heap: Heap, window: isize) -> Result<*mut SharedWindow, OutOfMemory> {
         unsafe { cloak(window, true) }
         place(heap, SharedWindow(heap:, window:, holders: 1, pictures: 0))
     }

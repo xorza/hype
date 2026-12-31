@@ -124,50 +124,59 @@ fn count_to(len: usize, is_before: &fn(usize) -> bool) -> usize {
 }
 
 /// `text` with what `other` gives for each character in its place.
-pub fn text_of<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> CaseChars) -> String<A> {
+pub fn text_of<A: Alloc>(
+    alloc: A,
+    text: &Str,
+    other: &fn(char) -> CaseChars,
+) -> Result<String<A>, OutOfMemory> {
     mut into = Vec<u8, A>.new(alloc.move())
-    into.reserve(text.len())
+    into.reserve(text.len())?
     for c in text.chars() {
-        push(&mut into, other(c))
+        push(&mut into, other(c))?
     }
     // Each is a character.
-    unsafe { String.from_bytes_unchecked(into.move()) }
+    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
 }
 
-pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> String<A> {
+pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, OutOfMemory> {
     mut into = Vec<u8, A>.new(alloc.move())
-    into.reserve(text.len())
+    into.reserve(text.len())?
     mut chars = text.chars()
     loop {
         let before = &text[..text.len() - chars.as_str().len()]
         let c = chars.next() else { break }
         if c == '\u{3a3}' && ends_word(before, chars.as_str()) {
-            push(&mut into, CaseChars.one('\u{3c2}'))
+            push(&mut into, CaseChars.one('\u{3c2}'))?
         } else {
-            push(&mut into, lower(c))
+            push(&mut into, lower(c))?
         }
     }
-    unsafe { String.from_bytes_unchecked(into.move()) }
+    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
 }
 
 /// `text` with each byte of ASCII as `other` has it, which gives one of ASCII.
-pub fn text_of_ascii<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> char) -> String<A> {
+pub fn text_of_ascii<A: Alloc>(
+    alloc: A,
+    text: &Str,
+    other: &fn(char) -> char,
+) -> Result<String<A>, OutOfMemory> {
     mut into = Vec<u8, A>.new(alloc.move())
-    into.reserve(text.len())
+    into.reserve(text.len())?
     for byte in text.as_bytes() {
-        into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })
+        into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })?
     }
-    unsafe { String.from_bytes_unchecked(into.move()) }
+    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
 }
 
-fn push<A: Alloc>(into: &mut Vec<u8, A>, chars: CaseChars) {
+fn push<A: Alloc>(into: &mut Vec<u8, A>, chars: CaseChars) -> Result<(), OutOfMemory> {
     for c in chars.move() {
         if c < '\u{80}' {
-            into.push(u8.from(u32.from(c)))
+            into.push(u8.from(u32.from(c)))?
         } else {
-            into.push_all(encode(c, &mut [0_u8, 0, 0, 0]).as_bytes())
+            into.push_all(encode(c, &mut [0_u8, 0, 0, 0]).as_bytes())?
         }
     }
+    Ok(())
 }
 
 /// Whether a sigma between the two ends a word, by the
@@ -270,15 +279,16 @@ test "each character is what Unicode's files say" {
     assert(summed(&class) == unicode.SUMS[3])
 }
 
-test "a character is equal to its other case" fn(heap: Heap) {
+test "a character is equal to its other case" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for number in 0..0x11_0000_u32 {
         let c = char.checked_from(number) else { continue }
-        let text = String.from(heap, c)
-        let large = text.as_str().to_upper(heap)
-        let small = text.as_str().to_lower(heap)
+        let text = String.from(heap, c)?
+        let large = text.as_str().to_upper(heap)?
+        let small = text.as_str().to_lower(heap)?
         // The upper case of `ı` is that of `i`.
         assert(text.as_str().eq_ignoring_case(&large) == (c != '\u{131}'))
         assert(text.as_str().eq_ignoring_case(&small))
-        assert(text.as_str().fold_case(heap) == small.as_str().fold_case(heap))
+        assert(text.as_str().fold_case(heap)? == small.as_str().fold_case(heap)?)
     }
+    Ok(())
 }

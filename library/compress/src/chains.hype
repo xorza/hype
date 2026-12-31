@@ -16,14 +16,21 @@ pub struct Chains<A: Alloc = Heap> {
 
 impl<A: Alloc + Copy> Chains<A> {
     /// For `len` bytes, by up to so many bits of a hash and of a window. It takes no more memory than has something in it.
-    pub fn new(alloc: A, len: usize, head_bits_max: u32, window_bits: u32) -> Chains<A> {
+    pub fn new(
+        alloc: A,
+        len: usize,
+        head_bits_max: u32,
+        window_bits: u32,
+    ) -> Result<Chains<A>, OutOfMemory> {
         let bits = bits_of(len)
         let head_bits = min(bits, head_bits_max)
-        Chains(
-            heads: Vec.filled(alloc, 1 << usize.from(head_bits), 0),
-            head_bits:,
-            before: Vec.filled(alloc, 1 << usize.from(min(bits, window_bits)), 0),
-            known: 0,
+        Ok(
+            Chains(
+                heads: Vec.filled(alloc, 1 << usize.from(head_bits), 0)?,
+                head_bits:,
+                before: Vec.filled(alloc, 1 << usize.from(min(bits, window_bits)), 0)?,
+                known: 0,
+            ),
         )
     }
 
@@ -68,9 +75,11 @@ pub fn bits_of(len: usize) -> u32 {
     64 - (u64.from(len) | 63).leading_zeros()
 }
 
-test "a list has the places of its hash that the window reaches" fn(heap: Heap) {
+test "a list has the places of its hash that the window reaches" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // 64 places by 6 bits, so the window has 64.
-    mut chains = Chains.new(heap, 63, 16, 15)
+    mut chains = Chains.new(heap, 63, 16, 15)?
     assert(chains.head_bits == 6)
     for at in 0..200_usize {
         let first = chains.learn(at % 3)
@@ -93,4 +102,5 @@ test "a list has the places of its hash that the window reaches" fn(heap: Heap) 
     ] {
         assert(bits_of(*len) == *bits)
     }
+    Ok(())
 }

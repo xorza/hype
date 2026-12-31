@@ -171,9 +171,8 @@ impl Machine {
         for each in 0..mir.param_count {
             assert(Machine.size(program, mir.locals[Mir.param(each)].ty) == 0)
         }
-        if self.enter(entry) is Err(_) {
-            let at = program.def_location(instance(program, entry).def)
-            return .TooDeep(at)
+        self.enter(entry) catch why {
+            return not_entered(why, program.def_location(instance(program, entry).def))
         }
         self.run()
     }
@@ -188,10 +187,10 @@ impl Machine {
     fn enter(self: &mut Self, instance: InstanceId) -> Result<(), Full> {
         let program = self.program
         if self.frames.len() == self.calls_max {
-            fail Full()
+            fail .Full
         }
         let locals = self.memory.enter(&program.mir(instance).locals)?
-        self.frames.push(Frame(instance:, block: ENTRY, locals:))
+        self.frames.push(Frame(instance:, block: ENTRY, locals:))?
         Ok(())
     }
 
@@ -346,14 +345,13 @@ impl Machine {
                     let callee = instance(program, callee).def
                     return Ok(.Ended(.Extern(.Function(callee))))
                 }
-                if self.enter(callee) is Err(_) {
-                    let at = node_at(program, frame, block.node)
-                    return Ok(.Ended(.TooDeep(at)))
+                self.enter(callee) catch why {
+                    return Ok(.Ended(not_entered(why, node_at(program, frame, block.node))))
                 }
                 self.give_args(body, callee, args, through)?
                 Ok(.Frame)
             },
-            .Return => Ok(self.give_back(body)),
+            .Return => Ok(self.give_back(body)?),
         }
     }
 
@@ -404,14 +402,14 @@ impl Machine {
     }
 
     /// Ends the innermost frame, whose body is `body`, and gives its result to the caller.
-    fn give_back(self: &mut Self, body: Body) -> Next {
+    fn give_back(self: &mut Self, body: Body) -> Result<Next, OutOfMemory> {
         let program = self.program
         self.frames.pop().drop()
         let result = self.memory.start(body.slot(RESULT))
         let caller = *(self.frames.last() else {
             // Its locals stay, for its result to be read.
             self.result = Some(result)
-            return .Ended(.Returned)
+            return Ok(.Ended(.Returned))
         })
         let caller_mir = program.mir(caller.instance)
         let call = &caller_mir.blocks[caller.block]
@@ -422,12 +420,12 @@ impl Machine {
             Ok(to) => self.memory.copy(result, to.at, Machine.size(program, to.ty)),
             Err(what) => Err(what),
         }
-        self.memory.leave(body.locals)
+        self.memory.leave(body.locals)?
         if copied is Err(what) {
-            return .Ended(undefined(program, caller, call.node, what))
+            return Ok(.Ended(undefined(program, caller, call.node, what)))
         }
         self.go_on(next)
-        Next.Frame
+        Ok(Next.Frame)
     }
 
     /// The bytes of a value of a type that a checked body holds.
@@ -888,7 +886,9 @@ impl Machine {
                         let offset = variant_field_slot(program, option, some, 0).offset
                         self.memory.write_pointer(to.at.moved(offset)?, block)
                     },
-                    Err(_) => self.memory.write_variant(to.at, tag, none),
+                    // More than a run is given. What the compiler itself lacks is nothing that the program may see.
+                    Err(.Full) => self.memory.write_variant(to.at, tag, none),
+                    Err(.OutOfMemory) => fail .OutOfMemory,
                 }
             },
             .HeapFree => {
@@ -1024,6 +1024,14 @@ impl Machine {
     /// length of a slice, or the table of a `dyn`.
     fn write_second(self: &mut Self, to: Pointer, len: u64) -> Result<(), Undefined> {
         self.memory.write(to.moved(PAIR_SECOND)?, USIZE.size(), len)
+    }
+}
+
+/// The end of a run whose call at `at` did not begin.
+fn not_entered(why: Full, at: Location) -> Outcome {
+    match why {
+        .Full => .TooDeep(at),
+        .OutOfMemory => .Undefined(what: .OutOfMemory, at:),
     }
 }
 

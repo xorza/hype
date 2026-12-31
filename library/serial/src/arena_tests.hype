@@ -3,6 +3,7 @@
 
 use core.alloc.Alloc
 use core.arena.Arena
+use core.failing_alloc.FailingAlloc
 use core.ordered_map.OrderedMap
 use encode.Encode
 use hon
@@ -22,32 +23,51 @@ impl<A: Alloc + Copy> Encode for Page<A> { }
 
 impl<A: Alloc + Copy> Shaped for Page<A> { }
 
-fn page_on<A: Alloc + Copy>(alloc: A) -> Page<A> {
+fn page_on<A: Alloc + Copy>(alloc: A) -> Result<Page<A>, OutOfMemory> {
     mut by_name = OrderedMap<String<A>, bool>.new(alloc)
-    by_name.insert(String.from(alloc, "a"), true)
-    Page(
-        title: String.from(alloc, "one"),
-        counts: Vec.from(alloc, [1, 300]),
-        by_name: by_name.move(),
+    by_name.insert(String.from(alloc, "a")?, true)?
+    Ok(
+        Page(
+            title: String.from(alloc, "one")?,
+            counts: Vec.from(alloc, [1, 300])?,
+            by_name: by_name.move(),
+        ),
     )
 }
 
 test "a value that lies on an arena is written there as one of the heap is on the heap" fn(
     heap: Heap,
-) {
-    let arena = Arena.new(heap)
-    let there = page_on(&arena)
-    let here = page_on(heap)
+) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
+    let there = page_on(&arena)?
+    let here = page_on(heap)?
     let text: String<&Arena> = json.write(&arena, &there, .OneLine) catch _ {
         panic("it has no float")
     }
     assert(text.as_str() == "{\"title\":\"one\",\"counts\":[1,300],\"by_name\":{\"a\":true}}")
-    let text: String<&Arena> = hon.write(&arena, &there, .Pretty)
-    assert(text.as_str() == hon.write(heap, &here, .Pretty).as_str())
+    let text: String<&Arena> = hon.write(&arena, &there, .Pretty)?
+    assert(text.as_str() == hon.write(heap, &here, .Pretty)?.as_str())
     for lists in &[Lists.ByRows, .ByColumns] {
-        let bytes: Vec<u8, &Arena> = packed.write(&arena, &there, *lists)
-        assert(bytes.as_slice() == packed.write(heap, &here, *lists).as_slice())
-        let bytes: Vec<u8, &Arena> = saved.write(&arena, &there, *lists)
-        assert(bytes.as_slice() == saved.write(heap, &here, *lists).as_slice())
+        let bytes: Vec<u8, &Arena> = packed.write(&arena, &there, *lists)?
+        assert(bytes.as_slice() == packed.write(heap, &here, *lists)?.as_slice())
+        let bytes: Vec<u8, &Arena> = saved.write(&arena, &there, *lists)?
+        assert(bytes.as_slice() == saved.write(heap, &here, *lists)?.as_slice())
     }
+    Ok(())
+}
+
+test "a write that finds no memory says so, and gives back what it took" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        let pages = Vec.from(alloc, [page_on(alloc)?, page_on(alloc)?])?
+        let _: String<&FailingAlloc> = json.write(alloc, &pages, .OneLine) catch why {
+            assert(why == .OutOfMemory)
+            fail OutOfMemory()
+        }
+        let _: String<&FailingAlloc> = hon.write(alloc, &pages, .Pretty)?
+        for lists in &[Lists.ByRows, .ByColumns] {
+            let _: Vec<u8, &FailingAlloc> = packed.write(alloc, &pages, *lists)?
+            let _: Vec<u8, &FailingAlloc> = saved.write(alloc, &pages, *lists)?
+        }
+        Ok(())
+    })
 }

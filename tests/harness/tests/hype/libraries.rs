@@ -290,7 +290,10 @@ fn main{Out, Threads}() -> u8 {
     let bad = Atomic.new(0_u64)
     mut items = [1_i32, 2, 3, 4, 5, 6, 7, 8]
     for _ in 0..4_u32 {
-        Threads.each(&mut items, |n| { bad.add(u64.from(unsafe { foo_work(*n) })).drop() })
+        Threads.each(&mut items, |n| {
+            bad.add(u64.from(unsafe { foo_work(*n) })).drop()
+            Ok(())
+        }).drop()
     }
     Out.print(bad.load())
     unsafe {

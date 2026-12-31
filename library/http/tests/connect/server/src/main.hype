@@ -48,7 +48,9 @@ struct Asked {
 
 comptime ABOUT: About = About(name: "server", version: "0.1.0", says: "Answers by `hype.http`")
 
-async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: Heap) -> u8 {
+async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(
+    heap: Heap,
+) -> Result<u8, OutOfMemory> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -56,7 +58,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: 
     if &asked.certificate is Some(certificate) {
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
         let certified = certified{Fs}(heap, certificate, key)
-        mut of_tls = ServerConfig.new{Clock, Random}(heap, certified.move())
+        mut of_tls = ServerConfig.new{Clock, Random}(heap, certified.move())?
         if &asked.trusted is Some(trusted) {
             mut authorities = Authorities.new(heap)
             authorities.add_der(&read_file{Fs}(heap, trusted)) catch _ { panic("no authority") }
@@ -87,7 +89,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: 
     signals.move().close{Signals}()
     listener.move().close{Net}()
     result catch why { panic("${why}") }
-    0
+    Ok(0)
 }
 
 async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
@@ -125,7 +127,9 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
             }
             request.answer_headers.add("content-encoding", "gzip") catch _ { panic("it is one") }
             let text = numbers(heap)
-            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), .Fast)
+            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), .Fast) catch why {
+                panic("${why}")
+            }
             request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &packed).await()
         },
         "/redirect" => {
@@ -133,9 +137,10 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
             request.move().answer{Clock, Net, Random, Tasks}(Status.FOUND, "".as_bytes()).await()
         },
         "/who" => {
-            let certificates = request.peer_certificates(heap)
+            let certificates = request.peer_certificates(heap) catch why { panic("${why}") }
             let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
-            let text = String.from(heap, "${peer.port} ${certificates.len()}\n")
+            let count = certificates.len()
+            let text = String.from(heap, "${peer.port} ${count}\n") catch why { panic("${why}") }
             request
                 .move()
                 .answer{Clock, Net, Random, Tasks}(Status.OK, text.as_str().as_bytes()).await()
@@ -161,7 +166,7 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
 fn numbers(heap: Heap) -> String {
     mut text = String.new(heap)
     for number in 0..NUMBER_COUNT {
-        text.append(String.from(heap, "${number:07}\n").as_str())
+        text.append("${number:07}\n") catch why { panic("${why}") }
     }
     text
 }
@@ -169,7 +174,7 @@ fn numbers(heap: Heap) -> String {
 async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
     let reply = request.move().start{Clock, Net, Random, Tasks}(Status.OK, .Unknown).await()?
     defer reply.move().close{Net}()
-    mut room = Vec.filled(heap, 10_000, 0_u8)
+    mut room = Vec.filled(heap, 10_000, 0_u8)?
     mut sum = 0_usize
     loop {
         let count = reply.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
@@ -180,7 +185,7 @@ async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result
         reply.write{Clock, Net, Random, Tasks}(&room.as_slice()[..count]).await()?
     }
     mut trailers = Headers.new(heap)
-    let text = String.from(heap, "${sum}")
+    let text = String.from(heap, "${sum}")?
     trailers.add("sum", &text) catch _ { panic("it is one") }
     reply.finish_with{Clock, Net, Tasks}(&trailers).await()
 }

@@ -12,69 +12,87 @@ use value.symbol.Symbol
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
 /// variant `of` in `file`, says, the first where there are more. One that says nothing is reported.
-pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attributes: NodeList) {
+pub fn read_deprecated(
+    program: &mut Program,
+    file: FileId,
+    of: NodeId,
+    attributes: NodeList,
+) -> Result<(), OutOfMemory> {
     for nth in 0..attributes.len() {
         let attribute = program.sources.ast(file).list(attributes)[nth]
         if MarkerKind.of(program, file, attribute) != .Deprecated {
             continue
         }
-        match deprecated_text(program, file, attribute) {
+        match deprecated_text(program, file, attribute)? {
             Some(text) => {
-                let text = program.symbols.intern(&text)
-                program.markers.deprecated.insert(NodeKey(file:, node: of), text)
+                let text = program.symbols.intern(&text)?
+                program.markers.deprecated.insert(NodeKey(file:, node: of), text)?
             },
             None => {
                 let at = program.node_location(file, attribute)
-                program.report(.Marker(.DeprecatedForm(at))).drop()
+                program.report(.Marker(.DeprecatedForm(at)))?.drop()
             },
         }
-        return
+        return Ok(())
     }
+    Ok(())
 }
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
-fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option<String> {
+fn deprecated_text(
+    program: &Program,
+    file: FileId,
+    attribute: NodeId,
+) -> Result<Option<String>, OutOfMemory> {
     let ast = program.sources.ast(file)
-    let items = ast.list(ast.marker(program.sources.files()[file].text(), attribute).args?)
+    let items = ast.list(
+        (ast.marker(program.sources.files()[file].text(), attribute).args else { return Ok(None) }),
+    )
     if items.len() != 1 {
-        return None
+        return Ok(None)
     }
     let arg = items[0]
-    let .StrLiteral(pieces) = ast.node(arg) else { return None }
+    let .StrLiteral(pieces) = ast.node(arg) else { return Ok(None) }
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {
-            .Subst(..) => return None,
+            .Subst(..) => return Ok(None),
             _ => { },
         }
         let token = ast.first_token(*piece)
-        ast.tokens().push_text(program.sources.files()[file].text(), token, &mut text)
+        ast.tokens().push_text(program.sources.files()[file].text(), token, &mut text)?
     }
-    if text.as_str().trim().is_empty() { None } else { Some(text.move()) }
+    Ok(if text.as_str().trim().is_empty() { None } else { Some(text.move()) })
 }
 
 /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`: for an
 /// editor, and where it is deprecated.
-pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
+pub fn note_use(
+    program: &mut Program,
+    owner: DefId,
+    of: NodeId,
+    name: Symbol,
+    at: Location,
+) -> Result<(), OutOfMemory> {
     let node = NodeKey(file: program.def_file(owner), node: of)
-    program.note(at.file, at.span.start(), .Declared(node))
-    let text = program.markers.deprecated.get(&node) else { return }
+    program.note(at.file, at.span.start(), .Declared(node))?
+    let text = program.markers.deprecated.get(&node) else { return Ok(()) }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))
 }
 
 /// Where each thing that is deprecated is written.
-local fn deprecated_places(program: &Program) -> Vec<Location> {
+local fn deprecated_places(program: &Program) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
     for (key: item, ..) in &program.markers.deprecated {
-        places.push(program.node_location(item.file, item.node))
+        places.push(program.node_location(item.file, item.node))?
     }
-    places.push_all(&deprecated_blocks(program))
-    places
+    places.push_all(&deprecated_blocks(program)?)?
+    Ok(places.move())
 }
 
 /// Each `impl` block of a deprecated type, which is a part of the type.
-fn deprecated_blocks(program: &Program) -> Vec<Location> {
+fn deprecated_blocks(program: &Program) -> Result<Vec<Location>, OutOfMemory> {
     mut blocks = Vec<Location>.new(program.heap)
     for block in &program.defs.impls {
         let target = match block.of {
@@ -90,8 +108,8 @@ fn deprecated_blocks(program: &Program) -> Vec<Location> {
         if program.markers.deprecated.contains(&of) {
             blocks.push(
                 program.node_location(program.sources.modules[block.module].file, block.node),
-            )
+            )?
         }
     }
-    blocks
+    Ok(blocks.move())
 }

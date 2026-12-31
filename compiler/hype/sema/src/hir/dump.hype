@@ -11,38 +11,44 @@ use program.ty.{FnHead, FnTy, TyId}
 
 /// Appends the body of the function `def` as text: its path, parameters and result, then
 /// a line an expression with its type, what it holds indented under it.
-pub fn dump(hir: &Hir, program: &Program, def: DefId, ret: TyId, out: &mut String) {
-    out.append("${async_word(program, def)}${def_path(program, def)}(")
+pub fn dump(
+    hir: &Hir,
+    program: &Program,
+    def: DefId,
+    ret: TyId,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
+    out.append("${async_word(program, def)}${def_path(program, def)}(")?
     mut others = hir.tables.bindings.iter()
     for nth in 0..hir.param_count {
         let binding = others.next() else { break }
         if nth > 0 {
-            out.append(", ")
+            out.append(", ")?
         }
         if binding.mutability == .Mutable {
-            out.append("mut ")
+            out.append("mut ")?
         }
         let name = &program.symbols[binding.name]
-        out.append("${name}: ${ty_name(program, binding.ty)}")
+        out.append("${name}: ${ty_name(program, binding.ty)}")?
     }
-    out.append(") -> ${ty_name(program, ret)}\n")
-    dump_expr(hir, program, hir.root, "", 1, out)
+    out.append(") -> ${ty_name(program, ret)}\n")?
+    dump_expr(hir, program, hir.root, "", 1, out)?
     for closure in &hir.tables.closures {
         let word = async_word(program, closure.def)
-        out.append("${word}${def_path(program, closure.def)}(")
+        out.append("${word}${def_path(program, closure.def)}(")?
         for nth in closure.params {
             if nth > closure.params.start() {
-                out.append(", ")
+                out.append(", ")?
             }
             let binding = BindingId.new(nth)
             let name = binding_name(hir, program, binding)
             let ty = ty_name(program, hir.tables.bindings[binding].ty)
-            out.append("${name}: ${ty}")
+            out.append("${name}: ${ty}")?
         }
-        out.append(") -> ${ty_name(program, closure.ret)}\n")
+        out.append(") -> ${ty_name(program, closure.ret)}\n")?
         let captures = items_of(&hir.tables.captures, closure.captures)
         if !captures.is_empty() {
-            out.append("  captures")
+            out.append("  captures")?
             for nth in 0..captures.len() {
                 let capture = &captures[nth]
                 let by = match capture.by {
@@ -52,12 +58,13 @@ pub fn dump(hir: &Hir, program: &Program, def: DefId, ret: TyId, out: &mut Strin
                 }
                 let separator = if nth == 0 { " " } else { ", " }
                 let name = binding_name(hir, program, capture.binding)
-                out.append("${separator}${by}${name}")
+                out.append("${separator}${by}${name}")?
             }
-            out.append('\n')
+            out.append('\n')?
         }
-        dump_expr(hir, program, closure.root, "", 1, out)
+        dump_expr(hir, program, closure.root, "", 1, out)?
     }
+    Ok(())
 }
 
 /// `label` says what the expression is to the one it is under, where its place does not.
@@ -68,11 +75,11 @@ fn dump_expr(
     label: &Str,
     depth: usize,
     out: &mut String,
-) {
+) -> Result<(), OutOfMemory> {
     for _ in 0..depth {
-        out.append("  ")
+        out.append("  ")?
     }
-    out.append(label)
+    out.append(label)?
     // What the expression holds, in the order it is evaluated.
     let none: Option<ExprId> = None
     mut children = [(label: "", child: none), (label: "", child: none), (label: "", child: none)]
@@ -85,14 +92,14 @@ fn dump_expr(
     // A pattern written under the line, before the children.
     mut pat_line: Option<PatId> = None
     match hir.tables.exprs[expr] {
-        .Literal(value) => out.append("Literal ${value_text(program, value)}"),
+        .Literal(value) => out.append("Literal ${value_text(program, value)}")?,
         .Global(global) => {
             let def = program.data.def_of(global) else { panic("a name's data is a binding's") }
-            out.append("Comptime ${def_path(program, def)}")
+            out.append("Comptime ${def_path(program, def)}")?
         },
         .Constant(def:, generics:) =>
-            out.append("Comptime ${def_path(program, def)}${args_text(program, generics)}"),
-        .Binding(id) => out.append("Binding ${binding_name(hir, program, id)}"),
+            out.append("Comptime ${def_path(program, def)}${args_text(program, generics)}")?,
+        .Binding(id) => out.append("Binding ${binding_name(hir, program, id)}")?,
         // One that binds a name alone is written as its name.
         .Let(pat:, value:) => {
             children[0] = (label: "", child: Some(value))
@@ -102,11 +109,11 @@ fn dump_expr(
                         .Shared => "",
                         .Mutable => "mut ",
                     }
-                    out.append("Let ${mutability}${binding_name(hir, program, id)}")
+                    out.append("Let ${mutability}${binding_name(hir, program, id)}")?
                 },
                 _ => {
                     pat_line = Some(pat)
-                    out.append("Let")
+                    out.append("Let")?
                 },
             }
         },
@@ -114,13 +121,13 @@ fn dump_expr(
             pat_line = Some(pat)
             children[0] = (label: "", child: Some(value))
             children[1] = (label: "else: ", child: Some(otherwise))
-            out.append("Let")
+            out.append("Let")?
         },
         .Call(callee:, generics:, args:) => {
             list = args
             let generics = args_text(program, generics)
             let word = if program.is_async(callee) { "Await" } else { "Call" }
-            out.append("${word} ${item_name(program, callee)}${generics}")
+            out.append("${word} ${item_name(program, callee)}${generics}")?
         },
         .CallFn(callee:, args:) => {
             children[0] = (label: "", child: Some(callee))
@@ -132,12 +139,12 @@ fn dump_expr(
             out.append(match program.types[ty] {
                 .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..)) => "AwaitFn",
                 _ => "CallFn",
-            })
+            })?
         },
-        .Function(def) => out.append("Function ${item_name(program, def)}"),
+        .Function(def) => out.append("Function ${item_name(program, def)}")?,
         .Own(closure) => {
             children[0] = (label: "", child: Some(closure))
-            out.append("Own")
+            out.append("Own")?
         },
         .Struct(inits) => {
             fields = inits
@@ -145,35 +152,35 @@ fn dump_expr(
                 .Tuple(..) => "Tuple",
                 .Closure(..) => "Closure",
                 _ => "Struct",
-            })
+            })?
         },
         .Variant(variant:, inits:) => {
             fields = inits
             variant_of = Some(variant)
             let ty = hir.tables.tys[expr]
-            out.append("Variant ${variant_name(program, ty, variant)}")
+            out.append("Variant ${variant_name(program, ty, variant)}")?
         },
         .Match(scrutinees:, arms:) => {
             arms_first = arms
             list = scrutinees
-            out.append("Match")
+            out.append("Match")?
         },
         .Defer(call) => {
             children[0] = (label: "", child: Some(call))
-            out.append("Defer")
+            out.append("Defer")?
         },
         .Field(base:, field:) => {
             children[0] = (label: "", child: Some(base))
-            out.append("Field ${field_name(program, hir.tables.tys[base], field)}")
+            out.append("Field ${field_name(program, hir.tables.tys[base], field)}")?
         },
         .ArrayOf(items) => {
             list = items
-            out.append("Array")
+            out.append("Array")?
         },
         .Index(base:, index:) => {
             children[0] = (label: "", child: Some(base))
             children[1] = (label: "index: ", child: Some(index))
-            out.append("Index")
+            out.append("Index")?
         },
         .Slice(base:, start:, end:, limits:) => {
             children[0] = (label: "", child: Some(base))
@@ -183,63 +190,63 @@ fn dump_expr(
                 .Closed => "last: ",
             }
             children[2] = (label:, child: end)
-            out.append("Slice")
+            out.append("Slice")?
         },
         .Unsize(reference) => {
             children[0] = (label: "", child: Some(reference))
-            out.append("Unsize")
+            out.append("Unsize")?
         },
         .Unmark(value) => {
             children[0] = (label: "", child: Some(value))
-            out.append("Unmark")
+            out.append("Unmark")?
         },
         .Implementation(value) => {
             children[0] = (label: "", child: Some(value))
-            out.append("Implementation")
+            out.append("Implementation")?
         },
         .Pointer(reference) => {
             children[0] = (label: "", child: Some(reference))
-            out.append("Pointer")
+            out.append("Pointer")?
         },
         .Len(of) => {
             children[0] = (label: "", child: Some(of))
-            out.append("Len")
+            out.append("Len")?
         },
         .Unary(op:, operand:) => {
             children[0] = (label: "", child: Some(operand))
-            out.append("${op}")
+            out.append("${op}")?
         },
         .MulAdd(floats) => {
             for nth in 0..floats.len() {
                 children[nth] = (label: "", child: Some(floats[nth]))
             }
-            out.append("MulAdd")
+            out.append("MulAdd")?
         },
         .Convert(conversion:, value:, to:) => {
             children[0] = (label: "", child: Some(value))
-            out.append("Convert ${conversion} to ${to}")
+            out.append("Convert ${conversion} to ${to}")?
         },
         .Binary(op:, lhs:, rhs:) => {
             children[0] = (label: "", child: Some(lhs))
             children[1] = (label: "", child: Some(rhs))
-            out.append("${op}")
+            out.append("${op}")?
         },
         .Is(scrutinee:, pat:, ..) => {
             pat_line = Some(pat)
             children[0] = (label: "", child: Some(scrutinee))
-            out.append("Is")
+            out.append("Is")?
         },
         .Logic(op:, lhs:, rhs:) => {
             children[0] = (label: "", child: Some(lhs))
             children[1] = (label: "", child: Some(rhs))
-            out.append("${op}")
+            out.append("${op}")?
         },
         .Assign(op:, place:, value:) => {
             children[0] = (label: "", child: Some(place))
             children[1] = (label: "", child: Some(value))
             match op {
-                Some(op) => out.append("Assign ${op}"),
-                None => out.append("Assign"),
+                Some(op) => out.append("Assign ${op}")?,
+                None => out.append("Assign")?,
             }
         },
         .Ref(borrow:, place:) => {
@@ -247,49 +254,49 @@ fn dump_expr(
             out.append(match borrow {
                 .Shared | .Matched => "Ref",
                 .Mutable | .TwoPhase => "Ref mut",
-            })
+            })?
         },
         .Deref(reference) => {
             children[0] = (label: "", child: Some(reference))
-            out.append("Deref")
+            out.append("Deref")?
         },
         .Move(place) => {
             children[0] = (label: "", child: Some(place))
-            out.append("Move")
+            out.append("Move")?
         },
         .Drop(value) => {
             children[0] = (label: "", child: Some(value))
-            out.append("Drop")
+            out.append("Drop")?
         },
         .Block(stmts:, tail:) => {
             list = stmts
             children[0] = (label: "value: ", child: tail)
-            out.append("Block")
+            out.append("Block")?
         },
         .If(cond:, then:, otherwise:) => {
             children[0] = (label: "cond: ", child: Some(cond))
             children[1] = (label: "then: ", child: Some(then))
             children[2] = (label: "else: ", child: otherwise)
-            out.append("If")
+            out.append("If")?
         },
         .Chosen(branches:, nth:) => {
             list = branches
-            out.append("Chosen ${nth}")
+            out.append("Chosen ${nth}")?
         },
         .While(cond:, body:) => {
             children[0] = (label: "cond: ", child: Some(cond))
             children[1] = (label: "body: ", child: Some(body))
-            out.append("While")
+            out.append("While")?
         },
         .Loop(body) => {
             children[0] = (label: "", child: Some(body))
-            out.append("Loop")
+            out.append("Loop")?
         },
-        .Break => out.append("Break"),
-        .Continue => out.append("Continue"),
+        .Break => out.append("Break")?,
+        .Continue => out.append("Continue")?,
         .Return(value) => {
             children[0] = (label: "", child: value)
-            out.append("Return")
+            out.append("Return")?
         },
         .Error => panic("a body with an error is not written"),
     }
@@ -298,9 +305,9 @@ fn dump_expr(
         .Let(pat:, ..) | .LetElse(pat:, ..) => hir.tables.pat_tys[pat],
         _ => hir.tables.tys[expr],
     }
-    out.append(": ${ty_name(program, ty)}\n")
+    out.append(": ${ty_name(program, ty)}\n")?
     if pat_line is Some(pat) {
-        dump_pat(hir, program, pat, "", depth + 1, out)
+        dump_pat(hir, program, pat, "", depth + 1, out)?
     }
     for nth in fields {
         let Init(field:, value:) = hir.tables.inits[nth]
@@ -309,57 +316,71 @@ fn dump_expr(
             Some(variant) => variant_fields(program, of, variant)[field].name,
             None => field_symbol(program, of, field),
         }
-        let label = String.from(program.heap, "${program.symbols[name]}: ")
-        dump_expr(hir, program, value, &label, depth + 1, out)
+        let label = String.from(program.heap, "${program.symbols[name]}: ")?
+        dump_expr(hir, program, value, &label, depth + 1, out)?
     }
     for nth in arms_first {
-        dump_arm(hir, program, hir.tables.arms[nth], depth + 1, out)
+        dump_arm(hir, program, hir.tables.arms[nth], depth + 1, out)?
     }
     for item in hir.tables.lists.get(list) {
-        dump_expr(hir, program, *item, "", depth + 1, out)
+        dump_expr(hir, program, *item, "", depth + 1, out)?
     }
     for (label:, child:) in &children {
         if child is Some(child) {
-            dump_expr(hir, program, *child, *label, depth + 1, out)
+            dump_expr(hir, program, *child, *label, depth + 1, out)?
         }
     }
+    Ok(())
 }
 
 /// An arm of a `match`, with the type of its value.
-fn dump_arm(hir: &Hir, program: &Program, arm: Arm, depth: usize, out: &mut String) {
+fn dump_arm(
+    hir: &Hir,
+    program: &Program,
+    arm: Arm,
+    depth: usize,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     let Arm(pats:, guard:, value:, ..) = arm
     for _ in 0..depth {
-        out.append("  ")
+        out.append("  ")?
     }
-    out.append("Arm: ${ty_name(program, hir.tables.tys[value])}\n")
+    out.append("Arm: ${ty_name(program, hir.tables.tys[value])}\n")?
     for pat in hir.tables.pat_lists.get(pats) {
-        dump_pat(hir, program, *pat, "", depth + 1, out)
+        dump_pat(hir, program, *pat, "", depth + 1, out)?
     }
     if guard is Some(guard) {
-        dump_expr(hir, program, guard, "guard: ", depth + 1, out)
+        dump_expr(hir, program, guard, "guard: ", depth + 1, out)?
     }
     dump_expr(hir, program, value, "", depth + 1, out)
 }
 
 /// A pattern and what it holds, as [`dump_expr`] writes an expression:
 /// `label` names the field it is the pattern of.
-fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize, out: &mut String) {
+fn dump_pat(
+    hir: &Hir,
+    program: &Program,
+    pat: PatId,
+    label: &Str,
+    depth: usize,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     for _ in 0..depth {
-        out.append("  ")
+        out.append("  ")?
     }
-    out.append(label)
+    out.append(label)?
     let ty = hir.tables.pat_tys[pat]
     mut list: IdList<Pat> = no_ids()
     mut variant_of: Option<usize> = None
     mut behind: Option<PatId> = None
     match hir.tables.pats[pat] {
-        .Wild => out.append("Wild"),
+        .Wild => out.append("Wild")?,
         .Binding(id) => {
             let mutability = match hir.tables.bindings[id].mutability {
                 .Shared => "",
                 .Mutable => "mut ",
             }
-            out.append("Binding ${mutability}${binding_name(hir, program, id)}")
+            out.append("Binding ${mutability}${binding_name(hir, program, id)}")?
         },
         .Lent(binding:, mutability:) => {
             let reference = match mutability {
@@ -367,40 +388,40 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
                 .Mutable => "&mut ",
             }
             let name = binding_name(hir, program, binding)
-            out.append("Binding ${reference}${name}")
+            out.append("Binding ${reference}${name}")?
         },
         .Deref(pat) => {
             behind = Some(pat)
-            out.append("Deref")
+            out.append("Deref")?
         },
         .Literal(literal) => {
             let .Literal(value) = hir.tables.exprs[literal] else {
                 panic("a literal pattern's expression is a literal")
             }
-            out.append("Literal ${value_text(program, value)}")
+            out.append("Literal ${value_text(program, value)}")?
         },
-        .Text(text:, ..) => out.append("Literal ${value_text(program, text)}"),
+        .Text(text:, ..) => out.append("Literal ${value_text(program, text)}")?,
         .Fields(fields) => {
             list = fields
             out.append(match program.types[ty] {
                 .Tuple(..) => "Tuple",
                 .Unit => "Unit",
                 _ => "Struct",
-            })
+            })?
         },
         .Variant(variant:, fields:) => {
             list = fields
             variant_of = Some(variant)
-            out.append("Variant ${variant_name(program, ty, variant)}")
+            out.append("Variant ${variant_name(program, ty, variant)}")?
         },
         .Or(sides) => {
             list = sides
-            out.append("Or")
+            out.append("Or")?
         },
     }
-    out.append(": ${ty_name(program, ty)}\n")
+    out.append(": ${ty_name(program, ty)}\n")?
     if behind is Some(pat) {
-        dump_pat(hir, program, pat, "", depth + 1, out)
+        dump_pat(hir, program, pat, "", depth + 1, out)?
     }
     for nth in 0..hir.tables.pat_lists.get(list).len() {
         let item = hir.tables.pat_lists.get(list)[nth]
@@ -411,11 +432,12 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
             _, None => Some(field_symbol(program, ty, nth)),
         }
         let label = match name {
-            Some(name) => String.from(program.heap, "${program.symbols[name]}: "),
+            Some(name) => String.from(program.heap, "${program.symbols[name]}: ")?,
             None => String.new(program.heap),
         }
-        dump_pat(hir, program, item, &label, depth + 1, out)
+        dump_pat(hir, program, item, &label, depth + 1, out)?
     }
+    Ok(())
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that

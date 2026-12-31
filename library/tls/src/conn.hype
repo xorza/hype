@@ -56,14 +56,16 @@ pub enum ReadOutcome {
 comptime ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX = 32_u8
 
 impl ConnectionCore<State> {
-    fn new(state: State, common_state: CommonState) -> ConnectionCore<State> {
-        let hs_deframer = HandshakeDeframer.new(common_state.heap)
-        ConnectionCore(
-            state: state.move(),
-            error: None,
-            common_state: common_state.move(),
-            hs_deframer: hs_deframer.move(),
-            seen_consecutive_empty_fragments: 0,
+    fn new(state: State, common_state: CommonState) -> Result<ConnectionCore<State>, OutOfMemory> {
+        let hs_deframer = HandshakeDeframer.new(common_state.heap)?
+        Ok(
+            ConnectionCore(
+                state: state.move(),
+                error: None,
+                common_state: common_state.move(),
+                hs_deframer: hs_deframer.move(),
+                seen_consecutive_empty_fragments: 0,
+            ),
         )
     }
 
@@ -125,6 +127,11 @@ impl<S: Handler> ConnectionCore<S> {
     /// The connection takes nothing more, and gives `error` each time.
     pub fn failed(self: &mut Self, error: Error) -> Error {
         self.error = Some(error)
+        if error == .OutOfMemory && !self.common_state.has_sent_fatal_alert() {
+            // "An internal error unrelated to the peer or the correctness of the protocol (such as a memory allocation failure)".
+            // -- <https://datatracker.ietf.org/doc/html/rfc8446#section-6.2>
+            return self.common_state.send_fatal_alert(.InternalError, error)
+        }
         error
     }
 
@@ -204,7 +211,7 @@ impl<S: Handler> ConnectionCore<S> {
         mut at = buffer_progress.processed
         loop {
             let found = next_record(buffer, at) catch e {
-                fail self.handle_deframe_error(.InvalidMessage(e))
+                fail self.handle_deframe_error(Error.from(e))
             }
             let record = found else {
                 let passed_over = at - buffer_progress.processed
@@ -272,9 +279,9 @@ impl<S: Handler> ConnectionCore<S> {
                 message.end,
                 buffer,
                 buffer_progress.processed,
-            )
+            )?
             self.hs_deframer.coalesce(buffer) catch e {
-                fail self.handle_deframe_error(.InvalidMessage(e))
+                fail self.handle_deframe_error(Error.from(e))
             }
             self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
 
@@ -317,7 +324,7 @@ impl<S: Handler> ConnectionCore<S> {
         ) catch e { fail self.handle_deframe_error(e) }
         let opened = opened else { return Ok(None) }
         if opened.want_close_before_decrypt {
-            self.common_state.send_close_notify(.EncryptError)
+            self.common_state.send_close_notify(.EncryptError)?
         }
         let text = opened.plaintext
         Ok(
@@ -365,7 +372,7 @@ impl<S: Handler> ConnectionCore<S> {
 
         // Now we can fully parse the message payload.
         let msg = Message.read(common.heap, msg) catch e {
-            fail common.send_fatal_alert(alert_of_message(e), .InvalidMessage(e))
+            fail common.send_fatal_alert(alert_of_message(e), Error.from(e))
         }
 
         // For alerts, we have separate logic.
@@ -434,11 +441,14 @@ impl<S: Handler> ConnectionCore<S> {
         self.check_error()?
         mut len = 0_usize
         loop {
-            len += self.common_state.buffer_plaintext(&payload[len..])?
+            let sealed = self.common_state.buffer_plaintext(&payload[len..])
+            len += sealed catch error { return sealed_until(len, error) }
             if !self.common_state.refresh_traffic_keys_pending {
                 return Ok(len)
             }
-            self.refresh_traffic_keys()?
+            if self.refresh_traffic_keys() is Err(error) {
+                return sealed_until(len, error)
+            }
             if len == payload.len() {
                 return Ok(len)
             }
@@ -452,11 +462,19 @@ impl<S: Handler> ConnectionCore<S> {
         self.check_error()?
         self.common_state.refresh_traffic_keys_pending = false
         if self.state.traffic() is Some(.Tls13(traffic)) {
-            traffic.send_key_update_request(&mut self.common_state)
+            traffic.send_key_update_request(&mut self.common_state)?
             return Ok(())
         }
         fail .HandshakeNotComplete
     }
+}
+
+/// What is sealed already counts, and who writes the rest is told of the error.
+fn sealed_until(len: usize, error: Error) -> Result<usize, Error> {
+    if len == 0 {
+        fail error
+    }
+    Ok(len)
 }
 
 /// A TLS connection that does no input or output of its own, for a program that has a protocol before it, or its bytes from
@@ -475,10 +493,10 @@ impl Connection {
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
-    ) -> Connection from config {
-        mut common_state = CommonState.new(heap, .Client, protocols)
-        let state = ClientHelloInput.new(heap, server_name, config)
-            .start_handshake(&mut common_state)
+    ) -> Result<Connection, OutOfMemory> from config {
+        mut common_state = CommonState.new(heap, .Client, protocols)?
+        let state = ClientHelloInput.new(heap, server_name, config)?
+            .start_handshake(&mut common_state)?
         Connection.new(heap, .Client(state.move()), common_state.move())
     }
 
@@ -488,23 +506,25 @@ impl Connection {
         heap: Heap,
         config: &ServerConfig,
         protocols: &[&Str],
-    ) -> Connection from config {
+    ) -> Result<Connection, OutOfMemory> from config {
         let state = ServerState.ExpectClientHello(ExpectClientHello.new(heap, config))
-        Connection.new(heap, .Server(state.move()), CommonState.new(heap, .Server, protocols))
+        Connection.new(heap, .Server(state.move()), CommonState.new(heap, .Server, protocols)?)
     }
 
-    fn new(heap: Heap, state: State, common_state: CommonState) -> Connection {
-        Connection(
-            core: ConnectionCore.new(state.move(), common_state.move()),
-            deframer_buffer: DeframerVecBuffer.new(heap),
+    fn new(heap: Heap, state: State, common_state: CommonState) -> Result<Connection, OutOfMemory> {
+        Ok(
+            Connection(
+                core: ConnectionCore.new(state.move(), common_state.move())?,
+                deframer_buffer: DeframerVecBuffer.new(heap),
+            ),
         )
     }
 
     /// Where the next bytes that come go, of which `received` tells the count. It is `None` where there are as many as are
     /// held, so `process` has to be called first, and `read` where that gives any.
-    export fn room(self: &mut Self) -> Option<&mut [u8]> {
+    export fn room(self: &mut Self) -> Result<Option<&mut [u8]>, OutOfMemory> {
         if self.core.common_state.received_plaintext.apply_limit(1) == 0 {
-            return None
+            return Ok(None)
         }
         self.deframer_buffer.unfilled(self.core.is_in_handshake_message())
     }
@@ -572,7 +592,7 @@ impl Connection {
     }
 
     /// Says to the other side that no more comes. What is written after that is an error, `Finished`.
-    export fn finish(self: &mut Self) {
+    export fn finish(self: &mut Self) -> Result<(), OutOfMemory> {
         self.core.common_state.send_close_notify(.Finished)
     }
 
@@ -583,7 +603,10 @@ impl Connection {
 
     /// The certificates that the other side showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    export fn peer_certificates<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         self.core.common_state.peer_certificates(alloc)
     }
 
@@ -606,7 +629,9 @@ impl Connection {
     }
 }
 
-test "a message in parts is whole after a record that is passed over" fn{Random}(heap: Heap) {
+test "a message in parts is whole after a record that is passed over" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let suite = Tls13CipherSuite.Aes128GcmSha256
     let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
     let iv = Iv(bytes: Array.filled(0))
@@ -616,20 +641,20 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     let config = ClientConfig.new(heap, &trust)
     let name = named("example.com")
     mut connection = with Clock = SetClock.at(Time.from_unix(0, 0)) {
-        Connection.client(heap, &config, name, &[])
+        Connection.client(heap, &config, name, &[])?
     }
     let records = &mut connection.core.common_state.record_layer
     records.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     records.start_trial_decryption(1000)
 
     mut sender = RecordLayer.new()
-    mut bytes = Vec.filled(heap, 5 + 20, 0_u8)
+    mut bytes = Vec.filled(heap, 5 + 20, 0_u8)?
     (&mut bytes[..5]).copy_from(&[23, 3, 3, 0, 20])
     sender.set_message_encrypter(.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)), 10)
     // The update of a key, of which one byte is alone.
-    sender.encrypt_outgoing(typ, version, &[24], &mut bytes)
+    sender.encrypt_outgoing(typ, version, &[24], &mut bytes)?
     let first_end = bytes.len()
-    sender.encrypt_outgoing(typ, version, &[0, 0, 1, 0], &mut bytes)
+    sender.encrypt_outgoing(typ, version, &[0, 0, 1, 0], &mut bytes)?
 
     let core = &mut connection.core
     mut progress = core.hs_deframer.progress()
@@ -646,4 +671,5 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     let span = found else { panic("whole") }
     assert(&bytes[span.start..span.end] == &[24, 0, 0, 1, 0])
     assert(progress.take_discard() == len)
+    Ok(())
 }

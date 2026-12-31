@@ -66,9 +66,10 @@ impl<A: Alloc + Copy> ByteSink<A> {
         ByteSink(out: ByteBuffer.after(out.move()), columns: columns.move())
     }
 
-    pub fn finish(self: Self) -> Vec<u8, A> {
+    /// As `ByteBuffer.finish`.
+    pub fn finish(self: Self, into: &mut Vec<u8, A>, len: usize) -> Result<(), OutOfMemory> {
         let ByteSink(out:, columns: _) = self.move()
-        out.move().finish()
+        out.move().finish(into, len)
     }
 
     fn open(self: &mut Self) {
@@ -120,11 +121,12 @@ impl<A: Alloc + Copy> Columns<A> {
         if self.depth != list.depth + 1 {
             return
         }
+        if nth == self.parts.len() && self.parts.push(ByteBuffer.new(self.alloc)) is Err(_) {
+            return out.lose()
+        }
+        // Only now, as the next field has its column behind this one.
         list.next = Some(nth + 1)
         list.count = max(list.count, nth + 1)
-        if nth == self.parts.len() {
-            self.parts.push(ByteBuffer.new(self.alloc))
-        }
         self.go(out, Some(nth))
     }
 
@@ -144,18 +146,20 @@ impl<A: Alloc + Copy> Columns<A> {
             return
         }
         let (start:, count:) = (start: list.start, count: list.count)
-        let others = Vec.from_slice(self.alloc, &out.as_slice()[start..])
+        self.list = None
+        let others = Vec.from_slice(self.alloc, &out.as_slice()[start..]) catch _ {
+            return out.lose()
+        }
         out.truncate(start)
         out.number(u64.from(count))
         for part in &self.parts[..count] {
             out.number(u64.from(part.len()))
         }
         for part in &mut self.parts[..count] {
-            out.push_all(part.as_slice())
+            out.push_part(part)
             part.truncate(0)
         }
         out.push_all(&others)
-        self.list = None
     }
 
     fn slot(self: &mut Self, at: Option<usize>) -> &mut ByteBuffer<A> {
@@ -167,6 +171,10 @@ impl<A: Alloc + Copy> Columns<A> {
 }
 
 impl<A: Alloc + Copy> Sink for ByteSink<A> {
+    fn lose(self: &mut Self) {
+        self.out.lose()
+    }
+
     fn boolean(self: &mut Self, value: bool) {
         self.out.push(if value { 1 } else { 0 })
     }

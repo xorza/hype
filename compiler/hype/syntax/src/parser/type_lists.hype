@@ -33,16 +33,21 @@ impl TypeLists {
 
     /// Whether the `<` at `at`, which is after a name where a value may stand, opens a list of types: where a `>` closes
     /// one, and what follows is no operand of a comparison. The tokens end at `limit`.
-    local fn has(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) -> bool {
+    local fn has(
+        self: &mut Self,
+        tokens: &Tokens,
+        at: usize,
+        limit: usize,
+    ) -> Result<bool, OutOfMemory> {
         if at < self.start || at >= self.end {
-            self.look(tokens, at, limit)
+            self.look(tokens, at, limit)?
         }
         let nth = self.marks.as_slice().count_before(|mark| mark.at < at)
-        nth < self.marks.len() && self.marks[nth].at == at && self.marks[nth].is_list
+        Ok(nth < self.marks.len() && self.marks[nth].at == at && self.marks[nth].is_list)
     }
 
     /// Passes the tokens from the `<` at `at` on, up to what closes it, or to the first that no list of types holds.
-    fn look(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) {
+    fn look(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) -> Result<(), OutOfMemory> {
         self.marks.clear()
         self.open.clear()
         self.start = at
@@ -54,8 +59,8 @@ impl TypeLists {
             mut passed = 1_usize
             match kind {
                 .Lt if before == .Ident => {
-                    self.open.push(.Types(self.marks.len()))
-                    self.marks.push(Mark(at:, is_list: false))
+                    self.open.push(.Types(self.marks.len()))?
+                    self.marks.push(Mark(at:, is_list: false))?
                 },
                 .Gt => {
                     let is_next = |nth: usize| tokens.start_at(at + nth) ==
@@ -70,13 +75,13 @@ impl TypeLists {
                     }
                 },
                 // The effects of a function's type.
-                .LBrace if before == .KwFn => self.open.push(.Group),
+                .LBrace if before == .KwFn => self.open.push(.Group)?,
                 .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen =>
-                    self.open.push(.Group),
+                    self.open.push(.Group)?,
                 .LBrace => {
                     self.drop_types()
                     if !self.open.is_empty() {
-                        self.open.push(.Group)
+                        self.open.push(.Group)?
                     }
                 },
                 .RParen | .RBracket | .RBrace | .StrEnd | .BlockEnd | .SubstClose => {
@@ -88,7 +93,7 @@ impl TypeLists {
             }
             if self.open.is_empty() {
                 self.end = at + 1
-                return
+                return Ok(())
             }
             before = kind
             at += passed
@@ -174,7 +179,7 @@ fn is_in_types(kind: TokenKind, before: TokenKind) -> bool {
     }
 }
 
-test "one look tells of every list that stands in it" fn(heap: Heap) {
+test "one look tells of every list that stands in it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = [
         // The first is none, as an operand follows what would close it, and the others are.
         "a<b(a<b<c>>()), a<c>() > d",
@@ -185,12 +190,12 @@ test "one look tells of every list that stands in it" fn(heap: Heap) {
     let none = [false, false, false, false]
     let are_lists = [[false, true, true, true], none, none]
     for nth in 0..texts.len() {
-        let tokens = Tokens.lex(heap, texts[nth], &mut Vec.new(heap))
+        let tokens = Tokens.lex(heap, texts[nth], &mut Vec.new(heap))?
         mut lists = TypeLists.new(heap)
         mut found = 0_usize
         for at in 0..tokens.count() {
             if tokens.kind_at(at) == .Lt {
-                assert(lists.has(&tokens, at, tokens.count()) == are_lists[nth][found])
+                assert(lists.has(&tokens, at, tokens.count())? == are_lists[nth][found])
                 // The look of the first.
                 assert(lists.start == 1)
                 found += 1
@@ -198,4 +203,5 @@ test "one look tells of every list that stands in it" fn(heap: Heap) {
         }
         assert(found == 4)
     }
+    Ok(())
 }

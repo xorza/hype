@@ -46,7 +46,7 @@ impl Cells {
     }
 
     /// Parts each variable by what the marks tell of, and what is left.
-    pub fn find(self: &mut Self, known: &Known) {
+    pub fn find(self: &mut Self, known: &Known) -> Result<(), OutOfMemory> {
         let function = known.function
         self.marks.fill(function.variables.len(), MarkAt(block: ENTRY, mark: 0), |give| {
             for block in function.blocks.ids() {
@@ -54,20 +54,20 @@ impl Cells {
                     give(function.marks[mark].variable.index(), MarkAt(block:, mark:))
                 }
             }
-        })
+        })?
         self.list.clear()
         self.of_variable.clear()
-        self.of_mark.refill(function.marks.len(), None)
+        self.of_mark.refill(function.marks.len(), None)?
         for id in function.variables.ids() {
             let first = self.list.len()
             if known.scopes.of_variables[id.index()] is None {
-                self.of_variable.push(NO_RUN)
+                self.of_variable.push(NO_RUN)?
                 continue
             }
             let variable = function.variables[id]
             self.by_bytes.clear()
             for MarkAt(mark:, ..) in self.marks.of(id.index()) {
-                self.by_bytes.push(MarkOf(bytes: function.marks[*mark].bytes, mark: *mark))
+                self.by_bytes.push(MarkOf(bytes: function.marks[*mark].bytes, mark: *mark))?
             }
             self.by_bytes.as_mut_slice().sort_by(|a, b| {
                 match a.bytes.offset.cmp(&b.bytes.offset) {
@@ -84,24 +84,24 @@ impl Cells {
                 }
                 if past < bytes.offset {
                     let left = Bytes(offset: past, size: bytes.offset - past)
-                    self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
+                    self.list.push(Cell(variable: id, bytes: left, has_marks: false))?.drop()
                 }
-                last = Some(self.list.push(Cell(variable: id, bytes: *bytes, has_marks: true)))
+                last = Some(self.list.push(Cell(variable: id, bytes: *bytes, has_marks: true))?)
                 self.of_mark[*mark] = last
                 past = max(past, bytes.end())
             }
             let size = variable.told()
             if past < size || size == 0 {
                 let left = Bytes(offset: past, size: size - past)
-                self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
+                self.list.push(Cell(variable: id, bytes: left, has_marks: false))?.drop()
             }
-            self.of_variable.push(Run.new(first, self.list.len()))
+            self.of_variable.push(Run.new(first, self.list.len()))?
         }
         self.find_shared()
     }
 
     /// Finds which cells and marks have bytes in common.
-    fn find_shared(self: &mut Self) {
+    fn find_shared(self: &mut Self) -> Result<(), OutOfMemory> {
         let list = &self.list
         let of_variable = &self.of_variable
         self.sharing.fill(list.len(), Id.new(0), |give| {
@@ -120,7 +120,7 @@ impl Cells {
                     }
                 }
             }
-        })
+        })?
         let marks = &self.marks
         let of_mark = &self.of_mark
         let sharing = &self.sharing

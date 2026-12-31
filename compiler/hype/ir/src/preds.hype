@@ -9,7 +9,7 @@ impl Preds {
         Preds(of: Groups.new(heap))
     }
 
-    export fn find(self: &mut Self, function: &Function) {
+    export fn find(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         self.of.fill(function.blocks.len(), BlockId.new(0), |give| {
             for block in function.blocks.ids() {
                 for to in function.blocks[block].end.targets() {

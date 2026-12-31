@@ -92,8 +92,8 @@ pub unsafe fn is_of_alt_graph(message: KeyMessage, window: isize, time: u32) -> 
 }
 
 impl Keyboard {
-    pub fn new(heap: Heap) -> Keyboard {
-        Keyboard(heap:, layout: Layout.new(heap), has_alt_graph: false, first: 0)
+    pub fn new(heap: Heap) -> Result<Keyboard, OutOfMemory> {
+        Ok(Keyboard(heap:, layout: Layout.new(heap)?, has_alt_graph: false, first: 0))
     }
 
     pub fn layout(self: &Self) -> isize {
@@ -202,19 +202,24 @@ impl Keyboard {
     }
 
     /// Takes one unit of what was typed, by the key that `lparam` says.
-    pub fn type_unit(self: &mut Self, unit: u16, lparam: isize, inbox: &mut Inbox) {
-        let window = inbox.focused() else { return }
+    pub fn type_unit(
+        self: &mut Self,
+        unit: u16,
+        lparam: isize,
+        inbox: &mut Inbox,
+    ) -> Result<(), OutOfMemory> {
+        let window = inbox.focused() else { return Ok(()) }
         let scan = u32.wrapping_from(lparam) >> 16 & 0x1ff
         // One that is held from before types no more than it is told. A program that types may say no key.
         if scan != 0 &&
                 state_of(lparam) == .Repeated &&
                 inbox.keys() is Some(keys) &&
                 !keys.is_here(scan) {
-            return
+            return Ok(())
         }
         if unit & 0xfc00 == 0xd800 {
             self.first = unit
-            return
+            return Ok(())
         }
         let first = self.first
         self.first = 0
@@ -223,15 +228,16 @@ impl Keyboard {
         } else {
             character(unit, 0)
         }
-        let typed = typed else { return }
+        let typed = typed else { return Ok(()) }
         let none = KeyMessage(key: 0, scan: 0, state: .Pressed)
         let Modifiers(has_ctrl: control, has_alt: alt, has_super: logo, ..) = self.modifiers(none)
         // Enter, Backspace and their like are keys, and a shortcut types nothing.
         if typed.is_control() || control || alt || logo {
-            return
+            return Ok(())
         }
-        let text = String.from(self.heap, typed)
+        let text = String.from(self.heap, typed)?
         inbox.events.push(.Text(window:, text: text.move()))
+        Ok(())
     }
 }
 

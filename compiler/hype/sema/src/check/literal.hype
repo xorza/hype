@@ -14,22 +14,36 @@ use syntax.number_literal.NumberLiteral
 use syntax.number_type.NumberType
 use value.{Value, float_value, int_value}
 
-local fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
-    let value = checker.names.program.types.values.intern(value)
+local fn constant(
+    checker: &mut Checker,
+    value: Value,
+    ty: TyId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let value = checker.names.program.types.values.intern(value)?
     checker.push(.Literal(value), ty, node)
 }
 
 /// `count` as a `usize`, a constant written at `node`.
-local fn usize_constant(checker: &mut Checker, count: usize, node: NodeId) -> ExprId {
+local fn usize_constant(
+    checker: &mut Checker,
+    count: usize,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let value = Value.Int(ty: .Usize, bits: u64.from(count))
     constant(checker, value, checker.usize_ty, node)
 }
 
 /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
 /// any where its place states one.
-local fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Expect) -> ExprId {
+local fn string(
+    checker: &mut Checker,
+    pieces: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     checker.text.clear()
-    if is_fmt_expected(checker, expect) {
+    if is_fmt_expected(checker, expect)? {
         return fmt(checker, pieces, node)
     }
     for nth in 0..pieces.len() {
@@ -39,19 +53,19 @@ local fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: E
             _ => { },
         }
         let token = checker.names.first_token(piece)
-        checker.names.push_text(token, &mut checker.text)
+        checker.names.push_text(token, &mut checker.text)?
     }
-    let text = checker.names.program.symbols.intern(&checker.text)
+    let text = checker.names.program.symbols.intern(&checker.text)?
     constant(checker, .Text(text), checker.text_ref, node)
 }
 
-local fn character(checker: &mut Checker, node: NodeId) -> ExprId {
+local fn character(checker: &mut Checker, node: NodeId) -> Result<ExprId, OutOfMemory> {
     checker.text.clear()
     let token = checker.names.first_token(node)
-    checker.names.push_text(token, &mut checker.text)
+    checker.names.push_text(token, &mut checker.text)?
     let read = checker.text.as_str().chars().next() else { return checker.error_expr(node) }
     let value = Value.Char(read)
-    let ty = checker.names.intern(.Char)
+    let ty = checker.names.intern(.Char)?
     constant(checker, value, ty, node)
 }
 
@@ -63,26 +77,29 @@ local fn literal(
     literal: NodeId,
     is_negative: bool,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     // The text has an error, which is told.
     let number = number(checker, literal) else { return checker.error_expr(node) }
     let ty = match number.suffix {
-        Some(.Int(ty)) => checker.names.intern(.Int(ty)),
-        Some(.Float(ty)) => checker.names.intern(.Float(ty)),
+        Some(.Int(ty)) => checker.names.intern(.Int(ty))?,
+        Some(.Float(ty)) => checker.names.intern(.Float(ty))?,
         None => {
             let kind = if number.has_point_or_exponent { VarKind.Float } else { VarKind.Int }
-            let stated = expect.ty().map(|ty| resolved(checker, ty))
+            let stated = match expect.ty() {
+                Some(ty) => Some(resolved(checker, ty)?),
+                None => None,
+            }
             match stated {
                 Some(ty) if kind == .Int && checker.kind(ty) is .Int(..) => ty,
                 Some(ty) if kind == .Float && checker.kind(ty) is .Float(..) => ty,
-                _ => checker.body.infer.fresh(kind, &mut checker.names.program.types),
+                _ => checker.body.infer.fresh(kind, &mut checker.names.program.types)?,
             }
         },
     }
     // The value until the statement ends; an assignment to it is one to a value.
-    let expr = constant(checker, .Unit, ty, node)
-    checker.walk.literals.push(Literal(expr:, ty:, node: literal, is_negative:))
-    expr
+    let expr = constant(checker, .Unit, ty, node)?
+    checker.walk.literals.push(Literal(expr:, ty:, node: literal, is_negative:))?
+    Ok(expr)
 }
 
 fn number(checker: &Checker, literal: NodeId) -> Option<NumberLiteral> {
@@ -104,32 +121,33 @@ local fn marks(checker: &Checker) -> Marks {
 
 /// Tells of each literal since `marks` that nothing gives a type, but for one that waits for another of them:
 /// that is told of alone.
-fn settle_open(checker: &mut Checker, marks: Marks) {
+fn settle_open(checker: &mut Checker, marks: Marks) -> Result<(), OutOfMemory> {
     mut is_told = false
     for nth in marks.literals..checker.walk.literals.len() {
         let Literal(expr:, ty:, ..) = checker.walk.literals[nth]
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         let .Infer(var) = checker.kind(ty) else { continue }
-        if !waits_for_other(checker, var) {
+        if !waits_for_other(checker, var)? {
             let at = checker.names.at(checker.node(expr))
-            checker.names.error(.Check(.LiteralWithoutType(at))).drop()
+            checker.names.error(.Check(.LiteralWithoutType(at)))?.drop()
             checker.body.infer.bind(var, checker.error)
             is_told = true
         }
     }
     if is_told {
-        settle_wrong(checker)
+        settle_wrong(checker)?
     }
+    Ok(())
 }
 
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
 /// is reported, and has its value read, and each parameter of its closures has its type too, or is noted as a name
 /// that has none.
-local fn settle(checker: &mut Checker, marks: Marks) {
-    settle_open(checker, marks)
+local fn settle(checker: &mut Checker, marks: Marks) -> Result<(), OutOfMemory> {
+    settle_open(checker, marks)?
     for nth in marks.literals..checker.walk.literals.len() {
         let Literal(expr:, ty:, node:, is_negative:) = checker.walk.literals[nth]
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         let value = match checker.kind(ty) {
             .Int(ty) => match match known(checker, node).int_value() {
                 Some(magnitude) => int_value(ty, magnitude, is_negative),
@@ -139,7 +157,7 @@ local fn settle(checker: &mut Checker, marks: Marks) {
                 None => Err(NumberType.Int(ty)),
             },
             .Float(ty) => {
-                let decimal = known(checker, node).decimal(checker.heap)
+                let decimal = known(checker, node).decimal(checker.heap)?
                 match float_value(ty, &decimal, is_negative) {
                     Some(found) => Ok(found),
                     None => Err(.Float(ty)),
@@ -147,7 +165,7 @@ local fn settle(checker: &mut Checker, marks: Marks) {
             },
             .Infer(var) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(.Check(.LiteralWithoutType(at))).drop()
+                checker.names.error(.Check(.LiteralWithoutType(at)))?.drop()
                 checker.body.infer.bind(var, checker.error)
                 checker.body.hir.exprs[expr] = .Error
                 continue
@@ -159,11 +177,11 @@ local fn settle(checker: &mut Checker, marks: Marks) {
             _ => panic("a literal is of a number's type"),
         }
         let made = match value {
-            Ok(_) if checker.ty(expr) == checker.error => Expr.Error,
-            Ok(value) => .Literal(checker.names.program.types.values.intern(value)),
+            Ok(_) if checker.ty(expr)? == checker.error => Expr.Error,
+            Ok(value) => .Literal(checker.names.program.types.values.intern(value)?),
             Err(ty) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(.Check(.LiteralOutOfRange(ty:, at:))).drop()
+                checker.names.error(.Check(.LiteralOutOfRange(ty:, at:)))?.drop()
                 Expr.Error
             },
         }
@@ -173,20 +191,21 @@ local fn settle(checker: &mut Checker, marks: Marks) {
 
     for nth in marks.negations..checker.walk.negations.len() {
         let operand = checker.walk.negations[nth]
-        let ty = checker.ty(operand)
+        let ty = checker.ty(operand)?
         match checker.kind(ty) {
             .Int(int) => if !int.is_signed() {
                 let at = checker.names.at(checker.node(operand))
-                checker.names.error(.Check(.Operand(ty:, at:))).drop()
+                checker.names.error(.Check(.Operand(ty:, at:)))?.drop()
             },
             _ => { },
         }
     }
     checker.walk.negations.truncate(marks.negations)
     for nth in marks.params..checker.body.pending.open_params.len() {
-        note_open(checker, checker.body.pending.open_params[nth])
+        note_open(checker, checker.body.pending.open_params[nth])?
     }
     checker.body.pending.open_params.truncate(marks.params)
+    Ok(())
 }
 
 /// How long the lists of a statement were when it began.

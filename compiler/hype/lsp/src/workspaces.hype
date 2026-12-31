@@ -6,7 +6,7 @@ use core.mem.replace
 use document.Document
 use documents.{Documents, uri_of}
 use error_list.{ErrorList, file_of}
-use ide.references.unseen
+use ide.references.{unseen, unseen_of_file}
 use sema.drive.{check_file, check_more, check_proven}
 use sema.drive.read.read_program
 use sema.program.Program
@@ -70,10 +70,10 @@ impl Listener {
         name: &Str,
         document: &Document,
         by: Option<&Str>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let text = document.source.text()
         mut errors = ErrorList.new(heap, self.client)
-        errors.add_syntax(&document.source, &document.kind.parse(heap, text))
+        errors.add_syntax(&document.source, &document.kind.parse(heap, text)?)?
         self.told.tell(name, by, document.version, errors.move().finish(), self.out)
     }
 }
@@ -104,7 +104,12 @@ impl Workspaces {
     /// `None` is of a file that is gone. That of its own folder, `home`, is to have the file. A program that
     /// has the text is kept, and tells its errors again, of which the editor may know those of other files alone.
     /// Whether the text is known: a program has it, and none is read again.
-    pub fn hold(self: &mut Self, uri: &Str, text: Option<&Str>, home: Option<&Str>) -> bool {
+    pub fn hold(
+        self: &mut Self,
+        uri: &Str,
+        text: Option<&Str>,
+        home: Option<&Str>,
+    ) -> Result<bool, OutOfMemory> {
         mut has_text = false
         mut is_known = true
         for workspace in &mut self.all {
@@ -114,7 +119,7 @@ impl Workspaces {
                     continue
                 },
                 .Unread => false,
-                .Read(program:, stage:) => match file_at(program, uri) {
+                .Read(program:, stage:) => match file_at(program, uri)? {
                     Some(file) if text == Some(program.sources.files()[file].text()) => {
                         has_text = true
                         *stage = .Declared
@@ -129,39 +134,42 @@ impl Workspaces {
                 workspace.change()
             }
         }
-        has_text && is_known
+        Ok(has_text && is_known)
     }
 
     /// Goes without those that no open file is in, and with those it is new to.
-    pub fn follow(self: &mut Self, listener: &mut Listener) {
+    pub fn follow(self: &mut Self, listener: &mut Listener) -> Result<(), OutOfMemory> {
         mut kept = Vec<Workspace>.new(self.heap)
         for workspace in replace(&mut self.all, Vec.new(self.heap)) {
             if listener.documents.have_home(&workspace.folder) {
-                kept.push(workspace.move())
+                kept.push(workspace.move())?
             } else {
                 let none = Set<String>.new(self.heap)
-                listener.told.take_back_others(&workspace.folder, &none, listener.out)
+                listener.told.take_back_others(&workspace.folder, &none, listener.out)?
             }
         }
         self.all = kept.move()
         for (value: document, ..) in listener.documents.iter() {
             let folder = document.folder() else { continue }
             if self.all.iter().all(|one| one.folder.as_str() != folder) {
-                let folder = String.from(self.heap, folder)
-                self.all.push(Workspace(folder: folder.move(), state: .Changed(None)))
+                let folder = String.from(self.heap, folder)?
+                self.all.push(Workspace(folder: folder.move(), state: .Changed(None)))?
             }
         }
+        Ok(())
     }
 
     /// The folder of one whose program is to be read, and the program it had, which is given away.
-    pub fn to_read(self: &mut Self) -> Option<(folder: String, before: Option<Program>)> {
+    pub fn to_read(
+        self: &mut Self,
+    ) -> Result<Option<(folder: String, before: Option<Program>)>, OutOfMemory> {
         for workspace in &mut self.all {
             if &mut workspace.state is .Changed(before) {
-                let folder = String.from(self.heap, workspace.folder.as_str())
-                return Some((folder: folder.move(), before: replace(before, None)))
+                let folder = String.from(self.heap, workspace.folder.as_str())?
+                return Ok(Some((folder: folder.move(), before: replace(before, None))))
             }
         }
-        None
+        Ok(None)
     }
 
     /// Takes what [`to_read`](Workspaces.to_read) asked for: a program that is not checked.
@@ -170,23 +178,24 @@ impl Workspaces {
         folder: &Str,
         given: Result<Program, Report>,
         listener: &mut Listener,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for workspace in &mut self.all {
             if workspace.folder.as_str() != folder {
                 continue
             }
             match given.move() {
                 Ok(mut program) => {
-                    read_program(&mut program, RUN)
+                    read_program(&mut program, RUN)?
                     workspace.state = .Read(program: program.move(), stage: .Declared)
                 },
                 Err(report) => {
                     workspace.state = .Unread
-                    tell_unread(self.heap, folder, &report, listener)
+                    tell_unread(self.heap, folder, &report, listener)?
                 },
             }
-            return
+            return Ok(())
         }
+        Ok(())
     }
 
     /// Gives away the program of a folder, or the one it had, to be read as another.
@@ -215,65 +224,71 @@ impl Workspaces {
 
     /// The program of a document, where as much of it is checked as `reach` says. The bodies of the document's file
     /// are checked at once, whatever waits, as the editor waits for the answer.
-    pub fn checked(self: &mut Self, document: &Document, reach: Reach) -> Standing {
+    pub fn checked(
+        self: &mut Self,
+        document: &Document,
+        reach: Reach,
+    ) -> Result<Standing, OutOfMemory> {
         if document.is_unsettled() {
-            return .Waits
+            return Ok(.Waits)
         }
-        let folder = document.folder() else { return .Alone }
-        let uri = document.uri() else { return .Alone }
+        let folder = document.folder() else { return Ok(.Alone) }
+        let uri = document.uri() else { return Ok(.Alone) }
         for workspace in &mut self.all {
             if workspace.folder.as_str() != folder {
                 continue
             }
             return match &mut workspace.state {
-                .Changed(..) => .Waits,
-                .Unread => .Alone,
-                .Read(stage:, ..) if reach != .File && *stage != .All => .Waits,
+                .Changed(..) => Ok(.Waits),
+                .Unread => Ok(.Alone),
+                .Read(stage:, ..) if reach != .File && *stage != .All => Ok(.Waits),
                 .Read(program:, stage:) => {
-                    let file = file_at(program, uri) else { return .Alone }
+                    let file = file_at(program, uri)? else { return Ok(.Alone) }
                     // Another document stands for the file, and a place in this one is none in that.
                     if program.sources.files()[file].text() != document.source.text() {
-                        return .Alone
+                        return Ok(.Alone)
                     }
-                    check_file(program, file, || false).drop()
-                    if reach is .Uses(offset) {
-                        let unseen = unseen(program, file, offset)
-                        if !unseen.is_empty() {
-                            check_proven(program, &unseen)
-                            *stage = .Open
-                            return .Waits
-                        }
+                    check_file(program, file, || false)?.drop()
+                    let unseen = match reach {
+                        .File => Vec.new(self.heap),
+                        .Program => unseen_of_file(program, file)?,
+                        .Uses(offset) => unseen(program, file, offset)?,
                     }
-                    Standing.Checked(Checked(program:, file:, folder: &workspace.folder))
+                    if !unseen.is_empty() {
+                        check_proven(program, &unseen)?
+                        *stage = .Open
+                        return Ok(.Waits)
+                    }
+                    Ok(Standing.Checked(Checked(program:, file:, folder: &workspace.folder)))
                 },
             }
         }
-        Standing.Waits
+        Ok(Standing.Waits)
     }
 
     /// Whether a document is a file of the program it is checked with, or may be of one that is still to be read.
-    pub fn may_hold(self: &Self, document: &Document) -> bool {
-        let uri = document.uri() else { return false }
-        self.all.iter().any(|one| {
-            document.is_in(&one.folder) && match &one.state {
+    pub fn may_hold(self: &Self, document: &Document) -> Result<bool, OutOfMemory> {
+        let uri = document.uri() else { return Ok(false) }
+        self.all.iter().try_any(|one| {
+            Ok(document.is_in(&one.folder) && match &one.state {
                 .Changed(_) => true,
                 .Unread => false,
-                .Read(program:, ..) => file_at(program, uri) is Some(_),
-            }
+                .Read(program:, ..) => file_at(program, uri)? is Some(_),
+            })
         })
     }
 
     /// Every program. `None` while one is still to be read.
-    pub fn programs(self: &Self) -> Option<Vec<&Program>> {
+    pub fn programs(self: &Self) -> Result<Option<Vec<&Program>>, OutOfMemory> {
         mut programs = Vec<&Program>.new(self.heap)
         for workspace in &self.all {
             match &workspace.state {
-                .Changed(_) => return None,
+                .Changed(_) => return Ok(None),
                 .Unread => { },
-                .Read(program:, ..) => programs.push(program),
+                .Read(program:, ..) => programs.push(program)?,
             }
         }
-        Some(programs.move())
+        Ok(Some(programs.move()))
     }
 
     /// Whether [`check`](Workspaces.check) has something to do.
@@ -287,7 +302,7 @@ impl Workspaces {
         self: &mut Self,
         listener: &mut Listener,
         pause: &mut fn() -> bool,
-    ) -> Option<usize> {
+    ) -> Result<Option<usize>, OutOfMemory> {
         let heap = self.heap
         for workspace in &mut self.all {
             if &mut workspace.state is .Read(program:, stage:) {
@@ -296,30 +311,30 @@ impl Workspaces {
                 }
                 if *stage == .Declared {
                     let last = match listener.documents.last_uri() {
-                        Some(uri) => file_at(program, uri),
+                        Some(uri) => file_at(program, uri)?,
                         None => None,
                     }
                     if last is Some(file) {
-                        if !check_file(program, file, pause) {
-                            return None
+                        if !check_file(program, file, pause)? {
+                            return Ok(None)
                         }
                         *stage = .Typed
-                        tell(heap, &workspace.folder, program, .File(file), listener)
-                        return None
+                        tell(heap, &workspace.folder, program, .File(file), listener)?
+                        return Ok(None)
                     }
                     *stage = .Typed
                 }
                 for file in program.sources.files().ids() {
-                    let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
+                    let uri = uri_of(heap, &program.sources.files()[file])? else { continue }
                     if listener.documents.standing_for(&uri) is Some(_) {
-                        if !check_file(program, file, pause) {
-                            return None
+                        if !check_file(program, file, pause)? {
+                            return Ok(None)
                         }
                     }
                 }
                 *stage = .Open
-                tell(heap, &workspace.folder, program, .Open, listener)
-                return None
+                tell(heap, &workspace.folder, program, .Open, listener)?
+                return Ok(None)
             }
         }
         for (at: nth, item: workspace) in self.all.iter_mut().enumerate() {
@@ -327,15 +342,15 @@ impl Workspaces {
                 if *stage == .All {
                     continue
                 }
-                if !check_more(program, pause) {
-                    return None
+                if !check_more(program, pause)? {
+                    return Ok(None)
                 }
                 *stage = .All
-                tell(heap, &workspace.folder, program, .All, listener)
-                return Some(nth)
+                tell(heap, &workspace.folder, program, .All, listener)?
+                return Ok(Some(nth))
             }
         }
-        None
+        Ok(None)
     }
 
     /// The `nth` program, where it is checked to its end still.
@@ -353,10 +368,16 @@ impl Workspaces {
 enum Extent { File(file: FileId), Open, All }
 
 /// Tells the errors a check found so far.
-fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &mut Listener) {
+fn tell(
+    heap: Heap,
+    folder: &Str,
+    program: &Program,
+    extent: Extent,
+    listener: &mut Listener,
+) -> Result<(), OutOfMemory> {
     let documents = listener.documents
     let files = program.sources.files()
-    let diagnostics = diagnostics(program)
+    let diagnostics = diagnostics(program)?
     mut still = Set<String>.new(heap)
     // They are in the order of the files.
     mut next = 0_usize
@@ -368,7 +389,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
         if extent is .File(one) && one != file {
             continue
         }
-        let name = documents.name_of(&files[file]) else { continue }
+        let name = documents.name_of(&files[file])? else { continue }
         let document = documents.get(&name)
         let is_told = match document {
             Some(document) => document.is_in(folder),
@@ -379,48 +400,60 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
         }
         mut errors = ErrorList.new(heap, listener.client)
         for diagnostic in &diagnostics[start..next] {
-            errors.add_checked(files, diagnostic, documents)
+            errors.add_checked(files, diagnostic, documents)?
         }
         let version = match document {
             Some(document) => document.version,
             None => None,
         }
-        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)
-        still.insert(name.move()).drop()
+        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)?
+        still.insert(name.move())?.drop()
     }
     if extent is .File(_) {
-        return
+        return Ok(())
     }
-    tell_others(heap, folder, &mut still, listener)
+    tell_others(heap, folder, &mut still, listener)?
     if extent == .All {
-        listener.told.take_back_others(folder, &still, listener.out)
+        listener.told.take_back_others(folder, &still, listener.out)?
     }
+    Ok(())
 }
 
 /// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
 /// module, and puts them among `still`.
-fn tell_others(heap: Heap, folder: &Str, still: &mut Set<String>, listener: &mut Listener) {
+fn tell_others(
+    heap: Heap,
+    folder: &Str,
+    still: &mut Set<String>,
+    listener: &mut Listener,
+) -> Result<(), OutOfMemory> {
     for (key: name, value: document) in listener.documents.iter() {
         if document.is_in(folder) && !still.contains(name.as_str()) {
-            listener.tell_syntax(heap, name, document, Some(folder))
-            still.insert(String.from(heap, name.as_str())).drop()
+            listener.tell_syntax(heap, name, document, Some(folder))?
+            still.insert(String.from(heap, name.as_str())?)?.drop()
         }
     }
+    Ok(())
 }
 
 /// Tells why a workspace has no program, each error at its place.
-fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listener) {
+fn tell_unread(
+    heap: Heap,
+    folder: &Str,
+    report: &Report,
+    listener: &mut Listener,
+) -> Result<(), OutOfMemory> {
     let documents = listener.documents
     let files = report.files()
     mut still = Set<String>.new(heap)
     for file in files.ids() {
-        let name = documents.name_of(&files[file]) else { continue }
+        let name = documents.name_of(&files[file])? else { continue }
         let document = documents.get(&name)
         mut errors = ErrorList.new(heap, listener.client)
         mut has_place = false
         for error in report.errors() {
             if file_of(error) == file {
-                errors.add_checked(files, error, documents)
+                errors.add_checked(files, error, documents)?
                 has_place = has_place || error.place is .Span(_)
             }
         }
@@ -428,27 +461,27 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
             Some(document) => {
                 // What is told by its place was found by a parser, whose errors are there too.
                 if !has_place {
-                    let ast = document.kind.parse(heap, document.source.text())
-                    errors.add_syntax(&document.source, &ast)
+                    let ast = document.kind.parse(heap, document.source.text())?
+                    errors.add_syntax(&document.source, &ast)?
                 }
                 document.version
             },
             None => None,
         }
-        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)
-        still.insert(name.move()).drop()
+        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)?
+        still.insert(name.move())?.drop()
     }
-    tell_others(heap, folder, &mut still, listener)
+    tell_others(heap, folder, &mut still, listener)?
     listener.told.take_back_others(folder, &still, listener.out)
 }
 
 /// The file whose URI is `named`. By its path it would not be found on Windows, which has two separators.
-pub fn file_at(program: &Program, named: &Str) -> Option<FileId> {
+pub fn file_at(program: &Program, named: &Str) -> Result<Option<FileId>, OutOfMemory> {
     let files = program.sources.files()
     for file in files.ids() {
-        if uri_of(program.heap, &files[file]) is Some(uri) && uri.as_str() == named {
-            return Some(file)
+        if uri_of(program.heap, &files[file])? is Some(uri) && uri.as_str() == named {
+            return Ok(Some(file))
         }
     }
-    None
+    Ok(None)
 }

@@ -281,7 +281,9 @@ static void refuse_fallback(Checker *c, const Node *n, Type type) {
 }
 Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     const Node *operand = required(n, R_VALUE);
-    Expr *source = pattern_subject(c, check_as(c, operand, expects(unknown_type(), PLACE)));
+    Expect whole = expects(unknown_type(), PLACE);
+    whole.holds = &expect.want;
+    Expr *source = pattern_subject(c, check_as(c, operand, whole));
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
         return wrong_expr(c, n, source);

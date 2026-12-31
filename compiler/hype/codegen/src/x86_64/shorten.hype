@@ -64,28 +64,33 @@ impl Stretches {
     }
 
     /// Writes a branch to a label, or one where the condition holds, whose distance is not known yet.
-    local fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
+    local fn branch(
+        self: &mut Self,
+        code: &mut Code,
+        cond: Option<Cond>,
+        to: Label,
+    ) -> Result<(), OutOfMemory> {
         let start = code.here()
-        long_branch(cond).encode(&mut code.bytes)
+        long_branch(cond).encode(&mut code.bytes)?
         self.push(code, .Branch(cond:, to:), start)
     }
 
     /// Fills the code up to where a loop may start.
-    pub fn align_loop(self: &mut Self, code: &mut Code) {
+    pub fn align_loop(self: &mut Self, code: &mut Code) -> Result<(), OutOfMemory> {
         let start = code.here()
-        fill(&mut code.bytes, filling(start))
+        fill(&mut code.bytes, filling(start))?
         self.push(code, .Filling, start)
     }
 
     /// Adds what was written from `start` on.
-    fn push(self: &mut Self, code: &Code, kind: Kind, start: usize) {
+    fn push(self: &mut Self, code: &Code, kind: Kind, start: usize) -> Result<(), OutOfMemory> {
         let written = code.here() - start
         self.list.push(Stretch(kind:, start:, written:, len: written, gone: 0))
     }
 
     /// Makes each branch as short as it reaches, now that every label has its place, and writes the distances: whether each fits
     /// its branch.
-    pub fn shorten(self: &mut Self, code: &mut Code) -> bool {
+    pub fn shorten(self: &mut Self, code: &mut Code) -> Result<bool, OutOfMemory> {
         for stretch in &mut self.list {
             if stretch.kind is .Branch(to:, ..) {
                 stretch.len = if code.place(to) == stretch.end() { 0 } else { SHORT_LEN }
@@ -93,7 +98,7 @@ impl Stretches {
         }
         mut round = 0_u32
         loop {
-            self.lay_out(code)
+            self.lay_out(code)?
             if !self.grow(code) {
                 break
             }
@@ -102,7 +107,7 @@ impl Stretches {
                 for stretch in &mut self.list {
                     stretch.len = stretch.written
                 }
-                self.lay_out(code)
+                self.lay_out(code)?
                 break
             }
         }
@@ -110,7 +115,7 @@ impl Stretches {
     }
 
     /// Finds where each stretch is by how long those before it are.
-    fn lay_out(self: &mut Self, code: &mut Code) {
+    fn lay_out(self: &mut Self, code: &mut Code) -> Result<(), OutOfMemory> {
         code.shifts.clear()
         mut gone = 0_usize
         for stretch in &mut self.list {
@@ -120,8 +125,9 @@ impl Stretches {
             // A loop starts no later than it was written, as what is before it is no longer.
             gone = gone + stretch.written - stretch.len
             stretch.gone = gone
-            code.shifts.push(stretch.end(), gone)
+            code.shifts.push(stretch.end(), gone)?
         }
+        Ok(())
     }
 
     /// Makes the branches as long as they were written that do not reach: whether there was one.
@@ -140,34 +146,34 @@ impl Stretches {
     }
 
     /// Writes the code anew with each stretch as long as it is.
-    fn write(self: &mut Self, code: &mut Code) -> bool {
+    fn write(self: &mut Self, code: &mut Code) -> Result<bool, OutOfMemory> {
         mut bytes = replace(&mut self.bytes, Vec.new(self.heap))
         bytes.clear()
         mut from = 0_usize
         mut fits = true
         for stretch in &self.list {
-            bytes.push_all(&code.bytes[from..stretch.start])
+            bytes.push_all(&code.bytes[from..stretch.start])?
             from = stretch.end()
             match stretch.kind {
-                .Filling => fill(&mut bytes, stretch.len),
+                .Filling => fill(&mut bytes, stretch.len)?,
                 .Branch(..) if stretch.len == 0 => { },
                 .Branch(cond:, to:) => {
                     let distance = distance(code, stretch, to)
                     if stretch.len == SHORT_LEN {
-                        short_branch(cond, distance).encode(&mut bytes)
+                        short_branch(cond, distance).encode(&mut bytes)?
                     } else {
                         fits = fits && is_imm32(distance)
-                        long_branch(cond).encode(&mut bytes)
+                        long_branch(cond).encode(&mut bytes)?
                         let at = bytes.len() - DISTANCE_LEN
                         u32.wrapping_from(distance).put_le(&mut bytes[at..])
                     }
                 },
             }
         }
-        bytes.push_all(&code.bytes[from..])
+        bytes.push_all(&code.bytes[from..])?
         self.bytes = replace(&mut code.bytes, bytes.move())
-        code.move_places()
-        fits
+        code.move_places()?
+        Ok(fits)
     }
 }
 
@@ -193,11 +199,12 @@ fn filling(at: usize) -> usize {
     0_usize.wrapping_sub(at) % LOOP_ALIGN
 }
 
-fn fill(bytes: &mut Vec<u8>, len: usize) {
+fn fill(bytes: &mut Vec<u8>, len: usize) -> Result<(), OutOfMemory> {
     for _ in 0..len / NOP_LEN_MAX {
-        Inst.Nop(NOP_LEN_MAX).encode(bytes)
+        Inst.Nop(NOP_LEN_MAX).encode(bytes)?
     }
     if len % NOP_LEN_MAX > 0 {
-        Inst.Nop(len % NOP_LEN_MAX).encode(bytes)
+        Inst.Nop(len % NOP_LEN_MAX).encode(bytes)?
     }
+    Ok(())
 }

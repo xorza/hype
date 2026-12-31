@@ -74,20 +74,25 @@ impl Head {
 }
 
 impl ImplIndex {
-    pub fn new(heap: Heap) -> ImplIndex {
-        ImplIndex(
-            rows: Vec.new(heap),
-            keys: Interner.new(heap),
-            by_key: Groups.new(heap),
-            kept: BitSet.new(heap, 0),
+    pub fn new(heap: Heap) -> Result<ImplIndex, OutOfMemory> {
+        Ok(
+            ImplIndex(
+                rows: Vec.new(heap),
+                keys: Interner.new(heap),
+                by_key: Groups.new(heap),
+                kept: BitSet.new(heap, 0)?,
+            ),
         )
     }
 
     /// Of `rows`, each a block and the trait of its header, those of one trait in order.
-    pub fn of(program: &Program, mut rows: Vec<(def: DefId, block: ImplId)>) -> ImplIndex {
+    pub fn of(
+        program: &Program,
+        mut rows: Vec<(def: DefId, block: ImplId)>,
+    ) -> Result<ImplIndex, OutOfMemory> {
         let heap = program.heap
         rows.as_mut_slice().sort_by_key(|it| it.def)
-        mut kept = BitSet<ImplBlock>.new(heap, program.defs.impls.len())
+        mut kept = BitSet<ImplBlock>.new(heap, program.defs.impls.len())?
         mut keys = Interner<Key>.new(heap)
         mut key_of = Vec<usize>.new(heap)
         for (def:, block:) in &rows {
@@ -96,15 +101,22 @@ impl ImplIndex {
                 panic("an impl is listed with its header read")
             }
             let head = Head.of(program, self_arg(program, header))
-            key_of.push(keys.intern(Key(def: *def, head:)).index())
+            key_of.push(keys.intern(Key(def: *def, head:))?.index())?
         }
         mut by_key = Groups<ImplId>.new(heap)
         by_key.fill(keys.len(), ImplId.new(0), |give| {
             for nth in 0..rows.len() {
                 give(key_of[nth], rows[nth].block)
             }
-        })
-        ImplIndex(rows: rows.move(), keys: keys.move(), by_key: by_key.move(), kept: kept.move())
+        })?
+        Ok(
+            ImplIndex(
+                rows: rows.move(),
+                keys: keys.move(),
+                by_key: by_key.move(),
+                kept: kept.move(),
+            ),
+        )
     }
 
     /// Every impl, by its trait.
@@ -153,7 +165,9 @@ impl Iterator for OfHead {
     }
 }
 
-test "an impl is found by what its type is outermost, and one for any type by each" fn(heap: Heap) {
+test "an impl is found by what its type is outermost, and one for any type by each" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let of = Checked.new(heap, "
         trait Named { }
         struct A { }
@@ -167,7 +181,7 @@ test "an impl is found by what its type is outermost, and one for any type by ea
         trait Every { }
         impl<T> Every for T { }
         fn main() { }
-    ")
+    ")?
     let program = &of.program
     let impls = program.solver.impls()
     let own = |name: &Str| {
@@ -184,16 +198,17 @@ test "an impl is found by what its type is outermost, and one for any type by ea
         self_arg(program, program.defs.impls[all[0].block].header() else { panic("it is read") }),
     )
     assert(u8_head is .Itself(_))
-    assert(blocks(named, u8_head).as_slice() == &[all[0].block])
-    assert(blocks(named, .Adt(own("A"))).as_slice() == &[all[1].block])
-    assert(blocks(named, .Adt(own("C"))).as_slice() == &[all[2].block, all[3].block])
-    assert(blocks(named, .Ref(.Shared)).as_slice() == &[all[4].block])
-    assert(blocks(named, .Ref(.Mutable)).is_empty())
-    assert(blocks(named, .Adt(own("B"))).is_empty())
+    assert(blocks(named, u8_head)?.as_slice() == &[all[0].block])
+    assert(blocks(named, .Adt(own("A")))?.as_slice() == &[all[1].block])
+    assert(blocks(named, .Adt(own("C")))?.as_slice() == &[all[2].block, all[3].block])
+    assert(blocks(named, .Ref(.Shared))?.as_slice() == &[all[4].block])
+    assert(blocks(named, .Ref(.Mutable))?.is_empty())
+    assert(blocks(named, .Adt(own("B")))?.is_empty())
     let any = impls.of_trait(every)
     assert(any.len() == 1)
     for head in &[Head.Any, u8_head, .Adt(own("B"))] {
-        assert(blocks(every, *head).as_slice() == &[any[0].block])
+        assert(blocks(every, *head)?.as_slice() == &[any[0].block])
     }
     assert(impls.rows().iter().all(|row| impls.has(row.block)))
+    Ok(())
 }

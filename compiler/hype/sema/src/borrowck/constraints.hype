@@ -69,9 +69,9 @@ local struct Constraints {
 impl Constraints {
     /// The regions of the locals' types, and what holds of any value of each: that is asked of the
     /// body, as one it calls may go by it.
-    local fn new(of: CheckedBody) -> Self {
+    local fn new(of: CheckedBody) -> Result<Self, OutOfMemory> {
         let heap = of.program.heap
-        let regions = Regions.new(of.program, of.mir)
+        let regions = Regions.new(of.program, of.mir)?
         mut all = Vec<Outlives>.new(heap)
         for local in of.mir.locals.ids() {
             let own = regions.of_local(local)
@@ -79,17 +79,19 @@ impl Constraints {
                 nested_regions(of.program, of.mir.locals[local].ty, 0, |outer, inner| {
                     let long = regions.nth(own, inner)
                     all.push(Outlives(long:, short: regions.nth(own, outer), at: None))
-                }).drop()
+                })?.drop()
             }
         }
-        Constraints(
-            region_count: regions.of_locals_count(),
-            regions: regions.move(),
-            all: all.move(),
-            loans: Table.new(heap),
-            params: Vec.new(heap),
-            parts: Map.new(heap),
-            found: Vec.new(heap),
+        Ok(
+            Constraints(
+                region_count: regions.of_locals_count(),
+                regions: regions.move(),
+                all: all.move(),
+                loans: Table.new(heap),
+                params: Vec.new(heap),
+                parts: Map.new(heap),
+                found: Vec.new(heap),
+            ),
         )
     }
 
@@ -99,10 +101,16 @@ impl Constraints {
         RegionId.new(self.region_count - 1)
     }
 
-    local fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
+    local fn outlives(
+        self: &mut Self,
+        long: RegionId,
+        short: RegionId,
+        at: Point,
+    ) -> Result<(), OutOfMemory> {
         if long != short && long != CONSTANT {
-            self.all.push(Outlives(long:, short:, at: Some(at)))
+            self.all.push(Outlives(long:, short:, at: Some(at)))?
         }
+        Ok(())
     }
 
     /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
@@ -112,11 +120,12 @@ impl Constraints {
         short: RegionId,
         variance: Variance,
         at: Point,
-    ) {
-        self.outlives(long, short, at)
+    ) -> Result<(), OutOfMemory> {
+        self.outlives(long, short, at)?
         if variance == .Invariant {
-            self.outlives(short, long, at)
+            self.outlives(short, long, at)?
         }
+        Ok(())
     }
 
     /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
@@ -129,16 +138,18 @@ impl Constraints {
         place: PlaceRegions,
         outer: Variance,
         at: Point,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut nth = 0_usize
         regions_of_type(of.program, ty, outer, |TypeRegion(variance:, ..)| {
             let long = self.regions.nth(value, nth)
             let short = self.regions.nth(place, nth)
-            self.relate_one(long, short, variance, at)
+            self.relate_one(long, short, variance, at)?
             nth += 1
-        })
+            Ok(())
+        })?
         assert(nth == value.len())
         assert(nth == place.len())
+        Ok(())
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
@@ -151,11 +162,11 @@ impl Constraints {
         regions: PlaceRegions,
         step: Projection,
         at: Point,
-    ) -> TypedPlace {
+    ) -> Result<TypedPlace, OutOfMemory> {
         let program = of.program
         // A value an array is made of, at its position.
         match program.types[ty], step {
-            .ArrayTy(elem:, ..), .Field(..) => return TypedPlace(ty: elem, regions:),
+            .ArrayTy(elem:, ..), .Field(..) => return Ok(TypedPlace(ty: elem, regions:)),
             _, _ => { },
         }
         let part = Projection.ty_of(program, ty, &[step], &of.mir.env)
@@ -163,7 +174,7 @@ impl Constraints {
             .Field(field) => field,
             .VariantField(variant:, field:) => variant_field_index(program, ty, variant, field),
             // A value of an array, and a slice of it, has the array's.
-            .Index(..) | .Range(..) => return TypedPlace(ty: part, regions:),
+            .Index(..) | .Range(..) => return Ok(TypedPlace(ty: part, regions:)),
             .Deref => panic("what a reference refers to is no part of it"),
         }
         let captured = match program.types[ty] {
@@ -172,7 +183,7 @@ impl Constraints {
         }
         let start = self.regions.lists.len()
         self.found.clear()
-        field_regions(program, captured, position, part, &mut self.found)
+        field_regions(program, captured, position, part, &mut self.found)?
         for nth in 0..self.found.len() {
             let from = self.found[nth]
             let region = match from.region {
@@ -182,16 +193,16 @@ impl Constraints {
             let slot = start + from.position
             if slot < self.regions.lists.len() {
                 let first = self.regions.lists[slot]
-                self.outlives(first, region, at)
-                self.outlives(region, first, at)
+                self.outlives(first, region, at)?
+                self.outlives(region, first, at)?
             } else {
                 assert(slot == self.regions.lists.len())
-                self.regions.lists.push(region)
+                self.regions.lists.push(region)?
             }
         }
         let len = self.regions.lists.len() - start
-        assert(len == region_count(program, part))
-        TypedPlace(ty: part, regions: PlaceRegions(start:, len:))
+        assert(len == region_count(program, part)?)
+        Ok(TypedPlace(ty: part, regions: PlaceRegions(start:, len:)))
     }
 
     /// The type of a place and its regions. Each reference the place is reached through goes
@@ -202,7 +213,7 @@ impl Constraints {
         place: Place,
         derefs: &mut Vec<(region: RegionId, mutability: Mutability)>,
         at: Point,
-    ) -> TypedPlace {
+    ) -> Result<TypedPlace, OutOfMemory> {
         let program = of.program
         let steps = of.mir.projection(place)
         mut reached = TypedPlace(
@@ -213,10 +224,10 @@ impl Constraints {
             let TypedPlace(ty:, regions:) = reached
             reached = match *step {
                 .Field(..) | .VariantField(..) | .Index(..) | .Range(..) =>
-                    self.part(of, ty, regions, *step, at),
+                    self.part(of, ty, regions, *step, at)?,
                 .Deref => match program.types[ty] {
                     .Ref(mutability:, pointee:) => {
-                        derefs.push((region: self.regions.nth(regions, 0), mutability:))
+                        derefs.push((region: self.regions.nth(regions, 0), mutability:))?
                         TypedPlace(ty: pointee, regions: regions.inner())
                     },
                     // A pointer has no region of its own, and what is reached through it is
@@ -232,8 +243,8 @@ impl Constraints {
             }
         }
         if !steps.is_empty() {
-            self.parts.insert(place, reached)
+            self.parts.insert(place, reached)?
         }
-        reached
+        Ok(reached)
     }
 }

@@ -12,6 +12,7 @@ use ide.colors.colors
 use ide.hints.hints
 use ide.hover.hover
 use ide.names.{definitions, type_definitions, uses_in_file}
+use ide.no_edit.NoEdit
 use ide.parameters.parameters
 use ide.references.references
 use ide.rename.renamable
@@ -207,76 +208,76 @@ impl HereQuestion {
         documents: &Documents,
         encoding: Encoding,
         out: &mut String,
-    ) -> Result<(), String> {
+    ) -> Result<(), NoEdit> {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
         let source = &program.sources.files()[file]
         let (at:, what:) = match self {
             .Colors => {
-                let colors = colors(program, file)
-                let drawn = drawn_colors(heap, source, &colors, encoding)
-                answer(heap, id, drawn.move(), out)
+                let colors = colors(program, file)?
+                let drawn = drawn_colors(heap, source, &colors, encoding)?
+                answer(heap, id, drawn.move(), out)?
                 return Ok(())
             },
             .Hints(range) => {
-                let hints = hints(program, file, span_of(source, *range, encoding))
-                let drawn = drawn_hints(heap, source, &hints, encoding)
-                answer(heap, id, drawn.move(), out)
+                let hints = hints(program, file, span_of(source, *range, encoding))?
+                let drawn = drawn_hints(heap, source, &hints, encoding)?
+                answer(heap, id, drawn.move(), out)?
                 return Ok(())
             },
             .Actions(range:, only:) => {
-                let actions = actions(program, file, span_of(source, *range, encoding))
+                let actions = actions(program, file, span_of(source, *range, encoding))?
                 let asked = AskedActions(
                     name:,
                     version: documents.of_question(name).version,
                     range: *range,
                     only: only.as_ref(),
                 )
-                answer(heap, id, offered(heap, &actions, &asked), out)
+                answer(heap, id, offered(heap, &actions, &asked)?, out)?
                 return Ok(())
             },
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
         match what {
-            .Hover => if hover(program, file, at) is Some(hover) {
+            .Hover => if hover(program, file, at)? is Some(hover) {
                 let contents = markdown(&hover.text)
                 let range = range(source, hover.at, encoding)
-                answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)
+                answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)?
             } else {
-                answer_null(heap, id, out)
+                answer_null(heap, id, out)?
             },
             .Definition => {
-                let places = definitions(program, file, at)
-                let places = file_places(program, &places, documents, encoding)
-                answer(heap, id, places.move(), out)
+                let places = definitions(program, file, at)?
+                let places = file_places(program, &places, documents, encoding)?
+                answer(heap, id, places.move(), out)?
             },
             .TypeDefinition => {
-                let places = type_definitions(program, file, at)
-                let places = file_places(program, &places, documents, encoding)
-                answer(heap, id, places.move(), out)
+                let places = type_definitions(program, file, at)?
+                let places = file_places(program, &places, documents, encoding)?
+                answer(heap, id, places.move(), out)?
             },
             .Uses => {
-                let places = uses_in_file(program, file, at)
+                let places = uses_in_file(program, file, at)?
                 mut highlights = Vec<DocumentHighlight>.new(heap)
                 for place in &places {
-                    highlights.push(DocumentHighlight(range: range(source, *place, encoding)))
+                    highlights.push(DocumentHighlight(range: range(source, *place, encoding)))?
                 }
-                answer(heap, id, highlights.move(), out)
+                answer(heap, id, highlights.move(), out)?
             },
-            .Parameters => if parameters(program, file, at) is Some(parameters) {
-                answer(heap, id, signature_help(heap, &parameters), out)
+            .Parameters => if parameters(program, file, at)? is Some(parameters) {
+                answer(heap, id, signature_help(heap, &parameters)?, out)?
             } else {
-                answer_null(heap, id, out)
+                answer_null(heap, id, out)?
             },
             .Renamable => {
                 let of = renamable(program, folder, file, at)?
                 let range = range(source, of.at, encoding)
-                answer(heap, id, Placeholder(range:, placeholder: &of.name), out)
+                answer(heap, id, Placeholder(range:, placeholder: &of.name), out)?
             },
             .References(has_declaration) => {
-                let places = references(program, file, at, *has_declaration)
-                let places = file_places(program, &places, documents, encoding)
-                answer(heap, id, places.move(), out)
+                let places = references(program, file, at, *has_declaration)?
+                let places = file_places(program, &places, documents, encoding)?
+                answer(heap, id, places.move(), out)?
             },
         }
         Ok(())
@@ -289,12 +290,12 @@ fn file_places(
     places: &[Location],
     documents: &Documents,
     encoding: Encoding,
-) -> Vec<FilePlace> {
+) -> Result<Vec<FilePlace>, OutOfMemory> {
     mut all = Vec<FilePlace>.new(program.heap)
     for place in places {
         let source = &program.sources.files()[place.file]
-        let uri = documents.name_of(source) else { continue }
-        all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))
+        let uri = documents.name_of(source)? else { continue }
+        all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))?
     }
-    all
+    Ok(all.move())
 }

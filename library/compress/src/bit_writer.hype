@@ -20,11 +20,12 @@ impl<A: Alloc + Copy> BitWriter<A> {
     }
 
     /// Makes room for so many bits more, without which nothing may be written.
-    pub fn reserve(self: &mut Self, bits: u64) {
+    pub fn reserve(self: &mut Self, bits: u64) -> Result<(), OutOfMemory> {
         let len = self.at + usize.from(bits / 8) + 1 + PAST
         if len > self.bytes.len() {
-            self.bytes.resize(len, 0)
+            self.bytes.resize(len, 0)?
         }
+        Ok(())
     }
 
     /// Writes the low `count` bits, 56 at the most, above which are none.

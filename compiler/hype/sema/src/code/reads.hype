@@ -17,19 +17,19 @@ export struct Read {
 local struct Uses { code: &Code, binding: BindingId, local exprs: Vec<ExprId> }
 
 impl Uses {
-    local fn new(code: &Code, binding: BindingId) -> Uses {
+    local fn new(code: &Code, binding: BindingId) -> Result<Uses, OutOfMemory> {
         let hir = &code.body.hir
         mut exprs = Vec<ExprId>.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
             // A closure names what it captures in its body too.
             if hir.tables.exprs[expr] == .Binding(binding) && !is_capture(code, expr) {
-                exprs.push(expr)
+                exprs.push(expr)?
             }
         }
-        Uses(code:, binding:, exprs: exprs.move())
+        Ok(Uses(code:, binding:, exprs: exprs.move()))
     }
 
-    local fn reads(self: &Self) -> Vec<Read> {
+    local fn reads(self: &Self) -> Result<Vec<Read>, OutOfMemory> {
         mut reads = Vec<Read>.new(self.code.program.heap)
         for expr in &self.exprs {
             let read = Read(
@@ -38,26 +38,26 @@ impl Uses {
             )
             // One node is here for each turn of a `comptime for`.
             if !reads.contains(&read) {
-                reads.push(read)
+                reads.push(read)?
             }
         }
-        reads
+        Ok(reads.move())
     }
 
     /// Whether a value may stand for the binding as often as it is read, wherever that is.
-    local fn may_be(self: &Self, moved: Motion) -> bool {
+    local fn may_be(self: &Self, moved: Motion) -> Result<bool, OutOfMemory> {
         let code = self.code
         let ty = code.body.hir.tables.bindings[self.binding].ty
         let is_part = self.exprs.iter().any(|one| code.use_of(*one) == .GivesPart)
         if is_part || code.program.types[ty] == .Unit {
-            return false
+            return Ok(false)
         }
         if self.exprs.len() == 1 {
             // Its end is where it was, as it is whoever takes it that ends it.
-            return !acts_at_end(code.program, ty) || code.use_of(self.exprs[0]) == .Gives
+            return Ok(!acts_at_end(code.program, ty)? || code.use_of(self.exprs[0]) == .Gives)
         }
         let is_again = code.body.copied.contains(&ty) || code.is_mut_reference(ty)
-        moved.is_free() && is_again && !acts_at_end(code.program, ty)
+        Ok(moved.is_free() && is_again && !acts_at_end(code.program, ty)?)
     }
 }
 

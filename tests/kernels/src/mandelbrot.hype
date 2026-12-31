@@ -49,6 +49,6 @@ test "a point stays until it is further than 2 from the middle" {
     assert(turns_of(100) == 244_052)
 }
 
-bench "a picture of 100 by 100 points" fn(bench: Bench) {
+bench "a picture of 100 by 100 points" fn(bench: Bench) -> Result<(), OutOfMemory> {
     bench.move().run(|| turns_of(hidden(100)))
 }

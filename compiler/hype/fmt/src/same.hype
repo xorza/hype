@@ -10,8 +10,14 @@ use syntax.tokens.token_text
 use used_names.used_names
 
 /// Holds `formatted` to say what `text` does, which is the file `name` and whose tree is `ast`.
-pub fn assert_same(heap: Heap, name: &Str, ast: &Ast, text: &Str, formatted: &Str) {
-    let Difference(kind:, at:) = (difference(heap, ast, text, formatted) else { return })
+pub fn assert_same(
+    heap: Heap,
+    name: &Str,
+    ast: &Ast,
+    text: &Str,
+    formatted: &Str,
+) -> Result<(), OutOfMemory> {
+    let Difference(kind:, at:) = (difference(heap, ast, text, formatted)? else { return Ok(()) })
     let line = text[..at.start()].as_bytes().iter().filter(|byte| **byte == LINE_END).count() + 1
     panic("${Untrusted(text: name)}:${line}: the formatted text has ${kind}")
 }
@@ -40,32 +46,43 @@ impl Show for DifferenceKind {
 struct Side { ast: &Ast, text: &Str }
 
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
-fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option<Difference> {
+fn difference(
+    heap: Heap,
+    ast: &Ast,
+    text: &Str,
+    formatted: &Str,
+) -> Result<Option<Difference>, OutOfMemory> {
     let again = match ast.node(ast.root()) {
-        .Hon(..) => Ast.parse_hon(heap, formatted),
-        _ => Ast.parse(heap, formatted),
+        .Hon(..) => Ast.parse_hon(heap, formatted)?,
+        _ => Ast.parse(heap, formatted)?,
     }
     let before = Side(ast:, text:)
     let after = Side(ast: &again, text: formatted)
-    let other = other_node(heap, before, after, ast.root(), again.root())
+    let other = other_node(heap, before, after, ast.root(), again.root())?
     if !again.errors().is_empty() {
         // An error is in the text after, and changes the tree at its place but for a few.
         let at = ast.span(text, other else ast.root())
-        return Some(Difference(kind: .Errors, at:))
+        return Ok(Some(Difference(kind: .Errors, at:)))
     }
     if other is Some(node) {
-        return Some(Difference(kind: .Tree, at: ast.span(text, node)))
+        return Ok(Some(Difference(kind: .Tree, at: ast.span(text, node))))
     }
-    let at = other_comment(heap, before, after)?
-    Some(Difference(kind: .Comments, at:))
+    let at = other_comment(heap, before, after)? else { return Ok(None) }
+    Ok(Some(Difference(kind: .Comments, at:)))
 }
 
 /// The first node under `a`, or `a` itself, that says something else than the one in its place under `b`.
-fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Option<NodeId> {
+fn other_node(
+    heap: Heap,
+    before: Side,
+    after: Side,
+    a: NodeId,
+    b: NodeId,
+) -> Result<Option<NodeId>, OutOfMemory> {
     let one = before.ast.node(a)
     let other = after.ast.node(b)
     if one.kind() != other.kind() {
-        return Some(a)
+        return Ok(Some(a))
     }
     mut has_field = false
     mut found: Option<NodeId> = None
@@ -78,11 +95,11 @@ fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Op
                     (mine != token_text(after.ast.tokens(), after.text, others)).then(|| a)
                 },
                 .Node(Some(mine)), .Node(Some(others)) =>
-                    other_node(heap, before, after, mine, others),
+                    other_node(heap, before, after, mine, others)?,
                 .List(mine), .List(others) => {
                     mut mine = List(of: before, items: before.ast.list(mine), next: 0)
                     mut others = List(of: after, items: after.ast.list(others), next: 0)
-                    other_item(heap, &mut mine, &mut others, one is .File(..), a)
+                    other_item(heap, &mut mine, &mut others, one is .File(..), a)?
                 },
                 .Tag(mine), .Tag(others) => (mine != others).then(|| a),
                 .Token(None), .Token(None) => None,
@@ -90,11 +107,12 @@ fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Op
                 _, _ => Some(a),
             }
         }
-    })
+        Ok(())
+    })?
     if !has_field && !is_same_leaf(before, after, a, b) {
-        return Some(a)
+        return Ok(Some(a))
     }
-    found
+    Ok(found)
 }
 
 /// Whether two nodes with no field are the same tokens. A line end is one however it is written, and the blanks at the end of a line of
@@ -135,22 +153,27 @@ impl List {
     }
 
     /// Goes past the neighbours of a kind, and gives what they name, in order.
-    fn take(self: &mut Self, heap: Heap, kind: Sorted, is_file: bool) -> Vec<String> {
+    fn take(
+        self: &mut Self,
+        heap: Heap,
+        kind: Sorted,
+        is_file: bool,
+    ) -> Result<Vec<String>, OutOfMemory> {
         let Side(ast:, text:) = self.of
         mut names = Vec<String>.new(heap)
         while self.sorted(is_file) == Some(kind) {
             let id = self.items[self.next]
-            if used_names(heap, ast, id) is Some(used) {
-                used.push_paths(heap, ast, text, &mut names)
+            if used_names(heap, ast, id)? is Some(used) {
+                used.push_paths(heap, ast, text, &mut names)?
             } else if derived(ast, text, id) is Some(traits) {
                 for one in ast.list(traits) {
-                    names.push(path_text(heap, ast, text, *one))
+                    names.push(path_text(heap, ast, text, *one)?)?
                 }
             }
             self.next += 1
         }
         names.as_mut_slice().sort()
-        names
+        Ok(names.move())
     }
 }
 
@@ -161,46 +184,46 @@ fn other_item(
     others: &mut List,
     is_file: bool,
     parent: NodeId,
-) -> Option<NodeId> {
+) -> Result<Option<NodeId>, OutOfMemory> {
     while mine.items.get(mine.next) is Some(id) {
         let kind = mine.sorted(is_file)
         if kind != others.sorted(is_file) {
-            return Some(*id)
+            return Ok(Some(*id))
         }
         if kind is Some(kind) {
-            if mine.take(heap, kind, is_file) != others.take(heap, kind, is_file) {
-                return Some(*id)
+            if mine.take(heap, kind, is_file)? != others.take(heap, kind, is_file)? {
+                return Ok(Some(*id))
             }
             continue
         }
-        let other = others.items.get(others.next) else { return Some(*id) }
-        if other_node(heap, mine.of, others.of, *id, *other) is Some(found) {
-            return Some(found)
+        let other = others.items.get(others.next) else { return Ok(Some(*id)) }
+        if other_node(heap, mine.of, others.of, *id, *other)? is Some(found) {
+            return Ok(Some(found))
         }
         mine.next += 1
         others.next += 1
     }
-    (others.next < others.items.len()).then(|| parent)
+    Ok((others.next < others.items.len()).then(|| parent))
 }
 
 /// Where the first comment is that the text after has not in its place, or the end of the text where that has one more.
-fn other_comment(heap: Heap, before: Side, after: Side) -> Option<Span> {
-    let mine = comments(heap, before)
-    let others = comments(heap, after)
+fn other_comment(heap: Heap, before: Side, after: Side) -> Result<Option<Span>, OutOfMemory> {
+    let mine = comments(heap, before)?
+    let others = comments(heap, after)?
     for nth in 0..mine.len() {
         let at = mine[nth]
-        let other = others.as_slice().get(nth) else { return Some(at) }
+        let other = others.as_slice().get(nth) else { return Ok(Some(at)) }
         if before.text[at.start()..at.end()] != after.text[other.start()..other.end()] {
-            return Some(at)
+            return Ok(Some(at))
         }
     }
     let end = before.text.len()
-    (others.len() > mine.len()).then(|| Span.new(end, end))
+    Ok((others.len() > mine.len()).then(|| Span.new(end, end)))
 }
 
 /// Every comment as they stand, but those among neighbouring `use` lines, which move with them, in
 /// one order.
-fn comments(heap: Heap, side: Side) -> Vec<Span> {
+fn comments(heap: Heap, side: Side) -> Result<Vec<Span>, OutOfMemory> {
     let Side(ast:, text:) = side
     let tokens = ast.tokens()
     let items = ast.items()
@@ -216,10 +239,10 @@ fn comments(heap: Heap, side: Side) -> Vec<Span> {
             continue
         }
         let at = tokens.span(text, id)
-        gap.read(text, end, at.start())
+        gap.read(text, end, at.start())?
         loop {
             let comment = gap.take() else { break }
-            comments.push(comment.at)
+            comments.push(comment.at)?
         }
         end = at.end()
         if item < items.len() && ast.first_token(items[item]) == id {
@@ -237,19 +260,19 @@ fn comments(heap: Heap, side: Side) -> Vec<Span> {
     if run_start is Some(start) {
         comments[start..].sort_by(&by_text)
     }
-    comments
+    Ok(comments.move())
 }
 
 @when(test)
-fn kind_of(heap: Heap, before: &Str, after: &Str) -> Option<DifferenceKind> {
-    difference(heap, &Ast.parse(heap, before), before, after).map(|it| it.kind)
+fn kind_of(heap: Heap, before: &Str, after: &Str) -> Result<Option<DifferenceKind>, OutOfMemory> {
+    Ok(difference(heap, &Ast.parse(heap, before)?, before, after)?.map(|it| it.kind))
 }
 
-test "only the layout and the order of uses may differ" fn(heap: Heap) {
+test "only the layout and the order of uses may differ" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let before = "use b // b\nuse a\nfn f() { g(1, 2) } // f"
-    let ast = Ast.parse(heap, before)
+    let ast = Ast.parse(heap, before)?
     for after in &[before, "use a\nuse b // b\n\nfn f() {\n    g(\n1, 2,)\n} // f\n"] {
-        assert(difference(heap, &ast, before, *after) is None)
+        assert(difference(heap, &ast, before, *after)? is None)
     }
     // A value, a name, an argument, an item, a `use` moved past an item, a comment lost, one
     // written twice, and an error.
@@ -264,32 +287,34 @@ test "only the layout and the order of uses may differ" fn(heap: Heap) {
         (after: "use b // b\nuse a\nfn f() { g(1, 2 } // f", expected: .Errors),
     ]
     for (after:, expected:) in &others {
-        assert(kind_of(heap, before, *after) == Some(*expected))
+        assert(kind_of(heap, before, *after)? == Some(*expected))
     }
+    Ok(())
 }
 
-test "a comment moves with its use alone" fn(heap: Heap) {
+test "a comment moves with its use alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let before = "// 1\nuse b // 3\nuse a // 2\nfn f() { } // 5\nfn g() { } // 4"
-    let ast = Ast.parse(heap, before)
+    let ast = Ast.parse(heap, before)?
     let moved = "// 1\nuse a // 2\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4"
-    assert(difference(heap, &ast, before, moved) is None)
+    assert(difference(heap, &ast, before, moved)? is None)
     let others = [
         "// 1\nuse a // 2\nuse b // 3\nfn f() { } // 4\nfn g() { } // 5",
         "// 2\nuse a // 1\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4",
     ]
     for after in &others {
-        assert(kind_of(heap, before, *after) == Some(.Comments))
+        assert(kind_of(heap, before, *after)? == Some(.Comments))
     }
+    Ok(())
 }
 
-test "each part of a tree is held to what it was" fn(heap: Heap) {
+test "each part of a tree is held to what it was" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let same = [
         (before: "/// a  \nfn f() { }", after: "/// a\nfn f() { }"),
         (before: "@derive(B)\n@derive(\nA)\nstruct S { }", after: "@derive(A, B)\nstruct S { }"),
         (before: "fn f() { ( ) }", after: "fn f() { () }"),
     ]
     for (before:, after:) in &same {
-        assert(kind_of(heap, *before, *after) is None)
+        assert(kind_of(heap, *before, *after)? is None)
     }
     let others = [
         (before: "fn f() { a + b }", after: "fn f() { a - b }"),
@@ -303,11 +328,14 @@ test "each part of a tree is held to what it was" fn(heap: Heap) {
         (before: "fn f() { }", after: "fn f() { }\nfn g() { }"),
     ]
     for (before:, after:) in &others {
-        assert(kind_of(heap, *before, *after) == Some(.Tree))
+        assert(kind_of(heap, *before, *after)? == Some(.Tree))
     }
+    Ok(())
 }
 
-test "a difference is told where it is in the text before" fn(heap: Heap) {
+test "a difference is told where it is in the text before" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let before = "fn f() { }\nfn g() { a(1) } // g"
     let cases = [
         // The second item, from 11 to 26, and the number of the call, from 22 to 23.
@@ -316,9 +344,10 @@ test "a difference is told where it is in the text before" fn(heap: Heap) {
         (after: "fn f() { }\nfn g() { a(1) }", kind: .Comments, at: Span.new(27, 31)),
         (after: "fn f() { }\nfn g() { a(1) } // g\n// h", kind: .Comments, at: Span.new(31, 31)),
     ]
-    let ast = Ast.parse(heap, before)
+    let ast = Ast.parse(heap, before)?
     for (after:, kind:, at:) in &cases {
-        let found = difference(heap, &ast, before, *after)
+        let found = difference(heap, &ast, before, *after)?
         assert(found == Some(Difference(kind: *kind, at: *at)))
     }
+    Ok(())
 }

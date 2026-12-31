@@ -65,26 +65,28 @@ impl Arms {
 }
 
 impl ListWork for Arms {
-    fn item(self: &mut Self, checker: &mut Checker, node: NodeId) {
+    fn item(self: &mut Self, checker: &mut Checker, node: NodeId) -> Result<(), OutOfMemory> {
         match checker.names.node(node) {
-            .Arm(patterns:, guard:, value:) => arm(checker, self, patterns, guard, value, node),
+            .Arm(patterns:, guard:, value:) => arm(checker, self, patterns, guard, value, node)?,
             // What is wrong in a branch that is not taken is told, and is no part of the `match`.
             _ => if self.left.is_empty() { self.is_known = false },
         }
+        Ok(())
     }
 
     fn loop_ends(self: &mut Self, checker: &mut Checker) {
         self.starts_looped(checker.walk.arms.len())
     }
 
-    fn left_starts(self: &mut Self, checker: &mut Checker) {
+    fn left_starts(self: &mut Self, checker: &mut Checker) -> Result<(), OutOfMemory> {
         self.left.push((arms: checker.walk.arms.len(), looped: self.looped))
     }
 
-    fn left_ends(self: &mut Self, checker: &mut Checker) {
+    fn left_ends(self: &mut Self, checker: &mut Checker) -> Result<(), OutOfMemory> {
         let (arms:, looped:) = (self.left.pop() else { panic("it began") })
         checker.walk.arms.truncate(arms)
         self.looped = looped
+        Ok(())
     }
 }
 
@@ -93,7 +95,7 @@ local fn block(
     statements: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let scope = checker.names.scope.locals_mark()
     let mark = checker.walk.stack.len()
     mut value: Option<ExprId> = None
@@ -101,32 +103,32 @@ local fn block(
         let node_of = checker.names.nth(statements, nth)
         if nth + 1 == statements.len() && !checker.names.node(node_of).is_statement() {
             // The block's value is no statement: it belongs to the one the block is in.
-            value = Some(checker.expr(node_of, expect))
+            value = Some(checker.expr(node_of, expect)?)
         } else {
-            let made = statement(checker, node_of)
-            checker.walk.stack.push(made)
+            let made = statement(checker, node_of)?
+            checker.walk.stack.push(made)?
         }
     }
-    checker.names.scope.leave(scope)
-    let stmts = checker.take_list(mark)
+    checker.names.scope.leave(scope)?
+    let stmts = checker.take_list(mark)?
     let ty = match value {
-        Some(value) => checker.ty(value),
+        Some(value) => checker.ty(value)?,
         None => checker.unit,
     }
     checker.push(.Block(stmts:, tail: value), ty, node)
 }
 
-fn statement(checker: &mut Checker, node: NodeId) -> ExprId {
+fn statement(checker: &mut Checker, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let marks = marks(checker)
     let statement = match checker.names.node(node) {
-        .Let(pattern:, ty:, value:) => let_(checker, pattern, ty, value, marks, node),
-        .Defer(value) => defer_(checker, value, node),
-        .ComptimeLet(..) => comptime_let(checker, node),
-        .ComptimeCheck(name:, ..) => comptime_check(checker, node, name),
-        _ => checker.expr(node, .Discard),
+        .Let(pattern:, ty:, value:) => let_(checker, pattern, ty, value, marks, node)?,
+        .Defer(value) => defer_(checker, value, node)?,
+        .ComptimeLet(..) => comptime_let(checker, node)?,
+        .ComptimeCheck(name:, ..) => comptime_check(checker, node, name)?,
+        _ => checker.expr(node, .Discard)?,
     }
-    settle(checker, marks)
-    statement
+    settle(checker, marks)?
+    Ok(statement)
 }
 
 /// `let pattern = value`. A name alone takes the value as any place does; a pattern
@@ -138,8 +140,11 @@ fn let_(
     value: NodeId,
     marks: Marks,
     node: NodeId,
-) -> ExprId {
-    let stated = ty.map(|ty| types.ty(&mut checker.names, ty, .Module))
+) -> Result<ExprId, OutOfMemory> {
+    let stated = match ty {
+        Some(ty) => Some(types.ty(&mut checker.names, ty, .Module)?),
+        None => None,
+    }
     let expect = match stated {
         Some(each) => Expect.Ty(each),
         None => .Anything,
@@ -151,24 +156,24 @@ fn let_(
         _ => {
             if checker.names.node(value) is .Else(value: taken, otherwise:) &&
                     !(checker.names.node(pattern) is .Wildcard) {
-                if is_partial(checker, pattern) {
+                if is_partial(checker, pattern)? {
                     return let_else(checker, pattern, stated, taken, otherwise, marks, node)
                 }
                 let at = checker.names.at_token(checker.names.token_after(taken, .KwElse))
-                checker.names.error(.Check(.ElseOfOption(at))).drop()
+                checker.names.error(.Check(.ElseOfOption(at)))?.drop()
             }
-            let value = place(checker, value, expect)
-            settle(checker, marks)
+            let value = place(checker, value, expect)?
+            settle(checker, marks)?
             let ty = stated else checker.body.hir.tys[value]
             return let_apart(checker, pattern, value, ty, node)
         },
     }
-    let value = checker.expr(value, expect)
-    settle(checker, marks)
+    let value = checker.expr(value, expect)?
+    settle(checker, marks)?
     let ty = stated else checker.body.hir.tys[value]
-    let binding = checker.declare(name, ty, mutability)
-    note_open(checker, binding)
-    let pat = push_pat(checker, .Binding(binding), ty, pattern)
+    let binding = checker.declare(name, ty, mutability)?
+    note_open(checker, binding)?
+    let pat = push_pat(checker, .Binding(binding), ty, pattern)?
     checker.push(.Let(pat:, value:), checker.unit, node)
 }
 
@@ -181,43 +186,44 @@ fn let_else(
     otherwise: NodeId,
     marks: Marks,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let expect = match stated {
         Some(each) => Expect.Ty(each),
         None => .Anything,
     }
-    let value = place(checker, value, expect)
-    settle(checker, marks)
+    let value = place(checker, value, expect)?
+    settle(checker, marks)?
     let ty = stated else checker.body.hir.tys[value]
     // Before the pattern, as it reads none of the names that this binds.
-    let leaves = checker.expr(otherwise, .Anything)
-    let left = checker.ty(leaves)
-    refuse_staying(checker, otherwise, left)
+    let leaves = checker.expr(otherwise, .Anything)?
+    let left = checker.ty(leaves)?
+    refuse_staying(checker, otherwise, left)?
     let variants = checker.body.loop_variants
-    let pat = pattern_top(checker, pattern, Part.given(ty))
+    let pat = pattern_top(checker, pattern, Part.given(ty))?
     let is_of_loop = checker.body.loop_variants > variants
-    if opened_by(checker, pat) is Some(of) {
+    if opened_by(checker, pat)? is Some(of) {
         let at = checker.names.at(pattern)
-        checker.names.error(.Check(.OpenedByLet(of:, at:))).drop()
+        checker.names.error(.Check(.OpenedByLet(of:, at:)))?.drop()
     }
-    let value = scrutinee(checker, value, &[pat])
-    let rest = rest_of(checker, pat, node)
-    checker.body.pending.matched.push(.LetElse(pat:, is_of_loop:))
+    let value = scrutinee(checker, value, &[pat])?
+    let rest = rest_of(checker, pat, node)?
+    checker.body.pending.matched.push(.LetElse(pat:, is_of_loop:))?
     checker.push(.LetElse(pat:, value:, otherwise: leaves, rest:), checker.unit, node)
 }
 
 /// Tells of what stands after the `else` of a `let`, of the type `ty`, where it goes on or stands in no braces.
-fn refuse_staying(checker: &mut Checker, node: NodeId, ty: TyId) {
+fn refuse_staying(checker: &mut Checker, node: NodeId, ty: TyId) -> Result<(), OutOfMemory> {
     let at = checker.names.at(node)
     let error = match checker.kind(ty) {
         .NeverTy if !(checker.names.node(node) is .Block(_)) => CheckError.BareExit(at),
-        .NeverTy | .Error => return,
+        .NeverTy | .Error => return Ok(()),
         _ => {
             forget_ty(checker, ty)
             CheckError.ElseStays(at)
         },
     }
-    checker.names.error(.Check(error)).drop()
+    checker.names.error(.Check(error))?.drop()
+    Ok(())
 }
 
 /// The statement, written at `node`, that takes `value`, of the type `ty`, apart by `pattern`, which
@@ -228,11 +234,11 @@ local fn let_apart(
     value: ExprId,
     ty: TyId,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let names = checker.walk.pat_names.len()
-    let expr = let_beside(checker, pattern, value, ty, node)
+    let expr = let_beside(checker, pattern, value, ty, node)?
     checker.walk.pat_names.truncate(names)
-    expr
+    Ok(expr)
 }
 
 /// As [`let_apart`], by a pattern that binds no name the ones before it do.
@@ -242,32 +248,32 @@ local fn let_beside(
     value: ExprId,
     ty: TyId,
     node: NodeId,
-) -> ExprId {
-    let pat = pattern_beside(checker, pattern, Part.given(ty))
-    let value = scrutinee(checker, value, &[pat])
-    checker.body.pending.matched.push(.Total(pat))
+) -> Result<ExprId, OutOfMemory> {
+    let pat = pattern_beside(checker, pattern, Part.given(ty))?
+    let value = scrutinee(checker, value, &[pat])?
+    checker.body.pending.matched.push(.Total(pat))?
     checker.push(.Let(pat:, value:), checker.unit, node)
 }
 
 /// `defer call`: the call is checked as a statement, and no jump leaves it.
-fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> Result<ExprId, OutOfMemory> {
     if checker.names.node(value) is .Try(inner) &&
             checker.names.node(inner) is .Call(..) | .Await(..) {
         let at = checker.names.at_token(checker.names.last_token(value))
-        checker.names.error(.Check(.DeferTry(at))).drop()
-        checker.expr(inner, .Anything).drop()
+        checker.names.error(.Check(.DeferTry(at)))?.drop()
+        checker.expr(inner, .Anything)?.drop()
         return checker.error_expr(node)
     }
     let expect = if checker.names.node(value) is .Call(..) | .Await(..) {
         Expect.Discard
     } else {
         let at = checker.names.at(value)
-        checker.names.error(.Check(.DeferForm(at))).drop()
+        checker.names.error(.Check(.DeferForm(at)))?.drop()
         // What else is deferred is reported, and its value is not held to anything.
         Expect.Ty(checker.error)
     }
     let outer = replace(&mut checker.flow.defer_loops, Some(checker.flow.loops.len()))
-    let call = checker.expr(value, expect)
+    let call = checker.expr(value, expect)?
     checker.flow.defer_loops = outer
     checker.push(.Defer(call), checker.unit, node)
 }
@@ -281,16 +287,20 @@ local enum Leaves {
 }
 
 /// Whether a jump, written as `token`, would leave the deferred call it is in, which is reported.
-local fn jump_from_defer(checker: &mut Checker, leaves: Leaves, token: TokenId) -> bool {
+local fn jump_from_defer(
+    checker: &mut Checker,
+    leaves: Leaves,
+    token: TokenId,
+) -> Result<bool, OutOfMemory> {
     let is_leaving = match checker.flow.defer_loops {
         Some(loops) => leaves == .Function || checker.flow.loops.len() == loops,
         None => false,
     }
     if is_leaving {
         let at = checker.names.at_token(token)
-        checker.names.error(.Check(.JumpFromDefer(at))).drop()
+        checker.names.error(.Check(.JumpFromDefer(at)))?.drop()
     }
-    is_leaving
+    Ok(is_leaving)
 }
 
 /// `match a, b { arms }`: the first arm whose patterns match and whose guard holds gives the
@@ -302,13 +312,13 @@ local fn match_(
     arm_values: ArmValues,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     mut values = Vec<ExprId>.new(checker.heap)
     mut tys = Vec<TyId>.new(checker.heap)
     for nth in 0..scrutinees.len() {
-        let scrutinee = place(checker, checker.names.nth(scrutinees, nth), .Anything)
-        values.push(scrutinee)
-        tys.push(checker.ty(scrutinee))
+        let scrutinee = place(checker, checker.names.nth(scrutinees, nth), .Anything)?
+        values.push(scrutinee)?
+        tys.push(checker.ty(scrutinee)?)?
     }
     let mark = checker.walk.arms.len()
     mut run = Arms(
@@ -320,38 +330,43 @@ local fn match_(
         is_known: true,
         left: Vec.new(checker.heap),
     )
-    let list = UnrolledList.of(checker, arms)
+    let list = UnrolledList.of(checker, arms)?
     run.is_known = list.is_whole
-    list.check(checker, &mut run)
+    list.check(checker, &mut run)?
     let Arms(given:, looped:, is_known:, ..) = run.move()
     mut pats = Vec<PatId>.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
         for arm in &checker.walk.arms[mark..] {
-            pats.push(checker.body.hir.pat_lists.get(arm.pats)[nth])
+            pats.push(checker.body.hir.pat_lists.get(arm.pats)[nth])?
         }
         let scrutinee = values[nth]
-        values[nth] = pattern.scrutinee(checker, scrutinee, &pats)
+        values[nth] = pattern.scrutinee(checker, scrutinee, &pats)?
     }
     let looped = looped.map(|looped| looped - mark)
     let start = checker.body.hir.arms.len()
-    checker.body.hir.arms.push_all(&checker.walk.arms[mark..])
+    checker.body.hir.arms.push_all(&checker.walk.arms[mark..])?
     checker.walk.arms.truncate(mark)
     let arms = Run.new(start, checker.body.hir.arms.len())
-    let scrutinees = checker.body.hir.lists.push(&values)
+    let scrutinees = checker.body.hir.lists.push(&values)?
     if !is_known {
         return checker.push(.Match(scrutinees:, arms:), checker.error, node)
     }
-    let ty = given.ty(checker)
-    let expr = checker.push(.Match(scrutinees:, arms:), ty, node)
-    checker.body.pending.matched.push(.Match(expr:, looped:))
-    expr
+    let ty = given.ty(checker)?
+    let expr = checker.push(.Match(scrutinees:, arms:), ty, node)?
+    checker.body.pending.matched.push(.Match(expr:, looped:))?
+    Ok(expr)
 }
 
 /// An arm of a `match` that the compiler writes: `pat => value`.
-local fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> Arm {
-    let pats = checker.body.hir.pat_lists.push(&[pat])
-    Arm(pats:, guard: None, value:, node:)
+local fn arm_of(
+    checker: &mut Checker,
+    pat: PatId,
+    value: ExprId,
+    node: NodeId,
+) -> Result<Arm, OutOfMemory> {
+    let pats = checker.body.hir.pat_lists.push(&[pat])?
+    Ok(Arm(pats:, guard: None, value:, node:))
 }
 
 /// A `match` that the compiler writes, of the type `ty`: `match scrutinee { arms }`.
@@ -361,10 +376,10 @@ local fn match_of(
     arms: &[Arm],
     ty: TyId,
     node: NodeId,
-) -> ExprId {
-    let scrutinees = checker.body.hir.lists.push(&[scrutinee])
+) -> Result<ExprId, OutOfMemory> {
+    let scrutinees = checker.body.hir.lists.push(&[scrutinee])?
     let start = checker.body.hir.arms.len()
-    checker.body.hir.arms.push_all(arms)
+    checker.body.hir.arms.push_all(arms)?
     let arms = Run.new(start, checker.body.hir.arms.len())
     checker.push(.Match(scrutinees:, arms:), ty, node)
 }
@@ -379,11 +394,11 @@ local fn held(
     binding: BindingId,
     body: ExprId,
     node: NodeId,
-) -> ExprId {
-    let value_ty = checker.ty(value)
-    let pat = push_pat(checker, .Binding(binding), value_ty, node)
-    let ty = checker.ty(body)
-    let arm = arm_of(checker, pat, body, node)
+) -> Result<ExprId, OutOfMemory> {
+    let value_ty = checker.ty(value)?
+    let pat = push_pat(checker, .Binding(binding), value_ty, node)?
+    let ty = checker.ty(body)?
+    let arm = arm_of(checker, pat, body, node)?
     match_of(checker, value, &[arm], ty, node)
 }
 
@@ -394,11 +409,11 @@ fn arm(
     guard: Option<NodeId>,
     value: NodeId,
     node: NodeId,
-) {
+) -> Result<(), OutOfMemory> {
     let scope = checker.names.scope.locals_mark()
     let variants = checker.body.loop_variants
     let bindings = checker.body.hir.bindings.len()
-    let pats = arm_patterns(checker, &run.scrutinees, patterns, node)
+    let pats = arm_patterns(checker, &run.scrutinees, patterns, node)?
     let is_of_loop = checker.body.loop_variants > variants
     let names_read = match run.values {
         .Written => Names.Read,
@@ -406,30 +421,31 @@ fn arm(
     }
     if names_read == .Unread && checker.body.hir.bindings.len() > bindings {
         let at = checker.names.at_token(checker.body.hir.binding_tokens[bindings])
-        checker.names.error(.Comptime(.ComptimeArmBinds(at))).drop()
+        checker.names.error(.Comptime(.ComptimeArmBinds(at)))?.drop()
     }
     let guard = match guard {
         Some(guard) => {
-            checker.walk.guards.push(Run.new(bindings, checker.body.hir.bindings.len()))
-            let guard = condition_of(checker, guard, names_read)
+            checker.walk.guards.push(Run.new(bindings, checker.body.hir.bindings.len()))?
+            let guard = condition_of(checker, guard, names_read)?
             checker.walk.guards.pop().drop()
             Some(guard)
         },
         None => None,
     }
     let value = match run.values {
-        .Written => checker.expr(value, run.given.expect),
+        .Written => checker.expr(value, run.given.expect)?,
         .Places => {
             let place = checker.walk.arms.len() - run.mark
-            usize_constant(checker, place, value)
+            usize_constant(checker, place, value)?
         },
     }
-    checker.names.scope.leave(scope)
-    run.given.add(checker, value)
-    checker.walk.arms.push(Arm(pats:, guard:, value:, node:))
+    checker.names.scope.leave(scope)?
+    run.given.add(checker, value)?
+    checker.walk.arms.push(Arm(pats:, guard:, value:, node:))?
     if is_of_loop {
         run.starts_looped(checker.walk.arms.len())
     }
+    Ok(())
 }
 
 /// The patterns of an arm, one for each of the values of `tys` that are matched.
@@ -438,41 +454,46 @@ fn arm_patterns(
     tys: &[TyId],
     patterns: NodeList,
     node: NodeId,
-) -> IdList<Pat> {
+) -> Result<IdList<Pat>, OutOfMemory> {
     let expected = tys.len()
     let found = patterns.len()
     if found != expected {
         let first = checker.names.nth(patterns, 0)
         let last = checker.names.nth(patterns, found - 1)
         let at = checker.names.at_run(first, last)
-        checker.names.error(.Pattern(.ArmPatterns(expected:, found:, at:))).drop()
+        checker.names.error(.Pattern(.ArmPatterns(expected:, found:, at:)))?.drop()
     }
     let names = checker.walk.pat_names.len()
     let mark = checker.walk.pat_stack.len()
     for nth in 0..max(found, expected) {
         let ty = if found == expected { tys[nth] } else { checker.error }
         let pat = if nth < found {
-            pattern_beside(checker, checker.names.nth(patterns, nth), Part.given(ty))
+            pattern_beside(checker, checker.names.nth(patterns, nth), Part.given(ty))?
         } else {
-            push_pat(checker, .Wild, ty, node)
+            push_pat(checker, .Wild, ty, node)?
         }
-        checker.walk.pat_stack.push(pat)
+        checker.walk.pat_stack.push(pat)?
     }
     checker.walk.pat_names.truncate(names)
-    let pats = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])
+    let pats = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])?
     checker.walk.pat_stack.truncate(mark)
-    pats
+    Ok(pats)
 }
 
-local fn unsafe_block(checker: &mut Checker, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
+local fn unsafe_block(
+    checker: &mut Checker,
+    body: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     if checker.names.program.is_unsafe_refused(checker.names.scope.module) {
         let at = checker.names.at_token(checker.names.first_token(node))
-        checker.names.error(.Resolve(.UnsafeRefused(at))).drop()
+        checker.names.error(.Resolve(.UnsafeRefused(at)))?.drop()
     }
     checker.walk.unsafe_depth += 1
-    let body = checker.expr(body, expect)
+    let body = checker.expr(body, expect)?
     checker.walk.unsafe_depth -= 1
-    body
+    Ok(body)
 }
 
 local fn if_else(
@@ -482,33 +503,37 @@ local fn if_else(
     last: Option<NodeId>,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let scope = checker.names.scope.locals_mark()
-    let cond = condition_of(checker, condition, .Read)
+    let cond = condition_of(checker, condition, .Read)?
     // With no `else` there is no value where the condition does not hold.
     mut given = Branches.new(if last is Some(_) { expect } else { Expect.Discard })
-    let then = checker.expr(then, given.expect)
-    checker.names.scope.leave(scope)
+    let then = checker.expr(then, given.expect)?
+    checker.names.scope.leave(scope)?
     let other = last else {
         let expr = Expr.If(cond:, then:, otherwise: None)
         return checker.push(expr, checker.unit, node)
     }
-    given.add(checker, then)
-    let after = checker.expr(other, given.expect)
-    given.add(checker, after)
+    given.add(checker, then)?
+    let after = checker.expr(other, given.expect)?
+    given.add(checker, after)?
     let expr = Expr.If(cond:, then:, otherwise: Some(after))
-    let ty = given.ty(checker)
+    let ty = given.ty(checker)?
     checker.push(expr, ty, node)
 }
 
 /// The condition at `node`. What an `is` in it binds is in scope from here on, until the
 /// caller leaves the scope, and `names` says whether anything there reads it.
-local fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -> ExprId {
+local fn condition_of(
+    checker: &mut Checker,
+    node: NodeId,
+    names: Names,
+) -> Result<ExprId, OutOfMemory> {
     match checker.names.node(node) {
         .Paren(inner) => condition_of(checker, inner, names),
         .Binary(op: .And, lhs:, rhs:) => {
-            let lhs = condition_of(checker, lhs, .Read)
-            let rhs = condition_of(checker, rhs, names)
+            let lhs = condition_of(checker, lhs, .Read)?
+            let rhs = condition_of(checker, rhs, names)?
             checker.push(.Logic(op: .And, lhs:, rhs:), checker.bool_ty, node)
         },
         .Is(value:, pattern:) => is_(checker, value, pattern, names, node),
@@ -517,11 +542,11 @@ local fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -> Expr
 }
 
 /// A condition that guards nothing: a `bool`, as any other value.
-local fn condition_alone(checker: &mut Checker, node: NodeId) -> ExprId {
+local fn condition_alone(checker: &mut Checker, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let scope = checker.names.scope.locals_mark()
-    let alone = condition_of(checker, node, .Unread)
-    checker.names.scope.leave(scope)
-    alone
+    let alone = condition_of(checker, node, .Unread)?
+    checker.names.scope.leave(scope)?
+    Ok(alone)
 }
 
 /// `value is pattern`, at `node`.
@@ -531,42 +556,45 @@ fn is_(
     pattern: NodeId,
     names: Names,
     node: NodeId,
-) -> ExprId {
-    let of = place(checker, value, .Anything)
-    let of_ty = checker.ty(of)
+) -> Result<ExprId, OutOfMemory> {
+    let of = place(checker, value, .Anything)?
+    let of_ty = checker.ty(of)?
     let variants = checker.body.loop_variants
-    let pat = pattern_top(checker, pattern, Part.given(of_ty))
+    let pat = pattern_top(checker, pattern, Part.given(of_ty))?
     let is_of_loop = checker.body.loop_variants > variants
     mut bound = Vec<Bound>.new(checker.heap)
     if names == .Unread {
-        bound_by(checker, pat, .Any, &mut bound)
+        bound_by(checker, pat, .Any, &mut bound)?
     }
     if !bound.is_empty() {
         let binding = bound[0].binding
         let token = checker.body.hir.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
-        checker.names.error(.Pattern(.BoundUnread(at))).drop()
+        checker.names.error(.Pattern(.BoundUnread(at)))?.drop()
     }
-    let scrutinee = scrutinee(checker, of, &[pat])
-    let rest = rest_of(checker, pat, node)
-    checker.body.pending.matched.push(.Is(pat:, is_of_loop:))
+    let scrutinee = scrutinee(checker, of, &[pat])?
+    let rest = rest_of(checker, pat, node)?
+    checker.body.pending.matched.push(.Is(pat:, is_of_loop:))?
     checker.push(.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
 }
 
 /// The body of a loop, and whether a `break` leaves the loop.
-local fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_left: bool) {
-    checker.flow.loops.push(.Runs(false))
-    let body = checker.expr(body, .Discard)
+local fn loop_body(
+    checker: &mut Checker,
+    body: NodeId,
+) -> Result<(expr: ExprId, is_left: bool), OutOfMemory> {
+    checker.flow.loops.push(.Runs(false))?
+    let body = checker.expr(body, .Discard)?
     let has_break = match checker.flow.loops.pop() {
         Some(.Runs(has_break)) => has_break,
         _ => unreachable(),
     }
-    (expr: body, is_left: has_break)
+    Ok((expr: body, is_left: has_break))
 }
 
 /// A `break` or a `continue`.
-local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
-    if jump_from_defer(checker, .Loop, checker.names.first_token(node)) {
+local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> Result<ExprId, OutOfMemory> {
+    if jump_from_defer(checker, .Loop, checker.names.first_token(node))? {
         return checker.push(jump, checker.never, node)
     }
     let innermost = checker.flow.loops.last().map(|frame| *frame)
@@ -577,36 +605,43 @@ local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
         },
         Some(.Unrolled) => {
             let at = checker.names.at(node)
-            checker.names.error(.Comptime(.LeaveUnrolled(at))).drop()
+            checker.names.error(.Comptime(.LeaveUnrolled(at)))?.drop()
         },
         None => {
             let at = checker.names.at(node)
-            checker.names.error(.Check(.OutsideLoop(at))).drop()
+            checker.names.error(.Check(.OutsideLoop(at)))?.drop()
         },
     }
     checker.push(jump, checker.never, node)
 }
 
-local fn return_(checker: &mut Checker, value: Option<NodeId>, node: NodeId) -> ExprId {
+local fn return_(
+    checker: &mut Checker,
+    value: Option<NodeId>,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.first_token(node)
-    jump_from_defer(checker, .Function, token).drop()
+    jump_from_defer(checker, .Function, token)?.drop()
     let ret = checker.flow.ret else {
         let at = checker.names.at_token(token)
-        checker.names.error(.Check(.OutsideFunction(at))).drop()
+        checker.names.error(.Check(.OutsideFunction(at)))?.drop()
         if value is Some(value) {
-            checker.expr(value, .Ty(checker.error)).drop()
+            checker.expr(value, .Ty(checker.error))?.drop()
         }
         return checker.error_expr(node)
     }
-    let value = value.map(|value| checker.expr(value, .Returned(ret)))
-    if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
+    let value = match value {
+        Some(value) => Some(checker.expr(value, .Returned(ret))?),
+        None => None,
+    }
+    if value is None && !fits(checker, checker.unit, ret, checker.names.at(node))? {
         let at = checker.names.at(node)
-        let error = match fallible(checker, ret) {
-            Some(fallible) if resolved(checker, fallible.value) == checker.unit =>
+        let error = match fallible(checker, ret)? {
+            Some(fallible) if resolved(checker, fallible.value)? == checker.unit =>
                 CheckError.BareReturn(ret:, of: fallible.kind, at:),
             _ => .Mismatch(expected: ret, found: checker.unit, at:),
         }
-        checker.names.error(.Check(error)).drop()
+        checker.names.error(.Check(error))?.drop()
     }
     checker.push(.Return(value), checker.never, node)
 }

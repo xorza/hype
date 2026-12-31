@@ -24,6 +24,14 @@ pub enum Failure {
     Changed,
     /// More wait than the server keeps.
     TooMany,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Failure {
+    fn from(_error: OutOfMemory) -> Failure {
+        Failure.OutOfMemory
+    }
 }
 
 impl Failure {
@@ -37,6 +45,7 @@ impl Failure {
             .Cancelled => -32800,
             .Changed => -32801,
             .TooMany => REQUEST_FAILED,
+            .OutOfMemory => -32603,
         }
     }
 
@@ -50,6 +59,7 @@ impl Failure {
             .Cancelled => "the request was given up",
             .Changed => "the document changed before the answer",
             .TooMany => "too many requests wait for an answer",
+            .OutOfMemory => "there is no more memory",
         }
     }
 }

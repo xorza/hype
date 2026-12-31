@@ -26,7 +26,7 @@ impl Errors {
     }
 
     fn add(self: &Self, why: IoError) {
-        self.all.lock(|all| all.push(why))
+        self.all.lock(|all| all.push(why)) catch _ { panic("no memory to keep ${why}") }
     }
 
     fn check(self: &Self) {
@@ -108,7 +108,7 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-link/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
-        let target = join(heap, &real, "a")
+        let target = join(heap, &real, "a")?
         let link = "build/fs-replace-link/link"
         unsafe { folders.make_folder_link(link, &target) }?
         // As yet it leads to nothing.
@@ -228,6 +228,12 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
     Fs.remove_all(heap, "build/fs-replace-gone")
 }
 
+/// Has the file of a number hold that number.
+fn put_numbered{Fs, Random}(heap: Heap, folder: &Str, number: usize) -> Result<(), IoError> {
+    let name = String.from(heap, "${number}")?
+    put(heap, &join(heap, folder, &name)?, &name)
+}
+
 test "a folder that many replace files in has each whole and nothing else" fn{Fs, Threads}(
     heap: Heap,
 ) -> Result<(), IoError> {
@@ -243,9 +249,7 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
                     break
                 }
                 // Each file is replaced by two of them.
-                let name = String.from(heap, "${nth / 2}")
-                let path = join(heap, folder, &name)
-                if put(heap, &path, &name) is Err(_) {
+                if put_numbered(heap, folder, nth / 2) is Err(_) {
                     failed.add(1).drop()
                 }
             }
@@ -254,7 +258,7 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
         let names = names_in(heap, folder)?
         assert(names.len() == 200)
         for name in &names {
-            let path = join(heap, folder, name)
+            let path = join(heap, folder, name)?
             assert(Fs.read_text(heap, &path)? == *name)
         }
         Fs.remove_all(heap, folder)

@@ -10,33 +10,33 @@ use source.location.Location
 /// Every error and every warning of the program as a reader sees it, in the one order they
 /// print in: file by file as the files were added, in a file by place, and at one place the
 /// syntax's before the rest and the warnings last.
-export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
+export fn diagnostics(program: &Program) -> Result<Vec<Diagnostic>, OutOfMemory> {
     mut diagnostics = Vec<Diagnostic>.new(program.heap)
     for file in program.sources.files().ids() {
         for error in program.sources.ast(file).errors() {
-            let item = error.diagnostic(program.heap, file)
-            diagnostics.push(item.move())
+            let item = error.diagnostic(program.heap, file)?
+            diagnostics.push(item.move())?
         }
     }
-    let declared = broken_names(program)
+    let declared = broken_names(program)?
     for (at: nth, item: error) in program.told.errors().iter().enumerate() {
         if error.missing_name(program) is Some(name) && declared.contains(&name) {
             continue
         }
         let item = {
-            mut diagnostic = error.diagnostic(program)
-            for instance in program.told.instances_of(nth, program.heap) {
-                note_instance(program, instance, &mut diagnostic.notes)
+            mut diagnostic = error.diagnostic(program)?
+            for instance in program.told.instances_of(nth, program.heap)? {
+                note_instance(program, instance, &mut diagnostic.notes)?
             }
             diagnostic.move()
         }
         if !is_broken(program, item.place) {
-            diagnostics.push(item.move())
+            diagnostics.push(item.move())?
         }
     }
-    for warning in warning_diagnostics(program) {
+    for warning in warning_diagnostics(program)? {
         if !is_broken(program, warning.place) {
-            diagnostics.push(warning.move())
+            diagnostics.push(warning.move())?
         }
     }
     diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
@@ -45,23 +45,23 @@ export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
     mut shown = Vec<Diagnostic>.new(program.heap)
     for diagnostic in diagnostics.move() {
         if !is_told(&shown, &diagnostic) {
-            shown.push(diagnostic.move())
+            shown.push(diagnostic.move())?
         }
     }
-    shown
+    Ok(shown.move())
 }
 
 /// The names in items with a syntax error, which may declare what is found nowhere else.
-pub fn broken_names(program: &Program) -> Set<&Str> {
+pub fn broken_names(program: &Program) -> Result<Set<&Str>, OutOfMemory> {
     mut names = Set<&Str>.new(program.heap)
     for file in program.sources.files().ids() {
         for name in program.sources
             .ast(file)
-            .broken_names(program.heap, program.sources.files()[file].text()) {
-            names.insert(name).drop()
+            .broken_names(program.heap, program.sources.files()[file].text())? {
+            names.insert(name)?.drop()
         }
     }
-    names
+    Ok(names.move())
 }
 
 /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
@@ -73,31 +73,40 @@ fn is_broken(program: &Program, place: Place) -> bool {
 }
 
 /// Says that what is wrong is so in `instance` alone, and how the program comes to it.
-fn note_instance(program: &Program, instance: InstanceId, notes: &mut Vec<Note>) {
+fn note_instance(
+    program: &Program,
+    instance: InstanceId,
+    notes: &mut Vec<Note>,
+) -> Result<(), OutOfMemory> {
     let Instance(def:, args:) = program.instances[instance]
     let name = item_name(program, program.outermost(def))
     let args = args_text(program, args)
     let caller = program.instances.caller(instance)
     notes.push(
         Note(
-            message: String.from(program.heap, "found in the instance `${name}${args}`"),
+            message: String.from(program.heap, "found in the instance `${name}${args}`")?,
             location: caller.map(|caller| caller.at),
         ),
-    )
-    let caller = caller else { return }
+    )?
+    let caller = caller else { return Ok(()) }
     if caller.instance is Some(inside) {
-        note_callers(program, inside, notes)
+        note_callers(program, inside, notes)?
     }
+    Ok(())
 }
 
 /// Adds the calls on the way to an instance, from the one that makes the first instance,
 /// each place once: a function that makes a new instance of itself calls from one place.
-pub fn note_callers(program: &Program, instance: InstanceId, notes: &mut Vec<Note>) {
+pub fn note_callers(
+    program: &Program,
+    instance: InstanceId,
+    notes: &mut Vec<Note>,
+) -> Result<(), OutOfMemory> {
     mut chain = Vec<(call: Location, made: InstanceId)>.new(program.heap)
     mut at = instance
     loop {
         let caller = program.instances.caller(at) else { break }
-        chain.push((call: caller.at, made: at))
+        chain.push((call: caller.at, made: at))?
         let caller = caller.instance else { break }
         at = caller
     }
@@ -108,12 +117,13 @@ pub fn note_callers(program: &Program, instance: InstanceId, notes: &mut Vec<Not
             let name = item_name(program, program.outermost(program.instances[made].def))
             notes.push(
                 Note(
-                    message: String.from(program.heap, "an instance of `${name}` is made here"),
+                    message: String.from(program.heap, "an instance of `${name}` is made here")?,
                     location: Some(call),
                 ),
-            )
+            )?
         }
     }
+    Ok(())
 }
 
 /// Whether the last of `shown` that are at the place of `diagnostic` say what it says.

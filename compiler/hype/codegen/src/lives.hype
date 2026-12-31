@@ -52,21 +52,26 @@ impl Lives {
         )
     }
 
-    pub fn find(self: &mut Self, function: &Function, selected: &Selected, preds: &Preds) {
+    pub fn find(
+        self: &mut Self,
+        function: &Function,
+        selected: &Selected,
+        preds: &Preds,
+    ) -> Result<(), OutOfMemory> {
         self.reads.fill(function.insts.len(), Read(at: 0, block: ENTRY), |give| {
             each_read(function, selected, |value, at, block| {
                 give(value.index(), Read(at:, block:))
             })
-        })
+        })?
         self.found.clear()
-        self.seen.refill(function.blocks.len(), None)
-        self.reach.refill(function.insts.len(), 0)
+        self.seen.refill(function.blocks.len(), None)?
+        self.reach.refill(function.insts.len(), 0)?
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params.start()..block.insts.end() {
                 let value = ValueId.new(nth)
                 if !function.insts[value].op.is_remade() {
-                    self.hold(function, preds, value, id)
+                    self.hold(function, preds, value, id)?
                 }
             }
         }
@@ -95,12 +100,18 @@ impl Lives {
 
     /// Finds where a value that `given` gives is held: in each block between that and a block that
     /// reads it.
-    fn hold(self: &mut Self, function: &Function, preds: &Preds, value: ValueId, given: BlockId) {
+    fn hold(
+        self: &mut Self,
+        function: &Function,
+        preds: &Preds,
+        value: ValueId,
+        given: BlockId,
+    ) -> Result<(), OutOfMemory> {
         mut reach = 0_u32
         for read in self.reads.of(value.index()) {
             let Read(at:, block:) = *read
             reach = max(reach, at)
-            self.waiting.push(block)
+            self.waiting.push(block)?
             // Each block holds the value as it begins once.
             loop {
                 let block = self.waiting.pop() else { break }
@@ -108,14 +119,15 @@ impl Lives {
                     continue
                 }
                 self.seen[block.index()] = Some(value)
-                self.found.push((block:, value:))
+                self.found.push((block:, value:))?
                 for pred in preds.of(block) {
                     reach = max(reach, end_place(function, *pred))
-                    self.waiting.push(*pred)
+                    self.waiting.push(*pred)?
                 }
             }
         }
         self.reach[value.index()] = reach
+        Ok(())
     }
 }
 

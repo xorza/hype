@@ -16,15 +16,16 @@ impl<A: Alloc + Copy> BitWriter<A> {
     }
 
     /// Writes the low `count` bits, 32 at the most, above which are none.
-    pub fn put(self: &mut Self, bits: u32, count: u32) {
+    pub fn put(self: &mut Self, bits: u32, count: u32) -> Result<(), OutOfMemory> {
         self.held |= u64.from(bits) << 64 - u64.from(self.count) - u64.from(count)
         self.count += count
         if self.count >= 32 {
-            self.put_word()
+            self.put_word()?
         }
+        Ok(())
     }
 
-    fn put_word(self: &mut Self) {
+    fn put_word(self: &mut Self) -> Result<(), OutOfMemory> {
         let word = u32.wrapping_from(self.held >> 32)
         self.held <<= 32
         self.count -= 32
@@ -33,31 +34,33 @@ impl<A: Alloc + Copy> BitWriter<A> {
         mut bytes = Array<u8, 4>.filled(0)
         word.put_be(&mut bytes)
         if is_plain {
-            self.file.push_all(&bytes)
-            return
+            self.file.push_all(&bytes)?
+            return Ok(())
         }
         for byte in &bytes {
-            self.put_byte(*byte)
+            self.put_byte(*byte)?
         }
+        Ok(())
     }
 
     /// A 0 follows what would be the start of a marker.
-    fn put_byte(self: &mut Self, byte: u8) {
-        self.file.push(byte)
+    fn put_byte(self: &mut Self, byte: u8) -> Result<(), OutOfMemory> {
+        self.file.push(byte)?
         if byte == 0xff {
-            self.file.push(0)
+            self.file.push(0)?
         }
+        Ok(())
     }
 
     /// Fills the last byte with ones, and gives the file.
-    pub fn end(self: Self) -> Vec<u8, A> {
+    pub fn end(self: Self) -> Result<Vec<u8, A>, OutOfMemory> {
         mut writer = self.move()
         writer.held |= (!0_u64) >> u64.from(writer.count)
         while writer.count > 0 {
-            writer.put_byte(u8.wrapping_from(writer.held >> 56))
+            writer.put_byte(u8.wrapping_from(writer.held >> 56))?
             writer.held <<= 8
             writer.count -= min(writer.count, 8)
         }
-        writer.file.move()
+        Ok(writer.file.move())
     }
 }

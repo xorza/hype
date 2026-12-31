@@ -94,7 +94,7 @@ impl CodePoint for AlertDescription {
 }
 
 impl Codec for AlertDescription {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -160,7 +160,7 @@ impl CodePoint for HandshakeType {
 }
 
 impl Codec for HandshakeType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -196,7 +196,7 @@ impl CodePoint for ContentType {
 }
 
 impl Codec for ContentType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -239,7 +239,7 @@ impl CodePoint for ProtocolVersion {
 }
 
 impl Codec for ProtocolVersion {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -290,7 +290,7 @@ impl CodePoint for CipherSuite {
 }
 
 impl Codec for CipherSuite {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -340,7 +340,7 @@ impl CodePoint for SignatureScheme {
 }
 
 impl Codec for SignatureScheme {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 

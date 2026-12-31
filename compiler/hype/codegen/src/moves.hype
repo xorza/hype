@@ -81,28 +81,35 @@ impl Moves {
     }
 
     /// Takes the moves of a function of `value_count` values from here on.
-    pub fn start(self: &mut Self, value_count: usize) {
-        self.readers.resize(REGS_MAX + value_count, 0)
+    pub fn start(self: &mut Self, value_count: usize) -> Result<(), OutOfMemory> {
+        self.readers.resize(REGS_MAX + value_count, 0)?
         self.into.resize(REGS_MAX + value_count, None)
     }
 
     /// Adds the move of a value of a class.
-    pub fn push(self: &mut Self, to: To, from: From, class: Class) {
+    pub fn push(self: &mut Self, to: To, from: From, class: Class) -> Result<(), OutOfMemory> {
         let from = match from {
             .Reg(reg) => To.Reg(reg),
             .Memory(value) => .Memory(value),
             .Nowhere(value) => {
-                self.made.push(Remade(to:, value:, class:))
-                return
+                self.made.push(Remade(to:, value:, class:))?
+                return Ok(())
             },
         }
         if to != from {
-            self.list.push(Move(to:, from:, class:))
+            self.list.push(Move(to:, from:, class:))?
         }
+        Ok(())
     }
 
     /// Adds the move of a value of a class to where a call passes it on the stack.
-    pub fn pass(self: &mut Self, offset: u64, bytes: u64, from: From, class: Class) {
+    pub fn pass(
+        self: &mut Self,
+        offset: u64,
+        bytes: u64,
+        from: From,
+        class: Class,
+    ) -> Result<(), OutOfMemory> {
         self.passed.push(Pass(offset:, bytes:, from:, class:))
     }
 
@@ -111,15 +118,19 @@ impl Moves {
     /// A move goes once nothing left reads the place it goes to. Where none can, those left go round
     /// in rings, and one place of a ring is kept aside, as [Leroy](https://xavierleroy.org/publi/parallel-move.pdf)
     /// has it.
-    pub fn write(self: &mut Self, scratch: Scratch, out: &mut Vec<Action>) {
+    pub fn write(
+        self: &mut Self,
+        scratch: Scratch,
+        out: &mut Vec<Action>,
+    ) -> Result<(), OutOfMemory> {
         // What is passed on the stack goes while the scratch registers are free.
         for Pass(offset:, bytes:, from:, class:) in &self.passed {
             let from = match *from {
                 .Reg(reg) => reg,
-                .Memory(value) => load(value, scratch.of(*class), out),
-                .Nowhere(value) => remake(value, scratch.of(*class), out),
+                .Memory(value) => load(value, scratch.of(*class), out)?,
+                .Nowhere(value) => remake(value, scratch.of(*class), out)?,
             }
-            out.push(.Pass(offset: *offset, bytes: *bytes, from:))
+            out.push(.Pass(offset: *offset, bytes: *bytes, from:))?
         }
         self.passed.clear()
         for nth in 0..self.list.len() {
@@ -130,10 +141,10 @@ impl Moves {
         }
         for nth in (0..self.list.len()).rev() {
             if self.readers[self.list[nth].to.index()] == 0 {
-                self.ready.push(nth)
+                self.ready.push(nth)?
             }
         }
-        self.write_ready(scratch, None, out)
+        self.write_ready(scratch, None, out)?
         // Each place left is read once: those left are rings.
         for nth in 0..self.list.len() {
             let Move(to:, from:, class:) = self.list[nth]
@@ -141,73 +152,87 @@ impl Moves {
                 continue
             }
             let reg = scratch.of(class)
-            write_move(Move(to: .Reg(reg), from:, class:), scratch, None, out)
+            write_move(Move(to: .Reg(reg), from:, class:), scratch, None, out)?
             self.list[nth].from = .Reg(reg)
             self.readers[reg.index()] += 1
-            self.leave(from)
-            self.write_ready(scratch, Some(reg), out)
+            self.leave(from)?
+            self.write_ready(scratch, Some(reg), out)?
         }
         self.list.clear()
         // Last, as making a value may take the general register.
         for Remade(to:, value:, class:) in &self.made {
             match *to {
-                .Reg(reg) => remake(*value, reg, out).drop(),
+                .Reg(reg) => remake(*value, reg, out)?.drop(),
                 .Memory(to) => {
-                    let from = remake(*value, scratch.of(*class), out)
-                    out.push(.Store(value: to, from:))
+                    let from = remake(*value, scratch.of(*class), out)?
+                    out.push(.Store(value: to, from:))?
                 },
             }
         }
         self.made.clear()
+        Ok(())
     }
 
     /// Writes the moves that are ready, and those that are once these have gone. `held` is the scratch
     /// register that keeps a place of a ring.
-    fn write_ready(self: &mut Self, scratch: Scratch, held: Option<AnyReg>, out: &mut Vec<Action>) {
+    fn write_ready(
+        self: &mut Self,
+        scratch: Scratch,
+        held: Option<AnyReg>,
+        out: &mut Vec<Action>,
+    ) -> Result<(), OutOfMemory> {
         while self.ready.pop() is Some(nth) {
             let next = self.list[nth]
             self.into[next.to.index()] = None
-            write_move(next, scratch, held, out)
-            self.leave(next.from)
+            write_move(next, scratch, held, out)?
+            self.leave(next.from)?
         }
+        Ok(())
     }
 
     /// Counts one less that reads a place: where it was the last, the move that goes there is ready.
-    fn leave(self: &mut Self, from: To) {
+    fn leave(self: &mut Self, from: To) -> Result<(), OutOfMemory> {
         let count = &mut self.readers[from.index()]
         *count -= 1
         if *count == 0 {
             if self.into[from.index()] is Some(next) {
-                self.ready.push(next)
+                self.ready.push(next)?
             }
         }
+        Ok(())
     }
 }
 
 /// Brings a value from memory to a register.
-fn load(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> AnyReg {
-    out.push(.Load(to:, value:))
-    to
+fn load(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> Result<AnyReg, OutOfMemory> {
+    out.push(.Load(to:, value:))?
+    Ok(to)
 }
 
-fn remake(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> AnyReg {
-    out.push(.Remake(to:, value:))
-    to
+fn remake(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> Result<AnyReg, OutOfMemory> {
+    out.push(.Remake(to:, value:))?
+    Ok(to)
 }
 
 /// One move, by itself.
-fn write_move(next: Move, scratch: Scratch, held: Option<AnyReg>, out: &mut Vec<Action>) {
+fn write_move(
+    next: Move,
+    scratch: Scratch,
+    held: Option<AnyReg>,
+    out: &mut Vec<Action>,
+) -> Result<(), OutOfMemory> {
     let Move(to:, from:, class:) = next
     match to, from {
-        .Reg(to), .Reg(from) => out.push(.Move(to:, from:, class:)),
-        .Reg(to), .Memory(value) => load(value, to, out).drop(),
-        .Memory(value), .Reg(from) => out.push(.Store(value:, from:)),
+        .Reg(to), .Reg(from) => out.push(.Move(to:, from:, class:))?,
+        .Reg(to), .Memory(value) => load(value, to, out)?.drop(),
+        .Memory(value), .Reg(from) => out.push(.Store(value:, from:))?,
         .Memory(to), .Memory(from) => if held == Some(scratch.float) {
-            out.push(.CopyWords(to:, from:))
+            out.push(.CopyWords(to:, from:))?
         } else {
             // The general one may keep a place of a ring.
-            let through = load(from, scratch.float, out)
-            out.push(.Store(value: to, from: through))
+            let through = load(from, scratch.float, out)?
+            out.push(.Store(value: to, from: through))?
         },
     }
+    Ok(())
 }

@@ -13,7 +13,7 @@ export struct Fold { export first: usize, export last: usize, export kind: FoldK
 
 /// The folds of `file`, whose tokens are `tokens`: what is between brackets, comments, and `use` lines
 /// one after another. They need no tree, so a text being typed has them too.
-export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
+export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Result<Vec<Fold>, OutOfMemory> {
     mut all = Vec<Fold>.new(heap)
     // The run of lines of one kind that ends above the line looked at.
     mut run: Option<Fold> = None
@@ -33,11 +33,11 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
             run = Some(Fold(first: open.first, last: line, kind:))
             continue
         }
-        add(run, &mut all)
+        add(run, &mut all)?
         run = kind.map(|kind| Fold(first: line, last: line, kind:))
     }
-    add(run, &mut all)
-    add_brackets(heap, file, tokens, &mut all)
+    add(run, &mut all)?
+    add_brackets(heap, file, tokens, &mut all)?
     // Stable, so of two that start on a line that of the `use` lines is before that of its brackets.
     all.as_mut_slice().sort_by_key(|it| it.first)
     mut folds = Vec<Fold>.new(heap)
@@ -48,9 +48,9 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
         } else if fold.last < used_end {
             continue
         }
-        folds.push(*fold)
+        folds.push(*fold)?
     }
-    folds
+    Ok(folds.move())
 }
 
 /// The last line of the `use` whose first token is the one at `nth`: its own where its braces are not closed.
@@ -70,10 +70,11 @@ fn end_of_use(file: &SourceFile, tokens: &Tokens, nth: usize) -> usize {
     }
 }
 
-fn add(run: Option<Fold>, folds: &mut Vec<Fold>) {
+fn add(run: Option<Fold>, folds: &mut Vec<Fold>) -> Result<(), OutOfMemory> {
     if run is Some(run) && run.last > run.first {
-        folds.push(run)
+        folds.push(run)?
     }
+    Ok(())
 }
 
 /// A bracket that is not closed yet.
@@ -86,14 +87,19 @@ struct Open {
 
 /// Adds what is between each pair of brackets on more than one line. The line of the closing one stays
 /// in sight.
-fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<Fold>) {
+fn add_brackets(
+    heap: Heap,
+    file: &SourceFile,
+    tokens: &Tokens,
+    folds: &mut Vec<Fold>,
+) -> Result<(), OutOfMemory> {
     mut open = Vec<Open>.new(heap)
     for id in tokens.ids() {
         let token = tokens.get(id)
         let opening = match token.kind {
             .LParen | .LBrace | .LBracket => {
                 let line = file.line_of(token.start)
-                open.push(Open(kind: token.kind, line:, inner: None))
+                open.push(Open(kind: token.kind, line:, inner: None))?
                 continue
             },
             .RParen => TokenKind.LParen,
@@ -126,7 +132,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<
                     at
                 },
                 _ => {
-                    folds.push(fold)
+                    folds.push(fold)?
                     folds.len() - 1
                 },
             }
@@ -136,6 +142,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<
             break
         }
     }
+    Ok(())
 }
 
 /// What a line is, where it is nothing but that. `next` is the first token that starts after the lines
@@ -162,7 +169,7 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
     is_comment.then(|| FoldKind.Comment)
 }
 
-test "brackets, comments and uses fold" fn(heap: Heap) {
+test "brackets, comments and uses fold" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let file = file_of(heap, "a.hype", "
         // One.
         // Two.
@@ -184,8 +191,8 @@ test "brackets, comments and uses fold" fn(heap: Heap) {
         }
         fn g() { }
         // Alone.
-    ")
-    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
+    ")?
+    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))?
     let expected = [
         Fold(first: 0, last: 1, kind: .Comment),
         Fold(first: 2, last: 3, kind: .Uses),
@@ -194,50 +201,53 @@ test "brackets, comments and uses fold" fn(heap: Heap) {
         Fold(first: 9, last: 16, kind: .Brackets),
         Fold(first: 14, last: 15, kind: .Brackets),
     ]
-    assert(folds(heap, &file, &tokens).as_slice() == &expected)
+    assert(folds(heap, &file, &tokens)?.as_slice() == &expected)
+    Ok(())
 }
 
-test "a bracket left open folds nothing" fn(heap: Heap) {
-    let file = file_of(heap, "a.hype", "a {\n(\n1\n}\n]\n")
-    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
+test "a bracket left open folds nothing" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let file = file_of(heap, "a.hype", "a {\n(\n1\n}\n]\n")?
+    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))?
     let expected = [Fold(first: 0, last: 2, kind: .Brackets)]
-    assert(folds(heap, &file, &tokens).as_slice() == &expected)
+    assert(folds(heap, &file, &tokens)?.as_slice() == &expected)
+    Ok(())
 }
 
-test "a line starts one fold" fn(heap: Heap) {
+test "a line starts one fold" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let brackets = |first: usize, last: usize| Fold(first:, last:, kind: .Brackets)
     let used = |first: usize, last: usize| Fold(first:, last:, kind: .Uses)
     let cases = [
         (
             text: "foo({\n1\n2\n}, {\n4\n5\n})\n",
-            folds: Vec.from(heap, [brackets(0, 5), brackets(3, 5)]),
+            folds: Vec.from(heap, [brackets(0, 5), brackets(3, 5)])?,
         ),
         // What is in the inner one comes before it.
         (
             text: "f({\n[\n1\n2\n]\n}, 1\n)\n",
-            folds: Vec.from(heap, [brackets(0, 5), brackets(1, 3)]),
+            folds: Vec.from(heap, [brackets(0, 5), brackets(1, 3)])?,
         ),
         // One that is left open between the two, which opens on the line of both or below.
-        (text: "([{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 3)])),
-        (text: "(\n[{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 4), brackets(1, 3)])),
+        (text: "([{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 3)])?),
+        (text: "(\n[{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 4), brackets(1, 3)])?),
         // A `use` of several lines is one of the `use` lines.
         (
             text: "use a\nuse b.{\n    C, // c\n    D,\n}\nuse c\n",
-            folds: Vec.from(heap, [used(0, 5)]),
+            folds: Vec.from(heap, [used(0, 5)])?,
         ),
         (
             text: "use b.{\n    // c\n    C,\n}\nfn f() {\n1\n2\n}\n",
-            folds: Vec.from(heap, [used(0, 3), brackets(4, 6)]),
+            folds: Vec.from(heap, [used(0, 3), brackets(4, 6)])?,
         ),
         // One that is being written is its line.
         (
             text: "use a\nuse b.{C,\nfn f() {\n1\n2\n}\n",
-            folds: Vec.from(heap, [used(0, 1), brackets(2, 4)]),
+            folds: Vec.from(heap, [used(0, 1), brackets(2, 4)])?,
         ),
     ]
     for case in &cases {
-        let file = file_of(heap, "a.hype", case.text)
-        let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
-        assert(folds(heap, &file, &tokens).as_slice() == case.folds.as_slice())
+        let file = file_of(heap, "a.hype", case.text)?
+        let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))?
+        assert(folds(heap, &file, &tokens)?.as_slice() == case.folds.as_slice())
     }
+    Ok(())
 }

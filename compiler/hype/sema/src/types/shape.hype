@@ -6,7 +6,7 @@ use program.Program
 use program.adt.{adt_fields, fields}
 use program.def.DefId
 use program.instance.Instance
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.shape.{Shape, ShapeRegions}
 use program.ty.TyId
 use resolve.{Resolver, derived}
@@ -24,66 +24,66 @@ pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {
 /// The definition that has the fields of `ty`, a derived struct with every argument known:
 /// read the first time, once every declaration is. An error where the struct or a member of
 /// it is wrong for these arguments, which is reported.
-pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
+pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Stopped> {
     assert(is_concrete(program, ty))
     let .Adt(def:, args:) = program.types[ty] else { panic("a derived struct is a struct") }
     if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.defs.struct_fields[*shape] {
             .Done(fields) => match fields {
                 Ok(_) => Ok(*shape),
-                Err(reported) => fail *reported,
+                Err(reported) => fail .Reported(*reported),
             },
             .Running | .Pending => {
                 let at = program.def_location(def)
-                fail program.report(.Instance(.ShapeCycle(ty:, at:)))
+                fail .Reported(program.report(.Instance(.ShapeCycle(ty:, at:)))?)
             },
         }
     }
-    settle_fields(program, def)
+    settle_fields(program, def)?
     // One that holds itself has a field that is an error, and would have no end.
-    let declared = adt_fields(program, def) else { fail program.assert_reported() }
+    let declared = adt_fields(program, def) else { fail .Reported(program.assert_reported()) }
     if fields(program, declared).iter().any(|field| program.types[field.ty] == .Error) {
-        fail program.assert_reported()
+        fail .Reported(program.assert_reported())
     }
     assert(program.has_read(.Structs))
-    let instance = program.instances.name(Instance(def:, args:))
-    let shape = program.make_def(program.defs[def], .Shape(instance))
+    let instance = program.instances.name(Instance(def:, args:))?
+    let shape = program.make_def(program.defs[def], .Shape(instance))?
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
-    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))
+    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))?
     let start = program.told.errors().len()
     let module = program.defs[def].module
-    let read = derived.shape(&mut Resolver.new(program, module), ty, shape)
+    let read = or_reported(derived.shape(&mut Resolver.new(program, module), ty, shape))?
     let fields = match read.move() {
         Ok((fields:, regions:)) => {
-            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))
+            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))?
             Ok(fields)
         },
         Err(reported) => Err(reported),
     }
-    program.told.in_instance(instance, start)
+    program.told.in_instance(instance, start)?
     program.defs.struct_fields[shape] = .Done(fields)
     match fields {
         Ok(_) => Ok(shape),
-        Err(reported) => fail reported,
+        Err(reported) => fail .Reported(reported),
     }
 }
 
 /// The run of the fields of `ty` itself, a struct or an enum: a derived struct's by its arguments. `None` where they are an
 /// error, or which they are is not known.
-local fn held_fields(program: &mut Program, ty: TyId) -> Option<Run> {
+local fn held_fields(program: &mut Program, ty: TyId) -> Result<Option<Run>, OutOfMemory> {
     let .Adt(def:, ..) = program.types[ty] else { panic("a field is a struct's or an enum's") }
     if !is_derived(program, def) {
-        settle_fields(program, def)
-        return adt_fields(program, def)
+        settle_fields(program, def)?
+        return Ok(adt_fields(program, def))
     }
     if !is_concrete(program, ty) {
-        return None
+        return Ok(None)
     }
-    let shape = (match shape(program, ty) {
+    let shape = (match or_reported(shape(program, ty))? {
         Ok(value) => Some(value),
         Err(_) => None,
-    })?
-    adt_fields(program, shape)
+    }) else { return Ok(None) }
+    Ok(adt_fields(program, shape))
 }
 
 /// Whether which fields `ty` has is known once its arguments are: a derived struct's, in whose

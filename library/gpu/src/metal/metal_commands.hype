@@ -71,18 +71,21 @@ pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
     let methods = &driver.methods
     let (device:, set:) = (device: &methods.device, set: &methods.descriptor)
     unsafe {
-        let allocator = (device.newCommandAllocator.call)(
+        // It is there before what it holds, so that this ends with it.
+        let number = metal_handles.new(driver.heap, MetalCommands.empty(driver.heap))?
+        let own: &mut MetalCommands = metal_handles.value_at(number)
+        own.allocator = (device.newCommandAllocator.call)(
             driver.device,
             device.newCommandAllocator.name,
         )
-        let arguments = driver.new_arguments()
-        if allocator.number == 0 || arguments.number == 0 {
-            objc_release(allocator)
-            objc_release(arguments)
+        own.arguments = driver.new_arguments()
+        if own.allocator.number == 0 || own.arguments.number == 0 {
+            end_recorder(driver, number)
             fail .OutOfMemory
         }
         let descriptor = methods.object.of(class("MTL4RenderPassDescriptor\0"))
-        mut targets = PassTargets(descriptor:, colors: Array.filled(Id()), depth: Id())
+        let targets = &mut own.targets
+        targets.descriptor = descriptor
         in_pool(|| {
             let colors = (set.colorAttachments.call)(descriptor, set.colorAttachments.name)
             for nth in 0..COLORS_MAX {
@@ -95,28 +98,6 @@ pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
         for target in &targets.colors {
             (set.setTexture_.call)(*target, set.setTexture_.name, Id())
         }
-        let number = metal_handles.new(
-            driver.heap,
-            MetalCommands(
-                allocator:,
-                arguments:,
-                buffers: Vec.new(driver.heap),
-                used: 0,
-                order: Vec.new(driver.heap),
-                open: None,
-                builds: Vec.new(driver.heap),
-                encoder: .Closed,
-                is_waiting: false,
-                has_waited: false,
-                targets: targets.move(),
-                pass_at: 0,
-                has_parts: false,
-                pipeline: MetalPipeline(state: Id()),
-                root: 0,
-                indirect: IndirectDraws.new(driver.heap),
-                error: None,
-            ),
-        )
         // One thread records either all of its commands or a part of a pass.
         let handle = CommandsHandle(number:)
         Ok(RecorderHandles(pool: number, whole: handle, part: handle))
@@ -150,6 +131,28 @@ pub unsafe fn end_recorder(driver: &MetalDriver, number: u64) {
 }
 
 impl MetalCommands {
+    fn empty(heap: Heap) -> MetalCommands {
+        MetalCommands(
+            allocator: Id(),
+            arguments: Id(),
+            buffers: Vec.new(heap),
+            used: 0,
+            order: Vec.new(heap),
+            open: None,
+            builds: Vec.new(heap),
+            encoder: .Closed,
+            is_waiting: false,
+            has_waited: false,
+            targets: PassTargets(descriptor: Id(), colors: Array.filled(Id()), depth: Id()),
+            pass_at: 0,
+            has_parts: false,
+            pipeline: MetalPipeline(state: Id()),
+            root: 0,
+            indirect: IndirectDraws.new(heap),
+            error: None,
+        )
+    }
+
     /// Forgets all that was recorded, which no longer runs.
     pub unsafe fn reset(self: &mut Self, driver: &MetalDriver) {
         let commands = &driver.methods.commands
@@ -217,7 +220,11 @@ impl MetalCommands {
         mut build = build
         build.is_waiting = self.is_waiting
         self.is_waiting = false
-        self.builds.push(build)
+        if self.order.reserve(1) is Err(_) || self.builds.push(build) is Err(_) {
+            unsafe { objc_release(build.descriptor) }
+            self.fail_by(.OutOfMemory)
+            return
+        }
         let end = self.builds.len()
         let last = match self.order.last() {
             Some(.Builds(start:, ..)) => Some(*start),
@@ -231,7 +238,7 @@ impl MetalCommands {
             },
             None => end - 1,
         }
-        self.order.push(.Builds(start:, end:))
+        self.add_step(.Builds(start:, end:))
     }
 
     fn forget_builds(self: &mut Self) {
@@ -332,7 +339,7 @@ impl MetalCommands {
             }
             self.end_encoder(driver)
             if self.indirect.finish(driver) is Some(before) {
-                self.order.insert(self.pass_at, .Commands(before))
+                self.go_before(before)
             }
             self.forget_targets(driver)
         }
@@ -341,11 +348,24 @@ impl MetalCommands {
     /// Has the commands of `part` run after those of the parts before it.
     pub unsafe fn run_part(self: &mut Self, part: &mut MetalCommands) {
         if part.indirect.take_finished() is Some(before) {
-            self.order.insert(self.pass_at, .Commands(before))
+            self.go_before(before)
             self.pass_at += 1
         }
         for step in &part.order {
-            self.order.push(*step)
+            self.add_step(*step)
+        }
+    }
+
+    /// Has `buffer` run before the pass.
+    fn go_before(self: &mut Self, buffer: Id) {
+        if self.order.insert(self.pass_at, .Commands(buffer)) is Err(_) {
+            self.fail_by(.OutOfMemory)
+        }
+    }
+
+    fn add_step(self: &mut Self, step: Step) {
+        if self.order.push(step) is Err(_) {
+            self.fail_by(.OutOfMemory)
         }
     }
 
@@ -378,6 +398,10 @@ impl MetalCommands {
         if self.open is Some(buffer) {
             return Some(buffer)
         }
+        if self.order.reserve(1) is Err(_) || self.buffers.reserve(1) is Err(_) {
+            self.fail_by(.OutOfMemory)
+            return None
+        }
         if self.used == self.buffers.len() {
             let new = driver.methods.device.newCommandBuffer
             let buffer = unsafe { (new.call)(driver.device, new.name) }
@@ -385,13 +409,13 @@ impl MetalCommands {
                 self.fail_by(.OutOfMemory)
                 return None
             }
-            self.buffers.push(buffer)
+            self.buffers.push(buffer) catch _ { unreachable() }
         }
         let buffer = self.buffers[self.used]
         self.used += 1
         let begin = driver.methods.commands.beginCommandBufferWithAllocator_
         unsafe { (begin.call)(buffer, begin.name, self.allocator) }
-        self.order.push(.Commands(buffer))
+        self.add_step(.Commands(buffer))
         self.open = Some(buffer)
         Some(buffer)
     }

@@ -37,16 +37,24 @@ pub unsafe fn has_files(methods: &AppKitMethods, info: Id) -> bool {
     }
 }
 
-pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec<String> {
+pub unsafe fn paths(
+    heap: Heap,
+    methods: &AppKitMethods,
+    info: Id,
+) -> Result<Vec<String>, OutOfMemory> {
     let read = methods.drag.readObjectsForClasses_options_
-    unsafe {
+    Ok(unsafe {
         let Asked(board:, classes:, options:) = asked_of(methods, info)
-        paths_of(heap, methods, (read.call)(board, read.name, classes, options))
-    }
+        paths_of(heap, methods, (read.call)(board, read.name, classes, options))?
+    })
 }
 
 /// The paths of a list of `NSURL`s, or of no list.
-pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec<String> {
+pub unsafe fn paths_of(
+    heap: Heap,
+    methods: &AppKitMethods,
+    urls: Id,
+) -> Result<Vec<String>, OutOfMemory> {
     let count = methods.foundation.count
     let path = methods.drag.path
     mut paths = Vec<String>.new(heap)
@@ -56,11 +64,11 @@ pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec<Str
             let url = methods.object.item(urls, nth)
             let text = methods.object.text((path.call)(url, path.name))
             if !text.is_empty() {
-                paths.push(String.from(heap, text))
+                paths.push(String.from(heap, text)?)?
             }
         }
     }
-    paths
+    Ok(paths.move())
 }
 
 /// In the window, as AppKit counts it.

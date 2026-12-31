@@ -18,25 +18,29 @@ use syntax.tokens.Tokens
 pub struct Named { pub at: Span, pub meanings: Vec<Meaning> }
 
 /// The name at `offset` in a file of `program`. `None` where there is none, or one that nothing is known of.
-pub fn named(program: &Program, file: FileId, offset: usize) -> Option<Named> {
-    let token = name_token(program.sources.ast(file), offset)?
+pub fn named(program: &Program, file: FileId, offset: usize) -> Result<Option<Named>, OutOfMemory> {
+    let token = name_token(program.sources.ast(file), offset) else { return Ok(None) }
     let at = program.token_location(file, token).span
     if offset > at.end() {
-        return None
+        return Ok(None)
     }
     mut meanings = Vec<Meaning>.new(program.heap)
-    for name in names_of(program, file)? {
+    for name in (names_of(program, file) else { return Ok(None) }) {
         if name.start == at.start() && name.meaning != .Undeclared {
-            meanings.push(name.meaning)
+            meanings.push(name.meaning)?
         }
     }
-    if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
+    Ok(if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) })
 }
 
 /// The name that `selection` is in, or all of.
-pub fn named_whole(program: &Program, file: FileId, selection: Span) -> Option<Named> {
-    let named = named(program, file, selection.start())?
-    if selection.end() <= named.at.end() { Some(named.move()) } else { None }
+pub fn named_whole(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+) -> Result<Option<Named>, OutOfMemory> {
+    let named = named(program, file, selection.start())? else { return Ok(None) }
+    Ok(if selection.end() <= named.at.end() { Some(named.move()) } else { None })
 }
 
 pub fn names_of(program: &Program, file: FileId) -> Option<&Set<NameUse>> {
@@ -47,15 +51,15 @@ pub fn names_of(program: &Program, file: FileId) -> Option<&Set<NameUse>> {
 pub struct FileNames { names: Vec<NameUse> }
 
 impl FileNames {
-    pub fn new(program: &Program, file: FileId) -> FileNames {
+    pub fn new(program: &Program, file: FileId) -> Result<FileNames, OutOfMemory> {
         mut names = Vec<NameUse>.new(program.heap)
         if names_of(program, file) is Some(met) {
             for one in met {
-                names.push(*one)
+                names.push(*one)?
             }
         }
         names.as_mut_slice().sort_by_key(|it| it.start)
-        FileNames(names: names.move())
+        Ok(FileNames(names: names.move()))
     }
 
     /// The name that starts at `start`: two where it is short for two.
@@ -86,15 +90,19 @@ fn name_token(ast: &Ast, offset: usize) -> Option<TokenId> {
 }
 
 /// Where each thing that is meant at `offset` is declared: the name of it, or the start of a module.
-export fn definitions(program: &Program, file: FileId, offset: usize) -> Vec<Location> {
+export fn definitions(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset) else { return places }
+    let named = named(program, file, offset)? else { return Ok(places.move()) }
     for meaning in &named.meanings {
         if declared_at(program, *meaning) is Some(place) {
-            places.push(place)
+            places.push(place)?
         }
     }
-    places
+    Ok(places.move())
 }
 
 pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
@@ -112,15 +120,19 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
 
 /// Where the type of each value that is meant at `offset` is declared: of a function, that of its result.
 /// None of a type with no declaration, as a number's.
-export fn type_definitions(program: &Program, file: FileId, offset: usize) -> Vec<Location> {
+export fn type_definitions(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset) else { return places }
+    let named = named(program, file, offset)? else { return Ok(places.move()) }
     for meaning in &named.meanings {
         let ty = ty_of(program, *meaning) else { continue }
         let def = item_of(program, ty) else { continue }
-        places.push(program.def_location(def))
+        places.push(program.def_location(def))?
     }
-    places
+    Ok(places.move())
 }
 
 /// The type of the value that a name stands for, or that a call of it gives.
@@ -173,29 +185,38 @@ fn item_of(program: &Program, ty: TyId) -> Option<DefId> {
 
 /// The places in the file that mean one of what is meant at `offset`, its declaration among them, in the
 /// order they are in.
-export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec<Span> {
+export fn uses_in_file(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Vec<Span>, OutOfMemory> {
     mut places = Vec<Span>.new(program.heap)
-    let named = named(program, file, offset) else { return places }
+    let named = named(program, file, offset)? else { return Ok(places.move()) }
     mut tokens = Vec<TokenId>.new(program.heap)
     mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
-        meant.insert(*meaning).drop()
+        meant.insert(*meaning)?.drop()
     }
-    places_of(program, file, &meant, &mut tokens)
+    places_of(program, file, &meant, &mut tokens)?
     for token in &tokens {
-        places.push(program.token_location(file, *token).span)
+        places.push(program.token_location(file, *token).span)?
     }
-    places
+    Ok(places.move())
 }
 
 /// Has `places` be the names of a file that stand for one of `meant`, in the order they are in.
-pub fn places_of(program: &Program, file: FileId, meant: &Set<Meaning>, places: &mut Vec<TokenId>) {
+pub fn places_of(
+    program: &Program,
+    file: FileId,
+    meant: &Set<Meaning>,
+    places: &mut Vec<TokenId>,
+) -> Result<(), OutOfMemory> {
     places.clear()
-    let names = names_of(program, file) else { return }
+    let names = names_of(program, file) else { return Ok(()) }
     let tokens = program.sources.ast(file).tokens()
     for name in names {
         if meant.contains(&name.meaning) {
-            places.push(tokens.at(name.start))
+            places.push(tokens.at(name.start))?
         }
     }
     places.as_mut_slice().sort()
@@ -209,6 +230,7 @@ pub fn places_of(program: &Program, file: FileId, meant: &Set<Meaning>, places: 
         }
     }
     places.truncate(count)
+    Ok(())
 }
 
 /// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.

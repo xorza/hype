@@ -18,9 +18,9 @@ pub fn number_of_object(object: Id) -> u64 {
 }
 
 /// Has `value` in memory of its own until `end`, and gives the number for its handle.
-pub fn new<T>(heap: Heap, value: T) -> u64 {
-    let own: *T = Box.new(heap, value.move()).leak()
-    u64.from(own.address())
+pub fn new<T>(heap: Heap, value: T) -> Result<u64, OutOfMemory> {
+    let own: *T = Box.new(heap, value.move())?.leak()
+    Ok(u64.from(own.address()))
 }
 
 /// The value that `new` gave this number for.

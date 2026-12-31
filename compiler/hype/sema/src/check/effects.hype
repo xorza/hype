@@ -22,7 +22,7 @@ use program.effect_packages.note_effect_use
 use program.error.FieldsOwner
 use program.error.effect_error.{EffectCallee, EffectUser, UnpassedUser}
 use program.names.def_path
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.ty.{Arg, ArgsId, DynTy, TyId}
 use program.used_effect.{EffectsId, effect_pair, effect_reference, operation_visibility}
 use resolve.effect_uses.effect_named
@@ -54,10 +54,10 @@ local fn enter_effect(
     effect_def: DefId,
     ty: TyId,
     token: TokenId,
-) -> BindingId {
-    let binding = hidden(checker, .Effect(effect_def), effect_def, ty, token)
-    checker.walk.in_force.push(InForce(effect_def:, source: .Passed(binding)))
-    binding
+) -> Result<BindingId, OutOfMemory> {
+    let binding = hidden(checker, .Effect(effect_def), effect_def, ty, token)?
+    checker.walk.in_force.push(InForce(effect_def:, source: .Passed(binding)))?
+    Ok(binding)
 }
 
 /// A binding no name in the source reaches, called as `effect` is where an error names it.
@@ -67,20 +67,20 @@ fn hidden(
     effect_def: DefId,
     ty: TyId,
     token: TokenId,
-) -> BindingId {
+) -> Result<BindingId, OutOfMemory> {
     let name = checker.names.program.defs[effect_def].name
     checker.add_binding(token, Binding(name:, ty:, mutability: .Shared, role:))
 }
 
 /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
 /// its path, whose dot no binding's name has.
-local fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
+local fn capture_name(checker: &mut Checker, binding: BindingId) -> Result<Symbol, OutOfMemory> {
     let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
     match role {
-        .Named | .Made => name,
+        .Named | .Made => Ok(name),
         .Effect(effect_def) => {
             let program = &mut *checker.names.program
-            let path = String.from(checker.heap, def_path(program, effect_def))
+            let path = String.from(checker.heap, def_path(program, effect_def))?
             program.symbols.intern(&path)
         },
         .Implementation(..) => panic("a closure holds what is passed for it"),
@@ -95,7 +95,7 @@ local fn in_force(
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result<InForce, Reported> {
+) -> Result<InForce, Stopped> {
     let function = checker.body.function else { panic("a body is being checked") }
     let user = match checker.names.program.defs[function].kind {
         .Comptime => EffectUser.Comptime,
@@ -107,15 +107,17 @@ local fn in_force(
             let found = in_force[back]
             if found.effect_def == effect_def {
                 let at = checker.names.at(node)
-                note_effect_use(checker.names.program, function, effect_def, at)
-                ask(checker, effect_def, callee, node, true)
+                note_effect_use(checker.names.program, function, effect_def, at)?
+                ask(checker, effect_def, callee, node, true)?
                 return Ok(found)
             }
         }
     }
-    ask(checker, effect_def, callee, node, false)
+    ask(checker, effect_def, callee, node, false)?
     let at = checker.names.at(node)
-    fail checker.names.error(.Effect(.EffectUndeclared(effect_def:, callee:, user:, at:)))
+    fail .Reported(
+        checker.names.error(.Effect(.EffectUndeclared(effect_def:, callee:, user:, at:)))?,
+    )
 }
 
 /// Holds the code being checked to have in force the `effect` that `callee`, which is passed nothing
@@ -126,12 +128,12 @@ local fn hold_in_force(
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     match in_force(checker, effect_def, callee, node)?.source {
-        .Passed(binding) | .Kept(binding) => capture(checker, binding, node),
+        .Passed(binding) | .Kept(binding) => capture(checker, binding, node)?,
         .Nothing if !checker.walk.closure_frames.is_empty() => {
             let at = checker.names.at(node)
-            fail checker.names.error(.Effect(.EffectNotHeld(effect_def:, at:)))
+            fail .Reported(checker.names.error(.Effect(.EffectNotHeld(effect_def:, at:)))?)
         },
         .Nothing => { },
     }
@@ -144,17 +146,19 @@ fn effect_value(
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result<ExprId, Reported> {
+) -> Result<ExprId, Stopped> {
     let user = match in_force(checker, effect_def, callee, node)?.source {
         .Passed(binding) => {
-            capture(checker, binding, node)
-            return Ok(checker.push(.Binding(binding), checker.body.hir.bindings[binding].ty, node))
+            capture(checker, binding, node)?
+            return Ok(checker.push(.Binding(binding), checker.body.hir.bindings[binding].ty, node)?)
         },
         .Kept(_) => UnpassedUser.Implementation,
         .Nothing => .OfC,
     }
     let at = checker.names.at(node)
-    fail checker.names.error(.Effect(.EffectNotPassed(effect_def:, callee:, user:, at:)))
+    fail .Reported(
+        checker.names.error(.Effect(.EffectNotPassed(effect_def:, callee:, user:, at:)))?,
+    )
 }
 
 /// What the code being checked passes for `effect` as a pair, at `node`.
@@ -163,10 +167,16 @@ fn effect_as_pair(
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result<ExprId, Reported> {
+) -> Result<ExprId, Stopped> {
     let passed = effect_value(checker, effect_def, callee, node)?
-    let pair = effect_pair(checker.names.program, effect_def)
-    Ok(if checker.ty(passed) == pair { passed } else { checker.push(.Unsize(passed), pair, node) })
+    let pair = effect_pair(checker.names.program, effect_def)?
+    Ok(
+        if checker.ty(passed)? == pair {
+            passed
+        } else {
+            checker.push(.Unsize(passed), pair, node)?
+        },
+    )
 }
 
 /// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
@@ -175,18 +185,22 @@ local fn pass_pair(
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     let passed = effect_as_pair(checker, effect_def, callee, node)?
-    checker.walk.stack.push(passed)
+    checker.walk.stack.push(passed)?
     Ok(())
 }
 
 /// `Fs`, the name of an effect at `node` where a value is: a reference to what is in force for
 /// it, which lives as long as that.
-local fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: NodeId) -> ExprId {
-    match effect_as_pair(checker, effect_def, .Reference, node) {
+local fn reference_to_effect(
+    checker: &mut Checker,
+    effect_def: DefId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    match or_reported(effect_as_pair(checker, effect_def, .Reference, node))? {
         Ok(pair) => {
-            let ty = effect_reference(checker.names.program, effect_def)
+            let ty = effect_reference(checker.names.program, effect_def)?
             checker.push(.Unmark(pair), ty, node)
         },
         Err(_) => checker.error_expr(node),
@@ -195,7 +209,7 @@ local fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: Nod
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be of one
 /// the module being checked sees.
-fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result<(), Reported> {
+fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result<(), Stopped> {
     let program = &*checker.names.program
     let module = program.defs[def].module
     let visibility = operation_visibility(program, def)
@@ -205,7 +219,7 @@ fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result<()
     let at = checker.names.at_token(name)
     let declared = program.def_location(def)
     let seen = audience(program, module, visibility)
-    fail checker.names.error(.Resolve(.Unseen(at:, declared:, seen:)))
+    fail .Reported(checker.names.error(.Resolve(.Unseen(at:, declared:, seen:)))?)
 }
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
@@ -216,14 +230,14 @@ local fn operation_on_reference(
     effect_def: DefId,
     name: TokenId,
     node: NodeId,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     sees_operation(checker, def, name)?
     // One with no `self` is no operation, and is reported.
     if !signature(&mut checker.names, def)?.has_receiver {
-        fail checker.names.assert_reported()
+        fail .Reported(checker.names.assert_reported())
     }
     // What the call gives is known whether the effect is in force or not.
-    hold_in_force(checker, effect_def, .Function(def), node).drop()
+    or_reported(hold_in_force(checker, effect_def, .Function(def), node))?.drop()
     Ok(())
 }
 
@@ -237,33 +251,33 @@ local fn pass_effects(
     instance: ArgsId,
     first: usize,
     node: NodeId,
-) -> Result<(), Reported> {
-    let callee = function_called(checker, def, instance)
+) -> Result<(), Stopped> {
+    let callee = function_called(checker, def, instance)?
     mut param = first
     mut all: Result<(), Reported> = Ok(())
     for nth in 0..checker.names.program.types.effects[effects].len() {
         let used = checker.names.program.types.effects[effects][nth]
         let result = match used.passing {
             .Nothing => {
-                let held = hold_in_force(checker, used.def, callee, node)
+                let held = or_reported(hold_in_force(checker, used.def, callee, node))?
                 if held is Ok(_) {
                     continue
                 }
                 held
             },
-            .Table => pass_pair(checker, used.def, callee, node),
+            .Table => or_reported(pass_pair(checker, used.def, callee, node))?,
             .Direct => {
                 let signature = checker.names.program.signature(def)
                 let declared = checker.names.program.types.lists[signature.params][param]
-                let declared = generic_args.declared(checker, declared, instance)
-                match effect_value(checker, used.def, callee, node) {
+                let declared = generic_args.declared(checker, declared, instance)?
+                match or_reported(effect_value(checker, used.def, callee, node))? {
                     Ok(passed) => Ok({
-                        let found = checker.ty(passed)
+                        let found = checker.ty(passed)?
                         // It is inferred here alone.
-                        if !is_same(checker, found, declared, checker.names.at(node)) {
+                        if !is_same(checker, found, declared, checker.names.at(node))? {
                             checker.names.assert_reported().drop()
                         }
-                        checker.walk.stack.push(passed)
+                        checker.walk.stack.push(passed)?
                     }),
                     Err(reported) => {
                         forget_ty(checker, declared)
@@ -277,7 +291,7 @@ local fn pass_effects(
             all = result
         }
     }
-    all
+    Ok(all?)
 }
 
 /// `Clock.now()`: a call of the operation named at `name` of `effect`, on what is in force
@@ -289,15 +303,11 @@ local fn operation(
     method: MethodName,
     args: NodeList,
     node: NodeId,
-) -> ExprId {
-    let (def:, args: instance, value: receiver) = operation_receiver(
-        checker,
-        effect_def,
-        written,
-        method,
-        node,
-    ) catch _ {
-        arguments_alone(checker, args)
+) -> Result<ExprId, OutOfMemory> {
+    let (def:, args: instance, value: receiver) = or_reported(
+        operation_receiver(checker, effect_def, written, method, node),
+    )? catch _ {
+        arguments_alone(checker, args)?
         return checker.error_expr(node)
     }
     call_function(checker, def, Some(receiver), instance, args, node, .Anything)
@@ -309,46 +319,46 @@ fn operation_receiver(
     written: Option<WrittenArgs>,
     method: MethodName,
     node: NodeId,
-) -> Result<(def: DefId, args: ArgsId, value: ExprId), Reported> {
+) -> Result<(def: DefId, args: ArgsId, value: ExprId), Stopped> {
     let MethodName(at: name, written: own) = method
     if written is Some(_) {
         let at = checker.names.at(node)
-        fail checker.names.error(.Resolve(.NotGeneric(at)))
+        fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
     }
-    let symbol = checker.names.symbol(name)
+    let symbol = checker.names.symbol(name)?
     let at = checker.names.at_token(name)
     let def = checker.names.program.members.item(effect_def, symbol) else {
         let of = FieldsOwner.Def(effect_def)
-        fail checker.names.error(.Check(.NoMethod(of:, at:)))
+        fail .Reported(checker.names.error(.Check(.NoMethod(of:, at:)))?)
     }
     sees_operation(checker, def, name)?
-    checker.names.used(def, at)
+    checker.names.used(def, at)?
     let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
     // One with parameters of its own, or with no `self`, is no operation, and is reported.
     if checker.names.program.defs.generics[def].len() != 1 || !signature.has_receiver {
-        fail checker.names.assert_reported()
+        fail .Reported(checker.names.assert_reported())
     }
-    let passed = effect_value(checker, effect_def, .Operation(def), node) catch _ {
+    let passed = or_reported(effect_value(checker, effect_def, .Operation(def), node))? catch _ {
         // What the call gives is known without the implementation.
         let args = [Arg.Ty(checker.error)]
-        let args = checker.names.program.types.args.intern(&args)
-        return Ok((def:, args:, value: checker.error_expr(node)))
+        let args = checker.names.program.types.args.intern(&args)?
+        return Ok((def:, args:, value: checker.error_expr(node)?))
     }
-    let implementation = checker.ty(passed)
+    let implementation = checker.ty(passed)?
     let implementation = checker.names.program.pointee(implementation)
     let instance = [Arg.Ty(implementation)]
-    let instance = checker.names.program.types.args.intern(&instance)
+    let instance = checker.names.program.types.args.intern(&instance)?
     let this = checker.names.program.types.lists[signature.params][0]
-    let this = declared(checker, this, instance)
+    let this = declared(checker, this, instance)?
     let receiver = match checker.kind(this) {
-        .Ref(..) => if checker.ty(passed) == this {
+        .Ref(..) => if checker.ty(passed)? == this {
             passed
         } else {
-            checker.push(.Implementation(passed), this, node)
+            checker.push(.Implementation(passed), this, node)?
         },
-        _ => checker.error_expr(node),
+        _ => checker.error_expr(node)?,
     }
     Ok((def:, args: instance, value: receiver))
 }
@@ -362,22 +372,22 @@ local fn with_(
     body: NodeId,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
-    let effect_def = effect_named(&mut checker.names, effect_def, .Module)
+) -> Result<ExprId, OutOfMemory> {
+    let effect_def = or_reported(effect_named(&mut checker.names, effect_def, .Module))?
     let value_node = value
-    let value = checker.expr(value, .Anything)
-    let ty = known_or_assoc(checker, checker.body.hir.tys[value], value_node)
+    let value = checker.expr(value, .Anything)?
+    let ty = known_or_assoc(checker, checker.body.hir.tys[value], value_node)?
     // A block that has no implementation would say so at each call in it.
     let effect_def = match effect_def, ty != checker.error {
         Ok(effect_def), true => effect_def,
         _, _ => return checker.error_expr(node),
     }
-    let referred = implementation_behind(checker, effect_def, ty)
+    let referred = implementation_behind(checker, effect_def, ty)?
     let implementation = referred else ty
-    if holds_what_it_asks(checker, effect_def, implementation, value_node) is Err(_) {
+    if or_reported(holds_what_it_asks(checker, effect_def, implementation, value_node))? is Err(_) {
         return checker.error_expr(node)
     }
-    let args = checker.names.program.types.args.intern(&[.Ty(implementation)])
+    let args = checker.names.program.types.args.intern(&[.Ty(implementation)])?
     let bound = checker.names.program.traits.effect_bounds.get(&effect_def)
     checker.body.pending.obligations.push(
         Obligation(
@@ -386,45 +396,49 @@ local fn with_(
             args:,
             node: value_node,
         ),
-    )
+    )?
     let token = checker.names.first_token(node)
     let outer = checker.walk.in_force.len()
     let mark = checker.walk.stack.len()
-    let kept = hidden(checker, .Implementation(effect_def), effect_def, ty, token)
-    let place = checker.push(.Binding(kept), ty, value_node)
+    let kept = hidden(checker, .Implementation(effect_def), effect_def, ty, token)?
+    let place = checker.push(.Binding(kept), ty, value_node)?
     let (lent:, ty:) = if referred is None {
-        let ty = reference(&mut checker.names, .Shared, ty)
+        let ty = reference(&mut checker.names, .Shared, ty)?
         let borrow = Borrow.Shared
-        (lent: checker.push(.Ref(borrow:, place:), ty, value_node), ty:)
+        (lent: checker.push(.Ref(borrow:, place:), ty, value_node)?, ty:)
     } else if checker.kind(implementation) is .Dyn(..) {
-        let ty = effect_pair(checker.names.program, effect_def)
-        (lent: checker.push(.Unmark(place), ty, value_node), ty:)
+        let ty = effect_pair(checker.names.program, effect_def)?
+        (lent: checker.push(.Unmark(place), ty, value_node)?, ty:)
     } else {
         (lent: place, ty:)
     }
-    let passed = enter_effect(checker, effect_def, ty, token)
-    let_hidden(checker, passed, lent, value_node)
-    let stmts = checker.take_list(mark)
-    let tail = checker.expr(body, expect)
+    let passed = enter_effect(checker, effect_def, ty, token)?
+    let_hidden(checker, passed, lent, value_node)?
+    let stmts = checker.take_list(mark)?
+    let tail = checker.expr(body, expect)?
     checker.walk.in_force.truncate(outer)
-    let ty = checker.ty(tail)
+    let ty = checker.ty(tail)?
     let tail = Some(tail)
-    let block = checker.push(.Block(stmts:, tail:), ty, node)
+    let block = checker.push(.Block(stmts:, tail:), ty, node)?
     held(checker, value, kept, block, node)
 }
 
 /// The type of the implementation of `effect` that a value of the type `ty` refers to: `None` where the
 /// value is one itself, or nothing implements the effect.
-fn implementation_behind(checker: &mut Checker, effect_def: DefId, ty: TyId) -> Option<TyId> {
+fn implementation_behind(
+    checker: &mut Checker,
+    effect_def: DefId,
+    ty: TyId,
+) -> Result<Option<TyId>, OutOfMemory> {
     let pointee = match checker.kind(ty) {
-        .Ref(mutability: .Shared, pointee:) => resolved(checker, pointee),
-        _ => return None,
+        .Ref(mutability: .Shared, pointee:) => resolved(checker, pointee)?,
+        _ => return Ok(None),
     }
     let is_one = match checker.kind(pointee) {
         .Dyn(DynTy(def:, ..)) => def == effect_def,
-        _ => !impls_that_may_be(checker, effect_def, pointee).is_empty(),
+        _ => !impls_that_may_be(checker, effect_def, pointee)?.is_empty(),
     }
-    is_one.then(|| pointee)
+    Ok(is_one.then(|| pointee))
 }
 
 /// Holds the code being checked to use each effect that an implementation of `effect`, of the type `ty` and
@@ -434,30 +448,35 @@ fn holds_what_it_asks(
     effect_def: DefId,
     ty: TyId,
     node: NodeId,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     if checker.kind(ty) is .Dyn(..) {
         return hold_in_force(checker, effect_def, .Reference, node)
     }
     mut result: Result<(), Reported> = Ok(())
     // Where more than one still may be the type's, what each asks counts.
-    for (block:, ..) in impls_that_may_be(checker, effect_def, ty) {
+    for (block:, ..) in impls_that_may_be(checker, effect_def, ty)? {
         let effects = checker.names.program.traits.impl_effects.get(&block) else { continue }
         let effects = *effects
         for nth in 0..checker.names.program.types.effects[effects].len() {
             let used = checker.names.program.types.effects[effects][nth]
             let callee = EffectCallee.Implementation(effect_def)
-            if hold_in_force(checker, used.def, callee, node) is Err(reported) {
+            if or_reported(hold_in_force(checker, used.def, callee, node))? is Err(reported) {
                 result = Err(reported)
             }
         }
     }
-    result
+    Ok(result?)
 }
 
 /// Pushes the statement that gives `binding`, which no name reaches, its value.
-fn let_hidden(checker: &mut Checker, binding: BindingId, value: ExprId, node: NodeId) {
+fn let_hidden(
+    checker: &mut Checker,
+    binding: BindingId,
+    value: ExprId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     let ty = checker.body.hir.bindings[binding].ty
-    let pat = push_pat(checker, .Binding(binding), ty, node)
-    let statement = checker.push(.Let(pat:, value:), checker.unit, node)
+    let pat = push_pat(checker, .Binding(binding), ty, node)?
+    let statement = checker.push(.Let(pat:, value:), checker.unit, node)?
     checker.walk.stack.push(statement)
 }

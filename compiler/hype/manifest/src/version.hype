@@ -24,8 +24,8 @@ impl Version {
 }
 
 impl Written for Version {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        reader.read_text(value, .Version, |text| Version.new(text))
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        reader.read_text(value, .Version, |text| Ok(Version.new(text)))
     }
 }
 
@@ -45,13 +45,13 @@ impl Show for Version {
     }
 }
 
-test "a version is three numbers in one order" fn(heap: Heap) {
+test "a version is three numbers in one order" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // From the lowest to the highest: a number and not its text is compared.
     let ordered = ["0.0.0", "0.0.1", "0.1.0", "0.2.0", "0.10.0", "1.0.0", "1.0.4294967295", "2.0.0"]
     for nth in 0..ordered.len() {
         let version = Version.new(ordered[nth]) else { panic("a version") }
-        assert(String.from(heap, version).as_str() == ordered[nth])
-        assert(Version.of_tag(&String.from(heap, "v${ordered[nth]}")) == Some(version))
+        assert(String.from(heap, version)?.as_str() == ordered[nth])
+        assert(Version.of_tag(&String.from(heap, "v${ordered[nth]}")?) == Some(version))
         for other in 0..ordered.len() {
             let other_version = Version.new(ordered[other]) else { panic("a version") }
             assert((version < other_version) == (nth < other))
@@ -81,4 +81,5 @@ test "a version is three numbers in one order" fn(heap: Heap) {
     }
     assert(Version.of_tag("1.2.3") is None)
     assert(Version.of_tag("vv1.2.3") is None)
+    Ok(())
 }

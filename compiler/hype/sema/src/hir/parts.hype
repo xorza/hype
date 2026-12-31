@@ -17,7 +17,7 @@ pub enum Turn {
 pub struct Part { pub part: ExprId, pub turn: Turn }
 
 /// Pushes the parts of an expression, in the order they are evaluated.
-pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
+pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutOfMemory> {
     match hir.tables.exprs[expr] {
         .Literal(_) |
         .Binding(_) |
@@ -41,88 +41,95 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
         .Ref(place: value, ..) |
         .Deref(value) |
         .Move(value) |
-        .Drop(value) => push(out, value, .Once),
-        .Call(args:, ..) => push_all(hir, out, args, .Once),
+        .Drop(value) => push(out, value, .Once)?,
+        .Call(args:, ..) => push_all(hir, out, args, .Once)?,
         .CallFn(callee:, args:) => {
-            push(out, callee, .Once)
-            push_all(hir, out, args, .Once)
+            push(out, callee, .Once)?
+            push_all(hir, out, args, .Once)?
         },
         .Struct(inits) | .Variant(inits:, ..) => for init in items_of(&hir.tables.inits, inits) {
-            push(out, init.value, .Once)
+            push(out, init.value, .Once)?
         },
-        .ArrayOf(items) => push_all(hir, out, items, .Once),
+        .ArrayOf(items) => push_all(hir, out, items, .Once)?,
         .Index(base:, index:) => {
-            push(out, base, .Once)
-            push(out, index, .Once)
+            push(out, base, .Once)?
+            push(out, index, .Once)?
         },
         .Slice(base:, start:, end:, ..) => {
-            push(out, base, .Once)
+            push(out, base, .Once)?
             for one in &[start, end] {
                 if *one is Some(one) {
-                    push(out, one, .Once)
+                    push(out, one, .Once)?
                 }
             }
         },
         .LetElse(value:, otherwise:, ..) => {
-            push(out, value, .Once)
-            push(out, otherwise, .Maybe)
+            push(out, value, .Once)?
+            push(out, otherwise, .Maybe)?
         },
         .MulAdd(floats) => for float in &floats {
-            push(out, *float, .Once)
+            push(out, *float, .Once)?
         },
         .Binary(lhs:, rhs:, ..) => {
-            push(out, lhs, .Once)
-            push(out, rhs, .Once)
+            push(out, lhs, .Once)?
+            push(out, rhs, .Once)?
         },
         .Logic(lhs:, rhs:, ..) => {
-            push(out, lhs, .Once)
-            push(out, rhs, .Maybe)
+            push(out, lhs, .Once)?
+            push(out, rhs, .Maybe)?
         },
         .Assign(place:, value:, ..) => {
-            push(out, place, .Once)
-            push(out, value, .Once)
+            push(out, place, .Once)?
+            push(out, value, .Once)?
         },
         .Block(stmts:, tail:) => {
-            push_all(hir, out, stmts, .Once)
+            push_all(hir, out, stmts, .Once)?
             if tail is Some(tail) {
-                push(out, tail, .Once)
+                push(out, tail, .Once)?
             }
         },
         .If(cond:, then:, otherwise:) => {
-            push(out, cond, .Once)
-            push(out, then, .Maybe)
+            push(out, cond, .Once)?
+            push(out, then, .Maybe)?
             if otherwise is Some(otherwise) {
-                push(out, otherwise, .Maybe)
+                push(out, otherwise, .Maybe)?
             }
         },
-        .Chosen(branches:, ..) => push_all(hir, out, branches, .Maybe),
+        .Chosen(branches:, ..) => push_all(hir, out, branches, .Maybe)?,
         // The condition runs before each turn.
         .While(cond:, body:) => {
-            push(out, cond, .Maybe)
-            push(out, body, .Maybe)
+            push(out, cond, .Maybe)?
+            push(out, body, .Maybe)?
         },
-        .Loop(body) => push(out, body, .Maybe),
+        .Loop(body) => push(out, body, .Maybe)?,
         .Match(scrutinees:, arms:) => {
-            push_all(hir, out, scrutinees, .Once)
+            push_all(hir, out, scrutinees, .Once)?
             for arm in items_of(&hir.tables.arms, arms) {
                 if arm.guard is Some(guard) {
-                    push(out, guard, .Maybe)
+                    push(out, guard, .Maybe)?
                 }
-                push(out, arm.value, .Maybe)
+                push(out, arm.value, .Maybe)?
             }
         },
         // It runs as its block ends.
-        .Defer(value) => push(out, value, .Maybe),
-        .Return(value) => if value is Some(value) { push(out, value, .Once) },
+        .Defer(value) => push(out, value, .Maybe)?,
+        .Return(value) => if value is Some(value) { push(out, value, .Once)? },
     }
+    Ok(())
 }
 
-fn push(out: &mut Vec<Part>, part: ExprId, turn: Turn) {
+fn push(out: &mut Vec<Part>, part: ExprId, turn: Turn) -> Result<(), OutOfMemory> {
     out.push(Part(part:, turn:))
 }
 
-fn push_all(hir: &Hir, out: &mut Vec<Part>, parts: IdList<Expr>, turn: Turn) {
+fn push_all(
+    hir: &Hir,
+    out: &mut Vec<Part>,
+    parts: IdList<Expr>,
+    turn: Turn,
+) -> Result<(), OutOfMemory> {
     for part in hir.tables.lists.get(parts) {
-        push(out, *part, turn)
+        push(out, *part, turn)?
     }
+    Ok(())
 }

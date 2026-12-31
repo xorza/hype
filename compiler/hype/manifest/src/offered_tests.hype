@@ -6,9 +6,9 @@ use syntax.error.SyntaxError
 use syntax.tokens.Tokens
 
 /// What is offered at the `|` of `marked`, in the place of the letters before it.
-fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
+fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> Result<String, OutOfMemory> {
     let (before:, after:) = (marked.split_once("|") else { panic("${marked} has no mark") })
-    let text = String.from(heap, "${before}${after}")
+    let text = String.from(heap, "${before}${after}")?
     let bytes = before.as_bytes()
     mut start = bytes.len()
     while start > 0 && char.from(bytes[start - 1]).is_ascii_letter() {
@@ -16,18 +16,18 @@ fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
     }
     let word = Span.new(start, bytes.len())
     mut errors = Vec<SyntaxError>.new(heap)
-    let tokens = Tokens.lex(heap, &text, &mut errors)
+    let tokens = Tokens.lex(heap, &text, &mut errors)?
     mut names = String.new(heap)
-    for one in offered(heap, file, &tokens, &text, word) {
+    for one in offered(heap, file, &tokens, &text, word)? {
         if !names.is_empty() {
-            names.append(" ")
+            names.append(" ")?
         }
-        names.append("${one.name}:${one.form}")
+        names.append("${one.name}:${one.form}")?
     }
-    names
+    Ok(names.move())
 }
 
-test "what may be written in a manifest is offered" fn(heap: Heap) {
+test "what may be written in a manifest is offered" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let of_source = "Path:Fields Git:Fields"
     let cases = [
         (text: "|", names: "Package:Fields"),
@@ -80,7 +80,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Package()) , |", names: ""),
     ]
     for one in &cases {
-        let names = names_at(heap, .Package, one.text)
+        let names = names_at(heap, .Package, one.text)?
         if names.as_str() != one.names {
             panic("${one.text}: ${names}, and not ${one.names}")
         }
@@ -97,17 +97,18 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Workspace(members: (a: |))", names: ""),
     ]
     for one in &cases {
-        let names = names_at(heap, .Workspace, one.text)
+        let names = names_at(heap, .Workspace, one.text)?
         if names.as_str() != one.names {
             panic("${one.text}: ${names}, and not ${one.names}")
         }
     }
+    Ok(())
 }
 
-test "what is offered says what it is for" fn(heap: Heap) {
+test "what is offered says what it is for" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut errors = Vec<SyntaxError>.new(heap)
-    let tokens = Tokens.lex(heap, "Package()", &mut errors)
-    let all = offered(heap, .Package, &tokens, "Package()", Span.new(8, 8))
+    let tokens = Tokens.lex(heap, "Package()", &mut errors)?
+    let all = offered(heap, .Package, &tokens, "Package()", Span.new(8, 8))?
     assert(all[3].name.as_str() == "has_unsafe")
     assert(
         all[3].about.as_str() ==
@@ -115,4 +116,5 @@ test "what is offered says what it is for" fn(heap: Heap) {
     )
     // Each has some words.
     assert(all.iter().all(|one| one.about.len() > 10))
+    Ok(())
 }

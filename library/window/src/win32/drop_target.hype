@@ -4,9 +4,11 @@
 
 use core.mem.replace
 use core.target
+use desktop_error.DesktopError
 use event.Event
 use event_queue.EventQueue
-use placed.{end_placed, room}
+use placed
+use placed.end_placed
 use platform.windows.ole32
 use platform.windows.ole32.{
     CF_HDROP, FORMATETC, GUID, IDataObject, IDropTargetVtbl, IID_IDropTarget, IID_IUnknown,
@@ -47,7 +49,7 @@ impl DropTarget {
         handle: isize,
         window: WindowId,
         events: *mut EventQueue,
-    ) -> Result<*mut DropTarget, i32> {
+    ) -> Result<*mut DropTarget, DesktopError> {
         unsafe {
             let table = IDropTargetVtbl(
                 QueryInterface: query,
@@ -58,7 +60,7 @@ impl DropTarget {
                 DragLeave: leave,
                 Drop: drop_files,
             )
-            let target: *mut DropTarget = room(heap)
+            let target: *mut DropTarget = placed.room(heap)?
             target.write(
                 DropTarget(
                     object: Object(table: &(*target).table, target: target.cast()),
@@ -74,7 +76,7 @@ impl DropTarget {
             let result = RegisterDragDrop(handle, (*target).as_object())
             if result != ole32.S_OK {
                 release((*target).as_object()).drop()
-                fail result
+                fail .Refused(result)
             }
             Ok(target)
         }
@@ -206,7 +208,12 @@ extern fn drop_files(
         if replace(&mut (*target).over, None) is None {
             return ole32.S_OK
         }
-        let paths = paths_of((*target).heap, data)
+        let paths = paths_of((*target).heap, data) catch _ {
+            if (*target).events is Some(events) {
+                (*events).lose()
+            }
+            Vec.new((*target).heap)
+        }
         let window = (*target).window
         if paths.is_empty() {
             (*target).tell(.FilesLeft(window))
@@ -220,25 +227,33 @@ extern fn drop_files(
 }
 
 /// The paths of what is dragged, but those that are no UTF-16.
-unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec<String> {
+unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Result<Vec<String>, OutOfMemory> {
     mut paths = Vec<String>.new(heap)
     mut medium = STGMEDIUM()
     unsafe {
         if ((*(*data).lpVtbl).GetData)(data, &FILES, &mut medium) != ole32.S_OK {
-            return paths.move()
+            return Ok(paths.move())
         }
-        for nth in 0..DragQueryFileW(medium.hGlobal, DRAG_QUERY_COUNT, None, 0) {
-            let len = DragQueryFileW(medium.hGlobal, nth, None, 0) + 1
-            mut units = Vec.filled(heap, usize.from(len), 0_u16)
+        let done = add_paths(heap, medium.hGlobal, &mut paths)
+        ReleaseStgMedium(&mut medium)
+        done?
+    }
+    Ok(paths.move())
+}
+
+unsafe fn add_paths(heap: Heap, files: isize, paths: &mut Vec<String>) -> Result<(), OutOfMemory> {
+    unsafe {
+        for nth in 0..DragQueryFileW(files, DRAG_QUERY_COUNT, None, 0) {
+            let len = DragQueryFileW(files, nth, None, 0) + 1
+            mut units = Vec.filled(heap, usize.from(len), 0_u16)?
             let room = units.as_mut_slice().as_mut_ptr()
-            DragQueryFileW(medium.hGlobal, nth, Some(room), len).drop()
-            let path = narrow(heap, &units)
+            DragQueryFileW(files, nth, Some(room), len).drop()
+            let path = narrow(heap, &units)?
             // Half a character became another one.
-            if wide(heap, &path).as_slice() == units.as_slice() {
-                paths.push(path.move())
+            if wide(heap, &path)?.as_slice() == units.as_slice() {
+                paths.push(path.move())?
             }
         }
-        ReleaseStgMedium(&mut medium)
     }
-    paths
+    Ok(())
 }

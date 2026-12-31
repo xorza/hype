@@ -39,7 +39,9 @@ comptime ABOUT: About = About(
     says: "Speaks TLS by `hype.tls` as a client",
 )
 
-async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
+async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
+    heap: Heap,
+) -> Result<u8, OutOfMemory> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -51,7 +53,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     mut config = ClientConfig.new(heap, &trust)
     mut protocols = Vec<&Str>.new(heap)
     if &asked.protocol is Some(protocol) {
-        protocols.push(protocol)
+        protocols.push(protocol)?
     }
     if &asked.certificate is Some(certificate) {
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
@@ -62,10 +64,10 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     for _ in 0..asked.count {
         ask(heap, asked.port, &config, &protocols, server_name, &input).await() catch error {
             Out.print_error(error)
-            return 1
+            return Ok(1)
         }
     }
-    0
+    Ok(0)
 }
 
 async fn ask{Clock, Net, Out, Random, Tasks}(
@@ -88,7 +90,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
-    let protocol = stream.protocol(heap) else String.from(heap, "-")
+    let protocol = stream.protocol(heap)? else String.from(heap, "-")?
     let output = talk(heap, &stream, input).await()?
     Out.print("${stream.handshake_kind()} ${protocol}\n${output}")
     return Ok(())
@@ -120,6 +122,6 @@ async fn read_all{Clock, Net, Random}(heap: Heap, stream: &TlsStream) -> Result<
         if count == 0 {
             return Ok(String.from_bytes(output.move()) else { panic("no text came") })
         }
-        output.push_all(&room[..count])
+        output.push_all(&room[..count])?
     }
 }

@@ -98,9 +98,9 @@ pub fn verify_certificate(
     now: Time,
 ) -> Result<(), CertificateError> {
     mut certificates = Vec<Object>.new(heap)
-    certificates.push(Object.certificate(end_entity)?)
+    certificates.push(Object.certificate(end_entity)?)?
     for cert in intermediates {
-        certificates.push(Object.certificate(*cert)?)
+        certificates.push(Object.certificate(*cert)?)?
     }
 
     // Create our verification policy suitable for verifying TLS chains.
@@ -130,7 +130,7 @@ pub fn verify_certificate(
     // always place the end-entity certificate at the start.
     //
     // Ref: https://developer.apple.com/documentation/security/1401555-sectrustcreatewithcertificates
-    let certificates = Object.array(heap, &certificates)
+    let certificates = Object.array(heap, &certificates)?
     mut trust: Option<*mut u8> = None
     done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
     let trust = Object.made(trust)
@@ -150,9 +150,9 @@ pub fn verify_certificate(
     if extra_roots.len() > 0 {
         mut anchors = Vec<Object>.new(heap)
         for root in extra_roots {
-            anchors.push(Object.certificate(*root)?)
+            anchors.push(Object.certificate(*root)?)?
         }
-        let anchors = Object.array(heap, &anchors)
+        let anchors = Object.array(heap, &anchors)?
         done(unsafe { SecTrustSetAnchorCertificates(trust.at, anchors.at) })?
         // We want to trust both the system-installed and the extra roots. This must be set
         // since calling `SecTrustSetAnchorCertificates` "disables the trusting of any
@@ -208,15 +208,17 @@ impl Object {
     }
 
     /// The array keeps what is in it.
-    fn array(heap: Heap, objects: &[Object]) -> Object {
+    fn array(heap: Heap, objects: &[Object]) -> Result<Object, OutOfMemory> {
         mut values = Vec<usize>.new(heap)
         for object in objects {
-            values.push(object.at.address())
+            values.push(object.at.address())?
         }
         let count = isize.from(values.len())
-        Object.made(unsafe {
-            CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
-        })
+        Ok(
+            Object.made(unsafe {
+                CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
+            }),
+        )
     }
 }
 

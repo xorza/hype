@@ -27,39 +27,44 @@ local comptime CONTINUE_SEARCH: u64 = 0
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to the standard error: 0
 /// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
-local fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
-    asm.mov_imm(RCX, STDERR)
-    asm.call_system(names.import("GetStdHandle", None))
-    asm.mov(RCX, RAX)
-    asm.mov(RDX, bytes)
-    asm.mov(R8, len)
-    asm.address(R9, WRITTEN)
+local fn write_error(
+    asm: &mut X64Assembler,
+    names: &mut Names,
+    bytes: Reg,
+    len: Reg,
+) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RCX, STDERR)?
+    asm.call_system(names.import("GetStdHandle", None)?)?
+    asm.mov(RCX, RAX)?
+    asm.mov(RDX, bytes)?
+    asm.mov(R8, len)?
+    asm.address(R9, WRITTEN)?
     // No place in the file is given, and nothing is written yet.
-    asm.mov_imm(RAX, 0)
-    asm.store(.X, RAX, OVERLAPPED)
-    asm.store(.X, RAX, WRITTEN)
-    asm.call_system(names.import("WriteFile", None))
+    asm.mov_imm(RAX, 0)?
+    asm.store(.X, RAX, OVERLAPPED)?
+    asm.store(.X, RAX, WRITTEN)?
+    asm.call_system(names.import("WriteFile", None)?)?
     asm.load(.W, .Zero, RAX, WRITTEN)
 }
 
 /// The status is in `rax`, whose low half the system takes.
-local fn exit(asm: &mut X64Assembler, names: &mut Names) {
-    asm.mov(RCX, RAX)
-    asm.call_system(names.import("ExitProcess", None))
+local fn exit(asm: &mut X64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
+    asm.mov(RCX, RAX)?
+    asm.call_system(names.import("ExitProcess", None)?)
 }
 
 /// Ends this thread alone.
-local fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
-    asm.mov_imm(RCX, 0)
-    asm.call_system(names.import("ExitThread", None))
+local fn exit_thread(asm: &mut X64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RCX, 0)?
+    asm.call_system(names.import("ExitThread", None)?)
 }
 
 /// Goes to `other` where the exception that `rcx` leads to is no `STATUS_STACK_OVERFLOW`. No register that
 /// Windows has kept is lost.
-local fn if_no_overflow(asm: &mut X64Assembler, other: Label) {
-    asm.load(.X, .Zero, RAX, Mem(base: RCX, offset: 0))
-    asm.load(.W, .Zero, RAX, Mem(base: RAX, offset: 0))
-    asm.mov_imm(RDX, STACK_OVERFLOW)
-    asm.arith(.Cmp, RAX, RDX)
+local fn if_no_overflow(asm: &mut X64Assembler, other: Label) -> Result<(), OutOfMemory> {
+    asm.load(.X, .Zero, RAX, Mem(base: RCX, offset: 0))?
+    asm.load(.W, .Zero, RAX, Mem(base: RAX, offset: 0))?
+    asm.mov_imm(RDX, STACK_OVERFLOW)?
+    asm.arith(.Cmp, RAX, RDX)?
     asm.branch_if(.Ne, other)
 }

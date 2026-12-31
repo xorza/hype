@@ -19,12 +19,14 @@ pub struct CommitWatch {
 }
 
 impl CommitWatch {
-    pub fn new(heap: Heap, queue: QueueMethods) -> &CommitWatch {
-        Box.new(
-            heap,
-            CommitWatch(heap:, queue:, pending: Atomic.new(0), has_failed: Atomic.new(false)),
+    pub fn new(heap: Heap, queue: QueueMethods) -> Result<&CommitWatch, OutOfMemory> {
+        Ok(
+            Box.new(
+                heap,
+                CommitWatch(heap:, queue:, pending: Atomic.new(0), has_failed: Atomic.new(false)),
+            )?
+                .leak(),
         )
-            .leak()
     }
 
     /// What Metal is to call, for as long as this is there.
@@ -85,8 +87,10 @@ unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_copy(block: *u8) -> *mut u8
 @when(test)
 unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_release(block: *u8)
 
-test "what Metal keeps of the handler is its own, and tells the watch" fn(heap: Heap) {
-    let watch = CommitWatch.new(heap, QueueMethods.load())
+test "what Metal keeps of the handler is its own, and tells the watch" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let watch = CommitWatch.new(heap, QueueMethods.load())?
     watch.expect()
     unsafe {
         let own = watch.handler()
@@ -99,4 +103,5 @@ test "what Metal keeps of the handler is its own, and tells the watch" fn(heap: 
         watch.end()
         _Block_release(kept.cast())
     }
+    Ok(())
 }

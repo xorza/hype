@@ -31,13 +31,18 @@ impl<A: Alloc + Copy> CodeLengths<A> {
 
     /// Sets `lens` to the length of each symbol's code, by how often each comes: none is over `len_max`, and one that never comes has none. By
     /// [package-merge](https://en.wikipedia.org/wiki/Package-merge_algorithm), which gives the least there is. A lone symbol has a code of one bit.
-    pub fn find(self: &mut Self, counts: &[u32], len_max: u8, lens: &mut [u8]) {
+    pub fn find(
+        self: &mut Self,
+        counts: &[u32],
+        len_max: u8,
+        lens: &mut [u8],
+    ) -> Result<(), OutOfMemory> {
         assert(counts.len() == lens.len())
         self.used.clear()
         for (at: symbol, item: count) in counts.iter().enumerate() {
             lens[symbol] = 0
             if *count > 0 {
-                self.used.push(Used(symbol: u32.from(symbol), count: *count))
+                self.used.push(Used(symbol: u32.from(symbol), count: *count))?
             }
         }
         let used = self.used.as_mut_slice()
@@ -46,7 +51,7 @@ impl<A: Alloc + Copy> CodeLengths<A> {
             for one in &*used {
                 lens[usize.from(one.symbol)] = 1
             }
-            return
+            return Ok(())
         }
         used.sort_by(|a, b| match a.count.cmp(&b.count) {
             .Equal => a.symbol.cmp(&b.symbol),
@@ -56,7 +61,7 @@ impl<A: Alloc + Copy> CodeLengths<A> {
         self.is_symbol.clear()
         self.starts.clear()
         for _ in 0..len_max {
-            self.starts.push(self.is_symbol.len())
+            self.starts.push(self.is_symbol.len())?
             self.counts.clear()
             mut symbol = 0_usize
             mut pair = 0_usize
@@ -77,17 +82,17 @@ impl<A: Alloc + Copy> CodeLengths<A> {
                     None, Some(_) => false,
                     None, None => break,
                 }
-                self.is_symbol.push(is_symbol)
+                self.is_symbol.push(is_symbol)?
                 if is_symbol {
-                    self.counts.push(self.used[symbol].count)
+                    self.counts.push(self.used[symbol].count)?
                     symbol += 1
                 } else {
-                    self.counts.push(self.last[pair] + self.last[pair + 1])
+                    self.counts.push(self.last[pair] + self.last[pair + 1])?
                     pair += 2
                 }
             }
             self.last.clear()
-            self.last.push_all(&self.counts)
+            self.last.push_all(&self.counts)?
         }
         // Of the last level the first `2 * n - 2` are taken, and of each before it both that each pair is of.
         mut taken = 2 * self.used.len() - 2
@@ -101,10 +106,11 @@ impl<A: Alloc + Copy> CodeLengths<A> {
             }
             taken = 2 * (taken - symbols)
         }
+        Ok(())
     }
 }
 
-test "the codes are the shortest, up to a length" fn(heap: Heap) {
+test "the codes are the shortest, up to a length" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut finder = CodeLengths.new(heap)
     mut lens = Array<u8, 6>.filled(9)
     // How many bits they take in all is the least of every choice of lengths that leaves a code for each, tried one by one.
@@ -113,7 +119,7 @@ test "the codes are the shortest, up to a length" fn(heap: Heap) {
         (counts: [1, 1, 2, 3, 5, 8], len_max: 4, lens: [4, 4, 3, 2, 2, 2], bits: 46),
         (counts: [1, 1, 2, 3, 5, 8], len_max: 3, lens: [3, 3, 3, 3, 2, 2], bits: 47),
     ] {
-        finder.find(counts, *len_max, &mut lens)
+        finder.find(counts, *len_max, &mut lens)?
         assert(lens == *wanted)
         mut sum = 0_u32
         for symbol in 0..6_usize {
@@ -121,10 +127,11 @@ test "the codes are the shortest, up to a length" fn(heap: Heap) {
         }
         assert(sum == *bits)
     }
-    finder.find(&[0, 7, 0, 0, 0, 0], 15, &mut lens)
+    finder.find(&[0, 7, 0, 0, 0, 0], 15, &mut lens)?
     assert(lens == [0, 1, 0, 0, 0, 0])
-    finder.find(&[0, 7, 0, 1, 0, 0], 15, &mut lens)
+    finder.find(&[0, 7, 0, 1, 0, 0], 15, &mut lens)?
     assert(lens == [0, 1, 0, 1, 0, 0])
-    finder.find(&[0, 0, 0, 0, 0, 0], 15, &mut lens)
+    finder.find(&[0, 0, 0, 0, 0, 0], 15, &mut lens)?
     assert(lens == [0, 0, 0, 0, 0, 0])
+    Ok(())
 }

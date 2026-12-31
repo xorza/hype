@@ -39,11 +39,13 @@ export struct JsonNumber { text: String }
 
 impl JsonNumber {
     /// The number that `text` is by the rules of JSON: `-1.5e3`, and not `+1`, `.5` or `inf`.
-    export fn parse(heap: Heap, text: &Str) -> Option<JsonNumber> {
+    export fn parse(heap: Heap, text: &Str) -> Result<Option<JsonNumber>, OutOfMemory> {
         mut source = JsonSource.new(heap, text, .Refused)
-        let text = source.digits() catch _ { return None }
-        source.finish() catch _ { return None }
-        Some(JsonNumber(text: text.move()))
+        match whole_number(&mut source) {
+            Ok(text) => Ok(Some(JsonNumber(text: text.move()))),
+            Err(error) if error.kind() == .OutOfMemory => fail OutOfMemory(),
+            Err(_) => Ok(None),
+        }
     }
 
     /// Of a text that is known to be one.
@@ -77,18 +79,25 @@ impl Encode for JsonNumber {
     }
 }
 
+/// The digits of a number that nothing follows.
+fn whole_number(source: &mut JsonSource) -> Result<String, ReadError> {
+    let text = source.digits()?
+    source.finish()?
+    Ok(text.move())
+}
+
 impl Decode for JsonNumber {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let text = from.digits()?
-        Ok(JsonNumber.parse(from.heap(), &text) else {
+        Ok(JsonNumber.parse(from.heap(), &text)? else {
             fail ReadError.new(from.heap(), .Malformed, at)
         })
     }
 }
 
 impl Shaped for JsonNumber {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Text)
     }
 }
@@ -117,8 +126,8 @@ impl Decode for Json {
         }
     }
 
-    fn where_missing(_heap: Heap) -> Option<Self> {
-        Some(.Null)
+    fn where_missing(_heap: Heap) -> Result<Option<Self>, OutOfMemory> {
+        Ok(Some(.Null))
     }
 
     fn is_like_none() -> bool {

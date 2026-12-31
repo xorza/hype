@@ -77,14 +77,15 @@ impl<A: Alloc + Copy> Frame<A> {
         max(samples + max(known, picture), if is_turned { picture * 2 } else { 0 })
     }
 
-    pub fn make_room(self: &mut Self) {
+    pub fn make_room(self: &mut Self) -> Result<(), OutOfMemory> {
         for part in &mut self.parts {
             let blocks = part.blocks_across * part.blocks_down
-            part.samples.resize(blocks * 64, 0)
+            part.samples.resize(blocks * 64, 0)?
             if self.is_progressive {
-                part.known.resize(blocks * 64, 0)
+                part.known.resize(blocks * 64, 0)?
             }
         }
+        Ok(())
     }
 }
 

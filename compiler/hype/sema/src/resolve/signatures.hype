@@ -5,7 +5,7 @@ use program.audience.audience_of_member
 use program.def.{Def, DefId}
 use program.error.effect_error.OperationWhy
 use program.marker.MarkerKind
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.Signature
 use program.ty.TyId
@@ -24,79 +24,82 @@ use types.named_values.signature_with_values
 use types.open_fns.DeclaredTypes
 
 /// What the declaration of a function states, read once.
-pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
+pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopped> {
     match resolver.program.defs.signatures[def] {
         .Done(Ok(signature)) => {
-            let settled = signature_with_values(resolver.program, def, signature)
+            let settled = signature_with_values(resolver.program, def, signature)?
             resolver.program.defs.signatures[def] = .Done(Ok(settled))
             return Ok(settled)
         },
-        .Done(Err(reported)) => fail reported,
+        .Done(Err(reported)) => fail .Reported(reported),
         .Running => panic("no signature is marked as being read"),
         // One is asked for again as it is read where it names a value that calls the function: the value
         // needs itself, which is told of it.
         .Pending => { },
     }
-    let signature = resolver.read_of(def, |resolver| {
-        if resolver.program.defs[def].kind == .ExternLet {
-            variable_signature(resolver, def)
-        } else {
-            hold_head(resolver, def)
-            read_signature(resolver, def)
-        }
-    })
+    let signature = or_reported(
+        resolver.read_of(def, |resolver| {
+            if resolver.program.defs[def].kind == .ExternLet {
+                variable_signature(resolver, def)
+            } else {
+                hold_head(resolver, def)?
+                read_signature(resolver, def)
+            }
+        }),
+    )?
     resolver.program.defs.signatures[def] = .Done(signature)
-    signature
+    Ok(signature?)
 }
 
 /// Holds how the function `def` is declared, but for its types, to what one of its kind may be.
-fn hold_head(resolver: &mut Resolver, def: DefId) {
+fn hold_head(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
     let Def(kind:, node:, ..) = resolver.program.defs[def]
     let Function(safety:, linkage:, name:, variadic:, ..) = resolver.function(node)
     if kind == .ExternFn && safety == .Safe {
         let at = resolver.at_token(resolver.token_of(node, .KwExtern))
-        resolver.error(.Resolve(.SafeExtern(at))).drop()
+        resolver.error(.Resolve(.SafeExtern(at)))?.drop()
     }
     if kind == .Fn && variadic is Some(variadic) {
         let at = resolver.at_token(variadic)
-        resolver.error(.Resolve(.VariadicOwn(at))).drop()
+        resolver.error(.Resolve(.VariadicOwn(at)))?.drop()
     }
     let generics = resolver.program.defs.generics[def]
     if kind == .Fn && linkage == .Extern && !generics.is_empty() {
         let at = resolver.at(resolver.program.defs.generic_params[generics.start()].node)
-        resolver.error(.Resolve(.ExternGeneric(at))).drop()
+        resolver.error(.Resolve(.ExternGeneric(at)))?.drop()
     }
     if (kind == .ExternFn || safety == .Unsafe) &&
             resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.at_token(name)
-        resolver.error(.Resolve(.UnsafeRefused(at))).drop()
+        resolver.error(.Resolve(.UnsafeRefused(at)))?.drop()
     }
+    Ok(())
 }
 
 /// Of the variable `def` of a library: what gives its address.
-fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
+fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopped> {
     let node = resolver.program.defs[def].node
     let .ExternLet(safety:, mutability:, ty: written, ..) = resolver.node(node) else {
         panic("a variable of a library is declared by itself")
     }
     if safety == .Safe {
         let at = resolver.at_token(resolver.token_of(node, .KwExtern))
-        resolver.error(.Resolve(.SafeExternLet(at))).drop()
+        resolver.error(.Resolve(.SafeExternLet(at)))?.drop()
     }
     if resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.program.def_location(def)
-        resolver.error(.Resolve(.UnsafeRefused(at))).drop()
+        resolver.error(.Resolve(.UnsafeRefused(at)))?.drop()
     }
-    let audience = audience_of_member(resolver.program, def)
-    let pointee = ty(resolver, written, audience)
+    let audience = audience_of_member(resolver.program, def)?
+    let pointee = ty(resolver, written, audience)?
     if !is_c_field(resolver, pointee) {
         let at = resolver.at(written)
-        fail resolver.error(.Resolve(.ExternLetType(at)))
+        fail .Reported(resolver.error(.Resolve(.ExternLetType(at)))?)
     }
     Ok(
         Signature(
-            params: resolver.program.types.lists.intern(&[]),
-            ret: resolver.intern(.Ptr(mutability:, pointee:)),
+            params: resolver.program.types.lists.intern(&[])?,
+            ret: resolver.intern(.Ptr(mutability:, pointee:))?,
             has_receiver: false,
             safety: .Unsafe,
             asyncness: .Plain,
@@ -109,14 +112,17 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, 
     )
 }
 
-fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
+fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopped> {
     let function = resolver.program.defs[def]
     let self_of = match resolver.scope.self_of {
         Some(of) => Some(of?),
         None => None,
     }
-    let audience = audience_of_member(resolver.program, def)
-    let self_ty = self_of.map(|of| resolver.self_of_ty(of))
+    let audience = audience_of_member(resolver.program, def)?
+    let self_ty = match self_of {
+        Some(of) => Some(resolver.self_of_ty(of)?),
+        None => None,
+    }
     let Function(
         attributes:,
         asyncness:,
@@ -132,7 +138,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     ) = resolver.function(function.node)
     // What it takes and gives is not known by the rest of its head.
     if resolver.is_head_broken(function.node, body) {
-        fail resolver.assert_reported()
+        fail .Reported(resolver.assert_reported())
     }
     mut unsupported: Result<(), Reported> = Ok(())
     mut is_intrinsic = false
@@ -143,7 +149,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         let marker = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, marker) {
             .Intrinsic => is_intrinsic = function.kind == .Fn && linkage == .Own,
-            .Own => own_marker(resolver, def, function.node, marker),
+            .Own => own_marker(resolver, def, function.node, marker)?,
             // What it takes and gives is not known under a marker that is not.
             .Unknown => unsupported = Err(resolver.assert_reported()),
             _ => { },
@@ -156,7 +162,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     if operation_of is Some(_) && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
         let why = OperationWhy.Uses
-        resolver.error(.Effect(.OperationForm(why:, at:))).drop()
+        resolver.error(.Effect(.OperationForm(why:, at:)))?.drop()
     }
     mut receiver: Result<bool, Reported> = Ok(false)
     mut tys = Vec<TyId>.new(resolver.program.heap)
@@ -165,10 +171,10 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         let .Param(name:, ty: written, ..) = resolver.node(resolver.nth(params, nth)) else {
             panic("a tree with no error holds whole parameters")
         }
-        let ty = ty(resolver, written, audience)
-        tys.push(ty)
-        names.push(Some(name))
-        resolver.note_binding(name, name)
+        let ty = ty(resolver, written, audience)?
+        tys.push(ty)?
+        names.push(Some(name))?
+        resolver.note_binding(name, name)?
         let self_ty = (match self_ty {
             Some(found) => (resolver.token_text(name) == "self").then(|| found),
             None => None,
@@ -179,7 +185,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
             (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
         }
         receiver = match at {
-            Some(at) => Err(resolver.error(.Resolve(.Receiver(at)))),
+            Some(at) => Err(resolver.error(.Resolve(.Receiver(at)))?),
             None => match receiver {
                 Ok(_) => Ok(true),
                 Err(reported) => Err(reported),
@@ -188,15 +194,15 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     }
     let returned = Returned(ret:, from:)
     let ret = match ret {
-        Some(ret) => ty(resolver, ret, audience),
-        None => resolver.intern(.Unit),
+        Some(ret) => ty(resolver, ret, audience)?,
+        None => resolver.intern(.Unit)?,
     }
     let has_receiver = receiver?
     let of = result_of(resolver.program, def, has_receiver)
     let effects = effects?
-    param_names(resolver, &names)
-    effect_params_of(resolver, def, effects, &mut tys)
-    let listed = resolver.program.types.lists.intern(&tys)
+    param_names(resolver, &names)?
+    effect_params_of(resolver, def, effects, &mut tys)?
+    let listed = resolver.program.types.lists.intern(&tys)?
     mut signature = Signature(
         params: listed,
         ret:,
@@ -213,9 +219,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         given_params: NO_POSITIONS,
     )
     if operation_of is Some(_) && function.parent is .Trait(..) {
-        operation_form(resolver, def, signature)
+        operation_form(resolver, def, signature)?
     }
-    let passed = passed_effects(resolver.program, effects)
+    let passed = passed_effects(resolver.program, effects)?
     let params_named = FromParams(
         names: &names,
         effects: &passed,
@@ -232,7 +238,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     // An impl's function is held to its trait's, which says whether it needs a word, and an `extern`
     // one takes no reference.
     if linkage == .Own && !(self_of is Some(.Impl(..))) {
-        reports_several(resolver, params, listed, returned, signature.result_from).drop()
+        reports_several(resolver, params, listed, returned, signature.result_from)?.drop()
     }
     if is_intrinsic {
         intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?
@@ -242,23 +248,24 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
 
 /// Tells of each parameter, named at one of `names`, that has the language's name or that of one before it:
 /// here, as one of a function with no body or of a library that is not checked is wrong as well.
-fn param_names(resolver: &mut Resolver, names: &[Option<TokenId>]) {
+fn param_names(resolver: &mut Resolver, names: &[Option<TokenId>]) -> Result<(), OutOfMemory> {
     for nth in 0..names.len() {
         let token = names[nth] else { continue }
-        if resolver.declarable(token) is Err(_) {
+        if or_reported(resolver.declarable(token))? is Err(_) {
             continue
         }
-        let name = resolver.symbol(token)
+        let name = resolver.symbol(token)?
         for back in (0..nth).rev() {
             let first = names[back] else { continue }
-            if resolver.symbol(first) == name {
+            if resolver.symbol(first)? == name {
                 let at = resolver.at_token(token)
                 let first = resolver.at_token(first)
-                resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
+                resolver.error(.Resolve(.Redeclared(at:, first:)))?.drop()
                 break
             }
         }
     }
+    Ok(())
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

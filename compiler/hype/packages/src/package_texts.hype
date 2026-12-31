@@ -89,18 +89,18 @@ impl PackageTexts {
         graph: &mut PackageGraph,
     ) -> Result<PackageTexts, LoadError> {
         graph.resolve()?
-        let is_read = Vec.filled(heap, graph.nodes.len(), false)
+        let is_read = Vec.filled(heap, graph.nodes.len(), false)?
         mut reading = Reading(
             heap:,
             texts: PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap)),
             is_read: is_read.move(),
-            depths: Vec.filled(heap, graph.nodes.len(), 0),
+            depths: Vec.filled(heap, graph.nodes.len(), 0)?,
         )
         for nth in 0..graph.roots.len() {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
         reading.read_library(graph)?
-        Ok(reading.move().ranked(graph))
+        Ok(reading.move().ranked(graph)?)
     }
 }
 
@@ -155,34 +155,37 @@ impl Reading {
         library: Library,
     ) -> Result<(), LoadError> {
         let heap = self.heap
-        let folder = library_folder(heap, reader)
+        let folder = library_folder(heap, reader)?
         mut manifest: Option<SourceFile> = None
         mut module_count = 0_usize
-        for held in held_files(heap) {
+        for held in held_files(heap)? {
             if held.library != library {
                 continue
             }
             let shown = match &folder {
                 // As the cache has them.
-                Some(folder) => join(heap, folder, held.path),
-                None => String.from(heap, "${library.name()}/${held.inner()}"),
+                Some(folder) => join(heap, folder, held.path)?,
+                None => String.from(heap, "${library.name()}/${held.inner()}")?,
             }
-            let text = reader.text(heap, &shown) else held.text
-            let file = package_files.source(heap, shown.move(), String.from(heap, text))?
+            let text = reader.text(heap, &shown)? else held.text
+            let file = package_files.source(heap, shown.move(), String.from(heap, text)?)?
             if held.inner() == MANIFEST_FILE {
                 manifest = Some(file.move())
                 continue
             }
             let path = held.inner()
             let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
-            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))
+            mut path = Vec<String>.new(heap)
+            for name in module.split('/') {
+                path.push(String.from(heap, name)?)?
+            }
+            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))?
             module_count += 1
         }
         let manifest = manifest.move() else { panic("each package has one") }
         self.texts.packages.push(
             PackageText(of: .Held(library), manifest: manifest.move(), module_count:),
-        )
+        )?
         Ok(())
     }
 
@@ -200,7 +203,7 @@ impl Reading {
         self.read_package(graph, node)?
         // The one asked for first: at most one a package, each read once.
         mut open = Vec<Open>.new(self.heap)
-        open.push(Open(node:, next: 0))
+        open.push(Open(node:, next: 0))?
         while !open.is_empty() {
             let innermost = open.len() - 1
             let Open(node:, next:) = open[innermost]
@@ -217,16 +220,16 @@ impl Reading {
             open[innermost].next += 1
             if !self.is_read[wanted] {
                 self.read_package(graph, wanted)?
-                open.push(Open(node: wanted, next: 0))
+                open.push(Open(node: wanted, next: 0))?
             } else if open.iter().position(|one| one.node == wanted) is Some(first) {
-                fail self.cycle(graph, &open[first..])
+                fail self.cycle(graph, &open[first..])?
             }
         }
         Ok(())
     }
 
     /// The texts, each package where its [rank](Rank) has it.
-    fn ranked(self: Self, graph: &PackageGraph) -> PackageTexts {
+    fn ranked(self: Self, graph: &PackageGraph) -> Result<PackageTexts, OutOfMemory> {
         let Reading(heap:, texts:, depths:, ..) = self.move()
         let PackageTexts(packages:, modules:) = texts.move()
         mut ranks = Vec<Rank>.new(heap)
@@ -235,7 +238,7 @@ impl Reading {
                 .Node(node) => depths[node],
                 .Held(library) => library_depth(Some(library)),
             }
-            ranks.push(Rank(depth:, name: String.from(heap, package.name(graph)), place:))
+            ranks.push(Rank(depth:, name: String.from(heap, package.name(graph))?, place:))?
         }
         ranks.as_mut_slice().sort_by(|a, b| match b.depth.cmp(&a.depth) {
             .Equal => a.name.as_str().cmp(&b.name),
@@ -246,21 +249,21 @@ impl Reading {
         for package in packages.move() {
             mut own = Vec<ModuleText>.new(heap)
             for _ in 0..package.module_count {
-                own.push(modules.next() else { panic("each package has its own") })
+                own.push(modules.next() else { panic("each package has its own") })?
             }
-            read.push(Some((package: package.move(), modules: own.move())))
+            read.push(Some((package: package.move(), modules: own.move())))?
         }
         mut ranked = PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap))
         for rank in &ranks {
             let (package:, modules:) = (replace(&mut read[rank.place], None) else {
                 panic("each is ranked once")
             })
-            ranked.packages.push(package.move())
+            ranked.packages.push(package.move())?
             for module in modules.move() {
-                ranked.modules.push(module.move())
+                ranked.modules.push(module.move())?
             }
         }
-        ranked
+        Ok(ranked.move())
     }
 
     /// Reads one package.
@@ -292,33 +295,33 @@ impl Reading {
         }
         self.texts.packages.push(
             PackageText(of: .Node(place), manifest: manifest.move(), module_count: modules.len()),
-        )
+        )?
         for module in modules.move() {
             let ModuleFile(path:, names:, ..) = module.move()
             let path = path.as_str()
             let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
-            let shown = join(heap, &node.folder.shown, inner)
+            let shown = join(heap, &node.folder.shown, inner)?
             let reader = graph.reader
             let file = match fetched {
                 Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
-            self.texts.modules.push(ModuleText(path: names.move(), file: file.move(), ast: None))
+            self.texts.modules.push(ModuleText(path: names.move(), file: file.move(), ast: None))?
         }
         Ok(())
     }
 
     /// The error of packages that depend on each other, `open`, the last of which on the first.
-    fn cycle(self: &Self, graph: &PackageGraph, open: &[Open]) -> LoadError {
+    fn cycle(self: &Self, graph: &PackageGraph, open: &[Open]) -> Result<LoadError, OutOfMemory> {
         let heap = self.heap
-        mut folders = open
-            .iter()
-            .map(|one| String.from(heap, graph.nodes[one.node].folder.shown.as_str()))
-            .collect(heap)
+        mut folders = Vec<String>.new(heap)
+        for one in open {
+            folders.push(String.from(heap, graph.nodes[one.node].folder.shown.as_str())?)?
+        }
         let first = &graph.nodes[open[0].node].folder
-        folders.push(String.from(heap, first.shown.as_str()))
-        let (shown:, ..) = first.file(heap, MANIFEST_FILE)
-        LoadError.Cycle(manifest: shown.move(), folders: folders.move())
+        folders.push(String.from(heap, first.shown.as_str())?)?
+        let (shown:, ..) = first.file(heap, MANIFEST_FILE)?
+        Ok(LoadError.Cycle(manifest: shown.move(), folders: folders.move()))
     }
 }
 
@@ -335,13 +338,19 @@ fn library_depth(library: Option<Library>) -> usize {
 /// The folder that the files of the library this compiler holds are in, for an editor, which opens one by its path, and has
 /// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
 /// program all the same.
-fn library_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> Option<String> {
-    if reader is .Editor(library:, ..) &&
-            Cache.open(heap) is Ok(cache) &&
-            cache.library(library) is Ok(folder) {
-        return Some(folder.move())
+fn library_folder{Clock, Env, Fs}(
+    heap: Heap,
+    reader: Reader,
+) -> Result<Option<String>, OutOfMemory> {
+    let .Editor(library:, ..) = reader else { return Ok(None) }
+    let cache = Cache.open(heap) catch why {
+        return if why is .OutOfMemory { fail OutOfMemory() } else { Ok(None) }
     }
-    None
+    match cache.library(library) {
+        Ok(folder) => Ok(Some(folder.move())),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => Ok(None),
+    }
 }
 
 test "the packages of a program are in one order, whatever is asked for" fn{
@@ -351,7 +360,7 @@ test "the packages of a program are in one order, whatever is asked for" fn{
     Processes,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // `top` names `b` before `a`, and `alone` depends on nothing.
     let files = ListedFs.new(
         heap,
@@ -382,7 +391,7 @@ test "the packages of a program are in one order, whatever is asked for" fn{
             (path: "/w/b/src/b.hype", text: ""),
             (path: "/w/top/src/top.hype", text: ""),
         ],
-    )
+    )?
     with Fs = &files {
         for (asked:, expected:) in &[
             (asked: "/w/top", expected: "mona.top mona.a mona.b mona.low hype.std hype.core "),
@@ -398,7 +407,7 @@ test "the packages of a program are in one order, whatever is asked for" fn{
             mut module_count = 0_usize
             for package in &texts.packages {
                 let name = package.name(&graph)
-                names.append("${name} ")
+                names.append("${name} ")?
                 // Its files came with it.
                 if package.node() is Some(_) {
                     let file = name.strip_prefix("mona.") else { panic("it is of one repository") }
@@ -411,4 +420,5 @@ test "the packages of a program are in one order, whatever is asked for" fn{
             assert(texts.modules.len() == module_count)
         }
     }
+    Ok(())
 }

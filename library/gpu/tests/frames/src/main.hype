@@ -29,6 +29,12 @@ impl From<DesktopError> for Problem {
     }
 }
 
+impl From<OutOfMemory> for Problem {
+    fn from(_error: OutOfMemory) -> Problem {
+        Problem.Gpu(.OutOfMemory)
+    }
+}
+
 impl From<GpuError> for Problem {
     fn from(error: GpuError) -> Problem {
         Problem.Gpu(error)
@@ -46,7 +52,7 @@ impl Show for Problem {
 
 fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let device = Gpu.open(heap)?
     defer device.move().close{Gpu}()

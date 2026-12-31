@@ -69,7 +69,7 @@ export struct Record {
 export struct Lacked<T> { by_place: Map<Location, Option<T>> }
 
 impl<T: Eq> Lacked<T> {
-    pub fn add(self: &mut Self, at: Location, lacked: Option<T>) {
+    pub fn add(self: &mut Self, at: Location, lacked: Option<T>) -> Result<(), OutOfMemory> {
         let is_other = match self.by_place.get(&at) {
             Some(before) => *before != lacked,
             None => false,
@@ -96,44 +96,60 @@ impl Record {
         )
     }
 
-    local fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
+    local fn name(
+        self: &mut Self,
+        file: FileId,
+        start: usize,
+        meaning: Meaning,
+    ) -> Result<(), OutOfMemory> {
         while self.names.len() <= file.index() {
-            self.names.push(Set.new(self.heap))
+            self.names.push(Set.new(self.heap))?
         }
-        self.names[file.index()].insert(NameUse(start:, meaning:)).drop()
+        self.names[file.index()].insert(NameUse(start:, meaning:))?.drop()
+        Ok(())
     }
 
-    local fn declare(self: &mut Self, node: NodeKey, def: DefId) {
+    local fn declare(self: &mut Self, node: NodeKey, def: DefId) -> Result<(), OutOfMemory> {
         if !self.defs.contains(&node) {
-            self.defs.insert(node, def)
+            self.defs.insert(node, def)?
         }
+        Ok(())
     }
 
-    pub fn hold(self: &mut Self, binding: TokenKey, holds: Option<Holds>) {
-        let before = self.holds.replace(binding, holds)
+    pub fn hold(
+        self: &mut Self,
+        binding: TokenKey,
+        holds: Option<Holds>,
+    ) -> Result<(), OutOfMemory> {
+        let before = self.holds.replace(binding, holds)?
         if before is Some(before) && before != holds {
-            self.holds.insert(binding, None)
+            self.holds.insert(binding, None)?
         }
+        Ok(())
     }
 
-    pub fn field(self: &mut Self, field: NodeKey, ty: TyId) {
+    pub fn field(self: &mut Self, field: NodeKey, ty: TyId) -> Result<(), OutOfMemory> {
         if !self.field_tys.contains(&field) {
-            self.field_tys.insert(field, ty)
+            self.field_tys.insert(field, ty)?
         }
+        Ok(())
     }
 
     /// The fields whose types hold a `fn` that is not settled yet.
-    pub fn open_field_tys(self: &Self, types: &Types) -> Vec<(field: NodeKey, ty: TyId)> {
+    pub fn open_field_tys(
+        self: &Self,
+        types: &Types,
+    ) -> Result<Vec<(field: NodeKey, ty: TyId)>, OutOfMemory> {
         mut open = Vec<(field: NodeKey, ty: TyId)>.new(self.heap)
         for entry in &self.field_tys {
             if types.facts(*entry.value).has_open_sources {
-                open.push((field: *entry.key, ty: *entry.value))
+                open.push((field: *entry.key, ty: *entry.value))?
             }
         }
-        open
+        Ok(open.move())
     }
 
-    pub fn settle_field(self: &mut Self, field: NodeKey, ty: TyId) {
+    pub fn settle_field(self: &mut Self, field: NodeKey, ty: TyId) -> Result<(), OutOfMemory> {
         self.field_tys.insert(field, ty)
     }
 

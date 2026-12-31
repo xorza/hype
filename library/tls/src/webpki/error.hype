@@ -68,6 +68,8 @@ export enum Error {
     UnsupportedSignatureAlgorithm,
     /// The signature's algorithm does not match the algorithm of the public key it is being validated for.
     UnsupportedSignatureAlgorithmForPublicKey,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Error {
@@ -112,6 +114,7 @@ impl Error {
             .BadDer => 10,
 
             // Special case errors - not subject to ranking.
+            .OutOfMemory => 0,
             .MaximumSignatureChecksExceeded => 0,
             .MaximumPathBuildCallsExceeded => 0,
             .MaximumNameConstraintComparisonsExceeded => 0,
@@ -125,15 +128,23 @@ impl Error {
     /// further path building and be returned immediately.
     pub fn is_fatal(self: Self) -> bool {
         self is
-            .MaximumSignatureChecksExceeded |
+            .OutOfMemory |
+                .MaximumSignatureChecksExceeded |
                 .MaximumPathBuildCallsExceeded |
                 .MaximumNameConstraintComparisonsExceeded
+    }
+}
+
+impl From<OutOfMemory> for Error {
+    fn from(_error: OutOfMemory) -> Error {
+        Error.OutOfMemory
     }
 }
 
 impl Show for Error {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
+            .OutOfMemory => OutOfMemory().show(out),
             .BadDer => out.write("it is no DER"),
             .BadDerTime => out.write("a time in it is none"),
             .CaUsedAsEndEntity => out.write("it is an authority's, and no server's or client's"),

@@ -52,8 +52,8 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
         let step = reader.step(rest) catch why { panic("${why}") }
         rest = &rest[step.read..]
         match step.part.move() {
-            .Entry(entry) => entries.push((entry: entry.move(), bytes: Vec.new(heap))),
-            .Bytes(bytes) => if entries.last_mut() is Some(last) { last.bytes.push_all(bytes) },
+            .Entry(entry) => entries.push((entry: entry.move(), bytes: Vec.new(heap)))?,
+            .Bytes(bytes) => if entries.last_mut() is Some(last) { last.bytes.push_all(bytes)? },
             .MoreInput => panic("it is cut short"),
             .End => break,
         }
@@ -65,20 +65,20 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
     for (at: nth, item: value) in entries.iter().enumerate() {
         let entry = &value.entry
         let name = entry.name.as_str()
-        tar.add(entry, &value.bytes)
+        tar.add(entry, &value.bytes)?
         if &entry.kind is .SameAs(first) {
             let place = places.get(first.as_str()) else { panic("it is the same as none") }
             let copy = Entry(
-                name: String.from(heap, name),
+                name: String.from(heap, name)?,
                 is_program: entry.is_program,
                 modified: entry.modified,
             )
             zip.add(&copy, &entries[*place].bytes) catch why { panic("${why}") }
         } else {
-            places.insert(String.from(heap, name), nth)
+            places.insert(String.from(heap, name)?, nth)?
             zip.add(entry, &value.bytes) catch why { panic("${why}") }
         }
     }
-    write(as_tar, &tar.move().finish())?
-    write(as_zip, &zip.move().finish())
+    write(as_tar, &tar.move().finish()?)?
+    write(as_zip, &zip.move().finish()?)
 }

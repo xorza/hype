@@ -9,6 +9,7 @@ use headers.Headers
 use limits.{ClientLimits, ServerLimits}
 use pace.Pace
 use request.Request
+use script.there
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -30,12 +31,12 @@ use web.Web
 
 /// Tells who asks: where from, and how many certificates it shows.
 async fn who{Web}(heap: Heap, request: Request) {
-    let certificates = request.peer_certificates(heap)
+    let certificates = there(request.peer_certificates(heap))
     for shown in &certificates {
-        assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
+        assert(shown.as_slice() == there(bytes_of(heap, CERTIFICATE)).as_slice())
     }
     let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
-    let text = String.from(heap, "${peer} ${certificates.len()}")
+    let text = there(String.from(heap, "${peer} ${certificates.len()}"))
     request.move().answer(Status.OK, text.as_str().as_bytes()).await().drop()
 }
 
@@ -50,15 +51,15 @@ async fn got{Web}(heap: Heap, client: &Client, address: &Str) -> Result<String, 
 
 test "https goes over one connection as http does, and each end knows the other" fn{Random, Tasks}(
     heap: Heap,
-) {
-    let trust = trust_in_it(heap)
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
     at_home(heap, CALM, 443, async |listener| {
-        let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        mut asks = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        asks.ask_certificate(its_authorities(heap), .Required)
+        let known = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
+        mut asks = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
+        asks.ask_certificate(its_authorities(heap)?, .Required)
         let nobody = ClientConfig.new(heap, &trust)
         mut somebody = ClientConfig.new(heap, &trust)
-        somebody.present_certificate(certificate(heap))
+        somebody.present_certificate(certificate(heap)?)
         for (server:, client:, count:) in &[
             (server: &known, client: &nobody, count: "0"),
             (server: &known, client: &somebody, count: "0"),
@@ -85,24 +86,28 @@ test "https goes over one connection as http does, and each end knows the other"
                     assert(first == second)
                     assert(first != third)
                     client.move().close()
+                    Ok(())
                 },
-            ).await()
+            ).await()?
         }
+        Ok(())
     })
 }
 
-test "a server that nobody trusts, or that is no name, is not asked" fn{Random, Tasks}(heap: Heap) {
+test "a server that nobody trusts, or that is no name, is not asked" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let of_none = Trust.of(Authorities.new(heap))
-    let of_it = trust_in_it(heap)
+    let of_it = trust_in_it(heap)?
     let told = Mutex.new(String.new(heap))
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         served_telling(
             heap,
             listener,
             .Tls(&server),
             ServerLimits(),
-            |refused| told.lock(|told| told.append("${refused.error};")),
+            |refused| there(told.lock(|told| told.append("${refused.error};"))),
             async |request| {
                 let _ = request
                 panic("a request came")
@@ -120,13 +125,15 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                 let client = Client.new(heap, &config, ClientLimits())
                 assert(got(heap, &client, "https://-a/").await() == Err(.Net(.NameNotFound)))
                 client.move().close()
+                Ok(())
             },
         ).await()
-    })
+    })?
     // The second never connects.
     assert(
-        told.lock(|told| String.from(heap, &*told)).as_str() == "received fatal alert: UnknownCa;",
+        told.lock(|told| String.from(heap, &*told))?.as_str() == "received fatal alert: UnknownCa;",
     )
+    Ok(())
 }
 
 test "a client that says nothing holds a place for as long as a handshake may take" fn{
@@ -134,16 +141,16 @@ test "a client that says nothing holds a place for as long as a handshake may ta
     Tasks,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let told = Mutex.new(String.new(heap))
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         served_telling(
             heap,
             listener,
             .Tls(&server),
             ServerLimits(),
-            |refused| told.lock(|told| told.append("${refused.error};")),
+            |refused| there(told.lock(|told| told.append("${refused.error};"))),
             async |request| who(heap, request.move()).await(),
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
@@ -153,10 +160,12 @@ test "a client that says nothing holds a place for as long as a handshake may ta
                 let waited = Clock.now() - since
                 assert(waited >= ServerLimits().handshake_time)
                 assert(waited < ServerLimits().handshake_time + Duration.from_s(1))
+                Ok(())
             },
         ).await()
-    })
-    assert(told.lock(|told| String.from(heap, &*told)).as_str() == "the time is up;")
+    })?
+    assert(told.lock(|told| String.from(heap, &*told))?.as_str() == "the time is up;")
+    Ok(())
 }
 
 test "a body that goes to the end of the connection has one where the server says so" fn{
@@ -164,10 +173,10 @@ test "a body that goes to the end of the connection has one where the server say
     Tasks,
 }(
     heap: Heap,
-) {
-    let trust = trust_in_it(heap)
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         let config = ClientConfig.new(heap, &trust)
         for is_whole in &[true, false] {
             Tasks.join(
@@ -196,6 +205,7 @@ test "a body that goes to the end of the connection has one where the server say
             ).await()
                 .drop()
         }
+        Ok(())
     })
 }
 
@@ -213,10 +223,12 @@ async fn accepted{Web}(
     ).await() catch why { panic("${why}") }
 }
 
-test "a server says that an answer has ended only where it has" fn{Random, Tasks}(heap: Heap) {
-    let trust = trust_in_it(heap)
+test "a server says that an answer has ended only where it has" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         let config = ClientConfig.new(heap, &trust)
         served(
             heap,
@@ -257,6 +269,7 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                     assert(last == *end)
                     assert(text.as_slice().ends_with("so far".as_bytes()))
                 }
+                Ok(())
             },
         ).await()
     })
@@ -273,17 +286,19 @@ async fn to_the_end{Clock, Net, Random}(
         if count == 0 {
             return Ok(())
         }
-        text.push_all(&room[..count])
+        text.push_all(&room[..count])?
     }
 }
 
-test "what a write that was stopped has left goes out by a flush" fn{Random, Tasks}(heap: Heap) {
-    let trust = trust_in_it(heap)
+test "what a write that was stopped has left goes out by a flush" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         let config = ClientConfig.new(heap, &trust)
         // How many bytes count as written.
-        let written = Channel<usize>.new(heap, 1)
+        let written = Channel<usize>.new(heap, 1)?
         Tasks.join(
             async || {
                 let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
@@ -328,17 +343,18 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
             },
         ).await()
             .drop()
+        Ok(())
     })
 }
 
 test "what a slow client had no room for goes out before the answer has ended" fn{Random, Tasks}(
     heap: Heap,
-) {
-    let trust = trust_in_it(heap)
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
     // Four records, of which not all fit in the network.
     comptime COUNT = 65_530_usize
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
         let config = ClientConfig.new(heap, &trust)
         served(
             heap,
@@ -346,7 +362,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             .Tls(&server),
             ServerLimits(),
             async |request| {
-                let body = Vec.filled(heap, COUNT, 7_u8)
+                let body = there(Vec.filled(heap, COUNT, 7_u8))
                 assert(request.move().answer(Status.OK, &body).await() == Ok(()))
             },
             async |_| {
@@ -381,6 +397,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
                 }
                 assert(count == COUNT)
                 assert(Clock.now() - since < Duration.from_s(1))
+                Ok(())
             },
         ).await()
     })

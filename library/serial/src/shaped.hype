@@ -12,21 +12,21 @@ use shapes.{Shape, Shapes}
 /// the shape of that, as `shaped.shape_of<String, A>(to)` where they go by a text.
 @unsized
 export trait Shaped {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         if to.known(Self.id) is Some(known) {
-            return known
+            return Ok(known)
         }
         let whole = comptime if Self.is_enum {
-            to.start_enum(Self.id, Self.variants.len())
+            to.start_enum(Self.id, Self.variants.len())?
         } else {
-            to.start_struct(Self.id, Self.fields.len())
+            to.start_struct(Self.id, Self.fields.len())?
         }
         comptime for v in Self.variants {
             comptime AT: usize = v.index
             comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
             let fields = comptime if Self.is_enum {
                 comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
-                let fields = to.start_fields(v.fields.len())
+                let fields = to.start_fields(v.fields.len())?
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
                     name: VARIANTS.field<v.name>().own,
@@ -39,7 +39,7 @@ export trait Shaped {
             }
             mut nth = 0_usize
             comptime for f in v.fields {
-                let of = shape_of<f.type, A>(to)
+                let of = shape_of<f.type, A>(to)?
                 let at = to.member_at(fields, nth)
                 to.members[at] = Member(
                     name: FIELDS.field<f.name>().own,
@@ -49,7 +49,7 @@ export trait Shaped {
                 nth += 1
             }
         }
-        whole
+        Ok(whole)
     }
 
     /// Whether every value of it is a text, a whole number or the name of a variant, as a key in JSON is.
@@ -59,7 +59,7 @@ export trait Shaped {
 }
 
 /// The shape of a `T`, for the `shape` of a type that goes by one.
-export fn shape_of<@unsized T: Shaped, A: Alloc>(to: &mut Shapes<A>) -> Shape {
+export fn shape_of<@unsized T: Shaped, A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
     T.shape(to)
 }
 
@@ -81,19 +81,19 @@ pub fn hold_key(is_key: bool) {
 }
 
 impl Shaped for bool {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Bool)
     }
 }
 
 impl Shaped for char {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Char)
     }
 }
 
 impl Shaped for Str {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Text)
     }
 
@@ -103,7 +103,7 @@ impl Shaped for Str {
 }
 
 impl<B: Alloc> Shaped for String<B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Text)
     }
 
@@ -113,19 +113,19 @@ impl<B: Alloc> Shaped for String<B> {
 }
 
 impl Shaped for f32 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Float(32))
     }
 }
 
 impl Shaped for f64 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Float(64))
     }
 }
 
 impl Shaped for u8 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Unsigned(8))
     }
 
@@ -135,7 +135,7 @@ impl Shaped for u8 {
 }
 
 impl Shaped for u16 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Unsigned(16))
     }
 
@@ -145,7 +145,7 @@ impl Shaped for u16 {
 }
 
 impl Shaped for u32 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Unsigned(32))
     }
 
@@ -155,7 +155,7 @@ impl Shaped for u32 {
 }
 
 impl Shaped for u64 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Unsigned(64))
     }
 
@@ -165,7 +165,7 @@ impl Shaped for u64 {
 }
 
 impl Shaped for usize {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Unsigned(64))
     }
 
@@ -175,7 +175,7 @@ impl Shaped for usize {
 }
 
 impl Shaped for i8 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Signed(8))
     }
 
@@ -185,7 +185,7 @@ impl Shaped for i8 {
 }
 
 impl Shaped for i16 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Signed(16))
     }
 
@@ -195,7 +195,7 @@ impl Shaped for i16 {
 }
 
 impl Shaped for i32 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Signed(32))
     }
 
@@ -205,7 +205,7 @@ impl Shaped for i32 {
 }
 
 impl Shaped for i64 {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Signed(64))
     }
 
@@ -215,7 +215,7 @@ impl Shaped for i64 {
 }
 
 impl Shaped for isize {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.plain(.Signed(64))
     }
 
@@ -225,7 +225,7 @@ impl Shaped for isize {
 }
 
 impl Shaped for () {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         to.start_fields(0)
     }
 }
@@ -233,7 +233,7 @@ impl Shaped for () {
 impl<T: Shaped, E: Shaped> Shaped for Result<T, E> { }
 
 impl<@unsized T: Shaped> Shaped for &T {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         T.shape(to)
     }
 
@@ -243,7 +243,7 @@ impl<@unsized T: Shaped> Shaped for &T {
 }
 
 impl<@unsized T: Shaped, B: Alloc> Shaped for Box<T, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         T.shape(to)
     }
 
@@ -253,59 +253,59 @@ impl<@unsized T: Shaped, B: Alloc> Shaped for Box<T, B> {
 }
 
 impl<T: Shaped> Shaped for Option<T> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.maybe(of)
     }
 }
 
 impl<T: Shaped> Shaped for [T] {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.list(of)
     }
 }
 
 impl<T: Shaped, B: Alloc> Shaped for Deque<T, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.list(of)
     }
 }
 
 impl<T: Shaped + Hash + Eq, B: Alloc + Copy> Shaped for Set<T, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.list(of)
     }
 }
 
 impl<T: Shaped, B: Alloc> Shaped for Vec<T, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.list(of)
     }
 }
 
 impl<T: Shaped, N: usize> Shaped for Array<T, N> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let of = T.shape(to)?
         to.row(of, N)
     }
 }
 
 impl<K: Shaped + Hash + Eq, V: Shaped, B: Alloc + Copy> Shaped for Map<K, V, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let key = K.shape(to)
-        let value = V.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let key = K.shape(to)?
+        let value = V.shape(to)?
         to.map(key, value)
     }
 }
 
 impl<K: Shaped + Ord, V: Shaped, B: Alloc + Copy> Shaped for OrderedMap<K, V, B> {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let key = K.shape(to)
-        let value = V.shape(to)
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        let key = K.shape(to)?
+        let value = V.shape(to)?
         to.map(key, value)
     }
 }

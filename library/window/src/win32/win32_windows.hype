@@ -12,7 +12,7 @@ use file_dialog.{ASKED, FileDialog}
 use inbox.{FOREIGN, Inbox}
 use monitor.{Monitor, MonitorId}
 use news.News
-use placed.place
+use placed.{end_room, room}
 use platform.surface.{Pixels, Surface}
 use platform.windows.{kernel32, user32}
 use platform.windows.kernel32.{GetLastError, GetModuleHandleW}
@@ -48,7 +48,7 @@ use windows.Windows
 comptime MESSAGES_MAX = 256_u32
 
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
-    let windows: Box<dyn Windows> = Box.new(heap, new_session(heap)?)
+    let windows: Box<dyn Windows> = Box.new(heap, new_session(heap)?)?
     Ok(windows.move())
 }
 
@@ -57,7 +57,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
         // Refused where the program's manifest says it, or it was said before.
         SetProcessDpiAwarenessContext(user32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).drop()
         let program = GetModuleHandleW(0)
-        let class = wide(heap, CLASS)
+        let class = wide(heap, CLASS)?
         let info = WNDCLASSEXW(
             lpfnWndProc: take_message,
             hInstance: program,
@@ -67,29 +67,40 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
         if RegisterClassExW(&info) == 0 && GetLastError() != kernel32.ERROR_CLASS_ALREADY_EXISTS {
             fail refused()
         }
-        let own = new_window(heap, "", user32.WS_POPUP, None)
+        let own = new_window(heap, "", user32.WS_POPUP, None)?
         if own == 0 {
             fail refused()
         }
-        let clock = Clock.new() catch code {
+        let state = new_state(heap, own) catch error {
             DestroyWindow(own).drop()
+            fail error
+        }
+        set_state(own, Some(state))
+        Ok(Win32Windows(state:))
+    }
+}
+
+unsafe fn new_state(heap: Heap, own: isize) -> Result<*mut State, DesktopError> {
+    unsafe {
+        let keyboard = Keyboard.new(heap)?
+        let alarm = message_alarm.open(heap, own, message_alarm.WM_ALARM)?
+        let waker = Waker.new(heap, Alarm(number: alarm))?
+        let state: *mut State = room(heap)?
+        let clock = Clock.new() catch code {
+            end_room(heap, state)
             fail .Refused(code)
         }
         mut now = 0_i64
         kernel32.QueryPerformanceCounter(&mut now).drop()
-        let state = place(
-            heap,
+        state.write(
             State(
                 heap:,
                 own:,
                 clock: clock.move(),
                 windows: Vec.new(heap),
                 inbox: Inbox.new(heap),
-                waker: Waker.new(
-                    heap,
-                    Alarm(number: message_alarm.open(heap, own, message_alarm.WM_ALARM)),
-                ),
-                keyboard: Keyboard.new(heap),
+                waker: waker.move(),
+                keyboard: keyboard.move(),
                 pad_devices: None,
                 has_pads: None,
                 composition: Composition.new(heap),
@@ -104,8 +115,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
                 inside: 0,
             ),
         )
-        set_state(own, Some(state))
-        Ok(Win32Windows(state:))
+        Ok(state)
     }
 }
 
@@ -173,11 +183,12 @@ impl Windows for Win32Windows {
                     break
                 }
                 result = wait(state)
-                if result is Err(_) {
+                if result is Err(_) || (*state).inbox.events.is_short() {
                     break
                 }
             }
             (*state).listener = None
+            (*state).inbox.check()?
             result.move()
         }
     }
@@ -190,34 +201,37 @@ impl Windows for Win32Windows {
         unsafe { (*self.state).waker.clone() }
     }
 
-    fn has(self: &Self, feature: Feature) -> bool {
+    fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory> {
         match feature {
-            .Gamepads => unsafe { (*self.state).has_pads() },
-            _ => true,
+            .Gamepads => Ok(unsafe { (*self.state).has_pads()? }),
+            _ => Ok(true),
         }
     }
 
-    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
+    fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         monitors.list(heap)
     }
 
-    fn set_clipboard(self: &mut Self, text: &Str) {
+    fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         let state = self.state
-        unsafe { State.tell_clipboard(state, (*state).clipboard.set((*state).own, text)) }
+        unsafe { State.tell_clipboard(state, (*state).clipboard.set((*state).own, text)?) }
+        Ok(())
     }
 
-    fn ask_clipboard(self: &mut Self) {
+    fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
         let state = self.state
-        unsafe { State.tell_clipboard(state, (*state).clipboard.ask((*state).own)) }
+        unsafe { State.tell_clipboard(state, (*state).clipboard.ask((*state).own)?) }
+        Ok(())
     }
 
-    fn listen_to_pads(self: &mut Self) {
+    fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         let state = self.state
         unsafe {
             if (*state).pad_devices is None {
-                (*state).pad_devices = PadDevices.new((*state).heap, (*state).own)
+                (*state).pad_devices = PadDevices.new((*state).heap, (*state).own)?
             }
         }
+        Ok(())
     }
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
@@ -225,23 +239,35 @@ impl Windows for Win32Windows {
         unsafe {
             let heap = (*state).heap
             if !options.app.is_empty() {
-                let app = wide(heap, options.app)
+                let app = wide(heap, options.app)?
                 SetCurrentProcessExplicitAppUserModelID(app.as_slice().as_ptr()).drop()
             }
             if options.takes_files {
                 (*state).start_ole() catch code { fail .Refused(code) }
             }
-            let handle = new_window(heap, options.title, user32.WS_OVERLAPPEDWINDOW, Some(state))
+            let is_dark = theme.is_dark(heap)?
+            (*state).windows.reserve(1)?
+            let handle = new_window(heap, options.title, user32.WS_OVERLAPPEDWINDOW, Some(state))?
             if handle == 0 {
                 fail refused()
             }
             let id = WindowId(number: (*state).window_next)
             (*state).window_next += 1
             let dpi = GetDpiForWindow(handle)
+            let shared = SharedWindow.new(heap, handle) catch _ {
+                set_state(handle, None)
+                DestroyWindow(handle).drop()
+                fail .OutOfMemory
+            }
+            if (*state).inbox.open(News.new(id, scale_of(dpi))) is Err(_) {
+                set_state(handle, None)
+                SharedWindow.release(shared)
+                fail .OutOfMemory
+            }
             let window = Frame(
                 id:,
                 handle:,
-                shared: SharedWindow.new(heap, handle),
+                shared:,
                 dpi:,
                 least: options.size_min,
                 cursor: .Default,
@@ -250,9 +276,8 @@ impl Windows for Win32Windows {
                 state: WindowState(),
                 before: None,
             )
-            (*state).inbox.open(News.new(id, scale_of(dpi)))
-            (*state).windows.push(window.move())
-            theme.set_dark(handle, theme.is_dark(heap))
+            (*state).windows.push(window.move()) catch _ { unreachable() }
+            theme.set_dark(handle, is_dark)
             // Nobody types in it yet.
             text_input.show(handle, None)
             let size = outer_size(options.size, dpi)
@@ -267,9 +292,9 @@ impl Windows for Win32Windows {
             if options.takes_files {
                 match DropTarget.new(heap, handle, id, &mut (*state).inbox.events) {
                     Ok(drops) => (*state).window_mut(id).drops = Some(drops),
-                    Err(code) => {
+                    Err(error) => {
                         self.close(id)
-                        fail .Refused(code)
+                        fail error
                     },
                 }
             }
@@ -304,11 +329,12 @@ impl Windows for Win32Windows {
         unsafe { (*self.state).inbox.news(window).scale }
     }
 
-    fn set_title(self: &mut Self, window: WindowId, title: &Str) {
+    fn set_title(self: &mut Self, window: WindowId, title: &Str) -> Result<(), OutOfMemory> {
         unsafe {
-            let title = wide((*self.state).heap, title)
+            let title = wide((*self.state).heap, title)?
             SetWindowTextW((*self.state).window(window).handle, title.as_slice().as_ptr()).drop()
         }
+        Ok(())
     }
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
@@ -358,15 +384,19 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>) {
+    fn enter_fullscreen(
+        self: &mut Self,
+        window: WindowId,
+        monitor: Option<MonitorId>,
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             let handle = (*self.state).window(window).handle
             // One that is gone is the desktop's choice again.
             let chosen = match monitor {
-                Some(monitor) => monitors.handle_of((*self.state).heap, monitor),
+                Some(monitor) => monitors.handle_of((*self.state).heap, monitor)?,
                 None => None,
             }
-            let info = monitors.info_of(chosen else monitors.on(handle)) else { return }
+            let info = monitors.info_of(chosen else monitors.on(handle)) else { return Ok(()) }
             let style = GetWindowLongPtrW(handle, user32.GWL_STYLE)
             mut placement = WINDOWPLACEMENT()
             GetWindowPlacement(handle, &mut placement).drop()
@@ -380,6 +410,7 @@ impl Windows for Win32Windows {
             SetWindowLongPtrW(handle, user32.GWL_STYLE, bare).drop()
             move_to(handle, info.rcMonitor, user32.SWP_FRAMECHANGED)
         }
+        Ok(())
     }
 
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
@@ -407,13 +438,17 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
+    fn set_text_area(
+        self: &mut Self,
+        window: WindowId,
+        area: Option<&TextArea>,
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             let frame = (*self.state).window_mut(window)
             let kept = area.map(|area| KeptArea.new(area, scale_of(frame.dpi)))
             // Many programs say it with each picture.
             if frame.text_area == kept {
-                return
+                return Ok(())
             }
             let had = frame.text_area
             let handle = frame.handle
@@ -424,9 +459,14 @@ impl Windows for Win32Windows {
                 text_input.show(handle, kept)
             }
         }
+        Ok(())
     }
 
-    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+    fn ask_files(
+        self: &mut Self,
+        window: WindowId,
+        dialog: &FileDialog,
+    ) -> Result<(), OutOfMemory> {
         let state = self.state
         unsafe {
             if (*state).choosers.iter().any(|it| it.window == window) {
@@ -434,8 +474,9 @@ impl Windows for Win32Windows {
             }
             // Refused only where the program has this thread for calls of another kind.
             let has_ole = (*state).start_ole() is Ok(_)
-            if has_ole && FileChooser.new((*state).heap, window, dialog) is Some(chooser) {
-                (*state).choosers.push(chooser.move())
+            (*state).choosers.reserve(1)?
+            if has_ole && FileChooser.new((*state).heap, window, dialog)? is Some(chooser) {
+                (*state).choosers.push(chooser.move()) catch _ { unreachable() }
                 // Not here: it stays until the person is done, and the program is still being told of something.
                 PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
             } else {
@@ -443,6 +484,7 @@ impl Windows for Win32Windows {
                 (*state).inbox.events.push(.FilesChosen(window:, paths: paths.move()))
             }
         }
+        Ok(())
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
@@ -454,9 +496,14 @@ impl Windows for Win32Windows {
     }
 }
 
+@when(test)
+fn keep(heap: Heap, event: &Event, told: &mut Vec<String>) -> Result<(), OutOfMemory> {
+    told.push(String.from(heap, "${event}")?)
+}
+
 test "a window takes the place that Windows proposes for another scale but where it is fullscreen, and has the person wait who logs out" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let session = new_session(heap) catch _ { panic("there is no desktop") }
     mut session = session.move()
     let window = session.open(WindowOptions(title: "")) catch _ { panic("there is no window") }
@@ -466,7 +513,7 @@ test "a window takes the place that Windows proposes for another scale but where
     mut told = Vec<String>.new(heap)
     session
         .run(|session, event| {
-            told.push(String.from(heap, "${event}"))
+            assert(keep(heap, event, &mut told) is Ok(_))
             if told.len() == 2 {
                 let dpi = 144_usize | 144 << 16
                 unsafe {
@@ -487,7 +534,7 @@ test "a window takes the place that Windows proposes for another scale but where
     // One that fills its monitor may go to the screen past the desktop.
     let is_composed = |session: &mut Win32Windows| session.surface(window).is_composed()
     assert(is_composed(&mut session))
-    session.enter_fullscreen(window, None)
+    session.enter_fullscreen(window, None)?
     assert(!is_composed(&mut session))
     // While it is fullscreen another scale is of the monitor alone, whose size it keeps.
     let place = || {
@@ -520,6 +567,7 @@ test "a window takes the place that Windows proposes for another scale but where
     ]
         .iter()
         .enumerate() {
-        assert(told[at] == String.from(heap, "${event}"))
+        assert(told[at] == String.from(heap, "${event}")?)
     }
+    Ok(())
 }

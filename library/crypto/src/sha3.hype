@@ -202,7 +202,7 @@ export fn sum512(data: &[u8]) -> Array<u8, 64> {
     sum
 }
 
-test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new224(),
@@ -216,7 +216,7 @@ test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new256(),
@@ -230,7 +230,7 @@ test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new384(),
@@ -249,7 +249,7 @@ test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new512(),
@@ -268,8 +268,8 @@ test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "a text cut in two has the sum of the whole" fn(heap: Heap) {
-    let text = pattern(heap, 300)
+test "a text cut in two has the sum of the whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let text = pattern(heap, 300)?
     for len in 0..=300_usize {
         let whole = sum256(&text[..len])
         for cut in &[1, 7, 8, 9, RATE_K512 - 1, RATE_K512, RATE_K512 + 1] {
@@ -283,9 +283,10 @@ test "a text cut in two has the sum of the whole" fn(heap: Heap) {
             }
         }
     }
+    Ok(())
 }
 
-bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
-    let text = Vec.filled(heap, 16_384, 1_u8)
+bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    let text = Vec.filled(heap, 16_384, 1_u8)?
     bench.move().run(|| sum256(&text))
 }

@@ -87,7 +87,7 @@ Package(
 use world.net.{Hook, send_all}
 
 // No effect is named here, nor in the next.
-export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
+export fn hook(heap: Heap) -> Result<Hook, OutOfMemory> { Ok(Hook(run: Box.new(heap, send_all)?)) }
 //- written/package.hon
 Package(
     name: "corpus.written",
@@ -96,7 +96,7 @@ Package(
 //- written/src/lib.hype
 use world.net.{Hook, Net}
 
-export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }
+export fn hook(heap: Heap) -> Result<Hook, OutOfMemory> { Ok(Hook(run: Box.new(heap, || Net.send(4))?)) }
 //- handle/package.hon
 Package(
     name: "corpus.handle",

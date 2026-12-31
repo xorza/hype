@@ -28,37 +28,42 @@ pub enum Matched {
 /// Holds the patterns of each `let` and `match` of the body to the values they match:
 /// a `match` covers every value, a `let` matches every one, and no value reaches past
 /// what matches it.
-local fn settle_matched(checker: &mut Checker) {
+local fn settle_matched(checker: &mut Checker) -> Result<(), OutOfMemory> {
     // What is reported states nothing of what is missing.
     let hir = &checker.body.hir
     let is_reported = hir.tys.iter().any(|ty| *ty == checker.error) ||
         hir.pat_tys.iter().any(|ty| *ty == checker.error)
     if is_reported {
-        return
+        return Ok(())
     }
     for nth in 0..checker.body.pending.matched.len() {
         match checker.body.pending.matched[nth] {
-            .Match(expr:, looped:) => settle_match(checker, expr, looped),
-            .Is(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .Is),
-            .LetElse(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .LetElse),
-            .Total(pat) => settle_total(checker, pat),
+            .Match(expr:, looped:) => settle_match(checker, expr, looped)?,
+            .Is(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .Is)?,
+            .LetElse(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .LetElse)?,
+            .Total(pat) => settle_total(checker, pat)?,
         }
     }
+    Ok(())
 }
 
 /// The arms of a `match`, `expr`, cover every value, and each is reached.
-fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
+fn settle_match(
+    checker: &mut Checker,
+    expr: ExprId,
+    looped: Option<usize>,
+) -> Result<(), OutOfMemory> {
     let hir = &checker.body.hir
     let .Match(scrutinees:, arms: list) = hir.exprs[expr] else { panic("pushed as a `match`") }
     let scrutinees = hir.lists.get(scrutinees)
     mut tys = Vec<TyId>.new(checker.heap)
     for scrutinee in scrutinees {
-        tys.push(hir.tys[*scrutinee])
+        tys.push(hir.tys[*scrutinee])?
     }
     mut arms = Vec<Arm>.new(checker.heap)
     for nth in list {
         let arm = hir.arms[nth]
-        arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))
+        arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))?
     }
     let first = hir.nodes[scrutinees[0]]
     let last = hir.nodes[scrutinees[scrutinees.len() - 1]]
@@ -70,54 +75,62 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
         Wanted.Errors
     }
     if tys.iter().any(|ty| is_never_made(checker, *ty)) {
-        return
+        return Ok(())
     }
-    let (errors:, coverage:) = coverage_of(checker, &arms, looped, &tys, wanted, at)
-    report(&mut checker.names, errors.move())
+    let (errors:, coverage:) = coverage_of(checker, &arms, looped, &tys, wanted, at)?
+    report(&mut checker.names, errors.move())?
     if coverage.move() is Some(Coverage(missing: Some(Missing(value:, grows:, arms:)), ..)) {
         if &mut checker.names.program.editor is Some(editor) {
-            editor.record.missing_arms.add(at, arms.move())
+            editor.record.missing_arms.add(at, arms.move())?
         }
-        let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
-        checker.names.error(.Pattern(.NonExhaustive(missing:, grows:, at:))).drop()
+        let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)?
+        checker.names.error(.Pattern(.NonExhaustive(missing:, grows:, at:)))?.drop()
     }
+    Ok(())
 }
 
 /// The pattern `pat`, of a `let` or a loop, matches every value of its type.
-fn settle_total(checker: &mut Checker, pat: PatId) {
+fn settle_total(checker: &mut Checker, pat: PatId) -> Result<(), OutOfMemory> {
     // Most are a name, which matches all there is.
     if checker.body.hir.pats[pat] is .Wild | .Binding(..) | .Lent(..) {
-        return
+        return Ok(())
     }
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
-        return
+        return Ok(())
     }
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
     let arms = [Arm(pats: &pats, is_guarded: false)]
-    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)
-    report(&mut checker.names, errors.move())
+    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)?
+    report(&mut checker.names, errors.move())?
     if coverage.move() is Some(Coverage(missing: Some(Missing(value:, grows:, ..)), ..)) {
-        let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
-        checker.names.error(.Pattern(.Refutable(missing:, grows:, at:))).drop()
+        let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)?
+        checker.names.error(.Pattern(.Refutable(missing:, grows:, at:)))?.drop()
     }
+    Ok(())
 }
 
 /// The pattern `pat` of a `test` leaves some value out, but where it is `is_of_loop`.
-fn settle_partial(checker: &mut Checker, pat: PatId, is_of_loop: bool, test: PatternTest) {
+fn settle_partial(
+    checker: &mut Checker,
+    pat: PatId,
+    is_of_loop: bool,
+    test: PatternTest,
+) -> Result<(), OutOfMemory> {
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
-        return
+        return Ok(())
     }
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
     let arms = [Arm(pats: &pats, is_guarded: false)]
-    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)
-    report(&mut checker.names, errors.move())
+    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)?
+    report(&mut checker.names, errors.move())?
     if coverage is Some(Coverage(missing: None, ..)) && !is_of_loop {
-        checker.names.error(.Pattern(.AlwaysMatches(test:, at:))).drop()
+        checker.names.error(.Pattern(.AlwaysMatches(test:, at:)))?.drop()
     }
+    Ok(())
 }
 
 /// What `arms` cover of the values of `tys`, and the errors of their patterns, which are in the order
@@ -129,7 +142,7 @@ fn coverage_of(
     tys: &[TyId],
     wanted: Wanted,
     at: Location,
-) -> (errors: Vec<PatternError>, coverage: Option<Coverage>) {
+) -> Result<(errors: Vec<PatternError>, coverage: Option<Coverage>), OutOfMemory> {
     let hir = &checker.body.hir
     let names = &checker.names
     let usefulness = Usefulness(
@@ -142,9 +155,13 @@ fn coverage_of(
         exprs: &hir.exprs,
     )
     mut errors = Vec<PatternError>.new(checker.heap)
-    let coverage = usefulness.check(checker.heap, arms, looped, tys, wanted) catch _ {
-        errors.push(.PatternTooComplex(at))
-        return (errors: errors.move(), coverage: None)
+    let coverage = match usefulness.check(checker.heap, arms, looped, tys, wanted) {
+        Ok(coverage) => coverage.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(.TooComplex) => {
+            errors.push(.PatternTooComplex(at))?
+            return Ok((errors: errors.move(), coverage: None))
+        },
     }
     for Unreachable(side:, covered:) in &coverage.unreachable {
         errors.push(
@@ -152,15 +169,16 @@ fn coverage_of(
                 at: at_side(checker, arms, *side),
                 covered: at_side(checker, arms, *covered),
             ),
-        )
+        )?
     }
-    (errors: errors.move(), coverage: Some(coverage.move()))
+    Ok((errors: errors.move(), coverage: Some(coverage.move())))
 }
 
-fn report(names: &mut Resolver, errors: Vec<PatternError>) {
+fn report(names: &mut Resolver, errors: Vec<PatternError>) -> Result<(), OutOfMemory> {
     for error in errors.move() {
-        names.error(.Pattern(error)).drop()
+        names.error(.Pattern(error))?.drop()
     }
+    Ok(())
 }
 
 /// A value that no pattern matches, by its name, and where the enum that may gain it is declared.
@@ -168,9 +186,9 @@ fn missing_of(
     names: &mut Resolver,
     value: &String,
     grows: Option<DefId>,
-) -> (missing: Symbol, grows: Option<Location>) {
-    let missing = names.program.symbols.intern(value)
-    (missing:, grows: grows.map(|def| names.program.def_location(def)))
+) -> Result<(missing: Symbol, grows: Option<Location>), OutOfMemory> {
+    let missing = names.program.symbols.intern(value)?
+    Ok((missing:, grows: grows.map(|def| names.program.def_location(def))))
 }
 
 /// Whether `ty`, or what it refers to, is `Never` or one that is reported.

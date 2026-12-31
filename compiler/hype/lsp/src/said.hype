@@ -28,31 +28,54 @@ struct Notice<T> { jsonrpc: &Str, method: &Str, params: T }
 struct Request<I, T> { jsonrpc: &Str, id: I, method: &Str, @JsonOmit params: Option<T> }
 
 /// Appends the message `value` to `out`.
-fn say<T: Encode>(heap: Heap, value: &T, out: &mut String) {
-    let text = json.write(heap, value, .OneLine) catch _ {
-        panic("no number of the protocol is a float")
+fn say<T: Encode>(heap: Heap, value: &T, out: &mut String) -> Result<(), OutOfMemory> {
+    let text = match json.write(heap, value, .OneLine) {
+        Ok(text) => text.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => panic("no number of the protocol is a float"),
     }
     write_message(&text, out)
 }
 
 /// Answers the request `id`.
-pub fn answer<T: Encode>(heap: Heap, id: &Json, result: T, out: &mut String) {
+pub fn answer<T: Encode>(
+    heap: Heap,
+    id: &Json,
+    result: T,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     say(heap, &Answer(jsonrpc: VERSION, id:, result: result.move()), out)
 }
 
-pub fn answer_null(heap: Heap, id: &Json, out: &mut String) {
+pub fn answer_null(heap: Heap, id: &Json, out: &mut String) -> Result<(), OutOfMemory> {
     answer(heap, id, Json.Null, out)
 }
 
-pub fn fail_request(heap: Heap, id: &Json, failure: Failure, out: &mut String) {
+pub fn fail_request(
+    heap: Heap,
+    id: &Json,
+    failure: Failure,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     refuse(heap, id, failure.code(), failure.message(), out)
 }
 
-pub fn refuse(heap: Heap, id: &Json, code: i32, message: &Str, out: &mut String) {
+pub fn refuse(
+    heap: Heap,
+    id: &Json,
+    code: i32,
+    message: &Str,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     say(heap, &Refusal(jsonrpc: VERSION, id:, error: RefusalError(code:, message:)), out)
 }
 
-pub fn notify<T: Encode>(heap: Heap, method: &Str, params: T, out: &mut String) {
+pub fn notify<T: Encode>(
+    heap: Heap,
+    method: &Str,
+    params: T,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     say(heap, &Notice(jsonrpc: VERSION, method:, params: params.move()), out)
 }
 
@@ -63,7 +86,7 @@ pub fn ask<I: Encode, T: Encode>(
     method: &Str,
     params: Option<T>,
     out: &mut String,
-) {
+) -> Result<(), OutOfMemory> {
     say(heap, &Request(jsonrpc: VERSION, id: id.move(), method:, params: params.move()), out)
 }
 
@@ -83,6 +106,16 @@ pub struct FilePlace { pub uri: String, pub range: Range }
 @JsonNames(spelling: .Camel)
 pub struct Edit { pub range: Range, pub new_text: String }
 
-pub fn edit(heap: Heap, source: &SourceFile, edit: &TextEdit, encoding: Encoding) -> Edit {
-    Edit(range: range(source, edit.at, encoding), new_text: String.from(heap, edit.text.as_str()))
+pub fn edit(
+    heap: Heap,
+    source: &SourceFile,
+    edit: &TextEdit,
+    encoding: Encoding,
+) -> Result<Edit, OutOfMemory> {
+    Ok(
+        Edit(
+            range: range(source, edit.at, encoding),
+            new_text: String.from(heap, edit.text.as_str())?,
+        ),
+    )
 }

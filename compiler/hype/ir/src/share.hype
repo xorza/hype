@@ -120,99 +120,123 @@ impl Sharer {
     }
 
     /// Whether some slots of a function, whose memory is of `heap`, lie together now, which is the last that is done to it.
-    pub fn share(self: &mut Self, heap: Heap, function: &mut Function) -> bool {
+    pub fn share(
+        self: &mut Self,
+        heap: Heap,
+        function: &mut Function,
+    ) -> Result<bool, OutOfMemory> {
         let count = function.slots.len()
         if count == 0 || count > SLOTS_MAX {
-            return false
+            return Ok(false)
         }
-        self.now.refill(words(count), 0)
-        self.gather(function)
+        self.now.refill(words(count), 0)?
+        self.gather(function)?
         let is_reached = (0..count).all(|slot| has(self.named.as_slice(), slot))
         if count == 1 && is_reached {
-            return false
+            return Ok(false)
         }
-        self.preds.find(function)
-        self.flow(function)
-        self.flow_back(function)
-        self.find_apart(function)
-        self.join(function)
+        self.preds.find(function)?
+        self.flow(function)?
+        self.flow_back(function)?
+        self.find_apart(function)?
+        self.join(function)?
         if self.order.len() == count && is_reached {
-            return false
+            return Ok(false)
         }
-        self.write(heap, function)
-        true
+        self.write(heap, function)?
+        Ok(true)
     }
 
     /// Finds what the instructions do to the slots, and those whose address goes anywhere but to a load, a store or a copy.
-    fn gather(self: &mut Self, function: &Function) {
+    fn gather(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         self.events.clear()
         self.events_of.clear()
-        self.named.refill(self.now.len(), 0)
-        self.lent.refill(self.now.len(), 0)
+        self.named.refill(self.now.len(), 0)?
+        self.lent.refill(self.now.len(), 0)?
         for id in function.blocks.ids() {
             let start = self.events.len()
             for nth in function.blocks[id].insts {
-                self.inst(function, ValueId.new(nth))
+                self.inst(function, ValueId.new(nth))?
             }
             let before = function.blocks[id].insts.end()
             let operands = function.blocks[id].end.operands()
-            self.hand_on(function, before, operands.own())
-            self.hand_on(function, before, function.list(operands.listed))
-            self.events_of.push(Run.new(start, self.events.len()))
+            self.hand_on(function, before, operands.own())?
+            self.hand_on(function, before, function.list(operands.listed))?
+            self.events_of.push(Run.new(start, self.events.len()))?
         }
+        Ok(())
     }
 
-    fn inst(self: &mut Self, function: &Function, inst: ValueId) {
+    fn inst(self: &mut Self, function: &Function, inst: ValueId) -> Result<(), OutOfMemory> {
         let before = inst.index()
         let op = function.insts[inst].op
         match op {
-            .Const(..) | .Slot(..) | .Undefined | .Name(..) => return,
+            .Const(..) | .Slot(..) | .Undefined | .Name(..) => return Ok(()),
             .Fresh(at:, size:) => {
-                let place = function.slot_place(at) else { return }
+                let place = function.slot_place(at) else { return Ok(()) }
                 if place.offset == 0 && size >= function.slots[place.slot].size {
-                    self.events.push(Event(before:, slot: place.slot.index(), does: .Begin))
+                    self.events.push(Event(before:, slot: place.slot.index(), does: .Begin))?
                 }
-                return
+                return Ok(())
             },
             // What reads the sum is asked about.
-            .Int(op: .AddWrapping, ..) if function.slot_place(inst) is Some(_) => return,
-            .Load(from:, ..) => self.reach(function, before, from),
+            .Int(op: .AddWrapping, ..) if function.slot_place(inst) is Some(_) => return Ok(()),
+            .Load(from:, ..) => self.reach(function, before, from)?,
             .Store(to:, value:, ..) => {
-                self.reach(function, before, to)
-                self.hand_on(function, before, &[value])
+                self.reach(function, before, to)?
+                self.hand_on(function, before, &[value])?
             },
             .Copy(to:, from:, ..) => {
                 let does = if copied(function, op) is Some(_) { Does.CopyWhole } else { Does.Name }
-                self.name(function, before, &[to, from], does)
+                self.name(function, before, &[to, from], does)?
             },
             _ => {
                 let operands = op.operands()
-                self.hand_on(function, before, operands.own())
-                self.hand_on(function, before, function.list(operands.listed))
+                self.hand_on(function, before, operands.own())?
+                self.hand_on(function, before, function.list(operands.listed))?
             },
         }
+        Ok(())
     }
 
-    fn name(self: &mut Self, function: &Function, before: usize, values: &[ValueId], does: Does) {
+    fn name(
+        self: &mut Self,
+        function: &Function,
+        before: usize,
+        values: &[ValueId],
+        does: Does,
+    ) -> Result<(), OutOfMemory> {
         for value in values {
             if function.slot_place(*value) is Some(at) {
-                self.events.push(Event(before:, slot: at.slot.index(), does:))
+                self.events.push(Event(before:, slot: at.slot.index(), does:))?
                 set(self.named.as_mut_slice(), at.slot.index())
             }
         }
+        Ok(())
     }
 
     /// Notes the slot that a load or a store reaches. Of one that is an index nothing says where it is reached.
-    fn reach(self: &mut Self, function: &Function, before: usize, address: Address) {
-        self.name(function, before, &[address.base], .Name)
+    fn reach(
+        self: &mut Self,
+        function: &Function,
+        before: usize,
+        address: Address,
+    ) -> Result<(), OutOfMemory> {
+        self.name(function, before, &[address.base], .Name)?
         if address.index is Some(index) {
-            self.hand_on(function, before, &[index.value])
+            self.hand_on(function, before, &[index.value])?
         }
+        Ok(())
     }
 
     /// Notes the slots whose address goes where it is not followed. It is named there, as nothing may name it before what it
     /// is reached by does.
-    fn hand_on(self: &mut Self, function: &Function, before: usize, values: &[ValueId]) {
+    fn hand_on(
+        self: &mut Self,
+        function: &Function,
+        before: usize,
+        values: &[ValueId],
+    ) -> Result<(), OutOfMemory> {
         for value in values {
             if function.slot_place(*value) is Some(at) {
                 set(self.lent.as_mut_slice(), at.slot.index())
@@ -222,13 +246,13 @@ impl Sharer {
     }
 
     /// Finds which slots may hold something as each block starts.
-    fn flow(self: &mut Self, function: &Function) {
+    fn flow(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let count = function.blocks.len()
         let words = self.now.len()
-        self.ins.refill(count, function.slots.len())
-        self.outs.refill(count, function.slots.len())
-        self.adds.refill(count, function.slots.len())
-        self.ends.refill(count, function.slots.len())
+        self.ins.refill(count, function.slots.len())?
+        self.outs.refill(count, function.slots.len())?
+        self.adds.refill(count, function.slots.len())?
+        self.ends.refill(count, function.slots.len())?
         for block in 0..count {
             for nth in self.events_of[block] {
                 self.add(block, self.events[nth])
@@ -239,7 +263,7 @@ impl Sharer {
         loop {
             mut is_changed = false
             for id in function.blocks.ids() {
-                self.now.refill(words, 0)
+                self.now.refill(words, 0)?
                 for pred in self.preds.of(id) {
                     self.has_later = self.has_later || pred.index() >= id.index()
                     join(self.now.as_mut_slice(), self.outs.of(pred.index()))
@@ -251,14 +275,15 @@ impl Sharer {
                 break
             }
         }
+        Ok(())
     }
 
     /// Finds which slots are named on a way from each block's start before they begin anew.
-    fn flow_back(self: &mut Self, function: &Function) {
+    fn flow_back(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let count = function.blocks.len()
         let words = self.now.len()
-        self.reads.refill(count, function.slots.len())
-        self.adds.refill(count, function.slots.len())
+        self.reads.refill(count, function.slots.len())?
+        self.adds.refill(count, function.slots.len())?
         for block in 0..count {
             let events = self.events_of[block]
             for from_last in 1..events.len() + 1 {
@@ -270,13 +295,14 @@ impl Sharer {
             mut is_changed = false
             for from_last in 1..count + 1 {
                 let block = BlockId.new(count - from_last)
-                self.after(function, block)
+                self.after(function, block)?
                 is_changed = self.pass(block.index(), .Back) || is_changed
             }
             if !is_changed || !self.has_later {
                 break
             }
         }
+        Ok(())
     }
 
     /// Adds the next event of a block to what is known of it as a whole.
@@ -308,25 +334,26 @@ impl Sharer {
     }
 
     /// Has `now` be those that are named after a block's end.
-    fn after(self: &mut Self, function: &Function, id: BlockId) {
-        self.now.refill(self.now.len(), 0)
+    fn after(self: &mut Self, function: &Function, id: BlockId) -> Result<(), OutOfMemory> {
+        self.now.refill(self.now.len(), 0)?
         for to in function.blocks[id].end.targets() {
             join(self.now.as_mut_slice(), self.reads.of(to.index()))
         }
+        Ok(())
     }
 
     /// Finds which slots are of use at once: one is named while another holds something that is read later.
-    fn find_apart(self: &mut Self, function: &Function) {
+    fn find_apart(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let words = self.now.len()
-        self.apart.refill(function.slots.len(), function.slots.len())
+        self.apart.refill(function.slots.len(), function.slots.len())?
         self.copies.clear()
         for id in function.blocks.ids() {
             let events = self.events_of[id.index()]
             if events.is_empty() {
                 continue
             }
-            self.later.refill(events.len(), function.slots.len())
-            self.after(function, id)
+            self.later.refill(events.len(), function.slots.len())?
+            self.after(function, id)?
             mut end = events.end()
             while end > events.start() {
                 let start = self.first_of(events.start(), end)
@@ -339,11 +366,12 @@ impl Sharer {
             mut start = events.start()
             while start < events.end() {
                 let end = self.last_of(start, events.end())
-                self.meet(function, start, end, start - events.start())
+                self.meet(function, start, end, start - events.start())?
                 self.step(start, end)
                 start = end
             }
         }
+        Ok(())
     }
 
     /// The first of the events before `end` that are of one instruction, none before `start`.
@@ -379,10 +407,16 @@ impl Sharer {
     /// Keeps the slots that an instruction names apart from each other and from those that hold something then, of which
     /// `later` is the row of those named after it. The two of a copy of a whole slot hold the same after it, and what is done
     /// to one while the other is of use names it and keeps them apart, but where both are lent: then neither may be named.
-    fn meet(self: &mut Self, function: &Function, start: usize, end: usize, later: usize) {
+    fn meet(
+        self: &mut Self,
+        function: &Function,
+        start: usize,
+        end: usize,
+        later: usize,
+    ) -> Result<(), OutOfMemory> {
         let Event(before:, does:, ..) = self.events[start]
         if does == .Begin {
-            return
+            return Ok(())
         }
         // The end of a block is no copy.
         let copied = if does == .CopyWhole {
@@ -393,7 +427,7 @@ impl Sharer {
         let copied = match copied {
             Some(copied) if !has(self.lent.as_slice(), copied.to) ||
                     !has(self.lent.as_slice(), copied.from) => {
-                self.copies.push(copied)
+                self.copies.push(copied)?
                 Some(copied)
             },
             _ => None,
@@ -416,15 +450,16 @@ impl Sharer {
                 unset(row, other)
             }
         }
+        Ok(())
     }
 
     /// Joins the two slots of each copy where nothing keeps them apart, and has the others lie together, the largest first.
-    fn join(self: &mut Self, function: &Function) {
+    fn join(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let count = function.slots.len()
         self.homes.clear()
-        self.members.refill(count, count)
+        self.members.refill(count, count)?
         for slot in 0..count {
-            self.homes.push(slot)
+            self.homes.push(slot)?
             set(self.members.of_mut(slot), slot)
         }
         for nth in 0..self.copies.len() {
@@ -434,7 +469,7 @@ impl Sharer {
         self.order.clear()
         for slot in 0..count {
             if self.homes[slot] == slot {
-                self.order.push(slot)
+                self.order.push(slot)?
             }
         }
         let named = self.named.as_slice()
@@ -450,6 +485,7 @@ impl Sharer {
             }
         }
         self.order.truncate(left)
+        Ok(())
     }
 
     /// Has the slots that lie with one lie with another, where none is kept from any that lies there.
@@ -477,11 +513,11 @@ impl Sharer {
     }
 
     /// Gives the function the slots that are left. A copy of what lies where it goes only says so.
-    fn write(self: &mut Self, heap: Heap, function: &mut Function) {
-        self.places.refill(function.slots.len(), 0)
+    fn write(self: &mut Self, heap: Heap, function: &mut Function) -> Result<(), OutOfMemory> {
+        self.places.refill(function.slots.len(), 0)?
         self.slots.clear()
         for nth in 0..self.order.len() {
-            self.slots.push(Slot(size: 0, align: 1))
+            self.slots.push(Slot(size: 0, align: 1))?
             self.places[self.order[nth]] = nth
         }
         for slot in 0..function.slots.len() {
@@ -492,7 +528,7 @@ impl Sharer {
             shared.size = max(shared.size, needed.size)
             shared.align = max(shared.align, needed.align)
         }
-        self.tell(heap, function)
+        self.tell(heap, function)?
         for id in function.insts.ids() {
             match function.insts[id].op {
                 // Where one begins anew another that lies there may hold something.
@@ -527,8 +563,9 @@ impl Sharer {
         }
         function.slots.clear()
         for slot in &self.slots {
-            function.slots.push(*slot).drop()
+            function.slots.push(*slot)?.drop()
         }
+        Ok(())
     }
 
     fn place(self: &Self, slot: Id<Slot>) -> Id<Slot> {
@@ -538,14 +575,14 @@ impl Sharer {
     /// Has the marks say where a variable is no more in the memory that it shares: before its slot is named, and from where
     /// that begins anew or another is named that lies there. One may be said to be nowhere that is there still, and none to be
     /// there that is not.
-    fn tell(self: &mut Self, heap: Heap, function: &mut Function) {
+    fn tell(self: &mut Self, heap: Heap, function: &mut Function) -> Result<(), OutOfMemory> {
         if !self.telling.find(
             function,
             self.named.as_slice(),
             self.places.as_slice(),
             self.slots.len(),
-        ) {
-            return
+        )? {
+            return Ok(())
         }
         self.marks.clear()
         for id in function.blocks.ids() {
@@ -559,7 +596,7 @@ impl Sharer {
                 let end = self.last_of(first, events.end())
                 let Event(before:, does:, ..) = self.events[first]
                 while mark < block.marks.end() && function.marks[mark].before <= before {
-                    self.marks.push(function.marks[mark])
+                    self.marks.push(function.marks[mark])?
                     mark += 1
                 }
                 // After a copy to where it lies already, what it copies is in both, and nothing else was there.
@@ -568,14 +605,14 @@ impl Sharer {
                 // What is gone at it stands before what is there after it.
                 for nth in first..end {
                     if !is_there {
-                        self.tell_gone(function, self.events[nth])
+                        self.tell_gone(function, self.events[nth])?
                     }
                 }
                 for nth in first..end {
                     let Event(slot:, does:, ..) = self.events[nth]
                     if does != .Begin && !has(self.now.as_slice(), slot) {
                         let after = min(before + 1, block.insts.end())
-                        self.telling.say_there(function, slot, after, &mut self.marks)
+                        self.telling.say_there(function, slot, after, &mut self.marks)?
                     }
                 }
                 if does != .Begin {
@@ -584,7 +621,7 @@ impl Sharer {
                 first = end
             }
             for nth in mark..block.marks.end() {
-                self.marks.push(function.marks[nth])
+                self.marks.push(function.marks[nth])?
             }
             function.blocks[id].marks = Run.new(start, self.marks.len())
         }
@@ -594,20 +631,21 @@ impl Sharer {
     }
 
     /// Says which variables are gone at an event: those of a slot that begins anew, and of one that lies where another is named.
-    fn tell_gone(self: &mut Self, function: &Function, event: Event) {
+    fn tell_gone(self: &mut Self, function: &Function, event: Event) -> Result<(), OutOfMemory> {
         let Event(before:, slot:, does:) = event
         match does {
             .Begin => if has(self.now.as_slice(), slot) {
-                self.telling.say_gone(function, slot, before, &mut self.marks)
+                self.telling.say_gone(function, slot, before, &mut self.marks)?
                 unset(self.now.as_mut_slice(), slot)
             },
             .Name | .CopyWhole => for guest in self.telling.guests.of(self.places[slot]) {
                 if *guest != slot && has(self.now.as_slice(), *guest) {
-                    self.telling.say_gone(function, *guest, before, &mut self.marks)
+                    self.telling.say_gone(function, *guest, before, &mut self.marks)?
                     unset(self.now.as_mut_slice(), *guest)
                 }
             },
         }
+        Ok(())
     }
 }
 
@@ -624,14 +662,14 @@ impl Telling {
         named: &[u64],
         places: &[usize],
         left: usize,
-    ) -> bool {
+    ) -> Result<bool, OutOfMemory> {
         self.guests.fill(left, 0, |give| {
             for slot in 0..places.len() {
                 if has(named, slot) {
                     give(places[slot], slot)
                 }
             }
-        })
+        })?
         let guests = &self.guests
         let shared = |variable: Id<Variable>| match function.variables[variable].home {
             Some(Home(base: .Slot(slot), ..)) if !is_alone(guests, places, slot.index()) =>
@@ -644,12 +682,12 @@ impl Telling {
                     give(slot, id)
                 }
             }
-        })
+        })?
         let is_found = function.variables.ids().any(|id| shared(id) is Some(_))
         self.by_offset.clear()
         for mark in &function.marks {
             if !(mark.shown is .Home | .Nowhere) && shared(mark.variable) is Some(_) {
-                self.by_offset.push(*mark)
+                self.by_offset.push(*mark)?
             }
         }
         self.by_offset.as_mut_slice().sort_by(|a, b| a.bytes.offset.cmp(&b.bytes.offset))
@@ -658,8 +696,8 @@ impl Telling {
             for mark in by_offset {
                 give(mark.variable.index(), mark.bytes)
             }
-        })
-        is_found
+        })?
+        Ok(is_found)
     }
 
     fn say_gone(
@@ -668,11 +706,12 @@ impl Telling {
         slot: usize,
         before: usize,
         marks: &mut Vec<Mark>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for variable in self.variables.of(slot) {
             let bytes = Bytes(offset: 0, size: function.variables[*variable].told())
-            marks.push(Mark(before:, variable: *variable, bytes:, shown: .Nowhere))
+            marks.push(Mark(before:, variable: *variable, bytes:, shown: .Nowhere))?
         }
+        Ok(())
     }
 
     /// Of what is shown as a value anywhere, the function's own marks alone say where it is there.
@@ -682,7 +721,7 @@ impl Telling {
         slot: usize,
         before: usize,
         marks: &mut Vec<Mark>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for variable in self.variables.of(slot) {
             let variable = *variable
             let size = function.variables[variable].told()
@@ -696,11 +735,12 @@ impl Telling {
                 }
                 if offset < next.offset {
                     let bytes = Bytes(offset:, size: next.offset - offset)
-                    marks.push(Mark(before:, variable:, bytes:, shown: .Home))
+                    marks.push(Mark(before:, variable:, bytes:, shown: .Home))?
                 }
                 offset = max(offset, next.end())
             }
         }
+        Ok(())
     }
 }
 

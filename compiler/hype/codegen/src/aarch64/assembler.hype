@@ -79,34 +79,40 @@ comptime PROBE_STEP: u64 = 4096
 comptime COPY_UNROLLED_MAX: u64 = 128
 
 /// The registers from one number to another, both among them.
-fn general(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
+fn general(heap: Heap, first: u8, last: u8) -> Result<Vec<AnyReg>, OutOfMemory> {
     mut list = Vec<AnyReg>.new(heap)
     for number in first..last + 1 {
-        list.push(AnyReg.general(Reg(number:)))
+        list.push(AnyReg.general(Reg(number:)))?
     }
-    list
+    Ok(list.move())
 }
 
-fn floats(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
+fn floats(heap: Heap, first: u8, last: u8) -> Result<Vec<AnyReg>, OutOfMemory> {
     mut list = Vec<AnyReg>.new(heap)
     for number in first..last + 1 {
-        list.push(AnyReg.float(FpReg(number:)))
+        list.push(AnyReg.float(FpReg(number:)))?
     }
-    list
+    Ok(list.move())
 }
 
 /// AAPCS64's convention for scalars
 /// ([AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst)), with what each
 /// argument takes of the stack.
-fn convention(heap: Heap, stack: StackSlots, past_params: PastParams) -> Convention {
-    Convention(
-        integers: general(heap, 0, 7),
-        floats: floats(heap, 0, 7),
-        order: .ByKind,
-        stack:,
-        past_params:,
-        no_room: .Ends,
-        shadow_size: 0,
+fn convention(
+    heap: Heap,
+    stack: StackSlots,
+    past_params: PastParams,
+) -> Result<Convention, OutOfMemory> {
+    Ok(
+        Convention(
+            integers: general(heap, 0, 7)?,
+            floats: floats(heap, 0, 7)?,
+            order: .ByKind,
+            stack:,
+            past_params:,
+            no_room: .Ends,
+            shadow_size: 0,
+        ),
     )
 }
 
@@ -127,44 +133,46 @@ impl Machine for A64Assembler {
 
     /// `x18` is a system's own on macOS and Windows, and a callee keeps the low halves of `v8` to
     /// `v15`: nothing is in any of them.
-    fn registers(heap: Heap, system: Os) -> Registers {
-        let kept = general(heap, 19, 28)
+    fn registers(heap: Heap, system: Os) -> Result<Registers, OutOfMemory> {
+        let kept = general(heap, 19, 28)?
         // Those that pass no argument go first.
-        mut bank = general(heap, 8, 15)
-        bank.push_all(&general(heap, 0, 7))
-        mut float_bank = floats(heap, 16, 30)
-        float_bank.push_all(&floats(heap, 0, 7))
+        mut bank = general(heap, 8, 15)?
+        bank.push_all(&general(heap, 0, 7)?)?
+        mut float_bank = floats(heap, 16, 30)?
+        float_bank.push_all(&floats(heap, 0, 7)?)?
         let lost = RegSet.of(&bank).with_all(RegSet.of(&float_bank))
-        bank.push_all(&kept)
-        mut syscall = general(heap, 8, 8)
-        syscall.push_all(&general(heap, 0, 5))
-        Registers(
-            general: bank.move(),
-            floats: float_bank.move(),
-            kept: RegSet.of(&kept),
-            // `d8` to `d15`, which are in no bank.
-            kept_by_c: NO_REGS,
-            lost:,
-            scratch: AnyReg.general(TEMP),
-            float_scratch: AnyReg.float(FP_TEMP),
-            table: AnyReg.general(Reg(number: 9)),
-            result_address: Some(AnyReg.general(Reg(number: 8))),
-            hype: convention(heap, .Words, .AsParam),
-            external: match system {
-                .Linux => convention(heap, .Words, .AsParam),
-                // Each argument on the stack at its own size, aligned to it, as [Apple's arm64
-                // rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
-                // pack them.
-                .Macos => convention(heap, .Packed, .OnStack),
-                .Windows => panic("no code is written for Windows on aarch64"),
-            },
-            results: general(heap, 0, 3),
-            float_results: floats(heap, 0, 3),
-            // As the kernel takes them on aarch64
-            // ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), which keeps every
-            // other register.
-            syscall: syscall.move(),
-            syscall_lost: NO_REGS,
+        bank.push_all(&kept)?
+        mut syscall = general(heap, 8, 8)?
+        syscall.push_all(&general(heap, 0, 5)?)?
+        Ok(
+            Registers(
+                general: bank.move(),
+                floats: float_bank.move(),
+                kept: RegSet.of(&kept),
+                // `d8` to `d15`, which are in no bank.
+                kept_by_c: NO_REGS,
+                lost:,
+                scratch: AnyReg.general(TEMP),
+                float_scratch: AnyReg.float(FP_TEMP),
+                table: AnyReg.general(Reg(number: 9)),
+                result_address: Some(AnyReg.general(Reg(number: 8))),
+                hype: convention(heap, .Words, .AsParam)?,
+                external: match system {
+                    .Linux => convention(heap, .Words, .AsParam)?,
+                    // Each argument on the stack at its own size, aligned to it, as [Apple's arm64
+                    // rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
+                    // pack them.
+                    .Macos => convention(heap, .Packed, .OnStack)?,
+                    .Windows => panic("no code is written for Windows on aarch64"),
+                },
+                results: general(heap, 0, 3)?,
+                float_results: floats(heap, 0, 3)?,
+                // As the kernel takes them on aarch64
+                // ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), which keeps every
+                // other register.
+                syscall: syscall.move(),
+                syscall_lost: NO_REGS,
+            ),
         )
     }
 
@@ -250,64 +258,66 @@ impl Machine for A64Assembler {
     }
 
     /// No loop was measured on a processor of this kind, so it begins where it does.
-    fn align_loop(self: &mut Self) { }
+    fn align_loop(self: &mut Self) -> Result<(), OutOfMemory> {
+        Ok(())
+    }
 
     /// The next function starts at a multiple of [`FUNCTION_ALIGN`](link.parts.FUNCTION_ALIGN).
-    fn finish(self: &mut Self) -> bool {
+    fn finish(self: &mut Self) -> Result<bool, OutOfMemory> {
         while self.code.here() % FUNCTION_ALIGN != 0 {
-            self.push(.Udf)
+            self.push(.Udf)?
         }
-        self.write_branches()
+        Ok(self.write_branches())
     }
 
     /// The registers go in pairs, as the stack pointer is always a multiple of 16. The last one is at
     /// the top of its pair where it is alone, and the frame has the bytes below it.
-    fn enter(self: &mut Self, saved: &[AnyReg], size: u64) {
-        self.push(.StpPre(rt: FP, rt2: LR, base: SP, offset: -16))
-        self.address(FP, Mem(base: SP, offset: 0))
+    fn enter(self: &mut Self, saved: &[AnyReg], size: u64) -> Result<(), OutOfMemory> {
+        self.push(.StpPre(rt: FP, rt2: LR, base: SP, offset: -16))?
+        self.address(FP, Mem(base: SP, offset: 0))?
         for nth in 0..saved.len() / 2 {
             let rt = saved[2 * nth].reg()
             let rt2 = saved[2 * nth + 1].reg()
-            self.push(.StpPre(rt:, rt2:, base: SP, offset: -16))
+            self.push(.StpPre(rt:, rt2:, base: SP, offset: -16))?
             let below = 16 * u64.from(nth + 1)
-            self.code.save(saved[2 * nth], below)
-            self.code.save(saved[2 * nth + 1], below - 8)
+            self.code.save(saved[2 * nth], below)?
+            self.code.save(saved[2 * nth + 1], below - 8)?
         }
         mut size = size
         if saved.len() % 2 == 1 {
             let rt2 = saved[saved.len() - 1].reg()
-            self.push(.StpPre(rt: ZR, rt2:, base: SP, offset: -16))
-            self.code.save(saved[saved.len() - 1], 8 * u64.from(saved.len()))
+            self.push(.StpPre(rt: ZR, rt2:, base: SP, offset: -16))?
+            self.code.save(saved[saved.len() - 1], 8 * u64.from(saved.len()))?
             size -= 8
         }
         self.grow(size, 8 * u64.from(saved.len()))
     }
 
-    fn leave(self: &mut Self, saved: &[AnyReg], _size: u64) {
+    fn leave(self: &mut Self, saved: &[AnyReg], _size: u64) -> Result<(), OutOfMemory> {
         let pairs = (saved.len() + 1) / 2
-        self.address(SP, Mem(base: FP, offset: -16 * i64.from(pairs)))
+        self.address(SP, Mem(base: FP, offset: -16 * i64.from(pairs)))?
         if saved.len() % 2 == 1 {
             let rt2 = saved[saved.len() - 1].reg()
-            self.push(.LdpPost(rt: ZR, rt2:, base: SP, offset: 16))
+            self.push(.LdpPost(rt: ZR, rt2:, base: SP, offset: 16))?
         }
         let whole = saved.len() / 2
         for nth in (0..whole).rev() {
             let first = 2 * nth
             let rt = saved[first].reg()
             let rt2 = saved[first + 1].reg()
-            self.push(.LdpPost(rt:, rt2:, base: SP, offset: 16))
+            self.push(.LdpPost(rt:, rt2:, base: SP, offset: 16))?
         }
-        self.push(.LdpPost(rt: FP, rt2: LR, base: SP, offset: 16))
-        self.code.returns_here()
+        self.push(.LdpPost(rt: FP, rt2: LR, base: SP, offset: 16))?
+        self.code.returns_here()?
         self.push(.Ret)
     }
 
-    fn write(self: &mut Self, step: Step, mut site: Site) {
+    fn write(self: &mut Self, step: Step, mut site: Site) -> Result<(), OutOfMemory> {
         let Step(function:, op:, class:, result:, places:, ..) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
                 let known = constant(function, rhs)
-                self.int(op, ty, given(result), places, known, &mut site)
+                self.int(op, ty, given(result), places, known, &mut site)?
             },
             .Float(op:, ..) => {
                 let op = match op {
@@ -320,7 +330,7 @@ impl Machine for A64Assembler {
                 let size = FloatSize.of_class(class)
                 self.push(
                     .Float(op:, size:, rd: given_fp(result), rn: fp(places[0]), rm: fp(places[1])),
-                )
+                )?
             },
             .FloatUnary(op:, ..) => {
                 let op = match op {
@@ -332,7 +342,9 @@ impl Machine for A64Assembler {
                     _ => panic("no other operator takes a float"),
                 }
                 let rd = given_fp(result)
-                self.push(.FloatUnary(op:, size: FloatSize.of_class(class), rd:, rn: fp(places[0])))
+                self.push(
+                    .FloatUnary(op:, size: FloatSize.of_class(class), rd:, rn: fp(places[0])),
+                )?
             },
             .MulAdd(..) => self.push(
                 .Fmadd(
@@ -342,35 +354,35 @@ impl Machine for A64Assembler {
                     rm: fp(places[1]),
                     ra: fp(places[2]),
                 ),
-            ),
-            .Count(op:, ..) => self.count(op, given(result), word(places[0])),
+            )?,
+            .Count(op:, ..) => self.count(op, given(result), word(places[0]))?,
             .RotateLeft(width:, by:, ..) => {
                 let by = width.bits() - u64.from(by)
-                self.push(.RotateRight(width:, rd: given(result), rn: word(places[0]), by:))
+                self.push(.RotateRight(width:, rd: given(result), rn: word(places[0]), by:))?
             },
             .SwapBytes(width:, ..) =>
-                self.push(.SwapBytes(width:, rd: given(result), rn: word(places[0]))),
+                self.push(.SwapBytes(width:, rd: given(result), rn: word(places[0])))?,
             .Compare(test) => {
-                let cond = self.flags(function, test, places)
-                self.push(.Cset(rd: given(result), cond:))
+                let cond = self.flags(function, test, places)?
+                self.push(.Cset(rd: given(result), cond:))?
             },
             .Check(test:, kind:) => {
-                let when = self.when(function, test, places)
-                let fails = site.label(&mut self.code, kind)
-                self.branch_when(when.negated(), fails)
+                let when = self.when(function, test, places)?
+                let fails = site.label(&mut self.code, kind)?
+                self.branch_when(when.negated(), fails)?
             },
-            .Extend(ty:, ..) => self.extend(given(result), word(places[0]), ty),
+            .Extend(ty:, ..) => self.extend(given(result), word(places[0]), ty)?,
             .IntToFloat(ty:, ..) => {
                 let extension = Extension.of(ty)
                 let rd = given_fp(result)
                 let rn = word(places[0])
-                self.push(.IntToFloat(extension:, size: FloatSize.of_class(class), rd:, rn:))
+                self.push(.IntToFloat(extension:, size: FloatSize.of_class(class), rd:, rn:))?
             },
             .FloatToInt(ty:, value:) => {
                 // The integer is held extended to 64 bits, as these give it.
                 let extension = Extension.of(ty)
                 let size = FloatSize.of_class(function.insts[value].class)
-                self.push(.FloatToInt(extension:, size:, rd: given(result), rn: fp(places[0])))
+                self.push(.FloatToInt(extension:, size:, rd: given(result), rn: fp(places[0])))?
             },
             .FloatToFloat(value) => self.push(
                 .Fcvt(
@@ -379,17 +391,17 @@ impl Machine for A64Assembler {
                     rd: given_fp(result),
                     rn: fp(places[0]),
                 ),
-            ),
+            )?,
             .Bits(value) => match function.insts[value].class, class {
                 .Word, _ => {
                     let size = FloatSize.of_bits(class)
-                    self.push(.FmovToFp(size:, rd: given_fp(result), rn: word(places[0])))
+                    self.push(.FmovToFp(size:, rd: given_fp(result), rn: word(places[0])))?
                 },
                 from, .Word => {
                     let size = FloatSize.of_bits(from)
-                    self.push(.FmovFromFp(size:, rd: given(result), rn: fp(places[0])))
+                    self.push(.FmovFromFp(size:, rd: given(result), rn: fp(places[0])))?
                 },
-                _, _ => self.push(.Fmov(rd: given_fp(result), rn: fp(places[0]))),
+                _, _ => self.push(.Fmov(rd: given_fp(result), rn: fp(places[0])))?,
             },
             .Vector(..) |
             .VectorShift(..) |
@@ -401,19 +413,19 @@ impl Machine for A64Assembler {
             .Reversed(..) |
             .Widened(..) |
             .Narrowed(..) |
-            .LaneBits(..) => vector.write(self, step),
-            .Load(access:, from:) => self.load_from(access, from, places, result),
-            .Store(access:, to:, ..) => self.store_to(access, to, places),
-            .Copy(size:, ..) => self.copy(places[0], places[1], size),
-            .MulHigh(..) => self.arith(.Umulh, given(result), word(places[0]), word(places[1])),
+            .LaneBits(..) => vector.write(self, step)?,
+            .Load(access:, from:) => self.load_from(access, from, places, result)?,
+            .Store(access:, to:, ..) => self.store_to(access, to, places)?,
+            .Copy(size:, ..) => self.copy(places[0], places[1], size)?,
+            .MulHigh(..) => self.arith(.Umulh, given(result), word(places[0]), word(places[1]))?,
             .MulWide(..) => panic("the halves are two instructions"),
-            .Hidden(..) => self.push(mov(given(result), word(places[0]))),
-            .EvenTiming(by:, ..) => self.set_even_timing(given(result), word(places[0]), by),
-            .AtomicLoad(..) => self.push(.Ldar(rt: given(result), base: word(places[0]))),
-            .AtomicStore(..) => self.push(.Stlr(rt: word(places[1]), base: word(places[0]))),
+            .Hidden(..) => self.push(mov(given(result), word(places[0])))?,
+            .EvenTiming(by:, ..) => self.set_even_timing(given(result), word(places[0]), by)?,
+            .AtomicLoad(..) => self.push(.Ldar(rt: given(result), base: word(places[0])))?,
+            .AtomicStore(..) => self.push(.Stlr(rt: word(places[1]), base: word(places[0])))?,
             .AtomicSwap(..) => {
                 let rt = given(result)
-                self.push(.Swpal(rs: word(places[1]), rt:, base: word(places[0])))
+                self.push(.Swpal(rs: word(places[1]), rt:, base: word(places[0])))?
             },
             // What was there goes to the register that held what it is compared with.
             .AtomicCompareSwap(..) => {
@@ -421,10 +433,10 @@ impl Machine for A64Assembler {
                 let base = word(places[0])
                 let new = word(places[2])
                 let held = if rd == base || rd == new { TEMP } else { rd }
-                self.push(mov(held, word(places[1])))
-                self.push(.Casal(rs: held, rt: new, base:))
+                self.push(mov(held, word(places[1])))?
+                self.push(.Casal(rs: held, rt: new, base:))?
                 if held != rd {
-                    self.push(mov(rd, held))
+                    self.push(mov(rd, held))?
                 }
             },
             .Param |
@@ -438,21 +450,29 @@ impl Machine for A64Assembler {
             .Given(..) |
             .Syscall(..) => panic("it is written by another step"),
         }
+        Ok(())
     }
 
-    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, next: Next) {
-        let when = self.when(step.function, step.test, step.places)
+    fn branch_by(
+        self: &mut Self,
+        step: BranchStep,
+        yes: Label,
+        no: Label,
+        next: Next,
+    ) -> Result<(), OutOfMemory> {
+        let when = self.when(step.function, step.test, step.places)?
         match next {
-            .Yes => self.branch_when(when.negated(), no),
-            .No => self.branch_when(when, yes),
+            .Yes => self.branch_when(when.negated(), no)?,
+            .No => self.branch_when(when, yes)?,
         }
+        Ok(())
     }
 
-    fn branch(self: &mut Self, to: Label) {
+    fn branch(self: &mut Self, to: Label) -> Result<(), OutOfMemory> {
         self.branch_when(.Always, to)
     }
 
-    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) {
+    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) -> Result<(), OutOfMemory> {
         if class.is_vector() {
             return vector.mov_vector(self, to.fp(), from.fp())
         }
@@ -465,25 +485,32 @@ impl Machine for A64Assembler {
         })
     }
 
-    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) {
+    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) -> Result<(), OutOfMemory> {
         let mem = Mem(base: SP, offset: i64.from(offset))
         if to.is_float() {
-            self.load_fp(FpWidth.of(bytes), to.fp(), mem)
+            self.load_fp(FpWidth.of(bytes), to.fp(), mem)?
         } else {
-            self.load(.X, .Zero, to.reg(), mem)
+            self.load(.X, .Zero, to.reg(), mem)?
         }
+        Ok(())
     }
 
-    fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) {
+    fn store_low(
+        self: &mut Self,
+        from: AnyReg,
+        offset: u64,
+        bytes: u64,
+    ) -> Result<(), OutOfMemory> {
         let mem = Mem(base: SP, offset: i64.from(offset))
         if from.is_float() {
-            self.store_fp(FpWidth.of(bytes), from.fp(), mem)
+            self.store_fp(FpWidth.of(bytes), from.fp(), mem)?
         } else {
-            self.store(Width.of(bytes), from.reg(), mem)
+            self.store(Width.of(bytes), from.reg(), mem)?
         }
+        Ok(())
     }
 
-    fn constant(self: &mut Self, to: AnyReg, bits: u64) {
+    fn constant(self: &mut Self, to: AnyReg, bits: u64) -> Result<(), OutOfMemory> {
         if !to.is_float() {
             return self.mov_imm(to.reg(), bits)
         }
@@ -491,85 +518,112 @@ impl Machine for A64Assembler {
         if bits == 0 {
             return self.push(.FmovToFp(size:, rd: to.fp(), rn: ZR))
         }
-        self.mov_imm(TEMP, bits)
+        self.mov_imm(TEMP, bits)?
         self.push(.FmovToFp(size:, rd: to.fp(), rn: TEMP))
     }
 
-    fn frame_address(self: &mut Self, to: Reg, offset: u64) {
+    fn frame_address(self: &mut Self, to: Reg, offset: u64) -> Result<(), OutOfMemory> {
         self.address(to, Mem(base: SP, offset: i64.from(offset)))
     }
 
     /// `adrp` and `add`.
-    fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
-        self.push_linked(.Adrp(to), .AdrPage21, target)
+    fn address_of(self: &mut Self, to: Reg, target: Id<Named>) -> Result<(), OutOfMemory> {
+        self.push_linked(.Adrp(to), .AdrPage21, target)?
         let add = Inst.Imm(width: .X, op: .Add, rd: to, rn: to, imm: 0)
         self.push_linked(add, .AddLo12, target)
     }
 
-    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) {
-        self.address_of(to, import)
+    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) -> Result<(), OutOfMemory> {
+        self.address_of(to, import)?
         self.load(.X, .Zero, to, Mem(base: to, offset: 0))
     }
 
-    fn call(self: &mut Self, target: Id<Named>) {
+    fn call(self: &mut Self, target: Id<Named>) -> Result<(), OutOfMemory> {
         self.push_linked(.Bl(0), .Call26, target)
     }
 
-    fn call_import(self: &mut Self, import: Id<Named>, variadic_floats: Option<usize>) {
-        self.address_of_import(TEMP, import)
+    fn call_import(
+        self: &mut Self,
+        import: Id<Named>,
+        variadic_floats: Option<usize>,
+    ) -> Result<(), OutOfMemory> {
+        self.address_of_import(TEMP, import)?
         self.push(.Blr(TEMP))
     }
 
-    fn call_slot(self: &mut Self, table: Reg, offset: u64) {
-        self.load(.W, .Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
-        self.arith(.Add, TEMP, table, TEMP)
+    fn call_slot(self: &mut Self, table: Reg, offset: u64) -> Result<(), OutOfMemory> {
+        self.load(.W, .Sign, TEMP, Mem(base: table, offset: i64.from(offset)))?
+        self.arith(.Add, TEMP, table, TEMP)?
         self.push(.Blr(TEMP))
     }
 
-    fn call_pointer(self: &mut Self, function: Reg) {
+    fn call_pointer(self: &mut Self, function: Reg) -> Result<(), OutOfMemory> {
         self.push(.Blr(function))
     }
 
-    fn hand_to_c(self: &mut Self) { }
+    fn hand_to_c(self: &mut Self) -> Result<(), OutOfMemory> {
+        Ok(())
+    }
 
-    fn syscall(self: &mut Self) {
+    fn syscall(self: &mut Self) -> Result<(), OutOfMemory> {
         self.push(.Svc)
     }
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
     /// is at a multiple of 16, as at any time.
-    fn run_thread(self: &mut Self, run: Id<Named>) {
-        let started = self.code.label()
-        self.branch_when(.Zero(is_zero: false, reg: X0), started)
+    fn run_thread(self: &mut Self, run: Id<Named>) -> Result<(), OutOfMemory> {
+        let started = self.code.label()?
+        self.branch_when(.Zero(is_zero: false, reg: X0), started)?
         // No caller's frame is above it.
-        self.mov_imm(FP, 0)
-        self.load(.X, .Zero, X0, Mem(base: SP, offset: 0))
-        self.call(run)
-        linux.exit_thread(self)
+        self.mov_imm(FP, 0)?
+        self.load(.X, .Zero, X0, Mem(base: SP, offset: 0))?
+        self.call(run)?
+        linux.exit_thread(self)?
         self.code.bind(started)
+        Ok(())
     }
 
-    fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start) {
+    fn write_start(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        start: Start,
+    ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
     }
 
-    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option<Id<Named>>) {
+    fn write_panic(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        lock: Option<Id<Named>>,
+    ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
+    fn write_thread_entry(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        run: Id<Named>,
+    ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
 
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
+    fn write_fault_entry(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        run: Id<Named>,
+    ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
 
-    fn write_signal_return(self: &mut Self) {
+    fn write_signal_return(self: &mut Self) -> Result<(), OutOfMemory> {
         linux.return_from_signal(self)
     }
 }
@@ -617,43 +671,56 @@ impl When {
 }
 
 impl A64Assembler {
-    local fn push(self: &mut Self, inst: Inst) {
+    local fn push(self: &mut Self, inst: Inst) -> Result<(), OutOfMemory> {
         let word = inst.word()
         for nth in 0_u32..4 {
-            self.code.bytes.push(u8.wrapping_from(word >> 8 * nth))
+            self.code.bytes.push(u8.wrapping_from(word >> 8 * nth))?
         }
+        Ok(())
     }
 
     /// Writes an instruction that holds an address of the program.
-    fn push_linked(self: &mut Self, inst: Inst, kind: RelocationKind, target: Id<Named>) {
-        self.code.link(self.code.here(), kind, target)
+    fn push_linked(
+        self: &mut Self,
+        inst: Inst,
+        kind: RelocationKind,
+        target: Id<Named>,
+    ) -> Result<(), OutOfMemory> {
+        self.code.link(self.code.here(), kind, target)?
         self.push(inst)
     }
 
     /// `b.cond` to a label.
-    local fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+    local fn branch_if(self: &mut Self, cond: Cond, to: Label) -> Result<(), OutOfMemory> {
         self.branch_when(.If(cond), to)
     }
 
-    local fn branch_when(self: &mut Self, when: When, to: Label) {
+    local fn branch_when(self: &mut Self, when: When, to: Label) -> Result<(), OutOfMemory> {
         let at = self.code.here()
         let is_far = self.form == .Far && !(when is .Always)
-        self.branches.push(Branch(at:, is_far:, when:, to:))
+        self.branches.push(Branch(at:, is_far:, when:, to:))?
         // The instructions are written by `write_branches`, when every label has its place.
         for _ in 0..if is_far { 2_usize } else { 1 } {
-            self.push(.Udf)
+            self.push(.Udf)?
         }
+        Ok(())
     }
 
     /// `rd = rn op rm`.
-    local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
+    local fn arith(
+        self: &mut Self,
+        op: BinaryOp,
+        rd: Reg,
+        rn: Reg,
+        rm: Reg,
+    ) -> Result<(), OutOfMemory> {
         self.push(.Binary(width: .X, op:, rd:, rn:, rm:))
     }
 
     /// Of its four 16-bit words, those that are not as most others are, all zeros or all ones: the
     /// first with the rest of the register, and an instruction for each other one. Or one instruction
     /// that holds the whole number.
-    local fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+    local fn mov_imm(self: &mut Self, rd: Reg, value: u64) -> Result<(), OutOfMemory> {
         mut zeros = 0_usize
         mut ones = 0_usize
         for word in 0_u64..4 {
@@ -682,7 +749,7 @@ impl A64Assembler {
                 } else {
                     Inst.MovZ(rd:, imm:, word:)
                 },
-            )
+            )?
             is_first = false
         }
         if is_first {
@@ -692,30 +759,31 @@ impl A64Assembler {
                 } else {
                     Inst.MovZ(rd:, imm: 0, word: 0)
                 },
-            )
+            )?
         }
+        Ok(())
     }
 
     /// Where a load or a store of `bytes` reads or writes for an address, which `via` holds where the
     /// instruction does not reach it.
-    fn reached(self: &mut Self, mem: Mem, bytes: u64, via: Reg) -> Mem {
+    fn reached(self: &mut Self, mem: Mem, bytes: u64, via: Reg) -> Result<Mem, OutOfMemory> {
         if reaches(mem.offset, bytes) {
-            return mem
+            return Ok(mem)
         }
-        self.address(via, mem)
-        Mem(base: via, offset: 0)
+        self.address(via, mem)?
+        Ok(Mem(base: via, offset: 0))
     }
 
     /// `rd = base + offset`: an instruction for each half of an offset within 2^24 that is not zero, and a
     /// `mov` for none. One further goes through `TEMP2`.
-    local fn address(self: &mut Self, rd: Reg, mem: Mem) {
+    local fn address(self: &mut Self, rd: Reg, mem: Mem) -> Result<(), OutOfMemory> {
         let Mem(base:, offset:) = mem
         let end = i64.from(IMM_END)
         if offset <= -end || offset >= end {
             assert(base != TEMP2)
-            self.mov_imm(TEMP2, u64.wrapping_from(offset))
-            self.push(.AddToBase(rd:, rn: base, rm: TEMP2))
-            return
+            self.mov_imm(TEMP2, u64.wrapping_from(offset))?
+            self.push(.AddToBase(rd:, rn: base, rm: TEMP2))?
+            return Ok(())
         }
         let (op:, distance:) = if offset < 0 {
             (op: ImmOp.Sub, distance: u64.from(-offset))
@@ -726,33 +794,40 @@ impl A64Assembler {
         let high = distance - low
         mut rn = base
         if high != 0 {
-            self.push(.Imm(width: .X, op:, rd:, rn:, imm: high))
+            self.push(.Imm(width: .X, op:, rd:, rn:, imm: high))?
             rn = rd
         }
         if low != 0 || high == 0 {
-            self.push(.Imm(width: .X, op:, rd:, rn:, imm: low))
+            self.push(.Imm(width: .X, op:, rd:, rn:, imm: low))?
         }
+        Ok(())
     }
 
-    local fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
-        let at = self.reached(mem, width.bytes(), rt)
+    local fn load(
+        self: &mut Self,
+        width: Width,
+        extension: Extension,
+        rt: Reg,
+        mem: Mem,
+    ) -> Result<(), OutOfMemory> {
+        let at = self.reached(mem, width.bytes(), rt)?
         self.push(.Load(width:, extension:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
-    local fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
+    local fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) -> Result<(), OutOfMemory> {
         // The address would replace the value.
         assert(rt != TEMP2)
-        let at = self.reached(mem, width.bytes(), TEMP2)
+        let at = self.reached(mem, width.bytes(), TEMP2)?
         self.push(.Store(width:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
-    fn load_fp(self: &mut Self, width: FpWidth, rt: FpReg, mem: Mem) {
-        let at = self.reached(mem, width.bytes(), TEMP2)
+    fn load_fp(self: &mut Self, width: FpWidth, rt: FpReg, mem: Mem) -> Result<(), OutOfMemory> {
+        let at = self.reached(mem, width.bytes(), TEMP2)?
         self.push(.LoadFp(width:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
-    fn store_fp(self: &mut Self, width: FpWidth, rt: FpReg, mem: Mem) {
-        let at = self.reached(mem, width.bytes(), TEMP2)
+    fn store_fp(self: &mut Self, width: FpWidth, rt: FpReg, mem: Mem) -> Result<(), OutOfMemory> {
+        let at = self.reached(mem, width.bytes(), TEMP2)?
         self.push(.StoreFp(width:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
@@ -762,7 +837,7 @@ impl A64Assembler {
         from: inst.Address,
         places: Places,
         result: Option<AnyReg>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let extension = match access.int() {
             Some(ty) => Extension.of(ty),
             None => .Zero,
@@ -780,18 +855,24 @@ impl A64Assembler {
                     let width = Width.of(access.bytes())
                     Inst.LoadAt(width:, extension:, rt: given(result), base:, index:, is_scaled:)
                 },
-            )
-            return
+            )?
+            return Ok(())
         }
         let mem = place_of(places[0], from.offset)
         if is_float {
-            self.load_fp(FpWidth.of(access.bytes()), given_fp(result), mem)
+            self.load_fp(FpWidth.of(access.bytes()), given_fp(result), mem)?
         } else {
-            self.load(Width.of(access.bytes()), extension, given(result), mem)
+            self.load(Width.of(access.bytes()), extension, given(result), mem)?
         }
+        Ok(())
     }
 
-    fn store_to(self: &mut Self, access: Access, to: inst.Address, places: Places) {
+    fn store_to(
+        self: &mut Self,
+        access: Access,
+        to: inst.Address,
+        places: Places,
+    ) -> Result<(), OutOfMemory> {
         let value = places[if to.index is Some(_) { 2_usize } else { 1 }]
         // A zero of any class is a word's.
         let float = match value {
@@ -810,15 +891,16 @@ impl A64Assembler {
                     let width = Width.of(access.bytes())
                     Inst.StoreAt(width:, rt: word(value), base:, index:, is_scaled:)
                 },
-            )
-            return
+            )?
+            return Ok(())
         }
         let mem = place_of(places[0], to.offset)
         if float is Some(rt) {
-            self.store_fp(FpWidth.of(access.bytes()), rt, mem)
+            self.store_fp(FpWidth.of(access.bytes()), rt, mem)?
         } else {
-            self.store(Width.of(access.bytes()), word(value), mem)
+            self.store(Width.of(access.bytes()), word(value), mem)?
         }
+        Ok(())
     }
 
     /// Writes every branch, now that every label has its place: whether each reaches it.
@@ -844,101 +926,127 @@ impl A64Assembler {
 
     /// Moves the stack pointer down by `size`, below `saved` bytes of registers, with a write to every
     /// page on the way where that is more than one.
-    fn grow(self: &mut Self, size: u64, saved: u64) {
+    fn grow(self: &mut Self, size: u64, saved: u64) -> Result<(), OutOfMemory> {
         if size == 0 {
-            return
+            return Ok(())
         }
         if size + saved + RECORD_SIZE <= PROBE_STEP {
             // The two registers saved are a write at the top of this page's worth.
-            self.address(SP, Mem(base: SP, offset: -i64.from(size)))
-            return
+            self.address(SP, Mem(base: SP, offset: -i64.from(size)))?
+            return Ok(())
         }
         let touch = Inst.Store(width: .X, rt: ZR, base: SP, offset: 0)
         let steps = size / PROBE_STEP
         let rest = size % PROBE_STEP
         if steps > 0 {
-            self.mov_imm(TEMP, steps)
-            let step = self.code.label()
+            self.mov_imm(TEMP, steps)?
+            let step = self.code.label()?
             self.code.bind(step)
-            self.address(SP, Mem(base: SP, offset: -i64.from(PROBE_STEP)))
-            self.push(touch)
-            self.push(.Imm(width: .X, op: .Subs, rd: TEMP, rn: TEMP, imm: 1))
-            self.branch_if(.Ne, step)
+            self.address(SP, Mem(base: SP, offset: -i64.from(PROBE_STEP)))?
+            self.push(touch)?
+            self.push(.Imm(width: .X, op: .Subs, rd: TEMP, rn: TEMP, imm: 1))?
+            self.branch_if(.Ne, step)?
         }
         if rest > 0 {
-            self.address(SP, Mem(base: SP, offset: -i64.from(rest)))
-            self.push(touch)
+            self.address(SP, Mem(base: SP, offset: -i64.from(rest)))?
+            self.push(touch)?
         }
+        Ok(())
     }
 
     /// A count of the bits of `rn`. No instruction counts the ones of a general register, or
     /// the zeros below the last one.
-    fn count(self: &mut Self, op: UnOp, rd: Reg, rn: Reg) {
+    fn count(self: &mut Self, op: UnOp, rd: Reg, rn: Reg) -> Result<(), OutOfMemory> {
         match op {
             .CountOnes => {
                 let size = FloatSize.D
                 let float = FP_TEMP
-                self.push(.FmovToFp(size:, rd: float, rn:))
-                self.push(.Cnt(rd: float, rn: float))
-                self.push(.Addv(rd: float, rn: float))
-                self.push(.FmovFromFp(size:, rd:, rn: float))
+                self.push(.FmovToFp(size:, rd: float, rn:))?
+                self.push(.Cnt(rd: float, rn: float))?
+                self.push(.Addv(rd: float, rn: float))?
+                self.push(.FmovFromFp(size:, rd:, rn: float))?
             },
-            .LeadingZeros => self.push(.Clz(rd:, rn:)),
+            .LeadingZeros => self.push(.Clz(rd:, rn:))?,
             .TrailingZeros => {
-                self.push(.Rbit(rd:, rn:))
-                self.push(.Clz(rd:, rn: rd))
+                self.push(.Rbit(rd:, rn:))?
+                self.push(.Clz(rd:, rn: rd))?
             },
             _ => panic("no other operator counts"),
         }
+        Ok(())
     }
 
     /// `rd` is the low bits of `rn` as an integer of the type `ty` holds them.
-    fn extend(self: &mut Self, rd: Reg, rn: Reg, ty: IntType) {
+    fn extend(self: &mut Self, rd: Reg, rn: Reg, ty: IntType) -> Result<(), OutOfMemory> {
         if ty.bits() == 64 {
-            self.push(mov(rd, rn))
+            self.push(mov(rd, rn))?
         } else {
-            self.push(extend(Extension.of(ty), rd, rn, ty.bits()))
+            self.push(extend(Extension.of(ty), rd, rn, ty.bits()))?
         }
+        Ok(())
     }
 
     /// Drops the bits above a type's, where it has fewer than a register.
-    fn narrow(self: &mut Self, rd: Reg, ty: IntType) {
+    fn narrow(self: &mut Self, rd: Reg, ty: IntType) -> Result<(), OutOfMemory> {
         if ty.bits() < 64 {
-            self.extend(rd, rd, ty)
+            self.extend(rd, rd, ty)?
         }
+        Ok(())
     }
 
     /// Branches to the code that panics.
-    fn check(self: &mut Self, when: When, kind: PanicKind, site: &mut Site) {
-        let label = site.label(&mut self.code, kind)
+    fn check(
+        self: &mut Self,
+        when: When,
+        kind: PanicKind,
+        site: &mut Site,
+    ) -> Result<(), OutOfMemory> {
+        let label = site.label(&mut self.code, kind)?
         self.branch_when(when, label)
     }
 
-    fn check_if(self: &mut Self, cond: Cond, kind: PanicKind, site: &mut Site) {
+    fn check_if(
+        self: &mut Self,
+        cond: Cond,
+        kind: PanicKind,
+        site: &mut Site,
+    ) -> Result<(), OutOfMemory> {
         self.check(.If(cond), kind, site)
     }
 
     /// Panics unless `rd` is a value of an integer type narrower than a register.
-    fn check_fits(self: &mut Self, rd: Reg, ty: IntType, site: &mut Site) {
+    fn check_fits(
+        self: &mut Self,
+        rd: Reg,
+        ty: IntType,
+        site: &mut Site,
+    ) -> Result<(), OutOfMemory> {
         if !ty.is_signed() {
             // No bit above the type's.
             let above = Mask.new(0xffff_ffff_ffff_ffff << ty.bits()) else {
                 panic("a run of ones is held")
             }
-            self.push(.Logical(op: .Ands, rd: ZR, rn: rd, mask: above))
+            self.push(.Logical(op: .Ands, rd: ZR, rn: rd, mask: above))?
         } else if ty.bits() is 8 | 16 | 32 {
             let width = Width.of(ty.bits() / 8)
-            self.push(.CmpSigned(width:, reg: rd))
+            self.push(.CmpSigned(width:, reg: rd))?
         } else {
-            self.extend(TEMP, rd, ty)
-            self.push(cmp(TEMP, rd))
+            self.extend(TEMP, rd, ty)?
+            self.push(cmp(TEMP, rd))?
         }
         self.check_if(.Ne, .Overflow, site)
     }
 
     /// `rd = lhs op rhs`, a sum or a difference: by the other operator where it holds the number that
     /// is less than zero.
-    fn sum(self: &mut Self, width: Width, op: ImmOp, rd: Reg, lhs: Reg, rhs: Place) {
+    fn sum(
+        self: &mut Self,
+        width: Width,
+        op: ImmOp,
+        rd: Reg,
+        lhs: Reg,
+        rhs: Place,
+    ) -> Result<(), OutOfMemory> {
         if rhs is .Const(bits) && lhs != ZR {
             let is_held = is_imm(bits)
             let op = if is_held { op } else { op.turned() }
@@ -955,16 +1063,22 @@ impl A64Assembler {
     }
 
     /// `rd = lhs op rhs`, for an operator that takes each bit by itself.
-    fn logical(self: &mut Self, op: LogicalOp, rd: Reg, lhs: Reg, rhs: Place) {
+    fn logical(
+        self: &mut Self,
+        op: LogicalOp,
+        rd: Reg,
+        lhs: Reg,
+        rhs: Place,
+    ) -> Result<(), OutOfMemory> {
         if rhs is .Const(bits) {
             if Mask.new(bits) is Some(mask) {
-                self.push(.Logical(op:, rd:, rn: lhs, mask:))
+                self.push(.Logical(op:, rd:, rn: lhs, mask:))?
             } else {
                 assert(op == .Eor)
                 assert(bits == 0xffff_ffff_ffff_ffff)
-                self.arith(.Orn, rd, ZR, lhs)
+                self.arith(.Orn, rd, ZR, lhs)?
             }
-            return
+            return Ok(())
         }
         let op = match op {
             .And => BinaryOp.And,
@@ -983,7 +1097,7 @@ impl A64Assembler {
         places: Places,
         known: Option<u64>,
         site: &mut Site,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let lhs = word(places[0])
         let rhs = places[1]
         let is_full = ty.bits() == 64
@@ -992,50 +1106,56 @@ impl A64Assembler {
         let width = if !is_signed && ty.bits() == 32 { Width.W } else { Width.X }
         match op {
             .Add => {
-                self.sum(width, .Adds, rd, lhs, rhs)
+                self.sum(width, .Adds, rd, lhs, rhs)?
                 if is_full || width == .W {
                     // The overflow of a signed one, and the carry of an unsigned one.
                     let cond = if is_signed { Cond.Vs } else { Cond.Hs }
-                    self.check_if(cond, .Overflow, site)
+                    self.check_if(cond, .Overflow, site)?
                 } else {
-                    self.check_fits(rd, ty, site)
+                    self.check_fits(rd, ty, site)?
                 }
             },
             .Sub => {
-                self.sum(width, .Subs, rd, lhs, rhs)
+                self.sum(width, .Subs, rd, lhs, rhs)?
                 if !is_signed {
                     // The borrow of any width.
-                    self.check_if(.Lo, .Overflow, site)
+                    self.check_if(.Lo, .Overflow, site)?
                 } else if is_full {
-                    self.check_if(.Vs, .Overflow, site)
+                    self.check_if(.Vs, .Overflow, site)?
                 } else {
-                    self.check_fits(rd, ty, site)
+                    self.check_fits(rd, ty, site)?
                 }
             },
-            .Mul => self.multiply(ty, rd, lhs, word(rhs), site),
-            .Div | .Rem => self.divide(op, ty, rd, lhs, word(rhs), known, site),
-            .Shl | .Shr => self.shift(op, ty, rd, lhs, rhs),
+            .Mul => self.multiply(ty, rd, lhs, word(rhs), site)?,
+            .Div | .Rem => self.divide(op, ty, rd, lhs, word(rhs), known, site)?,
+            .Shl | .Shr => self.shift(op, ty, rd, lhs, rhs)?,
             .AddWrapping | .SubWrapping | .MulWrapping => {
                 if op == .MulWrapping {
-                    self.push(.MulAdd(width:, op: .Madd, rd:, rn: lhs, rm: word(rhs), ra: ZR))
+                    self.push(.MulAdd(width:, op: .Madd, rd:, rn: lhs, rm: word(rhs), ra: ZR))?
                 } else {
                     let op = if op == .AddWrapping { ImmOp.Add } else { ImmOp.Sub }
-                    self.sum(width, op, rd, lhs, rhs)
+                    self.sum(width, op, rd, lhs, rhs)?
                 }
                 if width == .X {
-                    self.narrow(rd, ty)
+                    self.narrow(rd, ty)?
                 }
             },
-            .BitAnd => self.logical(.And, rd, lhs, rhs),
-            .BitXor => self.logical(.Eor, rd, lhs, rhs),
-            .BitOr => self.logical(.Orr, rd, lhs, rhs),
+            .BitAnd => self.logical(.And, rd, lhs, rhs)?,
+            .BitXor => self.logical(.Eor, rd, lhs, rhs)?,
+            .BitOr => self.logical(.Orr, rd, lhs, rhs)?,
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => panic("a comparison is a test"),
         }
+        Ok(())
     }
 
     /// Leaves in `was` whether instructions took the same time for all data, and has them do as `is_on` says.
-    fn set_even_timing(self: &mut Self, was: Reg, is_on: Reg, by: EvenTiming) {
-        let done = self.code.label()
+    fn set_even_timing(
+        self: &mut Self,
+        was: Reg,
+        is_on: Reg,
+        by: EvenTiming,
+    ) -> Result<(), OutOfMemory> {
+        let done = self.code.label()?
         // A shift to the left.
         self.push(
             .Bitfield(
@@ -1045,48 +1165,63 @@ impl A64Assembler {
                 immr: 64 - DIT_BIT,
                 imms: 63 - DIT_BIT,
             ),
-        )
+        )?
         if by == .Asked {
-            self.push(.ReadSystem(rt: TEMP, from: .Features))
-            self.field(was, TEMP, HAS_DIT_BIT, 4)
-            self.branch_when(.Zero(is_zero: true, reg: was), done)
+            self.push(.ReadSystem(rt: TEMP, from: .Features))?
+            self.field(was, TEMP, HAS_DIT_BIT, 4)?
+            self.branch_when(.Zero(is_zero: true, reg: was), done)?
         }
-        self.push(.ReadSystem(rt: TEMP, from: .Dit))
-        self.field(was, TEMP, DIT_BIT, 1)
-        self.push(.WriteSystem(to: .Dit, rt: TEMP2))
+        self.push(.ReadSystem(rt: TEMP, from: .Dit))?
+        self.field(was, TEMP, DIT_BIT, 1)?
+        self.push(.WriteSystem(to: .Dit, rt: TEMP2))?
         if by == .WithBarrier {
-            self.push(.Dsb)
-            self.push(.Isb)
+            self.push(.Dsb)?
+            self.push(.Isb)?
         }
         self.code.bind(done)
+        Ok(())
     }
 
     /// The `count` bits of `from` from the bit `first` on, the rest zero.
-    fn field(self: &mut Self, to: Reg, from: Reg, first: u64, count: u64) {
+    fn field(
+        self: &mut Self,
+        to: Reg,
+        from: Reg,
+        first: u64,
+        count: u64,
+    ) -> Result<(), OutOfMemory> {
         let imms = first + count - 1
         self.push(.Bitfield(extension: .Zero, rd: to, rn: from, immr: first, imms:))
     }
 
-    fn multiply(self: &mut Self, ty: IntType, rd: Reg, lhs: Reg, rhs: Reg, site: &mut Site) {
+    fn multiply(
+        self: &mut Self,
+        ty: IntType,
+        rd: Reg,
+        lhs: Reg,
+        rhs: Reg,
+        site: &mut Site,
+    ) -> Result<(), OutOfMemory> {
         let low = Inst.MulAdd(width: .X, op: .Madd, rd:, rn: lhs, rm: rhs, ra: ZR)
         if ty.bits() <= 32 {
             // 64 bits hold it.
-            self.push(low)
+            self.push(low)?
         } else if ty.is_signed() {
             // The high half must be what extends the low one.
-            self.arith(.Smulh, TEMP, lhs, rhs)
-            self.push(low)
-            self.push(sign_of(TEMP2, rd))
-            self.push(cmp(TEMP, TEMP2))
-            self.check_if(.Ne, .Overflow, site)
+            self.arith(.Smulh, TEMP, lhs, rhs)?
+            self.push(low)?
+            self.push(sign_of(TEMP2, rd))?
+            self.push(cmp(TEMP, TEMP2))?
+            self.check_if(.Ne, .Overflow, site)?
         } else {
-            self.arith(.Umulh, TEMP, lhs, rhs)
-            self.check(.Zero(is_zero: false, reg: TEMP), .Overflow, site)
-            self.push(low)
+            self.arith(.Umulh, TEMP, lhs, rhs)?
+            self.check(.Zero(is_zero: false, reg: TEMP), .Overflow, site)?
+            self.push(low)?
         }
         if ty.bits() < 64 {
-            self.check_fits(rd, ty, site)
+            self.check_fits(rd, ty, site)?
         }
+        Ok(())
     }
 
     fn divide(
@@ -1098,15 +1233,15 @@ impl A64Assembler {
         rhs: Reg,
         known: Option<u64>,
         site: &mut Site,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let is_signed = ty.is_signed()
         let divide = if is_signed { BinaryOp.Sdiv } else { BinaryOp.Udiv }
         if op == .Rem {
             // The least value by -1 gives a quotient that wraps or is too wide, and the remainder 0
             // from either.
-            self.arith(divide, TEMP, lhs, rhs)
-            self.push(.MulAdd(width: .X, op: .Msub, rd:, rn: TEMP, rm: rhs, ra: lhs))
-            return
+            self.arith(divide, TEMP, lhs, rhs)?
+            self.push(.MulAdd(width: .X, op: .Msub, rd:, rn: TEMP, rm: rhs, ra: lhs))?
+            return Ok(())
         }
         let is_by_minus_one = is_signed && match known {
             Some(known) => known == 0xffff_ffff_ffff_ffff,
@@ -1115,17 +1250,25 @@ impl A64Assembler {
         if is_by_minus_one && ty.bits() == 64 {
             // The least value by -1 is the one quotient 64 bits do not hold: `rhs + 1` is zero, and
             // then `lhs - 1` overflows.
-            self.push(.Imm(width: .X, op: .Adds, rd: ZR, rn: rhs, imm: 1))
-            self.push(.Ccmp(rn: lhs, imm: 1, nzcv: 0, cond: .Eq))
-            self.check_if(.Vs, .Overflow, site)
+            self.push(.Imm(width: .X, op: .Adds, rd: ZR, rn: rhs, imm: 1))?
+            self.push(.Ccmp(rn: lhs, imm: 1, nzcv: 0, cond: .Eq))?
+            self.check_if(.Vs, .Overflow, site)?
         }
-        self.arith(divide, rd, lhs, rhs)
+        self.arith(divide, rd, lhs, rhs)?
         if is_by_minus_one && ty.bits() < 64 {
-            self.check_fits(rd, ty, site)
+            self.check_fits(rd, ty, site)?
         }
+        Ok(())
     }
 
-    fn shift(self: &mut Self, op: BinOp, ty: IntType, rd: Reg, lhs: Reg, rhs: Place) {
+    fn shift(
+        self: &mut Self,
+        op: BinOp,
+        ty: IntType,
+        rd: Reg,
+        lhs: Reg,
+        rhs: Place,
+    ) -> Result<(), OutOfMemory> {
         let extension = Extension.of(ty)
         if rhs is .Const(by) {
             // To the left, the low bits that stay in the type go up by `by`, and it fills the rest. To
@@ -1138,68 +1281,84 @@ impl A64Assembler {
             return self.push(.Bitfield(extension:, rd:, rn: lhs, immr:, imms:))
         }
         if op == .Shl {
-            self.arith(.Lsl, rd, lhs, word(rhs))
+            self.arith(.Lsl, rd, lhs, word(rhs))?
             // The bits shifted out of the type are dropped.
-            self.narrow(rd, ty)
+            self.narrow(rd, ty)?
         } else {
             let op = if ty.is_signed() { BinaryOp.Asr } else { BinaryOp.Lsr }
-            self.arith(op, rd, lhs, word(rhs))
+            self.arith(op, rd, lhs, word(rhs))?
         }
+        Ok(())
     }
 
     /// Compares what a test does: the condition that holds of the flags where the test does.
-    fn flags(self: &mut Self, function: &Function, test: Test, places: Places) -> Cond {
+    fn flags(
+        self: &mut Self,
+        function: &Function,
+        test: Test,
+        places: Places,
+    ) -> Result<Cond, OutOfMemory> {
         let class = function.insts[test.lhs].class
         if kind_of(class) == .General {
-            if self.high_bits(function, test, places) is Some(is_none) {
-                self.push(cmp_imm(TEMP, 0))
-                return if is_none { Cond.Eq } else { Cond.Ne }
+            if self.high_bits(function, test, places)? is Some(is_none) {
+                self.push(cmp_imm(TEMP, 0))?
+                return Ok(if is_none { Cond.Eq } else { Cond.Ne })
             }
-            self.sum(.X, .Subs, ZR, word(places[0]), places[1])
-            return Cond.of(test.cond)
+            self.sum(.X, .Subs, ZR, word(places[0]), places[1])?
+            return Ok(Cond.of(test.cond))
         }
-        self.push(.Fcmp(size: FloatSize.of_class(class), rn: fp(places[0]), rm: fp(places[1])))
+        self.push(.Fcmp(size: FloatSize.of_class(class), rn: fp(places[0]), rm: fp(places[1])))?
         // Those that are false of a comparison with a NaN, but `Ne`.
         match test.cond {
-            .Eq => .Eq,
-            .Ne => .Ne,
-            .Lt => .Mi,
-            .Le => .Ls,
-            .Gt => .Gt,
-            .Ge => .Ge,
+            .Eq => Ok(.Eq),
+            .Ne => Ok(.Ne),
+            .Lt => Ok(.Mi),
+            .Le => Ok(.Ls),
+            .Gt => Ok(.Gt),
+            .Ge => Ok(.Ge),
             .Below | .BelowEq | .Above | .AboveEq => panic("a float has a sign"),
         }
     }
 
     /// Takes the bits that a test asks for to a register, where that is all it asks and no instruction holds its number, and says whether
     /// the test holds where there is none.
-    fn high_bits(self: &mut Self, function: &Function, test: Test, places: Places) -> Option<bool> {
+    fn high_bits(
+        self: &mut Self,
+        function: &Function,
+        test: Test,
+        places: Places,
+    ) -> Result<Option<bool>, OutOfMemory> {
         if places[1] is .Const(number) && !is_imm_either(number) {
             let HighBits(from:, is_none:) = (HighBits.of(function, test) else {
                 panic("no other number is left to the instruction")
             })
             let by = Place.Const(from)
-            self.shift(.Shr, .Usize, TEMP, word(places[0]), by)
-            return Some(is_none)
+            self.shift(.Shr, .Usize, TEMP, word(places[0]), by)?
+            return Ok(Some(is_none))
         }
-        None
+        Ok(None)
     }
 
     /// When a branch by a test is taken: by the flags, or by the register itself where it is compared
     /// with zero.
-    fn when(self: &mut Self, function: &Function, test: Test, places: Places) -> When {
+    fn when(
+        self: &mut Self,
+        function: &Function,
+        test: Test,
+        places: Places,
+    ) -> Result<When, OutOfMemory> {
         if places[1] == .Const(0) && test.cond is .Eq | .Ne {
-            return .Zero(is_zero: test.cond is .Eq, reg: word(places[0]))
+            return Ok(.Zero(is_zero: test.cond is .Eq, reg: word(places[0])))
         }
-        if self.high_bits(function, test, places) is Some(is_none) {
-            return .Zero(is_zero: is_none, reg: TEMP)
+        if self.high_bits(function, test, places)? is Some(is_none) {
+            return Ok(.Zero(is_zero: is_none, reg: TEMP))
         }
-        When.If(self.flags(function, test, places))
+        Ok(When.If(self.flags(function, test, places)?))
     }
 
     /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 16 at a
     /// time, then the last ones by a chunk that may hold some of those before.
-    fn copy(self: &mut Self, to: Place, from: Place, size: u64) {
+    fn copy(self: &mut Self, to: Place, from: Place, size: u64) -> Result<(), OutOfMemory> {
         let is_unrolled = size <= COPY_UNROLLED_MAX
         let whole = size - size % 16
         let rest = FpWidth.within(if size > whole { size - whole } else { 16 })
@@ -1215,67 +1374,86 @@ impl A64Assembler {
         } else {
             4096
         }
-        let to = self.copy_base(to, size, reach, TEMP)
-        let from = self.copy_base(from, size, reach, TEMP2)
+        let to = self.copy_base(to, size, reach, TEMP)?
+        let from = self.copy_base(from, size, reach, TEMP2)?
         if is_unrolled {
             mut offset = 0_u64
             while offset < whole {
-                self.copy_chunk(.Q, to, from, offset)
+                self.copy_chunk(.Q, to, from, offset)?
                 offset += 16
             }
             if is_overlapping && whole == 0 {
-                self.copy_chunk(last, to, from, 0)
+                self.copy_chunk(last, to, from, 0)?
             }
             if size > whole {
-                self.copy_chunk(last, to, from, last_at)
+                self.copy_chunk(last, to, from, last_at)?
             }
-            return
+            return Ok(())
         }
         // The link register is on the stack, so this goes in it. The load and the store leave the
         // flags.
-        let step = self.code.label()
-        self.mov_imm(LR, whole)
+        let step = self.code.label()?
+        self.mov_imm(LR, whole)?
         self.code.bind(step)
-        self.push(.Imm(width: .X, op: .Subs, rd: LR, rn: LR, imm: 16))
-        self.copy_indexed(.Q, to, from)
-        self.branch_if(.Ne, step)
+        self.push(.Imm(width: .X, op: .Subs, rd: LR, rn: LR, imm: 16))?
+        self.copy_indexed(.Q, to, from)?
+        self.branch_if(.Ne, step)?
         if size > whole {
-            self.mov_imm(LR, last_at)
-            self.copy_indexed(last, to, from)
+            self.mov_imm(LR, last_at)?
+            self.copy_indexed(last, to, from)?
         }
+        Ok(())
     }
 
     /// Where a copy counts from: `via` holds it where a chunk is out of reach from the stack pointer, past
     /// which the copy ends within `reach`.
-    fn copy_base(self: &mut Self, place: Place, size: u64, reach: u64, via: Reg) -> Mem {
+    fn copy_base(
+        self: &mut Self,
+        place: Place,
+        size: u64,
+        reach: u64,
+        via: Reg,
+    ) -> Result<Mem, OutOfMemory> {
         let mem = place_of(place, 0)
         let is_reached = mem.offset % 16 == 0 && mem.offset + i64.from(size) <= i64.from(reach)
         if mem.offset == 0 || is_reached {
-            return mem
+            return Ok(mem)
         }
-        self.address(via, mem)
-        Mem(base: via, offset: 0)
+        self.address(via, mem)?
+        Ok(Mem(base: via, offset: 0))
     }
 
-    fn copy_chunk(self: &mut Self, width: FpWidth, to: Mem, from: Mem, at: u64) {
+    fn copy_chunk(
+        self: &mut Self,
+        width: FpWidth,
+        to: Mem,
+        from: Mem,
+        at: u64,
+    ) -> Result<(), OutOfMemory> {
         let rt = FP_TEMP
         let load = u64.from(from.offset) + at
         let store = u64.from(to.offset) + at
         if at % width.bytes() == 0 {
-            self.push(.LoadFp(width:, rt:, base: from.base, offset: load))
-            self.push(.StoreFp(width:, rt:, base: to.base, offset: store))
+            self.push(.LoadFp(width:, rt:, base: from.base, offset: load))?
+            self.push(.StoreFp(width:, rt:, base: to.base, offset: store))?
         } else {
-            self.push(.LoadFpUnscaled(width:, rt:, base: from.base, offset: load))
-            self.push(.StoreFpUnscaled(width:, rt:, base: to.base, offset: store))
+            self.push(.LoadFpUnscaled(width:, rt:, base: from.base, offset: load))?
+            self.push(.StoreFpUnscaled(width:, rt:, base: to.base, offset: store))?
         }
+        Ok(())
     }
 
     /// Copies a chunk as far past both addresses as the link register says.
-    fn copy_indexed(self: &mut Self, width: FpWidth, to: Mem, from: Mem) {
+    fn copy_indexed(
+        self: &mut Self,
+        width: FpWidth,
+        to: Mem,
+        from: Mem,
+    ) -> Result<(), OutOfMemory> {
         assert(to.offset == 0)
         assert(from.offset == 0)
         let is_scaled = false
-        self.push(.LoadFpAt(width:, rt: FP_TEMP, base: from.base, index: LR, is_scaled:))
+        self.push(.LoadFpAt(width:, rt: FP_TEMP, base: from.base, index: LR, is_scaled:))?
         self.push(.StoreFpAt(width:, rt: FP_TEMP, base: to.base, index: LR, is_scaled:))
     }
 }

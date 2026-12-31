@@ -6,7 +6,7 @@ Package(
 use core.unicode.UNICODE_VERSION
 use std.out.Out
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = [
         "",
         "Hello, World 42!",
@@ -24,7 +24,9 @@ fn main{Out}(heap: Heap) {
         "日本 😀",
     ]
     for text in &texts {
-        Out.print("${text}|${text.to_upper(heap)}|${text.to_lower(heap)}|${text.fold_case(heap)}")
+        Out.print(
+            "${text}|${text.to_upper(heap)?}|${text.to_lower(heap)?}|${text.fold_case(heap)?}",
+        )
     }
 
     // A sigma ends a word after a letter and what is passed over, with no letter after it.
@@ -41,7 +43,7 @@ fn main{Out}(heap: Heap) {
         "ΣΣ",
         "\u{2b0}Σ",
     ] {
-        Out.print(text.to_lower(heap))
+        Out.print(text.to_lower(heap)?)
     }
 
     let pairs = [
@@ -67,18 +69,18 @@ fn main{Out}(heap: Heap) {
     for c in &['a', 'ß', '\u{390}', '\u{130}', 'Σ', '1'] {
         mut upper = String.new(heap)
         for large in c.to_upper() {
-            upper.append("${large}.")
+            upper.append("${large}.")?
         }
         mut lower = String.new(heap)
         for small in c.to_lower() {
-            lower.append("${small}.")
+            lower.append("${small}.")?
         }
         Out.print("${c} ${upper} ${lower}")
     }
 
     // Each side of the letters of ASCII, and one past them that Unicode has another case of.
     let edges = "@AZ[`az{é"
-    Out.print("${edges.to_ascii_upper(heap)} ${edges.to_ascii_lower(heap)}")
+    Out.print("${edges.to_ascii_upper(heap)?} ${edges.to_ascii_lower(heap)?}")
     for c in &['@', 'A', 'Z', '[', '`', 'a', 'z', '{', 'é'] {
         Out.print("${c.to_ascii_upper()}${c.to_ascii_lower()}")
     }
@@ -89,4 +91,5 @@ fn main{Out}(heap: Heap) {
     assert(!"Content-Length".eq_ignoring_ascii_case("Content-Lengt"))
     assert(!"é".eq_ignoring_ascii_case("É"))
     Out.print(UNICODE_VERSION)
+    Ok(())
 }

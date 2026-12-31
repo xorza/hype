@@ -5,6 +5,7 @@ use mir.prepare.prepare
 use program.Program
 use program.def.{Def, DefId, DefKind, Parent}
 use program.instance.{Instance, InstanceId}
+use program.reported.or_reported
 use program.signature.Signature
 use program.ty.{TyId, TysId}
 use program.types.{NO_ARGS, NO_EFFECTS, NO_POSITIONS}
@@ -19,9 +20,9 @@ pub fn push_start(
     at: DefId,
     params: &[TyId],
     mir: Mir,
-) -> InstanceId {
-    let def = push_own(program, .Fn, name, at, .Module)
-    let params = program.types.lists.intern(params)
+) -> Result<InstanceId, OutOfMemory> {
+    let def = push_own(program, .Fn, name, at, .Module)?
+    let params = program.types.lists.intern(params)?
     let ret = mir.locals[RESULT].ty
     settle_own(program, def, params, ret, .Plain, mir.move())
 }
@@ -33,7 +34,7 @@ pub fn push_own(
     name: Symbol,
     at: DefId,
     parent: Parent,
-) -> DefId {
+) -> Result<DefId, OutOfMemory> {
     let Def(module:, node:, ..) = program.defs[at]
     let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
     program.make_def(def, .Start)
@@ -47,7 +48,7 @@ pub fn settle_own(
     ret: TyId,
     asyncness: Asyncness,
     mir: Mir,
-) -> InstanceId {
+) -> Result<InstanceId, OutOfMemory> {
     let signature = Signature(
         params:,
         ret:,
@@ -56,16 +57,16 @@ pub fn settle_own(
         safety: .Safe,
         asyncness:,
         arity: .Fixed,
-        result_from: program.types.result_sources.intern(&[]),
+        result_from: program.types.result_sources.intern(&[])?,
         given: NO_POSITIONS,
         given_params: NO_POSITIONS,
     )
     program.defs.signatures[def] = .Done(Ok(signature))
     program.defs.bodies[def] = .Done(Ok(.Kept))
-    if prepare(program, &mir, def) is Err(_) {
+    if or_reported(prepare(program, &mir, def))? is Err(_) {
         panic("the body before `main` holds what is known alone")
     }
-    let instance = program.instances.name(Instance(def:, args: NO_ARGS))
-    keep_mir(program, instance, mir.move(), signature)
-    instance
+    let instance = program.instances.name(Instance(def:, args: NO_ARGS))?
+    keep_mir(program, instance, mir.move(), signature)?
+    Ok(instance)
 }

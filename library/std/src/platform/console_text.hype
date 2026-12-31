@@ -140,7 +140,7 @@ fn read_script(script: &[u16], room: usize, expected: &Str, asked: usize) {
     assert(around[8 + room..].iter().all(|byte| *byte == 0xaa))
 }
 
-test "what a console gives stays in the room for it" fn(heap: Heap) {
+test "what a console gives stays in the room for it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A half with no other gives way where there is room for one character alone, and is shown where
     // there is more.
     read_script(&[0xd83d, 0x20ac], 4, "€", 1)
@@ -157,14 +157,15 @@ test "what a console gives stays in the room for it" fn(heap: Heap) {
     mut long = Vec<u16>.new(heap)
     mut expected = String.new(heap)
     for _ in 0..1363_usize {
-        long.push(0x20ac)
-        expected.append("€")
+        long.push(0x20ac)?
+        expected.append("€")?
     }
-    long.push(0xd83d)
-    long.push(0x20ac)
-    expected.append("\u{fffd}€")
+    long.push(0xd83d)?
+    long.push(0x20ac)?
+    expected.append("\u{fffd}€")?
     assert(expected.len() == 4095)
     read_script(&long, 4096, &expected, 1364)
+    Ok(())
 }
 
 test "Ctrl-Z ends what a console gives" {
@@ -173,13 +174,15 @@ test "Ctrl-Z ends what a console gives" {
     read_script(&[0xd83d, CTRL_Z], 4, "", 1)
 }
 
-test "a console is given whole characters, and U+FFFD for what is none" fn(heap: Heap) {
+test "a console is given whole characters, and U+FFFD for what is none" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let given = |bytes: &[u8]| {
         mut all = Vec<u16>.new(heap)
         mut lens = Vec<usize>.new(heap)
         give_units(bytes, |units| {
-            all.push_all(units)
-            lens.push(units.len())
+            all.push_all(units)?
+            lens.push(units.len())?
             Ok(())
         }) catch _ { panic("nothing fails") }
         (units: all.move(), lens: lens.move())
@@ -209,10 +212,11 @@ test "a console is given whole characters, and U+FFFD for what is none" fn(heap:
         (letters: 2046_usize, lens: &[2048_usize, 1].as_slice()),
         (letters: 2047, lens: &[2047, 3].as_slice()),
     ] {
-        mut text = Vec.filled(heap, *letters, 0x61_u8)
-        text.push_all("😀a".as_bytes())
+        mut text = Vec.filled(heap, *letters, 0x61_u8)?
+        text.push_all("😀a".as_bytes())?
         let found = given(&text)
         assert(found.lens.as_slice() == **lens)
         assert(&found.units[*letters..] == &[0xd83d_u16, 0xde00, 0x61])
     }
+    Ok(())
 }

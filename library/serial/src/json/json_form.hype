@@ -2,6 +2,7 @@ use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use encode.Encode
 use json
+use json.WriteError
 use sink.Sink
 use std.log.Record
 use std.log.log_form.LogForm
@@ -23,18 +24,28 @@ impl<A: Alloc + Copy> JsonForm<A> {
 
 impl<A: Alloc + Copy + Send + Sync> LogForm for JsonForm<A> {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
-        let alloc = self.alloc
-        let line = Line(
-            time: String.from(alloc, time),
-            level: String.from(alloc, record.level),
-            text: String.from(alloc, record.text),
-            fields: LineFields(alloc:, of: record.fields),
-        )
-        let line = json.write(alloc, &line, .OneLine) catch _ {
-            panic("a float that is none of JSON's is a text here")
+        match line_of(self.alloc, time, record) {
+            Ok(line) => out.put(&line),
+            // Neither has a character that JSON escapes.
+            Err(why) => out.write(
+                "{\"time\":\"${time}\",\"level\":\"${record.level}\",\"text\":\"a record that is not told: ${why}\",\"fields\":{}}",
+            ),
         }
-        out.put(&line)
     }
+}
+
+fn line_of<A: Alloc + Copy>(
+    alloc: A,
+    time: Time,
+    record: &Record,
+) -> Result<String<A>, WriteError> {
+    let line = Line(
+        time: String.from(alloc, time)?,
+        level: String.from(alloc, record.level)?,
+        text: String.from(alloc, record.text)?,
+        fields: LineFields(alloc:, of: record.fields),
+    )
+    json.write(alloc, &line, .OneLine)
 }
 
 struct Line<A: Alloc = Heap> {
@@ -49,6 +60,14 @@ impl<A: Alloc> Encode for Line<A> { }
 pub struct LineFields<A: Alloc = Heap> { pub alloc: A, pub of: &dyn Fields }
 
 impl<A: Alloc + Copy> LineFields<A> {
+    /// Writes a value as the text that it shows.
+    fn shown<S: Sink>(self: &Self, value: &dyn Show, to: &mut S) {
+        match String.from(self.alloc, value) {
+            Ok(text) => to.text(&text),
+            Err(_) => to.lose(),
+        }
+    }
+
     /// Whether a field after the first `count` is called `name` too.
     fn has_after(self: &Self, count: usize, name: &Str) -> bool {
         mut at = 0_usize
@@ -89,10 +108,10 @@ impl<A: Alloc + Copy> Encode for LineFields<A> {
                 .F32(value) if *value - *value == 0.0 => to.float32(*value),
                 .F64(value) if *value - *value == 0.0 => to.float64(*value),
                 // JSON has no infinity and no NaN.
-                .F32(value) => String.from(self.alloc, *value).encode(to),
-                .F64(value) => String.from(self.alloc, *value).encode(to),
+                .F32(value) => self.shown(value, to),
+                .F64(value) => self.shown(value, to),
                 .Text(text) => to.text(*text),
-                .Other(value) => String.from(self.alloc, *value).encode(to),
+                .Other(value) => self.shown(*value, to),
             }
         })
         to.map_end()

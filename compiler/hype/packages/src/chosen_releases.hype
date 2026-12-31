@@ -28,8 +28,8 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     let members = graph.members(workspace)?
     // The file whose pins count, for a reader.
     let root = match workspace {
-        Some(workspace) => graph.workspace_file(workspace),
-        None => graph.nodes[members[0]].folder.file(heap, MANIFEST_FILE).shown.move(),
+        Some(workspace) => graph.workspace_file(workspace)?,
+        None => graph.nodes[members[0]].folder.file(heap, MANIFEST_FILE)?.shown.move(),
     }
     let root = root.as_str()
     mut asked = asked.move()
@@ -37,7 +37,7 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     let choice = Choice.new(heap, roots.move())
     mut choice = held(heap, root, choice.move())?
     for node in &used {
-        let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
+        let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE)?.shown.move()
         for dependency in graph.whole_manifest(*node).dependencies() {
             if &dependency.source is .Repository(release) {
                 held(heap, root, choice.ask(release, &by))?
@@ -50,13 +50,13 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     while choice.wanted() is Some(Wanted(origin:, by:, ..)) {
         let kept = releases.repository(origin, by)?
         let (node:, fetched:) = graph.read_release(kept, origin, by)?
-        nodes.push(node)
+        nodes.push(node)?
         held(heap, root, choice.give(&fetched))?
     }
     let chosen = settled(heap, root, &mut choice, &mut releases)?
     graph.kept = releases.move().into_kept()
-    let named = named_repositories(graph, workspace, &members)
-    give_needs(graph, &used, &asked, &nodes, &chosen, &named)
+    let named = named_repositories(graph, workspace, &members)?
+    give_needs(graph, &used, &asked, &nodes, &chosen, &named)?
     Ok(())
 }
 
@@ -73,10 +73,10 @@ fn used_folders{Fs}(
     mut roots = Roots.new(heap)
     mut used = add_pins(graph, &mut roots, root, workspace, members[0])?
     let pinned_count = used.len()
-    graph.follow_folders(asked)
+    graph.follow_folders(asked)?
     for member in members {
         if !used.contains(member) {
-            used.push(*member)
+            used.push(*member)?
         }
     }
     mut next = 0_usize
@@ -93,14 +93,14 @@ fn used_folders{Fs}(
             if *one is .Folder(need) &&
                     !used.contains(&need) &&
                     replaced_name(graph, &roots, need) is None {
-                used.push(need)
+                used.push(need)?
             }
         }
     }
     for node in &used {
         for one in &mut asked[*node] {
             if *one is .Folder(need) && replaced_name(graph, &roots, need) is Some(name) {
-                *one = .Name(String.from(heap, name))
+                *one = .Name(String.from(heap, name)?)
             }
         }
     }
@@ -116,7 +116,7 @@ fn give_needs(
     nodes: &[usize],
     chosen: &Settled,
     named: &[Repository],
-) {
+) -> Result<(), OutOfMemory> {
     let heap = graph.heap
     let node_of = |taken: Taken| match taken {
         .Folder(node) => node,
@@ -131,18 +131,19 @@ fn give_needs(
                     Some(taken) => node_of(*taken),
                     None => panic("each name asked for has a package"),
                 },
-            })
+            })?
         }
         graph.nodes[*node].needs = needs.move()
     }
     for nth in 0..nodes.len() {
         let release = &chosen.releases[nth]
         let node = &mut graph.nodes[nodes[nth]]
-        node.needs = release.needs.iter().map(|taken| node_of(*taken)).collect(heap)
+        node.needs = release.needs.iter().map(|taken| node_of(*taken)).collect(heap)?
         if named.contains(&release.origin.repository) {
             node.chooser = .Root
         }
     }
+    Ok(())
 }
 
 /// Adds the pins of what is built, which the file `by` states, and gives the nodes of those that lie in folders.
@@ -162,17 +163,17 @@ fn add_pins{Fs}(
     let rules = graph.rules() else { return Ok(Vec.new(heap)) }
     for pin in &rules.pins {
         match &pin.source {
-            .Folder(path) => paths.push(String.from(heap, path.as_str())),
+            .Folder(path) => paths.push(String.from(heap, path.as_str())?)?,
             .Repository(release) => held(heap, by, roots.add_pin(release, by))?,
         }
     }
     mut nodes = Vec<usize>.new(heap)
     for path in paths.move() {
-        let node = graph.reach_from(from, &path)
+        let node = graph.reach_from(from, &path)?
         graph.require(node)?
         let shown = graph.nodes[node].folder.shown.as_str()
         held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, .Pin))?
-        nodes.push(node)
+        nodes.push(node)?
     }
     Ok(nodes.move())
 }
@@ -189,37 +190,37 @@ fn named_repositories(
     graph: &PackageGraph,
     workspace: Option<usize>,
     members: &[usize],
-) -> Vec<Repository> {
+) -> Result<Vec<Repository>, OutOfMemory> {
     mut named = Vec<Repository>.new(graph.heap)
     mut lists = Vec<&[Dependency]>.new(graph.heap)
     if graph.rules() is Some(rules) {
-        lists.push(&rules.pins)
+        lists.push(&rules.pins)?
     }
     if workspace is Some(workspace) {
         if graph.workspaces[workspace].stated() is Some(stated) {
-            lists.push(stated.dependencies())
+            lists.push(stated.dependencies())?
         }
     }
     for member in members {
         if graph.nodes[*member].manifest() is Some(manifest) {
-            lists.push(manifest.dependencies())
+            lists.push(manifest.dependencies())?
         }
     }
     for list in &lists {
         for dependency in *list {
             if &dependency.source is .Repository(release) {
-                named.push(release.origin.repository.copy(graph.heap))
+                named.push(release.origin.repository.copy(graph.heap)?)?
             }
         }
     }
-    named.move()
+    Ok(named.move())
 }
 
 /// What the choice says, whose error names `root`, the file whose pins count.
 fn held<T>(heap: Heap, root: &Str, said: Result<T, Conflict>) -> Result<T, LoadError> {
     match said.move() {
         Ok(given) => Ok(given.move()),
-        Err(conflict) => fail .Conflict(root: String.from(heap, root), conflict: conflict.move()),
+        Err(conflict) => fail .Conflict(root: String.from(heap, root)?, conflict: conflict.move()),
     }
 }
 
@@ -236,7 +237,7 @@ fn settled{Clock, Env, Fs, Out, Processes}(
             .History(history) => {
                 let (later:, earlier:) = choice.asks_for(history)
                 let holds = releases.holds(later, earlier)?
-                choice.tell(history, holds)
+                choice.tell(history, holds)?
             },
         }
     }

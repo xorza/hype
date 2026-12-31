@@ -57,14 +57,19 @@ impl Sources {
     }
 
     /// Adds `file`, whose tree is `ast`: the text of `module`, or a manifest.
-    local fn add(self: &mut Self, file: SourceFile, ast: Ast, module: Option<ModuleId>) -> FileId {
+    local fn add(
+        self: &mut Self,
+        file: SourceFile,
+        ast: Ast,
+        module: Option<ModuleId>,
+    ) -> Result<FileId, OutOfMemory> {
         self.has_syntax_error = self.has_syntax_error || !ast.errors().is_empty()
-        let id = self.files.push(file.move())
-        let row = self.asts.push(ast.move())
+        let id = self.files.push(file.move())?
+        let row = self.asts.push(ast.move())?
         assert(row == id)
-        let row = self.of_files.push(module)
+        let row = self.of_files.push(module)?
         assert(row == id)
-        id
+        Ok(id)
     }
 
     /// Adds `file`, whose tree is `ast`, as the module at `path` of `package`, below that at `parent`.
@@ -76,9 +81,9 @@ impl Sources {
         package: PackageId,
         path: PathId,
         parent: PathId,
-    ) -> ModuleId {
+    ) -> Result<ModuleId, OutOfMemory> {
         let next = ModuleId.new(self.modules.len())
-        let file = self.add(file.move(), ast.move(), Some(next))
+        let file = self.add(file.move(), ast.move(), Some(next))?
         self.modules.push(Module.new(heap, package, path, parent, file))
     }
 
@@ -149,27 +154,32 @@ impl Sources {
 
     /// Whether what `other` declares may be met in `package`: it is that one, of the library, or one that it depends on by itself or
     /// by another. What is met of a package need not be one that is named.
-    export fn knows(self: &Self, heap: Heap, package: PackageId, other: PackageId) -> bool {
+    export fn knows(
+        self: &Self,
+        heap: Heap,
+        package: PackageId,
+        other: PackageId,
+    ) -> Result<bool, OutOfMemory> {
         if package == other {
-            return true
+            return Ok(true)
         }
         if self.library_of(other) is Some(library) {
-            return self.library_seen(package, library) is Some(_)
+            return Ok(self.library_seen(package, library) is Some(_))
         }
-        mut met = Vec.from(heap, [package])
+        mut met = Vec.from(heap, [package])?
         mut next = 0_usize
         while next < met.len() {
             for (value: to, ..) in &self.packages[met[next]].dependencies {
                 if *to == other {
-                    return true
+                    return Ok(true)
                 }
                 if met.as_slice().position(to) is None {
-                    met.push(*to)
+                    met.push(*to)?
                 }
             }
             next += 1
         }
-        false
+        Ok(false)
     }
 
     /// The first package that declares `name`, where one does.
@@ -202,7 +212,7 @@ impl Sources {
     }
 
     /// The trees of the modules, for a program that is read in place of this one.
-    pub fn into_trees(self: Self, heap: Heap) -> Trees {
+    pub fn into_trees(self: Self, heap: Heap) -> Result<Trees, OutOfMemory> {
         let Sources(files:, asts:, of_files:, trees:, ..) = self.move()
         mut trees = Trees.new(heap, trees.unreadable)
         mut asts = asts.move().into_values().into_iter()
@@ -212,9 +222,9 @@ impl Sources {
             let module = of_files.next() else { panic("a file is a module's or not") }
             // A manifest's is of another grammar.
             if module is Some(_) {
-                trees.push(heap, file.move(), ast.move())
+                trees.push(heap, file.move(), ast.move())?
             }
         }
-        trees
+        Ok(trees.move())
     }
 }

@@ -41,21 +41,21 @@ impl<T, V, A: Alloc + Copy> SideTable<T, V, A> {
 
     /// Puts `value` under `id`, and gives what the table does not hold after it: what was there, be it of an
     /// older id of the same slot, or `value` where the table holds that of a later one.
-    export fn insert(self: &mut Self, id: Id<T>, value: V) -> Option<V> {
+    export fn insert(self: &mut Self, id: Id<T>, value: V) -> Result<Option<V>, OutOfMemory> {
         let end = self.entries.end()
-        self.make_page(id)
+        self.make_page(id)?
         let number = usize.from(*self.place_mut(id))
         if number == 0 {
-            self.entries.push(Entry(id:, value: value.move()))
+            self.entries.push(Entry(id:, value: value.move()))?
             *self.place_mut(id) = u32.from(end)
-            return None
+            return Ok(None)
         }
         let entry = &mut self.entries[number]
         if id.version < entry.id.version {
-            return Some(value.move())
+            return Ok(Some(value.move()))
         }
         entry.id = id
-        Some(replace(&mut entry.value, value.move()))
+        Ok(Some(replace(&mut entry.value, value.move())))
     }
 
     export fn get(self: &Self, id: Id<T>) -> Option<&V> {
@@ -135,15 +135,16 @@ impl<T, V, A: Alloc + Copy> SideTable<T, V, A> {
     }
 
     /// Makes the page of the slot of `id` where there is none.
-    fn make_page(self: &mut Self, id: Id<T>) {
+    fn make_page(self: &mut Self, id: Id<T>) -> Result<(), OutOfMemory> {
         let slot = usize.from(id.slot)
         while self.pages.len() <= slot / PAGE {
-            self.pages.push(None)
+            self.pages.push(None)?
         }
         let page = &mut self.pages[slot / PAGE]
         if page is None {
-            *page = Some(Box.new(self.alloc, Array.filled(0)))
+            *page = Some(Box.new(self.alloc, Array.filled(0))?)
         }
+        Ok(())
     }
 
     /// Where the number of the entry for the slot of `id` stands, whose page there is.

@@ -5,14 +5,15 @@ Package(name: "corpus.err_async_frames")
 
 async fn itself(n: u32) -> u32 { if n == 0 { 0 } else { itself(n - 1).await() + 1 } }
 
-async fn one(n: u32) { if n > 0 { two(n - 1).await() } }
+async fn one(n: u32) -> Result<(), OutOfMemory> { if n > 0 { two(n - 1).await()? }
+Ok(()) }
 
-async fn two(n: u32) {
-    three(n).await()
+async fn two(n: u32) -> Result<(), OutOfMemory> {
+    three(n).await()?
     kept(n).await()
 }
 
-async fn three(n: u32) { one(n).await() }
+async fn three(n: u32) -> Result<(), OutOfMemory> { one(n).await() }
 
 async fn call(f: &mut async fn()) { f().await() }
 
@@ -22,9 +23,10 @@ async fn held(n: u32) {
 }
 
 // On the heap.
-async fn kept(n: u32) {
-    let next: Box<async fn()> = Box.new(heap(), async || kept(n - 1).await())
-    if n > 0 { next().await() }
+async fn kept(n: u32) -> Result<(), OutOfMemory> {
+    let next: Box<async fn() -> Result<(), OutOfMemory>> = Box.new(heap(), async || kept(n - 1).await())?
+    if n > 0 { next().await()? }
+    Ok(())
 }
 
 fn heap() -> Heap { loop { } }

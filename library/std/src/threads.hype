@@ -1,6 +1,7 @@
 //! Work done by several threads at once.
 
 use core.marker.{Send, Sync}
+use core.mem.replace
 use core.sync.{Atomic, Mutex, Once}
 use given.Given
 use thread_start.{Call, ThreadWork}
@@ -58,21 +59,28 @@ impl Threads {
 
     /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
     /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
-    /// in all is as quick in a loop.
-    export fn each<T: Send>{Threads}(items: &mut [T], job: &fn(&mut T) + Sync) {
+    /// in all is as quick in a loop. Once a call has found no memory no other is begun, and that is given.
+    export fn each<T: Send>{Threads}(
+        items: &mut [T],
+        job: &fn(&mut T) -> Result<(), OutOfMemory> + Sync,
+    ) -> Result<(), OutOfMemory> {
         let count = items.len()
         let start = Start(at: items.as_mut_ptr())
         // As in `join`, each item is taken once whatever numbers the calls have.
         let next = Atomic.new(0_usize)
+        let is_short = Atomic.new(false)
         Threads.run(count, |_| {
             let nth = next.add(1)
-            if nth < count {
-                job(unsafe { &mut *start.at.add(nth) })
+            if nth < count &&
+                    !is_short.load() &&
+                    job(unsafe { &mut *start.at.add(nth) }) is Err(_) {
+                is_short.store(true)
             }
         })
         if next.load() < count {
             panic("${MISSED}")
         }
+        if is_short.load() { fail OutOfMemory() } else { Ok(()) }
     }
 }
 
@@ -86,7 +94,7 @@ struct Start<T> { at: *mut T }
 unsafe impl<T: Send> Sync for Start<T> { }
 
 // Many rounds, as an order missing between two threads shows seldom.
-test "no change is lost between threads" fn{Threads}() {
+test "no change is lost between threads" fn{Threads}() -> Result<(), OutOfMemory> {
     let calls = Atomic.new(0_u64)
     let total = Mutex.new(0_u64)
     for _ in 0..500_u64 {
@@ -95,7 +103,8 @@ test "no change is lost between threads" fn{Threads}() {
             calls.add(1).drop()
             total.lock(|t| *t += *item)
             *item = 0
-        })
+            Ok(())
+        })?
         for item in &items {
             assert(*item == 0)
         }
@@ -103,23 +112,26 @@ test "no change is lost between threads" fn{Threads}() {
     assert(calls.load() == 4000)
     // 1 to 8 are 36.
     assert(total.move().into_value() == 18000)
+    Ok(())
 }
 
-test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
+test "a value is made once, and is one for all" fn{Threads}(heap: Heap) -> Result<(), OutOfMemory> {
     for round in 0..500_u64 {
         let made = Atomic.new(0_u64)
         let value = Once<Vec<u64>>.new()
         assert(value.get() is None)
         mut seen = [0_usize, 0, 0, 0, 0, 0, 0, 0]
         Threads.each(&mut seen, |seen| {
+            mut own = Some(Vec.from(heap, [round, 7])?)
             let list = value.get_or_make(|| {
                 made.add(1).drop()
-                Vec.from(heap, [round, 7])
+                replace(&mut own, None) else { unreachable() }
             })
             assert(list.as_slice() == &[round, 7])
             let at: *Vec<u64> = list
             *seen = at.address()
-        })
+            Ok(())
+        })?
         assert(made.load() == 1)
         for at in &seen {
             assert(*at == seen[0])
@@ -129,6 +141,7 @@ test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
     }
     let never = Once<Vec<u64>>.new()
     assert(never.move().into_value() is None)
+    Ok(())
 }
 
 /// Over 4 KiB a level.
@@ -146,23 +159,29 @@ test "a closure goes as deep as its stack lets it" fn{Threads}() {
     assert(Threads.with_stack(1 << 60, || depth(10)) == 10)
 }
 
-test "a block is freed by another thread than asked for it" fn{Threads}(heap: Heap) {
+test "a block is freed by another thread than asked for it" fn{Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for _ in 0..4_u64 {
         let made = Threads.join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
         let (left: a, right: b) = made.move()
-        mut left = a.move()
-        mut right = b.move()
+        mut left = a.move()?
+        mut right = b.move()?
         let sums = Threads.join(|| emptied(&mut right), || emptied(&mut left))
         // 0 to 249,999.
         assert(sums.left + sums.right == 31249875000)
     }
+    Ok(())
 }
 
 comptime BLOCKS = 125000_u64
 
-fn blocks(heap: Heap, start: u64) -> Vec<Box<u64>> {
-    let made = (start..start + BLOCKS).map(|n| Box.new(heap, n)).collect(heap)
-    made.move()
+fn blocks(heap: Heap, start: u64) -> Result<Vec<Box<u64>>, OutOfMemory> {
+    mut made = Vec<Box<u64>>.new(heap)
+    for n in start..start + BLOCKS {
+        made.push(Box.new(heap, n)?)?
+    }
+    Ok(made.move())
 }
 
 fn emptied(blocks: &mut Vec<Box<u64>>) -> u64 {

@@ -8,13 +8,17 @@ use program.warning.{Warning, WarningKind, warn}
 
 /// Warns of each in the body of `def`. A parameter is none, as its function's caller names what it gives. What is assigned to
 /// is not read by that. What the condition of a `comptime if` finds is read in its branch, as a `comptime` value.
-local fn warn_unread_results(checker: &mut Checker, def: DefId, hir: &Hir) {
+local fn warn_unread_results(
+    checker: &mut Checker,
+    def: DefId,
+    hir: &Hir,
+) -> Result<(), OutOfMemory> {
     if checker.names.program.found.name_of(def) is Some(_) {
         // The condition's own body tells of the same.
-        return
+        return Ok(())
     }
     let result = checker.names.program.lang.get(.ResultTy)
-    mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())
+    mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())?
     mut is_any = false
     for id in hir.tables.bindings.ids() {
         if id.index() < hir.param_count {
@@ -29,7 +33,7 @@ local fn warn_unread_results(checker: &mut Checker, def: DefId, hir: &Hir) {
         }
     }
     if !is_any {
-        return
+        return Ok(())
     }
     for nth in checker.names.program.found.bound_by(def) {
         let token = checker.names.program.found.token(nth)
@@ -44,7 +48,7 @@ local fn warn_unread_results(checker: &mut Checker, def: DefId, hir: &Hir) {
             unread.remove(BindingId.new(param))
         }
     }
-    mut assigned = BitSet<Expr>.new(checker.heap, hir.tables.exprs.len())
+    mut assigned = BitSet<Expr>.new(checker.heap, hir.tables.exprs.len())?
     for expr in &hir.tables.exprs {
         if *expr is .Assign(op: None, place:, ..) {
             assigned.insert(place)
@@ -57,8 +61,9 @@ local fn warn_unread_results(checker: &mut Checker, def: DefId, hir: &Hir) {
     }
     for binding in unread.iter() {
         let token = hir.tables.binding_tokens[binding.index()]
-        let kind = WarningKind.UnreadResult(checker.names.symbol(token))
+        let kind = WarningKind.UnreadResult(checker.names.symbol(token)?)
         let at = checker.names.at_token(token)
-        warn(checker.names.program, Warning(kind:, at:))
+        warn(checker.names.program, Warning(kind:, at:))?
     }
+    Ok(())
 }

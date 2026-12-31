@@ -30,13 +30,14 @@ export effect Tasks {
 
     /// Runs what `next` gives, each a task of its own and `at_most` at once, until
     /// that is `None` and each has ended. `next` runs in this task, and is given the number of a place,
-    /// below `at_most`, whose last task has ended.
+    /// below `at_most`, whose last task has ended. An error of it says that there is no memory for another place: it goes on with
+    /// those there are, and gives the error where there is none.
     async fn repeat(
         self: &Self,
         heap: Heap,
         at_most: usize,
-        next: &mut async fn(usize) -> Option<Job>,
-    )
+        next: &mut async fn(usize) -> Result<Option<Job>, OutOfMemory>,
+    ) -> Result<(), OutOfMemory>
 
     /// Runs `job` in this task, and stops what it waits for once `time` has passed. Gives whether it did
     /// so.
@@ -104,18 +105,21 @@ impl Tasks {
     /// Runs `job` with each item that `next` gives, each run a task of its own, until that is `None` and
     /// every run has ended. `next` waits in this task, and is not asked while `at_most` runs have not
     /// ended. What a run needs is asked of `heap` as more run at once than before, and kept until all end.
+    /// Where there is no memory for one more it waits for one of them to end, and gives the error where none
+    /// runs, before it asks for an item.
     export async fn each<@must_close T: Send>{Tasks}(
         heap: Heap,
         at_most: usize,
         next: &mut async fn() -> Option<T>,
         job: &async fn(T) + Sync,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
                 let job: &mut async fn(T) = handed.job()
                 job(handed.take()).await()
-            }).await()
+            }).await()?
         }
+        Ok(())
     }
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
@@ -169,14 +173,15 @@ pub async unsafe fn run_each<@must_close T: Send>{Tasks}(
     next: &mut async fn() -> Option<T>,
     job: Original,
     call: &async fn(Handed<T>) + Sync,
-) {
+) -> Result<(), OutOfMemory> {
     let call = unsafe { Original.new(Erased.new(call)) }
     mut places = Vec<Place<T>>.new(heap)
     Tasks.repeat(heap, at_most, async |nth| {
-        let item = next().await()?
+        // Before the item is there, which nobody would have where there is no room for it.
         if nth == places.len() {
-            places.push(unsafe { Place.new(heap, job, call) })
+            places.push(unsafe { Place.new(heap, job, call)? })?
         }
-        Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+        let item = next().await() else { return Ok(None) }
+        Ok(Some(Job(closure: unsafe { places[nth].start(item.move()) })))
     }).await()
 }

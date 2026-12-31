@@ -22,18 +22,18 @@ impl Kept {
         shown: String,
         reader: Reader,
     ) -> Result<SourceFile, LoadError> {
-        let at = join(heap, &self.folder, path)
+        let at = join(heap, &self.folder, path)?
         // What an editor has open and not written yet is a person's own text.
-        if reader.text(heap, &at) is Some(text) {
-            return source(heap, shown.move(), String.from(heap, text))
+        if reader.text(heap, &at)? is Some(text) {
+            return source(heap, shown.move(), String.from(heap, text)?)
         }
         let bytes = match Fs.read_all(heap, &at) {
             Ok(bytes) => bytes.move(),
-            Err(.NotFound) => fail self.changed(heap, at.move()),
-            Err(cause) => fail .Io(path: at.move(), cause:),
+            Err(.NotFound) => fail self.changed(heap, at.move())?,
+            Err(cause) => fail LoadError.of_io(at.move(), cause),
         }
         if !self.list.holds(path, &bytes) {
-            fail self.changed(heap, at.move())
+            fail self.changed(heap, at.move())?
         }
         let text = String.from_bytes(bytes.move()) else {
             fail .Io(path: at.move(), cause: .NotUtf8)
@@ -49,18 +49,18 @@ impl Kept {
         package: &Str,
     ) -> Result<Vec<ModuleFile>, LoadError> {
         mut modules = Vec<ModuleFile>.new(heap)
-        let above = String.from(heap, "${join(heap, package, FOLDER)}/")
-        for path in &self.list.paths(heap) {
+        let above = String.from(heap, "${join(heap, package, FOLDER)?}/")?
+        for path in &self.list.paths(heap)? {
             let inner = path.strip_prefix(above.as_str()) else { continue }
             if ModuleFile.of(heap, &self.folder, *path, inner)? is Some(module) {
-                modules.push(module.move())
+                modules.push(module.move())?
             }
         }
         Ok(modules.move())
     }
 
-    fn changed(self: &Self, heap: Heap, path: String) -> LoadError {
-        LoadError.Changed(path: path.move(), folder: String.from(heap, self.folder.as_str()))
+    fn changed(self: &Self, heap: Heap, path: String) -> Result<LoadError, OutOfMemory> {
+        Ok(LoadError.Changed(path: path.move(), folder: String.from(heap, self.folder.as_str())?))
     }
 }
 
@@ -69,30 +69,34 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
 ) -> Result<(), IoError> {
     let package = "build/nested"
     Fs.remove_all(heap, package) catch _ { }
-    mut folder = String.from(heap, "src")
+    mut folder = String.from(heap, "src")?
     for _ in 0..FOLDER_DEPTH_MAX {
-        folder.append("/d")
+        folder.append("/d")?
     }
-    let deepest = join(heap, &folder, "a.hype")
-    let past = join(heap, &folder, "d/a.hype")
-    // Which modules are found below `src`, by the names of each, or the folder that is too deep.
-    let told = |found: Result<Vec<ModuleFile>, LoadError>| match &found {
+    let deepest = join(heap, &folder, "a.hype")?
+    let past = join(heap, &folder, "d/a.hype")?
+    // The folder that is too deep, or `None` where the module is found.
+    let told = |found: Result<Vec<ModuleFile>, LoadError>| match found.move() {
         Ok(modules) => {
             assert(modules.len() == 1)
             assert(modules[0].names.len() == FOLDER_DEPTH_MAX + 1)
             assert(modules[0].names[FOLDER_DEPTH_MAX].as_str() == "a")
             None
         },
-        Err(.TooDeep(path)) => Some(String.from(heap, path.as_str())),
+        Err(.TooDeep(path)) => Some(path.move()),
         Err(_) => panic("it is read"),
     }
     for path in &[deepest.as_str(), &past] {
-        let at = join(heap, package, *path)
+        let at = join(heap, package, *path)?
         Fs.make_folders(parent(&at) else "")?
         File.open{Fs}(&at, .Write)?.close{Fs}()
-        let files = [ContentFile(path: String.from(heap, *path), bytes: Vec.new(heap))]
-        let kept = Kept(folder: String.from(heap, package), list: ContentList.of(heap, &files))
-        let too_deep = (*path == past.as_str()).then(|| join(heap, package, parent(&past) else ""))
+        let files = [ContentFile(path: String.from(heap, *path)?, bytes: Vec.new(heap))]
+        let kept = Kept(folder: String.from(heap, package)?, list: ContentList.of(heap, &files)?)
+        let too_deep = if *path == past.as_str() {
+            Some(join(heap, package, parent(&past) else "")?)
+        } else {
+            None
+        }
         assert(told(kept.modules(heap, "")) == too_deep)
         assert(told(package_files.modules(heap, package)) == too_deep)
     }

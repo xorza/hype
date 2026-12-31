@@ -34,7 +34,7 @@ impl SharedWindow {
         view: Id,
         layer: Id,
         is_first: bool,
-    ) -> *mut SharedWindow {
+    ) -> Result<*mut SharedWindow, OutOfMemory> {
         place(
             heap,
             SharedWindow(

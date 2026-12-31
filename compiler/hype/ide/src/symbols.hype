@@ -24,7 +24,11 @@ export struct Found {
 
 /// What `programs` declare whose names have the letters of `asked` in their order, the best of them first. Of what
 /// is built alone, as others' names would bury a person's own.
-export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> from programs {
+export fn found(
+    heap: Heap,
+    programs: &[&Program],
+    asked: &Str,
+) -> Result<Vec<Found>, OutOfMemory> from programs {
     mut found = Vec<Found>.new(heap)
     for program in programs {
         let program = *program
@@ -34,7 +38,7 @@ export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> fr
                 continue
             }
             let source = &program.sources.files()[file]
-            for symbol in outline(heap, program.sources.ast(file), source.text()) {
+            for symbol in outline(heap, program.sources.ast(file), source.text())? {
                 if symbol.kind == .Impl {
                     continue
                 }
@@ -43,18 +47,18 @@ export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> fr
                     Found(
                         name: symbol.name.move(),
                         kind: symbol.kind,
-                        module: path_of(program, module),
+                        module: path_of(program, module)?,
                         source:,
                         name_at: symbol.name_at,
                         fit:,
                     ),
-                )
+                )?
             }
         }
     }
     found.as_mut_slice().sort_by(|a, b| a.compared_to(b))
     found.truncate(FOUND_COUNT_MAX)
-    found
+    Ok(found.move())
 }
 
 impl Found {
@@ -71,7 +75,7 @@ impl Found {
     }
 }
 
-test "the best names of a workspace come first" fn(heap: Heap) {
+test "the best names of a workspace come first" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let main = "
         fn spot() { }
         struct Spots { on_spot: u8, x: u8 }
@@ -80,33 +84,35 @@ test "the best names of a workspace come first" fn(heap: Heap) {
         test \"a spot\" { }
         fn s_p_o_t( { }
     "
-    let program = TestProgram(main:, shapes: "trait Spot { }").read(heap)
+    let program = TestProgram(main:, shapes: "trait Spot { }").read(heap)?
     mut lines = String.new(heap)
     let programs = [&program]
-    let found = found(heap, &programs, "spot")
+    let found = found(heap, &programs, "spot")?
     for one in &found {
         let line = one.source.line_of(one.name_at.start())
-        lines.append("${one.name} ${one.module}:${line} ${one.fit}\n")
+        lines.append("${one.name} ${one.module}:${line} ${one.fit}\n")?
     }
     assert(
         lines.as_str() ==
             "spot main:0 Whole\nspot main:2 Whole\nSpot main:3 Whole\nSpot shapes:0 Whole\nSpots main:1 Start\na spot main:4 Word\non_spot main:1 Word\ns_p_o_t main:5 Apart\n",
     )
+    Ok(())
 }
 
-test "no more names are given than are asked for" fn(heap: Heap) {
+test "no more names are given than are asked for" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut text = String.new(heap)
     for nth in 100..100 + FOUND_COUNT_MAX {
-        text.append("fn a${nth}() { }\n")
+        text.append("fn a${nth}() { }\n")?
     }
-    text.append("fn b() { }\n")
-    let program = TestProgram(main: &text).read(heap)
+    text.append("fn b() { }\n")?
+    let program = TestProgram(main: &text).read(heap)?
     let programs = [&program, &program]
-    let all = found(heap, &programs[..1], "")
+    let all = found(heap, &programs[..1], "")?
     assert(all.len() == FOUND_COUNT_MAX)
     // The shortest is the first, and the last of those alike is left out.
     assert(all[0].name.as_str() == "b")
     assert(all[FOUND_COUNT_MAX - 1].name.as_str() == "a198")
-    assert(found(heap, &programs, "b").len() == 2)
-    assert(found(heap, &[], "").is_empty())
+    assert(found(heap, &programs, "b")?.len() == 2)
+    assert(found(heap, &[], "")?.is_empty())
+    Ok(())
 }

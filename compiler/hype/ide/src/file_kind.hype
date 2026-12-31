@@ -28,7 +28,7 @@ impl FileKind {
         self != .Hon
     }
 
-    export fn parse(self: Self, heap: Heap, text: &Str) -> Ast {
+    export fn parse(self: Self, heap: Heap, text: &Str) -> Result<Ast, OutOfMemory> {
         match self {
             .Module => Ast.parse(heap, text),
             .Manifest(_) | .Hon => Ast.parse_hon(heap, text),

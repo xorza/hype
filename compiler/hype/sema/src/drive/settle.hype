@@ -8,6 +8,7 @@ use program.comptimes.Circular
 use program.condition.{Absent, StatedCondition}
 use program.def.DefId
 use program.named_values.{UnsureFn, ValuePlace}
+use program.reported.or_reported
 use resolve.Resolver
 use resolve.signatures.signature
 use resolve.traits.conformance.impl_types
@@ -18,13 +19,13 @@ use types.named_values.{
 use types.unify.is_written_alike
 
 /// Holds each function of an impl that was not known to be of its trait to the trait's.
-fn hold_unsure_fns(program: &mut Program) {
+fn hold_unsure_fns(program: &mut Program) -> Result<(), OutOfMemory> {
     for nth in 0..program.named_values.unsure_fns.len() {
         let UnsureFn(def:, declared:, written:, stated:) = program.named_values.unsure_fns[nth]
         let within = def_text(program, def)
-        let written = fn_with_values(program, written, within)
+        let written = fn_with_values(program, written, within)?
         let within = def_text(program, declared)
-        let stated = fn_with_values(program, stated, within)
+        let stated = fn_with_values(program, stated, within)?
         // What is wrong with a value either names is reported.
         if holds_error(program, written) || holds_error(program, stated) {
             continue
@@ -32,9 +33,9 @@ fn hold_unsure_fns(program: &mut Program) {
         let count = program.defs.generics[def].len()
         let params = &program.types.lists[written.params]
         let others = &program.types.lists[stated.params]
-        mut is_same = is_written_alike(program, written.ret, stated.ret, count)
+        mut is_same = is_written_alike(program, written.ret, stated.ret, count)?
         for nth in 0..params.len() {
-            is_same = is_same && is_written_alike(program, params[nth], others[nth], count)
+            is_same = is_same && is_written_alike(program, params[nth], others[nth], count)?
         }
         if is_same {
             continue
@@ -43,71 +44,74 @@ fn hold_unsure_fns(program: &mut Program) {
         if program.defs.signatures[def] is .Done(Ok(signature)) {
             program.defs.signatures[def] = .Done(Ok(signature.of_types(written)))
         }
-        program.traits.misfits.insert(def).drop()
+        program.traits.misfits.insert(def)?.drop()
         let at = program.def_location(def)
-        program.report(.Trait(.ImplSignature(at:, declared:))).drop()
+        program.report(.Trait(.ImplSignature(at:, declared:)))?.drop()
     }
     program.named_values.unsure_fns.clear()
+    Ok(())
 }
 
 /// Computes each value that a declaration read by now names, for what is wrong with it, and holds
 /// the impls to what their traits then state.
-pub fn settle_values(resolver: &mut Resolver) {
+pub fn settle_values(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     let program = &mut *resolver.program
     mut of_fields = Vec<DefId>.new(program.heap)
     for def in program.named_values.of_fields.iter() {
-        of_fields.push(*def)
+        of_fields.push(*def)?
     }
     for def in &of_fields {
-        settle_fields(program, *def)
+        settle_fields(program, *def)?
     }
-    hold_unsure_fns(program)
+    hold_unsure_fns(program)?
     for def in program.defs.ids() {
         if resolver.program.defs.signatures[def] is .Done(_) {
             // What is wrong with it is reported.
-            let _ = signature(resolver, def)
+            let _ = or_reported(signature(resolver, def))?
         }
     }
     let program = &mut *resolver.program
-    let named = program.named_values.named(program.heap)
+    let named = program.named_values.named(program.heap)?
     for value in &named {
         mut nth = 0_usize
         while nth < program.named_values.places(*value).len() {
             // What is wrong with it is reported.
-            let _ = compute_named(program, ValuePlace(value: *value, nth:))
+            let _ = or_reported(compute_named(program, ValuePlace(value: *value, nth:)))?
             nth += 1
         }
     }
-    hold_named(program, &named)
-    settle_misplaced(program)
+    hold_named(program, &named)?
+    settle_misplaced(program)?
     impl_types(resolver)
 }
 
 /// Tells of the values that were found to need themselves as types were read.
-pub fn tell_circular(program: &mut Program) {
+pub fn tell_circular(program: &mut Program) -> Result<(), OutOfMemory> {
     while program.comptimes.take_held() is Some(Circular(def:, at:)) {
-        if program.comptimes.note_circular(def) {
-            program.report(.Comptime(.ComptimeCycle(def:, at:))).drop()
+        if program.comptimes.note_circular(def)? {
+            program.report(.Comptime(.ComptimeCycle(def:, at:)))?.drop()
         }
     }
+    Ok(())
 }
 
 /// Computes each `@when`, so one that is wrong is told of.
-pub fn compute_conditions(program: &mut Program) {
-    let name = program.symbols.intern("when")
+pub fn compute_conditions(program: &mut Program) -> Result<(), OutOfMemory> {
+    let name = program.symbols.intern("when")?
     let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
     for each in &stated {
         let StatedCondition(module:, node:, known:, of:) = *each
-        let def = program.push_computed(module, .Module, name, node, None)
-        program.conditions.set_def(def, known)
+        let def = program.push_computed(module, .Module, name, node, None)?
+        program.conditions.set_def(def, known)?
         let at = program.node_location(program.sources.modules[module].file, node)
         // What is wrong with it is reported.
-        match comptime_of(program, def, at, &[]) {
+        match or_reported(comptime_of(program, def, at, &[]))? {
             Ok(Comptime(value: .Value(value), ..)) =>
                 if program.types.values[value] == .Bool(false) {
-                    program.conditions.absent.push(Absent(module:, of:))
+                    program.conditions.absent.push(Absent(module:, of:))?
                 },
             _ => { },
         }
     }
+    Ok(())
 }

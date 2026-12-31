@@ -53,17 +53,17 @@ impl Spans {
         function: &Function,
         variable: Variable,
         runs: Option<&[ScopeRun]>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.list.clear()
         self.pieces.clear()
         self.code.clear()
         let first = function.code.start()
         if runs is Some(runs) {
             for run in runs {
-                self.code.push((start: run.start - first, end: run.end - first))
+                self.code.push((start: run.start - first, end: run.end - first))?
             }
         } else {
-            self.code.push((start: 0, end: function.code.len()))
+            self.code.push((start: 0, end: function.code.len()))?
         }
         let shown = &object.shown[variable.shown.start()..variable.shown.end()]
         self.cuts.clear()
@@ -72,10 +72,10 @@ impl Spans {
             if self.parts.last_mut() is Some(part) && shown[nth - 1].bytes == shown[nth].bytes {
                 *part = Run.new(part.start(), nth + 1)
             } else {
-                self.parts.push(Run.new(nth, nth + 1))
+                self.parts.push(Run.new(nth, nth + 1))?
             }
-            self.cuts.push(shown[nth].start)
-            self.cuts.push(shown[nth].end)
+            self.cuts.push(shown[nth].start)?
+            self.cuts.push(shown[nth].end)?
         }
         self.cuts.as_mut_slice().sort()
         mut next_code = 0_usize
@@ -92,14 +92,20 @@ impl Spans {
                 break
             }
             if self.code[next_code].start < end {
-                self.push(shown, start, end)
+                self.push(shown, start, end)?
             }
         }
         self.clip()
+        Ok(())
     }
 
     /// Adds the code from `start` to `end`, in which no place starts or ends.
-    fn push(self: &mut Self, shown: &[ShownSpan], start: usize, end: usize) {
+    fn push(
+        self: &mut Self,
+        shown: &[ShownSpan],
+        start: usize,
+        end: usize,
+    ) -> Result<(), OutOfMemory> {
         let from = self.pieces.len()
         mut past = 0_usize
         for part in &mut self.parts {
@@ -114,13 +120,13 @@ impl Spans {
             // Of two that have a byte both, the first says where it is.
             let ShownSpan(start: since, bytes:, place:, ..) = shown[at]
             if since <= start && bytes.offset >= past {
-                self.pieces.push(Piece(bytes:, place:))
+                self.pieces.push(Piece(bytes:, place:))?
                 past = bytes.offset + bytes.size
             }
         }
         let to = self.pieces.len()
         if from == to {
-            return
+            return Ok(())
         }
         if self.list.last() is Some(last) &&
                 !self.has_code(last.end, start) &&
@@ -128,7 +134,7 @@ impl Spans {
             let nth = self.list.len() - 1
             self.list[nth].end = end
             self.pieces.truncate(from)
-            return
+            return Ok(())
         }
         self.list.push(Span(start:, end:, pieces: Run.new(from, to)))
     }
@@ -169,11 +175,13 @@ impl Spans {
     }
 }
 
-test "a variable's spans are those of its parts, in the code of its scope" fn(heap: Heap) {
+test "a variable's spans are those of its parts, in the code of its scope" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
-    let source = object.add_source("src/main.hype")
+    let source = object.add_source("src/main.hype")?
     let place = Some(SourcePlace(source:, line: 1, col: 1))
-    let block = object.add_scope(Scope(kind: .Block, above: None))
+    let block = object.add_scope(Scope(kind: .Block, above: None))?
     // The block has the bytes 10 to 40 and 60 to 70 of 80.
     for (offset:, scope:) in &[
         (offset: 0_usize, scope: None),
@@ -182,10 +190,10 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
         (offset: 60, scope: Some(block)),
         (offset: 70, scope: None),
     ] {
-        object.add_row(Row(offset: *offset, place:, scope: *scope))
+        object.add_row(Row(offset: *offset, place:, scope: *scope))?
     }
-    let ty = object.add_type("Pair", 16)
-    let name = object.add_name("pair")
+    let ty = object.add_type("Pair", 16)?
+    let name = object.add_name("pair")?
     let low = Bytes(offset: 0, size: 8)
     let high = Bytes(offset: 8, size: 8)
     let one = Place.Const(1)
@@ -195,22 +203,22 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
     }
     let cases = [
         // In one place from before the scope to after it.
-        (spans: Vec.from(heap, [shown(0, 80, low, one)]), of: Some(block)),
+        (spans: Vec.from(heap, [shown(0, 80, low, one)])?, of: Some(block)),
         // Its two parts, of which one is gone sooner: apart where the other is alone.
         (
-            spans: Vec.from(heap, [shown(20, 40, low, one), shown(0, 30, high, two)]),
+            spans: Vec.from(heap, [shown(20, 40, low, one), shown(0, 30, high, two)])?,
             of: Some(block),
         ),
         // Two spans that say the same, with code of others alone between them.
         (
-            spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)]),
+            spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)])?,
             of: Some(block),
         ),
         // The same of the function itself, whose code is there too.
-        (spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)]), of: None),
+        (spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)])?, of: None),
         // One that has no code, and one in none of the scope's.
         (
-            spans: Vec.from(heap, [shown(20, 20, low, one), shown(40, 60, low, one)]),
+            spans: Vec.from(heap, [shown(20, 20, low, one), shown(40, 60, low, one)])?,
             of: Some(block),
         ),
     ]
@@ -221,12 +229,12 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
             if (*of is Some(_)) != *is_block {
                 continue
             }
-            object.add_shown(spans)
+            object.add_shown(spans)?
             shown_end += spans.len()
-            object.add_variable(name, ty, .Local, *of, shown_end)
+            object.add_variable(name, ty, .Local, *of, shown_end)?
         }
     }
-    object.add_function("main.main", &Vec.filled(heap, 80, 0_u8), .OfRecord).drop()
+    object.add_function("main.main", &Vec.filled(heap, 80, 0_u8)?, .OfRecord)?.drop()
 
     mut scopes = ScopeTree.new(heap)
     mut spans = Spans.new(heap)
@@ -236,20 +244,20 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
     mut counts = Vec<usize>.new(heap)
     mut wholes = Vec<bool>.new(heap)
     for function in &object.functions {
-        scopes.fill(&object, function)
+        scopes.fill(&object, function)?
         for scope in &[None, Some(block)] {
             let runs = (*scope).map(|scope| scopes.runs_of(function, scope))
             for variable in object.variables_of(function, *scope) {
-                spans.fill(&object, function, *variable, runs)
+                spans.fill(&object, function, *variable, runs)?
                 for span in &spans.list {
                     mut pieces = Vec<(offset: usize, place: Place)>.new(heap)
                     for piece in items_of(&spans.pieces, span.pieces) {
-                        pieces.push((offset: piece.bytes.offset, place: piece.place))
+                        pieces.push((offset: piece.bytes.offset, place: piece.place))?
                     }
-                    found.push((start: span.start, end: span.end, pieces: pieces.move()))
+                    found.push((start: span.start, end: span.end, pieces: pieces.move()))?
                 }
-                counts.push(spans.list.len())
-                wholes.push(spans.whole() is Some(_))
+                counts.push(spans.list.len())?
+                wholes.push(spans.whole() is Some(_))?
             }
         }
     }
@@ -272,10 +280,10 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
         assert(found[nth].end == end)
         mut pieces = Vec<(offset: usize, place: Place)>.new(heap)
         if low is Some(place) {
-            pieces.push((offset: 0_usize, place:))
+            pieces.push((offset: 0_usize, place:))?
         }
         if high is Some(place) {
-            pieces.push((offset: 8, place:))
+            pieces.push((offset: 8, place:))?
         }
         assert(found[nth].pieces.len() == pieces.len())
         for piece in 0..pieces.len() {
@@ -283,4 +291,5 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
             assert(found[nth].pieces[piece].place == pieces[piece].place)
         }
     }
+    Ok(())
 }

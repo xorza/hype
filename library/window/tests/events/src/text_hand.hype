@@ -231,7 +231,10 @@ unsafe fn made(heap: Heap) -> Result<*mut TextHand, i32> {
         let context = ImmGetContext(window)
         ImmSetOpenStatus(context, 1).drop()
         ImmReleaseContext(window, context).drop()
-        let hand: *mut TextHand = heap.alloc(size_of<TextHand>(), align_of<TextHand>()).cast()
+        let room = heap.alloc(size_of<TextHand>(), align_of<TextHand>()) catch _ {
+            fail E_OUTOFMEMORY
+        }
+        let hand: *mut TextHand = room.cast()
         hand.write(
             TextHand(
                 heap:,
@@ -259,6 +262,9 @@ unsafe fn made(heap: Heap) -> Result<*mut TextHand, i32> {
         Ok(hand)
     }
 }
+
+/// What a method of the system gives where it has no memory.
+comptime E_OUTOFMEMORY = -0x7ff8_fff2_i32
 
 extern fn query(this: *mut Object, _kind: *GUID, given: *mut Option<*mut Object>) -> i32 {
     unsafe { *given = Some(this) }
@@ -309,7 +315,7 @@ impl TextHand {
             ((*(*composition).table).GetRange)(composition, &mut range).drop()
             let range = range else { return -1 }
             let table = (*range).table
-            let units = wide(self.heap, text)
+            let units = wide(self.heap, text) catch _ { return E_OUTOFMEMORY }
             // `wide` ends it with a zero.
             let len = i32.wrapping_from(units.len()) - 1
             let result = ((*table).SetText)(range, cookie, 0, units.as_slice().as_ptr(), len)

@@ -89,7 +89,7 @@ impl Client {
             let answer = self.send_once(method, url, headers, unpacks, body).await()?
             let next = match moved_to(self.heap, url, answer.status, &answer.headers) {
                 Ok(None) => return Ok(
-                    if unpacks { answer.move().unpacked(self.heap) } else { answer.move() },
+                    if unpacks { answer.move().unpacked(self.heap)? } else { answer.move() },
                 ),
                 Ok(Some(next)) => next.move(),
                 Err(error) => {
@@ -97,7 +97,10 @@ impl Client {
                     fail error
                 },
             }
-            mut headers = headers.copied(self.heap)
+            mut headers = headers.copied(self.heap) catch _ {
+                answer.move().close()
+                fail .OutOfMemory
+            }
             if is_asked_by_get(answer.status, method) {
                 method = .Get
                 body = "".as_bytes()
@@ -130,7 +133,7 @@ impl Client {
         headers: &Headers,
         length: Length,
     ) -> Result<Exchange, HttpError> {
-        let host = String.from(self.heap, &url.origin)
+        let host = String.from(self.heap, &url.origin)?
         let head = RequestHead.new(method, url, &host, headers, false, length)
         let held = self.pool.connection(&url.origin, .Any).await()?
         let stream = Body.new(.Held(held.move()))
@@ -156,7 +159,7 @@ impl Client {
         takes_packed: bool,
         body: &[u8],
     ) -> Result<Answer, HttpError> {
-        let host = String.from(self.heap, &url.origin)
+        let host = String.from(self.heap, &url.origin)?
         let length = Length.Known(u64.from(body.len()))
         let head = RequestHead.new(method, url, &host, headers, takes_packed, length)
         mut choice = Choice.Any
@@ -196,17 +199,20 @@ impl Answer {
         body.move().close()
     }
 
-    /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several.
-    fn unpacked(self: Self, heap: Heap) -> Answer {
-        let packing = packing_of(&self.headers) else { return self.move() }
+    /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several. It is closed
+    /// where there is no memory for that.
+    fn unpacked{Net}(self: Self, heap: Heap) -> Result<Answer, OutOfMemory> {
+        let packing = packing_of(&self.headers) else { return Ok(self.move()) }
         let Answer(status:, headers:, body:, ..) = self.move()
         mut headers = headers.move()
         headers.remove("content-encoding")
-        Answer(
-            status:,
-            headers: headers.move(),
-            length: None,
-            body: body.move().unpacked(heap, packing),
+        Ok(
+            Answer(
+                status:,
+                headers: headers.move(),
+                length: None,
+                body: body.move().unpacked(heap, packing)?,
+            ),
         )
     }
 
@@ -286,7 +292,7 @@ async fn ask{Web}(
         })
     }
     way.ask(head, "".as_bytes()).await()?
-    let refused = Channel<()>.new(heap, 0)
+    let refused = Channel<()>.new(heap, 0)?
     let (left: written, right: answer) = Tasks.join(
         async || Tasks.race(
             async || write_rest(way, body).await(),

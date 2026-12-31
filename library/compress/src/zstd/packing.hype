@@ -24,34 +24,38 @@ fn window_bits_of(effort: Effort) -> u32 {
     }
 }
 
-pub fn pack_frame<A: Alloc + Copy>(alloc: A, bytes: &[u8], effort: Effort) -> Vec<u8, A> {
+pub fn pack_frame<A: Alloc + Copy>(
+    alloc: A,
+    bytes: &[u8],
+    effort: Effort,
+) -> Result<Vec<u8, A>, OutOfMemory> {
     let window_bits = window_bits_of(effort)
     let window = 1_usize << usize.from(window_bits)
     mut packed = Vec<u8>.new(alloc)
-    put_frame_head(&mut packed, bytes.len(), window_bits)
+    put_frame_head(&mut packed, bytes.len(), window_bits)?
     // Tables no larger than what stands in them.
     let bits = bits_of(bytes.len())
     mut finder = match effort {
-        .Fast => Finder.Quick(QuickFinder.new(alloc, 0, min(bits, 15), window)),
-        .Default => .Quick(QuickFinder.new(alloc, min(bits, 17), min(bits, 16), window)),
-        .Best => .Deep(DeepFinder.new(alloc, bytes.len(), window_bits)),
+        .Fast => Finder.Quick(QuickFinder.new(alloc, 0, min(bits, 15), window)?),
+        .Default => .Quick(QuickFinder.new(alloc, min(bits, 17), min(bits, 16), window)?),
+        .Best => .Deep(DeepFinder.new(alloc, bytes.len(), window_bits)?),
     }
-    mut steps = Steps.new(alloc, bytes.len())
-    mut writer = BlockWriter.new(alloc)
+    mut steps = Steps.new(alloc, bytes.len())?
+    mut writer = BlockWriter.new(alloc)?
     mut at = 0_usize
     loop {
         let end = min(at + BLOCK_MAX, bytes.len())
         let is_last = end == bytes.len()
         let len = end - at
         if len > 1 && same_len(bytes, at, at + 1, len - 1) == len - 1 {
-            put_head(&mut packed, 1, len, is_last)
-            packed.push(bytes[at])
+            put_head(&mut packed, 1, len, is_last)?
+            packed.push(bytes[at])?
         } else {
             match &mut finder {
-                .Quick(finder) => finder.find(bytes, at, end, &mut steps),
-                .Deep(finder) => finder.find(bytes, at, end, &mut steps),
+                .Quick(finder) => finder.find(bytes, at, end, &mut steps)?,
+                .Deep(finder) => finder.find(bytes, at, end, &mut steps)?,
             }
-            writer.write(&mut packed, &bytes[at..end], &mut steps, is_last)
+            writer.write(&mut packed, &bytes[at..end], &mut steps, is_last)?
         }
         at = end
         if is_last {
@@ -60,13 +64,17 @@ pub fn pack_frame<A: Alloc + Copy>(alloc: A, bytes: &[u8], effort: Effort) -> Ve
     }
     mut sum = Xxh64.new()
     sum.add(bytes)
-    put_number(&mut packed, sum.get(), 4)
-    packed.move()
+    put_number(&mut packed, sum.get(), 4)?
+    Ok(packed.move())
 }
 
 /// With how long it is, and a checksum behind it. One that is no longer than the window is its own.
-fn put_frame_head<A: Alloc>(packed: &mut Vec<u8, A>, len: usize, window_bits: u32) {
-    put_number(packed, 0xfd2f_b528, 4)
+fn put_frame_head<A: Alloc>(
+    packed: &mut Vec<u8, A>,
+    len: usize,
+    window_bits: u32,
+) -> Result<(), OutOfMemory> {
+    put_number(packed, 0xfd2f_b528, 4)?
     let is_single = len <= 1 << usize.from(window_bits)
     let (size:, width:) = if is_single && len < 256 {
         (size: 0_u64, width: 1_usize)
@@ -78,15 +86,19 @@ fn put_frame_head<A: Alloc>(packed: &mut Vec<u8, A>, len: usize, window_bits: u3
         (size: 3, width: 8)
     }
     let single = if is_single { 32_u64 } else { 0 }
-    put_number(packed, size << 6 | single | 4, 1)
+    put_number(packed, size << 6 | single | 4, 1)?
     if !is_single {
-        put_number(packed, u64.from(window_bits - 10) << 3, 1)
+        put_number(packed, u64.from(window_bits - 10) << 3, 1)?
     }
     put_number(packed, u64.from(len) - if width == 2 { 256 } else { 0 }, width)
 }
 
 /// The lowest `len` bytes of it, the lowest first.
-fn put_number<A: Alloc>(packed: &mut Vec<u8, A>, number: u64, len: usize) {
+fn put_number<A: Alloc>(
+    packed: &mut Vec<u8, A>,
+    number: u64,
+    len: usize,
+) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 8>.filled(0)
     number.put_le(&mut bytes)
     packed.push_all(&bytes[..len])

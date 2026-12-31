@@ -40,9 +40,9 @@ unsafe fn beyond(at: *mut u64, vast: *mut Vast, count: usize) -> u64 {
     }
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // 80 * 64 * 8 = 40960 bytes, 5120 of the words, stand before the text.
-    mut words = Vec.filled(heap, 12_000_usize, 3_u64)
+    mut words = Vec.filled(heap, 12_000_usize, 3_u64)?
     let far: *mut Far = words.as_mut_slice().as_mut_ptr().cast()
     unsafe {
         set(&mut *far, -5)
@@ -63,4 +63,5 @@ fn main{Out}(heap: Heap) {
     // An address is no number, which the end of the list reads.
     words[5120] = 0
     words[5121] = 0
+    Ok(())
 }

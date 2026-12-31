@@ -37,18 +37,20 @@ impl MoveSearch {
         heap: Heap,
         paths: &MovePaths,
         lowered: &Lowered,
-    ) -> MoveSearch from (paths, lowered) {
-        MoveSearch(
-            paths:,
-            lowered:,
-            preds: Groups.new(heap),
-            queue: Vec.new(heap),
-            is_queued: BitSet.new(heap, lowered.mir.blocks.len()),
-            effects: Vec.new(heap),
+    ) -> Result<MoveSearch, OutOfMemory> from (paths, lowered) {
+        Ok(
+            MoveSearch(
+                paths:,
+                lowered:,
+                preds: Groups.new(heap),
+                queue: Vec.new(heap),
+                is_queued: BitSet.new(heap, lowered.mir.blocks.len())?,
+                effects: Vec.new(heap),
+            ),
         )
     }
 
-    fn find_preds(self: &mut Self) {
+    fn find_preds(self: &mut Self) -> Result<(), OutOfMemory> {
         let mir = &self.lowered.mir
         self.preds.fill(mir.blocks.len(), ENTRY, |give| {
             for block in mir.blocks.ids() {
@@ -68,27 +70,27 @@ impl MoveSearch {
         at: Point,
         before: &[Effect],
         path: MovePathId,
-    ) -> (moved: NodeId, is_of_earlier_turn: bool) {
+    ) -> Result<(moved: NodeId, is_of_earlier_turn: bool), OutOfMemory> {
         let lowered = self.lowered
         let mir = &lowered.mir
         if self.preds.count() == 0 {
-            self.find_preds()
+            self.find_preds()?
         }
         self.queue.clear()
         self.is_queued.clear()
         self.effects.clear()
-        self.effects.push_all(before)
+        self.effects.push_all(before)?
         mut from = at
         mut next = 0_usize
         loop {
-            match self.last_end(from, path) {
+            match self.last_end(from, path)? {
                 .Moved(node:, at: moved_at) =>
-                    return (moved: node, is_of_earlier_turn: next > 0 && moved_at >= at),
+                    return Ok((moved: node, is_of_earlier_turn: next > 0 && moved_at >= at)),
                 .Given => { },
                 .Start => for block in self.preds.of(from.block.index()) {
                     if !self.is_queued.contains(*block) {
                         self.is_queued.insert(*block)
-                        self.queue.push(*block)
+                        self.queue.push(*block)?
                     }
                 },
             }
@@ -97,13 +99,13 @@ impl MoveSearch {
             }
             from = mir.end_of(self.queue[next])
             next += 1
-            effects_at(mir, from, &mut self.effects)
+            effects_at(mir, from, &mut self.effects)?
         }
     }
 
     /// What last took a path's value or gave it one in the block of the point `last`, up to that
     /// point, of which `effects` has those to look at.
-    fn last_end(self: &mut Self, last: Point, path: MovePathId) -> Before {
+    fn last_end(self: &mut Self, last: Point, path: MovePathId) -> Result<Before, OutOfMemory> {
         let lowered = self.lowered
         let mir = &lowered.mir
         mut at = last
@@ -122,21 +124,21 @@ impl MoveSearch {
                 return match effect_def {
                     .Move(..) | .Deinit(..) => {
                         let node = read_after(lowered, at, &self.effects[..nth], place)
-                        Before.Moved(node: node else mir.node_of(at), at:)
+                        Ok(Before.Moved(node: node else mir.node_of(at), at:))
                     },
                     // The end of what a pattern leaves of a value is of the value it took.
                     .Drop(place) => match lowered.find_read(at, place) {
-                        Some(node) => .Moved(node:, at:),
-                        None => .Given,
+                        Some(node) => Ok(.Moved(node:, at:)),
+                        None => Ok(.Given),
                     },
-                    .Write(..) | .Read(..) => .Given,
+                    .Write(..) | .Read(..) => Ok(.Given),
                 }
             }
             if at.statement == 0 {
-                return .Start
+                return Ok(.Start)
             }
             at.statement -= 1
-            effects_at(mir, at, &mut self.effects)
+            effects_at(mir, at, &mut self.effects)?
         }
     }
 }

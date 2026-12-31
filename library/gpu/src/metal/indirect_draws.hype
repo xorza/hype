@@ -187,8 +187,9 @@ impl IndirectDraws {
             return Ok(self.rooms[at].commands)
         }
         let count = 1_u32 << (32 - (max(count, ROOM_MIN) - 1).leading_zeros())
+        self.rooms.reserve(1)?
         let commands = unsafe { new_commands(driver, count)? }
-        self.rooms.push(Room(commands:, count:, is_used: true))
+        self.rooms.push(Room(commands:, count:, is_used: true))?
         Ok(commands)
     }
 
@@ -209,12 +210,13 @@ impl IndirectDraws {
                 }
             }
             if self.used == self.buffers.len() {
+                self.buffers.reserve(1)?
                 let new = device.newCommandBuffer
                 let buffer = (new.call)(driver.device, new.name)
                 if buffer.number == 0 {
                     fail .OutOfMemory
                 }
-                self.buffers.push(buffer)
+                self.buffers.push(buffer)?
             }
             let buffer = self.buffers[self.used]
             self.used += 1

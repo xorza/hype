@@ -62,10 +62,10 @@ impl Canvas {
         self: &mut Self,
         size: Pixels,
         paint: &mut fn(&mut [u32]),
-    ) -> Option<WlBuffer> {
+    ) -> Result<Option<WlBuffer>, OutOfMemory> {
         let count = usize.from(size.width) * usize.from(size.height)
         let listener = self.listener
-        let sheet = unsafe { self.free_sheet(count * 4)? }
+        let sheet = unsafe { (self.free_sheet(count * 4)? else { return Ok(None) }) }
         unsafe {
             paint(slice.from_parts_mut(sheet.memory.at.cast(), count))
             let is_as_large = match &mut sheet.picture {
@@ -90,15 +90,15 @@ impl Canvas {
                 }
             }
         }
-        sheet.picture.as_ref().map(|picture| picture.buffer)
+        Ok(sheet.picture.as_ref().map(|picture| picture.buffer))
     }
 
     /// One with room for `len` bytes that the compositor does not read.
-    unsafe fn free_sheet(self: &mut Self, len: usize) -> Option<&mut Sheet> {
+    unsafe fn free_sheet(self: &mut Self, len: usize) -> Result<Option<&mut Sheet>, OutOfMemory> {
         if self.sheets.iter().position(|it| it.is_free()) is Some(at) {
             if self.sheets[at].memory.len < len {
                 unsafe {
-                    let larger = self.new_sheet(len)?
+                    let larger = self.new_sheet(len) else { return Ok(None) }
                     let small = mem.replace(&mut self.sheets[at], larger.move())
                     if &small.picture is Some(picture) {
                         picture.buffer.destroy()
@@ -106,14 +106,14 @@ impl Canvas {
                     small.pool.destroy()
                 }
             }
-            return Some(&mut self.sheets[at])
+            return Ok(Some(&mut self.sheets[at]))
         }
         if self.sheets.len() == PICTURES_MAX {
-            return None
+            return Ok(None)
         }
-        let sheet = unsafe { self.new_sheet(len)? }
-        self.sheets.push(sheet.move())
-        self.sheets.last_mut()
+        let sheet = unsafe { (self.new_sheet(len) else { return Ok(None) }) }
+        self.sheets.push(sheet.move())?
+        Ok(self.sheets.last_mut())
     }
 
     unsafe fn new_sheet(self: &Self, len: usize) -> Option<Sheet> {

@@ -40,18 +40,23 @@ export enum ClientCertificate {
 
 impl ServerConfig {
     /// A server that shows this certificate.
-    export fn new{Clock, Random}(heap: Heap, certified: CertifiedKey) -> ServerConfig {
-        ServerConfig(
-            certified: Vec.from(heap, [certified.move()]),
-            client_auth: None,
-            ticketer: TicketRotator.new(),
-            highest: .Tls13,
+    export fn new{Clock, Random}(
+        heap: Heap,
+        certified: CertifiedKey,
+    ) -> Result<ServerConfig, OutOfMemory> {
+        Ok(
+            ServerConfig(
+                certified: Vec.from(heap, [certified.move()])?,
+                client_auth: None,
+                ticketer: TicketRotator.new(),
+                highest: .Tls13,
+            ),
         )
     }
 
     /// Shows this certificate to a client that asks for a name that it has, and for a kind of signature that its key gives, unless
     /// one that was added before is as good. A client that none suits is shown the first of all.
-    export fn add_certificate(self: &mut Self, certified: CertifiedKey) {
+    export fn add_certificate(self: &mut Self, certified: CertifiedKey) -> Result<(), OutOfMemory> {
         self.certified.push(certified.move())
     }
 
@@ -66,11 +71,11 @@ impl ServerConfig {
         self: &Self,
         heap: Heap,
         session: &ServerSessionValue,
-    ) -> Option<Vec<u8>> {
-        mut plain = session.get_encoding(heap)
-        let ticket = self.ticketer.encrypt(heap, &plain)
+    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
+        mut plain = session.get_encoding(heap)?
+        let ticket = self.ticketer.encrypt(heap, &plain)?
         wipe(&mut plain)
-        ticket
+        Ok(ticket.move())
     }
 
     /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
@@ -78,11 +83,15 @@ impl ServerConfig {
         self: &Self,
         heap: Heap,
         ticket: &[u8],
-    ) -> Option<ServerSessionValue> {
-        mut plain = self.ticketer.decrypt(heap, ticket)?
+    ) -> Result<Option<ServerSessionValue>, OutOfMemory> {
+        mut plain = self.ticketer.decrypt(heap, ticket)? else { return Ok(None) }
         let session = ServerSessionValue.read_bytes(heap, &plain)
         wipe(&mut plain)
-        Some(session.move() catch _ { return None })
+        match session.move() {
+            Ok(session) => Ok(Some(session.move())),
+            Err(.OutOfMemory) => fail OutOfMemory(),
+            Err(_) => Ok(None),
+        }
     }
 
     /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.

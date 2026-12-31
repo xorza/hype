@@ -6,24 +6,24 @@ use std.percent
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
-export fn of_path(heap: Heap, path: &Str) -> String {
+export fn of_path(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
     of_path_on(&target.os, heap, path)
 }
 
 /// The path of the file that `uri` names, or `None` for what is on no disk.
-export fn path_of(heap: Heap, uri: &Str) -> Option<String> {
+export fn path_of(heap: Heap, uri: &Str) -> Result<Option<String>, OutOfMemory> {
     path_on(&target.os, heap, uri)
 }
 
 comptime SCHEME: &Str = "file://"
 
-fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
-    mut uri = String.from(heap, SCHEME)
+fn of_path_on(os: &Os, heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
+    mut uri = String.from(heap, SCHEME)?
     if *os != .Windows {
-        uri.append("${percent.of(path, .Slashes)}")
-        return uri
+        uri.append("${percent.of(path, .Slashes)}")?
+        return Ok(uri.move())
     }
-    let path = path.replace(heap, '\\', "/")
+    let path = path.replace(heap, '\\', "/")?
     mut rest = path.as_str()
     if rest.starts_with("//") {
         // Of a share, whose machine is the authority.
@@ -31,33 +31,37 @@ fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
     }
     if has_drive(rest) {
         // Its colon stays as it is.
-        uri.append("/${&rest[..2]}")
+        uri.append("/${&rest[..2]}")?
         rest = &rest[2..]
     }
-    uri.append("${percent.of(rest, .Slashes)}")
-    uri
+    uri.append("${percent.of(rest, .Slashes)}")?
+    Ok(uri.move())
 }
 
-fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option<String> {
-    let path = uri.strip_prefix(SCHEME)?
+fn path_on(os: &Os, heap: Heap, uri: &Str) -> Result<Option<String>, OutOfMemory> {
+    let path = uri.strip_prefix(SCHEME) else { return Ok(None) }
     let has_machine = !path.starts_with('/')
     if has_machine && (*os != .Windows || path.is_empty()) {
-        return None
+        return Ok(None)
     }
-    let path = percent.read(heap, path) catch _ { return None }
+    let path = match percent.read(heap, path) {
+        Ok(path) => path.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => return Ok(None),
+    }
     if has_machine {
-        return Some(String.from(heap, "//${path}"))
+        return Ok(Some(String.from(heap, "//${path}")?))
     }
     let path = path.as_str()
     let is_from_drive = *os == .Windows && has_drive(&path[1..])
-    Some(String.from(heap, if is_from_drive { &path[1..] } else { path }))
+    Ok(Some(String.from(heap, if is_from_drive { &path[1..] } else { path })?))
 }
 
 fn has_drive(path: &Str) -> bool {
     path.as_bytes().get(1) == Some(&0x3a_u8)
 }
 
-test "a path has one URI and comes back from any" fn(heap: Heap) {
+test "a path has one URI and comes back from any" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
         (os: .Linux, path: "/a b/é%\\", uri: "file:///a%20b/%C3%A9%25%5C"),
@@ -66,16 +70,16 @@ test "a path has one URI and comes back from any" fn(heap: Heap) {
         (os: .Windows, path: "//server/share/a b", uri: "file://server/share/a%20b"),
     ]
     for one in &cases {
-        assert(of_path_on(&one.os, heap, one.path).as_str() == one.uri)
-        let path = path_on(&one.os, heap, one.uri) else { panic("a file's") }
+        assert(of_path_on(&one.os, heap, one.path)?.as_str() == one.uri)
+        let path = path_on(&one.os, heap, one.uri)? else { panic("a file's") }
         assert(path.as_str() == one.path)
     }
     // Of either separator, and of both.
-    assert(of_path_on(&.Windows, heap, "C:\\a\\b\\c").as_str() == "file:///C:/a/b/c")
-    assert(of_path_on(&.Windows, heap, "C:\\a/b/c").as_str() == "file:///C:/a/b/c")
-    assert(of_path_on(&.Windows, heap, "\\\\server\\share\\a").as_str() == "file://server/share/a")
-    assert(path_on(&.Windows, heap, "file://") is None)
-    let path = path_on(&.Windows, heap, "file:///c%3a/a") else { panic("a file's") }
+    assert(of_path_on(&.Windows, heap, "C:\\a\\b\\c")?.as_str() == "file:///C:/a/b/c")
+    assert(of_path_on(&.Windows, heap, "C:\\a/b/c")?.as_str() == "file:///C:/a/b/c")
+    assert(of_path_on(&.Windows, heap, "\\\\server\\share\\a")?.as_str() == "file://server/share/a")
+    assert(path_on(&.Windows, heap, "file://")? is None)
+    let path = path_on(&.Windows, heap, "file:///c%3a/a")? else { panic("a file's") }
     assert(path.as_str() == "c:/a")
     for uri in &[
         "untitled:a.hype",
@@ -84,6 +88,7 @@ test "a path has one URI and comes back from any" fn(heap: Heap) {
         "file:///%zz",
         "file:///%ff",
     ] {
-        assert(path_on(&.Linux, heap, *uri) is None)
+        assert(path_on(&.Linux, heap, *uri)? is None)
     }
+    Ok(())
 }

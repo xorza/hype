@@ -28,14 +28,14 @@ pub fn cache{Clock, Env, Fs, Out}(
         let made = cache.made{Fs}()?
         let size = of_path(heap, root, made.size{Clock, Fs}())?
         let kept = if made.limit.bytes == 0 {
-            String.from(heap, "nothing, as its limit is 0")
+            String.from(heap, "nothing, as its limit is 0")?
         } else {
-            String.from(heap, "${size} of ${made.limit}")
+            String.from(heap, "${size} of ${made.limit}")?
         }
         let told = String.from(
             heap,
             "${root}\nmade by the compiler    ${kept}\nfetched                 ${cache.fetched_size{Fs}()?}, outside the limit\n",
-        )
+        )?
         print_all{Out}(heap, &told)?
     }
     Ok(())

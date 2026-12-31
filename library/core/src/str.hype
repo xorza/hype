@@ -191,17 +191,17 @@ impl Str {
         alloc: A,
         wanted: P,
         other: &Str,
-    ) -> String<A> {
+    ) -> Result<String<A>, OutOfMemory> {
         mut text = String.new(alloc.move())
         mut is_first = true
         for part in self.split(wanted.move()) {
             if !is_first {
-                text.append(other)
+                text.append(other)?
             }
-            text.append(part)
+            text.append(part)?
             is_first = false
         }
-        text.move()
+        Ok(text.move())
     }
 
     /// Its lines, each without the `\n` or the `\r\n` that ends it. One at the end of the text
@@ -231,19 +231,19 @@ impl Str {
     }
 
     /// It in upper case, by the rules of Unicode that are of no one language: `ß` is `SS`.
-    export fn to_upper<A: Alloc>(self: &Self, alloc: A) -> String<A> {
+    export fn to_upper<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
         letter_case.text_of(alloc.move(), self, letter_case.upper)
     }
 
     /// It in lower case, by the rules of Unicode that are of no one language: a sigma that ends a
     /// word is `ς`, and any other `σ`.
-    export fn to_lower<A: Alloc>(self: &Self, alloc: A) -> String<A> {
+    export fn to_lower<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
         letter_case.text_to_lower(alloc.move(), self)
     }
 
     /// The text by which `eq_ignoring_case` compares it, for the key of a `Map` and not to be shown:
     /// `STRASSE` and `Straße` give `strasse`.
-    export fn fold_case<A: Alloc>(self: &Self, alloc: A) -> String<A> {
+    export fn fold_case<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
         letter_case.text_of(alloc.move(), self, letter_case.folded)
     }
 
@@ -254,12 +254,12 @@ impl Str {
     }
 
     /// It with each of `a` to `z` made large.
-    export fn to_ascii_upper<A: Alloc>(self: &Self, alloc: A) -> String<A> {
+    export fn to_ascii_upper<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
         letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_upper())
     }
 
     /// It with each of `A` to `Z` made small.
-    export fn to_ascii_lower<A: Alloc>(self: &Self, alloc: A) -> String<A> {
+    export fn to_ascii_lower<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
         letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_lower())
     }
 

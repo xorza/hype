@@ -14,7 +14,11 @@ export struct Tokens { kinds: Vec<TokenKind>, starts: Vec<u32> }
 impl Tokens {
     /// Lexes `text`, which is under 4 GiB. Total: what is wrong goes to `errors` and the tokens
     /// around it still come out.
-    export fn lex(heap: Heap, text: &Str, errors: &mut Vec<SyntaxError>) -> Tokens {
+    export fn lex(
+        heap: Heap,
+        text: &Str,
+        errors: &mut Vec<SyntaxError>,
+    ) -> Result<Tokens, OutOfMemory> {
         Lexer.run(heap, text, errors)
     }
 
@@ -27,8 +31,8 @@ impl Tokens {
         self.kinds.contains(&kind)
     }
 
-    pub fn push(self: &mut Self, kind: TokenKind, start: usize) {
-        self.kinds.push(kind)
+    pub fn push(self: &mut Self, kind: TokenKind, start: usize) -> Result<(), OutOfMemory> {
+        self.kinds.push(kind)?
         self.starts.push(u32.from(start))
     }
 
@@ -65,18 +69,24 @@ impl Tokens {
     }
 
     /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to `out`.
-    export fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
+    export fn push_text(
+        self: &Self,
+        text: &Str,
+        id: TokenId,
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
         let written = token_text(self, text, id)
         match self.get(id).kind {
-            .StrText | .BlockText => unescape(written, out),
+            .StrText | .BlockText => unescape(written, out)?,
             .Char => {
                 let inner = written.strip_prefix('\'') else written
                 // One that is cut short, as the tree's errors tell, has no quote at its end.
-                unescape(inner.strip_suffix('\'') else inner, out)
+                unescape(inner.strip_suffix('\'') else inner, out)?
             },
-            .BlockLine => out.append('\n'),
+            .BlockLine => out.append('\n')?,
             kind => panic("${kind} is no text of a string"),
         }
+        Ok(())
     }
 
     /// Where the token is in `text`, the text these tokens were lexed from.
@@ -103,12 +113,13 @@ pub fn is_local(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
         token_text(tokens, text, id) == "local"
 }
 
-test "a token is found by any offset in it" fn(heap: Heap) {
+test "a token is found by any offset in it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "  ab(c"
-    let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))
+    let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))?
     // `ab` starts at 2, `(` at 4, `c` at 5 and the end at 6.
     let found = [0_usize, 0, 0, 0, 1, 2, 3, 3]
     for offset in 0..found.len() {
         assert(tokens.at(offset) == TokenId.new(found[offset]))
     }
+    Ok(())
 }

@@ -41,5 +41,5 @@ src/main.hype:86:18: error: expected an effect
 impl{dyn Fs, Fs, Shape} Log for Forms {
                  ^^^^^
 src/main.hype:96:9: error: a reference from `self` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
-        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
+        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n)) catch _ { return }).drop() })
         ^^^^^^^^^

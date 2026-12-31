@@ -34,11 +34,11 @@ struct FragmentSpan {
 comptime HANDSHAKE_HEADER_LEN = 1_usize + 3
 
 impl HandshakeDeframer {
-    pub fn new(heap: Heap) -> HandshakeDeframer {
+    pub fn new(heap: Heap) -> Result<HandshakeDeframer, OutOfMemory> {
         // capacity: a typical upper limit on handshake messages in a single flight
         mut spans = Vec<FragmentSpan>.new(heap)
-        spans.reserve(16)
-        HandshakeDeframer(spans: spans.move(), outer_discard: 0)
+        spans.reserve(16)?
+        Ok(HandshakeDeframer(spans: spans.move(), outer_discard: 0))
     }
 
     /// Accepts the text of a record, which is the bytes from `start` to `end` of `containing_buffer`. The record itself ends
@@ -50,7 +50,7 @@ impl HandshakeDeframer {
         end: usize,
         containing_buffer: &[u8],
         outer_discard: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         assert(self.outer_discard <= outer_discard)
         self.outer_discard = outer_discard
 
@@ -59,8 +59,8 @@ impl HandshakeDeframer {
         //
         // `coalesce()` will later move this new message to be contiguous with it, and reparse the result.
         if self.spans.last() is Some(last) && !last.is_complete() {
-            self.spans.push(FragmentSpan(version:, size: None, start:, end:))
-            return
+            self.spans.push(FragmentSpan(version:, size: None, start:, end:))?
+            return Ok(())
         }
 
         // otherwise, we can expect it to contain a handshake header introducing a new message (and perhaps several of
@@ -122,7 +122,7 @@ impl HandshakeDeframer {
         // Strategy: while there is work to do, scan `spans` for a pair where the first is not complete.  move the second down
         // towards the first, then reparse the contents.
         while self.requires_coalesce() is Some(i) {
-            self.coalesce_one(i, containing_buffer)
+            self.coalesce_one(i, containing_buffer)?
         }
 
         // check resulting spans pass our imposed length limit
@@ -135,7 +135,11 @@ impl HandshakeDeframer {
     }
 
     /// Within `containing_buffer`, move `spans[index + 1]` to be contiguous with `spans[index]`.
-    fn coalesce_one(self: &mut Self, index: usize, containing_buffer: &mut [u8]) {
+    fn coalesce_one(
+        self: &mut Self,
+        index: usize,
+        containing_buffer: &mut [u8],
+    ) -> Result<(), OutOfMemory> {
         let second = self.spans.remove(index + 1)
         let first = self.spans.remove(index)
         containing_buffer.copy_within(second.start..second.end, first.end)
@@ -163,7 +167,7 @@ impl HandshakeDeframer {
         start: usize,
         end: usize,
         containing_buffer: &[u8],
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut index = index
         mut start = start
         while start < end {
@@ -178,10 +182,11 @@ impl HandshakeDeframer {
                     span_end = body + len
                 }
             }
-            self.spans.insert(index, FragmentSpan(version:, size:, start:, end: span_end))
+            self.spans.insert(index, FragmentSpan(version:, size:, start:, end: span_end))?
             index += 1
             start = span_end
         }
+        Ok(())
     }
 }
 
@@ -200,19 +205,24 @@ impl FragmentSpan {
 }
 
 /// Accepts the bytes from `start` to `end` as the text of a record that ends with them.
-fn add_bytes(hs: &mut HandshakeDeframer, within: &[u8], start: usize, end: usize) {
+fn add_bytes(
+    hs: &mut HandshakeDeframer,
+    within: &[u8],
+    start: usize,
+    end: usize,
+) -> Result<(), OutOfMemory> {
     hs.input_message(.Tls13, start, end, within, end)
 }
 
-test "parts of a message are moved together" fn(heap: Heap) {
+test "parts of a message are moved together" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut input: Array<u8, 12> = [0, 0, 0, 0x21, 0, 0, 0, 0, 0x01, 0xff, 0x00, 0x01]
-    mut hs = HandshakeDeframer.new(heap)
+    mut hs = HandshakeDeframer.new(heap)?
 
-    add_bytes(&mut hs, &input, 3, 4)
+    add_bytes(&mut hs, &input, 3, 4)?
     assert(hs.requires_coalesce() == None)
-    add_bytes(&mut hs, &input, 4, 6)
+    add_bytes(&mut hs, &input, 4, 6)?
     assert(hs.requires_coalesce() == Some(0))
-    add_bytes(&mut hs, &input, 8, 10)
+    add_bytes(&mut hs, &input, 8, 10)?
     assert(hs.requires_coalesce() == Some(0))
     assert(!hs.has_message_ready())
     assert(hs.progress().processed == 10)
@@ -226,14 +236,15 @@ test "parts of a message are moved together" fn(heap: Heap) {
     assert(discard == 10)
     assert(hs.is_aligned())
     assert(hs.progress().processed == 0)
+    Ok(())
 }
 
-test "a body is moved to the end of its header" fn(heap: Heap) {
+test "a body is moved to the end of its header" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut input: Array<u8, 15> = [0, 0, 0, 0x21, 0, 0, 5, 0, 0, 1, 2, 3, 4, 5, 0]
-    mut hs = HandshakeDeframer.new(heap)
+    mut hs = HandshakeDeframer.new(heap)?
 
-    add_bytes(&mut hs, &input, 3, 7)
-    add_bytes(&mut hs, &input, 9, 14)
+    add_bytes(&mut hs, &input, 3, 7)?
+    add_bytes(&mut hs, &input, 9, 14)?
     assert(hs.spans.len() == 2)
 
     assert(hs.coalesce(&mut input) is Ok(_))
@@ -242,24 +253,32 @@ test "a body is moved to the end of its header" fn(heap: Heap) {
     let (message:, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x05, 1, 2, 3, 4, 5])
     assert(discard == 14)
+    Ok(())
 }
 
-test "a message of 64 KiB is refused, also by a header that came in parts" fn(heap: Heap) {
-    let coalesced = |header: Array<u8, 4>| {
-        mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
-        mut hs = HandshakeDeframer.new(heap)
-        add_bytes(&mut hs, &input, 0, 3)
-        add_bytes(&mut hs, &input, 4, 6)
-        hs.coalesce(&mut input)
-    }
-    assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
-    assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))
+@when(test)
+fn coalesced(heap: Heap, header: Array<u8, 4>) -> Result<(), InvalidMessage> {
+    mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
+    mut hs = HandshakeDeframer.new(heap)?
+    add_bytes(&mut hs, &input, 0, 3)?
+    add_bytes(&mut hs, &input, 4, 6)?
+    hs.coalesce(&mut input)
 }
 
-test "a record of several messages gives those that are whole" fn(heap: Heap) {
+test "a message of 64 KiB is refused, also by a header that came in parts" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    assert(coalesced(heap, [0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
+    assert(coalesced(heap, [0x21, 0x00, 0xff, 0xff]) == Ok(()))
+    Ok(())
+}
+
+test "a record of several messages gives those that are whole" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let input: Array<u8, 18> = [0, 0, 0, 0x21, 0, 0, 1, 0xab, 0x22, 0, 0, 0, 0x23, 0, 0, 2, 7, 0xff]
-    mut hs = HandshakeDeframer.new(heap)
-    add_bytes(&mut hs, &input, 3, 17)
+    mut hs = HandshakeDeframer.new(heap)?
+    add_bytes(&mut hs, &input, 3, 17)?
 
     let (message: first, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[first.start..first.end] == &[0x21, 0x00, 0x00, 0x01, 0xab])
@@ -269,4 +288,5 @@ test "a record of several messages gives those that are whole" fn(heap: Heap) {
     assert(discard == 0)
     assert(hs.take_message() is None)
     assert(!hs.is_aligned())
+    Ok(())
 }

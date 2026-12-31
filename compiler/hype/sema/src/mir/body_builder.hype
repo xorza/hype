@@ -72,37 +72,39 @@ struct End {
 
 impl BodyBuilder {
     /// Statements go to the entry, which is its one block.
-    local fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Result<Self, OutOfMemory> {
         mut projections = SliceInterner<Projection>.new(heap)
-        let whole = projections.intern(&[])
+        let whole = projections.intern(&[])?
         assert(whole == WHOLE)
-        Self(
-            blocks: Vec.from(heap, [Draft(start: 0, reads_start: 0, end: None)]),
-            entered: Vec.from(heap, [ENTRY]),
-            statements: Vec.new(heap),
-            nodes: Vec.new(heap),
-            reads: Vec.new(heap),
-            pending: Vec.new(heap),
-            waiting: 0,
-            locals: Table.new(heap),
-            projections: projections.move(),
-            operands: Slices.new(heap),
-            cases: Slices.new(heap),
-            current: ENTRY,
-            projection: Vec.new(heap),
+        Ok(
+            Self(
+                blocks: Vec.from(heap, [Draft(start: 0, reads_start: 0, end: None)])?,
+                entered: Vec.from(heap, [ENTRY])?,
+                statements: Vec.new(heap),
+                nodes: Vec.new(heap),
+                reads: Vec.new(heap),
+                pending: Vec.new(heap),
+                waiting: 0,
+                locals: Table.new(heap),
+                projections: projections.move(),
+                operands: Slices.new(heap),
+                cases: Slices.new(heap),
+                current: ENTRY,
+                projection: Vec.new(heap),
+            ),
         )
     }
 
     /// A block that is entered later.
-    local fn block(self: &mut Self) -> BlockId {
+    local fn block(self: &mut Self) -> Result<BlockId, OutOfMemory> {
         let block = BlockId.new(self.blocks.len())
         // The starts are set when it is entered.
-        self.blocks.push(Draft(start: 0, reads_start: 0, end: None))
-        block
+        self.blocks.push(Draft(start: 0, reads_start: 0, end: None))?
+        Ok(block)
     }
 
     /// Statements go to `block` from here: one that has none yet, after the last has ended.
-    local fn enter(self: &mut Self, block: BlockId) {
+    local fn enter(self: &mut Self, block: BlockId) -> Result<(), OutOfMemory> {
         assert(self.blocks[self.current.index()].end is Some(_))
         let start = self.statements.len()
         let entered = &mut self.blocks[block.index()]
@@ -114,8 +116,8 @@ impl BodyBuilder {
     }
 
     /// Ends the block statements go to. One is entered before the next statement.
-    local fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
-        self.settle_reads()
+    local fn end(self: &mut Self, terminator: Terminator, node: NodeId) -> Result<(), OutOfMemory> {
+        self.settle_reads()?
         let end = End(
             statement: self.statements.len(),
             reads_end: self.reads.len(),
@@ -125,35 +127,52 @@ impl BodyBuilder {
         let block = &mut self.blocks[self.current.index()]
         assert(block.end is None)
         block.end = Some(end)
+        Ok(())
     }
 
     /// Ends the block where control leaves for good, as at a `return`: what is written after
     /// it goes to a block nothing reaches.
-    local fn leave(self: &mut Self, terminator: Terminator, node: NodeId) {
-        self.end(terminator, node)
-        let unreached = self.block()
+    local fn leave(
+        self: &mut Self,
+        terminator: Terminator,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        self.end(terminator, node)?
+        let unreached = self.block()?
         self.enter(unreached)
     }
 
     /// Nothing goes on from here: the block goes to itself, and what is written after it to one
     /// nothing reaches.
-    local fn stop(self: &mut Self, node: NodeId) {
+    local fn stop(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         self.leave(.Goto(self.current), node)
     }
 
     /// Goes on where `value` is `bits`, and to `fail` where it is not.
-    local fn switch_to(self: &mut Self, value: Operand, bits: u64, fail_: BlockId, node: NodeId) {
-        let next = self.block()
-        let cases = self.cases.push(&[Case(value: bits, target: next)])
+    local fn switch_to(
+        self: &mut Self,
+        value: Operand,
+        bits: u64,
+        fail_: BlockId,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        let next = self.block()?
+        let cases = self.cases.push(&[Case(value: bits, target: next)])?
         let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
-        self.end(switch, node)
+        self.end(switch, node)?
         self.enter(next)
     }
 
     /// Calls `callee`, and goes on in a block of its own.
-    local fn call(self: &mut Self, callee: Callee, args: &[Operand], dest: Place, node: NodeId) {
-        let next = self.block()
-        self.call_then(callee, args, dest, next, node)
+    local fn call(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        let next = self.block()?
+        self.call_then(callee, args, dest, next, node)?
         self.enter(next)
     }
 
@@ -165,52 +184,61 @@ impl BodyBuilder {
         dest: Place,
         next: BlockId,
         node: NodeId,
-    ) {
-        let args = self.operands.push(args)
+    ) -> Result<(), OutOfMemory> {
+        let args = self.operands.push(args)?
         self.end(.Call(callee:, args:, dest:, next:), node)
     }
 
     /// The value a place holds ends. Whether it holds one there is decided later, by the
     /// `Elaborator`, which counts on the block entered here following the drop with no other way
     /// to it.
-    local fn drop_place(self: &mut Self, place: Place, node: NodeId) {
-        let next = self.block()
-        self.end(.Drop(place:, next:), node)
+    local fn drop_place(self: &mut Self, place: Place, node: NodeId) -> Result<(), OutOfMemory> {
+        let next = self.block()?
+        self.end(.Drop(place:, next:), node)?
         self.enter(next)
     }
 
-    local fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
-        self.settle_reads()
-        self.statements.push(.Assign(place:, value:))
+    local fn push(
+        self: &mut Self,
+        place: Place,
+        value: Rvalue,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        self.settle_reads()?
+        self.statements.push(.Assign(place:, value:))?
         self.nodes.push(node)
     }
 
-    local fn begin_storage(self: &mut Self, local: LocalId, node: NodeId) {
-        self.statements.push(.StorageLive(local))
+    local fn begin_storage(
+        self: &mut Self,
+        local: LocalId,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        self.statements.push(.StorageLive(local))?
         self.nodes.push(node)
     }
 
-    local fn end_storage(self: &mut Self, local: LocalId, node: NodeId) {
-        self.statements.push(.StorageDead(local))
+    local fn end_storage(self: &mut Self, local: LocalId, node: NodeId) -> Result<(), OutOfMemory> {
+        self.statements.push(.StorageDead(local))?
         self.nodes.push(node)
     }
 
     /// Notes that `place` holds nothing from here on, as each part of it was taken.
-    local fn deinit(self: &mut Self, place: Place, node: NodeId) {
+    local fn deinit(self: &mut Self, place: Place, node: NodeId) -> Result<(), OutOfMemory> {
         // A value of an array has no path of its own to end.
         assert(
             self.projections[place.projection].iter().all(|step| {
                 step is .Field(..) | .VariantField(..)
             }),
         )
-        self.settle_reads()
-        self.statements.push(.Deinit(place))
+        self.settle_reads()?
+        self.statements.push(.Deinit(place))?
         self.nodes.push(node)
     }
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
     /// is written at `node`.
-    local fn note_read(self: &mut Self, place: Place, node: NodeId) {
+    local fn note_read(self: &mut Self, place: Place, node: NodeId) -> Result<(), OutOfMemory> {
         self.pending.push((place:, node:))
     }
 
@@ -234,25 +262,26 @@ impl BodyBuilder {
 
     /// The reads noted, but those that wait, get the point of the assignment or the end of a
     /// block written next.
-    fn settle_reads(self: &mut Self) {
+    fn settle_reads(self: &mut Self) -> Result<(), OutOfMemory> {
         let at = Point(block: self.current, statement: self.statements.len())
         for pending in &self.pending[self.waiting..] {
-            self.reads.push(Read(at:, place: pending.place, node: pending.node))
+            self.reads.push(Read(at:, place: pending.place, node: pending.node))?
         }
         self.pending.truncate(self.waiting)
+        Ok(())
     }
 
     /// A local that no scope ends, as its storage is the call's.
-    local fn local(self: &mut Self, ty: TyId) -> Place {
-        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
+    local fn local(self: &mut Self, ty: TyId) -> Result<Place, OutOfMemory> {
+        Ok(Place.whole(self.locals.push(Local(ty:, name: None, known: None))?))
     }
 
     /// What a place holds one step inwards.
-    local fn part(self: &mut Self, of: Place, step: Projection) -> Place {
+    local fn part(self: &mut Self, of: Place, step: Projection) -> Result<Place, OutOfMemory> {
         self.projection.clear()
-        self.projection.push_all(&self.projections[of.projection])
-        self.projection.push(step)
-        Place(local: of.local, projection: self.projections.intern(&self.projection))
+        self.projection.push_all(&self.projections[of.projection])?
+        self.projection.push(step)?
+        Ok(Place(local: of.local, projection: self.projections.intern(&self.projection)?))
     }
 
     /// The body, without the blocks nothing reaches, and its reads in the order of their points.
@@ -262,10 +291,10 @@ impl BodyBuilder {
         param_count: usize,
         captured: Vec<Captured>,
         env: Run,
-    ) -> (mir: Mir, reads: Vec<Read>) {
-        let is_reached = self.reached(heap)
+    ) -> Result<(mir: Mir, reads: Vec<Read>), OutOfMemory> {
+        let is_reached = self.reached(heap)?
         // The number each reached block has among them, in the order entered.
-        mut numbers = Vec.filled(heap, self.blocks.len(), ENTRY)
+        mut numbers = Vec.filled(heap, self.blocks.len(), ENTRY)?
         mut number_next = 0_usize
         for block in &self.entered {
             if is_reached[block.index()] {
@@ -277,37 +306,37 @@ impl BodyBuilder {
 
         mut blocks = Table<Block>.new(heap)
         mut statements = Vec<Statement>.new(heap)
-        statements.reserve(self.statements.len())
+        statements.reserve(self.statements.len())?
         mut nodes = Vec<NodeId>.new(heap)
-        nodes.reserve(self.nodes.len())
+        nodes.reserve(self.nodes.len())?
         mut cases = Slices<Case>.new(heap)
         mut case_list = Vec<Case>.new(heap)
         mut reads = Vec<Read>.new(heap)
-        reads.reserve(self.reads.len())
+        reads.reserve(self.reads.len())?
         for id in &self.entered {
             if is_reached[id.index()] {
                 let block = &self.blocks[id.index()]
                 let End(statement: end, reads_end:, terminator:, node:) = block.ended()
                 let run = Run.new(block.start, end)
                 let start = statements.len()
-                statements.push_all(items_of(&self.statements, run))
-                nodes.push_all(items_of(&self.nodes, run))
+                statements.push_all(items_of(&self.statements, run))?
+                nodes.push_all(items_of(&self.nodes, run))?
                 for read in &self.reads[block.reads_start..reads_end] {
                     assert(read.at.block == *id)
                     let at = Point(
                         block: numbers[id.index()],
                         statement: read.at.statement - block.start,
                     )
-                    reads.push(Read(at:, place: read.place, node: read.node))
+                    reads.push(Read(at:, place: read.place, node: read.node))?
                 }
                 let terminator = terminator.renumbered(
                     &numbers,
                     &self.cases,
                     &mut cases,
                     &mut case_list,
-                )
+                )?
                 blocks
-                    .push(Block(statements: Run.new(start, statements.len()), terminator:, node:))
+                    .push(Block(statements: Run.new(start, statements.len()), terminator:, node:))?
                     .drop()
             }
         }
@@ -326,13 +355,13 @@ impl BodyBuilder {
             captured: captured.move(),
             env:,
         )
-        (mir: mir.move(), reads: reads.move())
+        Ok((mir: mir.move(), reads: reads.move()))
     }
 
     /// Whether each block is reached from the entry.
-    fn reached(self: &Self, heap: Heap) -> Vec<bool> {
-        mut is_reached = Vec.filled(heap, self.blocks.len(), false)
-        mut found = Vec.from(heap, [ENTRY])
+    fn reached(self: &Self, heap: Heap) -> Result<Vec<bool>, OutOfMemory> {
+        mut is_reached = Vec.filled(heap, self.blocks.len(), false)?
+        mut found = Vec.from(heap, [ENTRY])?
         loop {
             let block = found.pop() else { break }
             let slot = block.index()
@@ -340,48 +369,48 @@ impl BodyBuilder {
                 continue
             }
             for next in self.blocks[slot].ended().terminator.successors(&self.cases) {
-                found.push(next)
+                found.push(next)?
             }
         }
-        is_reached.move()
+        Ok(is_reached.move())
     }
 }
 
 test "a block that nothing reaches is left out, and a read has the point of what reads it" fn(
     heap: Heap,
-) {
-    mut builder = BodyBuilder.new(heap)
+) -> Result<(), OutOfMemory> {
+    mut builder = BodyBuilder.new(heap)?
     let ty = TyId.new(0)
-    let result = builder.local(ty)
-    let one = builder.local(ty)
-    let other = builder.local(ty)
+    let result = builder.local(ty)?
+    let one = builder.local(ty)?
+    let other = builder.local(ty)?
     let use_of = |place: Place| Rvalue.Use(.Copy(place))
 
     // The read of `one` waits for the statement after the one that is written first.
-    builder.note_read(one, NodeId.new(1))
+    builder.note_read(one, NodeId.new(1))?
     let outer = builder.wait_reads()
-    builder.note_read(other, NodeId.new(2))
-    builder.push(other, use_of(other), NodeId.new(3))
+    builder.note_read(other, NodeId.new(2))?
+    builder.push(other, use_of(other), NodeId.new(3))?
     assert(!builder.is_settled())
     builder.resume_reads(outer)
-    builder.push(result, use_of(one), NodeId.new(4))
+    builder.push(result, use_of(one), NodeId.new(4))?
     assert(builder.is_settled())
-    let next = builder.block()
-    builder.leave(.Goto(next), NodeId.new(5))
+    let next = builder.block()?
+    builder.leave(.Goto(next), NodeId.new(5))?
 
     // Between the two in the order entered, and reached by neither.
-    builder.note_read(other, NodeId.new(6))
-    builder.push(result, use_of(other), NodeId.new(7))
-    builder.stop(NodeId.new(8))
-    builder.end(.Return, NodeId.new(9))
+    builder.note_read(other, NodeId.new(6))?
+    builder.push(result, use_of(other), NodeId.new(7))?
+    builder.stop(NodeId.new(8))?
+    builder.end(.Return, NodeId.new(9))?
 
-    builder.enter(next)
-    builder.note_read(one, NodeId.new(10))
-    builder.push(other, use_of(one), NodeId.new(11))
-    builder.end(.Return, NodeId.new(12))
+    builder.enter(next)?
+    builder.note_read(one, NodeId.new(10))?
+    builder.push(other, use_of(one), NodeId.new(11))?
+    builder.end(.Return, NodeId.new(12))?
 
     let env = Run.new(0, 0)
-    let (mir:, reads:) = builder.move().finish(heap, 0, Vec.new(heap), env)
+    let (mir:, reads:) = builder.move().finish(heap, 0, Vec.new(heap), env)?
     let second = BlockId.new(1)
     assert(mir.blocks.len() == 2)
     assert(mir.blocks[ENTRY].terminator == .Goto(second))
@@ -396,4 +425,5 @@ test "a block that nothing reaches is left out, and a read has the point of what
                 Read(at: Point(block: second, statement: 0), place: one, node: NodeId.new(10)),
             ],
     )
+    Ok(())
 }

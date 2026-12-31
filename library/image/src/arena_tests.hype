@@ -7,17 +7,19 @@ use jpeg
 use png
 use read_limits.ReadLimits
 
-test "a picture of the heap is written and read on an arena" fn(heap: Heap) {
-    let arena = Arena.new(heap)
-    let samples = Vec.from(heap, [10_u8, 20, 30, 40, 50, 60])
+test "a picture of the heap is written and read on an arena" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
+    let samples = Vec.from(heap, [10_u8, 20, 30, 40, 50, 60])?
     let picture = Image.new(2, 1, .Rgb, .Bits8(samples.move()))
 
-    let file: Vec<u8, &Arena> = png.write(&arena, &picture, .Default)
-    assert(file.as_slice() == png.write(heap, &picture, .Default).as_slice())
+    let file: Vec<u8, &Arena> = png.write(&arena, &picture, .Default)?
+    assert(file.as_slice() == png.write(heap, &picture, .Default)?.as_slice())
     let back = png.read(&arena, &file, ReadLimits()) catch _ { panic("it was written here") }
     let Samples.Bits8(samples) = back.samples() else { panic("it has 8 bits") }
     assert(samples.as_slice() == &[10_u8, 20, 30, 40, 50, 60])
-    let wide: Image<&Arena> = back.move().into_rgba8(&arena)
+    let wide: Image<&Arena> = back.move().into_rgba8(&arena)?
     let Samples.Bits8(samples) = wide.samples() else { panic("it has 8 bits") }
     assert(samples.as_slice() == &[10_u8, 20, 30, 255, 40, 50, 60, 255])
 
@@ -29,4 +31,5 @@ test "a picture of the heap is written and read on an arena" fn(heap: Heap) {
     let Samples.Bits8(back) = back.samples() else { panic("it has 8 bits") }
     let Samples.Bits8(same) = same.samples() else { panic("it has 8 bits") }
     assert(back.as_slice() == same.as_slice())
+    Ok(())
 }

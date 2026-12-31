@@ -4,15 +4,38 @@
 
 use collections.id.Id
 use draft.Draft
-use ir.function.Origin
+use ir.function.{Function, Origin}
 use ir.variable.Variable
 use rows.{CodeCall, CodePlace, Rows}
 use scopes.{CodeScope, Scopes, Shown}
 use source.span.Span
 
-test "a scope is a block with a variable or a call that stands in the place of one" fn(heap: Heap) {
-    mut draft = Draft.new(heap)
-    draft.block(&[]).drop()
+fn add(
+    function: &mut Function,
+    names: &mut Vec<Option<Span>>,
+    call: Option<Id<Origin>>,
+    name: Option<Span>,
+) -> Result<(), OutOfMemory> {
+    function.variables
+        .push(
+            Variable(
+                instance: Id.new(0),
+                call:,
+                named: .Captured(0),
+                size: 8,
+                reach: .Own,
+                home: None,
+            ),
+        )?
+        .drop()
+    names.push(name)
+}
+
+test "a scope is a block with a variable or a call that stands in the place of one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut draft = Draft.new(heap)?
+    draft.block(&[])?.drop()
     draft.end(.Stop)
     mut function = draft.function.move()
     let of_call: Option<Id<Origin>> = Some(Id.new(0))
@@ -29,31 +52,16 @@ test "a scope is a block with a variable or a call that stands in the place of o
             (call: of_call, name: Some(Span.new(100, 140)), scope: Some(4)),
         ]
     mut names = Vec<Option<Span>>.new(heap)
-    mut add = |call: Option<Id<Origin>>, name: Option<Span>| {
-        function.variables
-            .push(
-                Variable(
-                    instance: Id.new(0),
-                    call:,
-                    named: .Captured(0),
-                    size: 8,
-                    reach: .Own,
-                    home: None,
-                ),
-            )
-            .drop()
-        names.push(name)
-    }
     for (call:, name:, ..) in &variables {
-        add(*call, *name)
+        add(&mut function, &mut names, *call, *name)?
     }
-    add(Some(Id.new(1)), None)
-    add(None, None)
+    add(&mut function, &mut names, Some(Id.new(1)), None)?
+    add(&mut function, &mut names, None, None)?
 
     mut rows = Rows.new(heap)
     let call = rows.calls.push(
         CodeCall(instance: Id.new(0), place: CodePlace(call: None, source: 30)),
-    )
+    )?
     let inside = Some(call)
     let places = [
         (at: 0_usize, call: None, source: 5_usize, scope: None),
@@ -69,10 +77,10 @@ test "a scope is a block with a variable or a call that stands in the place of o
         (at: 32, call: inside, source: 105, scope: Some(4)),
     ]
     for (at:, call:, source:, ..) in &places {
-        rows.push(*at, CodePlace(call: *call, source: *source))
+        rows.push(*at, CodePlace(call: *call, source: *source))?
     }
     let calls = [Some(call), None]
-    let scopes = Scopes.of_names(heap, &function, &names, &rows, &calls, 40, 32)
+    let scopes = Scopes.of_names(heap, &function, &names, &rows, &calls, 40, 32)?
 
     let expected = [
         (above: None, is_call: false, code: (start: 4_usize, end: 40_usize), body_end: 28_usize),
@@ -106,4 +114,5 @@ test "a scope is a block with a variable or a call that stands in the place of o
     assert(scopes.of_variables[3] is None)
     assert(scopes.of_variables[6] is None)
     assert(scopes.of_variables[7] is Some(Shown(scope: None)))
+    Ok(())
 }

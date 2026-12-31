@@ -19,7 +19,11 @@ impl Intrinsics {
     }
 
     /// Keeps what the function `def`, marked `@intrinsic`, is, once its signature is read.
-    pub fn insert(self: &mut Self, def: DefId, found: Result<Intrinsic, Reported>) {
+    pub fn insert(
+        self: &mut Self,
+        def: DefId,
+        found: Result<Intrinsic, Reported>,
+    ) -> Result<(), OutOfMemory> {
         if found == Ok(.DropInPlace) {
             self.drop_in_place = Some(def)
         }
@@ -35,7 +39,11 @@ impl Intrinsics {
         self.drop_in_place
     }
 
-    pub fn insert_bodied(self: &mut Self, def: DefId, intrinsic: BodiedIntrinsic) {
+    pub fn insert_bodied(
+        self: &mut Self,
+        def: DefId,
+        intrinsic: BodiedIntrinsic,
+    ) -> Result<(), OutOfMemory> {
         self.bodied.insert(def, intrinsic)
     }
 

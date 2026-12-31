@@ -21,10 +21,15 @@ impl Forms {
     }
 
     /// Takes a copy of a function that it has not.
-    pub fn keep(self: &mut Self, instance: InstanceId, function: &Function) {
-        let kept = self.kept.as_mut() else { return }
+    pub fn keep(
+        self: &mut Self,
+        instance: InstanceId,
+        function: &Function,
+    ) -> Result<(), OutOfMemory> {
+        let kept = self.kept.as_mut() else { return Ok(()) }
         if !kept.contains(&instance) {
-            kept.insert(instance, function.fitted(self.heap))
+            kept.insert(instance, function.fitted(self.heap)?)?
         }
+        Ok(())
     }
 }

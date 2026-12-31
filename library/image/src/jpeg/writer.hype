@@ -55,9 +55,9 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
     let is_halved = !is_gray && quality < FULL_FROM
     let tables = if is_gray { 1_usize } else { 2 }
 
-    mut file = Vec<u8>.from_slice(alloc, &[0xff, 0xd8])
+    mut file = Vec<u8>.from_slice(alloc, &[0xff, 0xd8])?
     // Version 1.1, with no size of a pixel but that it is square, and no small picture.
-    put_segment(&mut file, 0xe0, &["JFIF\0".as_bytes(), &[1, 1, 0, 0, 1, 0, 1, 0, 0]])
+    put_segment(&mut file, 0xe0, &["JFIF\0".as_bytes(), &[1, 1, 0, 0, 1, 0, 1, 0, 0]])?
     match &image.color {
         // Which is what one that says nothing is taken for.
         .Unsaid | .Srgb => (),
@@ -72,20 +72,20 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
         for at in 0..64_usize {
             ordered[at] = steps[usize.from(ZIGZAG[at])]
         }
-        put_segment(&mut file, 0xdb, &[&[u8.from(nth)], &ordered])
+        put_segment(&mut file, 0xdb, &[&[u8.from(nth)], &ordered])?
     }
     mut size = [8, 0, 0, 0, 0, count]
     u16.from(image.height()).put_be(&mut size[1..])
     u16.from(image.width()).put_be(&mut size[3..])
     let parts = [1_u8, if is_halved { 0x22 } else { 0x11 }, 0, 2, 0x11, 1, 3, 0x11, 1]
-    put_segment(&mut file, 0xc0, &[&size, &parts.as_slice()[..usize.from(count) * 3]])
+    put_segment(&mut file, 0xc0, &[&size, &parts.as_slice()[..usize.from(count) * 3]])?
 
-    let blocks = blocks_of(alloc, image, is_halved, is_gray, &shares)
-    let codes = codes_of(alloc, &blocks, tables)
+    let blocks = blocks_of(alloc, image, is_halved, is_gray, &shares)?
+    let codes = codes_of(alloc, &blocks, tables)?
     for at in 0..codes.len() {
         // The kind above the number of the table.
         let head = u8.from(at % 2 << 4 | at / 2)
-        put_segment(&mut file, 0xc4, &[&[head], &codes[at].counts, &codes[at].symbols])
+        put_segment(&mut file, 0xc4, &[&[head], &codes[at].counts, &codes[at].symbols])?
     }
     // All frequencies, and all of their bits.
     let of_parts = [1_u8, 0, 2, 0x11, 3, 0x11]
@@ -93,23 +93,28 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
         &mut file,
         0xda,
         &[&[count], &of_parts.as_slice()[..usize.from(count) * 2], &[0, 63, 0]],
-    )
-    file = put_blocks(file.move(), &blocks, &codes)
-    file.push_all(&[0xff, 0xd9])
+    )?
+    file = put_blocks(file.move(), &blocks, &codes)?
+    file.push_all(&[0xff, 0xd9])?
     Ok(file.move())
 }
 
-fn put_segment<A: Alloc>(file: &mut Vec<u8, A>, marker: u8, parts: &[&[u8]]) {
+fn put_segment<A: Alloc>(
+    file: &mut Vec<u8, A>,
+    marker: u8,
+    parts: &[&[u8]],
+) -> Result<(), OutOfMemory> {
     mut len = 2_usize
     for part in parts {
         len += part.len()
     }
     mut head = [0xff, marker, 0, 0]
     u16.from(len).put_be(&mut head[2..])
-    file.push_all(&head)
+    file.push_all(&head)?
     for part in parts {
-        file.push_all(*part)
+        file.push_all(*part)?
     }
+    Ok(())
 }
 
 fn put_profile<A: Alloc>(file: &mut Vec<u8, A>, icc: &[u8]) -> Result<(), UnwritableError> {
@@ -123,7 +128,7 @@ fn put_profile<A: Alloc>(file: &mut Vec<u8, A>, icc: &[u8]) -> Result<(), Unwrit
             file,
             0xe2,
             &["ICC_PROFILE\0".as_bytes(), &[u8.from(nth + 1), u8.from(count)], part],
-        )
+        )?
     }
     Ok(())
 }
@@ -159,7 +164,7 @@ fn blocks_of<A: Alloc + Copy, B: Alloc + Copy>(
     is_halved: bool,
     is_gray: bool,
     shares: &Array<Shares, 2>,
-) -> Blocks<A> {
+) -> Result<Blocks<A>, OutOfMemory> {
     let across = if is_halved { 2_usize } else { 1 }
     let width = usize.from(image.width())
     let height = usize.from(image.height())
@@ -168,8 +173,8 @@ fn blocks_of<A: Alloc + Copy, B: Alloc + Copy>(
     let units_down = (height + side - 1) / side
     let bright = across * across
     let of_unit = bright + if is_gray { 0 } else { 2 }
-    mut numbers = Vec.filled(alloc, units_across * units_down * of_unit * 64, 0_i16)
-    mut planes = Planes.new(alloc, image, is_halved)
+    mut numbers = Vec.filled(alloc, units_across * units_down * of_unit * 64, 0_i16)?
+    mut planes = Planes.new(alloc, image, is_halved)?
     mut at = 0_usize
     for down in 0..units_down {
         planes.read(image, down * side)
@@ -203,39 +208,47 @@ fn blocks_of<A: Alloc + Copy, B: Alloc + Copy>(
             }
         }
     }
-    Blocks(numbers: numbers.move(), bright:, of_unit:)
+    Ok(Blocks(numbers: numbers.move(), bright:, of_unit:))
 }
 
 /// Those of the first frequencies and of the others, of brightness and then of the differences.
-fn codes_of<A: Alloc + Copy>(alloc: A, blocks: &Blocks<A>, tables: usize) -> Vec<MadeCodes<A>, A> {
+fn codes_of<A: Alloc + Copy>(
+    alloc: A,
+    blocks: &Blocks<A>,
+    tables: usize,
+) -> Result<Vec<MadeCodes<A>, A>, OutOfMemory> {
     mut times = Array<Array<u64, 256>, 4>.filled(Array.filled(0))
-    blocks.each_symbol(
-        &mut |table: usize, symbol: u8, _bits: u32| times[table][usize.from(symbol)] += 1,
-    )
+    blocks.each_symbol(&mut |table: usize, symbol: u8, _bits: u32| {
+        times[table][usize.from(symbol)] += 1
+        Ok(())
+    })?
     mut codes = Vec<MadeCodes<A>>.new(alloc)
     for table in 0..tables * 2 {
-        codes.push(MadeCodes.new(alloc, &times[table]))
+        codes.push(MadeCodes.new(alloc, &times[table])?)?
     }
-    codes.move()
+    Ok(codes.move())
 }
 
 fn put_blocks<A: Alloc + Copy>(
     file: Vec<u8, A>,
     blocks: &Blocks<A>,
     codes: &[MadeCodes<A>],
-) -> Vec<u8, A> {
+) -> Result<Vec<u8, A>, OutOfMemory> {
     mut writer = BitWriter.new(file.move())
     blocks.each_symbol(&mut |table: usize, symbol: u8, bits: u32| {
         let word = codes[table].words[usize.from(symbol)]
         let len = u32.from(symbol & 15)
         writer.put((word >> 8) << len | bits, (word & 0xff) + len)
-    })
+    })?
     writer.move().end()
 }
 
 impl<A: Alloc + Copy> Blocks<A> {
     /// Calls `put` with each symbol, the table it is of, and the bits of the number after it, whose count are the symbol's low 4.
-    fn each_symbol(self: &Self, put: &mut fn(usize, u8, u32)) {
+    fn each_symbol(
+        self: &Self,
+        put: &mut fn(usize, u8, u32) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         mut before = Array<i32, 3>.filled(0)
         for at in 0..self.numbers.len() / 64 {
             let nth = at % self.of_unit
@@ -244,7 +257,7 @@ impl<A: Alloc + Copy> Blocks<A> {
             let block = &self.numbers.as_slice()[at * 64..at * 64 + 64]
             let (len:, bits:) = number(i32.from(block[0]) - before[part])
             before[part] = i32.from(block[0])
-            put(table, u8.from(len), bits)
+            put(table, u8.from(len), bits)?
             mut left = others(block)
             mut last = 0_u64
             while left != 0 {
@@ -253,16 +266,17 @@ impl<A: Alloc + Copy> Blocks<A> {
                 mut zeros = place - last - 1
                 last = place
                 while zeros > 15 {
-                    put(table + 1, 0xf0, 0)
+                    put(table + 1, 0xf0, 0)?
                     zeros -= 16
                 }
                 let (len:, bits:) = number(i32.from(block[usize.from(place)]))
-                put(table + 1, u8.wrapping_from(zeros << 4) | u8.wrapping_from(len), bits)
+                put(table + 1, u8.wrapping_from(zeros << 4) | u8.wrapping_from(len), bits)?
             }
             if last < 63 {
-                put(table + 1, 0, 0)
+                put(table + 1, 0, 0)?
             }
         }
+        Ok(())
     }
 }
 

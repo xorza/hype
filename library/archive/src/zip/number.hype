@@ -15,7 +15,7 @@ pub fn is_at(bytes: &[u8], at: usize, mark: u64) -> bool {
 }
 
 /// Puts `value` behind `out` in `len` bytes, which it fits.
-pub fn put<A: Alloc>(out: &mut Vec<u8, A>, value: u64, len: usize) {
+pub fn put<A: Alloc>(out: &mut Vec<u8, A>, value: u64, len: usize) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 8>.filled(0)
     value.put_le(&mut bytes)
     out.push_all(&bytes[..len])

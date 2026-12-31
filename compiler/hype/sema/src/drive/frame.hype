@@ -19,7 +19,7 @@ use program.instance.{Instance, InstanceId}
 use program.layouts.{Lies, NO_BOUNDS}
 use program.package.PackageId
 use program.progress.Part
-use program.reported.Reported
+use program.reported.Stopped
 use program.tests.{add_package, dependent_program}
 use program.ty.{ClosureTy, DynTy, TyId, TysId}
 use program.vtable.VTableId
@@ -41,22 +41,24 @@ comptime SAVED_BYTES_MAX: u64 = 64
 /// The packages that are asked for are no one program either. Where their frames are right together, those of each alone are,
 /// as it puts no more implementations in force; where they are not, [each is asked by itself](lay_out_frames_of), so what is
 /// told of one does not depend on what it is checked beside.
-local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reported> {
+local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Stopped> {
     let heap = program.heap
     let made = program.instances.made()
     mut waiting = Vec<InstanceId>.new(heap)
     for nth in program.frames.take_made(made.len()) {
-        waiting.push(made[Id.new(nth)].instance)
+        waiting.push(made[Id.new(nth)].instance)?
     }
     mut errors = FrameErrors.new(heap)
-    if Framer.new(program, part, None, &mut errors).lay_out(&waiting) is Ok(_) {
-        return Ok(())
+    match Framer.new(program, part, None, &mut errors).lay_out(&waiting) {
+        Ok(_) => return Ok(()),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(.NoRoom) => { },
     }
     if part is .Built {
         errors = FrameErrors.new(heap)
         for package in program.sources.packages.ids() {
             if part.has(program, package) {
-                lay_out_again(program, package, &mut errors)
+                lay_out_again(program, package, &mut errors)?
             }
         }
         if errors.is_empty() {
@@ -64,39 +66,48 @@ local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reporte
             return Ok(())
         }
     }
-    errors.report(program)
-    fail program.assert_reported()
+    errors.report(program)?
+    fail .Reported(program.assert_reported())
 }
 
 /// Lays out the frames of what `package`, one of those that are asked for, runs, for an executable of it, where those of all
 /// together have none.
-export fn lay_out_frames_of(program: &mut Program, package: PackageId) {
+export fn lay_out_frames_of(program: &mut Program, package: PackageId) -> Result<(), OutOfMemory> {
     if program.frames.are_of_one {
         mut errors = FrameErrors.new(program.heap)
-        lay_out_again(program, package, &mut errors)
+        lay_out_again(program, package, &mut errors)?
         assert(errors.is_empty())
     }
+    Ok(())
 }
 
 /// Lays out the frames of what `package` reaches in place of those there are.
-fn lay_out_again(program: &mut Program, package: PackageId, errors: &mut FrameErrors) {
-    program.frames.clear(&program.types, &mut program.layouts)
-    let reached = reached_of(program, package)
-    // What is wrong is among the errors.
-    let _ = Framer.new(program, .Built, Some(&reached), errors).lay_out(&reached.instances)
+fn lay_out_again(
+    program: &mut Program,
+    package: PackageId,
+    errors: &mut FrameErrors,
+) -> Result<(), OutOfMemory> {
+    program.frames.clear(&program.types, &mut program.layouts)?
+    let reached = reached_of(program, package)?
+    match Framer.new(program, .Built, Some(&reached), errors).lay_out(&reached.instances) {
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        // What is wrong is among the errors.
+        Ok(_) | Err(.NoRoom) => Ok(()),
+    }
 }
 
 /// Leaves out the frames of what is there by now, as something in it has an error and none is asked for. The packages that
 /// these are of are not known to be right.
-local fn leave_out_frames(program: &mut Program) {
+local fn leave_out_frames(program: &mut Program) -> Result<(), OutOfMemory> {
     let made = program.instances.made()
     for nth in program.frames.take_made(made.len()) {
         let def = program.instances[made[Id.new(nth)].instance].def
         if program.is_async(def) {
-            program.frames.leave_out(program.package_of(def))
+            program.frames.leave_out(program.package_of(def))?
         }
     }
     program.frames.skip_laid(program.layouts.laid_count())
+    Ok(())
 }
 
 /// The frames being laid out, each after those it holds.
@@ -133,7 +144,17 @@ struct WaitRooms { rooms: Vec<Room>, waits: Vec<Wait>, saved: Vec<LocalId>, lent
 
 /// That something has no layout, as an error says.
 @derive(Copy)
-struct NoRoom { }
+enum NoRoom {
+    NoRoom,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for NoRoom {
+    fn from(_error: OutOfMemory) -> NoRoom {
+        NoRoom.OutOfMemory
+    }
+}
 
 impl Framer {
     fn new(
@@ -172,37 +193,37 @@ impl Framer {
             return Ok(frame.layout)
         }
         if self.program.frames.has_failed(instance) {
-            fail NoRoom()
+            fail .NoRoom
         }
         let start = self.going.iter().position(|going| going.instance == instance)
         if start is Some(start) {
-            fail self.ring(start)
+            fail self.ring(start)?
         }
         let def = self.program.instances[instance].def
-        self.going.push(Going(instance:, node: self.program.defs[def].node))
+        self.going.push(Going(instance:, node: self.program.defs[def].node))?
         let made = self.laid_out(instance)
         self.going.pop().drop()
         match made.move() {
             Ok(frame) => {
                 let layout = frame.layout
-                self.program.frames.insert(instance, frame.move())
+                self.program.frames.insert(instance, frame.move())?
                 Ok(layout)
             },
             Err(error) => {
-                self.program.frames.fail_of(instance)
+                self.program.frames.fail_of(instance)?
                 fail error
             },
         }
     }
 
-    fn ring(self: &mut Self, start: usize) -> NoRoom {
+    fn ring(self: &mut Self, start: usize) -> Result<NoRoom, OutOfMemory> {
         mut steps = Vec<RingStep>.new(self.program.heap)
         for going in &self.going[start..] {
             let at = self.program.location(self.program.instances[going.instance].def, going.node)
-            steps.push(RingStep(instance: going.instance, at:))
+            steps.push(RingStep(instance: going.instance, at:))?
         }
-        self.errors.add_ring(&steps)
-        NoRoom()
+        self.errors.add_ring(&steps)?
+        Ok(NoRoom.NoRoom)
     }
 
     /// Finds the layout of a type whose own has the room of a run in it.
@@ -217,7 +238,7 @@ impl Framer {
                 _ => { },
             }
         }
-        self.program.frames.settle(ty)
+        self.program.frames.settle(ty)?
         Ok(())
     }
 
@@ -238,26 +259,26 @@ impl Framer {
             let run = self.program.instances.find(&Instance(def:, args:))
             if run is Some(run) && self.runs(run) {
                 let room = self.frame(run)?
-                self.program.frames.insert_room(ty, room)
+                self.program.frames.insert_room(ty, room)?
             }
         }
-        let lies = lay_out(self.program, ty, fields)
+        let lies = lay_out(self.program, ty, fields)?
         let (lies:, settled:) = match lies {
             .TooLarge => {
-                let run = self.run_in(ty, &mut Set.new(self.program.heap)) else {
+                let run = self.run_in(ty, &mut Set.new(self.program.heap))? else {
                     panic("only a run in it makes it larger")
                 }
                 let at = self.program.def_location(run)
-                self.errors.add_too_large(at)
+                self.errors.add_too_large(at)?
                 let was = self.program.layouts.get(ty)
                 if was is .Held(lies: .At(_), ..) {
-                    self.program.frames.note_too_large(ty, was)
+                    self.program.frames.note_too_large(ty, was)?
                 }
-                (lies: Lies.Nowhere, settled: Err(NoRoom()))
+                (lies: Lies.Nowhere, settled: Err(NoRoom.NoRoom))
             },
             _ => (lies:, settled: Ok(())),
         }
-        self.program.layouts.set(&self.program.types, ty, &NO_BOUNDS, .Held(fields:, lies:))
+        self.program.layouts.set(&self.program.types, ty, &NO_BOUNDS, .Held(fields:, lies:))?
         settled
     }
 
@@ -270,22 +291,22 @@ impl Framer {
     }
 
     /// The first `async` closure that a value of `ty` holds, but in what was `seen`, where there is none.
-    fn run_in(self: &Self, ty: TyId, seen: &mut Set<TyId>) -> Option<DefId> {
-        if !seen.insert(ty) {
-            return None
+    fn run_in(self: &Self, ty: TyId, seen: &mut Set<TyId>) -> Result<Option<DefId>, OutOfMemory> {
+        if !seen.insert(ty)? {
+            return Ok(None)
         }
         match self.program.types[ty] {
-            .Closure(ClosureTy(def:, ..)) if self.program.is_async(def) => return Some(def),
+            .Closure(ClosureTy(def:, ..)) if self.program.is_async(def) => return Ok(Some(def)),
             .ArrayTy(elem:, ..) => return self.run_in(elem, seen),
             _ => { },
         }
-        let .Held(fields:, ..) = self.program.layouts.get(ty) else { return None }
+        let .Held(fields:, ..) = self.program.layouts.get(ty) else { return Ok(None) }
         for nth in fields {
-            if self.run_in(self.program.layouts.field_ty(nth), seen) is Some(def) {
-                return Some(def)
+            if self.run_in(self.program.layouts.field_ty(nth), seen)? is Some(def) {
+                return Ok(Some(def))
             }
         }
-        None
+        Ok(None)
     }
 
     /// Finds the layouts of parameters. A closure is lent whatever it holds, and its run is given itself.
@@ -303,14 +324,14 @@ impl Framer {
     /// holds is known.
     fn layout_of(self: &mut Self, ty: TyId) -> Result<Layout, NoRoom> {
         self.settle(ty)?
-        Ok(layout(self.program, ty) else { fail self.too_large() })
+        Ok(layout(self.program, ty) else { fail self.too_large()? })
     }
 
-    fn too_large(self: &mut Self) -> NoRoom {
+    fn too_large(self: &mut Self) -> Result<NoRoom, OutOfMemory> {
         let instance = self.going[self.going.len() - 1].instance
         let at = self.program.def_location(self.program.instances[instance].def)
-        self.errors.add_too_large(at)
-        NoRoom()
+        self.errors.add_too_large(at)?
+        Ok(NoRoom.NoRoom)
     }
 
     /// What is held next is so for what is written at `node`.
@@ -324,24 +345,24 @@ impl Framer {
         let signature = self.program.instance_signature(instance)
         self.settle_params(signature.params)?
         let result = self.layout_of(signature.ret)?
-        let awaited = self.awaited(instance)
+        let awaited = self.awaited(instance)?
         for each in &awaited {
             self.goes_on_at(each.node)
             self.settle_params(each.params)?
         }
-        let held = Held.find(self.program, self.body(instance))
+        let held = Held.find(self.program, self.body(instance))?
         let kept = self.kept_locals(instance, &awaited, &held)?
         let around = self.wait_rooms(instance, &awaited, &held, &kept)?
         KeptLocals(mut rooms:, spots: mut locals, let stays:, ..) = kept.move()
         WaitRooms(rooms: let of_waits, mut waits:, let saved:, mut lent:) = around.move()
         for room in &of_waits {
-            rooms.push(*room)
+            rooms.push(*room)?
         }
 
-        mut (layout: whole, ..) = (STATE.extend(result) else { fail self.too_large() })
-        let apart = held.together(self.program, self.body(instance), &stays)
-        mut placing = Placing.new(heap, &held, &apart, &stays)
-        placing.give(.Given, result_offset(self.program, signature.ret), result.size)
+        mut (layout: whole, ..) = (STATE.extend(result) else { fail self.too_large()? })
+        let apart = held.together(self.program, self.body(instance), &stays)?
+        mut placing = Placing.new(heap, &held, &apart, &stays)?
+        placing.give(.Given, result_offset(self.program, signature.ret), result.size)?
         let params = &self.program.types.lists[signature.params]
         mut given_whole = STATE
         for param in params {
@@ -355,13 +376,13 @@ impl Framer {
             let local = Mir.param(nth)
             if locals[local.index()] is Some(spot) {
                 let size = given(self.program, params[nth]).size
-                placing.give(.Room(.Local(local)), spot.offset, size)
+                placing.give(.Room(.Local(local)), spot.offset, size)?
             }
         }
         // The largest first: a small one fits beside it more often than the other way.
         rooms.as_mut_slice().sort_by(|a, b| b.layout.size.cmp(&a.layout.size))
         for room in &rooms {
-            let offset = placing.place(*room) else { fail self.too_large() }
+            let offset = placing.place(*room)? else { fail self.too_large()? }
             whole = Layout(
                 size: max(whole.size, offset + room.layout.size),
                 align: max(whole.align, room.layout.align),
@@ -378,7 +399,7 @@ impl Framer {
                 },
             }
         }
-        let layout = whole.pad_to_align() else { fail self.too_large() }
+        let layout = whole.pad_to_align() else { fail self.too_large()? }
         Ok(
             Frame(
                 layout:,
@@ -401,9 +422,9 @@ impl Framer {
         let signature = self.program.instance_signature(instance)
         let local_count = self.body(instance).locals.len()
         mut rooms = Vec<Room>.new(heap)
-        mut spots = Vec<Option<Spot>>.filled(heap, local_count, None)
-        mut stays = BitSet<Local>.new(heap, local_count)
-        mut has_room = BitSet<Local>.new(heap, local_count)
+        mut spots = Vec<Option<Spot>>.filled(heap, local_count, None)?
+        mut stays = BitSet<Local>.new(heap, local_count)?
+        mut has_room = BitSet<Local>.new(heap, local_count)?
         for nth in 0..awaited.len() {
             self.goes_on_at(awaited[nth].node)
             for local in &held.waits[nth].locals {
@@ -438,7 +459,7 @@ impl Framer {
                 if held.lent.contains(local) || layout.size > SAVED_BYTES_MAX {
                     stays.insert(local)
                 }
-                rooms.push(Room(layout:, of: .Local(local)))
+                rooms.push(Room(layout:, of: .Local(local)))?
             }
         }
         Ok(
@@ -482,7 +503,7 @@ impl Framer {
                 .Fn => Layout(size: 2 * POINTER.size, align: POINTER.align),
             }
             (layout: mut room, offset: let words) = (callee.extend(words) else {
-                fail self.too_large()
+                fail self.too_large()?
             })
             let lent_start = lent.len()
             for arg in 0..each.args {
@@ -495,14 +516,16 @@ impl Framer {
                     continue
                 }
                 let layout = self.layout_of(ty)?
-                let (layout: larger, offset:) = (room.extend(layout) else { fail self.too_large() })
+                let (layout: larger, offset:) = (room.extend(layout) else {
+                    fail self.too_large()?
+                })
                 room = larger
-                lent.push(LentCopy(arg:, offset:))
+                lent.push(LentCopy(arg:, offset:))?
             }
             let saved_start = saved.len()
             for local in &held.waits[nth].locals {
                 if kept.has_room.contains(local) && !kept.stays.contains(local) {
-                    saved.push(local)
+                    saved.push(local)?
                 }
             }
             waits.push(
@@ -513,9 +536,9 @@ impl Framer {
                     saved: Run.new(saved_start, saved.len()),
                     lent: Run.new(lent_start, lent.len()),
                 ),
-            )
+            )?
             if room.size > 0 {
-                rooms.push(Room(layout: room, of: .Wait(nth)))
+                rooms.push(Room(layout: room, of: .Wait(nth)))?
             }
         }
         Ok(
@@ -533,7 +556,7 @@ impl Framer {
     }
 
     /// The calls of a body that wait, in the order of their blocks.
-    fn awaited(self: &Self, instance: InstanceId) -> Vec<Awaited> {
+    fn awaited(self: &Self, instance: InstanceId) -> Result<Vec<Awaited>, OutOfMemory> {
         let mir = self.body(instance)
         mut found = Vec<Awaited>.new(self.program.heap)
         for block in &mir.blocks {
@@ -546,13 +569,13 @@ impl Framer {
                             .Virtual(params:, ..) => params,
                             _ => panic("a call of a body that runs is of its instance"),
                         }
-                        found.push(Awaited(of:, params:, args: args.len(), node: block.node))
+                        found.push(Awaited(of:, params:, args: args.len(), node: block.node))?
                     }
                 },
                 _ => { },
             }
         }
-        found
+        Ok(found.move())
     }
 
     /// Whether an argument of the call at the end of a block is a value that leaves a local, so that
@@ -668,8 +691,8 @@ comptime WAITS: &Str = "
     }
 "
 
-test "a frame holds what is there at a wait, once" fn(heap: Heap) {
-    let of = Checked.new(heap, WAITS)
+test "a frame holds what is there at a wait, once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let of = Checked.new(heap, WAITS)?
     let program = &of.program
     let expected = [
         (name: "leaf", size: 4_u64, align: 4_u64),
@@ -694,9 +717,12 @@ test "a frame holds what is there at a wait, once" fn(heap: Heap) {
         }
         assert(is_found)
     }
+    Ok(())
 }
 
-test "what an awaited `dyn` runs is asked of the program, and of no dependency" fn(heap: Heap) {
+test "what an awaited `dyn` runs is asked of the program, and of no dependency" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let lib = "
         effect Source { async fn next(self: &Self) }
         struct Round { }
@@ -712,17 +738,20 @@ test "what an awaited `dyn` runs is asked of the program, and of no dependency" 
         (main: "fn main() { }", ring_count: 0),
     ]
     for (main:, ring_count:) in &cases {
-        (mut program:, ..) = dependent_program(heap, *main, lib)
-        check(&mut program)
+        (mut program:, ..) = dependent_program(heap, *main, lib)?
+        check(&mut program)?
         let errors = program.told.errors()
         assert(
             errors.iter().filter(|error| error is .Instance(.AsyncRing(_))).count() == *ring_count,
         )
         assert(errors.len() == *ring_count)
     }
+    Ok(())
 }
 
-test "of packages that are asked for together each has its own runs" fn(heap: Heap) {
+test "of packages that are asked for together each has its own runs" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let lib = "
         export effect Source { export async fn next(self: &Self) }
         export effect Two { export async fn go(self: &Self) }
@@ -756,20 +785,21 @@ test "of packages that are asked for together each has its own runs" fn(heap: He
         (has_both: false, ring_count: 0_usize),
         (has_both: true, ring_count: 1),
     ] {
-        (mut program:, package: let library) = dependent_program(heap, "fn main() { }", lib)
-        let name = program.symbols.intern("lib")
-        let b = add_package(&mut program, "Package(name: \"test.b\")", .Built)
-        let c = add_package(&mut program, "Package(name: \"test.c\")", .Built)
-        program.add_dependency(b, name, library)
-        program.add_dependency(c, name, library)
+        (mut program:, package: let library) = dependent_program(heap, "fn main() { }", lib)?
+        let name = program.symbols.intern("lib")?
+        let b = add_package(&mut program, "Package(name: \"test.b\")", .Built)?
+        let c = add_package(&mut program, "Package(name: \"test.c\")", .Built)?
+        program.add_dependency(b, name, library)?
+        program.add_dependency(c, name, library)?
         let of_second = if *has_both { b } else { c }
-        program.add_module(b, &["b"], file_of(heap, "b/src/b.hype", first)).drop()
-        program.add_module(of_second, &["c"], file_of(heap, "c/src/c.hype", second)).drop()
-        check(&mut program)
+        program.add_module(b, &["b"], file_of(heap, "b/src/b.hype", first)?)?.drop()
+        program.add_module(of_second, &["c"], file_of(heap, "c/src/c.hype", second)?)?.drop()
+        check(&mut program)?
         let errors = program.told.errors()
         assert(errors.len() == *ring_count)
         for error in errors {
             assert(error is .Instance(.AsyncRing(_)))
         }
     }
+    Ok(())
 }

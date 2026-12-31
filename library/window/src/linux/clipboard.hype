@@ -53,10 +53,14 @@ impl Clipboard {
         }
     }
 
-    pub unsafe fn take(self: &mut Self, source: WlDataSource, event: &WlDataSourceEvent) {
+    pub unsafe fn take(
+        self: &mut Self,
+        source: WlDataSource,
+        event: &WlDataSourceEvent,
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             match *event {
-                .Send(fd:, ..) => self.send(source, File(number: fd)),
+                .Send(fd:, ..) => self.send(source, File(number: fd))?,
                 // Another program gave something.
                 .Cancelled => if &self.given is Some(given) && given.source.is_same(source) {
                     source.destroy()
@@ -65,16 +69,18 @@ impl Clipboard {
                 _ => { },
             }
         }
+        Ok(())
     }
 
-    unsafe fn send(self: &mut Self, source: WlDataSource, pipe: File) {
+    unsafe fn send(self: &mut Self, source: WlDataSource, pipe: File) -> Result<(), OutOfMemory> {
         if &self.given is Some(given) &&
                 given.source.is_same(source) &&
                 self.sendings.len() < SENDS_MAX {
             unsafe { system.fcntl(pipe.number, system.F_SETFL, system.O_NONBLOCK) }.drop()
-            let text = String.from(self.heap, given.text.as_str())
-            self.sendings.push(Sending(pipe: pipe.move(), text: text.move(), at: 0))
+            let text = String.from(self.heap, given.text.as_str())?
+            self.sendings.push(Sending(pipe: pipe.move(), text: text.move(), at: 0))?
         }
+        Ok(())
     }
 
     /// Gives `text` to the other programs, by a new `source`.
@@ -84,31 +90,37 @@ impl Clipboard {
         source: WlDataSource,
         device: WlDataDevice,
         serial: u32,
-    ) {
+    ) -> Result<(), OutOfMemory> {
+        let text = String.from(self.heap, text) catch _ {
+            unsafe { source.destroy() }
+            fail OutOfMemory()
+        }
         unsafe {
             for kind in &KINDS {
                 source.offer(kind.as_bytes().as_ptr())
             }
             device.set_selection(Some(source), serial)
-            let given = Given(source:, text: String.from(self.heap, text))
+            let given = Given(source:, text: text.move())
             if mem.replace(&mut self.given, Some(given.move())) is Some(earlier) {
                 earlier.source.destroy()
             }
         }
+        Ok(())
     }
 
     /// Has `Event.ClipboardRead` told, once the text is there. One that is still being read is given up for it.
-    pub unsafe fn ask(self: &mut Self, events: &mut EventQueue) {
+    pub unsafe fn ask(self: &mut Self, events: &mut EventQueue) -> Result<(), OutOfMemory> {
         self.reading = None
         if &self.given is Some(given) {
-            let text = String.from(self.heap, given.text.as_str())
+            let text = String.from(self.heap, given.text.as_str())?
             events.push(.ClipboardRead(Some(text.move())))
-            return
+            return Ok(())
         }
         self.reading = unsafe { self.start_reading() }
         if self.reading is None {
             events.push(.ClipboardRead(None))
         }
+        Ok(())
     }
 
     unsafe fn start_reading(self: &Self) -> Option<Reading> {
@@ -117,18 +129,19 @@ impl Clipboard {
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
-    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
         if &self.reading is Some(reading) {
-            files.push(pollfd(fd: reading.pipe.number, events: system.POLLIN))
+            files.push(pollfd(fd: reading.pipe.number, events: system.POLLIN))?
         }
         for sending in &self.sendings {
-            files.push(pollfd(fd: sending.pipe.number, events: system.POLLOUT))
+            files.push(pollfd(fd: sending.pipe.number, events: system.POLLOUT))?
         }
+        Ok(())
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
-        if &mut self.reading is Some(reading) && unsafe { reading.go_on() } is Some(end) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) -> Result<(), OutOfMemory> {
+        if &mut self.reading is Some(reading) && unsafe { reading.go_on()? } is Some(end) {
             let read = mem.replace(&mut self.reading, None)
             let text = match read.move() {
                 Some(read) if end == .Whole => read.move().text(),
@@ -137,6 +150,7 @@ impl Clipboard {
             events.push(.ClipboardRead(text.move()))
         }
         self.sendings.keep(|sending| unsafe { sending.go_on() } is None)
+        Ok(())
     }
 }
 

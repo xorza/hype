@@ -45,22 +45,22 @@ local fn live_runs(
     destroying: &BitSet<Block>,
     points: &Points,
     regions: &Regions,
-) -> LiveRuns {
+) -> Result<LiveRuns, OutOfMemory> {
     let local_count = mir.locals.len()
     let block_count = mir.blocks.len()
     mut liveness = Liveness(
         mir:,
         destroying:,
         regions:,
-        state: SparseMap.new(heap, local_count),
+        state: SparseMap.new(heap, local_count)?,
         start: 0,
-        ends: Vec.filled(heap, local_count, 0),
+        ends: Vec.filled(heap, local_count, 0)?,
         found: Vec.new(heap),
     )
     // The locals live where each block starts.
-    mut entry = SparseMaps<Local, ()>.new(heap, block_count, local_count)
-    let continued = mir.continued(heap)
-    mut next_live = SparseMap<Local, ()>.new(heap, local_count)
+    mut entry = SparseMaps<Local, ()>.new(heap, block_count, local_count)?
+    let continued = mir.continued(heap)?
+    mut next_live = SparseMap<Local, ()>.new(heap, local_count)?
     // Each round but the last adds a local to some block's set, and a block's set holds
     // each local once. What the last one finds is right, as no set changes under it.
     let round_count = block_count * local_count + 1
@@ -71,23 +71,23 @@ local fn live_runs(
         liveness.start = points.count()
         for nth in (0..block_count).rev() {
             let block = BlockId.new(nth)
-            liveness.start_after(block, &continued, &entry, &mut next_live)
+            liveness.start_after(block, &continued, &entry, &mut next_live)?
             // Its end, then its statements, the last first.
             let end = mir.end_of(block)
             for back in 0..=end.statement {
                 let at = Point(block:, statement: end.statement - back)
                 liveness.start = points.index(at)
-                liveness.pass(at)
+                liveness.pass(at)?
             }
             // The block before a continued one is next, and nothing else asks for its set. Any
             // other only grows, so one as long is the same.
             if !continued.contains(block) &&
                     liveness.state.len() != entry.entries(block.index()).len() {
                 is_changed = true
-                entry.set(block.index(), &liveness.state)
+                entry.set(block.index(), &liveness.state)?
             }
         }
-        liveness.end_runs(|_| false)
+        liveness.end_runs(|_| false)?
         if !is_changed {
             is_done = true
             break
@@ -106,71 +106,75 @@ impl Liveness {
         continued: &BitSet<Block>,
         entry: &SparseMaps<Local, ()>,
         next_live: &mut SparseMap<Local, ()>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let next = block.index() + 1
         // What is live where a continued block starts is live here, and is no one's list.
         if next == self.mir.blocks.len() || !continued.contains(BlockId.new(next)) {
             next_live.clear()
             for next in self.mir.successors(block) {
                 for one in entry.entries(next.index()) {
-                    next_live.insert(one.id, ())
+                    next_live.insert(one.id, ())?
                 }
             }
-            self.end_runs(|local| next_live.contains(local))
+            self.end_runs(|local| next_live.contains(local))?
         }
         for next in self.mir.successors(block) {
             for one in entry.entries(next.index()) {
-                self.start_run(one.id, self.start)
+                self.start_run(one.id, self.start)?
             }
         }
+        Ok(())
     }
 
     /// Ends the runs of the locals that are not live before the point the walk came from last, all
     /// but those that `keeps` says yes to.
-    fn end_runs(self: &mut Self, keeps: &fn(LocalId) -> bool) {
+    fn end_runs(self: &mut Self, keeps: &fn(LocalId) -> bool) -> Result<(), OutOfMemory> {
         let (start:, ends:, found:) = (start: self.start, ends: &self.ends, found: &mut self.found)
         self.state.retain(|local| {
             let is_kept = keeps(local)
             if !is_kept {
-                found.push((local:, run: Run.new(start, ends[local.index()])))
+                found.push((local:, run: Run.new(start, ends[local.index()])))?
             }
-            is_kept
+            Ok(is_kept)
         })
     }
 
     /// The local is live before `end`, if not after it.
-    fn start_run(self: &mut Self, local: LocalId, end: usize) {
+    fn start_run(self: &mut Self, local: LocalId, end: usize) -> Result<(), OutOfMemory> {
         if !self.state.contains(local) {
             self.ends[local.index()] = end
-            self.state.insert(local, ())
+            self.state.insert(local, ())?
         }
+        Ok(())
     }
 
     /// The local is live before the point the walk is at.
-    fn start_use(self: &mut Self, local: LocalId) {
+    fn start_use(self: &mut Self, local: LocalId) -> Result<(), OutOfMemory> {
         if self.regions.has_live_regions(self.mir, local) {
-            self.start_run(local, self.start + 1)
+            self.start_run(local, self.start + 1)?
         }
+        Ok(())
     }
 
     /// The local is not live before the point the walk is at.
-    fn end_use(self: &mut Self, local: LocalId) {
+    fn end_use(self: &mut Self, local: LocalId) -> Result<(), OutOfMemory> {
         if self.state.remove(local) {
             let run = Run.new(self.start + 1, self.ends[local.index()])
             if !run.is_empty() {
-                self.found.push((local:, run:))
+                self.found.push((local:, run:))?
             }
         }
+        Ok(())
     }
 
-    fn into_runs(self: &mut Self, heap: Heap) -> LiveRuns {
+    fn into_runs(self: &mut Self, heap: Heap) -> Result<LiveRuns, OutOfMemory> {
         self.found.as_mut_slice().sort_by(|a, b| match a.local.cmp(&b.local) {
             .Equal => a.run.start().cmp(&b.run.start()),
             order => order,
         })
         mut live = LiveRuns(runs: Vec.new(heap), of_locals: Vec.new(heap))
-        live.runs.reserve(self.found.len())
-        live.of_locals.reserve(self.mir.locals.len())
+        live.runs.reserve(self.found.len())?
+        live.of_locals.reserve(self.mir.locals.len())?
         mut next = 0_usize
         for local in self.mir.locals.ids() {
             let start = live.runs.len()
@@ -182,83 +186,88 @@ impl Liveness {
                     let joined = Run.new(last.start(), run.end())
                     live.runs[count - 1] = joined
                 } else {
-                    live.runs.push(run)
+                    live.runs.push(run)?
                 }
                 next += 1
             }
-            live.of_locals.push(Run.new(start, live.runs.len()))
+            live.of_locals.push(Run.new(start, live.runs.len()))?
         }
-        live
+        Ok(live.move())
     }
 
     /// The locals live before a point, from those live after it.
-    fn pass(self: &mut Self, at: Point) {
+    fn pass(self: &mut Self, at: Point) -> Result<(), OutOfMemory> {
         let mir = self.mir
         if at.statement < mir.statements(at.block).len() {
-            self.pass_statement(mir.statements(at.block)[at.statement])
-            return
+            self.pass_statement(mir.statements(at.block)[at.statement])?
+            return Ok(())
         }
         match mir.blocks[at.block].terminator {
-            .Switch(value:, ..) | .Assert(cond: value, ..) => self.read(value),
+            .Switch(value:, ..) | .Assert(cond: value, ..) => self.read(value)?,
             .Call(args:, dest:, ..) => {
-                self.write(dest)
+                self.write(dest)?
                 for operand in mir.operands(args) {
-                    self.read(*operand)
+                    self.read(*operand)?
                 }
             },
             .Drop(place:, ..) => if self.destroying.contains(at.block) {
-                self.start_use(place.local)
+                self.start_use(place.local)?
             },
             // The result's regions hold every point.
             .Return | .Goto(..) => { },
         }
+        Ok(())
     }
 
-    fn pass_statement(self: &mut Self, statement: Statement) {
+    fn pass_statement(self: &mut Self, statement: Statement) -> Result<(), OutOfMemory> {
         let (place:, value:) = match statement {
             .Assign(place:, value:) => (place:, value:),
             .StorageLive(local) | .StorageDead(local) => {
-                self.end_use(local)
-                return
+                self.end_use(local)?
+                return Ok(())
             },
             // Ends what the local holds, as a drop does, and reads nothing.
-            .Deinit(..) => return,
+            .Deinit(..) => return Ok(()),
         }
-        self.write(place)
+        self.write(place)?
         for operand in self.mir.value_operands(value) {
-            self.read(operand)
+            self.read(operand)?
         }
         if value.asked_place() is Some(asked) {
-            self.use_place(asked)
+            self.use_place(asked)?
         }
+        Ok(())
     }
 
     /// A place assigned whole gives its local a value; one assigned through a reference uses the
     /// local that holds the reference. Either reads the positions of its indexes.
-    fn write(self: &mut Self, place: Place) {
+    fn write(self: &mut Self, place: Place) -> Result<(), OutOfMemory> {
         let mir = self.mir
         let projection = mir.projection(place)
         if projection.is_empty() {
-            self.end_use(place.local)
+            self.end_use(place.local)?
         } else if projection.contains(&.Deref) {
-            self.start_use(place.local)
+            self.start_use(place.local)?
         }
         for local in mir.index_locals(place) {
-            self.start_use(local)
+            self.start_use(local)?
         }
+        Ok(())
     }
 
     /// Uses the local of a place, and those that hold the positions of its indexes.
-    fn use_place(self: &mut Self, place: Place) {
-        self.start_use(place.local)
+    fn use_place(self: &mut Self, place: Place) -> Result<(), OutOfMemory> {
+        self.start_use(place.local)?
         for local in self.mir.index_locals(place) {
-            self.start_use(local)
+            self.start_use(local)?
         }
+        Ok(())
     }
 
-    fn read(self: &mut Self, operand: Operand) {
+    fn read(self: &mut Self, operand: Operand) -> Result<(), OutOfMemory> {
         if operand.place() is Some(place) {
-            self.use_place(place)
+            self.use_place(place)?
         }
+        Ok(())
     }
 }

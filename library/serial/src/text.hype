@@ -2,7 +2,11 @@
 
 use core.alloc.Alloc
 
-pub struct Text<A: Alloc = Heap> { text: String<A> }
+pub struct Text<A: Alloc = Heap> {
+    text: String<A>,
+    /// Whether some of it is missing, as there was no memory for it: `finish` says so.
+    is_short: bool,
+}
 
 impl<A: Alloc + Copy> Text<A> {
     pub fn new(alloc: A) -> Text<A> {
@@ -11,11 +15,18 @@ impl<A: Alloc + Copy> Text<A> {
 
     /// Writes after what is in `text`, in the room that has.
     pub fn after(text: String<A>) -> Text<A> {
-        Text(text: text.move())
+        Text(text: text.move(), is_short: false)
     }
 
-    pub fn finish(self: Self) -> String<A> {
-        self.move().text.move()
+    /// Puts all of it in `into`, or where it is not whole the first `len` bytes of it.
+    pub fn finish(self: Self, into: &mut String<A>, len: usize) -> Result<(), OutOfMemory> {
+        let Text(text:, is_short:) = self.move()
+        *into = text.move()
+        if is_short {
+            into.truncate(len)
+            fail OutOfMemory()
+        }
+        Ok(())
     }
 
     pub fn as_str(self: &Self) -> &Str {
@@ -23,6 +34,17 @@ impl<A: Alloc + Copy> Text<A> {
     }
 
     pub fn append<T: Show>(self: &mut Self, value: T) {
-        self.text.append(value.move())
+        if !self.is_short {
+            self.is_short = self.text.append(value.move()) is Err(_)
+        }
+    }
+
+    pub fn lose(self: &mut Self) {
+        self.is_short = true
+    }
+
+    /// Is as short as `part`, which is written after this.
+    pub fn lack(self: &mut Self, part: &Text<A>) {
+        self.is_short = self.is_short || part.is_short
     }
 }

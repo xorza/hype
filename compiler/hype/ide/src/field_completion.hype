@@ -11,11 +11,11 @@ export fn field_completion(
     ast: &Ast,
     text: &Str,
     cursor: usize,
-) -> Option<Completion> {
-    let word = word_at(text, cursor)?
+) -> Result<Option<Completion>, OutOfMemory> {
+    let word = word_at(text, cursor) else { return Ok(None) }
     let after = &text[word.end()..]
     mut items = Vec<Item>.new(heap)
-    for one in offered(heap, file, ast.tokens(), text, word) {
+    for one in offered(heap, file, ast.tokens(), text, word)? {
         let (kind:, form:) = match one.form {
             .Field => (kind: ItemKind.Field, form: Form.Label),
             .Fields => (kind: .Variant, form: .Call),
@@ -38,10 +38,10 @@ export fn field_completion(
                 docs: one.about.move(),
                 used: None,
             ),
-        )
+        )?
     }
     if items.is_empty() {
-        return None
+        return Ok(None)
     }
-    Some(Completion(at: word, items: items.move(), is_incomplete: false))
+    Ok(Some(Completion(at: word, items: items.move(), is_incomplete: false)))
 }

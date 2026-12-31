@@ -13,11 +13,11 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     let input = In.read_text(heap)?
     mut output = String.new(heap)
     for line in input.as_str().lines() {
-        match answer(heap, &Request.parse(heap, line)) {
-            Some(bytes) => output.append("${hex.of(&bytes)}"),
-            None => output.append("error"),
+        match answer(heap, &Request.parse(heap, line)?)? {
+            Some(bytes) => output.append("${hex.of(&bytes)}")?,
+            None => output.append("error")?,
         }
-        output.append("\n")
+        output.append("\n")?
     }
     Out.write(output.as_str().as_bytes())
 }

@@ -30,15 +30,19 @@ struct KeptPointers {
 }
 
 /// Reports each. What a call is given is its own to let go of, and what it gives back is not known.
-local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+local fn check_kept_pointers(
+    borrowck: &Borrowck,
+    heap: Heap,
+    errors: &mut Vec<SemaError>,
+) -> Result<(), OutOfMemory> {
     let mir = borrowck.of.mir
     let has_pointer = mir.statements.iter().any(|one| *one is .Assign(value: .Pointer(_), ..))
     if !has_pointer {
-        return
+        return Ok(())
     }
     mut kept = KeptPointers(
         borrowck:,
-        lent: Vec.filled(heap, mir.locals.len(), None),
+        lent: Vec.filled(heap, mir.locals.len(), None)?,
         held: Vec.new(heap),
     )
     for id in borrowck.solved.loans.ids() {
@@ -50,7 +54,7 @@ local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<S
     for block in mir.blocks.ids() {
         let statements = mir.statements(block)
         for nth in 0..statements.len() {
-            kept.pass(statements[nth], Point(block:, statement: nth))
+            kept.pass(statements[nth], Point(block:, statement: nth))?
         }
         if mir.blocks[block].terminator is .Call(args:, ..) {
             for operand in mir.operands(args) {
@@ -58,13 +62,14 @@ local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<S
             }
         }
     }
-    mut told = BitSet<Loan>.new(heap, borrowck.solved.loans.len())
+    mut told = BitSet<Loan>.new(heap, borrowck.solved.loans.len())?
     for Held(loan:, kept: at, ..) in &kept.held {
         if *at is Some(at) && !told.contains(*loan) {
             told.insert(*loan)
-            errors.push(kept_past_end(borrowck, at, *loan))
+            errors.push(kept_past_end(borrowck, at, *loan))?
         }
     }
+    Ok(())
 }
 
 impl KeptPointers {
@@ -74,15 +79,16 @@ impl KeptPointers {
         local.index() > mir.param_count && mir.locals[local].name is None
     }
 
-    fn pass(self: &mut Self, statement: Statement, at: Point) {
+    fn pass(self: &mut Self, statement: Statement, at: Point) -> Result<(), OutOfMemory> {
         match statement {
-            .Assign(place:, value:) => self.assign(place, value),
+            .Assign(place:, value:) => self.assign(place, value)?,
             .StorageDead(local) => self.end(local, at),
             .StorageLive(_) | .Deinit(_) => { },
         }
+        Ok(())
     }
 
-    fn assign(self: &mut Self, place: Place, value: Rvalue) {
+    fn assign(self: &mut Self, place: Place, value: Rvalue) -> Result<(), OutOfMemory> {
         let program = self.borrowck.of.program
         let mir = self.borrowck.of.mir
         // What a reference leads to is not known to end.
@@ -91,9 +97,9 @@ impl KeptPointers {
         match value {
             .Pointer(operand) => if operand.place() is Some(from) {
                 if from.projection == WHOLE && self.lent[from.local.index()] is Some(loan) {
-                    self.hold(holder, loan)
+                    self.hold(holder, loan)?
                 }
-                self.pass_on(from.local, holder)
+                self.pass_on(from.local, holder)?
             },
             .Use(operand) | .Unsize(operand) => if operand.place() is Some(from) {
                 if from.projection == WHOLE && place.projection == WHOLE {
@@ -101,7 +107,7 @@ impl KeptPointers {
                 }
                 let is_pointer = program.types[mir.place_ty(program, from)] is .Ptr(..)
                 if from.projection == WHOLE || is_pointer {
-                    self.pass_on(from.local, holder)
+                    self.pass_on(from.local, holder)?
                 }
             },
             .Ref(place: of, ..) => {
@@ -116,7 +122,7 @@ impl KeptPointers {
             .Aggregate(..) | .Variant(..) | .Repeat(..) =>
                 for operand in mir.value_operands(value) {
                     if operand.place() is Some(from) {
-                        self.pass_on(from.local, holder)
+                        self.pass_on(from.local, holder)?
                     }
                 },
             _ => { },
@@ -127,6 +133,7 @@ impl KeptPointers {
         if value is .Ref(place: of, ..) | .Own(place: of, ..) | .Discriminant(of) {
             self.use_local(of.local)
         }
+        Ok(())
     }
 
     /// The reference `to` leads to what `from` does.
@@ -137,22 +144,24 @@ impl KeptPointers {
         }
     }
 
-    fn hold(self: &mut Self, holder: LocalId, loan: LoanId) {
+    fn hold(self: &mut Self, holder: LocalId, loan: LoanId) -> Result<(), OutOfMemory> {
         let is_known = self.held.iter().any(|held| {
             held.holder == holder && held.loan == loan && !held.is_ended
         })
         if !is_known {
-            self.held.push(Held(holder:, loan:, is_ended: false, left: None, kept: None))
+            self.held.push(Held(holder:, loan:, is_ended: false, left: None, kept: None))?
         }
+        Ok(())
     }
 
     /// `to` holds what `from` does.
-    fn pass_on(self: &mut Self, from: LocalId, to: LocalId) {
+    fn pass_on(self: &mut Self, from: LocalId, to: LocalId) -> Result<(), OutOfMemory> {
         for nth in 0..self.held.len() {
             if self.held[nth].holder == from {
-                self.hold(to, self.held[nth].loan)
+                self.hold(to, self.held[nth].loan)?
             }
         }
+        Ok(())
     }
 
     fn read(self: &mut Self, operand: Operand) {

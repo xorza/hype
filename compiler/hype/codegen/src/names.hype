@@ -71,17 +71,17 @@ impl Names {
         &self.text.as_str()[part.start()..part.end()]
     }
 
-    fn name(self: &mut Self, name: Named) -> Id<Named> {
-        self.list.push(name)
-        Id<Named>.new(self.list.len() - 1)
+    fn name(self: &mut Self, name: Named) -> Result<Id<Named>, OutOfMemory> {
+        self.list.push(name)?
+        Ok(Id<Named>.new(self.list.len() - 1))
     }
 
-    pub fn function(self: &mut Self, item: Item) -> Id<Named> {
+    pub fn function(self: &mut Self, item: Item) -> Result<Id<Named>, OutOfMemory> {
         self.name(.Function(item))
     }
 
     /// What the program names itself.
-    pub fn data(self: &mut Self, name: Name) -> Id<Named> {
+    pub fn data(self: &mut Self, name: Name) -> Result<Id<Named>, OutOfMemory> {
         self.name(match name {
             .Function(instance) => .Function(.Instance(instance)),
             .ThreadEntry(runtime) => .Function(.ThreadEntry(runtime)),
@@ -93,13 +93,17 @@ impl Names {
 
     /// The function or the variable of `library`, or of the system's where that is `None`, of the name C has it
     /// under.
-    pub fn import(self: &mut Self, name: &Str, library: Option<&Str>) -> Id<Named> {
+    pub fn import(
+        self: &mut Self,
+        name: &Str,
+        library: Option<&Str>,
+    ) -> Result<Id<Named>, OutOfMemory> {
         let start = self.text.len()
-        self.text.append(name)
+        self.text.append(name)?
         let name = Span.new(start, self.text.len())
         let library = match library {
             Some(library) => {
-                self.text.append(library)
+                self.text.append(library)?
                 Some(Span.new(name.end(), self.text.len()))
             },
             None => None,
@@ -107,22 +111,27 @@ impl Names {
         self.name(.Import(name:, library:))
     }
 
-    pub fn moved(self: &mut Self) -> Id<Named> {
+    pub fn moved(self: &mut Self) -> Result<Id<Named>, OutOfMemory> {
         self.name(.Moved)
     }
 
     /// A line that no panic prints.
-    pub fn text(self: &mut Self, line: &Str) -> Id<Named> {
+    pub fn text(self: &mut Self, line: &Str) -> Result<Id<Named>, OutOfMemory> {
         let start = self.text.len()
-        self.text.append(line)
+        self.text.append(line)?
         self.name(.Text(Span.new(start, self.text.len())))
     }
 
     /// The line a panic of a kind at a place prints.
-    pub fn line(self: &mut Self, program: &Program, kind: PanicKind, at: Location) -> Id<Named> {
+    pub fn line(
+        self: &mut Self,
+        program: &Program,
+        kind: PanicKind,
+        at: Location,
+    ) -> Result<Id<Named>, OutOfMemory> {
         let start = self.text.len()
-        self.text.append(panic_line(program, kind, at))
-        self.text.append("\n")
+        self.text.append(panic_line(program, kind, at))?
+        self.text.append("\n")?
         let line = Span.new(start, self.text.len())
         let key = LineKey(kind:, file: at.file, at: at.span.start())
         self.name(.Line(key:, line:))

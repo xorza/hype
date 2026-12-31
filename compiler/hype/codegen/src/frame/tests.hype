@@ -37,20 +37,20 @@ test "a frame is a multiple of 16 bytes up to its bound" {
     assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
 }
 
-test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
+test "a value is kept in as many bytes as its class has" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
     mut plan = Plan.new(heap)
     let origin = Id<Origin>.new(0)
     for class in &[Class.Word, .V256, .F32, .V128, .Word] {
-        plan.spilled.push(function.insts.push(Inst(op: .Param, class: *class, origin:)))
+        plan.spilled.push(function.insts.push(Inst(op: .Param, class: *class, origin:))?)?
     }
     let last = plan.spilled[4]
     plan.spilled.truncate(4)
-    plan.came_on_stack.push((value: last, offset: 40))
+    plan.came_on_stack.push((value: last, offset: 40))?
     mut selected = Selected.new(heap)
     selected.passed_size = 8
     mut frame = Frame.new(heap)
-    assert(frame.lay_out(&function, &selected, &plan))
+    assert(frame.lay_out(&function, &selected, &plan)?)
     // Each is named once, so the smaller ones are nearer to the end, the first of a size last. From the 8 bytes passed
     // on: the vector of 32 bytes at a multiple of 16, that of 16, the float in 8, and the word.
     let at = [72_u64, 16, 64, 48]
@@ -60,31 +60,34 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     assert(frame.size == 80)
     // Past the frame, and the two words above it.
     assert(frame.spill(last) == 80 + 16 + 40)
+    Ok(())
 }
 
 /// The address of a new slot.
-fn slot(draft: &mut Draft, size: u64) -> ValueId {
-    let slot = draft.function.slots.push(Slot(size:, align: 8))
+fn slot(draft: &mut Draft, size: u64) -> Result<ValueId, OutOfMemory> {
+    let slot = draft.function.slots.push(Slot(size:, align: 8))?
     draft.give(.Word, .Slot(slot))
 }
 
-fn load(draft: &mut Draft, base: ValueId) -> ValueId {
+fn load(draft: &mut Draft, base: ValueId) -> Result<ValueId, OutOfMemory> {
     let from = Address(base:, index: None, offset: 0)
     draft.give(.Word, .Load(access: .Word, from:))
 }
 
 /// The frame of a function for x86-64, by a plan.
-fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Frame {
-    let registers = X64Assembler.registers(heap, .Linux)
-    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())
+fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Result<Frame, OutOfMemory> {
+    let registers = X64Assembler.registers(heap, .Linux)?
+    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())?
     mut frame = Frame.new(heap)
-    assert(frame.lay_out(function, &selected, plan))
-    frame
+    assert(frame.lay_out(function, &selected, plan)?)
+    Ok(frame.move())
 }
 
-test "what is named most for its size is near the ends of a frame" fn(heap: Heap) {
-    mut draft = Draft.new(heap)
-    draft.block(&[]).drop()
+test "what is named most for its size is near the ends of a frame" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut draft = Draft.new(heap)?
+    draft.block(&[])?.drop()
     mut plan = Plan.new(heap)
     // The size of each slot, and how often it is named: 1/200 a byte, 1/2, 1/8 and 1/8.
     for (size:, uses:) in &[
@@ -93,13 +96,13 @@ test "what is named most for its size is near the ends of a frame" fn(heap: Heap
         (size: 8, uses: 1),
         (size: 8, uses: 1),
     ] {
-        let base = slot(&mut draft, *size)
+        let base = slot(&mut draft, *size)?
         for _ in 0..*uses {
-            plan.actions.push(.Inst(load(&mut draft, base)))
+            plan.actions.push(.Inst(load(&mut draft, base)?))?
         }
     }
     draft.end(.Stop)
-    let frame = laid_out(heap, &draft.function, &plan)
+    let frame = laid_out(heap, &draft.function, &plan)?
     // The 128 bytes that the frame pointer reaches by a byte are those of the second and the third: 544 - 120 and
     // 544 - 128. The fourth is by the stack pointer, the first after it up to 408, and then the 8 bytes that round 536 up.
     assert(frame.size == 544)
@@ -107,42 +110,48 @@ test "what is named most for its size is near the ends of a frame" fn(heap: Heap
     assert(frame.slot(Id.new(2)) == 416)
     assert(frame.slot(Id.new(3)) == 0)
     assert(frame.slot(Id.new(0)) == 8)
+    Ok(())
 }
 
-test "a load that a check or a branch does itself names its slot" fn(heap: Heap) {
-    mut draft = Draft.new(heap)
-    let param = ValueId.new(draft.block(&[.Word]))
+test "a load that a check or a branch does itself names its slot" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut draft = Draft.new(heap)?
+    let param = ValueId.new(draft.block(&[.Word])?)
     mut plan = Plan.new(heap)
-    let by_loads = slot(&mut draft, 120)
-    let by_others = slot(&mut draft, 120)
+    let by_loads = slot(&mut draft, 120)?
+    let by_others = slot(&mut draft, 120)?
     for _ in 0..4_u32 {
-        plan.actions.push(.Inst(load(&mut draft, by_loads)))
-        let test = Test(cond: .Below, lhs: param, rhs: load(&mut draft, by_others))
+        plan.actions.push(.Inst(load(&mut draft, by_loads)?))?
+        let test = Test(cond: .Below, lhs: param, rhs: load(&mut draft, by_others)?)
         let check = Op.Check(test:, kind: .IndexOutOfBounds)
-        plan.actions.push(.Inst(draft.give(.Nothing, check)))
+        plan.actions.push(.Inst(draft.give(.Nothing, check)?))?
     }
-    let last = load(&mut draft, by_others)
+    let last = load(&mut draft, by_others)?
     draft.branch(.Below, param, last, (yes: 1, no: 2))
     for _ in 0..2_u32 {
-        draft.block(&[]).drop()
+        draft.block(&[])?.drop()
         draft.end(.Stop)
     }
-    let frame = laid_out(heap, &draft.function, &plan)
+    let frame = laid_out(heap, &draft.function, &plan)?
     // Four times and five: the second is the one of the 128 bytes that the frame pointer reaches by a byte.
     assert(frame.size == 240)
     assert(frame.slot(Id.new(0)) == 0)
     assert(frame.slot(Id.new(1)) == 120)
+    Ok(())
 }
 
-test "a register of floats is saved whole, below the general ones" fn(heap: Heap) {
+test "a register of floats is saved whole, below the general ones" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
-    function.slots.push(Slot(size: 24, align: 8)).drop()
+    function.slots.push(Slot(size: 24, align: 8))?.drop()
     mut plan = Plan.new(heap)
-    plan.saved.push(AnyReg.general(Reg(number: 3)))
-    plan.saved_floats.push(AnyReg.float(FpReg(number: 6)))
-    plan.saved_floats.push(AnyReg.float(FpReg(number: 7)))
+    plan.saved.push(AnyReg.general(Reg(number: 3)))?
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 6)))?
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 7)))?
     mut frame = Frame.new(heap)
-    assert(frame.lay_out(&function, &Selected.new(heap), &plan))
+    assert(frame.lay_out(&function, &Selected.new(heap), &plan)?)
     // The slot is at 0 up to 24, the two of 16 bytes at 32 and 48, and the general one at 72 up to the
     // caller's frame pointer at 80, a multiple of 16.
     assert(frame.size == 72)
@@ -150,4 +159,5 @@ test "a register of floats is saved whole, below the general ones" fn(heap: Heap
     assert(frame.saved_float(1) == 48)
     assert(frame.saved_float_below(0) == 80 - 32)
     assert(frame.saved_float_below(1) == 80 - 48)
+    Ok(())
 }

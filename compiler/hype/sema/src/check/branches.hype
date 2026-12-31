@@ -22,12 +22,12 @@ impl Branches {
 
     /// Takes the value of the next. After one with an error it says its own type alone, and what it leaves open, as a
     /// number with no type, is not told of: the other may have stated it.
-    local fn add(self: &mut Self, checker: &mut Checker, value: ExprId) {
-        let ty = checker.ty(value)
+    local fn add(self: &mut Self, checker: &mut Checker, value: ExprId) -> Result<(), OutOfMemory> {
+        let ty = checker.ty(value)?
         if self.ty == Some(checker.error) {
             forget_ty(checker, ty)
         }
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         match checker.kind(ty) {
             .NeverTy => { },
             .Error => if self.ty is None { self.ty = Some(ty) },
@@ -40,13 +40,14 @@ impl Branches {
                 }
             },
         }
+        Ok(())
     }
 
     /// The type of them all: `Never` where each leaves, or there is none.
-    local fn ty(self: &Self, checker: &mut Checker) -> TyId {
+    local fn ty(self: &Self, checker: &mut Checker) -> Result<TyId, OutOfMemory> {
         match self.ty {
             Some(ty) => resolved(checker, ty),
-            None => checker.never,
+            None => Ok(checker.never),
         }
     }
 }

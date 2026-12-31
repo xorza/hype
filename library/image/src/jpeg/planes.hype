@@ -33,20 +33,26 @@ struct Difference<A: Alloc = Heap> {
 
 impl<A: Alloc + Copy> Planes<A> {
     /// Units of 8 by 8 samples, or where `is_halved` of 16 by 16 of brightness.
-    pub fn new<B: Alloc + Copy>(alloc: A, image: &Image<B>, is_halved: bool) -> Planes<A> {
+    pub fn new<B: Alloc + Copy>(
+        alloc: A,
+        image: &Image<B>,
+        is_halved: bool,
+    ) -> Result<Planes<A>, OutOfMemory> {
         let rows = if is_halved { ROWS } else { ROWS / 2 }
         let stride = (usize.from(image.width()) + rows - 1) / rows * rows + SPARE
         let plane = || Vec.filled(alloc, stride * rows, 0_u8)
-        Planes(
-            brightness: plane(),
-            blue: Difference(full: plane(), halves: plane()),
-            red: Difference(full: plane(), halves: plane()),
-            stride:,
-            rows:,
-            narrow: Vec.filled(
-                alloc,
-                usize.from(image.width()) * image.channels().count() + SPARE,
-                0,
+        Ok(
+            Planes(
+                brightness: plane()?,
+                blue: Difference(full: plane()?, halves: plane()?),
+                red: Difference(full: plane()?, halves: plane()?),
+                stride:,
+                rows:,
+                narrow: Vec.filled(
+                    alloc,
+                    usize.from(image.width()) * image.channels().count() + SPARE,
+                    0,
+                )?,
             ),
         )
     }

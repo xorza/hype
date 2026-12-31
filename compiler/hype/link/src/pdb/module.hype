@@ -48,21 +48,21 @@ impl Module {
     ) -> Result<Self, LinkError> {
         mut symbols = File.new(heap)
         // The format of what follows, `CV_SIGNATURE_C13`.
-        symbols.put_u32(4)
-        let start = begin_record(&mut symbols, S_OBJNAME)
+        symbols.put_u32(4)?
+        let start = begin_record(&mut symbols, S_OBJNAME)?
         // No signature.
-        symbols.put_u32(0)
-        end_record(&mut symbols, start, object.main_source().as_bytes())
-        let start = begin_record(&mut symbols, S_COMPILE3)
+        symbols.put_u32(0)?
+        end_record(&mut symbols, start, object.main_source().as_bytes())?
+        let start = begin_record(&mut symbols, S_COMPILE3)?
         // The language is C, as the format has no number for this one.
-        symbols.put_u32(0)
-        symbols.put_u16(CV_CFL_X64)
+        symbols.put_u32(0)?
+        symbols.put_u16(CV_CFL_X64)?
         // The versions of the front end and of the back end, which Microsoft's tools ask
         // to be 8 at least.
         for part in &[0_usize, 0, 0, 0, 8, 0, 0, 0] {
-            symbols.put_u16(*part)
+            symbols.put_u16(*part)?
         }
-        end_record(&mut symbols, start, "hype".as_bytes())
+        end_record(&mut symbols, start, "hype".as_bytes())?
 
         mut functions = Vec<usize>.new(heap)
         mut scopes = ScopeTree.new(heap)
@@ -75,30 +75,30 @@ impl Module {
                 Some(row) => row.offset - code.start(),
                 None => 0,
             }
-            let start = begin_record(&mut symbols, S_GPROC32)
-            functions.push(start)
+            let start = begin_record(&mut symbols, S_GPROC32)?
+            functions.push(start)?
             // Inside no other symbol, where it ends, filled in below, and no next one.
-            symbols.put_u32(0)
-            symbols.put_u32(0)
-            symbols.put_u32(0)
-            symbols.put_u32(code.len())
-            symbols.put_u32(body)
-            symbols.put_u32(code.len())
+            symbols.put_u32(0)?
+            symbols.put_u32(0)?
+            symbols.put_u32(0)?
+            symbols.put_u32(code.len())?
+            symbols.put_u32(body)?
+            symbols.put_u32(code.len())?
             // No type is stated.
-            symbols.put_u32(0)
-            symbols.put_u32(code.start())
-            symbols.put_u16(TEXT)
-            symbols.put_u8(0)
-            end_record(&mut symbols, start, object.text(function.name).as_bytes())
-            scopes.fill(object, function)
-            of_function.put(function, &scopes, start, &mut symbols)
-            end_symbol(&mut symbols, start, S_END)
+            symbols.put_u32(0)?
+            symbols.put_u32(code.start())?
+            symbols.put_u16(TEXT)?
+            symbols.put_u8(0)?
+            end_record(&mut symbols, start, object.text(function.name).as_bytes())?
+            scopes.fill(object, function)?
+            of_function.put(function, &scopes, start, &mut symbols)?
+            end_symbol(&mut symbols, start, S_END)?
             // Where a symbol is has 32 bits, of which one function takes less than half.
             if symbols.len() >> 31 != 0 {
                 fail .TooLarge
             }
         }
-        let lines = lines(heap, object, names)
+        let lines = lines(heap, object, names)?
         Ok(Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move()))
     }
 }
@@ -112,10 +112,10 @@ fn line_of(place: Option<SourcePlace>) -> usize {
 }
 
 /// Begins a part of the lines, by its kind, and gives where its bytes start.
-fn begin_part(file: &mut File, kind: usize) -> usize {
-    file.put_u32(kind)
-    file.put_u32(0)
-    file.len()
+fn begin_part(file: &mut File, kind: usize) -> Result<usize, OutOfMemory> {
+    file.put_u32(kind)?
+    file.put_u32(0)?
+    Ok(file.len())
 }
 
 /// Ends the part whose bytes, whole words, start at `start`: its length stands before them.
@@ -126,40 +126,40 @@ fn end_part(file: &mut File, start: usize) {
 }
 
 /// The files, then the lines of each function.
-fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
+fn lines(heap: Heap, object: &Object, names: &[usize]) -> Result<File, OutOfMemory> {
     mut file = File.new(heap)
-    let start = begin_part(&mut file, DEBUG_S_FILECHKSMS)
+    let start = begin_part(&mut file, DEBUG_S_FILECHKSMS)?
     for source in object.sources.ids() {
-        file.put_u32(names[source.index()])
+        file.put_u32(names[source.index()])?
         // No checksum, and zeros up to 4 bytes.
-        file.put_u32(0)
+        file.put_u32(0)?
     }
     end_part(&mut file, start)
-    let start = begin_part(&mut file, DEBUG_S_INLINEELINES)
+    let start = begin_part(&mut file, DEBUG_S_INLINEELINES)?
     // Each has one file.
-    file.put_u32(0)
+    file.put_u32(0)?
     for id in object.inlinees.ids() {
         let declared = object.inlinees[id].declared
-        file.put_u32(id_of(id))
-        file.put_u32(declared.source.index() * FILE_LEN)
-        file.put_u32(declared.line)
+        file.put_u32(id_of(id))?
+        file.put_u32(declared.source.index() * FILE_LEN)?
+        file.put_u32(declared.line)?
     }
     end_part(&mut file, start)
     for function in &object.functions {
         let rows = object.rows_of(function)
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
-        let start = begin_part(&mut file, DEBUG_S_LINES)
-        file.put_u32(function.code.start())
-        file.put_u16(TEXT)
+        let start = begin_part(&mut file, DEBUG_S_LINES)?
+        file.put_u32(function.code.start())?
+        file.put_u16(TEXT)?
         // No columns.
-        file.put_u16(0)
-        file.put_u32(function.code.len())
+        file.put_u16(0)?
+        file.put_u32(function.code.len())?
         // One run of lines, of one file, as a function and the calls in it are in one.
-        file.put_u32(place.source.index() * FILE_LEN)
+        file.put_u32(place.source.index() * FILE_LEN)?
         let counts = file.len()
-        file.put_u32(0)
-        file.put_u32(0)
+        file.put_u32(0)?
+        file.put_u32(0)?
         // A row for each line, not for each place on it: with a column a line would state where
         // it ends too, which Microsoft's debuggers ask for and no row knows, so LLVM leaves
         // them out as well.
@@ -172,8 +172,8 @@ fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
             if nth != 0 && Some(rows[nth]) != body && line == last {
                 continue
             }
-            file.put_u32(rows[nth].offset - function.code.start())
-            file.put_u32(line | LINE_IS_STATEMENT)
+            file.put_u32(rows[nth].offset - function.code.start())?
+            file.put_u32(line | LINE_IS_STATEMENT)?
             count += 1
             last = line
         }
@@ -181,7 +181,7 @@ fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
         (12 + 8 * count).put_le(&mut file.bytes[counts + 4..])
         end_part(&mut file, start)
     }
-    file
+    Ok(file.move())
 }
 
 test "a line past what the format counts is of no source" {

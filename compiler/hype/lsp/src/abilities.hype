@@ -55,30 +55,32 @@ struct TriggerOptions { trigger_characters: &[&Str] }
 
 impl Introduction {
     /// An editor that does not ask for the changes of an action once one is picked is offered none.
-    pub fn new(heap: Heap, client: &Client) -> Introduction {
+    pub fn new(heap: Heap, client: &Client) -> Result<Introduction, OutOfMemory> {
         mut kinds = Vec<&Str>.new(heap)
         for kind in &ACTION_KINDS {
-            kinds.push(action_kind(*kind))
+            kinds.push(action_kind(*kind))?
         }
         let rename = if client.prepares_renames {
             mut options = OrderedMap<String, Json>.new(heap)
-            options.insert(String.from(heap, "prepareProvider"), .Bool(true))
+            options.insert(String.from(heap, "prepareProvider")?, .Bool(true))?
             Json.Object(options.move())
         } else {
             Json.Bool(true)
         }
-        Introduction(
-            capabilities: ServerCapabilities(
-                position_encoding: match client.encoding {
-                    .Utf8 => "utf-8",
-                    .Utf16 => "utf-16",
-                },
-                rename_provider: rename.move(),
-                code_action_provider: client.resolves_actions.then(
-                    move || CodeActionOptions(code_action_kinds: kinds.move()),
+        Ok(
+            Introduction(
+                capabilities: ServerCapabilities(
+                    position_encoding: match client.encoding {
+                        .Utf8 => "utf-8",
+                        .Utf16 => "utf-16",
+                    },
+                    rename_provider: rename.move(),
+                    code_action_provider: client.resolves_actions.then(
+                        move || CodeActionOptions(code_action_kinds: kinds.move()),
+                    ),
                 ),
+                server_info: ServerInfo(name: "hype"),
             ),
-            server_info: ServerInfo(name: "hype"),
         )
     }
 }

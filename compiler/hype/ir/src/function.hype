@@ -187,24 +187,24 @@ impl Function {
     }
 
     /// Has all that another has in the place of its own, in the memory it has.
-    pub fn copy_from(self: &mut Self, other: &Self) {
-        self.blocks.copy_from(&other.blocks)
-        self.insts.copy_from(&other.insts)
+    pub fn copy_from(self: &mut Self, other: &Self) -> Result<(), OutOfMemory> {
+        self.blocks.copy_from(&other.blocks)?
+        self.insts.copy_from(&other.insts)?
         self.values.clear()
-        self.values.push_all(&other.values)
-        self.slots.copy_from(&other.slots)
+        self.values.push_all(&other.values)?
+        self.slots.copy_from(&other.slots)?
         self.has_result = other.has_result
-        self.origins.copy_from(&other.origins)
-        self.variables.copy_from(&other.variables)
+        self.origins.copy_from(&other.origins)?
+        self.variables.copy_from(&other.variables)?
         self.marks.clear()
         self.marks.push_all(&other.marks)
     }
 
     /// A copy to keep, with room for what it has alone.
-    pub fn fitted(self: &Self, heap: Heap) -> Self {
+    pub fn fitted(self: &Self, heap: Heap) -> Result<Self, OutOfMemory> {
         mut fitted = Function.new(heap)
-        fitted.copy_from(self)
-        fitted
+        fitted.copy_from(self)?
+        Ok(fitted.move())
     }
 
     /// Ends it, and keeps the memory for another.
@@ -221,7 +221,7 @@ impl Function {
 
     /// Has the first instruction of a block say that what the marks of another tell of is nowhere: that
     /// one is on no way there any more. What the block says there already is not said again.
-    pub fn forget(self: &mut Self, block: BlockId, other: BlockId) {
+    pub fn forget(self: &mut Self, block: BlockId, other: BlockId) -> Result<(), OutOfMemory> {
         let before = self.blocks[block].insts.start()
         let own = self.blocks[block].marks
         mut first = own.start()
@@ -230,56 +230,70 @@ impl Function {
         }
         let said = Run.new(own.start(), first)
         let start = self.marks.len()
-        self.push_lost(before, other, said, start)
+        self.push_lost(before, other, said, start)?
         if self.marks.len() == start {
-            return
+            return Ok(())
         }
-        self.push_marks(own)
+        self.push_marks(own)?
         self.blocks[block].marks = Run.new(start, self.marks.len())
+        Ok(())
     }
 
     /// Has the end of a block say so of what the marks of others tell of: none of them is on a way from it
     /// any more.
-    pub fn forget_after(self: &mut Self, block: BlockId, others: &[BlockId]) {
+    pub fn forget_after(
+        self: &mut Self,
+        block: BlockId,
+        others: &[BlockId],
+    ) -> Result<(), OutOfMemory> {
         let own = self.blocks[block].marks
         let before = self.blocks[block].insts.end()
         let start = self.marks.len()
-        self.push_marks(own)
+        self.push_marks(own)?
         let lost = self.marks.len()
         for other in others {
-            self.push_lost(before, *other, NO_RUN, lost)
+            self.push_lost(before, *other, NO_RUN, lost)?
         }
         if self.marks.len() == lost {
             self.marks.truncate(start)
-            return
+            return Ok(())
         }
         self.blocks[block].marks = Run.new(start, self.marks.len())
+        Ok(())
     }
 
     /// Adds that what the marks of `other` tell of is nowhere, but where one of `said` or of those from
     /// `start` on says it.
-    fn push_lost(self: &mut Self, before: usize, other: BlockId, said: Run, start: usize) {
+    fn push_lost(
+        self: &mut Self,
+        before: usize,
+        other: BlockId,
+        said: Run,
+        start: usize,
+    ) -> Result<(), OutOfMemory> {
         for nth in self.blocks[other].marks {
             let Mark(variable:, bytes:, ..) = self.marks[nth]
             let mark = Mark(before:, variable:, bytes:, shown: .Nowhere)
             let is_said = items_of(&self.marks, said).contains(&mark) ||
                 self.marks[start..].contains(&mark)
             if !is_said {
-                self.marks.push(mark)
+                self.marks.push(mark)?
             }
         }
+        Ok(())
     }
 
-    fn push_marks(self: &mut Self, marks: Run) {
+    fn push_marks(self: &mut Self, marks: Run) -> Result<(), OutOfMemory> {
         for nth in marks {
             let mark = self.marks[nth]
-            self.marks.push(mark)
+            self.marks.push(mark)?
         }
+        Ok(())
     }
 
     /// Has a block that now stands for another too say that what the marks of the two tell of is nowhere, but
     /// where they say the same.
-    pub fn forget_both(self: &mut Self, block: BlockId, other: BlockId) {
+    pub fn forget_both(self: &mut Self, block: BlockId, other: BlockId) -> Result<(), OutOfMemory> {
         let marks = self.blocks[block].marks
         let others = self.blocks[other].marks
         let is_same = marks.len() == others.len() &&
@@ -291,7 +305,7 @@ impl Function {
                     mark.shown == other.shown
             })
         if is_same {
-            return
+            return Ok(())
         }
         for nth in marks {
             self.marks[nth].shown = .Nowhere
@@ -300,25 +314,35 @@ impl Function {
     }
 
     /// Has a block read what `now` gives for each value that it reads. Its marks stay as they are.
-    pub fn replace_in(self: &mut Self, id: BlockId, now: &mut fn(ValueId) -> ValueId) {
+    pub fn replace_in(
+        self: &mut Self,
+        id: BlockId,
+        now: &mut fn(ValueId) -> Result<ValueId, OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         let block = self.blocks[id]
         for nth in block.insts {
-            let op = self.insts[ValueId.new(nth)].op.by(now)
+            let op = self.insts[ValueId.new(nth)].op.by(now)?
             self.insts[ValueId.new(nth)].op = op
-            self.replace_listed(op.operands().listed, now)
+            self.replace_listed(op.operands().listed, now)?
         }
         match block.end {
             .Branch(test:, yes:, no:) =>
-                self.blocks[id].end = .Branch(test: test.by(now), yes:, no:),
-            .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now),
+                self.blocks[id].end = .Branch(test: test.by(now)?, yes:, no:),
+            .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now)?,
             .Stop => { },
         }
+        Ok(())
     }
 
-    fn replace_listed(self: &mut Self, listed: Run, now: &mut fn(ValueId) -> ValueId) {
+    fn replace_listed(
+        self: &mut Self,
+        listed: Run,
+        now: &mut fn(ValueId) -> Result<ValueId, OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         for nth in listed {
-            self.values[nth] = now(self.values[nth])
+            self.values[nth] = now(self.values[nth])?
         }
+        Ok(())
     }
 
     /// Whether a run of instructions writes no code.
@@ -340,17 +364,21 @@ impl Function {
     }
 
     /// Adds values to the list.
-    export fn push_list(self: &mut Self, values: &[ValueId]) -> Run {
+    export fn push_list(self: &mut Self, values: &[ValueId]) -> Result<Run, OutOfMemory> {
         let start = self.values.len()
-        self.values.push_all(values)
-        Run.new(start, self.values.len())
+        self.values.push_all(values)?
+        Ok(Run.new(start, self.values.len()))
     }
 
     /// Begins the next block, with a parameter for each class.
-    export fn start_block(self: &mut Self, params: &[Class], origin: Id<Origin>) -> BlockId {
+    export fn start_block(
+        self: &mut Self,
+        params: &[Class],
+        origin: Id<Origin>,
+    ) -> Result<BlockId, OutOfMemory> {
         let start = self.insts.len()
         for class in params {
-            self.insts.push(Inst(op: .Param, class: *class, origin:)).drop()
+            self.insts.push(Inst(op: .Param, class: *class, origin:))?.drop()
         }
         let end = self.insts.len()
         let marks = Run.new(self.marks.len(), self.marks.len())
@@ -369,9 +397,11 @@ impl Function {
     }
 }
 
-test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) {
+test "a place in a slot is a slot and the constants added to it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
-    let slot = function.slots.push(Slot(size: 32, align: 8))
+    let slot = function.slots.push(Slot(size: 32, align: 8))?
     let origin = Id<Origin>.new(0)
     let given = [
         Op.Slot(slot),
@@ -384,7 +414,7 @@ test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) 
         sum(0, 5),
     ]
     for op in &given {
-        function.insts.push(Inst(op: *op, class: .Word, origin:)).drop()
+        function.insts.push(Inst(op: *op, class: .Word, origin:))?.drop()
     }
     let places = [Some(0_u64), None, Some(8), None, Some(24), None, None, None]
     for nth in 0..places.len() {
@@ -394,10 +424,11 @@ test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) 
     // As many sums as are gone through, and one more.
     mut last = 0_usize
     for nth in 1..=SUMS_MAX + 1 {
-        let next = function.insts.push(Inst(op: sum(last, 1), class: .Word, origin:))
+        let next = function.insts.push(Inst(op: sum(last, 1), class: .Word, origin:))?
         last = next.index()
         assert((function.slot_place(next) is Some(_)) == (nth <= SUMS_MAX))
     }
+    Ok(())
 }
 
 /// The sum of two values, by their positions.

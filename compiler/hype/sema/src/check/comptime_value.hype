@@ -26,6 +26,7 @@ use program.condition.ConditionId
 use program.def.{Def, DefId}
 use program.entry.StartError
 use program.error.SemaError
+use program.goal.or_unmet
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
 use program.layouts.NO_BOUNDS
@@ -34,7 +35,7 @@ use program.local.Local
 use program.names.{args_text, item_name}
 use program.options.SetOption
 use program.reflected.Reflected
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.run_place.run_place
 use program.signature.{Signature, fallible, signature_of_constant}
 use program.ty.{ArgsId, TyId}
@@ -66,15 +67,15 @@ pub fn comptime_of(
     def: DefId,
     at: Location,
     scope: &[(name: Symbol, local: Local)],
-) -> Result<Comptime, Reported> {
+) -> Result<Comptime, Stopped> {
     assert(program.has_read(.Structs))
     program.computed(.Def(def), at, |program| {
         let start = program.told.errors().len()
-        let done = evaluate(program, def, scope)
+        let done = or_reported(evaluate(program, def, scope))?
         if program.is_declared(def) {
-            program.told.in_declaration(start)
+            program.told.in_declaration(start)?
         }
-        done
+        Ok(done?)
     })
 }
 
@@ -84,13 +85,13 @@ pub fn value_of(
     program: &mut Program,
     def: DefId,
     at: Location,
-) -> Result<Option<Comptime>, Reported> {
+) -> Result<Option<Comptime>, Stopped> {
     if program.defs[def].kind != .TypeName {
         return Ok(Some(comptime_of(program, def, at, &[])?))
     }
     let module = program.defs[def].module
-    if is_wrong_type_name(&mut Resolver.new(program, module), def) {
-        fail program.assert_reported()
+    if is_wrong_type_name(&mut Resolver.new(program, module), def)? {
+        fail .Reported(program.assert_reported())
     }
     Ok(None)
 }
@@ -102,12 +103,12 @@ pub fn evaluate(
     program: &mut Program,
     def: DefId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result<Comptime, Reported> {
+) -> Result<Comptime, Stopped> {
     let module = program.defs[def].module
     let (mir:, signature:) = {
-        mut checker = Checker.new(program, module)
-        let lowered = comptime_body(&mut checker, def, scope)
-        let closures = end_body(&mut checker).closure_defs.move()
+        mut checker = Checker.new(program, module)?
+        let lowered = or_reported(comptime_body(&mut checker, def, scope))?
+        let closures = end_body(&mut checker)?.closure_defs.move()
         let done = match &lowered {
             Ok(_) => Ok(BodyState.Kept),
             Err(reported) => Err(*reported),
@@ -117,15 +118,15 @@ pub fn evaluate(
         }
         lowered.move()?
     }
-    let instance = program.instances.name(Instance(def:, args: NO_ARGS))
-    keep_mir(program, instance, mir.move(), signature)
+    let instance = program.instances.name(Instance(def:, args: NO_ARGS))?
+    keep_mir(program, instance, mir.move(), signature)?
     program.defs.bodies[def] = .Done(Ok(.Kept))
     compute(program, instance)
 }
 
 /// Runs `instance`, the body of a `comptime` value, with every function it reaches checked first: what it
 /// computes. Where it is a function that returns a `Result`, that is what an `Ok` of it holds.
-pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, Reported> {
+pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, Stopped> {
     let def = program.instances[instance].def
     let (instance:, ty:) = {
         let (ret:, takes_heap:) = {
@@ -135,7 +136,7 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
         match fallible(program, takes_heap, ret) {
             None => (instance:, ty: ret),
             Some((value:, error:)) =>
-                (instance: opening(program, def, instance, value, error), ty: value),
+                (instance: opening(program, def, instance, value, error)?, ty: value),
         }
     }
     reach_instances(program, instance)?
@@ -147,7 +148,7 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
         (
             outcome:,
             returned: returned.move(),
-            panic_text: lossy.shown(program.heap, machine.panic_text()),
+            panic_text: lossy.shown(program.heap, machine.panic_text())?,
         )
     }
     let error = match outcome {
@@ -155,23 +156,26 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
             let returned = returned.move() else { panic("what returned has a result") }
             match returned.move() {
                 Ok(.Value(value)) => {
-                    let value = ComptimeValue.Value(program.types.values.intern(value))
+                    let value = ComptimeValue.Value(program.types.values.intern(value)?)
                     return Ok(Comptime(ty:, value:))
                 },
                 Ok(.Text(text)) => {
-                    let text = Value.Text(program.symbols.intern(&text))
-                    let value = ComptimeValue.Value(program.types.values.intern(text))
+                    let text = Value.Text(program.symbols.intern(&text)?)
+                    let value = ComptimeValue.Value(program.types.values.intern(text)?)
                     return Ok(Comptime(ty:, value:))
                 },
                 Ok(.Constant(value:, blocks:, kept:)) => {
-                    let moved = kept.iter().position(|ty| !is_copy(program, *ty, NO_RUN))
-                    if moved is Some(nth) {
-                        SemaError.Comptime(.ComptimeMoved(def:, ty: kept[nth]))
+                    mut copied = 0_usize
+                    while copied < kept.len() && is_copy(program, kept[copied], NO_RUN)? {
+                        copied += 1
+                    }
+                    if copied < kept.len() {
+                        SemaError.Comptime(.ComptimeMoved(def:, ty: kept[copied]))
                     } else {
                         for block in &blocks {
-                            program.data.push_block(&mut program.types, block.align, &block.data)
+                            program.data.push_block(&mut program.types, block.align, &block.data)?
                         }
-                        let global = program.data.push(Some(def), ty, &value)
+                        let global = program.data.push(Some(def), ty, &value)?
                         let value = ComptimeValue.Global(global)
                         return Ok(Comptime(ty:, value:))
                     }
@@ -179,12 +183,13 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
                 Err(.Reference) => .Comptime(.ComptimeRefers(def)),
                 Err(.Address) => .Comptime(.ComptimeAddress(def)),
                 Err(.Held) => .Comptime(.ComptimeHeld(def)),
+                Err(.OutOfMemory) => fail .OutOfMemory,
                 Err(.Undefined(what)) =>
                     .Comptime(.ComptimeUndefined(def:, what:, inside: program.def_location(def))),
             }
         },
         .Panicked(kind:, at:, is_told:) => {
-            let place = run_place(program, at).panicked(program.heap)
+            let place = run_place(program, at).panicked(program.heap)?
             let what = match kind {
                 // After the place it starts with. A panic that wrote the start of its
                 // message before this one, which showing a value of it met, wrote more.
@@ -199,28 +204,29 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
                     mut is_first = true
                     for line in written[start..].lines() {
                         if !is_first {
-                            whole.append(", ")
+                            whole.append(", ")?
                         }
                         is_first = false
-                        whole.append(line.trim())
+                        whole.append(line.trim())?
                     }
                     whole.move()
                 },
-                _ => String.from(program.heap, kind),
+                _ => String.from(program.heap, kind)?,
             }
-            let what = program.symbols.intern(&what)
+            let what = program.symbols.intern(&what)?
             SemaError.Comptime(match is_told {
                 true => .ComptimeFailed(def:, what:),
                 false => .ComptimePanicked(def:, what:, panicked: at),
             })
         },
+        .Undefined(what: .OutOfMemory, ..) => fail .OutOfMemory,
         .Undefined(what:, at:) => .Comptime(.ComptimeUndefined(def:, what:, inside: at)),
         .Extern(.Function(callee)) => .Comptime(.ComptimeExtern(def:, callee:)),
         .Extern(.Syscall) => .Comptime(.ComptimeSyscall(def)),
         .OutOfFuel => .Comptime(.ComptimeOutOfFuel(def:, fuel: program.limits.fuel)),
         .TooDeep(at) => .Comptime(.ComptimeTooDeepCalls(def:, at:)),
     }
-    fail program.report(error)
+    fail .Reported(program.report(error)?)
 }
 
 /// What `called`, the function of the `comptime` binding `def`, is run by where it returns a `Result` of a `value` or
@@ -231,18 +237,18 @@ fn opening(
     called: InstanceId,
     value: TyId,
     error: TyId,
-) -> InstanceId {
-    fill(program, value, &NO_BOUNDS)
+) -> Result<InstanceId, OutOfMemory> {
+    fill(program, value, &NO_BOUNDS)?
     let heap_ty = program.mir(called).locals[Mir.param(0)].ty
     let node = program.defs[def].node
-    let error = StartError.of(program, error)
-    let mir = of_fallible(program, called, value, error, node)
+    let error = StartError.of(program, error)?
+    let mir = of_fallible(program, called, value, error, node)?
     let args = program.instances[called].args
     let name = String.from(
         program.heap,
         "${item_name(program, def)}${args_text(program, args)}.start",
-    )
-    let name = program.symbols.intern(&name)
+    )?
+    let name = program.symbols.intern(&name)?
     push_start(program, name, def, &[heap_ty], mir.move())
 }
 
@@ -254,7 +260,7 @@ fn comptime_body(
     checker: &mut Checker,
     def: DefId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result<(mir: Mir, signature: Signature), Reported> {
+) -> Result<(mir: Mir, signature: Signature), Stopped> {
     let Def(node:, parent:, ..) = checker.names.program.defs[def]
     // A constant's that states it is read before its body is checked.
     let known = match checker.names.program.defs.signatures[def] {
@@ -262,26 +268,26 @@ fn comptime_body(
         .Running | .Pending => None,
     }
     checker.body.function = Some(def)
-    checker.names.scope = Scope.of_def(checker.names.program, def)
+    checker.names.scope = Scope.of_def(checker.names.program, def)?
     for (name:, local:) in scope {
-        checker.names.scope.declare_local(*name, *local)
+        checker.names.scope.declare_local(*name, *local)?
     }
     if checker.names.scope.self_of is Some(Err(reported)) {
-        fail reported
+        fail .Reported(reported)
     }
-    let audience = audience_of_member(checker.names.program, def)
+    let audience = audience_of_member(checker.names.program, def)?
     checker.body.start = BodyStart.of(checker.names.program)
     mut params = Vec<TyId>.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
                 .ComptimeFn(signature:, body:) => {
             let (heap_ty:, ret:) = comptime_fn(checker, ty, signature, known, audience)?
-            params.push(heap_ty)
+            params.push(heap_ty)?
             (value: body, stated: Some(ret))
         },
         .ComptimeLet(ty:, value:, ..) => (value:, stated: match known, ty {
             Some(known), _ => Some(known),
-            None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
+            None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)?),
             None, None => None,
         }),
         .ComptimeCheck(value:, ..) => (value:, stated: Some(checker.unit)),
@@ -309,32 +315,32 @@ fn comptime_body(
     // One with a parameter is a function's.
     checker.flow.ret = if params.is_empty() { None } else { stated }
     let root = match checker.names.node(node) {
-        .Attribute(..) => marker_value(checker, value),
+        .Attribute(..) => marker_value(checker, value)?,
         .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) =>
-            match_(checker, scrutinees, arms, .Places, value, .Anything),
-        .Comptime(_) | .If(..) => condition_body(checker, def, value),
+            match_(checker, scrutinees, arms, .Places, value, .Anything)?,
+        .Comptime(_) | .If(..) => condition_body(checker, def, value)?,
         _ => checker.expr(value, match stated {
             None => .Anything,
             Some(each) if params.is_empty() => .Ty(each),
             Some(each) if each == checker.unit => .Discard,
             Some(each) => .Returned(each),
-        }),
+        })?,
     }
     let root = match checker.names.program.options.set.get(&def) {
-        Some(set) => set_value(checker, *set, root, value),
+        Some(set) => set_value(checker, *set, root, value)?,
         None => root,
     }
-    settle_body(checker)
+    settle_body(checker)?
     let ty = stated else checker.body.hir.tys[root]
     let program = &mut *checker.names.program
-    mut signature = signature_of_constant(program, ty)
-    signature.params = program.types.lists.intern(&params)
+    mut signature = signature_of_constant(program, ty)?
+    signature.params = program.types.lists.intern(&params)?
     // One whose value has a type that is wrong has none, as `constant_body` keeps.
     if !program.defs.generics[def].is_empty() && ty != checker.error {
         program.defs.signatures[def] = .Done(Ok(signature))
     }
-    let mir = lower_body(checker, def, root, signature) else {
-        fail checker.names.assert_reported()
+    let mir = lower_body(checker, def, root, signature)? else {
+        fail .Reported(checker.names.assert_reported())
     }
     Ok((mir: mir.move(), signature:))
 }
@@ -350,12 +356,16 @@ fn condition_ty(checker: &Checker, def: DefId) -> Option<TyId> {
 
 /// The condition at `node` of a `comptime if`, as the body of `def`: whether it holds, or what it binds to
 /// the name that `def` is the value of. What it binds is kept with the program for whoever asks whether it holds.
-local fn condition_body(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+local fn condition_body(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let mark = checker.names.scope.locals_mark()
-    let holds = condition_of(checker, node, Names.Read)
+    let holds = condition_of(checker, node, Names.Read)?
     mut names = Vec<(name: Symbol, local: Local)>.new(checker.heap)
-    checker.names.scope.names_from(mark, &mut names)
-    checker.names.scope.leave(mark)
+    checker.names.scope.names_from(mark, &mut names)?
+    checker.names.scope.leave(mark)?
     let wanted = checker.names.program.found.name_of(def)
     mut tokens = Vec<TokenId>.new(checker.heap)
     mut found: Option<BindingId> = None
@@ -371,57 +381,57 @@ local fn condition_body(checker: &mut Checker, def: DefId, node: NodeId) -> Expr
             // It is no value.
             .Payload(token:, ..) => {
                 let at = checker.names.at_token(token)
-                checker.names.error(.Pattern(.BoundUnread(at))).drop()
+                checker.names.error(.Pattern(.BoundUnread(at)))?.drop()
                 continue
             },
             _ => panic("a pattern binds values"),
         }
         // One that hides another of the condition stands for both.
         if !tokens.as_slice().contains(&token) {
-            tokens.push(token)
+            tokens.push(token)?
         }
     }
     if wanted is None {
-        checker.names.program.found.bind(def, &tokens)
-        return holds
+        checker.names.program.found.bind(def, &tokens)?
+        return Ok(holds)
     }
     let binding = found else { panic("the condition binds what it did") }
     let ty = checker.body.hir.bindings[binding].ty
-    let read = checker.push(.Binding(binding), ty, node)
-    let then = if is_copy(checker.names.program, ty, checker.names.scope.env) {
+    let read = checker.push(.Binding(binding), ty, node)?
+    let then = if is_copy(checker.names.program, ty, checker.names.scope.env)? {
         read
     } else {
-        checker.push(.Move(read), ty, node)
+        checker.push(.Move(read), ty, node)?
     }
     // It holds, or nothing would ask for the name.
-    let stmts = checker.body.hir.lists.push(&[])
-    let nothing = checker.push(.Block(stmts:, tail: None), checker.unit, node)
-    let never = checker.push(.Loop(nothing), checker.never, node)
+    let stmts = checker.body.hir.lists.push(&[])?
+    let nothing = checker.push(.Block(stmts:, tail: None), checker.unit, node)?
+    let never = checker.push(.Loop(nothing), checker.never, node)?
     checker.push(.If(cond: holds, then:, otherwise: Some(never)), ty, node)
 }
 
 /// Checks the body of the constant `def` of an `impl` block with parameters, whose `Mir` is
 /// computed for each instance: its type is its value's where it states none.
-local fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, Reported> {
+local fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, Stopped> {
     // The body of one that asks what its parameters are is each instance's own.
-    let done = if !reflects(checker.names.program, def) {
-        match comptime_body(checker, def, &[]) {
+    let done = if !reflects(checker.names.program, def)? {
+        match or_reported(comptime_body(checker, def, &[]))? {
             Ok((mir:, signature:)) => {
-                keep_lowered(checker, def, mir.move(), signature)
+                keep_lowered(checker, def, mir.move(), signature)?
                 Ok(BodyState.Kept)
             },
             Err(reported) => Err(reported),
         }
     } else if checker.names.program.defs.signatures[def] == .Pending {
         let at = checker.names.program.def_location(def)
-        Err(checker.names.error(.Comptime(.ConstantUnstated(at))))
+        Err(checker.names.error(.Comptime(.ConstantUnstated(at)))?)
     } else {
         Ok(.OfEachInstance)
     }
     if done is Err(reported) && checker.names.program.defs.signatures[def] == .Pending {
         checker.names.program.defs.signatures[def] = .Done(Err(reported))
     }
-    done
+    Ok(done?)
 }
 
 /// Declares the heap that the function of a `comptime` value is given, by its type, which
@@ -434,7 +444,7 @@ fn comptime_fn(
     signature: NodeId,
     known: Option<TyId>,
     audience: Audience,
-) -> Result<(heap_ty: TyId, ret: TyId), Reported> {
+) -> Result<(heap_ty: TyId, ret: TyId), Stopped> {
     let (asyncness:, params:, ret:, lists:) = match checker.names.node(signature) {
         .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) =>
             (asyncness:, params:, ret:, lists: [from, used_effects, marks]),
@@ -454,30 +464,30 @@ fn comptime_fn(
     }
     if more is Some(more) {
         let at = checker.names.at(more)
-        fail checker.names.error(.Comptime(.ComptimeFnShape(at)))
+        fail .Reported(checker.names.error(.Comptime(.ComptimeFnShape(at)))?)
     }
     let param = checker.names.nth(params, 0)
     let at = checker.names.at(param)
     let .Param(mutability:, name:, ty:) = checker.names.node(param) else {
-        fail checker.names.error(.Comptime(.ComptimeFnShape(at)))
+        fail .Reported(checker.names.error(.Comptime(.ComptimeFnShape(at)))?)
     }
-    let heap_ty = types.ty(&mut checker.names, ty, audience)
+    let heap_ty = types.ty(&mut checker.names, ty, audience)?
     let is_heap = match checker.kind(heap_ty) {
         .Error => true,
         .Adt(def:, ..) => checker.names.program.lang.get(.Heap) == Some(def),
         _ => false,
     }
     if !is_heap {
-        fail checker.names.error(.Comptime(.ComptimeFnShape(at)))
+        fail .Reported(checker.names.error(.Comptime(.ComptimeFnShape(at)))?)
     }
-    checker.declare(name, heap_ty, mutability).drop()
+    checker.declare(name, heap_ty, mutability)?.drop()
     let at = match ret {
         Some(ret) => checker.names.at(ret),
         None => at,
     }
     let ret = match known, ret {
         Some(known), _ => known,
-        None, Some(ret) => types.ty(&mut checker.names, ret, audience),
+        None, Some(ret) => types.ty(&mut checker.names, ret, audience)?,
         None, None => checker.unit,
     }
     if fallible(checker.names.program, true, ret) is Some((error:, ..)) {
@@ -488,35 +498,42 @@ fn comptime_fn(
 
 /// Holds the type of the error that the function of a `comptime` binding returns, which stands at `at`, to what
 /// tells of one: it is shown.
-fn error_is_shown(checker: &mut Checker, error: TyId, at: Location) -> Result<(), Reported> {
+fn error_is_shown(checker: &mut Checker, error: TyId, at: Location) -> Result<(), Stopped> {
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     for item in &[LangItem.Show, .ComptimeFailed] {
         if program.lang.get(*item) is None {
-            fail program.report(.Lang(.LangMissing(item: *item, by: .ComptimeError, at:)))
+            fail .Reported(
+                program.report(.Lang(.LangMissing(item: *item, by: .ComptimeError, at:)))?,
+            )
         }
     }
     let show = program.lang.get(.Show) else { unreachable() }
-    let args = program.types.args.intern(&[.Ty(error)])
+    let args = program.types.args.intern(&[.Ty(error)])?
     let goal = program.trait_ref(show, args)
-    if solve(program, goal, env) is Err(_) {
-        fail program.report(.Comptime(.ComptimeErrorHidden(ty: error, at:)))
+    if or_unmet(solve(program, goal, env))? is Err(_) {
+        fail .Reported(program.report(.Comptime(.ComptimeErrorHidden(ty: error, at:)))?)
     }
     Ok(())
 }
 
 /// The value an option is set to, in the place of its default, `default`, whose type it has. It is
 /// taken to stand at `node`, the default's.
-fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeId) -> ExprId {
+fn set_value(
+    checker: &mut Checker,
+    set: SetOption,
+    default: ExprId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let all = Marks(literals: 0, negations: 0, params: 0)
-    settle(checker, all)
-    let ty = checker.ty(default)
+    settle(checker, all)?
+    let ty = checker.ty(default)?
     let own = replace(&mut checker.names.scope.file, set.file)
     let .Labeled(value:, ..) = checker.names.node(set.field) else {
         panic("an option is set by a field")
     }
-    let root = checker.expr(value, .Ty(ty))
-    settle(checker, all)
+    let root = checker.expr(value, .Ty(ty))?
+    settle(checker, all)?
     checker.names.scope.file = own
     match checker.body.hir.exprs[root] {
         .Literal(value) => {
@@ -547,11 +564,15 @@ fn is_told_through(checker: &Checker, at: NodeId, node: NodeId) -> bool {
 }
 
 /// A name of the `comptime` binding `def`, written at `node`: the value it computed.
-local fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+local fn comptime_value(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let at = checker.names.at(node)
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
-    match comptime_of(checker.names.program, def, at, &[]) {
+    match or_reported(comptime_of(checker.names.program, def, at, &[]))? {
         Ok(Comptime(ty:, value:)) => checker.push(expr_of(value), ty, node),
         Err(_) => checker.error_expr(node),
     }
@@ -572,91 +593,101 @@ local fn named_constant(
     def: DefId,
     generics: ArgsId,
     node: NodeId,
-) -> ExprId {
-    if is_wrong_type_name(&mut checker.names, def) {
+) -> Result<ExprId, OutOfMemory> {
+    if is_wrong_type_name(&mut checker.names, def)? {
         return checker.error_expr(node)
     }
     if checker.names.program.defs.generics[def].is_empty() {
         return comptime_value(checker, def, node)
     }
     let at = checker.names.at(node)
-    let ty = constant_ty(checker.names.program, def, at) catch _ {
+    let ty = or_reported(constant_ty(checker.names.program, def, at))? catch _ {
         // Its type may have stated them.
         forget_args(checker, generics)
         return checker.error_expr(node)
     }
-    let ty = subst(checker.names.program, ty, generics, .InForce(checker.names.scope.env))
+    let ty = subst(checker.names.program, ty, generics, .InForce(checker.names.scope.env))?
     checker.push(.Constant(def:, generics:), ty, node)
 }
 
 /// Computes the constant `def` that the expression `expr` names with the arguments `generics`,
 /// known by now, where they hold no parameter of the body.
-local fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generics: ArgsId) {
+local fn settle_constant(
+    checker: &mut Checker,
+    expr: ExprId,
+    def: DefId,
+    generics: ArgsId,
+) -> Result<(), OutOfMemory> {
     if !checker.names.program.types.args_facts(generics).is_concrete() {
-        return
+        return Ok(())
     }
     let at = checker.names.at(checker.node(expr))
-    let instance = checker.names.program.instances.name(Instance(def:, args: generics))
-    match impl_constant.constant(checker.names.program, instance, at) {
+    let instance = checker.names.program.instances.name(Instance(def:, args: generics))?
+    match or_reported(impl_constant.constant(checker.names.program, instance, at))? {
         Ok(Comptime(value:, ..)) => checker.body.hir.exprs[expr] = expr_of(value),
         Err(_) => {
             checker.body.hir.exprs[expr] = .Error
             checker.body.hir.tys[expr] = checker.error
         },
     }
+    Ok(())
 }
 
 /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
 /// it is named, and visible from the next statement on, as a binding is.
-local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
+local fn comptime_let(checker: &mut Checker, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let .ComptimeLet(name:, ty:, value:, ..) = checker.names.node(node) else {
         panic("a `comptime` binding's node")
     }
-    let symbol = checker.names.symbol(name)
+    let symbol = checker.names.symbol(name)?
     // A type, or a field of one, is no value: the name stands for it.
     if ty is None {
-        match reflected(&mut checker.names, value) {
+        match reflected(&mut checker.names, value)? {
             Some(Ok(.Text(..) | .Bool(..) | .Index(..) | .Id(..) | .Default(..))) | None => { },
             Some(reflected) => {
                 // What is wrong with it is reported, and the name stands for it all the same.
                 let reflected = reflected catch _ { Reflected.Ty(checker.error) }
-                if checker.names.declarable(name) is Ok(_) {
-                    checker.names.scope.declare_local(symbol, .Reflected(reflected))
+                if or_reported(checker.names.declarable(name))? is Ok(_) {
+                    checker.names.scope.declare_local(symbol, .Reflected(reflected))?
                 }
                 return constant(checker, .Unit, checker.unit, node)
             },
         }
-        if head(&mut checker.names, value) is .Ty {
+        if head(&mut checker.names, value)? is .Ty {
             let at = checker.names.at(value)
-            checker.names.error(.Resolve(.TypeNamePlace(at))).drop()
-            if checker.names.declarable(name) is Ok(_) {
+            checker.names.error(.Resolve(.TypeNamePlace(at)))?.drop()
+            if or_reported(checker.names.declarable(name))? is Ok(_) {
                 let error = Local.Reflected(.Ty(checker.error))
-                checker.names.scope.declare_local(symbol, error)
+                checker.names.scope.declare_local(symbol, error)?
             }
             return constant(checker, .Unit, checker.unit, node)
         }
     }
     let owner = checker.body.function else { panic("a body is being checked") }
-    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)
+    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)?
     let at = checker.names.at_token(name)
-    checker.names.scope.outer_scope(&mut checker.scope)
+    checker.names.scope.outer_scope(&mut checker.scope)?
     // What is wrong with it is reported, and the name stands for it all the same.
-    let _ = comptime_of(checker.names.program, def, at, &checker.scope)
-    if checker.names.declarable(name) is Ok(_) {
-        checker.names.scope.declare_local(symbol, .Comptime(def))
+    let _ = or_reported(comptime_of(checker.names.program, def, at, &checker.scope))?
+    if or_reported(checker.names.declarable(name))? is Ok(_) {
+        checker.names.scope.declare_local(symbol, .Comptime(def))?
     }
     constant(checker, .Unit, checker.unit, node)
 }
 
 /// `comptime _ = value`, at `node`, whose `_` is `name`.
-local fn comptime_check(checker: &mut Checker, node: NodeId, name: TokenId) -> ExprId {
+local fn comptime_check(
+    checker: &mut Checker,
+    node: NodeId,
+    name: TokenId,
+) -> Result<ExprId, OutOfMemory> {
     let owner = checker.body.function else { panic("a body is being checked") }
-    let symbol = checker.names.symbol(name)
-    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)
+    let symbol = checker.names.symbol(name)?
+    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)?
     let at = checker.names.at_token(name)
-    checker.names.scope.outer_scope(&mut checker.scope)
+    checker.names.scope.outer_scope(&mut checker.scope)?
     // What is wrong with it is reported.
-    let _ = comptime_of(checker.names.program, def, at, &checker.scope)
+    let _ = or_reported(comptime_of(checker.names.program, def, at, &checker.scope))?
     constant(checker, .Unit, checker.unit, node)
 }
 
@@ -674,7 +705,12 @@ local struct Branch {
 
 /// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
 /// the same way, and is declared as itself.
-local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
+local fn comptime_if(
+    checker: &mut Checker,
+    inner: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     mut branches = Vec<Branch>.new(checker.heap)
     mut names = Vec<(name: Symbol, local: Local)>.new(checker.heap)
     mut chosen: Option<usize> = None
@@ -684,7 +720,9 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
     let around = checker.names.scope.known
     while checker.names.node(at) is .If(condition:, then:, otherwise:) {
         let start = names.len()
-        let Test(holds:, binds:) = picks(checker, condition, declared, &mut names) catch _ {
+        let Test(holds:, binds:) = or_reported(
+            picks(checker, condition, declared, &mut names),
+        )? catch _ {
             checker.names.scope.known = around
             return checker.error_expr(node)
         }
@@ -694,12 +732,12 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
         branches.push(
             Branch(
                 node: then,
-                known: known_where(&mut checker.names, condition, true),
+                known: known_where(&mut checker.names, condition, true)?,
                 names: Run.new(start, names.len()),
                 is_checked: holds || !binds,
             ),
-        )
-        checker.names.scope.known = known_where(&mut checker.names, condition, false)
+        )?
+        checker.names.scope.known = known_where(&mut checker.names, condition, false)?
         let otherwise = otherwise else {
             has_else = false
             break
@@ -713,7 +751,7 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
     }
     if !(checker.names.node(at) is .If(..)) {
         let known = checker.names.scope.known
-        branches.push(Branch(node: at, known:, names: NO_RUN, is_checked: true))
+        branches.push(Branch(node: at, known:, names: NO_RUN, is_checked: true))?
     }
     checker.names.scope.known = around
     chosen_of(checker, &branches, &names, chosen, has_else, node, expect)
@@ -734,10 +772,10 @@ local fn comptime_match(
     arms: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
-    let def = picking(checker, node)
+) -> Result<ExprId, OutOfMemory> {
+    let def = picking(checker, node)?
     let at = checker.names.at(node)
-    let picked = comptime_of(checker.names.program, def, at, &checker.scope) catch _ {
+    let picked = or_reported(comptime_of(checker.names.program, def, at, &checker.scope))? catch _ {
         return checker.error_expr(node)
     }
     let picked = match picked.value {
@@ -748,12 +786,13 @@ local fn comptime_match(
         .Int(bits:, ..) => usize.from(bits),
         _ => panic("an arm is picked by its place"),
     }
-    let known = known_in_arms(&mut checker.names, scrutinees, arms)
+    let known = known_in_arms(&mut checker.names, scrutinees, arms)?
     mut values = Vec<Branch>.new(checker.heap)
     for at in 0..arms.len() {
         match checker.names.node(checker.names.nth(arms, at)) {
-            .Arm(value:, ..) =>
-                values.push(Branch(node: value, known: known[at], names: NO_RUN, is_checked: true)),
+            .Arm(value:, ..) => values.push(
+                Branch(node: value, known: known[at], names: NO_RUN, is_checked: true),
+            )?,
             _ => panic("a `comptime match` has arms alone"),
         }
     }
@@ -771,7 +810,7 @@ fn chosen_of(
     has_else: bool,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let last = branches.len() - 1
     let chosen = if chosen is None && has_else { Some(last) } else { chosen }
     let is_alone = is_chosen_alone(checker)
@@ -789,31 +828,31 @@ fn chosen_of(
         }
         let scope = checker.names.scope.locals_mark()
         for (name:, local:) in &names[bound.start()..bound.end()] {
-            checker.names.scope.declare_local(*name, *local)
+            checker.names.scope.declare_local(*name, *local)?
         }
         checker.names.scope.known = known
-        let value = checker.expr(branch, given.expect)
+        let value = checker.expr(branch, given.expect)?
         checker.names.scope.known = around
-        checker.names.scope.leave(scope)
+        checker.names.scope.leave(scope)?
         // With no `else` there is no value where no condition holds, so a branch's is
         // dropped, as an `if`'s is.
         let value = if has_else {
-            given.add(checker, value)
+            given.add(checker, value)?
             value
         } else {
-            let stmts = checker.body.hir.lists.push(&[value])
-            checker.push(.Block(stmts:, tail: None), checker.unit, branch)
+            let stmts = checker.body.hir.lists.push(&[value])?
+            checker.push(.Block(stmts:, tail: None), checker.unit, branch)?
         }
-        checker.walk.stack.push(value)
+        checker.walk.stack.push(value)?
     }
     if !has_else && (chosen is None || !is_alone) {
-        let nothing = constant(checker, .Unit, checker.unit, node)
-        checker.walk.stack.push(nothing)
+        let nothing = constant(checker, .Unit, checker.unit, node)?
+        checker.walk.stack.push(nothing)?
     }
     // The `()` stands last.
     let nth = taken else (checker.walk.stack.len() - mark - 1)
-    let branches = checker.take_list(mark)
-    let ty = if has_else { given.ty(checker) } else { checker.unit }
+    let branches = checker.take_list(mark)?
+    let ty = if has_else { given.ty(checker)? } else { checker.unit }
     checker.push(.Chosen(branches:, nth:), ty, node)
 }
 
@@ -841,13 +880,13 @@ local fn picked(
     branches: NodeId,
     node: NodeId,
     names: &mut Vec<(name: Symbol, local: Local)>,
-) -> Result<Picked, Reported> {
+) -> Result<Picked, Stopped> {
     let .If(condition:, then:, otherwise:) = checker.names.node(branches) else {
         panic("a `comptime` here is before an `if`")
     }
     let Test(holds:, binds:) = picks(checker, condition, node, names)?
-    let then = Some((node: then, known: known_where(&mut checker.names, condition, true)))
-    let known = known_where(&mut checker.names, condition, false)
+    let then = Some((node: then, known: known_where(&mut checker.names, condition, true)?))
+    let known = known_where(&mut checker.names, condition, false)?
     let otherwise = otherwise.map(|node| (node:, known:))
     let taken = if holds { then } else { otherwise }
     let left = if holds { otherwise } else { then }
@@ -866,22 +905,22 @@ fn picks(
     condition: NodeId,
     node: NodeId,
     names: &mut Vec<(name: Symbol, local: Local)>,
-) -> Result<Test, Reported> {
-    let def = picking(checker, node)
+) -> Result<Test, Stopped> {
+    let def = picking(checker, node)?
     let holds = holds(&mut checker.names, def, condition, &checker.scope)?
     if holds {
         let owner = checker.body.function else { panic("a body is being checked") }
-        found_names(&mut checker.names, owner, def, node, &checker.scope, names)
+        found_names(&mut checker.names, owner, def, node, &checker.scope, names)?
     }
     Ok(Test(holds:, binds: !checker.names.program.found.bound_by(def).is_empty()))
 }
 
 /// Declares what picks the code of the `comptime if` or `comptime match` that starts at
 /// `node`, to be computed where the names of the scope are declared.
-fn picking(checker: &mut Checker, node: NodeId) -> DefId {
-    let keyword = checker.names.symbol(checker.names.first_token(node))
+fn picking(checker: &mut Checker, node: NodeId) -> Result<DefId, OutOfMemory> {
+    let keyword = checker.names.symbol(checker.names.first_token(node))?
     let owner = checker.body.function else { panic("a body is being checked") }
-    let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.scope.known)
-    checker.names.scope.outer_scope(&mut checker.scope)
-    def
+    let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.scope.known)?
+    checker.names.scope.outer_scope(&mut checker.scope)?
+    Ok(def)
 }

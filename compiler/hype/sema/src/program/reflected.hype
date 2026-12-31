@@ -59,10 +59,10 @@ impl FieldsIn {
     }
 
     /// The name that `v.name` is: a struct's or a tuple's is its type's.
-    pub fn variant_symbol(self: Self, program: &mut Program) -> Symbol {
+    pub fn variant_symbol(self: Self, program: &mut Program) -> Result<Symbol, OutOfMemory> {
         match self {
             .Ty(ty) => name_symbol(program, ty),
-            .Variant(of:, nth:) => variant_symbol(program, of, nth),
+            .Variant(of:, nth:) => Ok(variant_symbol(program, of, nth)),
         }
     }
 
@@ -74,7 +74,7 @@ impl FieldsIn {
     }
 
     /// What has the fields as a message names it: `Shape.Circle` for a variant.
-    local fn name(self: Self, program: &Program) -> String {
+    local fn name(self: Self, program: &Program) -> Result<String, OutOfMemory> {
         match self {
             .Ty(ty) => String.from(program.heap, ty_name(program, ty)),
             .Variant(of:, nth:) => String.from(
@@ -86,8 +86,8 @@ impl FieldsIn {
 }
 
 /// The name of `ty` as a text of the program.
-pub fn name_symbol(program: &mut Program, ty: TyId) -> Symbol {
-    let text = String.from(program.heap, ty_name(program, ty))
+pub fn name_symbol(program: &mut Program, ty: TyId) -> Result<Symbol, OutOfMemory> {
+    let text = String.from(program.heap, ty_name(program, ty))?
     program.symbols.intern(&text)
 }
 

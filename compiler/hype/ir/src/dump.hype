@@ -13,155 +13,163 @@ use sema.value.{Value, ValueText}
 use variable.{Bytes, Mark, Variable}
 
 /// Appends a function under the name of its instance: its slots, then each block.
-pub fn dump(program: &Program, instance: InstanceId, function: &Function, out: &mut String) {
-    out.append("${instance_path(program, program.instances[instance])}\n")
+pub fn dump(
+    program: &Program,
+    instance: InstanceId,
+    function: &Function,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
+    out.append("${instance_path(program, program.instances[instance])}\n")?
     for id in function.slots.ids() {
         let slot = function.slots[id]
-        out.append("    s${id.index()}: ${slot.size} align ${slot.align}\n")
+        out.append("    s${id.index()}: ${slot.size} align ${slot.align}\n")?
     }
     mut dump = Dump(program:, function:, out:)
     for variable in &function.variables {
-        dump.variable(variable)
+        dump.variable(variable)?
     }
     for block in function.blocks.ids() {
-        dump.block(block)
+        dump.block(block)?
     }
+    Ok(())
 }
 
 struct Dump { program: &Program, function: &Function, out: &mut String }
 
 impl Dump {
-    fn block(self: &mut Self, id: BlockId) {
+    fn block(self: &mut Self, id: BlockId) -> Result<(), OutOfMemory> {
         let function = self.function
         let block = function.blocks[id]
-        self.out.append("b${id.index()}")
+        self.out.append("b${id.index()}")?
         if !block.params.is_empty() {
-            self.out.append('(')
+            self.out.append('(')?
             for nth in 0..block.params.len() {
                 let value = ValueId.new(block.params.start() + nth)
-                self.comma(nth)
-                self.typed(value)
+                self.comma(nth)?
+                self.typed(value)?
             }
-            self.out.append(')')
+            self.out.append(')')?
         }
-        self.out.append(":\n")
+        self.out.append(":\n")?
         mut mark = block.marks.start()
         for nth in block.insts {
             while mark < block.marks.end() && function.marks[mark].before <= nth {
-                self.mark(function.marks[mark])
+                self.mark(function.marks[mark])?
                 mark += 1
             }
-            self.inst(ValueId.new(nth))
+            self.inst(ValueId.new(nth))?
         }
         for mark in mark..block.marks.end() {
-            self.mark(function.marks[mark])
+            self.mark(function.marks[mark])?
         }
-        self.out.append("    ")
+        self.out.append("    ")?
         match block.end {
             .Jump(to:, args:) => {
-                self.out.append("jump b${to.index()}")
+                self.out.append("jump b${to.index()}")?
                 if !args.is_empty() {
-                    self.out.append('(')
-                    self.values(args)
-                    self.out.append(')')
+                    self.out.append('(')?
+                    self.values(args)?
+                    self.out.append(')')?
                 }
             },
             .Branch(test:, yes:, no:) => {
-                self.out.append("branch ")
-                self.test(test)
-                self.out.append(", b${yes.index()}, b${no.index()}")
+                self.out.append("branch ")?
+                self.test(test)?
+                self.out.append(", b${yes.index()}, b${no.index()}")?
             },
             .Return(values) => {
-                self.out.append("return")
+                self.out.append("return")?
                 if !values.is_empty() {
-                    self.out.append(' ')
-                    self.values(values)
+                    self.out.append(' ')?
+                    self.values(values)?
                 }
             },
-            .Stop => self.out.append("stop"),
+            .Stop => self.out.append("stop")?,
         }
         self.out.append('\n')
     }
 
     /// A variable that has a home: where that is.
-    fn variable(self: &mut Self, variable: &Variable) {
-        let home = variable.home else { return }
-        self.out.append("    ; ")
-        self.variable_name(variable)
-        self.out.append(" in ")
+    fn variable(self: &mut Self, variable: &Variable) -> Result<(), OutOfMemory> {
+        let home = variable.home else { return Ok(()) }
+        self.out.append("    ; ")?
+        self.variable_name(variable)?
+        self.out.append(" in ")?
         match home.base {
-            .Slot(slot) => self.out.append("s${slot.index()}"),
-            .Value(value) => self.value(value),
-            .Name(name) => self.name(name),
+            .Slot(slot) => self.out.append("s${slot.index()}")?,
+            .Value(value) => self.value(value)?,
+            .Name(name) => self.name(name)?,
         }
         if home.offset != 0 {
-            self.out.append(" + ${home.offset}")
+            self.out.append(" + ${home.offset}")?
         }
         if !home.is_from_start {
-            self.out.append(", where marked")
+            self.out.append(", where marked")?
         }
         self.out.append('\n')
     }
 
     /// The name of a variable, with a `*` where what is told of it is its address.
-    fn variable_name(self: &mut Self, variable: &Variable) {
+    fn variable_name(self: &mut Self, variable: &Variable) -> Result<(), OutOfMemory> {
         self.out.append(match variable.reach {
             .Own => "",
             .Through(_) => "*",
             .Lent(_) => "**",
-        })
+        })?
         let mir = self.program.mir(variable.instance)
         let name = match variable.named {
             .Local(id) => mir.locals[id].symbol() else { panic("a variable has a name") },
             .Captured(nth) => mir.captured[nth].name,
         }
-        self.out.append(self.program.text(name))
+        self.out.append(self.program.text(name))?
         if variable.call is Some(_) {
             let name = self.program.name(self.program.instances[variable.instance].def)
-            self.out.append(" of ${name}")
+            self.out.append(" of ${name}")?
         }
+        Ok(())
     }
 
-    fn mark(self: &mut Self, mark: Mark) {
+    fn mark(self: &mut Self, mark: Mark) -> Result<(), OutOfMemory> {
         let variable = self.function.variables[mark.variable]
-        self.out.append("    ; ")
-        self.variable_name(&variable)
+        self.out.append("    ; ")?
+        self.variable_name(&variable)?
         let Bytes(offset:, size:) = mark.bytes
         if size != variable.told() {
-            self.out.append("[${offset}..${offset + size}]")
+            self.out.append("[${offset}..${offset + size}]")?
         }
-        self.out.append(" = ")
+        self.out.append(" = ")?
         match mark.shown {
-            .Home => self.out.append("home"),
-            .Value(value) => self.value(value),
-            .Const(bits) => self.out.append("${bits}"),
-            .Name(name) => self.name(name),
-            .Address(slot:, offset:) => self.out.append("s${slot.index()} + ${offset}"),
-            .Nowhere => self.out.append("gone"),
+            .Home => self.out.append("home")?,
+            .Value(value) => self.value(value)?,
+            .Const(bits) => self.out.append("${bits}")?,
+            .Name(name) => self.name(name)?,
+            .Address(slot:, offset:) => self.out.append("s${slot.index()} + ${offset}")?,
+            .Nowhere => self.out.append("gone")?,
         }
         self.out.append('\n')
     }
 
-    fn comma(self: &mut Self, nth: usize) {
+    fn comma(self: &mut Self, nth: usize) -> Result<(), OutOfMemory> {
         if nth > 0 {
-            self.out.append(", ")
+            self.out.append(", ")?
         }
+        Ok(())
     }
 
     /// A value where it is given.
-    fn typed(self: &mut Self, value: ValueId) {
+    fn typed(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
         let class = self.function.insts[value].class
         self.out.append("v${value.index()}: ${class.name()}")
     }
 
-    fn inst(self: &mut Self, id: ValueId) {
+    fn inst(self: &mut Self, id: ValueId) -> Result<(), OutOfMemory> {
         let function = self.function
         let inst = function.insts[id]
         // What a call gives stands before it.
         if inst.op.is_remade() || inst.op is .Given(..) {
-            return
+            return Ok(())
         }
-        self.out.append("    ")
+        self.out.append("    ")?
         if inst.op.gives_after() {
             mut next = id.index() + 1
             loop {
@@ -172,255 +180,262 @@ impl Dump {
                 if !(function.insts[given].op is .Given(..)) {
                     break
                 }
-                self.comma(next - id.index() - 1)
-                self.typed(given)
+                self.comma(next - id.index() - 1)?
+                self.typed(given)?
                 next += 1
             }
             if next > id.index() + 1 {
-                self.out.append(" = ")
+                self.out.append(" = ")?
             }
         } else if inst.class != .Nothing {
-            self.typed(id)
-            self.out.append(" = ")
+            self.typed(id)?
+            self.out.append(" = ")?
         }
         match inst.op {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Given(..) => { },
             .Int(op:, ty:, lhs:, rhs:) => {
-                self.out.append("${op}[${ty}](")
-                self.pair(lhs, rhs)
+                self.out.append("${op}[${ty}](")?
+                self.pair(lhs, rhs)?
             },
             .Float(op:, lhs:, rhs:) => {
-                self.out.append("${op}(")
-                self.pair(lhs, rhs)
+                self.out.append("${op}(")?
+                self.pair(lhs, rhs)?
             },
             .FloatUnary(op:, value:) | .Count(op:, value:) => {
-                self.out.append("${op}")
-                self.unary("", value)
+                self.out.append("${op}")?
+                self.unary("", value)?
             },
             .RotateLeft(width:, value:, by:) => {
-                self.out.append("RotateLeft[${width.bits()}](")
-                self.value(value)
-                self.out.append(", ${by})")
+                self.out.append("RotateLeft[${width.bits()}](")?
+                self.value(value)?
+                self.out.append(", ${by})")?
             },
             .SwapBytes(width:, value:) => {
-                self.out.append("SwapBytes[${width.bytes()}](")
-                self.value(value)
-                self.out.append(")")
+                self.out.append("SwapBytes[${width.bytes()}](")?
+                self.value(value)?
+                self.out.append(")")?
             },
             .MulAdd(a:, b:, c:) => {
-                self.out.append("MulAdd(")
-                self.three(a, b, c)
+                self.out.append("MulAdd(")?
+                self.three(a, b, c)?
             },
             .Vector(op:, lanes:, lhs:, rhs:) => {
-                self.out.append("${op.name()}[${lanes.name()}](")
-                self.pair(lhs, rhs)
+                self.out.append("${op.name()}[${lanes.name()}](")?
+                self.pair(lhs, rhs)?
             },
             .VectorShift(op:, lanes:, value:, count:) => {
-                self.out.append("${op}[${lanes.name()}](")
-                self.pair(value, count)
+                self.out.append("${op}[${lanes.name()}](")?
+                self.pair(value, count)?
             },
             .VectorMulAdd(lanes:, a:, b:, c:) => {
-                self.out.append("MulAdd[${lanes.name()}](")
-                self.three(a, b, c)
+                self.out.append("MulAdd[${lanes.name()}](")?
+                self.three(a, b, c)?
             },
             .Splat(lanes:, value:) => {
-                self.out.append("Splat[${lanes.name()}]")
-                self.unary("", value)
+                self.out.append("Splat[${lanes.name()}]")?
+                self.unary("", value)?
             },
             .Lookup(table:, places:) => {
-                self.out.append("Lookup(")
-                self.pair(table, places)
+                self.out.append("Lookup(")?
+                self.pair(table, places)?
             },
             .Select(mask:, yes:, no:) => {
-                self.out.append("Select(")
-                self.three(mask, yes, no)
+                self.out.append("Select(")?
+                self.three(mask, yes, no)?
             },
             .Concat(by:, low:, high:) => {
-                self.out.append("Concat[${by}](")
-                self.pair(low, high)
+                self.out.append("Concat[${by}](")?
+                self.pair(low, high)?
             },
             .Reversed(lanes:, value:) => {
-                self.out.append("Reversed[${lanes.name()}]")
-                self.unary("", value)
+                self.out.append("Reversed[${lanes.name()}]")?
+                self.unary("", value)?
             },
             .Widened(is_upper:, value:) => {
-                self.out.append(if is_upper { "WidenedUpper" } else { "Widened" })
-                self.unary("", value)
+                self.out.append(if is_upper { "WidenedUpper" } else { "Widened" })?
+                self.unary("", value)?
             },
             .Narrowed(low:, high:) => {
-                self.out.append("Narrowed(")
-                self.value(low)
+                self.out.append("Narrowed(")?
+                self.value(low)?
                 if high is Some(high) {
-                    self.out.append(", ")
-                    self.value(high)
+                    self.out.append(", ")?
+                    self.value(high)?
                 }
-                self.out.append(')')
+                self.out.append(')')?
             },
             .LaneBits(lanes:, mask:) => {
-                self.out.append("LaneBits[${lanes.name()}]")
-                self.unary("", mask)
+                self.out.append("LaneBits[${lanes.name()}]")?
+                self.unary("", mask)?
             },
-            .Compare(test) => self.test(test),
+            .Compare(test) => self.test(test)?,
             .Extend(ty:, value:) => {
-                self.out.append("Extend[${ty}]")
-                self.unary("", value)
+                self.out.append("Extend[${ty}]")?
+                self.unary("", value)?
             },
             .IntToFloat(ty:, value:) => {
-                self.out.append("IntToFloat[${ty}]")
-                self.unary("", value)
+                self.out.append("IntToFloat[${ty}]")?
+                self.unary("", value)?
             },
             .FloatToInt(ty:, value:) => {
-                self.out.append("FloatToInt[${ty}]")
-                self.unary("", value)
+                self.out.append("FloatToInt[${ty}]")?
+                self.unary("", value)?
             },
-            .FloatToFloat(value) => self.unary("FloatToFloat", value),
-            .Bits(value) => self.unary("Bits", value),
+            .FloatToFloat(value) => self.unary("FloatToFloat", value)?,
+            .Bits(value) => self.unary("Bits", value)?,
             .Load(access:, from:) => {
-                self.out.append("Load[${access.name()}](")
-                self.address(from)
-                self.out.append(')')
+                self.out.append("Load[${access.name()}](")?
+                self.address(from)?
+                self.out.append(')')?
             },
             .Store(access:, to:, value:) => {
-                self.out.append("Store[${access.name()}](")
-                self.address(to)
-                self.out.append(", ")
-                self.value(value)
-                self.out.append(')')
+                self.out.append("Store[${access.name()}](")?
+                self.address(to)?
+                self.out.append(", ")?
+                self.value(value)?
+                self.out.append(')')?
             },
             .Copy(to:, from:, size:) => {
-                self.out.append("Copy[${size}](")
-                self.pair(to, from)
+                self.out.append("Copy[${size}](")?
+                self.pair(to, from)?
             },
-            .Hidden(at) => self.unary("Hidden", at),
+            .Hidden(at) => self.unary("Hidden", at)?,
             .EvenTiming(is_on:, by:) => {
                 let name = match by {
                     .Asked => "EvenTiming[asked]",
                     .WithBarrier => "EvenTiming[barrier]",
                 }
-                self.unary(name, is_on)
+                self.unary(name, is_on)?
             },
             .MulWide(lhs:, rhs:) => {
-                self.out.append("MulWide(")
-                self.pair(lhs, rhs)
+                self.out.append("MulWide(")?
+                self.pair(lhs, rhs)?
             },
             .MulHigh(lhs:, rhs:) => {
-                self.out.append("MulHigh(")
-                self.pair(lhs, rhs)
+                self.out.append("MulHigh(")?
+                self.pair(lhs, rhs)?
             },
-            .AtomicLoad(at) => self.unary("AtomicLoad", at),
+            .AtomicLoad(at) => self.unary("AtomicLoad", at)?,
             .AtomicStore(at:, value:) => {
-                self.out.append("AtomicStore(")
-                self.pair(at, value)
+                self.out.append("AtomicStore(")?
+                self.pair(at, value)?
             },
             .AtomicSwap(at:, new:) => {
-                self.out.append("AtomicSwap(")
-                self.pair(at, new)
+                self.out.append("AtomicSwap(")?
+                self.pair(at, new)?
             },
             .AtomicCompareSwap(at:, old:, new:) => {
-                self.out.append("AtomicCompareSwap(")
-                self.three(at, old, new)
+                self.out.append("AtomicCompareSwap(")?
+                self.three(at, old, new)?
             },
             .Fresh(at:, size:) => {
-                self.out.append("Fresh(")
-                self.value(at)
-                self.out.append(", ${size})")
+                self.out.append("Fresh(")?
+                self.value(at)?
+                self.out.append(", ${size})")?
             },
             .Holds(test) => {
-                self.out.append("Holds(")
-                self.test(test)
-                self.out.append(")")
+                self.out.append("Holds(")?
+                self.test(test)?
+                self.out.append(")")?
             },
             .Check(test:, kind:) => {
-                self.out.append("Check(")
-                self.test(test)
-                self.out.append(", \"${kind}\")")
+                self.out.append("Check(")?
+                self.test(test)?
+                self.out.append(", \"${kind}\")")?
             },
             .Call(callee:, args:) => {
-                self.out.append("Call ")
+                self.out.append("Call ")?
                 match callee {
-                    .Function(called) | .Extern(called) => self.path(called),
+                    .Function(called) | .Extern(called) => self.path(called)?,
                     .Slot(table:, slot:) => {
-                        self.out.append("slot ${slot} of ")
-                        self.value(table)
+                        self.out.append("slot ${slot} of ")?
+                        self.value(table)?
                     },
                     .Pointer(function:, ..) => {
-                        self.out.append("at ")
-                        self.value(function)
+                        self.out.append("at ")?
+                        self.value(function)?
                     },
                 }
-                self.out.append('(')
-                self.values(args)
-                self.out.append(')')
+                self.out.append('(')?
+                self.values(args)?
+                self.out.append(')')?
             },
             .Syscall(args:, run:) => {
-                self.out.append("Syscall")
+                self.out.append("Syscall")?
                 if run is Some(run) {
-                    self.out.append(' ')
-                    self.path(run)
+                    self.out.append(' ')?
+                    self.path(run)?
                 }
-                self.out.append('(')
-                self.values(args)
-                self.out.append(')')
+                self.out.append('(')?
+                self.values(args)?
+                self.out.append(')')?
             },
         }
         self.out.append('\n')
     }
 
-    fn path(self: &mut Self, instance: InstanceId) {
+    fn path(self: &mut Self, instance: InstanceId) -> Result<(), OutOfMemory> {
         self.out.append("${instance_path(self.program, self.program.instances[instance])}")
     }
 
-    fn unary(self: &mut Self, name: &Str, value: ValueId) {
-        self.out.append("${name}(")
-        self.value(value)
+    fn unary(self: &mut Self, name: &Str, value: ValueId) -> Result<(), OutOfMemory> {
+        self.out.append("${name}(")?
+        self.value(value)?
         self.out.append(')')
     }
 
     /// The last two operands of an instruction, and the end of them.
-    fn pair(self: &mut Self, first: ValueId, second: ValueId) {
-        self.value(first)
-        self.out.append(", ")
-        self.value(second)
+    fn pair(self: &mut Self, first: ValueId, second: ValueId) -> Result<(), OutOfMemory> {
+        self.value(first)?
+        self.out.append(", ")?
+        self.value(second)?
         self.out.append(')')
     }
 
-    fn three(self: &mut Self, first: ValueId, second: ValueId, third: ValueId) {
-        self.value(first)
-        self.out.append(", ")
+    fn three(
+        self: &mut Self,
+        first: ValueId,
+        second: ValueId,
+        third: ValueId,
+    ) -> Result<(), OutOfMemory> {
+        self.value(first)?
+        self.out.append(", ")?
         self.pair(second, third)
     }
 
-    fn values(self: &mut Self, run: Run) {
+    fn values(self: &mut Self, run: Run) -> Result<(), OutOfMemory> {
         let values = self.function.list(run)
         for nth in 0..values.len() {
-            self.comma(nth)
-            self.value(values[nth])
+            self.comma(nth)?
+            self.value(values[nth])?
         }
+        Ok(())
     }
 
-    fn test(self: &mut Self, test: Test) {
-        self.value(test.lhs)
-        self.out.append(" ${test.cond.text()} ")
+    fn test(self: &mut Self, test: Test) -> Result<(), OutOfMemory> {
+        self.value(test.lhs)?
+        self.out.append(" ${test.cond.text()} ")?
         self.value(test.rhs)
     }
 
-    fn address(self: &mut Self, address: Address) {
-        self.value(address.base)
+    fn address(self: &mut Self, address: Address) -> Result<(), OutOfMemory> {
+        self.value(address.base)?
         if address.index is Some(index) {
-            self.out.append(" + ")
-            self.value(index.value)
-            self.out.append(" * ${index.by}")
+            self.out.append(" + ")?
+            self.value(index.value)?
+            self.out.append(" * ${index.by}")?
         }
         let offset = i64.from(address.offset)
         if offset < 0 {
-            self.out.append(" - ${-offset}")
+            self.out.append(" - ${-offset}")?
         } else if offset > 0 {
-            self.out.append(" + ${offset}")
+            self.out.append(" + ${offset}")?
         }
+        Ok(())
     }
 
     /// A value where it is read.
-    fn value(self: &mut Self, id: ValueId) {
+    fn value(self: &mut Self, id: ValueId) -> Result<(), OutOfMemory> {
         let inst = self.function.insts[id]
         match inst.op {
             .Const(bits) => {
@@ -429,37 +444,39 @@ impl Dump {
                     // The least of the two ways to write it.
                     None => .Int(ty: .Isize, bits:),
                 }
-                self.constant(value)
+                self.constant(value)?
             },
-            .Undefined => self.out.append("undefined"),
-            .Slot(slot) => self.out.append("s${slot.index()}"),
-            .Name(name) => self.name(name),
-            _ => self.out.append("v${id.index()}"),
+            .Undefined => self.out.append("undefined")?,
+            .Slot(slot) => self.out.append("s${slot.index()}")?,
+            .Name(name) => self.name(name)?,
+            _ => self.out.append("v${id.index()}")?,
         }
+        Ok(())
     }
 
-    fn constant(self: &mut Self, value: Value) {
+    fn constant(self: &mut Self, value: Value) -> Result<(), OutOfMemory> {
         self.out.append("${ValueText(value:, texts: &self.program.symbols, is_typed: false)}")
     }
 
-    fn name(self: &mut Self, name: Name) {
+    fn name(self: &mut Self, name: Name) -> Result<(), OutOfMemory> {
         let program = self.program
         match name {
-            .Function(instance) => self.path(instance),
+            .Function(instance) => self.path(instance)?,
             .ThreadEntry(runtime) | .FaultEntry(runtime) => {
-                self.out.append("entry ")
-                self.path(runtime)
+                self.out.append("entry ")?
+                self.path(runtime)?
             },
-            .SignalReturn => self.out.append("signal return"),
-            .Text(text) => self.constant(.Text(text)),
-            .Global(global) => dump_global(program, global, self.out),
+            .SignalReturn => self.out.append("signal return")?,
+            .Text(text) => self.constant(.Text(text))?,
+            .Global(global) => dump_global(program, global, self.out)?,
             .Table(table) => {
                 let VTable(ty:, of:, ..) = program.tables[table]
-                self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")
+                self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")?
             },
-            .Import(def) => self.out.append("import ${program.name(def)}"),
-            .HeapState(..) => self.out.append("heap state"),
-            .StartData => self.out.append("start data"),
+            .Import(def) => self.out.append("import ${program.name(def)}")?,
+            .HeapState(..) => self.out.append("heap state")?,
+            .StartData => self.out.append("start data")?,
         }
+        Ok(())
     }
 }

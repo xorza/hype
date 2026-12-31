@@ -60,7 +60,11 @@ impl Window {
         session.windows.scale(self.id)
     }
 
-    export fn set_title(self: &Self, session: &mut Session, title: &Str) {
+    export fn set_title(
+        self: &Self,
+        session: &mut Session,
+        title: &Str,
+    ) -> Result<(), OutOfMemory> {
         session.windows.set_title(self.id, title)
     }
 
@@ -80,7 +84,11 @@ impl Window {
     }
 
     /// Asks for the whole of `monitor`, or of the one that the desktop picks.
-    export fn enter_fullscreen(self: &Self, session: &mut Session, monitor: Option<MonitorId>) {
+    export fn enter_fullscreen(
+        self: &Self,
+        session: &mut Session,
+        monitor: Option<MonitorId>,
+    ) -> Result<(), OutOfMemory> {
         session.windows.enter_fullscreen(self.id, monitor)
     }
 
@@ -105,13 +113,21 @@ impl Window {
     /// Where the person types in the window, or None where they do not. It turns a method of input on, which then may send
     /// `Event.Text`, `Event.Composing` and `Event.DeleteAround`; what the keys type comes without it too. Said again
     /// whenever the caret moves or the text changes.
-    export fn set_text_area(self: &Self, session: &mut Session, area: Option<&TextArea>) {
+    export fn set_text_area(
+        self: &Self,
+        session: &mut Session,
+        area: Option<&TextArea>,
+    ) -> Result<(), OutOfMemory> {
         session.windows.set_text_area(self.id, area)
     }
 
     /// Opens the system's dialog for files, which the person has to be done with before the window hears of them again. The program
     /// goes on meanwhile, and an `Event.FilesChosen` tells what they picked. It panics where the window has one already.
-    export fn ask_files(self: &Self, session: &mut Session, dialog: &FileDialog) {
+    export fn ask_files(
+        self: &Self,
+        session: &mut Session,
+        dialog: &FileDialog,
+    ) -> Result<(), OutOfMemory> {
         dialog.check()
         session.windows.ask_files(self.id, dialog)
     }

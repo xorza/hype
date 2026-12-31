@@ -17,9 +17,9 @@ use types.impls.match_impl
 /// Whether the body of `def`, a function or a constant, asks what a generic parameter in its scope is:
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it
 /// as the program is compiled. Such a body is checked for each instance.
-pub fn reflects(program: &Program, def: DefId) -> bool {
+pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
     if program.defs.generics[def].is_empty() {
-        return false
+        return Ok(false)
     }
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
@@ -29,13 +29,13 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         .ComptimeLet(value: body, ..) |
         .ComptimeCheck(value: body, ..) |
         .FieldDecl(default: Some(body), ..) => body,
-        _ => return false,
+        _ => return Ok(false),
     }
     let params = program.defs.generics[def]
     let params = &program.defs.generic_params[params.start()..params.end()]
     let has_self = program.defs[def].parent != .Module
     let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
-    mut open = Vec.from(program.heap, [body])
+    mut open = Vec.from(program.heap, [body])?
     loop {
         let node = open.pop() else { break }
         match ast.node(node) {
@@ -52,32 +52,32 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
                         if named.param_at(base) &&
                                 name == "attr" &&
                                 !is_bound_function(program, def, name) {
-                            return true
+                            return Ok(true)
                         }
-                        open.push(base)
-                        open.push_all(ast.list(types))
-                        open.push_all(ast.list(args))
+                        open.push(base)?
+                        open.push_all(ast.list(types))?
+                        open.push_all(ast.list(args))?
                         continue
                     },
                     _ => { },
                 }
             },
             .Field(base:, name:) if named.param_at(base) &&
-                    is_of_type(token_text(ast.tokens(), text, name)) => return true,
-            .ComptimeLet(..) | .ComptimeCheck(..) if named.has_any(node) => return true,
+                    is_of_type(token_text(ast.tokens(), text, name)) => return Ok(true),
+            .ComptimeLet(..) | .ComptimeCheck(..) if named.has_any(node) => return Ok(true),
             .Comptime(inner) => {
                 match ast.node(inner) {
-                    .For(iterable:, ..) => if named.has_any(iterable) { return true },
+                    .For(iterable:, ..) => if named.has_any(iterable) { return Ok(true) },
                     .Match(scrutinees:, arms:) => {
                         for value in ast.list(scrutinees) {
                             if named.has_any(*value) {
-                                return true
+                                return Ok(true)
                             }
                         }
                         for arm in ast.list(arms) {
                             if ast.node(*arm) is .Arm(guard: Some(guard), ..) &&
                                     named.has_any(guard) {
-                                return true
+                                return Ok(true)
                             }
                         }
                     },
@@ -88,7 +88,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
                     match ast.node(branches) {
                         .If(condition:, otherwise:, ..) => {
                             if named.has_any(condition) {
-                                return true
+                                return Ok(true)
                             }
                             let otherwise = otherwise else { break }
                             branches = otherwise
@@ -99,9 +99,9 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
             },
             _ => { },
         }
-        ast.children(node, &mut open)
+        ast.children(node, &mut open)?
     }
-    false
+    Ok(false)
 }
 
 /// The generic parameters of a function, as the text of its body names them.
@@ -155,11 +155,14 @@ fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
 
 /// The type whose fields the body `def` sees as another module does, and that module: a
 /// trait's default, checked for the type of an impl, sees those of `Self` as the impl does.
-pub fn sees_as_impl(program: &Program, def: DefId) -> Option<(ty: TyId, module: ModuleId)> {
-    let Instance(def:, args:) = specialized(program, def)?
-    let .Trait(trait_def) = program.defs[def].parent else { return None }
+pub fn sees_as_impl(
+    program: &Program,
+    def: DefId,
+) -> Result<Option<(ty: TyId, module: ModuleId)>, OutOfMemory> {
+    let Instance(def:, args:) = (specialized(program, def) else { return Ok(None) })
+    let .Trait(trait_def) = program.defs[def].parent else { return Ok(None) }
     let header = &program.types.args[args][..program.defs.generics[trait_def].len()]
     let .Ty(ty) = header[0] else { panic("a trait's first parameter is its type, `Self`") }
-    let (block:, ..) = match_impl(program, trait_def, header)?
-    Some((ty:, module: program.defs.impls[block].module))
+    let (block:, ..) = (match_impl(program, trait_def, header)? else { return Ok(None) })
+    Ok(Some((ty:, module: program.defs.impls[block].module)))
 }

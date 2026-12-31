@@ -35,7 +35,7 @@ pub fn moved_to(
     Ok(Some(url.join(heap, location) catch error { fail .BadRedirect(error) }))
 }
 
-test "an answer of a redirect says where to, if it does" fn(heap: Heap) {
+test "an answer of a redirect says where to, if it does" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let url = Url.parse(heap, "https://a/b/c") catch why { panic("${why}") }
     for (status:, location:, to:) in &[
         (status: Status.FOUND, location: "../d?e", to: "https://a/d?e"),
@@ -55,10 +55,11 @@ test "an answer of a redirect says where to, if it does" fn(heap: Heap) {
         }
         let head = AnswerHead(status: *status, headers: headers.move(), length: None)
         let said = match head.moved_to(heap, &url) {
-            Ok(Some(to)) => String.from(heap, &to),
-            Ok(None) => String.from(heap, "none"),
-            Err(error) => String.from(heap, error),
+            Ok(Some(to)) => String.from(heap, &to)?,
+            Ok(None) => String.from(heap, "none")?,
+            Err(error) => String.from(heap, error)?,
         }
         assert(said.as_str() == *to)
     }
+    Ok(())
 }

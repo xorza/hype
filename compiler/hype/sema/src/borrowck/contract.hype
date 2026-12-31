@@ -99,7 +99,7 @@ local fn state_contract(
     signed: &Signed,
     scratch: &mut ContractScratch,
     out: &mut Vec<Stated>,
-) {
+) -> Result<(), OutOfMemory> {
     let params = &program.types.lists[signed.declared]
     assert(signed.params.len() == params.len())
     scratch.written.clear()
@@ -107,7 +107,7 @@ local fn state_contract(
         let given = &program.types.positions[signed.given]
         for position in 0..signed.result.regions.len() {
             if !given.contains(&position) {
-                scratch.written.push(position)
+                scratch.written.push(position)?
             }
         }
     } else {
@@ -115,25 +115,25 @@ local fn state_contract(
             for joined in &same.joined {
                 let region = grouped(signed.groups, joined.region)
                 let first = grouped(signed.groups, joined.first)
-                out.push(Stated(long: region, short: first))
-                out.push(Stated(long: first, short: region))
+                out.push(Stated(long: region, short: first))?
+                out.push(Stated(long: first, short: region))?
             }
             for region in &same.constant {
-                out.push(Stated(long: grouped(signed.groups, *region), short: CONSTANT))
+                out.push(Stated(long: grouped(signed.groups, *region), short: CONSTANT))?
             }
         }
         scratch.handed.clear()
-        handed_params(program, signed.declared, &mut scratch.handed)
+        handed_params(program, signed.declared, &mut scratch.handed)?
         for nth in 0..params.len() {
             if &signed.params[nth] is Some(value) {
-                state_declared(program, signed, params[nth], value, .Param, scratch, out)
+                state_declared(program, signed, params[nth], value, .Param, scratch, out)?
             }
         }
-        state_declared(program, signed, signed.ret, &signed.result, .ResultTy, scratch, out)
+        state_declared(program, signed, signed.ret, &signed.result, .ResultTy, scratch, out)?
     }
 
     scratch.in_type.clear()
-    regions_of_type(program, signed.result.ty, .Covariant, |each| scratch.in_type.push(each))
+    regions_of_type(program, signed.result.ty, .Covariant, |each| scratch.in_type.push(each))?
     for source in &program.types.result_sources[signed.sources] {
         let nth = source.param()
         let value = signed.params[nth].as_ref() else { continue }
@@ -142,21 +142,22 @@ local fn state_contract(
         for position in &scratch.written {
             let short = signed.result.regions[*position]
             let result = scratch.in_type[*position]
-            source_ties(program, *source, params[nth], value.ty, result, &mut scratch.ties)
+            source_ties(program, *source, params[nth], value.ty, result, &mut scratch.ties)?
             for Tie(at:, ways:) in &scratch.ties {
                 let long = value.regions[*at]
-                out.push(Stated(long:, short:))
+                out.push(Stated(long:, short:))?
                 if *ways == .Same {
-                    out.push(Stated(long: short, short: long))
+                    out.push(Stated(long: short, short: long))?
                 }
             }
             if !is_lent {
                 for long in &value.hidden {
-                    out.push(Stated(long: *long, short:))
+                    out.push(Stated(long: *long, short:))?
                 }
             }
         }
     }
+    Ok(())
 }
 
 /// The region at `nth` of those of all the groups, one's after another's.
@@ -185,11 +186,11 @@ fn state_declared(
     side: Side,
     scratch: &mut ContractScratch,
     out: &mut Vec<Stated>,
-) {
+) -> Result<(), OutOfMemory> {
     let groups = signed.groups
     let (ty:, regions:) = (ty: value.ty, regions: value.regions)
     scratch.in_type.clear()
-    regions_of_type(program, ty, .Covariant, |each| scratch.in_type.push(each))
+    regions_of_type(program, ty, .Covariant, |each| scratch.in_type.push(each))?
     scratch.found.clear()
     mut next = 0_usize
     declared_regions(program, declared, ty, |region, count| {
@@ -197,15 +198,15 @@ fn state_declared(
             .Param(param) => {
                 let own = &groups[param].regions
                 for nth in 0..min(count, own.len()) {
-                    scratch.found.push(OfRegion(position: next + nth, region: Some(own[nth])))
+                    scratch.found.push(OfRegion(position: next + nth, region: Some(own[nth])))?
                 }
             },
             .Assoc(declared:, ty:) =>
-                assoc_regions.regions(declared, program, ty, groups, next, &mut scratch.found),
+                assoc_regions.regions(declared, program, ty, groups, next, &mut scratch.found)?,
             .Inferred => panic("a signature is declared"),
             .Written(hides) => for position in next..next + count {
                 if side == .ResultTy {
-                    scratch.written.push(position)
+                    scratch.written.push(position)?
                 }
                 let is_exact = scratch.in_type[position].variance == .Invariant
                 if !hides || side == .Param && !is_exact {
@@ -217,16 +218,17 @@ fn state_declared(
                     }
                     let group = &groups[param]
                     for long in &group.regions {
-                        out.push(Stated(long: *long, short: regions[position]))
+                        out.push(Stated(long: *long, short: regions[position]))?
                     }
                     for long in &group.hidden {
-                        out.push(Stated(long: *long, short: regions[position]))
+                        out.push(Stated(long: *long, short: regions[position]))?
                     }
                 }
             },
         }
         next += count
-    })
+        Ok(())
+    })?
     assert(next == regions.len())
     for item in &scratch.found {
         let own = regions[item.position]
@@ -236,11 +238,12 @@ fn state_declared(
             .Param => (long: own, short: region),
             .ResultTy => (long: region, short: own),
         }
-        out.push(Stated(long:, short:))
+        out.push(Stated(long:, short:))?
         if scratch.in_type[item.position].variance == .Invariant {
-            out.push(Stated(long: short, short: long))
+            out.push(Stated(long: short, short: long))?
         }
     }
+    Ok(())
 }
 
 /// The regions of the parameter that `source` names, of the type `ty` and declared as `declared`,
@@ -254,12 +257,12 @@ fn source_ties(
     ty: TyId,
     result: TypeRegion,
     out: &mut Vec<Tie>,
-) {
+) -> Result<(), OutOfMemory> {
     out.clear()
     match source, program.types[ty] {
-        .Param(..), .Ref(..) => out.push(Tie(at: 0, ways: .Outlives)),
-        .Inner(..), .Ref(..) => for at in 1..region_count(program, ty) {
-            out.push(Tie(at:, ways: .Outlives))
+        .Param(..), .Ref(..) => out.push(Tie(at: 0, ways: .Outlives))?,
+        .Inner(..), .Ref(..) => for at in 1..region_count(program, ty)? {
+            out.push(Tie(at:, ways: .Outlives))?
         },
         _, _ => {
             regions_of_type(program, ty, .Covariant, |region| {
@@ -269,7 +272,7 @@ fn source_ties(
                     Ways.Outlives
                 }
                 out.push(Tie(at: out.len(), ways:))
-            })
+            })?
             // What a type parameter's argument holds, the body does not see.
             mut next = 0_usize
             declared_regions(program, declared, ty, |region, count| {
@@ -279,9 +282,11 @@ fn source_ties(
                     }
                 }
                 next += count
-            })
+                Ok(())
+            })?
         },
     }
+    Ok(())
 }
 
 /// Whether two regions are one where a value of the one is given back as the other's: both are
@@ -307,14 +312,14 @@ local struct Assumed {
 
 impl Assumed {
     /// `count` is that of the regions `stated` speaks of.
-    local fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
+    local fn new(heap: Heap, stated: &[Stated], count: usize) -> Result<Self, OutOfMemory> {
         mut shorts = Groups<RegionId>.new(heap)
         shorts.fill(count, CONSTANT, |give| {
             for Stated(long:, short:) in stated {
                 give(long.index(), *short)
             }
-        })
-        Self(shorts: shorts.move(), queue: Vec.new(heap))
+        })?
+        Ok(Self(shorts: shorts.move(), queue: Vec.new(heap)))
     }
 
     local fn region_count(self: &Self) -> usize {
@@ -323,12 +328,16 @@ impl Assumed {
 
     /// Has `known` hold too what `long` is stated to outlive, and what that is, with itself. Constant data
     /// outlives every region.
-    local fn add_outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
+    local fn add_outlived_by(
+        self: &mut Self,
+        long: RegionId,
+        known: &mut BitSet<Region>,
+    ) -> Result<(), OutOfMemory> {
         if known.contains(long) {
-            return
+            return Ok(())
         }
         known.insert(long)
-        self.queue.push(long)
+        self.queue.push(long)?
         loop {
             let region = self.queue.pop() else { break }
             if region == CONSTANT {
@@ -341,24 +350,27 @@ impl Assumed {
             for short in self.shorts.of(region.index()) {
                 if !known.contains(*short) {
                     known.insert(*short)
-                    self.queue.push(*short)
+                    self.queue.push(*short)?
                 }
             }
         }
+        Ok(())
     }
 }
 
-test "a call and a body are told the same of a signature" fn(heap: Heap) {
-    (mut program:, let package:) = empty_program(heap)
+test "a call and a body are told the same of a signature" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    (mut program:, let package:) = empty_program(heap)?
     let main = "
         struct Slot<T> { value: T }
         fn first<T>(a: &mut Slot<T>, b: T) -> &T { &a.value }
         fn called(a: &mut Slot<&i64>, b: &i64, c: &i64) -> &&i64 from a { &a.value }
         fn main() { }
     "
-    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
-    check(&mut program)
-    assert(rendered(&program).as_str() == "")
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?.drop()
+    check(&mut program)?
+    assert(rendered(&program)?.as_str() == "")
     let of_name = |name: &Str| {
         for def in program.defs.ids() {
             if program.name(def) == name {
@@ -369,34 +381,6 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
     }
     let (declared:, called:) = (declared: of_name("first"), called: of_name("called"))
     let tys = &program.types.lists[called.params]
-    // The regions of `a`, of `b`, of the result and of what `T` is, numbered from `first` on.
-    let stated_from = |first: usize| {
-        let regions = (first..first + 6).map(|nth| RegionId.new(nth)).collect(heap)
-        let value = |ty: TyId, run: Run| SignedValue(
-            ty:,
-            regions: &regions.as_slice()[run.start()..run.end()],
-            hidden: Vec.new(heap),
-        )
-        let of_param = Vec.from_slice(heap, &regions.as_slice()[5..])
-        let arg = Arg.Ty(tys[1])
-        let groups = [ArgRegions.new(heap, arg, of_param.move())]
-        let signed = Signed(
-            declared: declared.params,
-            ret: declared.ret,
-            sources: declared.result_from,
-            given: declared.given,
-            params: Vec.from(
-                heap,
-                [Some(value(tys[0], Run.new(0, 2))), Some(value(tys[1], Run.new(2, 3)))],
-            ),
-            result: value(called.ret, Run.new(3, 5)),
-            groups: &groups,
-            same: None,
-        )
-        mut stated = Vec<Stated>.new(heap)
-        state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)
-        stated
-    }
     // `a` may be changed, so what its `T` refers to is one with the argument's; `b` outlives that,
     // and that the result's; the result lives no longer than the reference `a`.
     let expected = [
@@ -407,7 +391,34 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
         (long: 0, short: 3),
     ]
     for first in &[1_usize, 40] {
-        let stated = stated_from(*first)
+        // Those of `a`, of `b`, of the result and of what `T` is.
+        mut regions = Vec<RegionId>.new(heap)
+        for nth in *first..*first + 6 {
+            regions.push(RegionId.new(nth))?
+        }
+        let value = |ty: TyId, run: Run| SignedValue(
+            ty:,
+            regions: &regions.as_slice()[run.start()..run.end()],
+            hidden: Vec.new(heap),
+        )
+        let of_param = Vec.from_slice(heap, &regions.as_slice()[5..])?
+        let arg = Arg.Ty(tys[1])
+        let groups = [ArgRegions.new(heap, arg, of_param.move())]
+        let signed = Signed(
+            declared: declared.params,
+            ret: declared.ret,
+            sources: declared.result_from,
+            given: declared.given,
+            params: Vec.from(
+                heap,
+                [Some(value(tys[0], Run.new(0, 2))), Some(value(tys[1], Run.new(2, 3)))],
+            )?,
+            result: value(called.ret, Run.new(3, 5)),
+            groups: &groups,
+            same: None,
+        )
+        mut stated = Vec<Stated>.new(heap)
+        state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)?
         assert(stated.len() == expected.len())
         for nth in 0..expected.len() {
             let (long:, short:) = expected[nth]
@@ -415,9 +426,10 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
             assert(stated[nth].short == RegionId.new(*first + short))
         }
     }
+    Ok(())
 }
 
-test "what is assumed is followed to its end" fn(heap: Heap) {
+test "what is assumed is followed to its end" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let pairs = [
         (long: 1_usize, short: 2_usize),
         (long: 2, short: 3),
@@ -427,9 +439,9 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
     let stated = pairs
         .iter()
         .map(|(long:, short:)| Stated(long: RegionId.new(*long), short: RegionId.new(*short)))
-        .collect(heap)
-    mut assumed = Assumed.new(heap, &stated, 6)
-    mut known = BitSet<Region>.new(heap, assumed.region_count())
+        .collect(heap)?
+    mut assumed = Assumed.new(heap, &stated, 6)?
+    mut known = BitSet<Region>.new(heap, assumed.region_count())?
     // A ring, one of constant data, which outlives all, one with nothing stated, and two at once.
     let expected: &[(longs: &[usize], outlived: &Str)] = &[
         (longs: &[1], outlived: "123"),
@@ -441,12 +453,13 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
     for (longs:, outlived:) in expected {
         known.clear()
         for long in *longs {
-            assumed.add_outlived_by(RegionId.new(*long), &mut known)
+            assumed.add_outlived_by(RegionId.new(*long), &mut known)?
         }
         mut found = String.new(heap)
         for region in &known {
-            found.append(region.index())
+            found.append(region.index())?
         }
         assert(found.as_str() == *outlived)
     }
+    Ok(())
 }

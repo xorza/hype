@@ -19,18 +19,22 @@ pub fn signed_server_kx(
     heap: Heap,
     randoms: &ConnectionRandoms,
     params: &ServerEcdhParams,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, OutOfMemory> {
     mut message = Vec<u8>.new(heap)
-    message.push_all(&randoms.client.bytes)
-    message.push_all(&randoms.server.bytes)
-    params.encode(&mut message)
-    message
+    message.push_all(&randoms.client.bytes)?
+    message.push_all(&randoms.server.bytes)?
+    params.encode(&mut message)?
+    Ok(message.move())
 }
 
 /// Sends one message of the handshake, and notes it.
-pub fn emit(common: &mut CommonState, transcript: &mut HandshakeHash, message: &HandshakePayload) {
-    let m = PlainMessage.build_handshake(common.heap, .Tls12, message)
-    transcript.add(&m.payload)
+pub fn emit(
+    common: &mut CommonState,
+    transcript: &mut HandshakeHash,
+    message: &HandshakePayload,
+) -> Result<(), OutOfMemory> {
+    let m = PlainMessage.build_handshake(common.heap, .Tls12, message)?
+    transcript.add(&m.payload)?
     common.send_msg(&m)
 }
 
@@ -39,14 +43,14 @@ pub fn emit_ccs_and_finished(
     common: &mut CommonState,
     transcript: &mut HandshakeHash,
     secrets: &ConnectionSecrets,
-) {
-    common.send_msg(&PlainMessage.build_change_cipher_spec(common.heap))
+) -> Result<(), OutOfMemory> {
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.heap)?)?
     common.record_layer.set_message_encrypter(
         .Tls12(secrets.encrypter(common.side)),
         secrets.suite.aead.confidentiality_limit(),
     )
     let verify_data = secrets.verify_data(&transcript.current_hash(), common.side)
-    let finished = Payload(bytes: Vec.from_slice(common.heap, &verify_data))
+    let finished = Payload(bytes: Vec.from_slice(common.heap, &verify_data)?)
     emit(common, transcript, &.Finished(finished.move()))
 }
 
@@ -84,14 +88,14 @@ pub fn receive_finished(
     if !constant_time_compare(&expected, &finished.bytes) {
         fail common.send_fatal_alert(.DecryptError, .DecryptError)
     }
-    transcript.add(encoded)
+    transcript.add(encoded)?
     return Ok(())
 }
 
 /// Everything has been set up: what comes are the bytes of a program.
 pub fn receive_traffic(common: &mut CommonState, m: &Message) -> Result<(), Error> {
     match &m.payload {
-        .ApplicationData(payload) => common.take_received_plaintext(*payload),
+        .ApplicationData(payload) => common.take_received_plaintext(*payload)?,
         _ => fail inappropriate_message(m),
     }
     return Ok(())

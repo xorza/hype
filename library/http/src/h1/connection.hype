@@ -61,22 +61,28 @@ enum Written {
 }
 
 impl Connection {
-    pub fn new(heap: Heap, transport: Transport, end: End) -> Connection from (transport, end) {
-        let limits = end.message_limits()
-        let reading = Channel<Reader>.new(heap, 1)
-        reading.try_send(Reader.new(heap, limits)).drop()
-        let writing = Channel<Writer>.new(heap, 1)
-        writing.try_send(Writer.new(heap, end.pace())).drop()
-        Connection(
-            transport: transport.move(),
-            end:,
-            reading: reading.move(),
-            writing: writing.move(),
-            pace: end.pace(),
-            standing: Monitor.new(
-                Standing(is_read: true, written: .Whole, is_last: false, waits: false),
+    /// `transport` is closed where there is no memory for it.
+    pub fn new{Net}(
+        heap: Heap,
+        transport: Transport,
+        end: End,
+    ) -> Result<Connection, OutOfMemory> from (transport, end) {
+        let (reading:, writing:) = turns(heap, end) catch error {
+            transport.move().close()
+            fail error
+        }
+        Ok(
+            Connection(
+                transport: transport.move(),
+                end:,
+                reading: reading.move(),
+                writing: writing.move(),
+                pace: end.pace(),
+                standing: Monitor.new(
+                    Standing(is_read: true, written: .Whole, is_last: false, waits: false),
+                ),
+                heard_at_ns: Atomic.new(0),
             ),
-            heard_at_ns: Atomic.new(0),
         )
     }
 
@@ -278,7 +284,8 @@ impl Connection {
     ) -> Result<(), HttpError> {
         mut writer = self.writing.receive().await()?
         let result = job(&mut writer).await()
-        if result is .Err(_) {
+        if result is .Err(error) {
+            writer.give_up(error)
             self.standing.lock(|standing| standing.written = .Failed)
         }
         self.writing.try_send(writer.move()).drop()
@@ -292,12 +299,13 @@ impl Connection {
 
     /// The trailers of the body, which was read to its end.
     pub async fn trailers(self: &Self, heap: Heap) -> Result<Headers, HttpError> {
-        self.in_turn(async |reader| {
+        let trailers = self.in_turn(async |reader| {
             if !reader.is_body_read() {
                 panic("trailers stand behind the body, which is not read to its end")
             }
             reader.trailers.copied(heap)
-        }).await()
+        }).await()?
+        Ok(trailers.move()?)
     }
 
     /// Writes more of the body.
@@ -349,7 +357,10 @@ impl Connection {
         self.transport.peer()
     }
 
-    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    pub fn peer_certificates<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         self.transport.peer_certificates(alloc)
     }
 
@@ -357,4 +368,16 @@ impl Connection {
         let Connection(transport:, ..) = self.move()
         transport.move().close()
     }
+}
+
+/// What the one that reads and the one that writes take out.
+fn turns(
+    heap: Heap,
+    end: End,
+) -> Result<(reading: Channel<Reader>, writing: Channel<Writer>), OutOfMemory> {
+    let reading = Channel<Reader>.new(heap, 1)?
+    reading.try_send(Reader.new(heap, end.message_limits())?).drop()
+    let writing = Channel<Writer>.new(heap, 1)?
+    writing.try_send(Writer.new(heap, end.pace())).drop()
+    Ok((reading: reading.move(), writing: writing.move()))
 }

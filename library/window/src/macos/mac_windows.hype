@@ -20,7 +20,7 @@ use macos.shared_window.SharedWindow
 use macos.text_input.{Composition, KeptArea}
 use monitor.{Monitor, MonitorId}
 use news.News
-use placed.{end_placed, room}
+use placed.{end_placed, end_room, room}
 use platform.macos.{app_kit, core_foundation}
 use platform.macos.app_kit.{AppKitMethods, NSDefaultRunLoopMode, NSRunLoopCommonModes}
 use platform.macos.core_foundation.{
@@ -52,7 +52,7 @@ pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
         fail .NoDesktop
     }
     unsafe { CFRelease(session) }
-    let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
+    let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) })?)?
     Ok(windows.move())
 }
 
@@ -64,14 +64,19 @@ pub fn in_pool<T>(run: fn() -> T) -> T {
     result.move()
 }
 
-unsafe fn new_session(heap: Heap) -> MacWindows {
-    unsafe {
+unsafe fn new_session(heap: Heap) -> Result<MacWindows, OutOfMemory> {
+    Ok(unsafe {
         let methods = AppKitMethods.load()
         view.make_classes()
         let shared = methods.application.sharedApplication
         let application = (shared.call)(class("NSApplication\0"), shared.name)
-        let state: *mut State = room(heap)
+        let state: *mut State = room(heap)?
         let info: *mut u8 = state.cast()
+        let alarm = loop_alarm.open(info, woken)
+        let waker = Waker.new(heap, Alarm(number: alarm)) catch _ {
+            end_room(heap, state)
+            fail OutOfMemory()
+        }
         state.write(
             State(
                 heap:,
@@ -79,7 +84,7 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
                 application:,
                 delegate: methods.object.of(class(view.DELEGATE)),
                 observer: Id(),
-                waker: Waker.new(heap, Alarm(number: loop_alarm.open(info, woken))),
+                waker: waker.move(),
                 windows: Vec.new(heap),
                 inbox: Inbox.new(heap),
                 keyboard: Keyboard.new(heap),
@@ -108,12 +113,19 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes)
         (*state).observer = observer
         set_owner((*state).delegate, Some(info))
-        start_application(heap, &methods, application, (*state).delegate)
-        MacWindows(state:)
-    }
+        // It ends all of it where what follows fails.
+        let windows = MacWindows(state:)
+        start_application(heap, &methods, application, (*state).delegate)?
+        windows.move()
+    })
 }
 
-unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id, delegate: Id) {
+unsafe fn start_application(
+    heap: Heap,
+    methods: &AppKitMethods,
+    application: Id,
+    delegate: Id,
+) -> Result<(), OutOfMemory> {
     unsafe {
         let ask = &methods.foundation
         let bundle = (ask.mainBundle.call)(class("NSBundle\0"), ask.mainBundle.name)
@@ -122,12 +134,13 @@ unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id
             let set = methods.application.setActivationPolicy_
             (set.call)(application, set.name, app_kit.NSApplicationActivationPolicyRegular).drop()
         }
-        menu.set(heap, methods, application)
+        menu.set(heap, methods, application)?
         let set = methods.application.setDelegate_
         (set.call)(application, set.name, delegate)
         let finish = methods.application.finishLaunching
         (finish.call)(application, finish.name)
     }
+    Ok(())
 }
 
 /// Another thread raised the alarm.
@@ -200,12 +213,13 @@ unsafe fn wait(state: *mut State) {
 }
 
 impl MacWindows {
-    unsafe fn new_window(self: &mut Self, options: WindowOptions) -> WindowId {
+    unsafe fn new_window(self: &mut Self, options: WindowOptions) -> Result<WindowId, OutOfMemory> {
         let state = self.state
-        unsafe {
+        Ok(unsafe {
             let heap = (*state).heap
             let methods = (*state).methods
             let of = &methods.window
+            (*state).windows.reserve(1)?
             let alloc = methods.object.alloc
             let window = (of.initWithContentRect_styleMask_backing_defer_.call)(
                 (alloc.call)(class("NSWindow\0"), alloc.name),
@@ -251,7 +265,19 @@ impl MacWindows {
                 view,
                 layer,
                 is_first,
-            )
+            ) catch _ {
+                set_owner(view, None)
+                (of.close.call)(window, of.close.name)
+                objc_release(window)
+                objc_release(view)
+                fail OutOfMemory()
+            }
+            if (*state).inbox.open(News.new(id, scale)) is Err(_) {
+                set_owner(view, None)
+                (of.close.call)(window, of.close.name)
+                SharedWindow.release(shared)
+                fail OutOfMemory()
+            }
             let init = methods.view.initWithClient_
             let input = (alloc.call)(class("NSTextInputContext\0"), alloc.name)
             let frame = Frame(
@@ -269,8 +295,7 @@ impl MacWindows {
                 state: WindowState(),
                 wish: Wish(),
             )
-            (*state).inbox.open(News.new(id, scale))
-            (*state).windows.push(frame.move())
+            (*state).windows.push(frame.move()) catch _ { unreachable() }
             (of.setDelegate_.call)(window, of.setDelegate_.name, view)
             if options.takes_files {
                 drag.take_files(&methods, view)
@@ -279,7 +304,7 @@ impl MacWindows {
             let news = (*state).inbox.news_mut(id)
             news.open(news.pixels, scale)
             id
-        }
+        })
     }
 
     /// One whose methods find the session, and that hears of the pointer.
@@ -347,7 +372,7 @@ impl Windows for MacWindows {
         unsafe {
             (*state).is_stopped = false
             (*state).listener = Some(Listener(windows:, turn: turn.cast()))
-            while !(*state).is_stopped {
+            while !(*state).is_stopped && !(*state).inbox.events.is_short() {
                 in_pool(|| unsafe {
                     State.tell(state)
                     if !(*state).is_stopped {
@@ -356,6 +381,7 @@ impl Windows for MacWindows {
                 })
             }
             (*state).listener = None
+            (*state).inbox.check()?
         }
         Ok(())
     }
@@ -368,45 +394,55 @@ impl Windows for MacWindows {
         unsafe { (*self.state).waker.clone() }
     }
 
-    fn has(self: &Self, _feature: Feature) -> bool {
-        true
+    fn has(self: &Self, _feature: Feature) -> Result<bool, OutOfMemory> {
+        Ok(true)
     }
 
-    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
+    fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         let state = self.state
-        in_pool(|| unsafe { monitors.list(heap, &(*state).methods) })
+        in_pool(|| Ok(unsafe { monitors.list(heap, &(*state).methods)? }))
     }
 
-    fn set_clipboard(self: &mut Self, text: &Str) {
+    fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         let state = self.state
         in_pool(|| unsafe { clipboard.set(&(*state).methods, text) })
+        Ok(())
     }
 
-    fn ask_clipboard(self: &mut Self) {
+    fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
         let state = self.state
-        in_pool(|| unsafe {
-            let text = clipboard.text((*state).heap, &(*state).methods)
-            (*state).inbox.events.push(.ClipboardRead(text.move()))
+        in_pool(|| {
+            unsafe {
+                let text = clipboard.text((*state).heap, &(*state).methods)?
+                (*state).inbox.events.push(.ClipboardRead(text.move()))
+            }
+            Ok(())
         })
     }
 
-    fn listen_to_pads(self: &mut Self) {
+    fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         let state = self.state
-        in_pool(|| unsafe {
-            if (*state).pad_devices is None {
-                let devices = PadDevices.new((*state).heap, (*state).delegate)
-                (*state).pad_devices = Some(devices.move())
-                let State(methods:, inbox:, pad_devices:, ..) = &mut *state
-                if pad_devices is Some(devices) {
-                    devices.find_all(methods, &mut inbox.pads, &mut inbox.events)
+        in_pool(|| {
+            unsafe {
+                if (*state).pad_devices is None {
+                    let devices = PadDevices.new((*state).heap, (*state).delegate)
+                    (*state).pad_devices = Some(devices.move())
+                    let State(methods:, inbox:, pad_devices:, ..) = &mut *state
+                    if pad_devices is Some(devices) {
+                        devices.find_all(methods, &mut inbox.pads, &mut inbox.events)?
+                    }
                 }
             }
+            Ok(())
         })
     }
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
-        let id = in_pool(|| unsafe { self.new_window(options) })
-        self.set_title(id, options.title)
+        let id = in_pool(|| unsafe { self.new_window(options) })?
+        self.set_title(id, options.title) catch _ {
+            self.close(id)
+            fail .OutOfMemory
+        }
         Ok(id)
     }
 
@@ -446,7 +482,7 @@ impl Windows for MacWindows {
         unsafe { (*self.state).inbox.news(window).scale }
     }
 
-    fn set_title(self: &mut Self, window: WindowId, title: &Str) {
+    fn set_title(self: &mut Self, window: WindowId, title: &Str) -> Result<(), OutOfMemory> {
         let state = self.state
         in_pool(|| unsafe {
             let set = (*state).methods.window.setTitle_
@@ -454,6 +490,7 @@ impl Windows for MacWindows {
             (set.call)((*state).window(window).window, set.name, title)
             objc_release(title)
         })
+        Ok(())
     }
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
@@ -516,7 +553,11 @@ impl Windows for MacWindows {
         in_pool(|| unsafe { State.grant(state, window) })
     }
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>) {
+    fn enter_fullscreen(
+        self: &mut Self,
+        window: WindowId,
+        monitor: Option<MonitorId>,
+    ) -> Result<(), OutOfMemory> {
         let state = self.state
         unsafe {
             let wish = &mut (*state).window_mut(window).wish
@@ -524,6 +565,7 @@ impl Windows for MacWindows {
             wish.on = monitor
         }
         in_pool(|| unsafe { State.grant(state, window) })
+        Ok(())
     }
 
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
@@ -543,45 +585,59 @@ impl Windows for MacWindows {
         in_pool(|| unsafe { State.grant(state, window) })
     }
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
+    fn set_text_area(
+        self: &mut Self,
+        window: WindowId,
+        area: Option<&TextArea>,
+    ) -> Result<(), OutOfMemory> {
         let state = self.state
-        in_pool(|| unsafe {
-            let heap = (*state).heap
-            let frame = (*state).window_mut(window)
-            // Many programs say it with each picture.
-            if &frame.text_area is Some(kept) && area is Some(area) && kept.is_of(area) {
-                return
+        in_pool(|| {
+            unsafe {
+                let heap = (*state).heap
+                let frame = (*state).window_mut(window)
+                // Many programs say it with each picture.
+                if &frame.text_area is Some(kept) && area is Some(area) && kept.is_of(area) {
+                    return Ok(())
+                }
+                let area = match area {
+                    Some(area) => KeptArea.new(heap, area)?,
+                    None => None,
+                }
+                let is_on = area is Some(_)
+                frame.text_area = area.move()
+                let input = frame.input
+                let of = &(*state).methods.view
+                if is_on {
+                    let renew = of.invalidateCharacterCoordinates
+                    (renew.call)(input, renew.name)
+                } else if (*state).composition.is_shown() {
+                    (of.discardMarkedText.call)(input, of.discardMarkedText.name)
+                    (*state).composition.end(window, &mut (*state).inbox.events)
+                }
             }
-            let area = match area {
-                Some(area) => KeptArea.new(heap, area),
-                None => None,
-            }
-            let is_on = area is Some(_)
-            frame.text_area = area.move()
-            let input = frame.input
-            let of = &(*state).methods.view
-            if is_on {
-                let renew = of.invalidateCharacterCoordinates
-                (renew.call)(input, renew.name)
-            } else if (*state).composition.is_shown() {
-                (of.discardMarkedText.call)(input, of.discardMarkedText.name)
-                (*state).composition.end(window, &mut (*state).inbox.events)
-            }
+            Ok(())
         })
     }
 
-    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+    fn ask_files(
+        self: &mut Self,
+        window: WindowId,
+        dialog: &FileDialog,
+    ) -> Result<(), OutOfMemory> {
         let state = self.state
-        in_pool(|| unsafe {
-            let (handle:, view:, is_asked:) = {
-                let frame = (*state).window(window)
-                (handle: frame.window, view: frame.view, is_asked: frame.panel is Some(_))
+        in_pool(|| {
+            unsafe {
+                let (handle:, view:, is_asked:) = {
+                    let frame = (*state).window(window)
+                    (handle: frame.window, view: frame.view, is_asked: frame.panel is Some(_))
+                }
+                if is_asked {
+                    panic("${ASKED}")
+                }
+                let panel = file_panel.show(&(*state).methods, handle, view, dialog)
+                (*state).window_mut(window).panel = Some(panel)
             }
-            if is_asked {
-                panic("${ASKED}")
-            }
-            let panel = file_panel.show(&(*state).methods, handle, view, dialog)
-            (*state).window_mut(window).panel = Some(panel)
+            Ok(())
         })
     }
 

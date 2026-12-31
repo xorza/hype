@@ -21,20 +21,21 @@ impl KeyWriter {
         KeyWriter(bytes: Vec.new(heap))
     }
 
-    export fn put(self: &mut Self, part: &[u8]) {
-        self.put_count(part.len())
+    export fn put(self: &mut Self, part: &[u8]) -> Result<(), OutOfMemory> {
+        self.put_count(part.len())?
         self.bytes.push_all(part)
     }
 
-    export fn put_text(self: &mut Self, part: &Str) {
+    export fn put_text(self: &mut Self, part: &Str) -> Result<(), OutOfMemory> {
         self.put(part.as_bytes())
     }
 
     /// How many parts follow, or any number: 8 bytes, which need no length.
-    export fn put_count(self: &mut Self, count: usize) {
+    export fn put_count(self: &mut Self, count: usize) -> Result<(), OutOfMemory> {
         for nth in 0_u64..8 {
-            self.bytes.push(u8.wrapping_from(u64.from(count) >> 8 * nth))
+            self.bytes.push(u8.wrapping_from(u64.from(count) >> 8 * nth))?
         }
+        Ok(())
     }
 
     export fn key(self: &Self) -> Key {
@@ -42,27 +43,29 @@ impl KeyWriter {
     }
 }
 
-test "parts run together in no key" fn(heap: Heap) {
-    let key_of = |parts: &[&Str]| {
-        mut writer = KeyWriter.new(heap)
-        for part in parts {
-            writer.put_text(*part)
-        }
-        writer.key()
+@when(test)
+fn key_of(heap: Heap, parts: &[&Str]) -> Result<Key, OutOfMemory> {
+    mut writer = KeyWriter.new(heap)
+    for part in parts {
+        writer.put_text(*part)?
     }
+    Ok(writer.key())
+}
+
+test "parts run together in no key" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // Of nothing.
     assert(
-        String.from(heap, key_of(&[])).as_str() ==
+        String.from(heap, key_of(heap, &[])?)?.as_str() ==
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     )
     let keys = [
-        key_of(&[]),
-        key_of(&[""]),
-        key_of(&["", ""]),
-        key_of(&["ab", "c"]),
-        key_of(&["a", "bc"]),
-        key_of(&["abc"]),
-        key_of(&["c", "ab"]),
+        key_of(heap, &[])?,
+        key_of(heap, &[""])?,
+        key_of(heap, &["", ""])?,
+        key_of(heap, &["ab", "c"])?,
+        key_of(heap, &["a", "bc"])?,
+        key_of(heap, &["abc"])?,
+        key_of(heap, &["c", "ab"])?,
     ]
     for nth in 0..keys.len() {
         for other in 0..keys.len() {
@@ -71,6 +74,7 @@ test "parts run together in no key" fn(heap: Heap) {
     }
     // The length, low byte first, and the part.
     mut writer = KeyWriter.new(heap)
-    writer.put_text("ab")
+    writer.put_text("ab")?
     assert(writer.key().digest == digest(&[2, 0, 0, 0, 0, 0, 0, 0, 0x61, 0x62]))
+    Ok(())
 }

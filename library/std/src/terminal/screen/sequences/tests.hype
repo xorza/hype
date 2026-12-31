@@ -6,38 +6,39 @@ use terminal.event.{Event, Key, Modifiers}
 use terminal.screen.sequences.{PASTED_MAX, Sequences}
 
 /// What `parts` give, each of which comes after the one before, and in the end nothing more.
-fn events(heap: Heap, parts: &[&[u8]]) -> Vec<Event> {
+fn events(heap: Heap, parts: &[&[u8]]) -> Result<Vec<Event>, OutOfMemory> {
     mut sequences = Sequences.new(heap)
     mut events = Vec<Event>.new(heap)
     for part in parts {
-        sequences.push(*part)
-        while sequences.next(false) is Some(event) {
-            events.push(event.move())
+        sequences.push(*part)?
+        while sequences.next(false)? is Some(event) {
+            events.push(event.move())?
         }
     }
-    while sequences.next(true) is Some(event) {
-        events.push(event.move())
+    while sequences.next(true)? is Some(event) {
+        events.push(event.move())?
     }
     assert(!sequences.is_waiting())
-    events
+    Ok(events.move())
 }
 
 /// Holds what `text` gives to one key, at once and cut at each byte.
-fn gives(heap: Heap, text: &Str, key: Key, held: Modifiers) {
+fn gives(heap: Heap, text: &Str, key: Key, held: Modifiers) -> Result<(), OutOfMemory> {
     let bytes = text.as_bytes()
     for cut in 0..bytes.len() {
-        let events = events(heap, &[&bytes[..cut], &bytes[cut..]])
+        let events = events(heap, &[&bytes[..cut], &bytes[cut..]])?
         if events.len() != 1 || events[0] != .Pressed(key:, held:) {
             panic("`${text}` cut at ${cut} gives ${events.len()} events, and none is ${key} alone")
         }
     }
+    Ok(())
 }
 
 comptime SHIFT: Modifiers = Modifiers(has_shift: true)
 comptime CTRL: Modifiers = Modifiers(has_ctrl: true)
 comptime ALT: Modifiers = Modifiers(has_alt: true)
 
-test "a key by itself" fn(heap: Heap) {
+test "a key by itself" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (text:, key:) in &[
         (text: "a", key: Key.Char('a')),
         (text: "A", key: .Char('A')),
@@ -94,11 +95,12 @@ test "a key by itself" fn(heap: Heap) {
         // The lock of the numbers and of the capitals is none that is held: 1 + 64 + 128.
         (text: "\x1b[1;193A", key: .Up),
     ] {
-        gives(heap, *text, *key, Modifiers())
+        gives(heap, *text, *key, Modifiers())?
     }
+    Ok(())
 }
 
-test "a key with others" fn(heap: Heap) {
+test "a key with others" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shift_ctrl = Modifiers(has_shift: true, has_ctrl: true)
     let ctrl_alt = Modifiers(has_ctrl: true, has_alt: true)
     for (text:, key:, held:) in &[
@@ -144,11 +146,12 @@ test "a key with others" fn(heap: Heap) {
         (text: "\x1b[27;5;13~", key: .Enter, held: CTRL),
         (text: "\x1b[27;6;67~", key: .Char('C'), held: CTRL),
     ] {
-        gives(heap, *text, *key, *held)
+        gives(heap, *text, *key, *held)?
     }
+    Ok(())
 }
 
-test "what is no key is passed over whole" fn(heap: Heap) {
+test "what is no key is passed over whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let long = "\x1b[1111111111222222222233333333334444444444555555555566666666667777777777;5A"
     for text in &[
         // Where the cursor is, what the terminal is, a key that is let go, one that means nothing here, and more numbers than any has.
@@ -170,20 +173,21 @@ test "what is no key is passed over whole" fn(heap: Heap) {
         "\x1b[11111111112222222222333333333344444444445555555555666666666677A",
         "\x1b\x1b[1111111111222222222233333333334444444444555555555566666666667A",
     ] {
-        let bytes = String.from(heap, "${*text}x")
+        let bytes = String.from(heap, "${*text}x")?
         let bytes = bytes.as_str().as_bytes()
         for cut in 0..bytes.len() {
-            let events = events(heap, &[&bytes[..cut], &bytes[cut..]])
+            let events = events(heap, &[&bytes[..cut], &bytes[cut..]])?
             let last = Event.Pressed(key: .Char('x'), held: Modifiers())
             // The `Z` is what follows the start of a key of Linux' console.
             assert(events.last() == Some(&last))
             assert(events.len() == if text.ends_with('Z') { 2 } else { 1 })
         }
     }
+    Ok(())
 }
 
-test "keys that come at once are each one" fn(heap: Heap) {
-    let given = events(heap, &["\x1b[Aa\x1b[1;5B\x1b\x1bb\x1b\x1b".as_bytes()])
+test "keys that come at once are each one" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let given = events(heap, &["\x1b[Aa\x1b[1;5B\x1b\x1bb\x1b\x1b".as_bytes()])?
     let expected = [
         (key: Key.Up, held: Modifiers()),
         (key: .Char('a'), held: Modifiers()),
@@ -197,41 +201,45 @@ test "keys that come at once are each one" fn(heap: Heap) {
     for at in 0..expected.len() {
         assert(given[at] == .Pressed(key: expected[at].key, held: expected[at].held))
     }
+    Ok(())
 }
 
-test "bytes that are no character" fn(heap: Heap) {
-    let shown = |bytes: &[u8]| {
-        mut shown = String.new(heap)
-        for event in &events(heap, &[bytes]) {
-            match event {
-                .Pressed(key: .Char(c), held: _) => shown.append(*c),
-                _ => panic("it is no character"),
-            }
+/// The characters that `bytes` give.
+fn shown(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
+    mut shown = String.new(heap)
+    for event in &events(heap, &[bytes])? {
+        match event {
+            .Pressed(key: .Char(c), held: _) => shown.append(*c)?,
+            _ => panic("it is no character"),
         }
-        shown
     }
-    // Latin-1's `é`, the end of a character with no start, and one past the last that there is.
-    assert(shown(&[0xe9]).as_str() == "\u{fffd}")
-    assert(shown(&[0xe9, 0x61]).as_str() == "\u{fffd}a")
-    assert(shown(&[0xe9, 0x61, 0x62, 0x63]).as_str() == "\u{fffd}abc")
-    assert(shown(&[0x80, 0x61]).as_str() == "\u{fffd}a")
-    // As much of a character as is there is one.
-    assert(shown(&[0xe2, 0x82, 0x62]).as_str() == "\u{fffd}b")
-    assert(shown(&[0xe2, 0x82]).as_str() == "\u{fffd}")
-    assert(shown(&[0xf4, 0x90, 0x80, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
-    assert(shown(&[0xed, 0xa0, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}")
+    Ok(shown.move())
 }
 
-test "what is pasted is one event" fn(heap: Heap) {
+test "bytes that are no character" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    // Latin-1's `é`, the end of a character with no start, and one past the last that there is.
+    assert(shown(heap, &[0xe9])?.as_str() == "\u{fffd}")
+    assert(shown(heap, &[0xe9, 0x61])?.as_str() == "\u{fffd}a")
+    assert(shown(heap, &[0xe9, 0x61, 0x62, 0x63])?.as_str() == "\u{fffd}abc")
+    assert(shown(heap, &[0x80, 0x61])?.as_str() == "\u{fffd}a")
+    // As much of a character as is there is one.
+    assert(shown(heap, &[0xe2, 0x82, 0x62])?.as_str() == "\u{fffd}b")
+    assert(shown(heap, &[0xe2, 0x82])?.as_str() == "\u{fffd}")
+    assert(shown(heap, &[0xf4, 0x90, 0x80, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
+    assert(shown(heap, &[0xed, 0xa0, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}")
+    Ok(())
+}
+
+test "what is pasted is one event" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let sent = "\x1b[200~a\r\nb\rc\nd\x1b[Aé\r\x1b[201~x".as_bytes()
     let expected = "a\nb\nc\nd\x1b[Aé\n"
     for cut in 0..sent.len() {
-        let events = events(heap, &[&sent[..cut], &sent[cut..]])
+        let events = events(heap, &[&sent[..cut], &sent[cut..]])?
         assert(events.len() == 2)
-        assert(events[0] == .Pasted(String.from(heap, expected)))
+        assert(events[0] == .Pasted(String.from(heap, expected)?))
         assert(events[1] == .Pressed(key: .Char('x'), held: Modifiers()))
     }
-    let nothing = events(heap, &["\x1b[200~\x1b[201~".as_bytes()])
+    let nothing = events(heap, &["\x1b[200~\x1b[201~".as_bytes()])?
     assert(nothing.len() == 1)
     assert(nothing[0] == .Pasted(String.new(heap)))
     // As much of a character as is there is one U+FFFD, before another and at the end.
@@ -241,24 +249,27 @@ test "what is pasted is one event" fn(heap: Heap) {
             &[0x1b_u8, 0x5b, 0x32, 0x30, 0x30, 0x7e, 0xe2, 0x82, 0x62, 0xe2, 0x82],
             "\x1b[201~".as_bytes(),
         ],
-    )
+    )?
     assert(cut.len() == 1)
-    assert(cut[0] == .Pasted(String.from(heap, "\u{fffd}b\u{fffd}")))
+    assert(cut[0] == .Pasted(String.from(heap, "\u{fffd}b\u{fffd}")?))
+    Ok(())
 }
 
-test "a long paste comes in parts that cut no character and no end of a line" fn(heap: Heap) {
+test "a long paste comes in parts that cut no character and no end of a line" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // One byte before the most, a character of two or an end of a line of two.
     for (at_cut:, first:) in &[
         (at_cut: "é", first: PASTED_MAX - 1),
         (at_cut: "\r\n", first: PASTED_MAX - 1),
         (at_cut: "ab", first: PASTED_MAX),
     ] {
-        mut sent = String.from(heap, "\x1b[200~")
+        mut sent = String.from(heap, "\x1b[200~")?
         for _ in 0..PASTED_MAX - 1 {
-            sent.append("x")
+            sent.append("x")?
         }
-        sent.append("${*at_cut}end\x1b[201~")
-        let events = events(heap, &[sent.as_str().as_bytes()])
+        sent.append("${*at_cut}end\x1b[201~")?
+        let events = events(heap, &[sent.as_str().as_bytes()])?
         assert(events.len() == 2)
         let len = |nth: usize| match &events[nth] {
             .Pasted(text) => text.len(),
@@ -269,4 +280,5 @@ test "a long paste comes in parts that cut no character and no end of a line" fn
         let all = PASTED_MAX - 1 + (if *at_cut == "\r\n" { 1 } else { 2 }) + "end".len()
         assert(len(0) + len(1) == all)
     }
+    Ok(())
 }

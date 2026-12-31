@@ -5,8 +5,8 @@ Package(
 //- src/main.hype
 // A value put past the place after the last.
 
-fn main(heap: Heap) {
-    mut list = Vec.from(heap, [1_i32])
-    list.insert(1, 2)
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    mut list = Vec.from(heap, [1_i32])?
+    list.insert(1, 2)?
     list.insert(3, 4)
 }

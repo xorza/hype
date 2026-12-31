@@ -65,21 +65,22 @@ fn is_read<T: Reads>(of: &T, value: &T.Out) -> bool {
     true
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut lent = Vec<u8>.new(heap)
     let is_beside = beside(&lent, &7_u8)
-    lent.push(1_u8)
+    lent.push(1_u8)?
     mut asked = Vec<u16>.new(heap)
     let is_there = is_held(last_of(&asked))
-    asked.push(2_u16)
+    asked.push(2_u16)?
     Out.print("${is_beside} ${is_there} ${lent[0]} ${asked[0]}")
     // Which impl it is says what the call inside gives.
     mut bytes = Vec<u8>.new(heap)
     let is_byte = is_held(read_of(&bytes))
-    bytes.push(1_u8)
+    bytes.push(1_u8)?
     mut flags = Vec<bool>.new(heap)
     let is_flag = is_held(read_of(&flags))
     let is_same = is_read(&flags, &Some(7_u8))
-    flags.push(true)
+    flags.push(true)?
     Out.print("${is_byte} ${is_flag} ${is_same} ${bytes[0]} ${flags[0]}")
+    Ok(())
 }

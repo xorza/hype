@@ -13,6 +13,8 @@ export enum ArchiveError {
     /// It gives more than may be, or what says a name is longer than any are.
     TooLarge,
     Unsupported(what: Unsupported),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for ArchiveError {
@@ -23,7 +25,14 @@ impl Show for ArchiveError {
             .CutShort => out.write("the archive is cut short"),
             .TooLarge => out.write("the archive holds more than is allowed"),
             .Unsupported(what) => out.write("${what} is not supported"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for ArchiveError {
+    fn from(_error: OutOfMemory) -> ArchiveError {
+        ArchiveError.OutOfMemory
     }
 }
 

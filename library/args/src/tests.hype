@@ -24,9 +24,9 @@ enum Style { Plain, DryRun }
 struct Count { n: u32 }
 
 impl Value for Count {
-    fn read(_heap: Heap, text: &Str) -> Option<Count> {
-        let n = u32.parse(text) catch _ { return None }
-        if n == 0 { None } else { Some(Count(n:)) }
+    fn read(_heap: Heap, text: &Str) -> Result<Option<Count>, OutOfMemory> {
+        let n = u32.parse(text) catch _ { return Ok(None) }
+        Ok(if n == 0 { None } else { Some(Count(n:)) })
     }
 
     fn takes(out: &mut Writer) {
@@ -63,17 +63,18 @@ struct Case { args: &[&Str], says: &Str }
 comptime ABOUT: About = About(name: "tool", version: "1.2.0", says: "Tests things")
 
 /// Reads `args`, and shows what comes of it.
-fn read<T: Args + Show>(heap: Heap, args: &[&Str]) -> String {
+fn read<T: Args + Show>(heap: Heap, args: &[&Str]) -> Result<String, OutOfMemory> {
     match T.parse(heap, &ABOUT, args) {
         Ok(value) => String.from(heap, &value),
         Err(stop) => told(heap, stop.move()),
     }
 }
 
-fn told(heap: Heap, stop: Stop) -> String {
+fn told(heap: Heap, stop: Stop) -> Result<String, OutOfMemory> {
     match stop.move() {
-        .Help(text) | .Version(text) => text.move(),
+        .Help(text) | .Version(text) => Ok(text.move()),
         .Wrong(error:, command:) => String.from(heap, "${command}: ${error}"),
+        .OutOfMemory => fail OutOfMemory(),
     }
 }
 
@@ -91,67 +92,110 @@ fn plain(heap: Heap) -> Test {
     )
 }
 
-fn gives(heap: Heap, args: &[&Str], change: fn(&mut Test)) {
+fn gives(
+    heap: Heap,
+    args: &[&Str],
+    change: fn(&mut Test) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     mut wanted = plain(heap)
-    change(&mut wanted)
+    change(&mut wanted)?
     match Test.parse(heap, &ABOUT, args) {
         Ok(test) => assert(test == wanted),
-        Err(stop) => panic("${told(heap, stop.move())}"),
+        Err(stop) => panic("${told(heap, stop.move())?}"),
     }
+    Ok(())
 }
 
-test "a field is what its option or its place says" fn(heap: Heap) {
+test "a field is what its option or its place says" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = |text: &Str| String.from(heap, text)
-    gives(heap, &[], |_| { })
-    gives(heap, &["here"], |it| { it.package = Some(text("here")) })
-    gives(heap, &["--jobs", "8"], |it| { it.jobs = 8 })
-    gives(heap, &["--jobs=8"], |it| { it.jobs = 8 })
-    gives(heap, &["-j", "8"], |it| { it.jobs = 8 })
-    gives(heap, &["-j8"], |it| { it.jobs = 8 })
-    gives(heap, &["-j=8"], |it| { it.jobs = 8 })
+    gives(heap, &[], |_| { Ok(()) })?
+    gives(heap, &["here"], |it| {
+        it.package = Some(text("here")?)
+        Ok(())
+    })?
+    gives(heap, &["--jobs", "8"], |it| {
+        it.jobs = 8
+        Ok(())
+    })?
+    gives(heap, &["--jobs=8"], |it| {
+        it.jobs = 8
+        Ok(())
+    })?
+    gives(heap, &["-j", "8"], |it| {
+        it.jobs = 8
+        Ok(())
+    })?
+    gives(heap, &["-j8"], |it| {
+        it.jobs = 8
+        Ok(())
+    })?
+    gives(heap, &["-j=8"], |it| {
+        it.jobs = 8
+        Ok(())
+    })?
     gives(heap, &["--verbose", "here", "--is-short"], |it| {
         it.verbose = true
         it.is_short = true
-        it.package = Some(text("here"))
-    })
+        it.package = Some(text("here")?)
+        Ok(())
+    })?
     // Letters in one argument, the last of which may take a value.
     gives(heap, &["-vxj8"], |it| {
         it.verbose = true
         it.is_short = true
         it.jobs = 8
-    })
+        Ok(())
+    })?
     gives(heap, &["-xvj", "8"], |it| {
         it.verbose = true
         it.is_short = true
         it.jobs = 8
-    })
+        Ok(())
+    })?
     gives(heap, &["--only", "a", "b", "--only=c=d"], |it| {
-        it.only.push(text("a"))
-        it.only.push(text("c=d"))
-        it.package = Some(text("b"))
+        it.only.push(text("a")?)?
+        it.only.push(text("c=d")?)?
+        it.package = Some(text("b")?)
+        Ok(())
+    })?
+    gives(heap, &["--style", "plain"], |it| {
+        it.style = .Plain
+        Ok(())
+    })?
+    gives(heap, &["--style", "dry-run", "--times", "3"], |it| {
+        it.times = Some(Count(n: 3))
+        Ok(())
+    })?
+    gives(heap, &["--inner"], |it| {
+        it.inner = true
+        Ok(())
     })
-    gives(heap, &["--style", "plain"], |it| { it.style = .Plain })
-    gives(heap, &["--style", "dry-run", "--times", "3"], |it| { it.times = Some(Count(n: 3)) })
-    gives(heap, &["--inner"], |it| { it.inner = true })
 }
 
-test "what starts with a dash" fn(heap: Heap) {
+test "what starts with a dash" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = |text: &Str| String.from(heap, text)
     // Alone it is a value, and so is a number.
-    gives(heap, &["-"], |it| { it.package = Some(text("-")) })
-    gives(heap, &["-5"], |it| { it.package = Some(text("-5")) })
-    gives(heap, &["--only", "-.5"], |it| { it.only.push(text("-.5")) })
+    gives(heap, &["-"], |it| {
+        it.package = Some(text("-")?)
+        Ok(())
+    })?
+    gives(heap, &["-5"], |it| {
+        it.package = Some(text("-5")?)
+        Ok(())
+    })?
+    gives(heap, &["--only", "-.5"], |it| { it.only.push(text("-.5")?) })?
     // What else does is given by `=`, or after `--`.
-    gives(heap, &["--only=--verbose"], |it| { it.only.push(text("--verbose")) })
-    gives(heap, &["--only="], |it| { it.only.push(text("")) })
+    gives(heap, &["--only=--verbose"], |it| { it.only.push(text("--verbose")?) })?
+    gives(heap, &["--only="], |it| { it.only.push(text("")?) })?
     gives(heap, &["-v", "--", "--jobs"], |it| {
         it.verbose = true
-        it.package = Some(text("--jobs"))
-    })
-    gives(heap, &["--"], |_| { })
+        it.package = Some(text("--jobs")?)
+        Ok(())
+    })?
+    gives(heap, &["--"], |_| { Ok(()) })
 }
 
-test "a line that is wrong says why" fn(heap: Heap) {
+test "a line that is wrong says why" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in &[
         Case(args: &["--job", "8"], says: "no option `--job`: `--jobs` is one"),
         Case(args: &["--jbos=8"], says: "no option `--jbos`: `--jobs` is one"),
@@ -191,9 +235,10 @@ test "a line that is wrong says why" fn(heap: Heap) {
         // The first on the line.
         Case(args: &["--quiet", "--jobs"], says: "no option `--quiet`"),
     ] {
-        let said = read<Test>(heap, case.args)
-        assert(said.as_str() == String.from(heap, "tool: ${case.says}").as_str())
+        let said = read<Test>(heap, case.args)?
+        assert(said.as_str() == String.from(heap, "tool: ${case.says}")?.as_str())
     }
+    Ok(())
 }
 
 @derive(Args, Eq, Show)
@@ -205,7 +250,9 @@ struct Copy2 {
     @Rest @Arg(help: "What the copier is given") args: Vec<String>,
 }
 
-test "what has to be given is, and places are filled in their order" fn(heap: Heap) {
+test "what has to be given is, and places are filled in their order" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for case in &[
         Case(args: &[], says: "tool: `<from>` is missing"),
         Case(args: &["a"], says: "tool: `<to>` is missing"),
@@ -220,8 +267,9 @@ test "what has to be given is, and places are filled in their order" fn(heap: He
                 "Copy2(from: \"a\", to: \"b\", others: [\"c\", \"d\"], by: \"me\", args: [\"--by\", \"--\", \"e\"])",
         ),
     ] {
-        assert(read<Copy2>(heap, case.args).as_str() == case.says)
+        assert(read<Copy2>(heap, case.args)?.as_str() == case.says)
     }
+    Ok(())
 }
 
 @derive(Args, Show)
@@ -248,7 +296,9 @@ enum RemoteCommand { @Arg(help: "Add one") Add(of: Address), @Arg(help: "Name ea
 @derive(Args, Show)
 struct Address { @Place @Arg(help: "Where it is") address: String }
 
-test "a command is one of an enum's, and its options stand with those above it" fn(heap: Heap) {
+test "a command is one of an enum's, and its options stand with those above it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for case in &[
         Case(args: &["clean-up"], says: "Tool(verbose: false, from: None, command: CleanUp)"),
         Case(
@@ -282,13 +332,14 @@ test "a command is one of an enum's, and its options stand with those above it" 
         Case(args: &["help", "remot"], says: "tool: no command `remot`: `remote` is one"),
         Case(args: &["help", "clean-up", "a"], says: "tool clean-up: one argument too many: `a`"),
     ] {
-        assert(read<Tool>(heap, case.args).as_str() == case.says)
+        assert(read<Tool>(heap, case.args)?.as_str() == case.says)
     }
     match Command.parse(heap, &ABOUT, &["remote", "list"]) {
         Ok(.Remote(remote)) => assert(remote.command is .List),
         _ => panic("a list is asked for"),
     }
     assert(!(Command.parse(heap, &ABOUT, &["--verbose", "clean-up"]) is Ok(_)))
+    Ok(())
 }
 
 @derive(Args, Show)
@@ -297,7 +348,7 @@ enum Nested {
     @Arg(help: "Name all") List,
 }
 
-test "an enum in an enum is commands of a command" fn(heap: Heap) {
+test "an enum in an enum is commands of a command" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in &[
         Case(args: &["list"], says: "List"),
         Case(args: &["remote", "list"], says: "Remote(List)"),
@@ -305,11 +356,12 @@ test "an enum in an enum is commands of a command" fn(heap: Heap) {
         Case(args: &["remote"], says: "tool remote: no command"),
         Case(args: &["remote", "remote"], says: "tool remote: no command `remote`"),
     ] {
-        assert(read<Nested>(heap, case.args).as_str() == case.says)
+        assert(read<Nested>(heap, case.args)?.as_str() == case.says)
     }
+    Ok(())
 }
 
-test "the help is told whatever else is wrong" fn(heap: Heap) {
+test "the help is told whatever else is wrong" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let whole = "
         tool 1.2.0
         Tests things
@@ -362,7 +414,7 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
         &["tset", "-h"],
     ]
     for args in &of_all {
-        assert(read<Tool>(heap, *args).as_str() == whole)
+        assert(read<Tool>(heap, *args)?.as_str() == whole)
     }
     let of_test: Array<&[&Str], 3> = [
         &["test", "--help"],
@@ -370,11 +422,11 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
         &["test", "a", "b", "--jobs", "-h"],
     ]
     for args in &of_test {
-        assert(read<Tool>(heap, *args).as_str() == test)
+        assert(read<Tool>(heap, *args)?.as_str() == test)
     }
     // What follows `--` is no option.
     assert(
-        read<Tool>(heap, &["test", "--", "--help", "b"]).as_str() ==
+        read<Tool>(heap, &["test", "--", "--help", "b"])?.as_str() ==
             "tool test: one argument too many: `b`",
     )
     let add = "
@@ -393,7 +445,7 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
               --from <path>  The folder to begin in
 
     "
-    assert(read<Tool>(heap, &["help", "remote", "add"]).as_str() == add)
+    assert(read<Tool>(heap, &["help", "remote", "add"])?.as_str() == add)
     let copies = "
         tool 1.2.0
         Tests things
@@ -412,7 +464,8 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
               --version  Print the version
 
     "
-    assert(read<Copy2>(heap, &["-h"]).as_str() == copies)
+    assert(read<Copy2>(heap, &["-h"])?.as_str() == copies)
+    Ok(())
 }
 
 @derive(Args, Show)
@@ -422,7 +475,9 @@ struct Defaults {
     @Arg(help: "") bare: u32 = 1,
 }
 
-test "what is not given is its default, and the help says which" fn(heap: Heap) {
+test "what is not given is its default, and the help says which" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for case in &[
         Case(args: &[], says: "Defaults(level: Some(3), tries: 1000, bare: 1)"),
         Case(
@@ -430,10 +485,10 @@ test "what is not given is its default, and the help says which" fn(heap: Heap) 
             says: "Defaults(level: Some(4), tries: 1000, bare: 2)",
         ),
     ] {
-        assert(read<Defaults>(heap, case.args).as_str() == case.says)
+        assert(read<Defaults>(heap, case.args)?.as_str() == case.says)
     }
     // `[default:` alone would end at the column 80.
-    assert(read<Defaults>(heap, &["-h"]).as_str() == "
+    assert(read<Defaults>(heap, &["-h"])?.as_str() == "
         tool 1.2.0
         Tests things
 
@@ -448,11 +503,13 @@ test "what is not given is its default, and the help says which" fn(heap: Heap) 
               --version        Print the version
 
     ")
+    Ok(())
 }
 
-test "the version is told as the help is" fn(heap: Heap) {
-    assert(read<Tool>(heap, &["--version"]).as_str() == "tool 1.2.0\n")
-    assert(read<Tool>(heap, &["test", "--quiet", "--version"]).as_str() == "tool 1.2.0\n")
+test "the version is told as the help is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(read<Tool>(heap, &["--version"])?.as_str() == "tool 1.2.0\n")
+    assert(read<Tool>(heap, &["test", "--quiet", "--version"])?.as_str() == "tool 1.2.0\n")
+    Ok(())
 }
 
 /// What a program is started with, for as long as it runs.
@@ -478,13 +535,11 @@ impl Out for World {
         if self.is_full {
             fail .NoSpace
         }
-        self.text.lock(|all| all.append(printed(bytes)))
-        Ok(())
+        Ok(self.text.lock(|all| all.append(printed(bytes)))?)
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        self.errors.lock(|all| all.append(printed(bytes)))
-        Ok(())
+        Ok(self.errors.lock(|all| all.append(printed(bytes)))?)
     }
 }
 
@@ -506,7 +561,7 @@ impl Terminal for World {
 impl Env for World {
     fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         if self.nth == STARTS.len() {
-            fail ArgsError(index: 2)
+            fail .NotUtf8(2)
         }
         Ok(STARTS[self.nth])
     }
@@ -521,7 +576,14 @@ impl Env for World {
 }
 
 /// Holds a program to the status it ends with, 100 where it has a command to run, and to what it prints.
-fn ends(heap: Heap, nth: usize, is_full: bool, status: u8, text: &Str, errors: &Str) {
+fn ends(
+    heap: Heap,
+    nth: usize,
+    is_full: bool,
+    status: u8,
+    text: &Str,
+    errors: &Str,
+) -> Result<(), OutOfMemory> {
     ends_on(heap, nth, is_full, 0, status, text, errors)
 }
 
@@ -534,7 +596,7 @@ fn ends_on(
     status: u8,
     text: &Str,
     errors: &Str,
-) {
+) -> Result<(), OutOfMemory> {
     let world = World(
         nth:,
         text: Mutex.new(String.new(heap)),
@@ -547,7 +609,7 @@ fn ends_on(
             with Terminal = &world {
                 match Command.from_env(heap, &ABOUT) {
                     Ok(_) => 100,
-                    Err(stop) => stop.tell(heap),
+                    Err(stop) => stop.tell(heap)?,
                 }
             }
         }
@@ -555,25 +617,28 @@ fn ends_on(
     assert(ended == status)
     world.text.lock(|all| assert(all.as_str() == text))
     world.errors.lock(|all| assert(all.as_str() == errors))
+    Ok(())
 }
 
-test "a program that has nothing to run says so and ends" fn(heap: Heap) {
-    ends(heap, 0, false, 100, "", "")
-    ends(heap, 1, false, 0, "tool 1.2.0\n", "")
-    ends(heap, 1, true, 1, "", "<stdout>: error: no space left\n")
+test "a program that has nothing to run says so and ends" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    ends(heap, 0, false, 100, "", "")?
+    ends(heap, 1, false, 0, "tool 1.2.0\n", "")?
+    ends(heap, 1, true, 1, "", "<stdout>: error: no space left\n")?
     let wrong = "
         error: one argument too many: `a`
         for more: tool remote list --help
 
     "
-    ends(heap, 2, false, 2, "", wrong)
+    ends(heap, 2, false, 2, "", wrong)?
     // Started with not even a name.
     let none = "
         error: no command
         for more: tool --help
 
     "
-    ends(heap, 3, false, 2, "", none)
+    ends(heap, 3, false, 2, "", none)?
     let bytes = "
         error: argument 2 is not UTF-8
         for more: tool --help
@@ -582,7 +647,9 @@ test "a program that has nothing to run says so and ends" fn(heap: Heap) {
     ends(heap, 5, false, 2, "", bytes)
 }
 
-test "the help is as wide as the terminal, and an error in color" fn(heap: Heap) {
+test "the help is as wide as the terminal, and an error in color" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let help = "
         What the package knows of others
 
@@ -598,13 +665,13 @@ test "the help is as wide as the terminal, and an error in color" fn(heap: Heap)
 
     "
     // "text" after "Print this" would take the 25th to the 29th.
-    ends_on(heap, 4, false, 24, 0, help, "")
+    ends_on(heap, 4, false, 24, 0, help, "")?
     let wrong = "
         \x1b[1;31merror\x1b[0m: one argument too many: `a`
         for more: tool remote list --help
 
     "
-    ends_on(heap, 2, false, 24, 2, "", wrong)
+    ends_on(heap, 2, false, 24, 2, "", wrong)?
     for (columns:, page: expected) in &[
         (columns: 0_usize, page: Page()),
         (columns: 99, page: Page(paint: Paint(colors: .Sixteen), columns: 99)),
@@ -619,6 +686,7 @@ test "the help is as wide as the terminal, and an error in color" fn(heap: Heap)
         )
         with Terminal = &world { assert(Page.of_output() == *expected) }
     }
+    Ok(())
 }
 
 struct NoArg { @Arg(help: "") a: bool, b: bool }
@@ -657,7 +725,7 @@ enum NoCommandArg { @Arg(help: "") A, B }
 enum CommandTaken { @Arg(help: "") Help }
 enum NoStruct { @Arg(help: "") A(of: Well, by: Well) }
 
-test "what no line can fill is found" fn(heap: Heap) {
+test "what no line can fill is found" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in &[
         (found: flaw_of<NameOfPlace>(), says: "None"),
         (
@@ -733,6 +801,7 @@ test "what no line can fill is found" fn(heap: Heap) {
             says: "Some(`A` holds more than one struct, that of its arguments)",
         ),
     ] {
-        assert(String.from(heap, case.found).as_str() == case.says)
+        assert(String.from(heap, case.found)?.as_str() == case.says)
     }
+    Ok(())
 }

@@ -66,14 +66,16 @@ impl ClientSessionCommon {
         ends_s < now_s || verified_ends_s < now_s
     }
 
-    fn clone(self: &Self, heap: Heap) -> ClientSessionCommon {
-        ClientSessionCommon(
-            ticket: Vec.from_slice(heap, &self.ticket),
-            secret: self.secret.clone(),
-            epoch_s: self.epoch_s,
-            lifetime_secs: self.lifetime_secs,
-            verified_s: self.verified_s,
-            server_cert_chain: clone_chain(heap, &self.server_cert_chain),
+    fn clone(self: &Self, heap: Heap) -> Result<ClientSessionCommon, OutOfMemory> {
+        Ok(
+            ClientSessionCommon(
+                ticket: Vec.from_slice(heap, &self.ticket)?,
+                secret: self.secret.clone(),
+                epoch_s: self.epoch_s,
+                lifetime_secs: self.lifetime_secs,
+                verified_s: self.verified_s,
+                server_cert_chain: clone_chain(heap, &self.server_cert_chain)?,
+            ),
         )
     }
 }
@@ -90,11 +92,13 @@ impl Tls13ClientSessionValue {
 }
 
 impl Tls12ClientSessionValue {
-    pub fn clone(self: &Self, heap: Heap) -> Tls12ClientSessionValue {
-        Tls12ClientSessionValue(
-            suite: self.suite,
-            session_id: self.session_id,
-            common: self.common.clone(heap),
+    pub fn clone(self: &Self, heap: Heap) -> Result<Tls12ClientSessionValue, OutOfMemory> {
+        Ok(
+            Tls12ClientSessionValue(
+                suite: self.suite,
+                session_id: self.session_id,
+                common: self.common.clone(heap)?,
+            ),
         )
     }
 }
@@ -111,23 +115,24 @@ pub struct ServerSessionValue {
 }
 
 impl Codec for ServerSessionValue {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         match &self.sni {
             Some(sni) => {
-                1_u8.encode(bytes)
-                PayloadU8<MaybeEmpty>.encode_slice(sni.as_str().as_bytes(), bytes)
+                1_u8.encode(bytes)?
+                PayloadU8<MaybeEmpty>.encode_slice(sni.as_str().as_bytes(), bytes)?
             },
-            None => 0_u8.encode(bytes),
+            None => 0_u8.encode(bytes)?,
         }
-        self.cipher_suite.encode(bytes)
-        PayloadU8<MaybeEmpty>.encode_slice(self.master_secret.as_slice(), bytes)
+        self.cipher_suite.encode(bytes)?
+        PayloadU8<MaybeEmpty>.encode_slice(self.master_secret.as_slice(), bytes)?
         match &self.client_cert_chain {
             Some(chain) => {
-                1_u8.encode(bytes)
-                chain.encode(bytes)
+                1_u8.encode(bytes)?
+                chain.encode(bytes)?
             },
-            None => 0_u8.encode(bytes),
+            None => 0_u8.encode(bytes)?,
         }
+        Ok(())
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
@@ -136,7 +141,7 @@ impl Codec for ServerSessionValue {
         if u8.read(r)? == 1 {
             let bytes = PayloadU8<MaybeEmpty>.read(r)?
             let name = Str.from_bytes(&bytes.bytes) else { fail .InvalidServerName }
-            sni = Some(String.from(heap, name))
+            sni = Some(String.from(heap, name)?)
         }
         let cipher_suite = CipherSuite.read(r)?
         let len = usize.from(u8.read(r)?)
@@ -162,40 +167,46 @@ impl Codec for ServerSessionValue {
 }
 
 @when(test)
-pub fn session(heap: Heap, ticket: &[u8]) -> Tls13ClientSessionValue {
-    Tls13ClientSessionValue(
-        suite: .Aes128GcmSha256,
-        age_add: 0xffff_ff00,
-        common: common_of(heap, ticket),
+pub fn session(heap: Heap, ticket: &[u8]) -> Result<Tls13ClientSessionValue, OutOfMemory> {
+    Ok(
+        Tls13ClientSessionValue(
+            suite: .Aes128GcmSha256,
+            age_add: 0xffff_ff00,
+            common: common_of(heap, ticket)?,
+        ),
     )
 }
 
 @when(test)
-pub fn session_of_tls12(heap: Heap, ticket: &[u8]) -> Tls12ClientSessionValue {
-    Tls12ClientSessionValue(
-        suite: TLS12_CIPHER_SUITES[0],
-        session_id: SessionId.empty(),
-        common: common_of(heap, ticket),
+pub fn session_of_tls12(heap: Heap, ticket: &[u8]) -> Result<Tls12ClientSessionValue, OutOfMemory> {
+    Ok(
+        Tls12ClientSessionValue(
+            suite: TLS12_CIPHER_SUITES[0],
+            session_id: SessionId.empty(),
+            common: common_of(heap, ticket)?,
+        ),
     )
 }
 
 @when(test)
-fn common_of(heap: Heap, ticket: &[u8]) -> ClientSessionCommon {
-    ClientSessionCommon(
-        ticket: Vec.from_slice(heap, ticket),
-        secret: SecretBlock.zeros(32),
-        epoch_s: 1000,
-        lifetime_secs: 60,
-        verified_s: 1000,
-        server_cert_chain: Vec.new(heap),
+fn common_of(heap: Heap, ticket: &[u8]) -> Result<ClientSessionCommon, OutOfMemory> {
+    Ok(
+        ClientSessionCommon(
+            ticket: Vec.from_slice(heap, ticket)?,
+            secret: SecretBlock.zeros(32),
+            epoch_s: 1000,
+            lifetime_secs: 60,
+            verified_s: 1000,
+            server_cert_chain: Vec.new(heap),
+        ),
     )
 }
 
 test "a session ends with its ticket, after seven days, and seven days after its certificates came" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let week_s = 7 * 24 * 60 * 60_i64
-    mut session = common_of(heap, &[1])
+    mut session = common_of(heap, &[1])?
     assert(!session.has_expired(1060))
     assert(session.has_expired(1061))
     session.lifetime_secs = 0xffff_ffff
@@ -208,28 +219,32 @@ test "a session ends with its ticket, after seven days, and seven days after its
     session.verified_s = 900
     assert(!session.has_expired(900 + week_s))
     assert(session.has_expired(901 + week_s))
+    Ok(())
 }
 
-test "the age of a ticket is in milliseconds, with a number of the server's" fn(heap: Heap) {
-    let session = session(heap, &[1])
+test "the age of a ticket is in milliseconds, with a number of the server's" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let session = session(heap, &[1])?
     assert(session.obfuscated_ticket_age(1000) == 0xffff_ff00)
     // 2000 - 0x100
     assert(session.obfuscated_ticket_age(1002) == 1744)
     assert(session.obfuscated_ticket_age(999) == 0xffff_ff00)
+    Ok(())
 }
 
 test "what a server knows of a session is read back, and is refused where it is cut" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut session = ServerSessionValue(
-        sni: Some(String.from(heap, "example.com")),
+        sni: Some(String.from(heap, "example.com")?),
         cipher_suite: .Tls13Aes256GcmSha384,
         master_secret: SecretBlock.from_slice(&Array<u8, 48>.filled(7)),
         client_cert_chain: Some(
-            Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3]))]),
+            Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3])?)])?,
         ),
     )
-    let bytes = session.get_encoding(heap)
+    let bytes = session.get_encoding(heap)?
     // Of the name 1 + 1 + 11, of the suite 2, of the secret 1 + 48, and of the certificates 1 + 3 + 3 + 3.
     assert(bytes.len() == 74)
     let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
@@ -245,8 +260,9 @@ test "what a server knows of a session is read back, and is refused where it is 
 
     session.sni = None
     session.client_cert_chain = None
-    let bytes = session.get_encoding(heap)
+    let bytes = session.get_encoding(heap)?
     let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni is None)
     assert(read.client_cert_chain is None)
+    Ok(())
 }

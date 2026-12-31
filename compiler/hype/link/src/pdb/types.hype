@@ -73,11 +73,11 @@ struct Writing {
 }
 
 impl Types {
-    local fn new(heap: Heap, object: &Object) -> Self {
+    local fn new(heap: Heap, object: &Object) -> Result<Self, OutOfMemory> {
         mut writing = Writing(
             object:,
             records: Records.new(heap),
-            numbers: Vec.filled(heap, object.types.len(), None),
+            numbers: Vec.filled(heap, object.types.len(), None)?,
             fields: File.new(heap),
             parts: Vec.new(heap),
             count: 0,
@@ -86,55 +86,55 @@ impl Types {
         )
         mut numbers = Vec<usize>.new(heap)
         for ty in object.types.ids() {
-            numbers.push(writing.number(ty))
+            numbers.push(writing.number(ty)?)?
         }
         for ty in &object.types {
-            writing.define(ty)
+            writing.define(ty)?
         }
-        Types(records: writing.records.move(), numbers: numbers.move())
+        Ok(Types(records: writing.records.move(), numbers: numbers.move()))
     }
 }
 
 impl Writing {
     /// The number of a type, which is written with those that it names, if it is not.
-    fn number(self: &mut Self, id: Id<Type>) -> usize {
+    fn number(self: &mut Self, id: Id<Type>) -> Result<usize, OutOfMemory> {
         if self.numbers[id.index()] is Some(number) {
-            return number
+            return Ok(number)
         }
         let ty = self.object.types[id]
         let number = match ty.kind {
-            .Unknown | .Struct(..) => self.declare(LF_STRUCTURE, ty),
-            .Enum(..) => self.declare(LF_UNION, ty),
+            .Unknown | .Struct(..) => self.declare(LF_STRUCTURE, ty)?,
+            .Enum(..) => self.declare(LF_UNION, ty)?,
             .Number(encoding) => simple(encoding, ty.size),
             .Pointer(None) => TO_SIMPLE | T_VOID,
             .Pointer(Some(to)) => {
-                let to = self.number(to)
+                let to = self.number(to)?
                 if to < TO_SIMPLE {
                     TO_SIMPLE | to
                 } else {
-                    self.records.begin(LF_POINTER)
-                    self.records.file.put_u32(to)
-                    self.records.file.put_u32(POINTER_FLAGS)
-                    self.records.end()
+                    self.records.begin(LF_POINTER)?
+                    self.records.file.put_u32(to)?
+                    self.records.file.put_u32(POINTER_FLAGS)?
+                    self.records.end()?
                 }
             },
             .Values(of:, ..) => {
-                let of = self.number(of)
-                self.records.begin(LF_ARRAY)
-                self.records.file.put_u32(of)
-                self.records.file.put_u32(T_UINT8)
-                put_number(&mut self.records.file, ty.size)
-                self.records.put_name(&[])
-                self.records.end()
+                let of = self.number(of)?
+                self.records.begin(LF_ARRAY)?
+                self.records.file.put_u32(of)?
+                self.records.file.put_u32(T_UINT8)?
+                put_number(&mut self.records.file, ty.size)?
+                self.records.put_name(&[])?
+                self.records.end()?
             },
         }
         self.numbers[id.index()] = Some(number)
-        number
+        Ok(number)
     }
 
-    fn declare(self: &mut Self, kind: usize, ty: Type) -> usize {
-        self.head(kind, 0, IS_FORWARD, 0, 0)
-        self.records.put_name(self.object.text(ty.name).as_bytes())
+    fn declare(self: &mut Self, kind: usize, ty: Type) -> Result<usize, OutOfMemory> {
+        self.head(kind, 0, IS_FORWARD, 0, 0)?
+        self.records.put_name(self.object.text(ty.name).as_bytes())?
         self.records.end()
     }
 
@@ -146,29 +146,29 @@ impl Writing {
         properties: usize,
         fields: usize,
         size: usize,
-    ) {
-        self.records.begin(kind)
+    ) -> Result<(), OutOfMemory> {
+        self.records.begin(kind)?
         let file = &mut self.records.file
-        file.put_u16(count)
-        file.put_u16(properties)
-        file.put_u32(fields)
+        file.put_u16(count)?
+        file.put_u16(properties)?
+        file.put_u32(fields)?
         if kind == LF_STRUCTURE {
             // It is of no other one, and has no table.
-            file.put_u32(0)
-            file.put_u32(0)
+            file.put_u32(0)?
+            file.put_u32(0)?
         }
         put_number(file, size)
     }
 
     /// Says what a struct or an enum holds.
-    fn define(self: &mut Self, ty: &Type) {
+    fn define(self: &mut Self, ty: &Type) -> Result<(), OutOfMemory> {
         let object = self.object
         self.name.clear()
-        self.name.push_all(object.text(ty.name).as_bytes())
+        self.name.push_all(object.text(ty.name).as_bytes())?
         match ty.kind {
             .Struct(fields) => {
-                self.put_fields(items_of(&object.fields, fields))
-                self.end(LF_STRUCTURE, ty.size).drop()
+                self.put_fields(items_of(&object.fields, fields))?
+                self.end(LF_STRUCTURE, ty.size)?.drop()
             },
             .Enum(tag:, variants:) => {
                 let variants = items_of(&object.variants, variants)
@@ -178,76 +178,79 @@ impl Writing {
                     if fields.is_empty() {
                         continue
                     }
-                    self.name.push_all("::".as_bytes())
-                    self.name.push_all(object.text(*name).as_bytes())
-                    self.put_fields(items_of(&object.fields, *fields))
-                    let number = self.end(LF_STRUCTURE, ty.size)
-                    self.held.push(number)
+                    self.name.push_all("::".as_bytes())?
+                    self.name.push_all(object.text(*name).as_bytes())?
+                    self.put_fields(items_of(&object.fields, *fields))?
+                    let number = self.end(LF_STRUCTURE, ty.size)?
+                    self.held.push(number)?
                     self.name.truncate(len)
                 }
                 mut nth = 0_usize
                 for Variant(name:, fields:, ..) in variants {
                     if !fields.is_empty() {
-                        self.put_field(object.text(*name), self.held[nth], 0)
+                        self.put_field(object.text(*name), self.held[nth], 0)?
                         nth += 1
                     }
                 }
                 if tag is Some(tag) {
-                    self.put_field(TAG, self.numbered(tag.ty), tag.offset)
+                    self.put_field(TAG, self.numbered(tag.ty), tag.offset)?
                 }
-                self.end(LF_UNION, ty.size).drop()
+                self.end(LF_UNION, ty.size)?.drop()
             },
             .Unknown | .Number(_) | .Pointer(_) | .Values(..) => { },
         }
+        Ok(())
     }
 
     fn numbered(self: &Self, ty: Id<Type>) -> usize {
         self.numbers[ty.index()] else { panic("every type has its number by then") }
     }
 
-    fn put_fields(self: &mut Self, fields: &[Field]) {
+    fn put_fields(self: &mut Self, fields: &[Field]) -> Result<(), OutOfMemory> {
         for field in fields {
-            self.put_field(self.object.text(field.name), self.numbered(field.ty), field.offset)
+            self.put_field(self.object.text(field.name), self.numbered(field.ty), field.offset)?
         }
+        Ok(())
     }
 
-    fn put_field(self: &mut Self, name: &Str, ty: usize, offset: usize) {
+    fn put_field(self: &mut Self, name: &Str, ty: usize, offset: usize) -> Result<(), OutOfMemory> {
         let name = &name.as_bytes()[..min(name.len(), NAME_LEN_MAX)]
         let part = self.parts.last() else &0
         // The rest of a field takes less than what is left for that.
         if self.fields.len() - *part + name.len() + 32 > RECORD_LEN_MAX - INDEX_LEN {
-            self.parts.push(self.fields.len())
+            self.parts.push(self.fields.len())?
         }
         let start = self.fields.len()
-        self.fields.put_u16(LF_MEMBER)
-        self.fields.put_u16(IS_PUBLIC)
-        self.fields.put_u32(ty)
-        put_number(&mut self.fields, offset)
-        self.fields.put_bytes(name)
-        self.fields.put_u8(0)
-        pad(&mut self.fields, start)
+        self.fields.put_u16(LF_MEMBER)?
+        self.fields.put_u16(IS_PUBLIC)?
+        self.fields.put_u32(ty)?
+        put_number(&mut self.fields, offset)?
+        self.fields.put_bytes(name)?
+        self.fields.put_u8(0)?
+        pad(&mut self.fields, start)?
         self.count += 1
+        Ok(())
     }
 
     /// Writes the fields that were put, the last ones first, and what the name has them. Gives its number.
-    fn end(self: &mut Self, kind: usize, size: usize) -> usize {
+    fn end(self: &mut Self, kind: usize, size: usize) -> Result<usize, OutOfMemory> {
         mut end = self.fields.len()
         mut next: Option<usize> = None
         loop {
             let start = self.parts.pop() else 0
-            self.records.begin(LF_FIELDLIST)
-            self.records.file.put_bytes(&self.fields.bytes[start..end])
+            self.records.begin(LF_FIELDLIST)?
+            self.records.file.put_bytes(&self.fields.bytes[start..end])?
             if next is Some(next) {
-                self.records.file.put_u16(LF_INDEX)
-                self.records.file.put_u16(0)
-                self.records.file.put_u32(next)
+                self.records.file.put_u16(LF_INDEX)?
+                self.records.file.put_u16(0)?
+                self.records.file.put_u32(next)?
             }
-            let list = self.records.end()
+            let list = self.records.end()?
             next = Some(list)
             end = start
             if start == 0 {
                 // A count of 16 bits, which none reads where there are more.
-                self.head(kind, min(self.count, 0xffff), 0, list, size)
+                self.head(kind, min(self.count, 0xffff), 0, list, size)?
                 break
             }
         }
@@ -280,23 +283,25 @@ fn simple(encoding: Encoding, size: usize) -> usize {
     }
 }
 
-test "the fields that one record has no room for go to another" fn(heap: Heap) {
+test "the fields that one record has no room for go to another" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
-    let number = object.add_type("u32", 4)
+    let number = object.add_type("u32", 4)?
     object.describe(number, .Number(.Unsigned))
     mut fields = Vec<Field>.new(heap)
     for nth in 0..16_usize {
-        mut name = String.from(heap, "f${nth}")
+        mut name = String.from(heap, "f${nth}")?
         while name.len() < NAME_LEN_MAX {
-            name.append('x')
+            name.append('x')?
         }
-        let name = object.add_name(&name)
-        fields.push(Field(name:, ty: number, offset: 4 * nth))
+        let name = object.add_name(&name)?
+        fields.push(Field(name:, ty: number, offset: 4 * nth))?
     }
-    let large = object.add_type("Large", 64)
-    let run = object.add_fields(&fields)
+    let large = object.add_type("Large", 64)?
+    let run = object.add_fields(&fields)?
     object.describe(large, .Struct(run))
-    let types = Types.new(heap, &object)
+    let types = Types.new(heap, &object)?
     let bytes = types.records.file.bytes.as_slice()
 
     // A field is two numbers of 2 bytes, one of 4, its offset in 2, its name and the end of that: 4107 bytes, filled
@@ -305,11 +310,11 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
     mut at = 0_usize
     mut starts = Vec<usize>.new(heap)
     while at < bytes.len() {
-        starts.push(at)
+        starts.push(at)?
         at += 2 + usize.from(u32.from_le(&bytes[at..]) & 0xffff)
     }
-    let kinds = starts.iter().map(|at| usize.from(u32.from_le(&bytes[*at..]) >> 16)).collect(heap)
-    assert(kinds == Vec.from(heap, [LF_STRUCTURE, LF_FIELDLIST, LF_FIELDLIST, LF_STRUCTURE]))
+    let kinds = starts.iter().map(|at| usize.from(u32.from_le(&bytes[*at..]) >> 16)).collect(heap)?
+    assert(kinds == Vec.from(heap, [LF_STRUCTURE, LF_FIELDLIST, LF_FIELDLIST, LF_STRUCTURE])?)
     assert(starts[2] - starts[1] == 4 + field_len)
     assert(starts[3] - starts[2] == 4 + 15 * field_len + 8)
     for nth in 0..16_usize {
@@ -317,7 +322,7 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
         assert(u32.from_le(&bytes[at..]) == 0x0003_150d)
         assert(u32.from_le(&bytes[at + 4..]) == 0x75)
         assert(u32.from_le(&bytes[at + 8..]) & 0xffff == 4 * u32.from(nth))
-        let name = String.from(heap, "f${nth}x")
+        let name = String.from(heap, "f${nth}x")?
         assert(&bytes[at + 10..at + 10 + name.len()] == name.as_str().as_bytes())
         assert(bytes[at + 10 + NAME_LEN_MAX] == 0)
     }
@@ -326,4 +331,5 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
     assert(u32.from_le(&bytes[starts[3] - 4..]) == 0x1001)
     assert(u32.from_le(&bytes[starts[3] + 4..]) == 16)
     assert(u32.from_le(&bytes[starts[3] + 8..]) == 0x1002)
+    Ok(())
 }

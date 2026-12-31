@@ -9,8 +9,10 @@ pub struct Tickets<T> {
     next: u64,
     /// In the order they were begun, and as many as there are commands being recorded and run.
     live: Vec<Live>,
-    /// In the order they were let go of, so of tickets that do not fall.
+    /// In the order they were let go of, so of tickets that do not fall. It has room for all there are of them.
     retired: Deque<Retired<T>>,
+    /// How many things there are that are let go of one day, or were and wait.
+    things: usize,
 }
 
 struct Live {
@@ -24,14 +26,14 @@ struct Retired<T> { before: u64, thing: T }
 
 impl<T> Tickets<T> {
     pub fn new(heap: Heap) -> Tickets<T> {
-        Tickets(next: 0, live: Vec.new(heap), retired: Deque.new(heap))
+        Tickets(next: 0, live: Vec.new(heap), retired: Deque.new(heap), things: 0)
     }
 
-    pub fn begin(self: &mut Self) -> u64 {
+    pub fn begin(self: &mut Self) -> Result<u64, OutOfMemory> {
         let ticket = self.next
+        self.live.push(Live(ticket:, done_at: None))?
         self.next += 1
-        self.live.push(Live(ticket:, done_at: None))
-        ticket
+        Ok(ticket)
     }
 
     pub fn submit(self: &mut Self, ticket: u64, done_at: u64) {
@@ -50,8 +52,24 @@ impl<T> Tickets<T> {
         self.live.remove(at).drop()
     }
 
+    /// Makes room for one more thing, before it is made: as it is let go of there may be no memory.
+    pub fn expect(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.retired.reserve(self.things + 1 - self.retired.len())?
+        self.things += 1
+        Ok(())
+    }
+
+    /// Of a thing that was not made, or that ends without waiting.
+    pub fn forget(self: &mut Self) {
+        self.things -= 1
+    }
+
+    /// Lets go of a thing that was expected.
     pub fn retire(self: &mut Self, thing: T) {
-        self.retired.push_back(Retired(before: self.next, thing: thing.move()))
+        assert(self.retired.len() < self.things)
+        self.retired.push_back(Retired(before: self.next, thing: thing.move())) catch _ {
+            panic("a thing is let go of that was not expected")
+        }
     }
 
     /// Ends each ticket that the GPU is done with, as its timeline is at `now`.
@@ -66,22 +84,30 @@ impl<T> Tickets<T> {
             return None
         }
         match self.retired.pop_front() {
-            Some(Retired(thing:, ..)) => Some(thing.move()),
+            Some(Retired(thing:, ..)) => {
+                self.things -= 1
+                Some(thing.move())
+            },
             None => None,
         }
     }
 }
 
-test "a thing waits for the commands that were begun before it was let go of" fn(heap: Heap) {
+test "a thing waits for the commands that were begun before it was let go of" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut tickets = Tickets<i32>.new(heap)
+    for _ in 0..3_usize {
+        tickets.expect()?
+    }
     // Nothing was begun, so nothing names it.
     tickets.retire(1)
     assert(tickets.take_free() == Some(1))
     assert(tickets.take_free() == None)
 
-    let first = tickets.begin()
+    let first = tickets.begin()?
     tickets.retire(2)
-    let second = tickets.begin()
+    let second = tickets.begin()?
     tickets.retire(3)
     assert(tickets.take_free() == None)
     tickets.submit(first, 10)
@@ -95,18 +121,21 @@ test "a thing waits for the commands that were begun before it was let go of" fn
     tickets.advance(11)
     assert(tickets.take_free() == Some(3))
     assert(tickets.take_free() == None)
+    Ok(())
 }
 
 test "commands that are still recorded hold back what is let go of, though later ones are done" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut tickets = Tickets<i32>.new(heap)
-    let slow = tickets.begin()
-    let fast = tickets.begin()
+    let slow = tickets.begin()?
+    let fast = tickets.begin()?
+    tickets.expect()?
     tickets.retire(1)
     tickets.submit(fast, 1)
     tickets.advance(1)
     assert(tickets.take_free() == None)
     tickets.cancel(slow)
     assert(tickets.take_free() == Some(1))
+    Ok(())
 }

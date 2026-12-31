@@ -59,11 +59,11 @@ impl DataDevice {
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
         events: &mut EventQueue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             match event {
                 .WlDataDevice(event: .DataOffer(id), ..) => {
-                    let object = *id else { return }
+                    let object = *id else { return Ok(()) }
                     self.listener.listen(object)
                     let earlier = mem.replace(&mut self.offered, Some(Offer.new(object)))
                     if earlier is Some(offer) {
@@ -90,32 +90,35 @@ impl DataDevice {
                 .WlDataDevice(event: .Drop, ..) => self.drag.drop_files(events),
                 .WlDataOffer(object:, event: .Action(action)) =>
                     self.drag.set_action(*object, *action),
-                .WlDataSource(object:, event:) => self.clipboard.take(*object, event),
+                .WlDataSource(object:, event:) => self.clipboard.take(*object, event)?,
                 _ => { },
             }
         }
+        Ok(())
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
-    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
-        self.clipboard.watch(files)
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
+        self.clipboard.watch(files)?
         self.drag.watch(files)
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) -> Result<(), OutOfMemory> {
         unsafe {
-            self.clipboard.go_on(events)
-            self.drag.go_on(events)
+            self.clipboard.go_on(events)?
+            self.drag.go_on(events)?
         }
+        Ok(())
     }
 
     /// Gives `text` to the other programs. By `serial` the compositor knows that the person did something here.
-    pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) {
+    pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) -> Result<(), OutOfMemory> {
         unsafe {
             let source = self.manager.create_data_source()
             self.listener.listen(source)
-            self.clipboard.give(text, source, self.object, serial)
+            self.clipboard.give(text, source, self.object, serial)?
         }
+        Ok(())
     }
 }

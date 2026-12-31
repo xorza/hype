@@ -32,24 +32,24 @@ comptime KINDS: Array<(name: &Str, kind: Kind), 11> = [
 ]
 
 impl Wire {
-    pub fn new(heap: Heap) -> Wire {
-        Wire(heap:, encoder: Encoder.new(heap), decoder: Decoder.new(heap))
+    pub fn new(heap: Heap) -> Result<Wire, OutOfMemory> {
+        Ok(Wire(heap:, encoder: Encoder.new(heap)?, decoder: Decoder.new(heap)?))
     }
 
     /// The bytes of the frames that `lines` tell. `PREFACE` is what a client says first.
-    pub fn bytes(self: &mut Self, lines: &Str) -> Vec<u8> {
+    pub fn bytes(self: &mut Self, lines: &Str) -> Result<Vec<u8>, OutOfMemory> {
         mut out = Vec<u8>.new(self.heap)
         for line in lines.lines() {
             if line == "PREFACE" {
-                out.push_all(PREFACE.as_bytes())
+                out.push_all(PREFACE.as_bytes())?
             } else if !line.is_empty() {
-                self.put(line, &mut out)
+                self.put(line, &mut out)?
             }
         }
-        out
+        Ok(out.move())
     }
 
-    fn put(self: &mut Self, line: &Str, out: &mut Vec<u8>) {
+    fn put(self: &mut Self, line: &Str, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         let (first: named, rest:) = split(line, " ")
         let (first: stream, rest: carried) = split(rest, " ")
         let (first: name, rest: flagged) = split(named, "+")
@@ -76,82 +76,87 @@ impl Wire {
             payload = hex.read(self.heap, digits) catch _ { panic("digits") }
         } else if carried.strip_prefix("*") is Some(count) {
             for _ in 0..number(count) {
-                payload.push(0x78)
+                payload.push(0x78)?
             }
         } else {
             match kind {
                 .Headers | .Continuation => for header in carried.split(";") {
                     if !header.is_empty() {
                         let (first: name, rest: value) = split(header, "=")
-                        self.encoder.put(name, value, &mut payload)
+                        self.encoder.put(name, value, &mut payload)?
                     }
                 },
                 .Settings => for setting in carried.split(";") {
                     if !setting.is_empty() {
                         let (first: name, rest: value) = split(setting, "=")
-                        payload.push_all(&[0, u8.wrapping_from(number(name))])
-                        put_number(&mut payload, number(value))
+                        payload.push_all(&[0, u8.wrapping_from(number(name))])?
+                        put_number(&mut payload, number(value))?
                     }
                 },
-                .Reset | .WindowUpdate => put_number(&mut payload, number(carried)),
+                .Reset | .WindowUpdate => put_number(&mut payload, number(carried))?,
                 .GoAway => {
                     let (first: last, rest: code) = split(carried, " ")
-                    put_number(&mut payload, number(last))
-                    put_number(&mut payload, number(code))
+                    put_number(&mut payload, number(last))?
+                    put_number(&mut payload, number(code))?
                 },
                 .Priority => {
-                    put_number(&mut payload, number(carried))
-                    payload.push(0)
+                    put_number(&mut payload, number(carried))?
+                    payload.push(0)?
                 },
-                _ => payload.push_all(carried.as_bytes()),
+                _ => payload.push_all(carried.as_bytes())?,
             }
         }
-        FrameHeader(length: payload.len(), kind:, flags:, stream: number(stream)).put(out)
+        FrameHeader(length: payload.len(), kind:, flags:, stream: number(stream)).put(out)?
         out.push_all(&payload)
     }
 
     /// What frames say, a line for each. They are whole.
-    pub fn lines(self: &mut Self, bytes: &[u8]) -> String {
+    pub fn lines(self: &mut Self, bytes: &[u8]) -> Result<String, OutOfMemory> {
         mut lines = String.new(self.heap)
         mut left = bytes
         if left.starts_with(PREFACE.as_bytes()) {
-            lines.append("PREFACE\n")
+            lines.append("PREFACE\n")?
             left = &left[PREFACE.len()..]
         }
         while !left.is_empty() {
             let header = FrameHeader.parse(left)
             let end = HEADER_LENGTH + header.length
-            self.tell(header, &left[HEADER_LENGTH..end], &mut lines)
-            lines.append("\n")
+            self.tell(header, &left[HEADER_LENGTH..end], &mut lines)?
+            lines.append("\n")?
             left = &left[end..]
         }
-        lines
+        Ok(lines.move())
     }
 
-    fn tell(self: &mut Self, header: FrameHeader, payload: &[u8], out: &mut String) {
+    fn tell(
+        self: &mut Self,
+        header: FrameHeader,
+        payload: &[u8],
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
         for known in &KINDS {
             if known.kind == header.kind {
-                out.append(known.name)
+                out.append(known.name)?
             }
         }
         if header.kind is .Data | .Headers && header.has(END_STREAM) {
-            out.append("+end")
+            out.append("+end")?
         }
         if header.kind is .Settings | .Ping && header.has(ACK) {
-            out.append("+ack")
+            out.append("+ack")?
         }
         if header.kind is .Headers | .Continuation && !header.has(END_HEADERS) {
-            out.append("+open")
+            out.append("+open")?
         }
-        out.append(" ${header.stream}")
+        out.append(" ${header.stream}")?
         match header.kind {
             .Headers => {
                 mut separator = " "
                 let decoded = self.decoder.decode(payload, 1_048_576, |name, value| {
-                    out.append(separator)
+                    out.append(separator)?
                     separator = ";"
-                    out.append(text(name))
-                    out.append("=")
+                    out.append(text(name))?
+                    out.append("=")?
                     out.append(text(value))
                 })
                 if decoded is .Err(_) {
@@ -161,17 +166,18 @@ impl Wire {
             .Settings => for nth in 0..payload.len() / 6 {
                 let setting = &payload[6 * nth..6 * nth + 6]
                 let separator = if nth == 0 { " " } else { ";" }
-                out.append("${separator}${u16.from_be(setting)}=${u32.from_be(&setting[2..])}")
+                out.append("${separator}${u16.from_be(setting)}=${u32.from_be(&setting[2..])}")?
             },
-            .Reset | .WindowUpdate => out.append(" ${u32.from_be(payload)}"),
-            .GoAway => out.append(" ${u32.from_be(payload)} ${u32.from_be(&payload[4..])}"),
-            .Data if payload.len() > 40 => out.append(" *${payload.len()}"),
+            .Reset | .WindowUpdate => out.append(" ${u32.from_be(payload)}")?,
+            .GoAway => out.append(" ${u32.from_be(payload)} ${u32.from_be(&payload[4..])}")?,
+            .Data if payload.len() > 40 => out.append(" *${payload.len()}")?,
             _ if payload.is_empty() => (),
             _ => {
-                out.append(" ")
-                out.append(text(payload))
+                out.append(" ")?
+                out.append(text(payload))?
             },
         }
+        Ok(())
     }
 }
 

@@ -71,12 +71,13 @@ fn say{Out}(name: &Str, mut run: Box<async fn() -> u64>) {
     Out.print("${name} takes ${size} and gives ${given}")
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let large = Large(words: [1, 2, 3, 4, 5])
-    say("sum", Box.new(heap, async || sum(1, 2).await()))
-    say("read_after", Box.new(heap, async || read_after(large).await()))
-    say("passed_on", Box.new(heap, async || passed_on(large).await()))
-    say("read_before", Box.new(heap, async || read_before(large).await()))
-    say("unread", Box.new(heap, async || unread(8, large).await()))
-    say("written_again", Box.new(heap, async || written_again(large, 3).await()))
+    say("sum", Box.new(heap, async || sum(1, 2).await())?)
+    say("read_after", Box.new(heap, async || read_after(large).await())?)
+    say("passed_on", Box.new(heap, async || passed_on(large).await())?)
+    say("read_before", Box.new(heap, async || read_before(large).await())?)
+    say("unread", Box.new(heap, async || unread(8, large).await())?)
+    say("written_again", Box.new(heap, async || written_again(large, 3).await())?)
+    Ok(())
 }

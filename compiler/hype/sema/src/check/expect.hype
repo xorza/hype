@@ -30,6 +30,9 @@ pub enum Expect {
     /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
     /// a closure written there is taken as that `fn` is, and is a value of its own type.
     Boxed(ty: TyId, fn_ty: FnTy),
+    /// The type of the place that what the expression holds goes to, where a `?`, an `else` or a `catch` takes
+    /// that out: a `Box` of a `fn` there says what the closure is that the call of a `Box.new` is given.
+    Holder(ty: TyId),
     /// No value: the place drops what it is given, so a value there would be lost.
     Discard,
 }
@@ -39,7 +42,7 @@ impl Expect {
     pub fn ty(self: Self) -> Option<TyId> {
         match self {
             .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
-            .Anything | .Discard => None,
+            .Anything | .Holder(_) | .Discard => None,
         }
     }
 
@@ -48,8 +51,16 @@ impl Expect {
     pub fn of_parts(self: Self) -> Expect {
         match self {
             .Returned(ty) => .Ty(ty),
-            .Discard => .Anything,
+            .Holder(_) | .Discard => .Anything,
             _ => self,
+        }
+    }
+
+    /// What it states of an expression that `?`, `else` or `catch` takes apart.
+    pub fn of_holder(self: Self) -> Expect {
+        match self.ty() {
+            Some(ty) => .Holder(ty),
+            None => .Anything,
         }
     }
 }

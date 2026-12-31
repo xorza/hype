@@ -25,6 +25,8 @@ export enum FolderError {
     /// It is not set, or to no path from the root.
     NotSet(variable: &Str),
     NotUtf8(variable: &Str),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for FolderError {
@@ -33,7 +35,14 @@ impl Show for FolderError {
             .NotSet(variable) =>
                 out.write("the variable `${variable}` holds no path from the root"),
             .NotUtf8(variable) => out.write("the variable `${variable}` is not UTF-8"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for FolderError {
+    fn from(_error: OutOfMemory) -> FolderError {
+        FolderError.OutOfMemory
     }
 }
 
@@ -55,7 +64,7 @@ impl Folder {
         comptime match target.os {
             .Linux => {
                 if variable(self.xdg())? is Some(above) {
-                    return Ok(path.join(alloc, above, program))
+                    return Ok(path.join(alloc, above, program)?)
                 }
                 below(alloc, Place(variable: "HOME", inner: self.xdg_default()), program)
             },
@@ -67,7 +76,7 @@ impl Folder {
                 let own = below(alloc, Place(variable: "HOME", inner:), program)?
                 Ok(match self {
                     .Cache => own.move(),
-                    _ => path.join(alloc, &own, self.name()),
+                    _ => path.join(alloc, &own, self.name())?,
                 })
             },
             .Windows => {
@@ -76,7 +85,7 @@ impl Folder {
                     _ => "LOCALAPPDATA",
                 }
                 let own = below(alloc, Place(variable:, inner: ""), program)?
-                Ok(path.join(alloc, &own, self.name()))
+                Ok(path.join(alloc, &own, self.name())?)
             },
         }
     }
@@ -120,13 +129,18 @@ fn below<A: Alloc + Copy>{Env}(
     program: &Str,
 ) -> Result<String<A>, FolderError> from place {
     let above = variable(place.variable)? else { fail .NotSet(place.variable) }
-    let folder = path.join(alloc, above, place.inner)
-    Ok(path.join(alloc, &folder, program))
+    let folder = path.join(alloc, above, place.inner)?
+    Ok(path.join(alloc, &folder, program)?)
 }
 
 /// The value of a variable that is set to a path from the root.
 fn variable{Env}(name: &Str) -> Result<Option<&Str>, FolderError> {
-    let value = Env.var(name) catch _ { fail .NotUtf8(name) }
+    let value = Env.var(name) catch why {
+        fail match why {
+            .NotUtf8 => .NotUtf8(name),
+            .OutOfMemory => .OutOfMemory,
+        }
+    }
     Ok(match value {
         Some(value) if path.is_absolute(value) => Some(value),
         _ => None,

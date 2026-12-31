@@ -42,10 +42,11 @@ impl Traffic {
         m: &Message,
     ) -> Result<(), Error> {
         match &m.payload {
-            .ApplicationData(payload) => common.take_received_plaintext(*payload),
+            .ApplicationData(payload) => common.take_received_plaintext(*payload)?,
             .Handshake(parsed: .NewSessionTicketTls13(new_ticket), ..) => {
                 let tickets = self.tickets.as_mut() else { fail inappropriate_message(m) }
-                tickets.receive(common, new_ticket)
+                // As in `Sessions.keep`.
+                tickets.receive(common, new_ticket).drop()
             },
             .Handshake(parsed: .KeyUpdate(key_update), ..) =>
                 self.handle_key_update(common, *key_update)?,
@@ -63,7 +64,7 @@ impl Traffic {
         common.check_aligned_handshake()?
 
         if common.should_update_key(key_update_request)? {
-            self.key_schedule.update_encrypter_and_notify(common)
+            self.key_schedule.update_encrypter_and_notify(common)?
         }
 
         // Update our read-side keys.
@@ -71,7 +72,10 @@ impl Traffic {
         return Ok(())
     }
 
-    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) {
+    pub fn send_key_update_request(
+        self: &mut Self,
+        common: &mut CommonState,
+    ) -> Result<(), OutOfMemory> {
         self.key_schedule.request_key_update_and_update_encrypter(common)
     }
 
@@ -96,22 +100,26 @@ impl Tickets {
         )
     }
 
-    fn receive{Clock}(self: &mut Self, common: &CommonState, nst: &NewSessionTicketPayloadTls13) {
+    fn receive{Clock}(
+        self: &mut Self,
+        common: &CommonState,
+        nst: &NewSessionTicketPayloadTls13,
+    ) -> Result<(), OutOfMemory> {
         // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
         if nst.lifetime == 0 {
-            return
+            return Ok(())
         }
-        let chain = common.peer_certificates.as_ref() else { return }
+        let chain = common.peer_certificates.as_ref() else { return Ok(()) }
         let session = Tls13ClientSessionValue(
             suite: self.suite,
             age_add: nst.age_add,
             common: ClientSessionCommon(
-                ticket: Vec.from_slice(self.heap, &nst.ticket.bytes),
+                ticket: Vec.from_slice(self.heap, &nst.ticket.bytes)?,
                 secret: self.resumption.derive_ticket_psk(&nst.nonce.bytes),
                 epoch_s: Clock.time().unix_s(),
                 lifetime_secs: nst.lifetime,
                 verified_s: self.verified_s,
-                server_cert_chain: clone_chain(self.heap, chain),
+                server_cert_chain: clone_chain(self.heap, chain)?,
             ),
         )
         if self.oldest_first.len() == MAX_TLS13_TICKETS_PER_SERVER {

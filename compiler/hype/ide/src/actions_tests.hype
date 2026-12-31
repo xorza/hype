@@ -14,28 +14,28 @@ use sema.program.limits.RUN
 use source.span.Span
 
 /// The text less its marks, and what is between them: `‹` and `›`, or `‹` alone for a place.
-fn selected(heap: Heap, marked: &Str) -> (text: String, at: Span) {
+fn selected(heap: Heap, marked: &Str) -> Result<(text: String, at: Span), OutOfMemory> {
     let start = marked.find('‹') else { panic("it has a mark") }
     let rest = &marked[start + "‹".len()..]
-    mut text = String.from(heap, &marked[..start])
+    mut text = String.from(heap, &marked[..start])?
     let end = match rest.find('›') {
         Some(end) => {
-            text.append(&rest[..end])
-            text.append(&rest[end + "›".len()..])
+            text.append(&rest[..end])?
+            text.append(&rest[end + "›".len()..])?
             start + end
         },
         None => {
-            text.append(rest)
+            text.append(rest)?
             start
         },
     }
-    (text: text.move(), at: Span.new(start, end))
+    Ok((text: text.move(), at: Span.new(start, end)))
 }
 
-fn unread(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    mut program = TestProgram(main:, shapes:, has_other: true).read(heap)
-    add_core(&mut program)
-    program
+fn unread(heap: Heap, main: &Str, shapes: &Str) -> Result<Program, OutOfMemory> {
+    mut program = TestProgram(main:, shapes:, has_other: true).read(heap)?
+    add_core(&mut program)?
+    Ok(program.move())
 }
 
 /// The program that an editor has as it asks, and where in its text: the bodies of its file are checked, and then those of the other.
@@ -43,66 +43,71 @@ pub struct Asked { program: Program, text: String, at: Span }
 
 impl Asked {
     /// Of `marked` less its marks, beside `shapes`.
-    pub fn new(heap: Heap, marked: &Str, shapes: &Str) -> Asked {
-        let (text:, at:) = selected(heap, marked)
-        mut program = unread(heap, &text, shapes)
-        read_program(&mut program, RUN)
-        check_file(&mut program, MAIN, || false).drop()
-        check_file(&mut program, SHAPES, || false).drop()
-        Asked(program: program.move(), text: text.move(), at:)
+    pub fn new(heap: Heap, marked: &Str, shapes: &Str) -> Result<Asked, OutOfMemory> {
+        let (text:, at:) = selected(heap, marked)?
+        mut program = unread(heap, &text, shapes)?
+        read_program(&mut program, RUN)?
+        check_file(&mut program, MAIN, || false)?.drop()
+        check_file(&mut program, SHAPES, || false)?.drop()
+        Ok(Asked(program: program.move(), text: text.move(), at:))
     }
 
     /// The titles of what is offered, a line each, one that is the only answer with a `*`.
-    pub fn offered(self: &Self, heap: Heap) -> String {
+    pub fn offered(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         mut titles = String.new(heap)
-        for action in &actions(&self.program, MAIN, self.at) {
-            titles.append(action.title.as_str())
-            titles.append(if action.is_preferred { " *\n" } else { "\n" })
+        for action in &actions(&self.program, MAIN, self.at)? {
+            titles.append(action.title.as_str())?
+            titles.append(if action.is_preferred { " *\n" } else { "\n" })?
         }
-        titles
+        Ok(titles.move())
     }
 
     /// What is wrong with the text, a line each.
-    pub fn errors(self: &Self, heap: Heap) -> String {
+    pub fn errors(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         mut errors = String.new(heap)
-        for one in diagnostics(&self.program) {
+        for one in diagnostics(&self.program)? {
             if one.severity == .Error {
-                errors.append(one.message.as_str())
-                errors.append("\n")
+                errors.append(one.message.as_str())?
+                errors.append("\n")?
             }
         }
-        errors
+        Ok(errors.move())
     }
 
     /// The text once the action `title` is made, or why it is not.
-    pub fn written(self: &Self, heap: Heap, shapes: &Str, title: &Str) -> String {
-        let actions = actions(&self.program, MAIN, self.at)
+    pub fn written(
+        self: &Self,
+        heap: Heap,
+        shapes: &Str,
+        title: &Str,
+    ) -> Result<String, OutOfMemory> {
+        let actions = actions(&self.program, MAIN, self.at)?
         let action = actions.iter().find(|one| one.title.as_str() == title) else {
             panic("it is offered")
         }
         match action.tried(&self.program) {
             Ok(tried) => {
                 let changes = tried.changes.as_slice()
-                let text = changed(heap, changes, MAIN, &self.text) else {
+                let text = changed(heap, changes, MAIN, &self.text)? else {
                     panic("it changes the text")
                 }
-                mut after = unread(heap, &text, shapes)
-                tried.trial.refusal(&mut after) else text.move()
+                mut after = unread(heap, &text, shapes)?
+                Ok(tried.trial.refusal(&mut after)? else text.move())
             },
-            Err(why) => why.move(),
+            Err(why) => why.move().told(),
         }
     }
 }
 
-fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
-    Asked.new(heap, marked, shapes).offered(heap)
+fn offered(heap: Heap, marked: &Str, shapes: &Str) -> Result<String, OutOfMemory> {
+    Asked.new(heap, marked, shapes)?.offered(heap)
 }
 
-fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
-    Asked.new(heap, marked, shapes).written(heap, shapes, title)
+fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> Result<String, OutOfMemory> {
+    Asked.new(heap, marked, shapes)?.written(heap, shapes, title)
 }
 
-test "a name that is not declared is brought in" fn(heap: Heap) {
+test "a name that is not declared is brought in" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes =
         "pub struct Shape { }\nstruct Own { }\nimpl Shape { pub fn new() -> Self { Shape() } }\n"
     let cases = [
@@ -132,7 +137,7 @@ test "a name that is not declared is brought in" fn(heap: Heap) {
         (text: "fn f(s: ‹Shape) { ( }\n", offered: ""),
     ]
     for case in &cases {
-        assert(offered(heap, case.text, shapes).as_str() == case.offered)
+        assert(offered(heap, case.text, shapes)?.as_str() == case.offered)
     }
     // Both places that lack it have it then, and nothing else is laid out.
     assert(
@@ -141,19 +146,20 @@ test "a name that is not declared is brought in" fn(heap: Heap) {
             "//! It.\n\nfn  f(s: ‹Shape) { }\nfn g(s: Shape) { }\n",
             shapes,
             "Add `use shapes.Shape`",
-        ).as_str() ==
+        )?.as_str() ==
             "//! It.\n\nuse shapes.Shape\n\nfn  f(s: Shape) { }\nfn g(s: Shape) { }\n",
     )
     // The module is no function.
     assert(
-        written(heap, "fn f() { ‹far(1) }\n", shapes, "Add `use other.far.far`").as_str() ==
+        written(heap, "fn f() { ‹far(1) }\n", shapes, "Add `use other.far.far`")?.as_str() ==
             "use other.far.far\n\nfn f() { far(1) }\n",
     )
+    Ok(())
 }
 
 comptime ARMS: &Str = "Write the arms that are left out"
 
-test "the arms that are left out are written" fn(heap: Heap) {
+test "the arms that are left out are written" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         pub enum Shape { Dot, Rect(w: u8, h: u8), Ring(of: Inner) }
         pub enum Inner { A, B }
@@ -205,7 +211,7 @@ test "the arms that are left out are written" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        assert(written(heap, case.text, shapes, ARMS).as_str() == case.written)
+        assert(written(heap, case.text, shapes, ARMS)?.as_str() == case.written)
     }
     for text in &[
         // A number and a text have too many.
@@ -217,31 +223,32 @@ test "the arms that are left out are written" fn(heap: Heap) {
         // As many patterns as values are missing first.
         "fn f(b: bool) { match ‹b { true, true => { } } }\n",
     ] {
-        assert(offered(heap, *text, "").is_empty())
+        assert(offered(heap, *text, "")?.is_empty())
     }
     // As many as are written, and one more.
     for (count:, arms:) in &[(count: 100_usize, arms: 100_usize), (count: 101, arms: 0)] {
         mut text = String.new(heap)
-        text.append("enum Many {")
+        text.append("enum Many {")?
         for nth in 0..*count {
-            text.append(" V${nth},")
+            text.append(" V${nth},")?
         }
-        text.append(" }\nfn f(m: Many) { match ‹m { } }\n")
-        let found = if offered(heap, &text, "").is_empty() {
+        text.append(" }\nfn f(m: Many) { match ‹m { } }\n")?
+        let found = if offered(heap, &text, "")?.is_empty() {
             0
         } else {
-            written(heap, &text, "", ARMS).as_str().split("=> not_implemented()").count() - 1
+            written(heap, &text, "", ARMS)?.as_str().split("=> not_implemented()").count() - 1
         }
         assert(found == *arms)
     }
     assert(
-        written(heap, "fn f(t: Option<&Str>) { match ‹t { None => { } } }\n", "", ARMS)
+        written(heap, "fn f(t: Option<&Str>) { match ‹t { None => { } } }\n", "", ARMS)?
             .as_str()
             .contains("Some(_) => not_implemented(),"),
     )
+    Ok(())
 }
 
-test "what else is missing is written" fn(heap: Heap) {
+test "what else is missing is written" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         use other.far
         use other.far.Wide
@@ -448,7 +455,7 @@ test "what else is missing is written" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        assert(written(heap, case.text, shapes, case.title).as_str() == case.written)
+        assert(written(heap, case.text, shapes, case.title)?.as_str() == case.written)
     }
     for text in &[
         // Nothing has it.
@@ -472,7 +479,7 @@ test "what else is missing is written" fn(heap: Heap) {
         // The file has another thing by the name of the trait.
         "struct Area { }\nfn f(n: &u8) -> u32 { n.‹area() }\n",
     ] {
-        assert(offered(heap, *text, shapes).is_empty())
+        assert(offered(heap, *text, shapes)?.is_empty())
     }
     // What it writes is wrong, and not only what was hidden by what was missing.
     let shapes =
@@ -483,7 +490,7 @@ test "what else is missing is written" fn(heap: Heap) {
             "use shapes.Fold\nstruct Few<T> { n: T }\nimpl<U> ‹Fold<U> for Few<U> { }\n",
             shapes,
             "Write the functions that are left out",
-        ).as_str() ==
+        )?.as_str() ==
             "the program would be wrong: `fold` is not of the shape its trait declares, with the impl's arguments put in",
     )
     assert(
@@ -492,7 +499,7 @@ test "what else is missing is written" fn(heap: Heap) {
             "fn f(s: ‹Shape) -> u8 { s.volume() }\n",
             shapes,
             "Add `use shapes.Shape`",
-        ).as_str() ==
+        )?.as_str() ==
             "use shapes.Shape\n\nfn f(s: Shape) -> u8 { s.volume() }\n",
     )
     // In the item that it is written in too.
@@ -501,14 +508,15 @@ test "what else is missing is written" fn(heap: Heap) {
         "use shapes.{Shape, Two}\nfn f(t: Two, s: Shape) -> Shape { match ‹t { .A => { } }\n    s.drop()\n    s }\n",
         shapes,
         "Write the arms that are left out",
-    )
+    )?
     assert(
         made.as_str() ==
             "use core.panic.not_implemented\nuse shapes.{Shape, Two}\nfn f(t: Two, s: Shape) -> Shape {\n    match t {\n        .A => { },\n        .B => not_implemented(),\n    }\n    s.drop()\n    s\n}\n",
     )
-    let marked = String.from(heap, "‹${made}")
+    let marked = String.from(heap, "‹${made}")?
     assert(
-        Asked.new(heap, &marked, shapes).errors(heap).as_str() ==
+        Asked.new(heap, &marked, shapes)?.errors(heap)?.as_str() ==
             "`s` was moved, and holds no value here\n",
     )
+    Ok(())
 }

@@ -2,7 +2,7 @@
 
 use program.Program
 use program.def.DefId
-use program.goal.{AssocGoal, Bounds, NO_WALK, SOLVE_DEPTH_MAX, self_arg}
+use program.goal.{AssocGoal, Bounds, NO_WALK, SOLVE_DEPTH_MAX, or_unmet, self_arg}
 use program.impl_block.ImplId
 use program.layouts.NO_BOUNDS
 use program.member_key.ImplItemKey
@@ -19,12 +19,20 @@ use types.subst.subst
 use types.vtable.dyn_assoc_ty
 
 /// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
-pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> Option<TraitRef> {
-    let def = program.lang.get(.Iterator)?
-    let into = program.lang.get(.IntoIterator)?
-    let args = program.types.args.intern(&[.Ty(ty)])
-    let held = Vec.from_slice(program.heap, bounds)
-    bounds_hold(program, held.move(), TraitRef(def:, args:)).then(|| TraitRef(def: into, args:))
+pub fn iterator_bound(
+    program: &mut Program,
+    ty: TyId,
+    bounds: &[TraitRef],
+) -> Result<Option<TraitRef>, OutOfMemory> {
+    let def = program.lang.get(.Iterator) else { return Ok(None) }
+    let into = program.lang.get(.IntoIterator) else { return Ok(None) }
+    let args = program.types.args.intern(&[.Ty(ty)])?
+    let held = Vec.from_slice(program.heap, bounds)?
+    Ok(
+        bounds_hold(program, held.move(), TraitRef(def:, args:))?.then(
+            || TraitRef(def: into, args:),
+        ),
+    )
 }
 
 /// The trait an associated type is of, with its arguments.
@@ -41,18 +49,20 @@ fn assoc_value(
     program: &mut Program,
     item: DefId,
     block: ImplId,
-) -> Option<Result<TyId, Reported>> {
+) -> Result<Option<Result<TyId, Reported>>, OutOfMemory> {
     let key = ImplItemKey(block:, name: program.defs[item].name)
     let given = program.members.impl_item(block, key.name)
     let def = if given is Some(def) && program.defs[def].kind == .AssocType {
         def
     } else {
-        return program.traits.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
+        return Ok(
+            program.traits.lacked_assocs.contains(&key).then(|| Err(program.assert_reported())),
+        )
     }
-    match *program.traits.assoc_values.get(&def)? {
-        .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
-        .Done(Err(reported)) => Some(Err(reported)),
-        .Pending | .Running => None,
+    match *(program.traits.assoc_values.get(&def) else { return Ok(None) }) {
+        .Done(Ok(ty)) => Ok(Some(Ok(assoc_with_values(program, def, ty)?))),
+        .Done(Err(reported)) => Ok(Some(Err(reported))),
+        .Pending | .Running => Ok(None),
     }
 }
 
@@ -65,10 +75,14 @@ fn assoc_value(
 /// Each is found once for the bounds it is asked under. Two impls for every type may each state the
 /// other's, which has no end: the solver goes round by the bounds they need for it and says so, and
 /// `assoc` is the error, or itself where nothing says that it has not the trait.
-pub fn normalize(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
+pub fn normalize(
+    program: &mut Program,
+    assoc: AssocTy,
+    bounds: Bounds,
+) -> Result<TyId, OutOfMemory> {
     let goal = trait_of_assoc(program, assoc)
-    if assoc_at_once(program, assoc, bounds) is Some(ty) {
-        return ty
+    if assoc_at_once(program, assoc, bounds)? is Some(ty) {
+        return Ok(ty)
     }
     let facts = program.types.args_facts(assoc.args)
     // No bound is of a type that holds no parameter.
@@ -76,7 +90,7 @@ pub fn normalize(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId 
     let bounds = if is_apart { Bounds.InForce(NO_BOUNDS) } else { bounds }
     let key = AssocGoal(assoc:, bounds:)
     if !facts.holds_infer && program.solver.assoc(&key) is Some(found) {
-        return found
+        return Ok(found)
     }
     let depth = program.solver.walk.depth
     if depth > SOLVE_DEPTH_MAX || facts.is_too_large() {
@@ -84,10 +98,10 @@ pub fn normalize(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId 
     }
     // One no end was found of is left at once by all it is in, or each part of a tuple would look
     // for its own.
-    mut ty = program.types.intern(.Assoc(assoc))
+    mut ty = program.types.intern(.Assoc(assoc))?
     if !program.solver.walk.is_endless {
         program.solver.walk.depth += 1
-        let found = find_assoc(program, assoc, bounds)
+        let found = find_assoc(program, assoc, bounds)?
         program.solver.walk.depth = depth
         if !program.solver.walk.is_endless {
             ty = found
@@ -100,35 +114,41 @@ pub fn normalize(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId 
         if is_endless &&
                 !facts.holds_infer &&
                 bounds is .InForce(env) &&
-                solve(program, goal, env) is Err(_) {
+                or_unmet(solve(program, goal, env))? is Err(_) {
             return program.types.intern(.Error)
         }
     }
     let found = program.types.facts(ty)
     let is_settled = !facts.holds_infer && !found.names_value && !found.has_open_sources
     if is_settled && !is_partial {
-        program.solver.keep_assoc(key, ty)
+        program.solver.keep_assoc(key, ty)?
     }
-    ty
+    Ok(ty)
 }
 
 /// What `assoc` is where no impl is asked: of an operand, of a `dyn`, and of what is not known.
-fn assoc_at_once(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> Option<TyId> {
+fn assoc_at_once(
+    program: &mut Program,
+    assoc: AssocTy,
+    bounds: Bounds,
+) -> Result<Option<TyId>, OutOfMemory> {
     let goal = trait_of_assoc(program, assoc)
     let self_ty = self_arg(program, goal)
-    if program.lang.item_of(goal.def) is Some(item) && has_builtin(program, item, goal) {
+    if program.lang.item_of(goal.def) is Some(item) && has_builtin(program, item, goal)? {
         if item == .Parse {
             let def = program.lang.get(.ParseError)
-            return Some(
-                program.types.intern(match def {
-                    Some(def) => .Adt(def:, args: NO_ARGS),
-                    None => .Error,
-                }),
+            return Ok(
+                Some(
+                    program.types.intern(match def {
+                        Some(def) => .Adt(def:, args: NO_ARGS),
+                        None => .Error,
+                    })?,
+                ),
             )
         }
         // The one associated type of an operator's trait is what it gives, of the type of
         // its operands.
-        return Some(self_ty)
+        return Ok(Some(self_ty))
     }
     let is_unknown = match program.types[self_ty] {
         .Dyn(dyn_ty) => return dyn_assoc_ty(program, dyn_ty, assoc),
@@ -136,12 +156,12 @@ fn assoc_at_once(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> Optio
         .Param(..) | .Assoc(..) => bounds == .Open,
         _ => false,
     }
-    is_unknown.then(|| program.types.intern(.Assoc(assoc)))
+    Ok(if is_unknown { Some(program.types.intern(.Assoc(assoc))?) } else { None })
 }
 
 /// What [`normalize`] finds, of a type that no `dyn` and nothing built in says it of.
-fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
-    let itself = program.types.intern(.Assoc(assoc))
+fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> Result<TyId, OutOfMemory> {
+    let itself = program.types.intern(.Assoc(assoc))?
     let goal = trait_of_assoc(program, assoc)
     let self_ty = self_arg(program, goal)
     // The header fixes what a type's is even where a bound on the impl fails. What a parameter's is, its
@@ -149,28 +169,28 @@ fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
     let named = if program.types[self_ty] is .Param(..) | .Assoc(..) {
         None
     } else {
-        impl_of(program, goal)
+        impl_of(program, goal)?
     }
     let (block:, args:) = (named else {
         let env = match bounds {
             .InForce(env) => env,
-            .Open => return itself,
+            .Open => return Ok(itself),
         }
-        match solve(program, goal, env) {
+        match or_unmet(solve(program, goal, env))? {
             Ok(.Impl(block:, args:)) => (block:, args:),
-            Ok(.Builtin) if program.lang.get(.IntoIterator) == Some(goal.def) => return self_ty,
-            Ok(.Bound) => return stated_in(program, assoc, &env) else itself,
+            Ok(.Builtin) if program.lang.get(.IntoIterator) == Some(goal.def) => return Ok(self_ty),
+            Ok(.Bound) => return Ok(stated_in(program, assoc, &env)? else itself),
             Err(_) if !program.types.args_facts(assoc.args).holds_infer =>
                 return program.types.intern(.Error),
-            _ => return itself,
+            _ => return Ok(itself),
         }
     })
-    match assoc_value(program, assoc.item, block) {
+    match assoc_value(program, assoc.item, block)? {
         Some(Ok(value)) => subst(program, value, args, bounds),
         Some(Err(_)) => program.types.intern(.Error),
         None => {
             program.solver.walk.is_unread = true
-            itself
+            Ok(itself)
         },
     }
 }

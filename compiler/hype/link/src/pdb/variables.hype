@@ -113,28 +113,28 @@ impl Variables {
         ty: usize,
         runs: Option<&[ScopeRun]>,
         symbols: &mut File,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let name = object.text(variable.name).as_bytes()
         let Type(size:, kind:, ..) = object.types[variable.ty]
-        self.spans.fill(object, function, variable, runs)
+        self.spans.fill(object, function, variable, runs)?
         if self.spans.whole() is Some(pieces) &&
                 pieces.first() is Some(Piece(place: .Const(bits), bytes:)) &&
                 bytes.size == size &&
                 kind is .Number(encoding) &&
                 encoding != .Float {
-            let start = begin_record(symbols, S_CONSTANT)
-            symbols.put_u32(ty)
-            put_constant(encoding, size, *bits, symbols)
+            let start = begin_record(symbols, S_CONSTANT)?
+            symbols.put_u32(ty)?
+            put_constant(encoding, size, *bits, symbols)?
             return end_record(symbols, start, name)
         }
-        self.find_parts()
+        self.find_parts()?
         let returns = items_of(&object.returns, function.returns)
         self.records.bytes.clear()
         for part in 0..self.parts.len() {
-            self.put_part(function, self.parts[part], size, returns)
+            self.put_part(function, self.parts[part], size, returns)?
         }
-        let start = begin_record(symbols, S_LOCAL)
-        symbols.put_u32(ty)
+        let start = begin_record(symbols, S_LOCAL)?
+        symbols.put_u32(ty)?
         // Of a parameter that C++ passes by its address, a debugger takes the register for that.
         let is_by_value = size is 1 | 2 | 4 | 8
         let is_given = match variable.kind {
@@ -142,22 +142,29 @@ impl Variables {
             _ => 0,
         }
         let is_gone = if self.records.len() == 0 { IS_OPTIMIZED_OUT } else { 0 }
-        symbols.put_u16(is_given | is_gone)
-        end_record(symbols, start, name)
+        symbols.put_u16(is_given | is_gone)?
+        end_record(symbols, start, name)?
         symbols.put_bytes(&self.records.bytes)
     }
 
-    fn find_parts(self: &mut Self) {
+    fn find_parts(self: &mut Self) -> Result<(), OutOfMemory> {
         self.parts.clear()
         for Piece(bytes:, ..) in &self.spans.pieces {
             if !self.parts.contains(bytes) {
-                self.parts.push(*bytes)
+                self.parts.push(*bytes)?
             }
         }
+        Ok(())
     }
 
     /// Tells of some bytes of a variable of `size`.
-    fn put_part(self: &mut Self, function: &Function, part: Bytes, size: usize, returns: &[usize]) {
+    fn put_part(
+        self: &mut Self,
+        function: &Function,
+        part: Bytes,
+        size: usize,
+        returns: &[usize],
+    ) -> Result<(), OutOfMemory> {
         mut last: Option<Said> = None
         self.ranges.clear()
         for nth in 0..self.spans.list.len() {
@@ -169,42 +176,49 @@ impl Variables {
                 None => None,
             }
             if now != last {
-                self.end_ranges(function, last, part, size)
+                self.end_ranges(function, last, part, size)?
                 last = now
             }
             if now is Some(.Past(base: .Frame, ..) | .Behind(base: .Frame, ..)) {
-                self.add_framed(start, end, returns)
+                self.add_framed(start, end, returns)?
             } else if now is Some(_) {
-                self.add(start, end)
+                self.add(start, end)?
             }
         }
         self.end_ranges(function, last, part, size)
     }
 
     /// Adds code but for that in which the frame pointer is the caller's.
-    fn add_framed(self: &mut Self, start: usize, end: usize, returns: &[usize]) {
+    fn add_framed(
+        self: &mut Self,
+        start: usize,
+        end: usize,
+        returns: &[usize],
+    ) -> Result<(), OutOfMemory> {
         mut start = max(start, FRAME_START)
         for at in &returns[returns.count_before(|at| *at < start)..] {
             if *at >= end {
                 break
             }
             if start < *at {
-                self.add(start, *at)
+                self.add(start, *at)?
             }
             start = *at + RETURN_LEN
         }
         if start < end {
-            self.add(start, end)
+            self.add(start, end)?
         }
+        Ok(())
     }
 
     /// Adds code after that of the ranges.
-    fn add(self: &mut Self, start: usize, end: usize) {
+    fn add(self: &mut Self, start: usize, end: usize) -> Result<(), OutOfMemory> {
         if self.ranges.last_mut() is Some(last) && last.end == start {
             last.end = end
         } else {
-            self.ranges.push(Range(start:, end:))
+            self.ranges.push(Range(start:, end:))?
         }
+        Ok(())
     }
 
     /// Writes that the part is in one place in the code of the ranges, and ends them.
@@ -216,7 +230,7 @@ impl Variables {
         said: Option<Said>,
         part: Bytes,
         size: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let is_whole = part.offset == 0 && part.size == size
         let has_room = is_whole || part.offset <= PART_OFFSET_MAX
         if said is Some(said) && has_room {
@@ -225,11 +239,11 @@ impl Variables {
             while nth < self.ranges.len() {
                 let first = self.ranges[nth].start
                 let limit = first + RANGE_LEN_MAX
-                let start = said.begin(is_whole, part.offset, &mut self.records)
-                self.records.put_u32(function.code.start() + first)
-                self.records.put_u16(TEXT)
+                let start = said.begin(is_whole, part.offset, &mut self.records)?
+                self.records.put_u32(function.code.start() + first)?
+                self.records.put_u16(TEXT)?
                 let len_at = self.records.len()
-                self.records.put_u16(0)
+                self.records.put_u16(0)?
                 mut end = first
                 while nth < self.ranges.len() && self.ranges[nth].start < limit {
                     if self.records.len() - start >= RECORD_LEN_MAX - GAP_LEN {
@@ -237,8 +251,8 @@ impl Variables {
                     }
                     let range = self.ranges[nth]
                     if end > first {
-                        self.records.put_u16(end - first)
-                        self.records.put_u16(range.start - end)
+                        self.records.put_u16(end - first)?
+                        self.records.put_u16(range.start - end)?
                     }
                     end = min(range.end, limit)
                     if end < range.end {
@@ -252,6 +266,7 @@ impl Variables {
             }
         }
         self.ranges.clear()
+        Ok(())
     }
 }
 
@@ -279,7 +294,12 @@ fn said(place: Place) -> Option<Said> {
 
 impl Said {
     /// Begins a record, up to where the code is told of that it holds for.
-    fn begin(self: Self, is_whole: bool, offset: usize, file: &mut File) -> usize {
+    fn begin(
+        self: Self,
+        is_whole: bool,
+        offset: usize,
+        file: &mut File,
+    ) -> Result<usize, OutOfMemory> {
         let register = match self {
             .General(number) => GENERAL[usize.from(number)],
             .Float(number) => {
@@ -296,13 +316,13 @@ impl Said {
                 let start = begin_record(
                     file,
                     if is_whole { S_DEFRANGE_REGISTER } else { S_DEFRANGE_SUBFIELD_REGISTER },
-                )
-                file.put_u16(register)
-                file.put_u16(0)
+                )?
+                file.put_u16(register)?
+                file.put_u16(0)?
                 if !is_whole {
-                    file.put_u32(offset)
+                    file.put_u32(offset)?
                 }
-                return start
+                return Ok(start)
             },
             .Past(offset:, ..) | .Behind(offset:, ..) => offset,
         }
@@ -315,32 +335,38 @@ impl Said {
         } else {
             S_DEFRANGE_REGISTER_REL
         }
-        let start = begin_record(file, kind)
-        file.put_u16(register)
-        file.put_u16(if is_whole { 0 } else { IS_PART | offset << 4 })
-        file.put_u32(usize.from(u32.wrapping_from(past)))
+        let start = begin_record(file, kind)?
+        file.put_u16(register)?
+        file.put_u16(if is_whole { 0 } else { IS_PART | offset << 4 })?
+        file.put_u32(usize.from(u32.wrapping_from(past)))?
         if behind is Some(past) {
-            file.put_u32(usize.from(u32.wrapping_from(past)))
+            file.put_u32(usize.from(u32.wrapping_from(past)))?
         }
-        start
+        Ok(start)
     }
 }
 
 /// The number in the low bytes of `bits` that a type of `size` has.
-fn put_constant(encoding: Encoding, size: usize, bits: u64, file: &mut File) {
+fn put_constant(
+    encoding: Encoding,
+    size: usize,
+    bits: u64,
+    file: &mut File,
+) -> Result<(), OutOfMemory> {
     let unused = 64 - 8 * u64.from(size)
     let high = bits << unused
     if encoding == .Signed {
-        put_signed(file, i64.wrapping_from(high) >> i64.from(unused))
+        put_signed(file, i64.wrapping_from(high) >> i64.from(unused))?
     } else {
-        put_number(file, usize.from(high >> unused))
+        put_number(file, usize.from(high >> unused))?
     }
+    Ok(())
 }
 
-test "a variable is told of by each place of each part" fn(heap: Heap) {
+test "a variable is told of by each place of each part" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
-    add(&mut object, "main.main", &[0, 0], .OfRecord).drop()
-    let datum = object.add_datum(&[0], 1, .ReadOnly)
+    add(&mut object, "main.main", &[0, 0], .OfRecord)?.drop()
+    let datum = object.add_datum(&[0], 1, .ReadOnly)?
     let general = |number: u8| Place.Reg(kind: .General, number:)
     let at = |base: Base, offset: i64, load_count: u8| {
         Place.At(Address(base:, offset:, loads: [16, 0, 0], load_count:))
@@ -357,17 +383,17 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: parameter,
             size: 8_usize,
-            spans: Vec.from(heap, [shown(4, 16, all, general(3))]),
+            spans: Vec.from(heap, [shown(4, 16, all, general(3))])?,
             flags: 1_u8,
             // `rbx`, from 6 on, 12 bytes of the first section.
-            places: Vec.from(heap, [14_u8, 0, 0x41, 0x11, 0x49, 1, 0, 0, 6, 0, 0, 0, 1, 0, 12, 0]),
+            places: Vec.from(heap, [14_u8, 0, 0x41, 0x11, 0x49, 1, 0, 0, 6, 0, 0, 0, 1, 0, 12, 0])?,
         ),
         // In the function's frame, 16 bytes further from `rbp`, which it has from its byte 4 on and not
         // where it returns, at 32.
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -32, 0))]),
+            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -32, 0))])?,
             flags: 0,
             places: Vec.from(
                 heap,
@@ -375,7 +401,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                     22, 0, 0x45, 0x11, 0x4e, 1, 0, 0, 0xf0, 0xff, 0xff, 0xff, 6, 0, 0, 0, 1, 0, 60,
                     0, 28, 0, 1, 0,
                 ],
-            ),
+            )?,
         ),
         // In two parts, a parameter that a debugger would look for behind its address: `xmm9`, and 24 past `rdi`.
         (
@@ -387,7 +413,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                     shown(4, 8, all, .Reg(kind: .Float, number: 9)),
                     shown(4, 8, high, at(.Reg(7), 24, 0)),
                 ],
-            ),
+            )?,
             flags: 0,
             places: Vec.from(
                 heap,
@@ -395,24 +421,24 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                     18, 0, 0x43, 0x11, 0xfd, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0, 18, 0,
                     0x45, 0x11, 0x4d, 1, 0x81, 0, 24, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0,
                 ],
-            ),
+            )?,
         ),
         // 16 past the address that is 8 past `rdi`.
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(.Reg(7), 8, 1))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Reg(7), 8, 1))])?,
             flags: 0,
             places: Vec.from(
                 heap,
                 [22, 0, 0x77, 0x11, 0x4d, 1, 0, 0, 8, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0],
-            ),
+            )?,
         ),
         // 16 past the address that is in the function's frame.
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -40, 1))]),
+            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -40, 1))])?,
             flags: 0,
             places: Vec.from(
                 heap,
@@ -420,13 +446,13 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                     26, 0, 0x77, 0x11, 0x4e, 1, 0, 0, 0xe8, 0xff, 0xff, 0xff, 16, 0, 0, 0, 6, 0, 0,
                     0, 1, 0, 60, 0, 28, 0, 1, 0,
                 ],
-            ),
+            )?,
         ),
         // Two addresses on the way have no record.
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(.Caller, -40, 2))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Caller, -40, 2))])?,
             flags: 0,
             places: Vec.new(heap),
         ),
@@ -434,7 +460,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(0, 0xf010, all, general(3))]),
+            spans: Vec.from(heap, [shown(0, 0xf010, all, general(3))])?,
             flags: 0,
             places: Vec.from(
                 heap,
@@ -442,42 +468,42 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                     14, 0, 0x41, 0x11, 0x49, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0xf0, 14, 0, 0x41, 0x11,
                     0x49, 1, 0, 0, 2, 0xf0, 0, 0, 1, 0, 16, 0,
                 ],
-            ),
+            )?,
         ),
         // A number for a while, and data: no record has either.
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, .Const(1))]),
+            spans: Vec.from(heap, [shown(4, 8, all, .Const(1))])?,
             flags: 0,
             places: Vec.new(heap),
         ),
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(.Datum(datum), 0, 0))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Datum(datum), 0, 0))])?,
             flags: 0,
             places: Vec.new(heap),
         ),
     ]
     mut shown_end = 0_usize
     for (kind:, size:, spans:, ..) in &cases {
-        let ty = object.add_type("T", *size)
-        let name = object.add_name("v")
-        object.add_shown(spans)
+        let ty = object.add_type("T", *size)?
+        let name = object.add_name("v")?
+        object.add_shown(spans)?
         shown_end += spans.len()
-        object.add_variable(name, ty, *kind, None, shown_end)
+        object.add_variable(name, ty, *kind, None, shown_end)?
     }
     // One that is -7 wherever the code is.
-    let ty = object.add_type("i16", 2)
+    let ty = object.add_type("i16", 2)?
     object.describe(ty, .Number(.Signed))
-    let name = object.add_name("v")
+    let name = object.add_name("v")?
     let low = Bytes(offset: 0, size: 2)
-    object.add_shown(&[shown(0, 0xf020, low, .Const(0xfff9))])
-    object.add_variable(name, ty, local, None, shown_end + 1)
-    object.add_return(32)
-    let code = Vec.filled(heap, 0xf020, 0_u8)
-    let function = add(&mut object, "main.other", &code, .OfRecord)
+    object.add_shown(&[shown(0, 0xf020, low, .Const(0xfff9))])?
+    object.add_variable(name, ty, local, None, shown_end + 1)?
+    object.add_return(32)?
+    let code = Vec.filled(heap, 0xf020, 0_u8)?
+    let function = add(&mut object, "main.other", &code, .OfRecord)?
     let function = &object.functions[function]
 
     mut variables = Variables.new(heap)
@@ -485,17 +511,18 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
     for nth in 0..cases.len() {
         let (flags:, places:, ..) = &cases[nth]
         mut file = File.new(heap)
-        variables.put(&object, function, all[nth], 0x1234, None, &mut file)
+        variables.put(&object, function, all[nth], 0x1234, None, &mut file)?
         let gone = if places.is_empty() { 1_u8 } else { 0 }
         let head = [10_u8, 0, 0x3e, 0x11, 0x34, 0x12, 0, 0, *flags, gone, 118, 0]
         assert(&file.bytes[..12] == head.as_slice())
         assert(&file.bytes[12..] == places.as_slice())
     }
     mut file = File.new(heap)
-    variables.put(&object, function, all[cases.len()], 0x11, None, &mut file)
+    variables.put(&object, function, all[cases.len()], 0x11, None, &mut file)?
     let expected = [
         18_u8, 0, 0x07, 0x11, 0x11, 0, 0, 0, 0x09, 0x80, 0xf9, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
         0xff, 118, 0,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
+    Ok(())
 }

@@ -28,7 +28,7 @@ impl UsedLines {
         ast: &Ast,
         text: &Str,
         end: usize,
-    ) -> Option<UsedLines> from name {
+    ) -> Result<Option<UsedLines>, OutOfMemory> from name {
         let items = ast.items()
         mut used: Option<Span> = None
         for item in items {
@@ -51,7 +51,7 @@ impl UsedLines {
         let at = match used {
             Some(used) => used,
             None => {
-                let first = *items.first()?
+                let first = *(items.first() else { return Ok(None) })
                 let start = match ast.list(docs_of(ast.node(first))).first() {
                     Some(doc) => ast.span(text, *doc).start(),
                     None => ast.span(text, first).start(),
@@ -61,46 +61,46 @@ impl UsedLines {
         }
         let lines = &text[at.start()..at.end()]
         if at.end() > end {
-            return None
+            return Ok(None)
         }
-        let ast = Ast.parse(heap, lines)
+        let ast = Ast.parse(heap, lines)?
         if !ast.errors().is_empty() {
-            return None
+            return Ok(None)
         }
-        let run = UseRun.new(heap, name, &ast, lines)
-        Some(UsedLines(name:, at:, text: String.from(heap, lines), run: run.move()))
+        let run = UseRun.new(heap, name, &ast, lines)?
+        Ok(Some(UsedLines(name:, at:, text: String.from(heap, lines)?, run: run.move())))
     }
 
     /// What adds `paths`, one or more, to them, in the one style.
-    pub fn adding(self: &Self, heap: Heap, paths: &[String]) -> TextEdit {
+    pub fn adding(self: &Self, heap: Heap, paths: &[String]) -> Result<TextEdit, OutOfMemory> {
         assert(!paths.is_empty())
         let lines = match &self.run {
-            Some(run) if paths.len() == 1 => run.with_name(heap, self.name, &paths[0]),
-            _ => self.written_with(heap, paths),
+            Some(run) if paths.len() == 1 => run.with_name(heap, self.name, &paths[0])?,
+            _ => self.written_with(heap, paths)?,
         }
         if self.text.is_empty() {
-            return TextEdit(at: self.at, text: String.from(heap, "${lines}\n"))
+            return Ok(TextEdit(at: self.at, text: String.from(heap, "${lines}\n")?))
         }
-        let edit = difference(heap, &self.text, &lines) else {
+        let edit = difference(heap, &self.text, &lines)? else {
             panic("a name that is brought in is not offered")
         }
         let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
-        TextEdit(at:, text: edit.text.move())
+        Ok(TextEdit(at:, text: edit.text.move()))
     }
 
-    fn written_with(self: &Self, heap: Heap, paths: &[String]) -> String {
-        mut more = String.from(heap, self.text.as_str())
+    fn written_with(self: &Self, heap: Heap, paths: &[String]) -> Result<String, OutOfMemory> {
+        mut more = String.from(heap, self.text.as_str())?
         if !more.is_empty() && !more.as_str().ends_with('\n') {
-            more.append("\n")
+            more.append("\n")?
         }
         for path in paths {
-            more.append("use ${path}\n")
+            more.append("use ${path}\n")?
         }
-        format_tree.format(heap, self.name, &Ast.parse(heap, &more), &more)
+        format_tree.format(heap, self.name, &Ast.parse(heap, &more)?, &more)
     }
 }
 
-test "a name is brought in where it stands" fn(heap: Heap) {
+test "a name is brought in where it stands" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (
             text: "//! A file.\n\nuse a\nuse c.D\n\nfn f() { }\n",
@@ -130,30 +130,34 @@ test "a name is brought in where it stands" fn(heap: Heap) {
         ),
     ]
     for case in &cases {
-        let ast = Ast.parse(heap, case.text)
-        let lines = UsedLines.new(heap, "a", &ast, case.text, case.text.len()) else {
+        let ast = Ast.parse(heap, case.text)?
+        let lines = UsedLines.new(heap, "a", &ast, case.text, case.text.len())? else {
             panic("it has a place")
         }
-        let edit = lines.adding(heap, &[String.from(heap, case.path)])
+        let edit = lines.adding(heap, &[String.from(heap, case.path)?])?
         assert(edit.text.as_str() == case.added)
         assert(edit.at == Span.new(case.start, case.end))
     }
     // The cursor is before the end of the lines, so their places are others than the tree's.
     let text = "use a\nuse c.D\n"
-    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 13) is None)
-    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 14) is Some(_))
+    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text)?, text, 13)? is None)
+    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text)?, text, 14)? is Some(_))
+    Ok(())
 }
 
-test "a package that is named twice is written by its first name" fn(heap: Heap) {
-    mut program = TestProgram(main: "", has_other: true).read(heap)
+test "a package that is named twice is written by its first name" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut program = TestProgram(main: "", has_other: true).read(heap)?
     let module = |file: usize| {
         program.sources.module_of(FileId.new(file)) else { panic("it is a module") }
     }
     let (main:, far:) = (main: module(1), far: module(4))
     let of = |module: ModuleId| program.sources.modules[module].package
     let (own:, other:) = (own: of(main), other: of(far))
-    let name = program.symbols.intern("again")
-    program.add_dependency(own, name, other)
-    let path = used_path(&program, main, .Module(far)) else { panic("it depends on it") }
+    let name = program.symbols.intern("again")?
+    program.add_dependency(own, name, other)?
+    let path = used_path(&program, main, .Module(far))? else { panic("it depends on it") }
     assert(path.as_str() == "other.far")
+    Ok(())
 }

@@ -65,30 +65,30 @@ export struct OwnerRef {
 impl OwnerRef {
     /// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their
     /// parameters: `None` of one that has functions of traits alone.
-    pub fn of(ty: TyId, types: &mut Types) -> Option<Self> {
+    pub fn of(ty: TyId, types: &mut Types) -> Result<Option<Self>, OutOfMemory> {
         let (owner:, args:) = match types[ty] {
             .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
             .Bool | .Char | .Float(..) => (owner: .Builtin(ty), args: NO_ARGS),
-            .Int(..) => (owner: .Integer, args: types.args.intern(&[.Ty(ty)])),
+            .Int(..) => (owner: .Integer, args: types.args.intern(&[.Ty(ty)])?),
             .ArrayTy(elem:, len:) => {
-                let args = types.args.intern(&[.Ty(elem), .Value(len)])
+                let args = types.args.intern(&[.Ty(elem), .Value(len)])?
                 (owner: .ArrayTy, args:)
             },
-            .Slice(elem) => (owner: .Slice, args: types.args.intern(&[.Ty(elem)])),
+            .Slice(elem) => (owner: .Slice, args: types.args.intern(&[.Ty(elem)])?),
             .StrTy => (owner: .StrTy, args: NO_ARGS),
             .Ptr(mutability:, pointee:) =>
-                (owner: .Ptr(mutability), args: types.args.intern(&[.Ty(pointee)])),
-            _ => return None,
+                (owner: .Ptr(mutability), args: types.args.intern(&[.Ty(pointee)])?),
+            _ => return Ok(None),
         }
-        Some(OwnerRef(owner:, args:))
+        Ok(Some(OwnerRef(owner:, args:)))
     }
 
-    pub fn ty(self: Self, types: &mut Types) -> TyId {
+    pub fn ty(self: Self, types: &mut Types) -> Result<TyId, OutOfMemory> {
         let OwnerRef(owner:, args:) = self
         let kind = match owner {
             .Adt(def) => TyKind.Adt(def:, args:),
-            .Builtin(ty) => return ty,
-            .Integer => return first_ty(types, args),
+            .Builtin(ty) => return Ok(ty),
+            .Integer => return Ok(first_ty(types, args)),
             .StrTy => .StrTy,
             .Slice => .Slice(first_ty(types, args)),
             .ArrayTy => {

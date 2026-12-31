@@ -15,68 +15,78 @@ comptime END: &Str = "</AutoVisualizer>\n"
 /// What a reference to values whose number it holds is called, by its template.
 comptime REFERENCES: Array<&Str, 4> = ["ref$", "ref_mut$", "ptr$", "ptr_mut$"]
 
-local fn rules(heap: Heap, object: &Object) -> String {
-    mut out = String.from(heap, START)
+local fn rules(heap: Heap, object: &Object) -> Result<String, OutOfMemory> {
+    mut out = String.from(heap, START)?
     for template in &REFERENCES {
         let template = *template
-        out.append("<Type Name=\"${template}&lt;str$&gt;\">")
-        out.append("<DisplayString>{data_ptr,[length]s8}</DisplayString>")
-        out.append("<StringView>data_ptr,[length]s8</StringView></Type>\n")
-        out.append("<Type Name=\"${template}&lt;slice$&lt;*&gt; &gt;\">")
-        out.append("<DisplayString>{{length={length}}}</DisplayString>")
-        out.append("<Expand><ArrayItems><Size>length</Size>")
-        out.append("<ValuePointer>data_ptr</ValuePointer></ArrayItems></Expand></Type>\n")
+        out.append("<Type Name=\"${template}&lt;str$&gt;\">")?
+        out.append("<DisplayString>{data_ptr,[length]s8}</DisplayString>")?
+        out.append("<StringView>data_ptr,[length]s8</StringView></Type>\n")?
+        out.append("<Type Name=\"${template}&lt;slice$&lt;*&gt; &gt;\">")?
+        out.append("<DisplayString>{{length={length}}}</DisplayString>")?
+        out.append("<Expand><ArrayItems><Size>length</Size>")?
+        out.append("<ValuePointer>data_ptr</ValuePointer></ArrayItems></Expand></Type>\n")?
     }
     for ty in &object.types {
         if ty.kind is .Enum(tag:, variants:) {
             let variants = items_of(&object.variants, variants)
-            out.append("<Type Name=\"")
-            put_attribute(object.text(ty.name), &mut out)
-            out.append("\">")
-            put_enum(object, tag is Some(_), variants, &mut out)
-            out.append("</Type>\n")
+            out.append("<Type Name=\"")?
+            put_attribute(object.text(ty.name), &mut out)?
+            out.append("\">")?
+            put_enum(object, tag is Some(_), variants, &mut out)?
+            out.append("</Type>\n")?
         }
     }
-    out.append(END)
-    out
+    out.append(END)?
+    Ok(out.move())
 }
 
 /// What an enum shows, and what it opens to.
-fn put_enum(object: &Object, has_tag: bool, variants: &[Variant], out: &mut String) {
+fn put_enum(
+    object: &Object,
+    has_tag: bool,
+    variants: &[Variant],
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     for variant in variants {
         let name = object.text(variant.name)
-        out.append("<DisplayString")
-        put_condition(has_tag, *variant, variants, out)
-        out.append(name)
+        out.append("<DisplayString")?
+        put_condition(has_tag, *variant, variants, out)?
+        out.append(name)?
         if !variant.fields.is_empty() {
-            out.append(" {${name}}")
+            out.append(" {${name}}")?
         }
-        out.append("</DisplayString>")
+        out.append("</DisplayString>")?
     }
-    out.append("<Expand>")
+    out.append("<Expand>")?
     for variant in variants {
         if !variant.fields.is_empty() {
-            out.append("<ExpandedItem")
-            put_condition(has_tag, *variant, variants, out)
-            out.append("${object.text(variant.name)}</ExpandedItem>")
+            out.append("<ExpandedItem")?
+            put_condition(has_tag, *variant, variants, out)?
+            out.append("${object.text(variant.name)}</ExpandedItem>")?
         }
     }
     out.append("</Expand>")
 }
 
 /// When it is that variant: where the tag has its number, or that of no other.
-fn put_condition(has_tag: bool, variant: Variant, variants: &[Variant], out: &mut String) {
+fn put_condition(
+    has_tag: bool,
+    variant: Variant,
+    variants: &[Variant],
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     if !has_tag {
         return out.append(">")
     }
-    out.append(" Condition=\"")
+    out.append(" Condition=\"")?
     if variant.number is Some(number) {
-        out.append("${TAG}==${number}")
+        out.append("${TAG}==${number}")?
     } else {
         mut before = ""
         for other in variants {
             if other.number is Some(number) {
-                out.append("${before}${TAG}!=${number}")
+                out.append("${before}${TAG}!=${number}")?
                 before = "&amp;&amp;"
             }
         }
@@ -85,20 +95,22 @@ fn put_condition(has_tag: bool, variant: Variant, variants: &[Variant], out: &mu
 }
 
 /// Adds a text as an attribute of XML has it, whose end is a `"`.
-fn put_attribute(text: &Str, out: &mut String) {
+fn put_attribute(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     for c in text.chars() {
         match c {
-            '<' => out.append("&lt;"),
-            '>' => out.append("&gt;"),
-            '&' => out.append("&amp;"),
-            '"' => out.append("&quot;"),
-            c => out.append("${c}"),
+            '<' => out.append("&lt;")?,
+            '>' => out.append("&gt;")?,
+            '&' => out.append("&amp;")?,
+            '"' => out.append("&quot;")?,
+            c => out.append("${c}")?,
         }
     }
+    Ok(())
 }
 
-test "an attribute holds any text" fn(heap: Heap) {
+test "an attribute holds any text" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut out = String.new(heap)
-    put_attribute("a<\"b&c\">", &mut out)
+    put_attribute("a<\"b&c\">", &mut out)?
     assert(out.as_str() == "a&lt;&quot;b&amp;c&quot;&gt;")
+    Ok(())
 }

@@ -20,10 +20,10 @@ comptime ZSTD_WINDOW_MAX = 8_388_608_usize
 enum Unpacker { Gzip(unpacker: deflate.Unpacker), Zstd(unpacker: zstd.Unpacker) }
 
 impl Unpacker {
-    fn new(heap: Heap, by: PackedBy) -> Unpacker {
+    fn new(heap: Heap, by: PackedBy) -> Result<Unpacker, OutOfMemory> {
         match by {
-            .Gzip => .Gzip(deflate.Unpacker.new(heap, .Gzip)),
-            .Zstd => .Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)),
+            .Gzip => Ok(.Gzip(deflate.Unpacker.new(heap, .Gzip)?)),
+            .Zstd => Ok(.Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)?)),
         }
     }
 
@@ -52,25 +52,28 @@ struct Packed {
     given_at: usize,
     /// Whether the body may end here, as an empty one may.
     may_end: bool,
+    /// Why there is no more of it, as some was lost.
+    failed: Option<HttpError>,
 }
 
 impl Unpacking {
-    pub fn new(heap: Heap, by: PackedBy) -> Unpacking {
-        let turn = Channel<Packed>.new(heap, 1)
+    pub fn new(heap: Heap, by: PackedBy) -> Result<Unpacking, OutOfMemory> {
+        let turn = Channel<Packed>.new(heap, 1)?
         turn
             .try_send(
                 Packed(
-                    unpacker: Unpacker.new(heap, by),
-                    came: Vec.filled(heap, PIECE_MAX, 0),
+                    unpacker: Unpacker.new(heap, by)?,
+                    came: Vec.filled(heap, PIECE_MAX, 0)?,
                     came_at: 0,
                     came_end: 0,
                     given: Vec.new(heap),
                     given_at: 0,
                     may_end: true,
+                    failed: None,
                 ),
             )
             .drop()
-        Unpacking(turn: turn.move())
+        Ok(Unpacking(turn: turn.move()))
     }
 
     /// Fills `into` from its start with the next of what `way` brings, unpacked, and gives how many bytes that is: 0 at its end.
@@ -84,8 +87,15 @@ impl Unpacking {
 
 impl Packed {
     async fn read{Web}(self: &mut Self, way: Way, into: &mut [u8]) -> Result<usize, HttpError> {
+        if self.failed is Some(why) {
+            fail why
+        }
         while self.given_at == self.given.len() {
-            if !self.unpack()? {
+            let has_more = self.unpack() catch why {
+                self.failed = Some(why)
+                fail why
+            }
+            if !has_more {
                 let count = way.read(&mut self.came).await()?
                 if count == 0 {
                     if self.may_end {
@@ -106,12 +116,13 @@ impl Packed {
 
     /// Unpacks the next of what came, and gives whether there was any.
     fn unpack(self: &mut Self) -> Result<bool, HttpError> {
-        let step = self.unpacker.step(&self.came.as_slice()[self.came_at..self.came_end]) catch _ {
-            fail BAD
+        let came = &self.came.as_slice()[self.came_at..self.came_end]
+        let step = self.unpacker.step(came) catch why {
+            fail if why is .OutOfMemory { HttpError.OutOfMemory } else { BAD }
         }
         self.came_at += step.read
         self.given.clear()
-        self.given.push_all(step.bytes)
+        self.given.push_all(step.bytes)?
         self.given_at = 0
         // Nothing of a packed file is not yet the end of one.
         self.may_end = step.is_done || self.may_end && step.read == 0

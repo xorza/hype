@@ -116,11 +116,11 @@ pub enum ArrayLen {
 }
 
 impl LangShapes {
-    local fn new(heap: Heap) -> LangShapes {
+    local fn new(heap: Heap) -> Result<LangShapes, OutOfMemory> {
         mut shapes = ShapeBuilder.new(heap)
-        shapes.declare()
-        declare_intrinsics(&mut shapes)
-        shapes.move().finish()
+        shapes.declare()?
+        declare_intrinsics(&mut shapes)?
+        Ok(shapes.move().finish())
     }
 
     /// The lang item at a position in the order declared.
@@ -235,8 +235,8 @@ impl LangTraitItem {
     }
 }
 
-test "each lang item is named by its marker" fn(heap: Heap) {
-    let shapes = LangShapes.new(heap)
+test "each lang item is named by its marker" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let shapes = LangShapes.new(heap)?
     for nth in 0..LangItem.COUNT {
         let item = shapes.item(nth)
         assert(shapes.from_marker(shapes.marker(item)) == Some(item))
@@ -249,4 +249,5 @@ test "each lang item is named by its marker" fn(heap: Heap) {
     }
     assert(shapes.variant_position(.ResultTy, "Ok") == 0)
     assert(shapes.variant_position(.ResultTy, "Err") == 1)
+    Ok(())
 }

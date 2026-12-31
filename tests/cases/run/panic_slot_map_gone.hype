@@ -7,11 +7,12 @@ Package(
 use core.slot_map.SlotMap
 use std.out.Out
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = SlotMap<i32>.new(heap)
-    let first = map.add(1_i32)
+    let first = map.add(1_i32)?
     map.remove(first).drop()
-    let second = map.add(2_i32)
+    let second = map.add(2_i32)?
     Out.print(map[second])
     Out.print(map[first])
+    Ok(())
 }

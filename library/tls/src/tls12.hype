@@ -288,7 +288,9 @@ test "the secrets of a connection are of all that each is made of" {
     assert(exported(Some("\x07".as_bytes())) == [0x16, 0x4e, 0x2b, 0xd1, 0x86, 0xe2, 0x87, 0x85])
 }
 
-test "what one side seals the other opens, and not that side itself" fn(heap: Heap) {
+test "what one side seals the other opens, and not that side itself" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let randoms = ConnectionRandoms(
         client: HelloRandom(bytes: Array.filled(1)),
         server: HelloRandom(bytes: Array.filled(2)),
@@ -301,13 +303,16 @@ test "what one side seals the other opens, and not that side itself" fn(heap: He
         let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, *suite)
         for side in &[Side.Client, .Server] {
             mut record = Vec<u8>.new(heap)
-            secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)
-            let opens = |opener: Side| {
-                mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
-                secrets.decrypter(opener).decrypt(data, version, &mut copy, 0) is Ok(_)
+            secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)?
+            for (opener:, does_open:) in &[
+                (opener: side.peer(), does_open: true),
+                (opener: *side, does_open: false),
+            ] {
+                mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])?
+                let opened = secrets.decrypter(*opener).decrypt(data, version, &mut copy, 0)
+                assert((opened is Ok(_)) == *does_open)
             }
-            assert(opens(side.peer()))
-            assert(!opens(*side))
         }
     }
+    Ok(())
 }

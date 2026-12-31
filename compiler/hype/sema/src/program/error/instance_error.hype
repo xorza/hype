@@ -65,35 +65,35 @@ pub enum InstanceError {
 }
 
 impl InstanceError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .ShapeCycle(ty:, at:) => (
                 message: String.from(
                     program.heap,
                     "which fields `${ty_name(program, ty)}` has hangs on its own fields",
-                ),
+                )?,
                 location: at,
             ),
             .HoldsItself(ty:, at:) => (
                 message: String.from(
                     program.heap,
                     "this field makes `${ty_name(program, ty)}` hold itself, by what an `impl` gives for its associated type",
-                ),
+                )?,
                 location: at,
             ),
             .TooLarge(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is too large: a value has less than 2^63 bytes",
-                ),
+                )?,
                 location: at,
             ),
             .ValueTooLarge(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "this function uses ${ty_phrase(program, ty)}, which is too large: a value has less than 2^63 bytes",
-                ),
+                    "this function uses ${ty_phrase(program, ty)?}, which is too large: a value has less than 2^63 bytes",
+                )?,
                 location: at,
             ),
             .EntrySignature(entry:, at:) => {
@@ -105,78 +105,78 @@ impl InstanceError {
                     .Bench =>
                         "takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing",
                 }
-                (message: String.from(program.heap, "${entry} ${rule}"), location: at)
+                (message: String.from(program.heap, "${entry} ${rule}")?, location: at)
             },
             .ValueNotMade(ty:, missing:, at:) => (
                 message: String.from(
                     program.heap,
-                    "a test is given a value that is made and shown, and ${ty_phrase(program, ty)} has no impl of `${item_name(program, missing)}`",
-                ),
+                    "a test is given a value that is made and shown, and ${ty_phrase(program, ty)?} has no impl of `${item_name(program, missing)}`",
+                )?,
                 location: at,
             ),
             .EntryErrorHidden(entry:, ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error ${entry} returns is printed, and ${ty_phrase(program, ty)} has no impl of `Show`",
-                ),
+                    "the error ${entry} returns is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
+                )?,
                 location: at,
             ),
             .EntryErrorKept(entry:, ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error ${entry} returns is dropped once it is printed, and ${ty_phrase(program, ty)} is must-close",
-                ),
+                    "the error ${entry} returns is dropped once it is printed, and ${ty_phrase(program, ty)?} is must-close",
+                )?,
                 location: at,
             ),
             .ExecutableOfNothing(at) => (
                 message: String.from(
                     program.heap,
                     "this names the executable of a program, and the package has no `fn main`",
-                ),
+                )?,
                 location: at,
             ),
             .GenericMain(at) => (
-                message: String.from(program.heap, "`main` takes no generic parameters"),
+                message: String.from(program.heap, "`main` takes no generic parameters")?,
                 location: at,
             ),
             .InstanceTooDeep(instance) => {
-                note_callers(program, instance, &mut notes)
+                note_callers(program, instance, &mut notes)?
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, program.outermost(program.instances[instance].def))}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
-                )
+                )?
                 (message: message.move(), location: call_of(program, instance))
             },
             .InstanceTooLarge(def:, caller:, at:) => {
-                note_callers(program, caller, &mut notes)
+                note_callers(program, caller, &mut notes)?
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, program.outermost(def))}` whose arguments are written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .InstanceHoldsTooLarge(instance) => {
                 if program.instances.caller(instance) is Some(Caller(instance: Some(caller), ..)) {
-                    note_callers(program, caller, &mut notes)
+                    note_callers(program, caller, &mut notes)?
                 }
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, program.outermost(program.instances[instance].def))}` that holds a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
-                )
+                )?
                 (message: message.move(), location: call_of(program, instance))
             },
             .ConstantTooLarge(def:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${item_name(program, def)}` is asked here of a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
-                ),
+                )?,
                 location: at,
             ),
             .TooManyInstances(at:, max:) => (
                 message: String.from(
                     program.heap,
                     "this call makes an instance of a generic function past the ${max} a program may have",
-                ),
+                )?,
                 location: at,
             ),
             .AsyncRing(ring) => {
@@ -189,17 +189,17 @@ impl InstanceError {
                             message: String.from(
                                 program.heap,
                                 "`${item_name(program, def)}` waits here",
-                            ),
+                            )?,
                             location: Some(step.at),
                         ),
-                    )
+                    )?
                 }
                 let first = item_name(program, program.instances[steps[0].instance].def)
                 (
                     message: String.from(
                         program.heap,
                         "`${first}` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap",
-                    ),
+                    )?,
                     location: steps[0].at,
                 )
             },
@@ -207,11 +207,11 @@ impl InstanceError {
                 message: String.from(
                     program.heap,
                     "what `${text_at(program, at)}` holds as it waits is too large: a value has less than 2^63 bytes",
-                ),
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 

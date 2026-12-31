@@ -95,7 +95,7 @@ impl<A: Alloc + Copy> TarReader<A> {
                     if self.held.is_empty() {
                         self.at = self.read
                     }
-                    if !self.hold(input, read, BLOCK) {
+                    if !self.hold(input, read, BLOCK)? {
                         return Ok(.MoreInput)
                     }
                     let is_empty = is_zeros(&self.held)
@@ -107,7 +107,7 @@ impl<A: Alloc + Copy> TarReader<A> {
                         self.doing = .HalfEnd
                         continue
                     }
-                    let head = Head.read(self.alloc, &self.held) else { fail .Malformed(0) }
+                    let head = Head.read(self.alloc, &self.held)? else { fail .Malformed(0) }
                     self.held.clear()
                     self.left = head.size
                     self.filling = filling_of(head.size)
@@ -121,7 +121,7 @@ impl<A: Alloc + Copy> TarReader<A> {
                     return Ok(.Entry(self.entry(head.move())?))
                 },
                 .Extended(more) => {
-                    if !self.hold(input, read, usize.from(self.left + self.filling)) {
+                    if !self.hold(input, read, usize.from(self.left + self.filling))? {
                         return Ok(.MoreInput)
                     }
                     self.extend(more)?
@@ -148,7 +148,7 @@ impl<A: Alloc + Copy> TarReader<A> {
                     self.doing = .Head
                 },
                 .HalfEnd => {
-                    if !self.hold(input, read, BLOCK) {
+                    if !self.hold(input, read, BLOCK)? {
                         return Ok(.MoreInput)
                     }
                     if !is_zeros(&self.held) {
@@ -180,10 +180,15 @@ impl<A: Alloc + Copy> TarReader<A> {
     }
 
     /// Whether `len` bytes are held by now.
-    fn hold(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> bool {
+    fn hold(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        len: usize,
+    ) -> Result<bool, OutOfMemory> {
         let bytes = self.pass(input, read, u64.from(len - self.held.len()))
-        self.held.push_all(bytes)
-        self.held.len() == len
+        self.held.push_all(bytes)?
+        Ok(self.held.len() == len)
     }
 
     /// Takes what is held for what is said of the next file, or of all.
@@ -228,8 +233,14 @@ impl<A: Alloc + Copy> TarReader<A> {
     /// The file that a head is of, by all that was said of it. The one place that tells its name and how long it is.
     fn entry(self: &mut Self, head: Head<A>) -> Result<Entry<A>, ArchiveError> {
         mut said = Extended<A>.new()
-        said.name = self.all.name.as_ref().map(|name| String.from(self.alloc, name.as_str()))
-        said.link = self.all.link.as_ref().map(|link| String.from(self.alloc, link.as_str()))
+        said.name = (match self.all.name.as_ref() {
+            Some(name) => Some(String.from(self.alloc, name.as_str())?),
+            None => None,
+        })
+        said.link = (match self.all.link.as_ref() {
+            Some(link) => Some(String.from(self.alloc, link.as_str())?),
+            None => None,
+        })
         said.size = self.all.size
         said.modified = self.all.modified
         if mem.replace(&mut self.next, None) is Some(next) {
@@ -260,7 +271,7 @@ impl<A: Alloc + Copy> TarReader<A> {
             .Other | .More(_) => fail .Unsupported(.EntryKind),
         }
         if kind is .Folder {
-            name = String.from(self.alloc, without_end(&name))
+            name = String.from(self.alloc, without_end(&name))?
         }
         // Of a folder or a link that says how long it is, some skip as much and some read a head there.
         let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }

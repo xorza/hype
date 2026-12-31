@@ -77,7 +77,9 @@ struct Asked {
     turn: &Mutex<()>,
 }
 
-async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
+async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
+    heap: Heap,
+) -> Result<u8, OutOfMemory> {
     let line = Line.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -118,6 +120,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
         &config,
         ClientLimits(packing: if line.unpack { Packing.Any } else { Packing.AsSent }),
     )
+    defer client.move().close{Net}()
     let has_failed = Atomic.new(false)
     mut left = line.count
     Tasks.each(
@@ -136,9 +139,8 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
                 has_failed.store(true)
             }
         },
-    ).await()
-    client.move().close{Net}()
-    if has_failed.load() { 1 } else { 0 }
+    ).await()?
+    Ok(if has_failed.load() { 1 } else { 0 })
 }
 
 async fn ask{Clock, Net, Out, Random, Tasks}(
@@ -201,14 +203,14 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     let told = tell(heap, answer.status, &answer.body, asked.turn).await()
     answer.move().close{Net}()
     told?
-    mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
+    mut room = Vec.filled(heap, LATE_PIECE, 0_u8)?
     mut came = Vec<u8>.new(heap)
     loop {
         let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
         if count == 0 {
             break
         }
-        came.push_all(&room.as_slice()[..count])
+        came.push_all(&room.as_slice()[..count])?
     }
     let trailers = exchange.body().trailers(heap).await()?
     print_answer(head.status, came.move(), &trailers, asked.turn)

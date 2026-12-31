@@ -14,7 +14,7 @@ use program.adt.field
 use program.local.Local
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected, default_of}
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.ty.TyId
 use resolve.{Resolver, reflection}
 use resolve.reflection.{Turns, field_type, reflected, turns}
@@ -25,21 +25,25 @@ use types.reflects.sees_as_impl
 use value.int_value
 
 /// What is read of a type, written at `node` where a value is.
-local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> ExprId {
+local fn reflected_value(
+    checker: &mut Checker,
+    reflected: Reflected,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     match reflected {
         .Text(text) => constant(checker, .Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, .Bool(holds), checker.bool_ty, node),
         .Index(index) => usize_constant(checker, index, node),
         .Id(ty) => {
-            let u64_ty = checker.names.intern(.Int(U64))
-            let id = checker.names.program.type_ids.of(ty)
+            let u64_ty = checker.names.intern(.Int(U64))?
+            let id = checker.names.program.type_ids.of(ty)?
             let id = int_value(U64, id, false) else { panic("a `u64` holds the number of a type") }
             constant(checker, id, u64_ty, node)
         },
         .Default(of:, nth:) => {
-            let ty = field_type(&mut checker.names, of, nth)
+            let ty = field_type(&mut checker.names, of, nth)?
             let default = match default_of(checker.names.program, of, nth), checker.kind(of.ty()) {
-                Some(def), .Adt(args:, ..) => Some(named_constant(checker, def, args, node)),
+                Some(def), .Adt(args:, ..) => Some(named_constant(checker, def, args, node)?),
                 _, _ => None,
             }
             option_value(checker, ty, default, .Default, node)
@@ -47,7 +51,7 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
         .OfParam =>
             panic("a body that asks what a type parameter is, is read in an instance of it"),
         .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
-            checker.expected(.Value, node)
+            checker.expected(.Value, node)?
             checker.error_expr(node)
         },
     }
@@ -60,18 +64,20 @@ local fn reflected_len(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option<ExprId> {
+) -> Result<Option<ExprId>, OutOfMemory> {
     if checker.names.token_text(name) != "len" || !args.is_empty() {
-        return None
+        return Ok(None)
     }
-    let count = match reflected(&mut checker.names, base)? {
-        Ok(of) => reflection.reflected_len(&mut checker.names, of)?,
+    let count = match (reflected(&mut checker.names, base)? else { return Ok(None) }) {
+        Ok(of) => (reflection.reflected_len(&mut checker.names, of)? else { return Ok(None) }),
         Err(reported) => Err(reported),
     }
-    Some(match count {
-        Ok(count) => usize_constant(checker, count, node),
-        Err(_) => checker.error_expr(node),
-    })
+    Ok(
+        Some(match count {
+            Ok(count) => usize_constant(checker, count, node)?,
+            Err(_) => checker.error_expr(node)?,
+        }),
+    )
 }
 
 /// `comptime for name in iterable { … }`, at `node`: its body once for each field or
@@ -82,16 +88,18 @@ local fn comptime_for(
     iterable: NodeId,
     body: NodeId,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let mark = checker.walk.stack.len()
-    let unrolled = each_turn(checker, pattern, iterable, |checker| {
-        let turn = checker.expr(body, .Discard)
-        checker.walk.stack.push(turn)
-    })
+    let unrolled = or_reported(
+        each_turn(checker, pattern, iterable, |checker| {
+            let turn = checker.expr(body, .Discard)?
+            checker.walk.stack.push(turn)
+        }),
+    )?
     if unrolled is Err(_) {
         return checker.error_expr(node)
     }
-    let stmts = checker.take_list(mark)
+    let stmts = checker.take_list(mark)?
     checker.push(.Block(stmts:, tail: None), checker.unit, node)
 }
 
@@ -101,18 +109,20 @@ local fn each_turn(
     checker: &mut Checker,
     pattern: NodeId,
     iterable: NodeId,
-    mut turn: &mut fn(&mut Checker),
-) -> Result<(), Reported> {
-    let turns = turns(&mut checker.names, pattern, iterable, &mut checker.body.turn_count)
+    mut turn: &mut fn(&mut Checker) -> Result<(), OutOfMemory>,
+) -> Result<(), Stopped> {
+    let turns = or_reported(
+        turns(&mut checker.names, pattern, iterable, &mut checker.body.turn_count),
+    )?
     let Turns(name:, first:, count:) = turns?
     for nth in 0..count {
         let scope = checker.names.scope.locals_mark()
         let field = Local.Reflected(first.at_turn(nth))
-        checker.names.scope.declare_local(name, field)
-        checker.flow.loops.push(.Unrolled)
-        turn(checker)
+        checker.names.scope.declare_local(name, field)?
+        checker.flow.loops.push(.Unrolled)?
+        turn(checker)?
         checker.flow.loops.pop().drop()
-        checker.names.scope.leave(scope)
+        checker.names.scope.leave(scope)?
     }
     Ok(())
 }
@@ -151,50 +161,56 @@ impl Asked {
         checker: &mut Checker,
         name: TokenId,
         node: NodeId,
-    ) -> Result<(), Reported> {
+    ) -> Result<(), Stopped> {
         if !self.in_parentheses {
             return Ok(())
         }
-        let name = checker.names.symbol(name)
+        let name = checker.names.symbol(name)?
         let of = checker.names.at(self.of)
         let at = checker.names.at(node)
-        fail checker.names.error(.Comptime(.KnownInParentheses(name:, of:, at:)))
+        fail .Reported(checker.names.error(.Comptime(.KnownInParentheses(name:, of:, at:)))?)
     }
 }
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: what
 /// has its fields.
-local fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option<FieldsIn> {
-    match local_at(checker, node)? {
-        .Reflected(.Variant(of)) => Some(of),
-        _ => None,
+local fn variant_of_name(
+    checker: &mut Checker,
+    node: NodeId,
+) -> Result<Option<FieldsIn>, OutOfMemory> {
+    match (local_at(checker, node)? else { return Ok(None) }) {
+        .Reflected(.Variant(of)) => Ok(Some(of)),
+        _ => Ok(None),
     }
 }
 
 /// Whether the name at `node` stands for what a `comptime for` reads of a type.
-local fn is_reflected(checker: &mut Checker, node: NodeId) -> bool {
-    local_at(checker, node) is Some(.Reflected(..))
+local fn is_reflected(checker: &mut Checker, node: NodeId) -> Result<bool, OutOfMemory> {
+    Ok(local_at(checker, node)? is Some(.Reflected(..)))
 }
 
 /// The variant all of whose fields the name at `node` stands for, and the first of their
 /// bindings.
-fn payload(checker: &mut Checker, node: NodeId) -> Option<(fields: FieldsIn, first: BindingId)> {
-    match local_at(checker, node)? {
+fn payload(
+    checker: &mut Checker,
+    node: NodeId,
+) -> Result<Option<(fields: FieldsIn, first: BindingId)>, OutOfMemory> {
+    match (local_at(checker, node)? else { return Ok(None) }) {
         .Payload(of:, first:, token:) => {
-            checker.names.note_binding(checker.names.first_token(node), token)
-            Some((fields: of, first:))
+            checker.names.note_binding(checker.names.first_token(node), token)?
+            Ok(Some((fields: of, first:)))
         },
-        _ => None,
+        _ => Ok(None),
     }
 }
 
-fn local_at(checker: &mut Checker, node: NodeId) -> Option<Local> {
+fn local_at(checker: &mut Checker, node: NodeId) -> Result<Option<Local>, OutOfMemory> {
     match checker.names.node(node) {
         .Name => { },
-        _ => return None,
+        _ => return Ok(None),
     }
-    let name = checker.names.symbol(checker.names.first_token(node))
-    checker.names.scope.local(name)
+    let name = checker.names.symbol(checker.names.first_token(node))?
+    Ok(checker.names.scope.local(name))
 }
 
 /// The field at the position `nth` of the variant `of`, whose fields the bindings from
@@ -205,16 +221,16 @@ fn payload_part(
     first: BindingId,
     nth: usize,
     node: NodeId,
-) -> ExprId {
-    let ty = field_type(&mut checker.names, of, nth)
+) -> Result<ExprId, OutOfMemory> {
+    let ty = field_type(&mut checker.names, of, nth)?
     let binding = BindingId.new(first.index() + nth)
-    capture(checker, binding, node)
+    capture(checker, binding, node)?
     let bound = checker.body.hir.bindings[binding].ty
-    let value = checker.push(.Binding(binding), bound, node)
+    let value = checker.push(.Binding(binding), bound, node)?
     match checker.kind(bound) {
         // Of a `Never` value each part is a `Never`, whatever the field is of.
         .Ref(pointee:, ..) if bound != ty => checker.push(.Deref(value), pointee, node),
-        _ => value,
+        _ => Ok(value),
     }
 }
 
@@ -225,36 +241,41 @@ local fn payload_field(
     method: MethodName,
     args: NodeList,
     node: NodeId,
-) -> Option<ExprId> {
+) -> Result<Option<ExprId>, OutOfMemory> {
     let MethodName(at: name, written:) = method
     if checker.names.token_text(name) != "field" {
-        return None
+        return Ok(None)
     }
-    let asked = Asked.of(&checker.names, written, args)?
-    let (fields: of, first:) = payload(checker, base)?
-    if asked.stands_right(checker, name, node) is Err(_) {
-        return Some(checker.error_expr(node))
+    let asked = Asked.of(&checker.names, written, args) else { return Ok(None) }
+    let (fields: of, first:) = (payload(checker, base)? else { return Ok(None) })
+    if or_reported(asked.stands_right(checker, name, node))? is Err(_) {
+        return Ok(Some(checker.error_expr(node)?))
     }
-    let found = match known_field_name(checker, asked.of) {
-        Ok(name) => match fields_read(checker, of, node) {
-            Ok(fields) => field_position(checker, fields, name),
+    let found = match or_reported(known_field_name(checker, asked.of))? {
+        Ok(name) => match or_reported(fields_read(checker, of, node))? {
+            Ok(fields) => or_reported(field_position(checker, fields, name))?,
             Err(reported) => Err(reported),
         },
         Err(reported) => Err(reported),
     }
-    Some(match found {
-        Ok(nth) => payload_part(checker, of, first, nth, node),
-        Err(_) => checker.error_expr(node),
-    })
+    Ok(
+        Some(match found {
+            Ok(nth) => payload_part(checker, of, first, nth, node)?,
+            Err(_) => checker.error_expr(node)?,
+        }),
+    )
 }
 
 /// The module whose sight the body being checked has of the fields of a type, which `is_of`
 /// tells.
-local fn seeing_module(checker: &Checker, is_of: fn(TyId) -> bool) -> ModuleId {
+local fn seeing_module(
+    checker: &Checker,
+    is_of: fn(TyId) -> bool,
+) -> Result<ModuleId, OutOfMemory> {
     let body = checker.body.function else { panic("a body is being checked") }
-    match sees_as_impl(checker.names.program, body) {
-        Some((ty:, module:)) if is_of(ty) => module,
-        _ => checker.names.scope.module,
+    match sees_as_impl(checker.names.program, body)? {
+        Some((ty:, module:)) if is_of(ty) => Ok(module),
+        _ => Ok(checker.names.scope.module),
     }
 }
 
@@ -266,21 +287,21 @@ local fn field_by_name(
     name: TokenId,
     asked: Asked,
     node: NodeId,
-) -> ExprId {
-    if asked.stands_right(checker, name, node) is Err(_) {
+) -> Result<ExprId, OutOfMemory> {
+    if or_reported(asked.stands_right(checker, name, node))? is Err(_) {
         return checker.error_expr(node)
     }
-    match known_field_name(checker, asked.of) {
+    match or_reported(known_field_name(checker, asked.of))? {
         Ok(name) => field_of(checker, base, name, node),
         Err(_) => checker.error_expr(node),
     }
 }
 
 /// The name of a field that the value written at `name` is, as the program is compiled.
-fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Reported> {
-    let value = checker.expr(name, .Ty(checker.text_ref))
+fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Stopped> {
+    let value = checker.expr(name, .Ty(checker.text_ref))?
     if checker.body.hir.tys[value] == checker.error {
-        fail checker.names.assert_reported()
+        fail .Reported(checker.names.assert_reported())
     }
     let at = checker.names.at(name)
     match checker.body.hir.exprs[value] {
@@ -290,5 +311,5 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Re
         },
         _ => { },
     }
-    fail checker.names.error(.Comptime(.FieldNameUnknown(at)))
+    fail .Reported(checker.names.error(.Comptime(.FieldNameUnknown(at)))?)
 }

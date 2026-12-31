@@ -13,6 +13,8 @@ export enum DesktopError {
     Lost(code: i32),
     /// The system refused what the library asked of it, for the reason of this number.
     Refused(code: i32),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 /// What every window needs of a desktop, by its name there.
@@ -36,7 +38,14 @@ impl Show for DesktopError {
             .Lacks(need) => out.write("the desktop has no `${need}`"),
             .Lost(code) => out.write("the connection to the desktop was lost (${code})"),
             .Refused(code) => out.write("the system refused what windows need (${code})"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for DesktopError {
+    fn from(_error: OutOfMemory) -> DesktopError {
+        DesktopError.OutOfMemory
     }
 }
 

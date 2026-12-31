@@ -20,15 +20,16 @@ fn describe{Out}(s: &Shape) -> f32 {
         Shape.Empty => 0.0,
     }
 }
-fn grow(s: &mut Shape, heap: Heap) {
+fn grow(s: &mut Shape, heap: Heap) -> Result<(), OutOfMemory> {
     match s {
         Shape.Circle(r:, name:) => {
             *r += 1.0
-            *name = String.from(heap, "changed")
+            *name = String.from(heap, "changed")?
         },
         Shape.Many(of: Vec2(x:, y:), n: 1 | 2) => *x = 9.0,
         _ => { },
     }
+    Ok(())
 }
 fn longest(o: &Option<String>) -> usize {
     if o is Some(s) { s.len() } else { 0 }
@@ -55,19 +56,19 @@ fn small(n: &i32) -> bool {
 fn apply(f: &mut fn()) {
     f()
 }
-fn main{Out}(heap: Heap) {
-    mut c = Shape.Circle(r: 1.0, name: String.from(heap, "one"))
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut c = Shape.Circle(r: 1.0, name: String.from(heap, "one")?)
     Out.print(describe(&c))
-    grow(&mut c, heap)
+    grow(&mut c, heap)?
     Out.print(describe(&c))
     Out.print(name_of(&c).len())
     mut m = Shape.Many(of: Vec2(x: 1.0, y: 2.0), n: 1)
-    grow(&mut m, heap)
+    grow(&mut m, heap)?
     Out.print(describe(&m))
-    let pair = (a: 1_i32, b: String.from(heap, "bb"))
+    let pair = (a: 1_i32, b: String.from(heap, "bb")?)
     let (a: c1, b: d) = &pair
     Out.print("${*c1} ${d}")
-    Out.print(longest(&Some(String.from(heap, "four"))))
+    Out.print(longest(&Some(String.from(heap, "four")?)))
     Out.print(longest(&None))
     mut v = Vec2(x: 0.5, y: 0.25)
     Out.print(part(&Some(&mut v)))
@@ -100,4 +101,5 @@ fn main{Out}(heap: Heap) {
             Either.Is(n) | Either.In((n:)) => Out.print(*n),
         }
     }
+    Ok(())
 }

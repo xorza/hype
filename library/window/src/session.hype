@@ -47,29 +47,29 @@ impl Session {
         self.windows.stop()
     }
 
-    export fn has(self: &Self, feature: Feature) -> bool {
+    export fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory> {
         self.windows.has(feature)
     }
 
     /// The monitors there are, in no order that means something.
-    export fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
+    export fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         self.windows.monitors(heap)
     }
 
     /// Gives `text` to the other programs, where the person did something in a window of this one last.
-    export fn set_clipboard(self: &mut Self, text: &Str) {
+    export fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         self.windows.set_clipboard(text)
     }
 
     /// Has the program told what text the clipboard has, by an `Event.ClipboardRead`. It comes once the program that gave it
     /// has sent it, and a second call before that gives up the first.
-    export fn ask_clipboard(self: &mut Self) {
+    export fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
         self.windows.ask_clipboard()
     }
 
     /// Has the program told of the gamepads that are plugged in, now and later, and of what is done with them. A program that never
     /// calls it opens no device.
-    export fn listen_to_pads(self: &mut Self) {
+    export fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         self.windows.listen_to_pads()
     }
 
@@ -103,23 +103,23 @@ impl Windows for Told {
         unreachable()
     }
 
-    fn has(self: &Self, _feature: Feature) -> bool {
+    fn has(self: &Self, _feature: Feature) -> Result<bool, OutOfMemory> {
         unreachable()
     }
 
-    fn monitors(self: &Self, _heap: Heap) -> Vec<Monitor> {
+    fn monitors(self: &Self, _heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         unreachable()
     }
 
-    fn set_clipboard(self: &mut Self, _text: &Str) {
+    fn set_clipboard(self: &mut Self, _text: &Str) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
-    fn ask_clipboard(self: &mut Self) {
+    fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
-    fn listen_to_pads(self: &mut Self) {
+    fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
@@ -139,7 +139,7 @@ impl Windows for Told {
         unreachable()
     }
 
-    fn set_title(self: &mut Self, _window: WindowId, _title: &Str) {
+    fn set_title(self: &mut Self, _window: WindowId, _title: &Str) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
@@ -163,7 +163,11 @@ impl Windows for Told {
         unreachable()
     }
 
-    fn enter_fullscreen(self: &mut Self, _window: WindowId, _monitor: Option<MonitorId>) {
+    fn enter_fullscreen(
+        self: &mut Self,
+        _window: WindowId,
+        _monitor: Option<MonitorId>,
+    ) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
@@ -175,11 +179,19 @@ impl Windows for Told {
         unreachable()
     }
 
-    fn set_text_area(self: &mut Self, _window: WindowId, _area: Option<&TextArea>) {
+    fn set_text_area(
+        self: &mut Self,
+        _window: WindowId,
+        _area: Option<&TextArea>,
+    ) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
-    fn ask_files(self: &mut Self, _window: WindowId, _dialog: &FileDialog) {
+    fn ask_files(
+        self: &mut Self,
+        _window: WindowId,
+        _dialog: &FileDialog,
+    ) -> Result<(), OutOfMemory> {
         unreachable()
     }
 
@@ -193,14 +205,14 @@ impl Windows for Told {
 }
 
 @when(test)
-fn told(heap: Heap) -> Told {
+fn told(heap: Heap) -> Result<Told, OutOfMemory> {
     let id = WindowId(number: 7)
-    let events = Vec.from(heap, [Event.Redraw(id), .CloseAsked(id), .Woken])
-    Told(events: events.move(), is_stopped: false)
+    let events = Vec.from(heap, [Event.Redraw(id), .CloseAsked(id), .Woken])?
+    Ok(Told(events: events.move(), is_stopped: false))
 }
 
-test "a session tells each event until it is stopped" fn(heap: Heap) {
-    mut windows = told(heap)
+test "a session tells each event until it is stopped" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut windows = told(heap)?
     mut session = Session(windows: &mut windows)
     mut count = 0_i32
     let result: Result<(), DesktopError> = session.run(|session, event| {
@@ -212,18 +224,22 @@ test "a session tells each event until it is stopped" fn(heap: Heap) {
     })
     assert(result is Ok(_))
     assert(count == 2)
+    Ok(())
 }
 
-test "a session ends with the error of the program, and with that of the desktop" fn(heap: Heap) {
-    mut failing = told(heap)
+test "a session ends with the error of the program, and with that of the desktop" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut failing = told(heap)?
     mut session = Session(windows: &mut failing)
     let of_program: Result<(), DesktopError> = session.run(|_session, event| {
         if event is .CloseAsked(_) { fail .Refused(5) } else { Ok(()) }
     })
     assert(of_program is Err(DesktopError.Refused(5)))
-    mut lost = told(heap)
+    mut lost = told(heap)?
     mut session = Session(windows: &mut lost)
     // It is told all three, and then the desktop is gone.
     let of_desktop: Result<(), DesktopError> = session.run(|_session, _event| Ok(()))
     assert(of_desktop is Err(DesktopError.Lost(32)))
+    Ok(())
 }

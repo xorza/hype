@@ -51,7 +51,7 @@ pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option<Id> {
     None
 }
 
-pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec<Monitor> {
+pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Result<Vec<Monitor>, OutOfMemory> {
     let asked = &methods.foundation
     mut monitors = Vec<Monitor>.new(heap)
     unsafe {
@@ -67,17 +67,17 @@ pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec<Monitor> {
                 Monitor(
                     id:,
                     name: String.new(heap),
-                    description: String.from(heap, methods.object.text(name)),
+                    description: String.from(heap, methods.object.text(name))?,
                     size: Pixels(
                         width: u32.from((size.width * scale).round()),
                         height: u32.from((size.height * scale).round()),
                     ),
                     refresh_hz: refresh_of(methods, screen, id),
                 ),
-            )
+            )?
         }
     }
-    monitors.move()
+    Ok(monitors.move())
 }
 
 unsafe fn refresh_of(methods: &AppKitMethods, screen: Id, id: MonitorId) -> f64 {

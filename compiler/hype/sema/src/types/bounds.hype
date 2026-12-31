@@ -10,33 +10,44 @@ use program.ty.{AssocTy, TyId}
 use types.subst.subst_args
 
 /// `of` asked of `ty`: its other arguments are its own.
-pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
-    mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
+pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> Result<TraitRef, OutOfMemory> {
+    mut args = Vec.from_slice(program.heap, &program.types.args[of.args])?
     args[0] = .Ty(ty)
-    let args = program.types.args.intern(&args)
-    program.trait_ref(of.def, args)
+    let args = program.types.args.intern(&args)?
+    Ok(program.trait_ref(of.def, args))
 }
 
 /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
-local fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec<TraitRef> {
+local fn bounds_for(
+    program: &mut Program,
+    ty: TyId,
+    env: &Run,
+) -> Result<Vec<TraitRef>, OutOfMemory> {
     mut held = Vec<TraitRef>.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
-        held.push(bound.trait_ref)
+        held.push(bound.trait_ref)?
     }
     if program.types[ty] is .Assoc(assoc) {
-        assoc_bounds(program, assoc, &mut held)
+        assoc_bounds(program, assoc, &mut held)?
     }
-    held
+    Ok(held.move())
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
-local fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
-    held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
+local fn bounds_hold(
+    program: &mut Program,
+    held: Vec<TraitRef>,
+    goal: TraitRef,
+) -> Result<bool, OutOfMemory> {
+    Ok(held.contains(&goal) || with_supertraits(program, held.move())?.contains(&goal))
 }
 
 /// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
 /// it.
-pub fn with_supertraits(program: &mut Program, held: Vec<TraitRef>) -> Vec<TraitRef> {
+pub fn with_supertraits(
+    program: &mut Program,
+    held: Vec<TraitRef>,
+) -> Result<Vec<TraitRef>, OutOfMemory> {
     supertraits_past(program, held.move(), None)
 }
 
@@ -45,32 +56,37 @@ pub fn supertraits_past(
     program: &mut Program,
     held: Vec<TraitRef>,
     max: Option<usize>,
-) -> Vec<TraitRef> {
+) -> Result<Vec<TraitRef>, OutOfMemory> {
     mut found = Vec<TraitRef>.new(program.heap)
     mut open = held.move()
     mut next = 0_usize
     loop {
         for bound in &open {
             if !found.contains(bound) {
-                found.push(*bound)
+                found.push(*bound)?
             }
         }
         if next == found.len() || max is Some(max) && found.len() > max {
-            return found
+            return Ok(found.move())
         }
         open.clear()
-        supertraits(program, found[next], &mut open)
+        supertraits(program, found[next], &mut open)?
         next += 1
     }
 }
 
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
-pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
+pub fn assoc_bounds(
+    program: &mut Program,
+    assoc: AssocTy,
+    out: &mut Vec<TraitRef>,
+) -> Result<(), OutOfMemory> {
     for nth in own_assoc_bounds(program, assoc.item) {
         let bound = program.defs.predicates[nth].trait_ref
-        let args = subst_args(program, bound.args, assoc.args, .Open)
-        out.push(TraitRef(def: bound.def, args:))
+        let args = subst_args(program, bound.args, assoc.args, .Open)?
+        out.push(TraitRef(def: bound.def, args:))?
     }
+    Ok(())
 }
 
 /// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
@@ -84,7 +100,11 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
-fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
+fn supertraits(
+    program: &mut Program,
+    held: TraitRef,
+    out: &mut Vec<TraitRef>,
+) -> Result<(), OutOfMemory> {
     assert(program.has_read(.Supertraits))
     let own = program.defs.bounds[held.def]
     for nth in own {
@@ -92,9 +112,10 @@ fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
         if !is_self(program, self_arg(program, bound)) {
             continue
         }
-        let args = subst_args(program, bound.args, held.args, .Open)
-        out.push(TraitRef(def: bound.def, args:))
+        let args = subst_args(program, bound.args, held.args, .Open)?
+        out.push(TraitRef(def: bound.def, args:))?
     }
+    Ok(())
 }
 
 /// Whether a type is a trait's `Self`, its first parameter.

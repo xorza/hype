@@ -41,12 +41,21 @@ comptime ABOUT: About = About(
     says: "Answers by HTTP and logs each request",
 )
 
-// `main` prints it on the standard error, and the status is 1.
-struct StartError { address: Address, error: NetError }
+// Why the server did not start: `main` prints it on the standard error, and the status is 1.
+enum StartError { NotListening(address: Address, error: NetError), OutOfMemory }
+
+impl From<OutOfMemory> for StartError {
+    fn from(_error: OutOfMemory) -> StartError {
+        StartError.OutOfMemory
+    }
+}
 
 impl Show for StartError {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("${self.address}: ${self.error}")
+        match self {
+            .NotListening(address:, error:) => out.write("${address}: ${error}"),
+            .OutOfMemory => out.write("${OutOfMemory()}"),
+        }
     }
 }
 
@@ -54,12 +63,12 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
     heap: Heap,
 ) -> Result<u8, StartError> {
     let server = Server.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let address = Address.local(server.port)
     let signals = Signals.listen()
     defer signals.move().close{Signals}()
-    let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
+    let listener = Net.listen(address) catch error { fail .NotListening(address:, error:) }
     defer listener.move().close{Net}()
     with Log = LineLog.new{Terminal}(if server.verbose { Level.Debug } else { Level.Info }) {
         Log.info("listening", (at: listener.address() else address))
@@ -85,7 +94,10 @@ async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, nu
     with Log = Log.under((request: number, peer: request.peer())) {
         let start = Clock.now()
         let method = request.method
-        let path = String.from(heap, request.path())
+        let path = String.from(heap, request.path()) catch error {
+            Log.warn("not answered", (why: error))
+            return request.move().close{Net}()
+        }
         let (status:, text:) = match page(&path) {
             Some(text) => (status: Status.OK, text:),
             None => (status: Status.NOT_FOUND, text: "there is no such page\n"),

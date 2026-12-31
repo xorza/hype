@@ -2,12 +2,26 @@
 
 use log.logged.Logged
 
-/// The byte of the text that cannot stand where it does, or its length where more is missing.
 @derive(Copy, Eq, Logged)
-export struct TextError { export at: usize }
+@non_exhaustive
+export enum TextError {
+    /// The byte of the text that cannot stand where it does, or its length where more is missing.
+    Wrong(at: usize),
+    /// There is no more memory to give, where what is read is kept.
+    OutOfMemory,
+}
 
 impl Show for TextError {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("the byte ${self.at} cannot stand there, or is missing")
+        match *self {
+            .Wrong(at) => out.write("the byte ${at} cannot stand there, or is missing"),
+            .OutOfMemory => OutOfMemory().show(out),
+        }
+    }
+}
+
+impl From<OutOfMemory> for TextError {
+    fn from(_error: OutOfMemory) -> TextError {
+        TextError.OutOfMemory
     }
 }

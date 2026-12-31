@@ -15,12 +15,12 @@ use zstd
 pub struct Packed { pub name: &Str, pub lines: &[&Str], pub len: usize, pub sum: u32 }
 
 impl Packed {
-    pub fn bytes(self: &Self, heap: Heap) -> Vec<u8> {
+    pub fn bytes(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         mut text = String.new(heap)
         for line in self.lines {
-            text.append(*line)
+            text.append(*line)?
         }
-        base64.read(heap, &text, .Standard) catch _ { panic("it is base64") }
+        Ok(base64.read(heap, &text, .Standard) catch _ { panic("it is base64") })
     }
 }
 
@@ -56,19 +56,24 @@ pub fn fed(
 @derive(Copy)
 pub struct Stepped { read: usize, is_done: bool }
 
-pub fn taken(step: Step, whole: &mut Vec<u8>) -> Stepped {
-    whole.push_all(step.bytes)
-    Stepped(read: step.read, is_done: step.is_done)
+pub fn taken(step: Step, whole: &mut Vec<u8>) -> Result<Stepped, OutOfMemory> {
+    whole.push_all(step.bytes)?
+    Ok(Stepped(read: step.read, is_done: step.is_done))
 }
 
 comptime BYTES_MAX = 1_000_000_usize
 
 /// One of the samples, changed at some places.
-pub fn broken(heap: Heap, samples: &[Packed], pick: u8, edits: &[u32]) -> Vec<u8> {
-    let sample = samples[usize.from(pick) % samples.len()].bytes(heap)
+pub fn broken(
+    heap: Heap,
+    samples: &[Packed],
+    pick: u8,
+    edits: &[u32],
+) -> Result<Vec<u8>, OutOfMemory> {
+    let sample = samples[usize.from(pick) % samples.len()].bytes(heap)?
     // The longest have nothing that these have not.
     let len = min(sample.len(), 2_000)
-    mut bytes = Vec.from_slice(heap, &sample.as_slice()[..len])
+    mut bytes = Vec.from_slice(heap, &sample.as_slice()[..len])?
     for edit in edits {
         if bytes.is_empty() {
             break
@@ -77,14 +82,14 @@ pub fn broken(heap: Heap, samples: &[Packed], pick: u8, edits: &[u32]) -> Vec<u8
         let byte = u8.wrapping_from(*edit)
         match *edit >> 8 & 7 {
             0 => bytes.truncate(at),
-            1 => bytes.push(byte),
+            1 => bytes.push(byte)?,
             2 => bytes[at] = 0xff,
             3 => bytes[at] = 0,
             4 => bytes[at] = bytes[at].wrapping_add(1),
             _ => bytes[at] ^= 1 << byte % 8,
         }
     }
-    bytes.move()
+    Ok(bytes.move())
 }
 
 /// Holds that pieces of `bytes`, of `sizes`, give what `unpack` makes of the whole, that an error stays, and that each packer takes what
@@ -96,7 +101,7 @@ pub fn hold(
     is_one: bool,
     unpack: fn(&[u8], usize) -> Result<Vec<u8>, UnpackError>,
     step: &mut fn(&[u8], &mut Vec<u8>) -> Result<Stepped, UnpackError>,
-) {
+) -> Result<(), OutOfMemory> {
     let whole = unpack(bytes, BYTES_MAX)
     mut given = Vec<u8>.new(heap)
     mut read = 0_usize
@@ -133,10 +138,10 @@ pub fn hold(
             assert(given == *whole)
             let whole = whole.as_slice()
             for effort in &[Effort.Fast, .Default] {
-                let packed = Format.Gzip.pack(heap, whole, *effort)
+                let packed = Format.Gzip.pack(heap, whole, *effort)?
                 let again = Format.Gzip.unpack(heap, &packed, whole.len())
                 assert((&again) is .Ok(again) && again.as_slice() == whole)
-                let packed = zstd.pack(heap, whole, *effort)
+                let packed = zstd.pack(heap, whole, *effort)?
                 let again = zstd.unpack(heap, &packed, whole.len())
                 assert((&again) is .Ok(again) && again.as_slice() == whole)
             }
@@ -155,4 +160,5 @@ pub fn hold(
         },
         Err(error) => assert(why == Some(*error)),
     }
+    Ok(())
 }

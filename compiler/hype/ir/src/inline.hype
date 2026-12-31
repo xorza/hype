@@ -104,7 +104,7 @@ pub struct Finished {
     pub places: Map<InstanceId, usize>,
     pub first: Vec<Function>,
     pub going: Vec<Going>,
-    pub made: Vec<Once<Made>>,
+    pub made: Vec<Once<Result<Made, OutOfMemory>>>,
 }
 
 /// A function that nothing more goes into.
@@ -117,7 +117,10 @@ pub struct Made {
 impl Finished {
     /// The function at `place`, which is made.
     fn made(self: &Self, place: usize) -> &Made {
-        self.made[place].get() else { panic("what is called is made before its caller") }
+        match self.made[place].get() {
+            Some(Ok(made)) => made,
+            _ => panic("what is called is made before its caller"),
+        }
     }
 
     fn function(self: &Self, place: usize) -> &Function {
@@ -164,26 +167,26 @@ impl Inliner {
         function: &Function,
         room: &mut Option<u64>,
         out: &mut Function,
-    ) -> bool {
-        if !self.pick(program, finished, function, room) {
-            return false
+    ) -> Result<bool, OutOfMemory> {
+        if !self.pick(program, finished, function, room)? {
+            return Ok(false)
         }
         out.clear()
-        out.slots.copy_from(&function.slots)
+        out.slots.copy_from(&function.slots)?
         out.has_result = function.has_result
-        out.origins.copy_from(&function.origins)
-        out.variables.copy_from(&function.variables)
-        self.now.resize(function.insts.len(), ValueId.new(0))
+        out.origins.copy_from(&function.origins)?
+        out.variables.copy_from(&function.variables)?
+        self.now.resize(function.insts.len(), ValueId.new(0))?
         mut next = 0_usize
         for id in function.blocks.ids() {
             let block = function.blocks[id]
-            let started = start(&mut self.classes, &mut self.now, function, block, NO_SHIFT, out)
+            let started = start(&mut self.classes, &mut self.now, function, block, NO_SHIFT, out)?
             assert(started == self.blocks[id.index()])
             mut nth = block.insts.start()
             mut mark = block.marks.start()
             while nth < block.insts.end() {
                 let marks = Run.new(mark, block.marks.end())
-                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, out)
+                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, out)?
                 let value = ValueId.new(nth)
                 nth += 1
                 if next < self.picked.len() && self.picked[next].call == value {
@@ -194,25 +197,25 @@ impl Inliner {
                             function.insts[ValueId.new(nth)].op is .Given(..) {
                         nth += 1
                     }
-                    self.put_in(function, value, Run.new(given, nth), callee, out)
+                    self.put_in(function, value, Run.new(given, nth), callee, out)?
                     continue
                 }
                 mut inst = function.insts[value]
                 if inst.op is .Call(callee:, args:) {
                     inst.op = .Call(callee: known_callee(program, function, callee), args:)
                 }
-                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, out)
-                self.now[value.index()] = out.insts.push(copy)
+                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, out)?
+                self.now[value.index()] = out.insts.push(copy)?
             }
             let marks = Run.new(mark, block.marks.end())
-            copy_marks(&self.now, function, marks, nth, NO_SHIFT, out).drop()
-            let end = ended(&mut self.values, &self.now, function, block.end, out)
+            copy_marks(&self.now, function, marks, nth, NO_SHIFT, out)?.drop()
+            let end = ended(&mut self.values, &self.now, function, block.end, out)?
             out.end_block(end.to(|to| self.blocks[to.index()]), block.origin)
         }
         for id in function.variables.ids() {
             out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
         }
-        true
+        Ok(true)
     }
 
     /// Finds the calls that are replaced, and where each block goes: whether there is anything to do.
@@ -222,14 +225,14 @@ impl Inliner {
         finished: &Finished,
         function: &Function,
         room: &mut Option<u64>,
-    ) -> bool {
+    ) -> Result<bool, OutOfMemory> {
         self.picked.clear()
         self.blocks.clear()
         mut is_changed = false
         mut size = Facts.of(function).size
         mut next = 0_usize
         for id in function.blocks.ids() {
-            self.blocks.push(BlockId.new(next))
+            self.blocks.push(BlockId.new(next))?
             next += 1
             for nth in function.blocks[id].insts {
                 let value = ValueId.new(nth)
@@ -263,14 +266,14 @@ impl Inliner {
                     if *room is Some(left) {
                         *room = Some(left - facts.memory)
                     }
-                    self.picked.push((call: value, callee: *place))
+                    self.picked.push((call: value, callee: *place))?
                     // The first of its blocks goes on from this one, and one after them all takes what it
                     // returns.
                     next += finished.function(*place).blocks.len()
                 }
             }
         }
-        is_changed || !self.picked.is_empty()
+        Ok(is_changed || !self.picked.is_empty())
     }
 
     /// Writes the blocks of a callee on from the one written now, in the place of a call of it, and
@@ -282,7 +285,7 @@ impl Inliner {
         given: Run,
         callee: &Function,
         out: &mut Function,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let Inst(op:, origin: call_origin, ..) = function.insts[call]
         let args = match op {
             .Call(args:, ..) => function.list(args),
@@ -291,14 +294,14 @@ impl Inliner {
         let here = out.blocks.len() - 1
         let after = BlockId.new(here + callee.blocks.len())
         // A call of its own, whatever else is written there.
-        let call_origin = out.origins.push(function.origins[call_origin])
+        let call_origin = out.origins.push(function.origins[call_origin])?
         let shift = Shift(
             slots: out.slots.len(),
             origins: out.origins.len(),
             variables: out.variables.len(),
         )
         for slot in &callee.slots {
-            out.slots.push(*slot).drop()
+            out.slots.push(*slot)?.drop()
         }
         for origin in &callee.origins {
             mut origin = *origin
@@ -306,9 +309,9 @@ impl Inliner {
                 Some(at) => shift.origin(at),
                 None => call_origin,
             })
-            out.origins.push(origin).drop()
+            out.origins.push(origin)?.drop()
         }
-        self.inner.resize(callee.insts.len(), ValueId.new(0))
+        self.inner.resize(callee.insts.len(), ValueId.new(0))?
         for id in callee.blocks.ids() {
             let block = callee.blocks[id]
             if id == ENTRY {
@@ -317,19 +320,19 @@ impl Inliner {
                     self.inner[nth] = self.now[args[nth].index()]
                 }
             } else {
-                start(&mut self.classes, &mut self.inner, callee, block, shift, out).drop()
+                start(&mut self.classes, &mut self.inner, callee, block, shift, out)?.drop()
             }
             mut mark = block.marks.start()
             for nth in block.insts {
                 let marks = Run.new(mark, block.marks.end())
-                mark = copy_marks(&self.inner, callee, marks, nth, shift, out)
+                mark = copy_marks(&self.inner, callee, marks, nth, shift, out)?
                 let inst = callee.insts[ValueId.new(nth)]
-                let copy = copied(&mut self.values, &self.inner, callee, inst, shift, out)
-                self.inner[nth] = out.insts.push(copy)
+                let copy = copied(&mut self.values, &self.inner, callee, inst, shift, out)?
+                self.inner[nth] = out.insts.push(copy)?
             }
             let marks = Run.new(mark, block.marks.end())
-            copy_marks(&self.inner, callee, marks, block.insts.end(), shift, out).drop()
-            let end = match ended(&mut self.values, &self.inner, callee, block.end, out) {
+            copy_marks(&self.inner, callee, marks, block.insts.end(), shift, out)?.drop()
+            let end = match ended(&mut self.values, &self.inner, callee, block.end, out)? {
                 .Return(values) => {
                     assert(values.len() == given.len())
                     End.Jump(to: after, args: values)
@@ -344,13 +347,13 @@ impl Inliner {
                 Some(at) => shift.origin(at),
                 None => call_origin,
             })
-            out.variables.push(variable).drop()
+            out.variables.push(variable)?.drop()
         }
         self.classes.clear()
         for nth in given {
-            self.classes.push(function.insts[ValueId.new(nth)].class)
+            self.classes.push(function.insts[ValueId.new(nth)].class)?
         }
-        let started = out.start_block(&self.classes, call_origin)
+        let started = out.start_block(&self.classes, call_origin)?
         assert(started == after)
         let first = out.blocks[started].params.start()
         for nth in 0..given.len() {
@@ -359,10 +362,11 @@ impl Inliner {
         // Its slots end with it, wherever the address of one went.
         for id in callee.slots.ids() {
             let slot = Op.Slot(shift.slot(id))
-            let at = out.insts.push(Inst(op: slot, class: .Word, origin: call_origin))
+            let at = out.insts.push(Inst(op: slot, class: .Word, origin: call_origin))?
             let ends = Op.Fresh(at:, size: callee.slots[id].size)
-            out.insts.push(Inst(op: ends, class: .Nothing, origin: call_origin)).drop()
+            out.insts.push(Inst(op: ends, class: .Nothing, origin: call_origin))?.drop()
         }
+        Ok(())
     }
 }
 
@@ -391,11 +395,11 @@ fn copy_marks(
     before: usize,
     shift: Shift,
     out: &mut Function,
-) -> usize {
+) -> Result<usize, OutOfMemory> {
     for nth in run {
         mut mark = from.marks[nth]
         if mark.before > before {
-            return nth
+            return Ok(nth)
         }
         mark.before = out.insts.len()
         mark.variable = Id.new(shift.variables + mark.variable.index())
@@ -404,9 +408,9 @@ fn copy_marks(
             .Address(slot:, offset:) => .Address(slot: shift.slot(slot), offset:),
             shown => shown,
         }
-        out.marks.push(mark)
+        out.marks.push(mark)?
     }
-    run.end()
+    Ok(run.end())
 }
 
 /// A variable whose home is by the values and the slots as they are in the function it goes to.
@@ -431,17 +435,17 @@ fn start(
     block: Block,
     shift: Shift,
     out: &mut Function,
-) -> BlockId {
+) -> Result<BlockId, OutOfMemory> {
     classes.clear()
     for nth in block.params {
-        classes.push(from.insts[ValueId.new(nth)].class)
+        classes.push(from.insts[ValueId.new(nth)].class)?
     }
-    let started = out.start_block(classes, shift.origin(block.origin))
+    let started = out.start_block(classes, shift.origin(block.origin))?
     let first = out.blocks[started].params.start()
     for nth in 0..block.params.len() {
         now[block.params.start() + nth] = ValueId.new(first + nth)
     }
-    started
+    Ok(started)
 }
 
 /// An instruction of `from` as it is in `out`.
@@ -452,15 +456,15 @@ fn copied(
     inst: Inst,
     shift: Shift,
     out: &mut Function,
-) -> Inst {
+) -> Result<Inst, OutOfMemory> {
     let op = match inst.op {
         .Slot(slot) => Op.Slot(shift.slot(slot)),
-        .Call(callee:, args:) => .Call(callee:, args: listed(values, now, from, args, out)),
-        .Syscall(args:, run:) => .Syscall(args: listed(values, now, from, args, out), run:),
+        .Call(callee:, args:) => .Call(callee:, args: listed(values, now, from, args, out)?),
+        .Syscall(args:, run:) => .Syscall(args: listed(values, now, from, args, out)?, run:),
         op => op,
     }
-    let op = op.by(|value| now[value.index()])
-    Inst(op:, class: inst.class, origin: shift.origin(inst.origin))
+    let op = op.by(|value| Ok(now[value.index()]))?
+    Ok(Inst(op:, class: inst.class, origin: shift.origin(inst.origin)))
 }
 
 /// The function a call runs, where that is through a table that is known.
@@ -481,10 +485,10 @@ fn listed(
     from: &Function,
     values: Run,
     out: &mut Function,
-) -> Run {
+) -> Result<Run, OutOfMemory> {
     buffer.clear()
     for value in from.list(values) {
-        buffer.push(now[value.index()])
+        buffer.push(now[value.index()])?
     }
     out.push_list(buffer)
 }
@@ -496,16 +500,17 @@ fn ended(
     from: &Function,
     end: End,
     out: &mut Function,
-) -> End {
+) -> Result<End, OutOfMemory> {
     match end {
-        .Jump(to:, args:) => .Jump(to:, args: listed(buffer, now, from, args, out)),
-        .Branch(test:, yes:, no:) => .Branch(test: test.by(|value| now[value.index()]), yes:, no:),
-        .Return(values) => .Return(listed(buffer, now, from, values, out)),
-        .Stop => .Stop,
+        .Jump(to:, args:) => Ok(.Jump(to:, args: listed(buffer, now, from, args, out)?)),
+        .Branch(test:, yes:, no:) =>
+            Ok(.Branch(test: test.by(|value| Ok(now[value.index()]))?, yes:, no:)),
+        .Return(values) => Ok(.Return(listed(buffer, now, from, values, out)?)),
+        .Stop => Ok(.Stop),
     }
 }
 
-test "slots past the bound stay past it" fn(heap: Heap) {
+test "slots past the bound stay past it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (sizes:, memory:) in &[
         (sizes: [1000_u64, 24, 0], memory: 1024_u64),
         (sizes: [1024, 1, 0], memory: 1025),
@@ -513,8 +518,9 @@ test "slots past the bound stay past it" fn(heap: Heap) {
     ] {
         mut function = Function.new(heap)
         for size in sizes {
-            function.slots.push(Slot(size: *size, align: 1)).drop()
+            function.slots.push(Slot(size: *size, align: 1))?.drop()
         }
         assert(Facts.of(&function).memory == *memory)
     }
+    Ok(())
 }

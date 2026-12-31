@@ -179,8 +179,14 @@ pub struct LangItems {
 }
 
 impl LangItems {
-    local fn new(heap: Heap) -> LangItems {
-        LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap), wrong: None)
+    local fn new(heap: Heap) -> Result<LangItems, OutOfMemory> {
+        Ok(
+            LangItems(
+                defs: Vec.filled(heap, LangItem.COUNT, None)?,
+                items: Map.new(heap),
+                wrong: None,
+            ),
+        )
     }
 
     pub fn get(self: &Self, item: LangItem) -> Option<DefId> {
@@ -193,12 +199,13 @@ impl LangItems {
     }
 
     /// States that `def` is `item`, which no item is yet.
-    pub fn set(self: &mut Self, item: LangItem, def: DefId) {
+    pub fn set(self: &mut Self, item: LangItem, def: DefId) -> Result<(), OutOfMemory> {
         let slot = &mut self.defs[item.variant_index()]
         assert(slot is None)
         *slot = Some(def)
-        let before = self.items.replace(def, item)
+        let before = self.items.replace(def, item)?
         assert(before is None)
+        Ok(())
     }
 }
 
@@ -228,8 +235,8 @@ impl LangMarker {
     }
 }
 
-test "a piece stands where its variant does" fn(heap: Heap) {
-    let shapes = LangShapes.new(heap)
+test "a piece stands where its variant does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let shapes = LangShapes.new(heap)?
     let variants = shapes.variants(.Piece)
     assert(variants.len() == 11)
     assert(shapes.text(variants[PieceKind.Text.variant_index()].name) == "Text")
@@ -239,13 +246,15 @@ test "a piece stands where its variant does" fn(heap: Heap) {
     assert(PieceKind.F16.number(&shapes) == Some(.Float(.F32)))
     assert(PieceKind.F32.number(&shapes) == Some(.Float(.F32)))
     assert(PieceKind.Text.number(&shapes) is None)
+    Ok(())
 }
 
-test "a definition tells which lang item it is" fn(heap: Heap) {
-    mut items = LangItems.new(heap)
+test "a definition tells which lang item it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut items = LangItems.new(heap)?
     assert(items.get(.Copy) is None)
-    items.set(.Copy, Id.new(7))
+    items.set(.Copy, Id.new(7))?
     assert(items.get(.Copy) == Some(Id.new(7)))
     assert(items.item_of(Id.new(7)) == Some(.Copy))
     assert(items.item_of(Id.new(8)) is None)
+    Ok(())
 }

@@ -99,7 +99,7 @@ impl Parse for Uuid {
         while at < TEXT_LEN {
             if HYPHENS.iter().any(|hyphen| hyphen.at == at) {
                 if all.get(at) != Some(&0x2d_u8) {
-                    fail TextError(at: min(at, all.len()))
+                    fail .Wrong(min(at, all.len()))
                 }
                 at += 1
             } else {
@@ -109,7 +109,7 @@ impl Parse for Uuid {
             }
         }
         if all.len() > TEXT_LEN {
-            fail TextError(at: TEXT_LEN)
+            fail .Wrong(TEXT_LEN)
         }
         Ok(Uuid(bytes:))
     }

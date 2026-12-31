@@ -16,7 +16,7 @@ use program.limits.INSTANCE_DEPTH_MAX
 use program.package.PackageId
 use program.package_proof.package_of_file
 use program.progress.Part
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.ty.{ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId}
 use program.types.NO_ARGS
 use program.vtable.{VTable, VTableId}
@@ -48,10 +48,10 @@ pub enum RunBy {
 /// instance reached has no body, as its function has an error, or holds a value of a type
 /// that has one, the result is that. What a walk before this one found right is not walked
 /// again, as most values run the same few functions.
-pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), Reported> {
-    let roots = Vec.from(program.heap, [(instance: root, depth: 0_usize)])
-    mut reach = Reach.new(program, roots.move(), .Compiler)
-    let reached = reach.run(program, || false) else { unreachable() }
+pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), Stopped> {
+    let roots = Vec.from(program.heap, [(instance: root, depth: 0_usize)])?
+    mut reach = Reach.new(program, roots.move(), .Compiler)?
+    let reached = reach.run(program, || false)? else { unreachable() }
     let asked = program.type_ids.asked()
     for (instance:, ..) in &reach.queue {
         program.type_ids.runs(program.instances[*instance].def)
@@ -62,7 +62,7 @@ pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), Re
             program.instances.set_runnable(*instance)
         }
     }
-    reached
+    Ok(reached?)
 }
 
 /// The walk of [`reach_instances`], which can stop between two bodies, and goes on from other roots.
@@ -102,7 +102,7 @@ pub struct ReachedOf {
 }
 
 /// Walks what `package` reaches, in a program whose instances are all made and right.
-pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
+pub fn reached_of(program: &mut Program, package: PackageId) -> Result<ReachedOf, OutOfMemory> {
     let heap = program.heap
     mut own = Vec<(instance: Instance, written_in: DefId)>.new(heap)
     let made = program.instances.made()
@@ -110,7 +110,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
         let instance = program.instances[made[id].instance]
         if program.types.args[instance.args].is_empty() &&
                 program.package_of(instance.def) == package {
-            own.push((instance:, written_in: program.outermost(instance.def)))
+            own.push((instance:, written_in: program.outermost(instance.def)))?
         }
     }
     // As a check of it alone makes them: in the order they are written, a closure before what it is written in.
@@ -126,7 +126,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
     })
     for DefaultTaken(item:, args:, at:) in &program.instances.defaults_taken {
         if package_of_file(program, at.file) == Some(package) {
-            own.push((instance: Instance(def: *item, args: *args), written_in: *item))
+            own.push((instance: Instance(def: *item, args: *args), written_in: *item))?
         }
     }
     mut roots = Vec<(instance: InstanceId, depth: usize)>.new(heap)
@@ -134,30 +134,30 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
         // A default with parameters of its own has no instance.
         if program.instances.find(instance) is Some(instance) &&
                 program.instances.made_of(instance) is Some(_) {
-            roots.push((instance:, depth: 0))
+            roots.push((instance:, depth: 0))?
         }
     }
     let of = &program.sources.packages[package]
     if of.entry is Some(instance) {
-        roots.push((instance:, depth: 0))
+        roots.push((instance:, depth: 0))?
     }
     if &of.tests is Some(tests) {
-        roots.push((instance: tests.entry, depth: 0))
+        roots.push((instance: tests.entry, depth: 0))?
     }
-    mut reach = Reach.new(program, roots.move(), .Executable)
+    mut reach = Reach.new(program, roots.move(), .Executable)?
     reach.own_tables = Some(Vec.new(heap))
-    let reached = reach.run(program, || false) else { unreachable() }
+    let reached = reach.run(program, || false)? else { unreachable() }
     assert(reached is Ok(_))
     let Reach(queue:, queued:, own_tables:, ..) = reach.move()
     mut tables = Vec<VTableId>.new(heap)
     for table in &(own_tables.move() else { unreachable() }) {
         let table = program.tables.get(table) else { panic("each is made") }
         if !tables.contains(&table) {
-            tables.push(table)
+            tables.push(table)?
         }
     }
-    let instances = queue.iter().map(|one| one.instance).collect(heap)
-    ReachedOf(instances: instances.move(), is_reached: queued.move(), tables: tables.move())
+    let instances = queue.iter().map(|one| one.instance).collect(heap)?
+    Ok(ReachedOf(instances: instances.move(), is_reached: queued.move(), tables: tables.move()))
 }
 
 @derive(Copy)
@@ -173,11 +173,22 @@ enum Refused {
     Broken(reported: Reported),
     /// The program has as many as it may.
     Full(reported: Reported),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
-impl From<Reported> for Refused {
-    fn from(reported: Reported) -> Refused {
-        Refused.Broken(reported)
+impl From<OutOfMemory> for Refused {
+    fn from(_error: OutOfMemory) -> Refused {
+        Refused.OutOfMemory
+    }
+}
+
+impl From<Stopped> for Refused {
+    fn from(stopped: Stopped) -> Refused {
+        match stopped {
+            .Reported(reported) => Refused.Broken(reported),
+            .OutOfMemory => Refused.OutOfMemory,
+        }
     }
 }
 
@@ -186,34 +197,36 @@ impl Reach {
         program: &Program,
         roots: Vec<(instance: InstanceId, depth: usize)>,
         run_by: RunBy,
-    ) -> Reach {
+    ) -> Result<Reach, OutOfMemory> {
         mut queued = Set<InstanceId>.new(program.heap)
         for (instance: root, ..) in &roots {
-            queued.insert(*root).drop()
+            queued.insert(*root)?.drop()
         }
-        Reach(
-            queue: roots.move(),
-            cursor: 0,
-            queued: queued.move(),
-            run_by:,
-            reached: Ok(()),
-            is_full: false,
-            is_backend_next: false,
-            looked_at: 0,
-            calls: Vec.new(program.heap),
-            tables: Vec.new(program.heap),
-            upcasts: Vec.new(program.heap),
-            functions: Vec.new(program.heap),
-            reaches: Vec.new(program.heap),
-            slots: Vec.new(program.heap),
-            own_tables: None,
+        Ok(
+            Reach(
+                queue: roots.move(),
+                cursor: 0,
+                queued: queued.move(),
+                run_by:,
+                reached: Ok(()),
+                is_full: false,
+                is_backend_next: false,
+                looked_at: 0,
+                calls: Vec.new(program.heap),
+                tables: Vec.new(program.heap),
+                upcasts: Vec.new(program.heap),
+                functions: Vec.new(program.heap),
+                reaches: Vec.new(program.heap),
+                slots: Vec.new(program.heap),
+                own_tables: None,
+            ),
         )
     }
 
     /// Takes each instance that was made since the last time and is not walked for a root of `part`.
-    local fn begin(self: &mut Self, program: &mut Program, part: Part) {
+    local fn begin(self: &mut Self, program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
         if self.is_full {
-            return
+            return Ok(())
         }
         self.reached = Ok(())
         self.is_backend_next = part is .Built
@@ -222,7 +235,7 @@ impl Reach {
 
     /// Checks what the backend starts at, for its roots. It comes after all that the program reaches, or which of its calls is past the
     /// bound on instances would depend on what it has of `core`, which the bootstrap does not check.
-    fn begin_backend(self: &mut Self, program: &mut Program) {
+    fn begin_backend(self: &mut Self, program: &mut Program) -> Result<(), OutOfMemory> {
         self.is_backend_next = false
         // What it needs of `core` leaves no program with one too many.
         program.instances.count_anew()
@@ -230,21 +243,22 @@ impl Reach {
             let def = program.lang.get(*item) else { continue }
             // What is wrong with it is reported.
             if program.defs.bodies[def] == .Pending {
-                check_body(program, def)
+                check_body(program, def)?
             }
         }
         self.take_made(program)
     }
 
-    fn take_made(self: &mut Self, program: &Program) {
+    fn take_made(self: &mut Self, program: &Program) -> Result<(), OutOfMemory> {
         let made = program.instances.made()
         for nth in self.looked_at..made.len() {
             let instance = made[Id.new(nth)].instance
-            if self.queued.insert(instance) {
-                self.queue.push((instance:, depth: 0_usize))
+            if self.queued.insert(instance)? {
+                self.queue.push((instance:, depth: 0_usize))?
             }
         }
         self.looked_at = made.len()
+        Ok(())
     }
 
     /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then. What has
@@ -253,47 +267,48 @@ impl Reach {
         self: &mut Self,
         program: &mut Program,
         pause: &mut fn() -> bool,
-    ) -> Option<Result<(), Reported>> {
+    ) -> Result<Option<Result<(), Reported>>, OutOfMemory> {
         loop {
             if self.is_full {
-                return Some(self.reached)
+                return Ok(Some(self.reached))
             }
             if self.cursor == self.queue.len() {
                 if !self.is_backend_next {
-                    return Some(self.reached)
+                    return Ok(Some(self.reached))
                 }
-                self.begin_backend(program)
+                self.begin_backend(program)?
                 continue
             }
             if pause() {
-                return None
+                return Ok(None)
             }
             let (instance: caller, depth:) = self.queue[self.cursor]
             self.cursor += 1
-            if self.read_body(program, caller) is Err(reported) {
-                self.break_at(program, caller, reported)
+            if or_reported(self.read_body(program, caller))? is Err(reported) {
+                self.break_at(program, caller, reported)?
                 continue
             }
             if &mut self.own_tables is Some(own) {
                 for Made(ty:, of:, ..) in &self.tables {
-                    own.push(VTable(ty: *ty, of: *of))
+                    own.push(VTable(ty: *ty, of: *of))?
                 }
             }
             for nth in 0..self.calls.len() {
-                if self.rewrite_call(program, caller, self.calls[nth]) is Err(reported) {
-                    self.break_at(program, caller, reported)
+                if or_reported(self.rewrite_call(program, caller, self.calls[nth]))? is
+                        Err(reported) {
+                    self.break_at(program, caller, reported)?
                 }
             }
             for nth in 0..self.functions.len() {
-                if self.reach_function(program, caller, nth) is Err(reported) {
-                    self.break_at(program, caller, reported)
+                if or_reported(self.reach_function(program, caller, nth))? is Err(reported) {
+                    self.break_at(program, caller, reported)?
                 }
             }
             for (from:, to:, node:) in &self.upcasts {
-                let count = first_slot(program) + dyn_slots(program, *from).len()
+                let count = first_slot(program) + dyn_slots(program, *from)?.len()
                 let types = &program.types
-                for ty in program.tables.add_upcast(program.heap, types, *from, *to, count) {
-                    self.tables.push(Made(ty:, of: *to, node: *node))
+                for ty in program.tables.add_upcast(program.heap, types, *from, *to, count)? {
+                    self.tables.push(Made(ty:, of: *to, node: *node))?
                 }
             }
             // One made here puts those it names after it.
@@ -301,31 +316,38 @@ impl Reach {
             while next < self.tables.len() {
                 let made = self.tables[next]
                 next += 1
-                if self.make_table(program, caller, made) is Err(reported) {
-                    self.break_at(program, caller, reported)
+                if or_reported(self.make_table(program, caller, made))? is Err(reported) {
+                    self.break_at(program, caller, reported)?
                 }
             }
             for nth in 0..self.reaches.len() {
                 let (instance:, node:) = self.reaches[nth]
                 match self.enqueue(program, caller, depth, instance, node) {
                     Ok(_) => { },
-                    Err(.Broken(reported)) => self.break_at(program, caller, reported),
+                    Err(.Broken(reported)) => self.break_at(program, caller, reported)?,
                     Err(.Full(reported)) => {
-                        self.break_at(program, caller, reported)
+                        self.break_at(program, caller, reported)?
                         self.is_full = true
-                        return Some(self.reached)
+                        return Ok(Some(self.reached))
                     },
+                    Err(.OutOfMemory) => fail OutOfMemory(),
                 }
             }
         }
     }
 
     /// Keeps that `caller` cannot run. An executable's has no frame.
-    fn break_at(self: &mut Self, program: &mut Program, caller: InstanceId, reported: Reported) {
+    fn break_at(
+        self: &mut Self,
+        program: &mut Program,
+        caller: InstanceId,
+        reported: Reported,
+    ) -> Result<(), OutOfMemory> {
         self.reached = Err(reported)
         if self.run_by == .Executable {
-            program.frames.fail_of(caller)
+            program.frames.fail_of(caller)?
         }
+        Ok(())
     }
 
     /// Finds what the body of `caller` calls and makes, or that it cannot run.
@@ -333,7 +355,7 @@ impl Reach {
         self: &mut Self,
         program: &mut Program,
         caller: InstanceId,
-    ) -> Result<(), Reported> {
+    ) -> Result<(), Stopped> {
         self.calls.clear()
         self.tables.clear()
         self.upcasts.clear()
@@ -343,18 +365,18 @@ impl Reach {
         // One of a type that holds an error, which the body itself has not.
         if mir.locals.iter().any(|it| layout(program, it.ty) is None) ||
                 mir.statements.iter().any(|it| measures_unknown(program, *it)) {
-            fail program.assert_reported()
+            fail .Reported(program.assert_reported())
         }
         // What an executable runs is made with the rooms of its closures' runs, which are known after
         // every instance.
         if self.run_by == .Compiler && holds_room(program, mir) {
             let at = program.def_location(program.instances[caller].def)
-            fail program.report(.Comptime(.ComptimeAsync(at)))
+            fail .Reported(program.report(.Comptime(.ComptimeAsync(at)))?)
         }
         for block in mir.blocks.ids() {
             let node = mir.blocks[block].node
             match mir.blocks[block].terminator {
-                .Call(callee:, ..) => self.calls.push(Call(block:, callee:, node:)),
+                .Call(callee:, ..) => self.calls.push(Call(block:, callee:, node:))?,
                 _ => { },
             }
             for nth in mir.blocks[block].statements {
@@ -367,16 +389,16 @@ impl Reach {
                         let reference = mir.place_ty(program, place)
                         let from = program.pointee(reference)
                         if program.types[from] is .Dyn(from) {
-                            self.upcasts.push((from: from.unmarked(), to: ty, node:))
+                            self.upcasts.push((from: from.unmarked(), to: ty, node:))?
                             continue
                         }
                         // The table takes the place of a second word.
                         assert(!is_unsized(program, from))
-                        self.tables.push(Made(ty: from, of: ty, node:))
+                        self.tables.push(Made(ty: from, of: ty, node:))?
                     },
-                    .Assign(value: .Function(def), ..) => self.functions.push((def:, node:)),
+                    .Assign(value: .Function(def), ..) => self.functions.push((def:, node:))?,
                     .Assign(value: .Own(place:, ty:), ..) =>
-                        self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:)),
+                        self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:))?,
                     _ => { },
                 }
             }
@@ -391,14 +413,14 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         nth: usize,
-    ) -> Result<(), Reported> {
+    ) -> Result<(), Stopped> {
         let (def:, node:) = self.functions[nth]
         if self.run_by == .Compiler {
             let at = program.location(program.instances[caller].def, node)
-            fail program.report(.Comptime(.ComptimeExternFn(at)))
+            fail .Reported(program.report(.Comptime(.ComptimeExternFn(at)))?)
         }
-        let instance = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)
-        self.reaches.push((instance:, node:))
+        let instance = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)?
+        self.reaches.push((instance:, node:))?
         Ok(())
     }
 
@@ -408,13 +430,13 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         call: Call,
-    ) -> Result<(), Reported> {
+    ) -> Result<(), Stopped> {
         let Call(block:, callee:, node:) = call
         let written = match callee {
             .Item(def:, args:) => match called_of(program, def, args, caller, node)? {
                 .Instance(called) => {
-                    let instance = reached_by(program, called, caller, node)
-                    self.reaches.push((instance:, node:))
+                    let instance = reached_by(program, called, caller, node)?
+                    self.reaches.push((instance:, node:))?
                     Callee.Instance(instance)
                 },
                 .Virtual(slot) => {
@@ -424,21 +446,21 @@ impl Reach {
                     let params = Vec.from_slice(
                         program.heap,
                         &program.types.lists[signature.params][1..],
-                    )
-                    let params = program.types.lists.intern(&params)
+                    )?
+                    let params = program.types.lists.intern(&params)?
                     let bounds = Bounds.InForce(NO_BOUNDS)
-                    let params = subst_tys(program, params, args, bounds)
-                    let ret = subst(program, signature.ret, args, bounds)
+                    let params = subst_tys(program, params, args, bounds)?
+                    let ret = subst(program, signature.ret, args, bounds)?
                     let asyncness = signature.asyncness
-                    virtual_callee(program, asyncness, params, ret, slot)
+                    virtual_callee(program, asyncness, params, ret, slot)?
                 },
             },
             .Fn(FnTy(head: FnHead(asyncness:, ..), params:, ret:, ..)) => {
                 let slot = first_slot(program)
-                virtual_callee(program, asyncness, params, ret, slot)
+                virtual_callee(program, asyncness, params, ret, slot)?
             },
             .Instance(instance) => {
-                self.reaches.push((instance:, node:))
+                self.reaches.push((instance:, node:))?
                 return Ok(())
             },
             .Virtual(..) | .Pointer(..) => return Ok(()),
@@ -456,50 +478,51 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         made: Made,
-    ) -> Result<(), Reported> {
+    ) -> Result<(), Stopped> {
         let Made(ty:, of:, node:) = made
         let table = VTable(ty:, of:)
         if program.tables.get(&table) is Some(made) {
             for instance in program.tables.slots(made) {
-                self.reaches.push((instance: *instance, node:))
+                self.reaches.push((instance: *instance, node:))?
             }
             return Ok(())
         }
         self.slots.clear()
         if program.intrinsics.drop_in_place() is Some(def) {
-            let args = program.types.args.intern(&[.Ty(ty)])
-            self.slots.push(reached_by(program, Instance(def:, args:), caller, node))
+            let args = program.types.args.intern(&[.Ty(ty)])?
+            self.slots.push(reached_by(program, Instance(def:, args:), caller, node)?)?
         }
         let trait_slots = match program.types[of] {
-            .Dyn(dyn_ty) => dyn_slots(program, dyn_ty),
+            .Dyn(dyn_ty) => dyn_slots(program, dyn_ty)?,
             .Fn(..) => {
                 let .Closure(ClosureTy(def:, args:)) = program.types[ty] else {
                     panic("a `fn` is made of a closure")
                 }
-                self.slots.push(reached_by(program, Instance(def:, args:), caller, node))
+                self.slots.push(reached_by(program, Instance(def:, args:), caller, node)?)?
                 Vec.new(program.heap)
             },
             _ => panic("a table is of a `dyn` or a `fn`"),
         }
         mut whole: Result<(), Reported> = Ok(())
         for (def:, args: trait_args) in trait_slots.move() {
-            mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])
+            mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])?
             args[0] = .Ty(ty)
-            let args = program.types.args.intern(&args)
-            match called_of(program, def, args, caller, node) {
-                Ok(.Instance(called)) => self.slots.push(reached_by(program, called, caller, node)),
+            let args = program.types.args.intern(&args)?
+            match or_reported(called_of(program, def, args, caller, node))? {
+                Ok(.Instance(called)) =>
+                    self.slots.push(reached_by(program, called, caller, node)?)?,
                 Ok(.Virtual(..)) => panic("a `dyn` is made of a type with a table of its own"),
                 // The impl that would give it is reported, or that its type is too large.
                 Err(reported) => whole = Err(reported),
             }
         }
         for instance in &self.slots {
-            self.reaches.push((instance: *instance, node:))
+            self.reaches.push((instance: *instance, node:))?
         }
         whole?
-        program.tables.push(table, &self.slots)
+        program.tables.push(table, &self.slots)?
         for to in program.tables.upcasts(&program.types, of) {
-            self.tables.push(Made(ty:, of: *to, node:))
+            self.tables.push(Made(ty:, of: *to, node:))?
         }
         Ok(())
     }
@@ -522,7 +545,7 @@ impl Reach {
                 }
                 let runtime = program.lang.get(runtime else { return Ok(()) })
                 let runtime = Instance(def: runtime else { return Ok(()) }, args: NO_ARGS)
-                reached_by(program, runtime, caller, node)
+                reached_by(program, runtime, caller, node)?
             },
             None => reached,
         }
@@ -533,33 +556,33 @@ impl Reach {
             return Ok(())
         }
         let called = program.instances[instance]
-        if !is_supplied(program, called) {
+        if !is_supplied(program, called)? {
             check_called(program, called.def, node, caller)?
         }
         let is_generic = !program.types.args[called.args].is_empty()
         match program.instances.body(instance) {
             .Made(_) => { },
             .Failed(reported) => fail .Broken(reported),
-            .Checking(_) => fail .Broken(needs_itself(program, node, caller)),
+            .Checking(_) => fail .Broken(needs_itself(program, node, caller)?),
             .Named => {
                 // The check of any other function made its one instance.
                 assert(is_generic)
                 if depth + 1 > INSTANCE_DEPTH_MAX {
                     let error = InstanceError.InstanceTooDeep(instance)
-                    fail .Broken(program.report(.Instance(error)))
+                    fail .Broken(program.report(.Instance(error))?)
                 }
                 let max = program.limits.instance_count_max
                 if program.instances.generic_count() >= max {
                     let at = program.location(program.instances[caller].def, node)
                     let error = InstanceError.TooManyInstances(at:, max:)
-                    fail .Full(program.report(.Instance(error)))
+                    fail .Full(program.report(.Instance(error))?)
                 }
                 instantiate(program, instance)?
             },
         }
         let depth = if is_generic { depth + 1 } else { depth }
-        self.queued.insert(instance).drop()
-        self.queue.push((instance:, depth:))
+        self.queued.insert(instance)?.drop()
+        self.queue.push((instance:, depth:))?
         Ok(())
     }
 }
@@ -581,10 +604,10 @@ fn called_of(
     args: ArgsId,
     caller: InstanceId,
     node: NodeId,
-) -> Result<Called, Reported> {
+) -> Result<Called, Stopped> {
     if program.types.args_facts(args).is_too_large() {
         let at = program.location(program.instances[caller].def, node)
-        fail program.report(.Instance(.InstanceTooLarge(def:, caller:, at:)))
+        fail .Reported(program.report(.Instance(.InstanceTooLarge(def:, caller:, at:)))?)
     }
     instance_of(program, def, args)
 }
@@ -595,13 +618,13 @@ fn reached_by(
     called: Instance,
     caller: InstanceId,
     node: NodeId,
-) -> InstanceId {
-    let instance = program.instances.name(called)
+) -> Result<InstanceId, OutOfMemory> {
+    let instance = program.instances.name(called)?
     if !program.types.args[called.args].is_empty() {
         let at = program.location(program.instances[caller].def, node)
         program.instances.reach(instance, Caller(instance: Some(caller), at:))
     }
-    instance
+    Ok(instance)
 }
 
 /// Checks the function `def`, called at `node` of `caller`, where it is not yet.
@@ -610,24 +633,28 @@ fn check_called(
     def: DefId,
     node: NodeId,
     caller: InstanceId,
-) -> Result<(), Reported> {
+) -> Result<(), Stopped> {
     if program.defs.bodies[def] == .Pending {
         let height = program.def_height(def)
         program.comptimes.enter_body(height)
-        check_body(program, def)
+        check_body(program, def)?
         program.comptimes.leave_body(height)
     }
     match program.defs.bodies[def] {
         .Pending => unreachable(),
-        .Running => fail needs_itself(program, node, caller),
+        .Running => fail .Reported(needs_itself(program, node, caller)?),
         .Done(Ok(_)) => Ok(()),
-        .Done(Err(reported)) => fail reported,
+        .Done(Err(reported)) => fail .Reported(reported),
     }
 }
 
 /// Reports a call, at `node` of `caller`, of what is being checked: it waits on the comptime value being
 /// computed, which runs the call, so that value needs itself.
-fn needs_itself(program: &mut Program, node: NodeId, caller: InstanceId) -> Reported {
+fn needs_itself(
+    program: &mut Program,
+    node: NodeId,
+    caller: InstanceId,
+) -> Result<Reported, OutOfMemory> {
     let at = program.location(program.instances[caller].def, node)
     let computed = program.comptimes.innermost() else { panic("a body is run by a comptime value") }
     program.comptime_cycle(computed, at)
@@ -638,7 +665,9 @@ fn measures_unknown(program: &Program, statement: Statement) -> bool {
     statement is .Assign(value: .Measure(ty:, ..), ..) && layout(program, ty) is None
 }
 
-test "what a comptime value was found to reach is not walked for another" fn(heap: Heap) {
+test "what a comptime value was found to reach is not walked for another" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let main = "
         comptime ONE: u64 = outer()
         comptime ID: u64 = numbered()
@@ -648,7 +677,7 @@ test "what a comptime value was found to reach is not walked for another" fn(hea
         fn number<T>() -> u64 { T.id }
         fn main() { }
     "
-    mut of = Checked.new(heap, main)
+    mut of = Checked.new(heap, main)?
     let program = &mut of.program
     let named = |program: &Program, name: &Str| {
         let made = program.instances.made().iter().find(|made| {
@@ -671,9 +700,10 @@ test "what a comptime value was found to reach is not walked for another" fn(hea
     for (name:, count:, is_runnable:) in &cases {
         let root = named(program, *name)
         assert(program.instances.is_runnable(root) == *is_runnable)
-        let roots = Vec.from(heap, [(instance: root, depth: 0_usize)])
-        mut reach = Reach.new(program, roots.move(), .Compiler)
-        assert(reach.run(program, || false) == Some(Ok(())))
+        let roots = Vec.from(heap, [(instance: root, depth: 0_usize)])?
+        mut reach = Reach.new(program, roots.move(), .Compiler)?
+        assert(reach.run(program, || false)? == Some(Ok(())))
         assert(reach.queue.len() == *count)
     }
+    Ok(())
 }

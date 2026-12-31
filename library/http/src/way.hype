@@ -2,6 +2,7 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
+use end.End
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
@@ -13,6 +14,7 @@ use std.clock.{Clock, Duration, Instant}
 use std.net.Net
 use std.net.stream.Peer
 use std.tasks.Tasks
+use transport.Transport
 use web.Web
 
 /// A connection, by the version that its two ends speak.
@@ -24,6 +26,25 @@ pub enum Http { One(http: Connection), Two(http: Mux) }
 pub enum Way { One(http: &Connection), Two(http: &Mux, place: usize) }
 
 impl Http {
+    /// Speaks over `transport` what its two ends agreed on. It is closed where there is no memory for that.
+    pub fn new{Clock, Net}(
+        heap: Heap,
+        transport: Transport,
+        end: End,
+    ) -> Result<Http, OutOfMemory> from (transport, end) {
+        let is_of_two = transport.is_of_two(heap) catch error {
+            transport.move().close()
+            fail error
+        }
+        Ok(
+            if is_of_two {
+                Http.Two(Mux.new(heap, transport.move(), end, Clock.now())?)
+            } else {
+                Http.One(Connection.new(heap, transport.move(), end)?)
+            },
+        )
+    }
+
     /// The way of the request at `place`, which is 0 where there is but one.
     pub fn way(self: &Self, place: usize) -> Way {
         match self {
@@ -53,6 +74,14 @@ impl Http {
         match self {
             .One(_) => Ok(()),
             .Two(http) => http.settle().await(),
+        }
+    }
+
+    /// Says that no more is written, before it is closed, as each version does.
+    pub async fn part{Web}(self: &Self) {
+        match self {
+            .One(http) => http.part().await(),
+            .Two(http) => http.part().await(),
         }
     }
 
@@ -132,7 +161,7 @@ impl Way {
     pub async fn trailers(self: Self, heap: Heap) -> Result<Headers, HttpError> {
         match self {
             .One(http) => http.trailers(heap).await(),
-            .Two(http:, place:) => Ok(http.trailers(place)),
+            .Two(http:, place:) => Ok(http.trailers(place)?),
         }
     }
 
@@ -162,7 +191,10 @@ impl Way {
         }
     }
 
-    pub fn peer_certificates<A: Alloc + Copy>(self: Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    pub fn peer_certificates<A: Alloc + Copy>(
+        self: Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         match self {
             .One(http) => http.peer_certificates(alloc),
             .Two(http:, ..) => http.peer_certificates(alloc),

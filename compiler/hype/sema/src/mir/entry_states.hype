@@ -28,14 +28,14 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
         row_count: usize,
         state: &mut SparseMap<T, V>,
         join: &fn(Option<V>, Option<V>) -> V,
-        mut pass: &mut fn(BlockId, &mut SparseMap<T, V>),
-    ) -> EntryStates<T, V> {
+        mut pass: &mut fn(BlockId, &mut SparseMap<T, V>) -> Result<(), OutOfMemory>,
+    ) -> Result<EntryStates<T, V>, OutOfMemory> {
         let block_count = mir.blocks.len()
-        let continued = mir.continued(heap)
-        mut lists = SparseMaps<T, V>.new(heap, block_count, row_count)
-        lists.set(ENTRY.index(), state)
-        mut reached = BitSet<Block>.new(heap, block_count)
-        mut queued = BitSet<Block>.new(heap, block_count)
+        let continued = mir.continued(heap)?
+        mut lists = SparseMaps<T, V>.new(heap, block_count, row_count)?
+        lists.set(ENTRY.index(), state)?
+        mut reached = BitSet<Block>.new(heap, block_count)?
+        mut queued = BitSet<Block>.new(heap, block_count)?
         reached.insert(ENTRY)
         queued.insert(ENTRY)
         // The first block queued runs first: most lead to later ones alone, which then run once
@@ -44,10 +44,10 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
         loop {
             mut block = queued.iter_in(Run.new(from, block_count)).next() else { break }
             queued.remove(block)
-            state.set(lists.entries(block.index()))
+            state.set(lists.entries(block.index()))?
             from = block.index() + 1
             loop {
-                pass(block, state)
+                pass(block, state)?
                 mut follower: Option<BlockId> = None
                 for next in mir.successors(block) {
                     if continued.contains(next) {
@@ -55,10 +55,10 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
                         continue
                     }
                     let is_grown = if reached.contains(next) {
-                        lists.join(next.index(), state, join)
+                        lists.join(next.index(), state, join)?
                     } else {
                         reached.insert(next)
-                        lists.set(next.index(), state)
+                        lists.set(next.index(), state)?
                         true
                     }
                     if is_grown {
@@ -69,15 +69,20 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
                 block = follower else { break }
             }
         }
-        EntryStates(lists: lists.move(), continued: continued.move())
+        Ok(EntryStates(lists: lists.move(), continued: continued.move()))
     }
 
     /// Has `state`, which is what holds where the block before `block` ends, be what holds where `block`
     /// starts.
-    pub fn enter(self: &Self, block: BlockId, state: &mut SparseMap<T, V>) {
+    pub fn enter(
+        self: &Self,
+        block: BlockId,
+        state: &mut SparseMap<T, V>,
+    ) -> Result<(), OutOfMemory> {
         if !self.continued.contains(block) {
-            state.set(self.lists.entries(block.index()))
+            state.set(self.lists.entries(block.index()))?
         }
+        Ok(())
     }
 }
 
@@ -94,7 +99,20 @@ struct Joined {
     continued: &[usize],
 }
 
-test "a block starts with what the ways to it end with" fn(heap: Heap) {
+@when(test)
+impl Joined {
+    /// The one row that a state here has.
+    comptime ROW: Id<u8> = Id.new(0)
+
+    fn pass(self: &Self, block: BlockId, state: &mut SparseMap<u8, u8>) -> Result<(), OutOfMemory> {
+        if self.given[block.index()] is Some(value) {
+            state.insert(Joined.ROW, value)?
+        }
+        Ok(())
+    }
+}
+
+test "a block starts with what the ways to it end with" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         // The way back to the block 1 has 1, the way in nothing.
         Joined(
@@ -128,20 +146,22 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
             continued: &[],
         ),
     ]
-    let row = Id<u8>.new(0)
+    let row = Joined.ROW
     for case in &cases {
-        let mir = graph(heap, case.ways, &[])
-        mut pass = |block: BlockId, state: &mut SparseMap<u8, u8>| {
-            if case.given[block.index()] is Some(value) {
-                state.insert(row, value)
-            }
-        }
-        mut state = SparseMap<u8, u8>.new(heap, 1)
+        let mir = graph(heap, case.ways, &[])?
+        mut state = SparseMap<u8, u8>.new(heap, 1)?
         if case.entry is Some(value) {
-            state.insert(row, value)
+            state.insert(row, value)?
         }
         let join = |a: Option<u8>, b: Option<u8>| (a else 0x40_u8) | (b else 0x40_u8)
-        let states = EntryStates.run(heap, &mir, 1, &mut state, &join, &mut pass)
+        let states = EntryStates.run(
+            heap,
+            &mir,
+            1,
+            &mut state,
+            &join,
+            |block, state| case.pass(block, state),
+        )?
         for block in mir.blocks.ids() {
             let is_continued = case.continued.contains(&block.index())
             assert(states.continued.contains(block) == is_continued)
@@ -152,10 +172,11 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
         mut starts = Vec<Option<u8>>.new(heap)
         state.clear()
         for block in mir.blocks.ids() {
-            states.enter(block, &mut state)
-            starts.push(state.get(row))
-            pass(block, &mut state)
+            states.enter(block, &mut state)?
+            starts.push(state.get(row))?
+            case.pass(block, &mut state)?
         }
         assert(starts.as_slice() == case.starts)
     }
+    Ok(())
 }

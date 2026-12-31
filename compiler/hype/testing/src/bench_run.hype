@@ -26,17 +26,36 @@ export enum OlderBuildError {
     Several(folders: Vec<String>),
     /// It is the one that this run writes.
     IsNew(executable: String),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for OlderBuildError {
+    fn from(_error: OutOfMemory) -> OlderBuildError {
+        OlderBuildError.OutOfMemory
+    }
+}
+
+fn of_path(heap: Heap, path: String, message: &Str) -> Result<Report, OutOfMemory> {
+    Report.of_path(heap, path.move(), String.from(heap, message)?)
 }
 
 impl OlderBuildError {
-    export fn report(self: Self, heap: Heap) -> Report {
-        let of_path = |path: String, message: &Str| {
-            Report.of_path(heap, path.move(), String.from(heap, message))
+    export fn not_run(executable: String, cause: IoError) -> OlderBuildError {
+        if cause == .OutOfMemory {
+            OlderBuildError.OutOfMemory
+        } else {
+            OlderBuildError.NotRun(executable: executable.move(), cause:)
         }
+    }
+
+    export fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
         match self.move() {
+            .OutOfMemory => fail OutOfMemory(),
             .NotRun(executable:, cause:) =>
-                Report.of_path(heap, executable.move(), String.from(heap, "${cause}")),
+                Report.of_path(heap, executable.move(), String.from(heap, "${cause}")?),
             .NoBenches(executable) => of_path(
+                heap,
                 executable.move(),
                 "this tells no benches: `hype bench` of the older code builds one that does",
             ),
@@ -44,14 +63,15 @@ impl OlderBuildError {
                 mut message = String.from(
                     heap,
                     "`--against` takes an older build of one package, and several have benches: ",
-                )
+                )?
                 for nth in 0..folders.len() {
-                    message.append(if nth == 0 { "" } else { ", " })
-                    message.append("`${Untrusted.of(&folders[nth])}`")
+                    message.append(if nth == 0 { "" } else { ", " })?
+                    message.append("`${Untrusted.of(&folders[nth])}`")?
                 }
                 Report.nowhere(heap, message.move())
             },
             .IsNew(executable) => of_path(
+                heap,
                 executable.move(),
                 "this run writes the file: a copy under another name stays the older build",
             ),
@@ -77,22 +97,22 @@ impl OlderBuild {
     ) -> Result<OlderBuild, OlderBuildError> {
         let place = TestPlace(executable: path, folder: ".")
         let given = run_to_end(heap, place, &[]) catch cause {
-            fail .NotRun(executable: String.from(heap, path), cause:)
+            fail OlderBuildError.not_run(String.from(heap, path)?, cause)
         }
-        let text = given.output.text(heap)
+        let text = given.output.text(heap)?
         mut benches = Vec<TestLabel>.new(heap)
         mut has_some = false
         for name in told(&text) {
             has_some = true
-            let label = TestLabel.new(heap, package, String.from(heap, name))
+            let label = TestLabel.new(heap, package, String.from(heap, name)?)?
             if label.shown.as_str().contains(only) {
-                benches.push(label.move())
+                benches.push(label.move())?
             }
         }
         if !has_some || !given.is_passed() || !given.output.is_whole() {
-            fail .NoBenches(String.from(heap, path))
+            fail .NoBenches(String.from(heap, path)?)
         }
-        Ok(OlderBuild(executable: String.from(heap, path), benches: benches.move()))
+        Ok(OlderBuild(executable: String.from(heap, path)?, benches: benches.move()))
     }
 
     fn has(self: &Self, name: &Str) -> bool {
@@ -136,22 +156,29 @@ export fn run{Clock, Out, Processes}(
                     } else {
                         Older.Had(turns)
                     }
-                    line(heap, shown, width, now, older)
+                    line(heap, shown, width, now, older)?
                 },
                 Err(why) => {
                     failed += 1
-                    failure(heap, shown, why)
+                    failure(heap, shown, why)?
                 },
             }
             print_all{Out}(heap, &text)?
         }
     }
-    print_all{Out}(heap, &summary(heap, packages, count, failed, older))?
+    print_all{Out}(heap, &summary(heap, packages, count, failed, older)?)?
     Ok(failed == 0)
 }
 
 /// Why a bench has no numbers.
 struct Failure { is_older: bool, end: End }
+
+/// It is lacking here, whichever of the builds runs.
+impl From<OutOfMemory> for Failure {
+    fn from(_error: OutOfMemory) -> Failure {
+        Failure(is_older: false, end: .NotRun(.OutOfMemory))
+    }
+}
 
 enum End {
     Failed(outcome: Outcome),
@@ -172,6 +199,7 @@ fn turns{Clock, Out, Processes}(
     mut now = Vec<Turn>.new(heap)
     mut before = Vec<Turn>.new(heap)
     // Told once of all the turns.
+    let slow = String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n")?
     let at = Clock.now() + Duration.from_s(SLOW_S)
     mut is_told = false
     let count = if older is None { TURNS } else { 2 * TURNS }
@@ -191,31 +219,30 @@ fn turns{Clock, Out, Processes}(
             .Ended(outcome) => outcome.move(),
             .Late(run) => {
                 is_told = true
-                let line = String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n")
-                tell{Out}(&line)
+                tell{Out}(&slow)
                 run.move().to_end() catch cause { fail not_run(cause) }
             },
         }
         if !outcome.is_passed() {
             fail failure(.Failed(outcome.move()))
         }
-        let turn = Turn.of_text(&outcome.output.text(heap)) else { fail failure(.Untimed) }
-        if of_older is Some(_) { before.push(turn) } else { now.push(turn) }
+        let turn = Turn.of_text(&outcome.output.text(heap)?) else { fail failure(.Untimed) }
+        if of_older is Some(_) { before.push(turn)? } else { now.push(turn)? }
     }
     Ok((now: now.move(), before: before.move()))
 }
 
-fn failure(heap: Heap, name: &Str, why: &Failure) -> String {
-    mut text = String.from(heap, "bench ${name} ... failed")
-    text.append(if why.is_older { " in the older build\n" } else { "\n" })
+fn failure(heap: Heap, name: &Str, why: &Failure) -> Result<String, OutOfMemory> {
+    mut text = String.from(heap, "bench ${name} ... failed")?
+    text.append(if why.is_older { " in the older build\n" } else { "\n" })?
     match &why.end {
-        .Failed(outcome) => outcome.show(heap, &mut text),
+        .Failed(outcome) => outcome.show(heap, &mut text)?,
         .Untimed => text.append(
             "    it has timed nothing: neither `run` nor `run_on` of its `Bench` was called\n",
-        ),
-        .NotRun(cause) => text.append("    not run: ${*cause}\n"),
+        )?,
+        .NotRun(cause) => text.append("    not run: ${*cause}\n")?,
     }
-    text.move()
+    Ok(text.move())
 }
 
 /// What stands under the lines of `count` benches: those only the older build has, and how many `failed`.
@@ -225,10 +252,10 @@ fn summary(
     count: usize,
     failed: usize,
     older: Option<&OlderBuild>,
-) -> String {
+) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
     if count == 0 {
-        text.append("0 benches\n")
+        text.append("0 benches\n")?
     }
     if older is Some(older) {
         mut gone = 0_usize
@@ -237,20 +264,20 @@ fn summary(
                 .iter()
                 .any(|package| package.tests.iter().any(|bench| bench.label.name == old.name))
             if !is_there {
-                text.append(if gone == 0 { "\nin the older build alone: " } else { ", " })
-                text.append(old.shown.as_str())
+                text.append(if gone == 0 { "\nin the older build alone: " } else { ", " })?
+                text.append(old.shown.as_str())?
                 gone += 1
             }
         }
         if gone > 0 {
-            text.append("\n")
+            text.append("\n")?
         }
     }
     if failed > 0 {
         let benches = if count == 1 { "bench" } else { "benches" }
-        text.append("\n${failed} of ${count} ${benches} failed\n")
+        text.append("\n${failed} of ${count} ${benches} failed\n")?
     }
-    text.move()
+    Ok(text.move())
 }
 
 /// Executables of benches: `old` has `a: gone` and `a: b`, whose call takes 15 ns, and that of `a: b` of `new` takes 12.
@@ -261,7 +288,7 @@ struct Benches { started: &Mutex<String> }
 impl Script for Benches {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let is_old = command.program == "old"
-        self.started.lock(|started| started.append(if is_old { 'o' } else { 'n' }))
+        self.started.lock(|started| started.append(if is_old { 'o' } else { 'n' }))?
         let name = if command.args.is_empty() { "" } else { command.args[0] }
         let (status:, output:) = match name {
             "" => (status: 0_u32, output: if is_old { "\u{0}a: gone\n\u{0}a: b\n" } else { "" }),
@@ -275,55 +302,58 @@ impl Script for Benches {
     }
 }
 
-test "each error of an older build prints as a line" fn(heap: Heap) {
+test "each error of an older build prints as a line" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(OlderBuildError.not_run(String.from(heap, "p")?, .OutOfMemory) is .OutOfMemory)
     let text = |text: &Str| String.from(heap, text)
     let cases = Vec<(error: OlderBuildError, shown: &Str)>.from(
         heap,
         [
             (
-                error: .NotRun(executable: text("p"), cause: .NotFound),
+                error: .NotRun(executable: text("p")?, cause: .NotFound),
                 shown: "p: error: no such file or folder\n",
             ),
             (
-                error: .NoBenches(text("p")),
+                error: .NoBenches(text("p")?),
                 shown:
                     "p: error: this tells no benches: `hype bench` of the older code builds one that does\n",
             ),
             (
-                error: .Several(Vec.from(heap, [text("a"), text("b\n")])),
+                error: .Several(Vec.from(heap, [text("a")?, text("b\n")?])?),
                 shown:
                     "error: `--against` takes an older build of one package, and several have benches: `a`, `b\\u{000A}`\n",
             ),
             (
-                error: .IsNew(text("p")),
+                error: .IsNew(text("p")?),
                 shown:
                     "p: error: this run writes the file: a copy under another name stays the older build\n",
             ),
         ],
-    )
+    )?
     for (error:, shown:) in cases.move() {
         mut out = String.new(heap)
-        error.move().report(heap).render(Page(), &mut out)
+        error.move().report(heap)?.render(Page(), &mut out)?
         assert(out.as_str() == shown)
     }
+    Ok(())
 }
 
-test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
-    let tests = ["a: b", "a: new", "a: ends", "a: fails", "a: 日本日本"]
-        .iter()
-        .map(
-            |name| PackageTest(
-                label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
+test "benches run in turns with an older build" fn{Clock}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut tests = Vec<PackageTest>.new(heap)
+    for name in &["a: b", "a: new", "a: ends", "a: fails", "a: 日本日本"] {
+        let shown = String.from(heap, *name)?
+        tests.push(
+            PackageTest(
+                label: TestLabel.new(heap, Some("p"), shown.move())?,
                 runs: .Alike,
                 has_effects: false,
                 has_passed: false,
             ),
-        )
-        .collect(heap)
+        )?
+    }
     let package = PackageTests(
         tests: tests.move(),
-        executable: String.from(heap, "new"),
-        folder: String.from(heap, "."),
+        executable: String.from(heap, "new")?,
+        folder: String.from(heap, ".")?,
     )
     let printed = Printed.new(heap)
     let started = Mutex.new(String.new(heap))
@@ -360,4 +390,5 @@ test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
     printed.text.lock(|text| assert(text.as_str() == expected))
     // The names, five times old, new, new and old, ten turns of the one that is new, and one of each that fails.
     started.lock(|started| assert(started.as_str() == "oonnoonnoonnoonnoonnonnnnnnnnnnnnn"))
+    Ok(())
 }

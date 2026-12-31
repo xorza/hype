@@ -54,28 +54,28 @@ comptime HELLO_SERIAL = 1_u32
 
 impl Portal {
     /// None where the person has no bus.
-    pub fn open(heap: Heap) -> Option<Portal> {
-        Some(Portal.over(heap, Connection.open(heap)?))
+    pub fn open(heap: Heap) -> Result<Option<Portal>, OutOfMemory> {
+        Ok(Some(Portal.over(heap, (Connection.open(heap)? else { return Ok(None) }))?))
     }
 
-    fn over(heap: Heap, bus: Connection) -> Portal {
+    fn over(heap: Heap, bus: Connection) -> Result<Portal, OutOfMemory> {
         mut bus = bus.move()
         let of_bus = |name: &Str, takes: &Str| {
             Method(of: BUS, path: BUS_PATH, interface: BUS, name:, takes:)
         }
-        bus.call(&of_bus("Hello", ""), &[]).drop()
+        bus.call(&of_bus("Hello", ""), &[])?.drop()
         // The second is told where the desktop's program is gone, which then answers no more.
         for rule in &[
             "type='signal',sender='${DESKTOP}',interface='${REQUEST}',member='Response'",
             "type='signal',sender='${BUS}',member='NameOwnerChanged',arg0='${DESKTOP}'",
         ] {
             mut body = Writer.new(heap)
-            body.text(&String.from(heap, *rule))
-            bus.call(&of_bus("AddMatch", "s"), &body.bytes).drop()
+            body.text(&String.from(heap, *rule)?)?
+            bus.call(&of_bus("AddMatch", "s"), &body.bytes)?.drop()
         }
         mut body = Writer.new(heap)
-        body.text(CHOOSER)
-        body.text("version")
+        body.text(CHOOSER)?
+        body.text("version")?
         let version_asked = bus.call(
             &Method(
                 of: DESKTOP,
@@ -85,14 +85,16 @@ impl Portal {
                 takes: "ss",
             ),
             &body.bytes,
-        )
-        Portal(
-            heap:,
-            bus: bus.move(),
-            name: None,
-            version_asked:,
-            has_files: None,
-            asked: Vec.new(heap),
+        )?
+        Ok(
+            Portal(
+                heap:,
+                bus: bus.move(),
+                name: None,
+                version_asked:,
+                has_files: None,
+                asked: Vec.new(heap),
+            ),
         )
     }
 
@@ -103,7 +105,7 @@ impl Portal {
         }
     }
 
-    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
         files.push(self.bus.watch())
     }
 
@@ -136,18 +138,18 @@ impl Portal {
         handle: &Str,
         exported: Option<ZxdgExportedV2>,
         dialog: &FileDialog,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut token = Array<u8, 16>.filled(0)
         let count = unsafe { system.getrandom(token.as_mut_slice().as_mut_ptr(), 16, 0) }
         // The kernel gives as few as these at once.
         assert(count == 16)
-        let token = String.from(self.heap, "hype_${hex.of(&token)}")
+        let token = String.from(self.heap, "hype_${hex.of(&token)}")?
         let name = match &self.name {
             Some(name) => name.as_str(),
             None => panic("`has_files` was not asked"),
         }
-        let path = request_path(self.heap, name, &token)
-        let body = body_of(self.heap, handle, &token, dialog)
+        let path = request_path(self.heap, name, &token)?
+        let body = body_of(self.heap, handle, &token, dialog)?
         let method = Method(
             of: DESKTOP,
             path: DESKTOP_PATH,
@@ -155,7 +157,8 @@ impl Portal {
             name: if dialog.kind is .Save(_) { "SaveFile" } else { "OpenFile" },
             takes: "ssa{sv}",
         )
-        let serial = self.bus.call(&method, &body.bytes)
+        self.asked.reserve(1)?
+        let serial = self.bus.call(&method, &body.bytes)?
         self.asked.push(Asked(window:, serial:, path: path.move(), exported:))
     }
 
@@ -164,6 +167,7 @@ impl Portal {
         let at = self.asked.iter().position(|it| it.window == window) else { return }
         let asked = self.asked.remove(at)
         let close = Method(of: DESKTOP, path: &asked.path, interface: REQUEST, name: "Close")
+        // Where there is no memory for it, the dialog stays until the person closes it, and what they pick goes to nobody.
         self.bus.call(&close, &[]).drop()
         // At once, as the program may end now. Where the bus is gone, `go_on` hears of it.
         self.bus.send() catch _ { }
@@ -172,8 +176,11 @@ impl Portal {
 
     /// Whether the bus is still there. Where it is not, each dialog is answered with nothing.
     pub fn go_on(self: &mut Self, events: &mut EventQueue) -> bool {
-        if self.hear(events) is Ok(_) {
-            return true
+        match self.hear(events) {
+            Ok(_) => return true,
+            // An answer may be lost with it, so there is no going on.
+            Err(.OutOfMemory) => events.lose(),
+            Err(.Ended) => { },
         }
         finish_all(self.heap, &mut self.asked, events)
         false
@@ -184,7 +191,7 @@ impl Portal {
         let heap = self.heap
         while self.bus.next()? is Some(message) {
             match message {
-                .Reply(to:, body:) if to == HELLO_SERIAL => self.name = text_of(heap, &body),
+                .Reply(to:, body:) if to == HELLO_SERIAL => self.name = text_of(heap, &body)?,
                 .Reply(to:, body:) if to == self.version_asked =>
                     self.has_files = Some(self.name is Some(_) && version_of(&body) >= VERSION_MIN),
                 .Error(to) if to == self.version_asked => self.has_files = Some(false),
@@ -195,7 +202,7 @@ impl Portal {
                 // Of whom does not matter, as nobody else knows the path: this program chose it by chance.
                 .Signal(path:, name: "Response", body:, ..) => {
                     let at = self.asked.iter().position(|it| it.path.as_str() == path)
-                    finish(&mut self.asked, at, events, chosen(heap, &body))
+                    finish(&mut self.asked, at, events, chosen(heap, &body)?)
                 },
                 .Signal(sender:, name: "NameOwnerChanged", body:, ..) if sender == BUS &&
                         is_gone(&body) => finish_all(heap, &mut self.asked, events),
@@ -229,88 +236,94 @@ fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut EventQueue) {
 }
 
 /// The object of an answer, by the [portal's rule](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html).
-fn request_path(heap: Heap, name: &Str, token: &Str) -> String {
+fn request_path(heap: Heap, name: &Str, token: &Str) -> Result<String, OutOfMemory> {
     let sender = name.strip_prefix(':') else name
-    let sender = sender.replace(heap, '.', "_")
+    let sender = sender.replace(heap, '.', "_")?
     String.from(heap, "${DESKTOP_PATH}/request/${sender}/${token}")
 }
 
-fn body_of(heap: Heap, handle: &Str, token: &Str, dialog: &FileDialog) -> Writer {
+fn body_of(
+    heap: Heap,
+    handle: &Str,
+    token: &Str,
+    dialog: &FileDialog,
+) -> Result<Writer, OutOfMemory> {
     mut body = Writer.new(heap)
     if handle.is_empty() {
-        body.text("")
+        body.text("")?
     } else {
-        body.text(&String.from(heap, "wayland:${handle}"))
+        body.text(&String.from(heap, "wayland:${handle}")?)?
     }
-    body.text(dialog.title)
-    let options = body.start(8)
-    body.entry("handle_token", "s")
-    body.text(token)
+    body.text(dialog.title)?
+    let options = body.start(8)?
+    body.entry("handle_token", "s")?
+    body.text(token)?
     match dialog.kind {
         .Open => { },
         .OpenMany => {
-            body.entry("multiple", "b")
-            body.number(1)
+            body.entry("multiple", "b")?
+            body.number(1)?
         },
         .Save(name) => {
-            body.entry("current_name", "s")
-            body.text(name)
+            body.entry("current_name", "s")?
+            body.text(name)?
         },
         .Folder => {
-            body.entry("directory", "b")
-            body.number(1)
+            body.entry("directory", "b")?
+            body.number(1)?
         },
     }
     if !dialog.folder.is_empty() {
-        body.entry("current_folder", "ay")
-        let bytes = body.start(1)
-        body.bytes.push_all(dialog.folder.as_bytes())
-        body.byte(0)
+        body.entry("current_folder", "ay")?
+        let bytes = body.start(1)?
+        body.bytes.push_all(dialog.folder.as_bytes())?
+        body.byte(0)?
         body.end(bytes)
     }
     if !dialog.filters.is_empty() && !(dialog.kind is .Folder) {
-        body.entry("filters", "a(sa(us))")
-        let filters = body.start(8)
+        body.entry("filters", "a(sa(us))")?
+        let filters = body.start(8)?
         for filter in dialog.filters {
-            write_filter(heap, &mut body, filter)
+            write_filter(heap, &mut body, filter)?
         }
         body.end(filters)
     }
     body.end(options)
-    body.move()
+    Ok(body.move())
 }
 
-fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) {
-    body.align(8)
-    body.text(filter.name)
-    let patterns = body.start(8)
+fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) -> Result<(), OutOfMemory> {
+    body.align(8)?
+    body.text(filter.name)?
+    let patterns = body.start(8)?
     // Each is a 0 for a pattern of names, and the pattern.
     if filter.extensions.is_empty() {
-        body.align(8)
-        body.number(0)
-        body.text("*")
+        body.align(8)?
+        body.number(0)?
+        body.text("*")?
     }
     for extension in filter.extensions {
-        mut pattern = String.from(heap, "*.")
+        mut pattern = String.from(heap, "*.")?
         // Patterns tell letters of one case from those of the other.
         for letter in extension.chars() {
             let (small:, large:) = (small: letter.to_ascii_lower(), large: letter.to_ascii_upper())
             if small == large {
-                pattern.append(letter)
+                pattern.append(letter)?
             } else {
-                pattern.append("[${small}${large}]")
+                pattern.append("[${small}${large}]")?
             }
         }
-        body.align(8)
-        body.number(0)
-        body.text(&pattern)
+        body.align(8)?
+        body.number(0)?
+        body.text(&pattern)?
     }
     body.end(patterns)
+    Ok(())
 }
 
-fn text_of(heap: Heap, body: &Body) -> Option<String> {
-    mut reader = body.read("s")?
-    Some(String.from(heap, reader.text()?))
+fn text_of(heap: Heap, body: &Body) -> Result<Option<String>, OutOfMemory> {
+    mut reader = body.read("s") else { return Ok(None) }
+    Ok(Some(String.from(heap, (reader.text() else { return Ok(None) }))?))
 }
 
 /// 0 where it says none.
@@ -329,62 +342,72 @@ fn is_gone(body: &Body) -> bool {
 }
 
 /// The paths that an answer names, none where the person closed the dialog.
-fn chosen(heap: Heap, body: &Body) -> Vec<String> {
+fn chosen(heap: Heap, body: &Body) -> Result<Vec<String>, OutOfMemory> {
     mut paths = Vec<String>.new(heap)
     // What came before it broke is not what the person chose.
-    if read_chosen(heap, body, &mut paths) is None {
+    if read_chosen(heap, body, &mut paths)? is None {
         paths.clear()
     }
-    paths
+    Ok(paths.move())
 }
 
-fn read_chosen(heap: Heap, body: &Body, paths: &mut Vec<String>) -> Option<()> {
-    mut reader = body.read("ua{sv}")?
-    let is_done = reader.number()? == 0
-    let end = reader.list(8)?
+fn read_chosen(
+    heap: Heap,
+    body: &Body,
+    paths: &mut Vec<String>,
+) -> Result<Option<()>, OutOfMemory> {
+    mut reader = body.read("ua{sv}") else { return Ok(None) }
+    let is_done = (reader.number() else { return Ok(None) }) == 0
+    let end = reader.list(8) else { return Ok(None) }
     while is_done && reader.is_before(end) {
-        reader.align(8)?
-        let name = reader.text()?
-        let types = reader.signature()?
+        (reader.align(8) else { return Ok(None) })
+        let name = reader.text() else { return Ok(None) }
+        let types = reader.signature() else { return Ok(None) }
         if name == "uris" && types == "as" {
-            let uris_end = reader.list(4)?
+            let uris_end = reader.list(4) else { return Ok(None) }
             while reader.is_before(uris_end) {
-                if path_of(heap, reader.text()?) is Some(path) {
-                    paths.push(path.move())
+                if path_of(heap, (reader.text() else { return Ok(None) }))? is Some(path) {
+                    paths.push(path.move())?
                 }
             }
         } else {
-            reader.skip(types)?
+            (reader.skip(types) else { return Ok(None) })
         }
     }
-    Some(())
+    Ok(Some(()))
 }
 
 @when(test)
-fn write_answer(heap: Heap, out: &mut Vec<u8>, to: u32, types: &Str, body: &Writer) {
+fn write_answer(
+    heap: Heap,
+    out: &mut Vec<u8>,
+    to: u32,
+    types: &Str,
+    body: &Writer,
+) -> Result<(), OutOfMemory> {
     mut writer = Writer.new(heap)
     // An answer, whose fields are the number of the call and the types.
-    writer.bytes.push_all(&[108, 2, 0, 1])
-    writer.number(u32.from(body.bytes.len()))
-    writer.number(9)
-    let fields = writer.start(8)
-    writer.align(8)
-    writer.byte(5)
-    writer.signature("u")
-    writer.number(to)
-    writer.align(8)
-    writer.byte(8)
-    writer.signature("g")
-    writer.signature(types)
+    writer.bytes.push_all(&[108, 2, 0, 1])?
+    writer.number(u32.from(body.bytes.len()))?
+    writer.number(9)?
+    let fields = writer.start(8)?
+    writer.align(8)?
+    writer.byte(5)?
+    writer.signature("u")?
+    writer.number(to)?
+    writer.align(8)?
+    writer.byte(8)?
+    writer.signature("g")?
+    writer.signature(types)?
     writer.end(fields)
-    writer.align(8)
-    out.push_all(&writer.bytes)
-    out.push_all(&body.bytes)
+    writer.align(8)?
+    out.push_all(&writer.bytes)?
+    Ok(out.push_all(&body.bytes)?)
 }
 
 test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut events = EventQueue.new(heap)
     mut files: Array<i32, 2> = [-1, -1]
     let kind = system.SOCK_STREAM | system.SOCK_NONBLOCK | system.SOCK_CLOEXEC
@@ -393,19 +416,19 @@ test "a desktop that says nothing is waited for once, and is believed once it sp
     }
     assert(made == 0)
     let bus = File(number: files[1])
-    mut portal = Portal.over(heap, Connection.over(heap, File(number: files[0])))
+    mut portal = Portal.over(heap, Connection.over(heap, File(number: files[0]))?)?
     assert(!portal.has_files(system.monotonic_ns(), &mut events))
     // It would be waited for without an end.
     assert(!portal.has_files(1 << 63, &mut events))
     mut out = Vec<u8>.new(heap)
-    out.push_all("DATA\r\nOK 00\r\n".as_bytes())
+    out.push_all("DATA\r\nOK 00\r\n".as_bytes())?
     mut name = Writer.new(heap)
-    name.text(":1.42")
-    write_answer(heap, &mut out, HELLO_SERIAL, "s", &name)
+    name.text(":1.42")?
+    write_answer(heap, &mut out, HELLO_SERIAL, "s", &name)?
     mut version = Writer.new(heap)
-    version.signature("u")
-    version.number(VERSION_MIN)
-    write_answer(heap, &mut out, portal.version_asked, "v", &version)
+    version.signature("u")?
+    version.number(VERSION_MIN)?
+    write_answer(heap, &mut out, portal.version_asked, "v", &version)?
     // In two parts, of which the first ends within a message.
     let half = out.len() - 7
     for part in &[&out.as_slice()[..half], &out.as_slice()[half..]] {
@@ -416,4 +439,5 @@ test "a desktop that says nothing is waited for once, and is believed once it sp
     }
     assert(portal.has_files(0, &mut events))
     assert(events.is_empty())
+    Ok(())
 }

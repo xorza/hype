@@ -458,7 +458,7 @@ local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
         if is_marked {
             units[1] = 0x5c
         }
-        push_utf8(if is_marked { without_mark(units) } else { units }, into)
+        push_utf8(if is_marked { without_mark(units) } else { units }, into)?
     }
     Ok(())
 }

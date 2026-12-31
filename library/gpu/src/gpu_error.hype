@@ -92,6 +92,12 @@ impl Show for GpuError {
     }
 }
 
+impl From<OutOfMemory> for GpuError {
+    fn from(_error: OutOfMemory) -> GpuError {
+        GpuError.OutOfMemory
+    }
+}
+
 impl Show for Lack {
     fn show(self: &Self, out: &mut Writer) {
         out.write(match self {

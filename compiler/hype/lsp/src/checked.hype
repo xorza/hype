@@ -8,7 +8,7 @@ use source.source_file.FileId
 pub enum Reach {
     /// The bodies of the question's file are checked.
     File,
-    /// All is, but for the bodies of packages that are known to be right.
+    /// All is that may name what the file declares, or make an instance of it.
     Program,
     /// All is that may name what is named at this offset of the file.
     Uses(offset: usize),

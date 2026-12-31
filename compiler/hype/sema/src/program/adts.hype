@@ -83,18 +83,19 @@ impl Adts {
     }
 
     /// Starts to find the facts, for `def_count` definitions.
-    pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) {
+    pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) -> Result<(), OutOfMemory> {
         mut must_close = Map<DefId, MustClose>.new(heap)
         for def in &self.marked_must_close {
-            must_close.insert(*def, .Marked)
+            must_close.insert(*def, .Marked)?
         }
         self.facts = Some(
             AdtFacts(
                 must_close: must_close.move(),
                 regions: Map.new(heap),
-                in_doubt: BitSet.new(heap, def_count),
+                in_doubt: BitSet.new(heap, def_count)?,
             ),
         )
+        Ok(())
     }
 
     pub fn destroys(self: &Self) -> &Map<DefId, Destroys> {

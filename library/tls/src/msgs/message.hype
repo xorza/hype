@@ -18,8 +18,8 @@ use msgs.handshake.HandshakePayload
 pub struct AlertMessagePayload { pub level: AlertLevel, pub description: AlertDescription }
 
 impl Codec for AlertMessagePayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
-        self.level.encode(bytes)
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+        self.level.encode(bytes)?
         self.description.encode(bytes)
     }
 
@@ -121,11 +121,13 @@ impl PlainMessage {
         heap: Heap,
         level: AlertLevel,
         description: AlertDescription,
-    ) -> PlainMessage {
-        PlainMessage(
-            typ: .Alert,
-            version: .Tls12,
-            payload: AlertMessagePayload(level:, description:).get_encoding(heap),
+    ) -> Result<PlainMessage, OutOfMemory> {
+        Ok(
+            PlainMessage(
+                typ: .Alert,
+                version: .Tls12,
+                payload: AlertMessagePayload(level:, description:).get_encoding(heap)?,
+            ),
         )
     }
 
@@ -133,15 +135,18 @@ impl PlainMessage {
         heap: Heap,
         version: ProtocolVersion,
         parsed: &HandshakePayload,
-    ) -> PlainMessage {
-        PlainMessage(typ: .Handshake, version:, payload: parsed.get_encoding(heap))
+    ) -> Result<PlainMessage, OutOfMemory> {
+        Ok(PlainMessage(typ: .Handshake, version:, payload: parsed.get_encoding(heap)?))
     }
 
-    pub fn build_change_cipher_spec(heap: Heap) -> PlainMessage {
-        PlainMessage(typ: .ChangeCipherSpec, version: .Tls12, payload: Vec.from(heap, [1]))
+    pub fn build_change_cipher_spec(heap: Heap) -> Result<PlainMessage, OutOfMemory> {
+        Ok(PlainMessage(typ: .ChangeCipherSpec, version: .Tls12, payload: Vec.from(heap, [1])?))
     }
 
-    pub fn build_key_update(heap: Heap, request: KeyUpdateRequest) -> PlainMessage {
+    pub fn build_key_update(
+        heap: Heap,
+        request: KeyUpdateRequest,
+    ) -> Result<PlainMessage, OutOfMemory> {
         PlainMessage.build_handshake(heap, .Tls13, &.KeyUpdate(request))
     }
 }

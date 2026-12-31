@@ -9,94 +9,104 @@ use syntax.node.{NO_NODES, NodeId, NodeList, Visibility}
 use syntax.token.TokenKind
 use used_names.used_names
 
-local fn file(f: &mut Formatter, docs: NodeList, when: Option<NodeId>, items: NodeList) {
-    write_docs(f, docs)
+local fn file(
+    f: &mut Formatter,
+    docs: NodeList,
+    when: Option<NodeId>,
+    items: NodeList,
+) -> Result<(), OutOfMemory> {
+    write_docs(f, docs)?
     let is_empty = f.ast.list(items).is_empty()
     if !f.ast.list(docs).is_empty() && (when is Some(_) || !is_empty) {
-        f.line_end()
+        f.line_end()?
     }
     if when is Some(marker) {
-        write_when_module(f, marker)
+        write_when_module(f, marker)?
         if !is_empty {
-            f.line_end()
+            f.line_end()?
         }
     }
     write_file_items(f, items)
 }
 
 /// `@when(condition) module`.
-fn write_when_module(f: &mut Formatter, marker: NodeId) {
-    when(f, marker)
-    f.space()
+fn write_when_module(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
+    when(f, marker)?
+    f.space()?
     f.take(.Ident)
 }
 
 /// The items of a file, each from a line of its own, and each run of `use` in order.
-fn write_file_items(f: &mut Formatter, items: NodeList) {
+fn write_file_items(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
     let items = f.ast.list(items)
     let heap = f.heap
     mut run = Vec<UseLine>.new(heap)
     for nth in 0..items.len() {
         if nth > 0 {
-            f.line_end()
+            f.line_end()?
         }
-        let names = used_names(heap, f.ast, items[nth]) else {
-            item(f, items[nth])
+        let names = used_names(heap, f.ast, items[nth])? else {
+            item(f, items[nth])?
             continue
         }
         // A comment above it is not its own: it stays above the run it starts.
-        f.comments()
+        f.comments()?
         let start = f.layout.at()
-        item(f, items[nth])
-        run.push(UseLine(names: names.move(), line: RunLine.take(f, start)))
+        item(f, items[nth])?
+        run.push(UseLine(names: names.move(), line: RunLine.take(f, start)?))?
         let is_use_next = nth + 1 < items.len() && f.node(items[nth + 1]) is .Use(..)
         // The line ends between them are written with the run.
         if is_use_next && !f.is_commented() && !f.gap.is_blank_next() {
             continue
         }
-        use_run(f, run.move())
+        use_run(f, run.move())?
         run = Vec.new(heap)
     }
+    Ok(())
 }
 
 /// The items of a body, each from a line of its own. A `use` among them is the checker's to refuse.
-fn write_items(f: &mut Formatter, items: NodeList) {
+fn write_items(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
     let items = f.ast.list(items)
     for nth in 0..items.len() {
         if nth > 0 {
-            f.line_end()
+            f.line_end()?
         }
-        item(f, items[nth])
+        item(f, items[nth])?
     }
+    Ok(())
 }
 
 /// Lines of documentation, each ended: no blank line stands between two of them, nor
 /// before what they are of.
-fn write_docs(f: &mut Formatter, docs: NodeList) {
+fn write_docs(f: &mut Formatter, docs: NodeList) -> Result<(), OutOfMemory> {
     for _ in f.ast.list(docs) {
-        f.doc()
-        f.layout.push(.Hard(false))
+        f.doc()?
+        f.layout.push(.Hard(false))?
     }
+    Ok(())
 }
 
 /// The attributes of a field, a variant or a generic parameter, on its line.
-fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
+fn inline_attributes(f: &mut Formatter, attributes: NodeList) -> Result<(), OutOfMemory> {
     for one in f.ast.list(attributes) {
-        attribute(f, *one)
-        f.space()
+        attribute(f, *one)?
+        f.space()?
     }
+    Ok(())
 }
 
-local fn attribute(f: &mut Formatter, attribute: NodeId) {
-    f.take(.At)
+local fn attribute(f: &mut Formatter, attribute: NodeId) -> Result<(), OutOfMemory> {
+    f.take(.At)?
     match f.node(attribute) {
-        .Attribute(inner) => value(f, inner),
+        .Attribute(inner) => value(f, inner)?,
         _ => panic("a list of attributes holds nothing else"),
     }
+    Ok(())
 }
 
 /// An item. A statement that is none, which the checker refuses, is one here too.
-local fn item(f: &mut Formatter, id: NodeId) {
+local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
     match f.node(id) {
         .Fn(
             docs:,
@@ -112,65 +122,65 @@ local fn item(f: &mut Formatter, id: NodeId) {
             body:,
             ..,
         ) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            let mark = f.open()
-            write_visibility(f, visibility)
-            write_words(f)
-            f.word(.KwFn)
-            f.take(.Ident)
-            write_generics(f, generics)
-            effects_and_params(f, used_effects, params, variadic is Some(_))
-            returned(f, ret, from)
-            f.close(mark, None)
+            write_docs(f, docs)?
+            write_attributes(f, attributes, when)?
+            let mark = f.open()?
+            write_visibility(f, visibility)?
+            write_words(f)?
+            f.word(.KwFn)?
+            f.take(.Ident)?
+            write_generics(f, generics)?
+            effects_and_params(f, used_effects, params, variadic is Some(_))?
+            returned(f, ret, from)?
+            f.close(mark, None)?
             if body is Some(body) {
-                f.space()
-                block(f, body, .Statement).drop()
+                f.space()?
+                block(f, body, .Statement)?.drop()
             }
         },
         .Test(docs:, attributes:, when:, params:, ret:, used_effects:, body:, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            let mark = f.open()
-            f.word(.Ident)
-            f.take(.StrStart)
-            f.take(.StrText)
-            f.take(.StrEnd)
+            write_docs(f, docs)?
+            write_attributes(f, attributes, when)?
+            let mark = f.open()?
+            f.word(.Ident)?
+            f.take(.StrStart)?
+            f.take(.StrText)?
+            f.take(.StrEnd)?
             if f.kind() is .KwAsync | .KwFn {
-                f.space()
-                f.eat_word(.KwAsync)
-                f.take(.KwFn)
-                effects_and_params(f, used_effects, params, false)
+                f.space()?
+                f.eat_word(.KwAsync)?
+                f.take(.KwFn)?
+                effects_and_params(f, used_effects, params, false)?
             }
-            returned(f, ret, NO_NODES)
-            f.close(mark, None)
-            f.space()
-            block(f, body, .Statement).drop()
+            returned(f, ret, NO_NODES)?
+            f.close(mark, None)?
+            f.space()?
+            block(f, body, .Statement)?.drop()
         },
         .Struct(docs:, attributes:, when:, visibility:, generics:, members:, ..) => {
-            type_head(f, docs, attributes, when, visibility, .KwStruct, generics)
-            f.space()
-            write_members(f, members)
+            type_head(f, docs, attributes, when, visibility, .KwStruct, generics)?
+            f.space()?
+            write_members(f, members)?
         },
         .Enum(docs:, attributes:, when:, visibility:, generics:, variants:, ..) => {
-            type_head(f, docs, attributes, when, visibility, .KwEnum, generics)
-            f.space()
-            comma_list(f, .LBrace, variants, .Braces, .Variant).drop()
+            type_head(f, docs, attributes, when, visibility, .KwEnum, generics)?
+            f.space()?
+            comma_list(f, .LBrace, variants, .Braces, .Variant)?.drop()
         },
         .Trait(docs:, attributes:, when:, visibility:, generics:, bounds:, items:, ..) => {
-            type_head(f, docs, attributes, when, visibility, .KwTrait, generics)
-            annotation(f, bounds)
-            item_body(f, items)
+            type_head(f, docs, attributes, when, visibility, .KwTrait, generics)?
+            annotation(f, bounds)?
+            item_body(f, items)?
         },
         .Effect(docs:, attributes:, when:, visibility:, items:, ..) => {
-            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)
-            item_body(f, items)
+            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)?
+            item_body(f, items)?
         },
         .EffectSet(docs:, attributes:, when:, visibility:, used_effects:, ..) => {
-            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)
-            f.space()
-            f.word(.Eq)
-            effects(f, used_effects)
+            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)?
+            f.space()?
+            f.word(.Eq)?
+            effects(f, used_effects)?
         },
         .Impl(
             docs:,
@@ -183,95 +193,98 @@ local fn item(f: &mut Formatter, id: NodeId) {
             items:,
             ..,
         ) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            f.eat_word(.KwUnsafe)
-            f.take(.KwImpl)
-            write_generics(f, generics)
-            effects(f, used_effects)
-            f.space()
+            write_docs(f, docs)?
+            write_attributes(f, attributes, when)?
+            f.eat_word(.KwUnsafe)?
+            f.take(.KwImpl)?
+            write_generics(f, generics)?
+            effects(f, used_effects)?
+            f.space()?
             if implemented is Some(implemented) {
-                value(f, implemented)
-                f.space()
-                f.word(.KwFor)
+                value(f, implemented)?
+                f.space()?
+                f.word(.KwFor)?
             }
-            value(f, ty)
-            item_body(f, items)
+            value(f, ty)?
+            item_body(f, items)?
         },
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, None)
-            f.word(.Ident)
-            f.take(.Ident)
-            annotation(f, bounds)
+            write_docs(f, docs)?
+            write_attributes(f, attributes, None)?
+            f.word(.Ident)?
+            f.take(.Ident)?
+            annotation(f, bounds)?
             if ty is Some(ty) {
-                f.space()
-                f.word(.Eq)
-                value(f, ty)
+                f.space()?
+                f.word(.Eq)?
+                value(f, ty)?
             }
         },
         .Use(path:, names:) => {
-            f.word(.KwUse)
-            value(f, path)
+            f.word(.KwUse)?
+            value(f, path)?
             if !names.is_empty() {
-                f.take(.Dot)
-                comma_list(f, .LBrace, names, .Filled, .UsedName).drop()
+                f.take(.Dot)?
+                comma_list(f, .LBrace, names, .Filled, .UsedName)?.drop()
             }
         },
         .ComptimeLet(docs:, attributes:, when:, visibility:, ty:, value: inner, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            write_visibility(f, visibility)
-            f.word(.KwComptime)
-            f.take(.Ident)
-            annotation(f, ty)
-            f.space()
-            assigned(f, .Eq, inner).drop()
+            write_docs(f, docs)?
+            write_attributes(f, attributes, when)?
+            write_visibility(f, visibility)?
+            f.word(.KwComptime)?
+            f.take(.Ident)?
+            annotation(f, ty)?
+            f.space()?
+            assigned(f, .Eq, inner)?.drop()
         },
         .ComptimeCheck(docs:, when:, value: inner, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, NO_NODES, when)
-            f.word(.KwComptime)
-            f.word(.Underscore)
-            assigned(f, .Eq, inner).drop()
+            write_docs(f, docs)?
+            write_attributes(f, NO_NODES, when)?
+            f.word(.KwComptime)?
+            f.word(.Underscore)?
+            assigned(f, .Eq, inner)?.drop()
         },
         .ExternLet(docs:, attributes:, when:, visibility:, ty:, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            write_visibility(f, visibility)
-            write_words(f)
-            f.take_any()
-            f.space()
-            f.take(.Ident)
-            annotation(f, Some(ty))
+            write_docs(f, docs)?
+            write_attributes(f, attributes, when)?
+            write_visibility(f, visibility)?
+            write_words(f)?
+            f.take_any()?
+            f.space()?
+            f.take(.Ident)?
+            annotation(f, Some(ty))?
         },
-        _ => statement(f, id, .Statement),
+        _ => statement(f, id, .Statement)?,
     }
+    Ok(())
 }
 
 /// `async`, `unsafe` and `extern "lib"`, before a function's `fn` or a library's variable, with a space
 /// after each.
-fn write_words(f: &mut Formatter) {
+fn write_words(f: &mut Formatter) -> Result<(), OutOfMemory> {
     while !(f.kind() is .KwFn | .KwLet | .KwMut) {
-        f.take_any()
-        f.space()
+        f.take_any()?
+        f.space()?
         if f.kind() == .StrStart {
-            f.take(.StrStart)
-            f.take(.StrText)
-            f.take(.StrEnd)
-            f.space()
+            f.take(.StrStart)?
+            f.take(.StrText)?
+            f.take(.StrEnd)?
+            f.space()?
         }
     }
+    Ok(())
 }
 
 /// `export`, `pub` or `local`, and a space, or nothing.
-fn write_visibility(f: &mut Formatter, visibility: Visibility) {
+fn write_visibility(f: &mut Formatter, visibility: Visibility) -> Result<(), OutOfMemory> {
     match visibility {
         .Private => { },
-        .Exported => f.word(.KwExport),
-        .Package => f.word(.KwPub),
-        .Parent => f.word(.Ident),
+        .Exported => f.word(.KwExport)?,
+        .Package => f.word(.KwPub)?,
+        .Parent => f.word(.Ident)?,
     }
+    Ok(())
 }
 
 /// What starts a struct, an enum, a trait or an effect, up to its generic parameters.
@@ -283,65 +296,67 @@ fn type_head(
     visibility: Visibility,
     keyword: TokenKind,
     generics: NodeList,
-) {
-    write_docs(f, docs)
-    write_attributes(f, attributes, when)
-    write_visibility(f, visibility)
-    f.eat_word(.KwUnsafe)
-    f.word(keyword)
-    f.take(.Ident)
+) -> Result<(), OutOfMemory> {
+    write_docs(f, docs)?
+    write_attributes(f, attributes, when)?
+    write_visibility(f, visibility)?
+    f.eat_word(.KwUnsafe)?
+    f.word(keyword)?
+    f.take(.Ident)?
     write_generics(f, generics)
 }
 
 /// `: ty`, or nothing.
-local fn annotation(f: &mut Formatter, ty: Option<NodeId>) {
+local fn annotation(f: &mut Formatter, ty: Option<NodeId>) -> Result<(), OutOfMemory> {
     if ty is Some(ty) {
-        f.word(.Colon)
-        value(f, ty)
+        f.word(.Colon)?
+        value(f, ty)?
     }
+    Ok(())
 }
 
 /// The items of an `impl`, a `trait` or an `effect` in their braces, a line each at least.
-fn item_body(f: &mut Formatter, items: NodeList) {
-    f.space()
-    f.take(.LBrace)
+fn item_body(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
+    f.space()?
+    f.take(.LBrace)?
     if f.ast.list(items).is_empty() {
-        empty(f, .Lines)
-        return
+        empty(f, .Lines)?
+        return Ok(())
     }
-    let mark = f.layout.open(.Whole)
-    start_list(f, .Lines)
-    write_items(f, items)
-    end_list(f, .Lines)
-    f.close(mark, None)
+    let mark = f.layout.open(.Whole)?
+    start_list(f, .Lines)?
+    write_items(f, items)?
+    end_list(f, .Lines)?
+    f.close(mark, None)?
     f.take(.RBrace)
 }
 
-fn write_generics(f: &mut Formatter, generics: NodeList) {
+fn write_generics(f: &mut Formatter, generics: NodeList) -> Result<(), OutOfMemory> {
     if !f.ast.list(generics).is_empty() {
-        comma_list(f, f.kind(), generics, .Tight, .GenericParam).drop()
+        comma_list(f, f.kind(), generics, .Tight, .GenericParam)?.drop()
     }
+    Ok(())
 }
 
-local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
+local fn generic_param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     match f.node(param) {
         .TypeParam(attributes:, bound:, default:, ..) => {
-            inline_attributes(f, attributes)
-            f.take(.Ident)
-            annotation(f, bound)
+            inline_attributes(f, attributes)?
+            f.take(.Ident)?
+            annotation(f, bound)?
             if default is Some(default) {
-                f.space()
-                f.word(.Eq)
-                value(f, default)
+                f.space()?
+                f.word(.Eq)?
+                value(f, default)?
             }
         },
         .ValueParam(ty:, ..) => {
-            f.take(.Ident)
-            annotation(f, Some(ty))
+            f.take(.Ident)?
+            annotation(f, Some(ty))?
         },
         _ => panic("a list of generic parameters holds nothing else"),
     }
-    None
+    Ok(None)
 }
 
 /// `{Fs}(path: &Str)`. The list that breaks where the head does not fit is the parameters', or with none
@@ -351,160 +366,176 @@ fn effects_and_params(
     used_effects: NodeList,
     params: NodeList,
     is_variadic: bool,
-) {
+) -> Result<(), OutOfMemory> {
     let is_empty = f.ast.list(params).is_empty() && !is_variadic
     if is_empty && !used_effects.is_empty() {
-        f.take(.LBrace)
-        comma_items(f, used_effects, .Tight, .Effect).drop()
-        f.take_any()
+        f.take(.LBrace)?
+        comma_items(f, used_effects, .Tight, .Effect)?.drop()
+        f.take_any()?
     } else {
-        effects(f, used_effects)
+        effects(f, used_effects)?
     }
     write_params(f, params, is_variadic)
 }
 
 /// The parameters of a function, whose line ends are its signature's.
-fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
-    f.take(.LParen)
+fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) -> Result<(), OutOfMemory> {
+    f.take(.LParen)?
     if f.ast.list(params).is_empty() && !is_variadic {
-        empty(f, .Tight)
-        return
+        empty(f, .Tight)?
+        return Ok(())
     }
     if is_variadic {
-        start_list(f, .Tight)
+        start_list(f, .Tight)?
         for one in f.ast.list(params) {
-            param(f, *one).drop()
-            f.comma()
-            between(f, .Tight)
+            param(f, *one)?.drop()
+            f.comma()?
+            between(f, .Tight)?
         }
-        f.take(.DotDotDot)
-        f.skip_comma()
-        end_list(f, .Tight)
+        f.take(.DotDotDot)?
+        f.skip_comma()?
+        end_list(f, .Tight)?
     } else {
-        comma_items(f, params, .Tight, .Param).drop()
+        comma_items(f, params, .Tight, .Param)?.drop()
     }
     f.take(.RParen)
 }
 
-local fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
-    f.eat_word(.KwMut)
-    f.take(.Ident)
+local fn param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>, OutOfMemory> {
+    f.eat_word(.KwMut)?
+    f.take(.Ident)?
     match f.node(param) {
-        .Param(ty:, ..) => annotation(f, Some(ty)),
+        .Param(ty:, ..) => annotation(f, Some(ty))?,
         _ => panic("a list of parameters holds nothing else"),
     }
-    None
+    Ok(None)
 }
 
 /// `-> ty`, where there is one, and `from` with the names after it.
-local fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) {
+local fn returned(
+    f: &mut Formatter,
+    ret: Option<NodeId>,
+    from: NodeList,
+) -> Result<(), OutOfMemory> {
     if ret is Some(ret) {
-        f.space()
-        f.word(.Arrow)
-        value(f, ret)
+        f.space()?
+        f.word(.Arrow)?
+        value(f, ret)?
     }
     match f.ast.list(from).len() {
         0 => { },
         1 => {
-            f.space()
-            f.word(.Ident)
-            borrowed_name(f, f.ast.list(from)[0])
+            f.space()?
+            f.word(.Ident)?
+            borrowed_name(f, f.ast.list(from)[0])?
         },
         _ => {
-            f.space()
-            f.word(.Ident)
-            comma_list(f, .LParen, from, .Tight, .BorrowedName).drop()
+            f.space()?
+            f.word(.Ident)?
+            comma_list(f, .LParen, from, .Tight, .BorrowedName)?.drop()
         },
     }
+    Ok(())
 }
 
 /// `map`, `inner(self)` or `static`, one of what `from` names.
-local fn borrowed_name(f: &mut Formatter, id: NodeId) {
-    f.take_any()
+local fn borrowed_name(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
+    f.take_any()?
     if f.node(id) is .Inner(..) {
-        f.take(.LParen)
-        f.take(.Ident)
-        f.take(.RParen)
+        f.take(.LParen)?
+        f.take(.Ident)?
+        f.take(.RParen)?
     }
+    Ok(())
 }
 
 /// `{Fs, dyn Net}`, where there are any here.
-local fn effects(f: &mut Formatter, used_effects: NodeList) {
+local fn effects(f: &mut Formatter, used_effects: NodeList) -> Result<(), OutOfMemory> {
     if !used_effects.is_empty() {
-        comma_list(f, .LBrace, used_effects, .Tight, .Effect).drop()
+        comma_list(f, .LBrace, used_effects, .Tight, .Effect)?.drop()
     }
+    Ok(())
 }
 
-local fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
-    f.eat_word(.KwDyn)
+local fn used_effect(f: &mut Formatter, used: NodeId) -> Result<Option<Mark>, OutOfMemory> {
+    f.eat_word(.KwDyn)?
     match f.node(used) {
-        .UsedEffect(effect_path:, ..) => value(f, effect_path),
+        .UsedEffect(effect_path:, ..) => value(f, effect_path)?,
         _ => panic("a list of effects holds nothing else"),
     }
-    None
+    Ok(None)
 }
 
 /// The fields of a struct or a variant in their braces.
-fn write_members(f: &mut Formatter, members: NodeList) {
-    comma_list(f, .LBrace, members, .Braces, .Member).drop()
+fn write_members(f: &mut Formatter, members: NodeList) -> Result<(), OutOfMemory> {
+    comma_list(f, .LBrace, members, .Braces, .Member)?.drop()
+    Ok(())
 }
 
 /// A field, or a `comptime` block of more of them.
-local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
+local fn member(f: &mut Formatter, member: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     match f.node(member) {
         .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:, ..) => {
-            write_docs(f, docs)
-            inline_attributes(f, attributes)
-            write_visibility(f, visibility)
-            value(f, name)
-            annotation(f, Some(ty))
-            let default = default else { return None }
-            f.space()
+            write_docs(f, docs)?
+            inline_attributes(f, attributes)?
+            write_visibility(f, visibility)?
+            value(f, name)?
+            annotation(f, Some(ty))?
+            let default = default else { return Ok(None) }
+            f.space()?
             assigned(f, .Eq, default)
         },
         _ => expression(f, member, .Value),
     }
 }
 
-local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
+local fn variant(f: &mut Formatter, variant: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     let .Variant(docs:, attributes:, fields:, ..) = f.node(variant) else {
         panic("a list of variants holds nothing else")
     }
-    write_docs(f, docs)
-    inline_attributes(f, attributes)
-    f.take(.Ident)
+    write_docs(f, docs)?
+    inline_attributes(f, attributes)?
+    f.take(.Ident)?
     if f.kind() == .LParen {
-        comma_list(f, .LParen, fields, .Tight, .Member).drop()
+        comma_list(f, .LParen, fields, .Tight, .Member)?.drop()
     }
-    None
+    Ok(None)
 }
 
 /// `= value`, from the `=` or the `=>`.
-local fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<Mark> {
-    f.take(sign)
+local fn assigned(
+    f: &mut Formatter,
+    sign: TokenKind,
+    value: NodeId,
+) -> Result<Option<Mark>, OutOfMemory> {
+    f.take(sign)?
     let kind = if sign == .FatArrow { GroupKind.Arm } else { GroupKind.Head }
     assigned_value(f, kind, value)
 }
 
 /// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
 /// one, but for a block, whose `{` alone gains nothing there.
-local fn assigned_value(f: &mut Formatter, kind: GroupKind, value: NodeId) -> Option<Mark> {
+local fn assigned_value(
+    f: &mut Formatter,
+    kind: GroupKind,
+    value: NodeId,
+) -> Result<Option<Mark>, OutOfMemory> {
     let is_commented = f.is_commented()
     let is_block = f.node(value) is .Block(_) && !is_commented
     if f.is_in_subst || is_block {
-        f.space()
+        f.space()?
         return expression(f, value, .Value)
     }
-    let mark = f.layout.open(kind)
-    f.indent()
-    f.line(true)
-    let tail = expression(f, value, .Value)
-    f.dedent()
-    f.close(mark, if has_head(f, value) { tail } else { None })
+    let mark = f.layout.open(kind)?
+    f.indent()?
+    f.line(true)?
+    let tail = expression(f, value, .Value)?
+    f.dedent()?
+    f.close(mark, if has_head(f, value) { tail } else { None })?
     if is_commented {
         f.layout.break_group(mark)
     }
-    tail
+    Ok(tail)
 }
 
 /// Whether something stands before the `{` of the block that `value` is.

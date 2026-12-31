@@ -55,17 +55,19 @@ enum Next {
 }
 
 impl Reader {
-    pub fn new(heap: Heap, limits: MessageLimits) -> Reader {
-        Reader(
-            heap:,
-            input: Input.new(heap, limits.line_bytes_max + LINE_END),
-            next: .Nothing,
-            limits:,
-            is_last: false,
-            count: 0,
-            framing_excess: 0,
-            named: String.new(heap),
-            trailers: Headers.new(heap),
+    pub fn new(heap: Heap, limits: MessageLimits) -> Result<Reader, OutOfMemory> {
+        Ok(
+            Reader(
+                heap:,
+                input: Input.new(heap, limits.line_bytes_max + LINE_END)?,
+                next: .Nothing,
+                limits:,
+                is_last: false,
+                count: 0,
+                framing_excess: 0,
+                named: String.new(heap),
+                trailers: Headers.new(heap),
+            ),
         )
     }
 
@@ -108,20 +110,20 @@ impl Reader {
         self.next = .Failed(.CutOff)
         self.trailers.clear()
         let too_long = HttpError.TooLong(.FirstLine)
-        let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)
+        let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)?
         let line = RequestLine.parse(&first)?
         mut headers = self.headers(transport, .Refused).await()?
-        let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)
+        let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)?
         let framing = framing(&headers, line.version)?
         let has_body = framing != .Unsaid && framing != .Length(0)
         let waits = line.version == .V11 && expects(&headers)? && has_body
         self.start_body(next_of(framing))
         self.named.clear()
-        self.strip(&mut headers)
+        self.strip(&mut headers)?
         self.is_last = line.version == .V10 || is_listed(&self.named, "close")
         let asked = Asked(
             method: line.method,
-            target: String.from(self.heap, line.target),
+            target: String.from(self.heap, line.target)?,
             host: host.move(),
             headers: headers.move(),
             length: framing.length(),
@@ -176,17 +178,18 @@ impl Reader {
         }
         self.start_body(next)
         self.named.clear()
-        self.strip(&mut headers)
+        self.strip(&mut headers)?
         self.is_last = first.version == .V10 || next is .ToEnd || is_listed(&self.named, "close")
         Ok(Some(AnswerHead(status:, headers: headers.move(), length: framing.length())))
     }
 
     /// Takes out what is for this end alone: what frames the message, and what it names in `connection`, by
     /// [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1).
-    fn strip(self: &mut Self, headers: &mut Headers) {
-        headers.put_lists("connection", &mut self.named)
+    fn strip(self: &mut Self, headers: &mut Headers) -> Result<(), OutOfMemory> {
+        headers.put_lists("connection", &mut self.named)?
         headers.strip_listed(&self.named)
         headers.strip_framing()
+        Ok(())
     }
 
     fn start_body(self: &mut Self, next: Next) {
@@ -252,7 +255,7 @@ impl Reader {
                     if has_bad_trailer(&trailers) {
                         fail .Malformed(.BadTrailer)
                     }
-                    self.strip(&mut trailers)
+                    self.strip(&mut trailers)?
                     self.trailers = trailers.move()
                     self.next = .Nothing
                 },

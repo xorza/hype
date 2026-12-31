@@ -111,8 +111,8 @@ fn erased<T: Copy>(cell: &mut Last<T>, x: T) -> T {
     source.get()
 }
 
-fn boxed<T: Copy>(heap: Heap, x: T) -> Box<dyn Cell<T>> {
-    Box.new(heap, Last(value: x, puts: 5))
+fn boxed<T: Copy>(heap: Heap, x: T) -> Result<Box<dyn Cell<T>>, OutOfMemory> {
+    Ok(Box.new(heap, Last(value: x, puts: 5))?)
 }
 
 fn longest(sources: &[&dyn Source<&Str>]) -> &Str {
@@ -151,25 +151,30 @@ impl Shelf {
         self.kept.area()
     }
 }
-fn keep<T: Shape>(shelf: &mut Shelf, x: T) {
-    shelf.kept = Box.new(shelf.heap, x.move())
+fn keep<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> {
+    shelf.kept = Box.new(shelf.heap, x.move())?
+    Ok(())
 }
-fn run(f: fn()) {
+fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
     f()
 }
-fn keep_later<T: Shape>(shelf: &mut Shelf, x: T) {
-    run(move || shelf.kept = Box.new(shelf.heap, x.move()))
+fn keep_later<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> {
+    run(move || {
+        shelf.kept = Box.new(shelf.heap, x.move())?
+        Ok(())
+    })
 }
 fn lower(solid: Box<dyn Solid>) -> Box<dyn Shape> {
     solid
 }
 
 trait Moved {
-    fn move_to(self: Self, shelf: &mut Shelf)
+    fn move_to(self: Self, shelf: &mut Shelf) -> Result<(), OutOfMemory>
 }
 impl<T: Shape> Moved for Last<T> {
-    fn move_to(self: Self, shelf: &mut Shelf) {
-        shelf.kept = Box.new(shelf.heap, self.value.move())
+    fn move_to(self: Self, shelf: &mut Shelf) -> Result<(), OutOfMemory> {
+        shelf.kept = Box.new(shelf.heap, self.value.move())?
+        Ok(())
     }
 }
 
@@ -180,7 +185,7 @@ comptime COMPUTED: i64 = {
     *erased(&mut last, &seven) * 10 + *last.value
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // 2 sent and 2 put.
     mut bytes = Last(value: 0_u8, puts: 0)
     Out.print("${send_two(&mut bytes, 9_u8)} ${bytes.value}")
@@ -196,7 +201,7 @@ fn main{Out}(heap: Heap) {
     let other = Last(value: "seventeen", puts: 0)
     Out.print("${longest(&[&word, &other])} ${longest(&[&word])} ${longest(&[])}.")
 
-    mut cell = boxed(heap, &four)
+    mut cell = boxed(heap, &four)?
     let five = 5_i64
     cell.put(&five)
     Out.print("${cell.get()} ${cell.count()}")
@@ -223,13 +228,14 @@ fn main{Out}(heap: Heap) {
 
     // 3 * 3, 5 * 5, 4 * 4 and 2 * 2.
     let sides = [3_i64, 5, 4, 2]
-    mut shelf = Shelf(kept: Box.new(heap, Block(side: &sides[3], height: 1)), heap:)
-    keep(&mut shelf, Block(side: &sides[0], height: 1))
+    mut shelf = Shelf(kept: Box.new(heap, Block(side: &sides[3], height: 1))?, heap:)
+    keep(&mut shelf, Block(side: &sides[0], height: 1))?
     Out.print("${shelf.area()}")
-    keep_later(&mut shelf, Block(side: &sides[1], height: 1))
+    keep_later(&mut shelf, Block(side: &sides[1], height: 1))?
     Out.print("${shelf.area()}")
-    Last(value: Block(side: &sides[2], height: 1), puts: 0).move_to(&mut shelf)
+    Last(value: Block(side: &sides[2], height: 1), puts: 0).move_to(&mut shelf)?
     Out.print("${shelf.area()}")
-    let solid: Box<dyn Solid> = Box.new(heap, Block(side: &sides[3], height: 7))
+    let solid: Box<dyn Solid> = Box.new(heap, Block(side: &sides[3], height: 7))?
     Out.print("${solid.height()} ${lower(solid.move()).area()}")
+    Ok(())
 }

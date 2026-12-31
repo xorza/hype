@@ -166,79 +166,81 @@ export struct IGameInputDeviceVtbl {
 /// GameInput, where there is one of version 4, by the rules of Microsoft's own
 /// [loader](https://www.nuget.org/packages/Microsoft.GameInput): the newest of what Windows has, what the installer brought, and what lies
 /// beside the program, which wins against one as new. The library stays open.
-export unsafe fn create<A: Alloc + Copy>(alloc: A) -> Option<*mut IGameInput> {
-    unsafe {
-        let library = LoadLibraryW(newest(alloc)?.as_slice().as_ptr())
+export unsafe fn create<A: Alloc + Copy>(alloc: A) -> Result<Option<*mut IGameInput>, OutOfMemory> {
+    Ok(unsafe {
+        let library = LoadLibraryW((newest(alloc)? else { return Ok(None) }).as_slice().as_ptr())
         if library == 0 {
-            return None
+            return Ok(None)
         }
-        let start = GetProcAddress(library, "GameInputInitialize\0".as_bytes().as_ptr())?
+        let start = GetProcAddress(library, "GameInputInitialize\0".as_bytes().as_ptr()) else {
+            return Ok(None)
+        }
         mut input: Option<*mut IGameInput> = None
         if start(&IID_IGameInput, &mut input) < 0 {
-            return None
+            return Ok(None)
         }
         input
-    }
+    })
 }
 
-unsafe fn newest<A: Alloc + Copy>(alloc: A) -> Option<Vec<u16, A>> {
-    unsafe {
-        let system = folder_of_system(alloc)
-        mut paths = Vec.from(alloc, [String.from(alloc, "${system}\\GameInput.dll")])
-        let installed = String.from(alloc, "${system}\\GameInputRedist.dll")
-        if version_of(alloc, &installed) is Some(_) {
-            paths.push(installed.move())
-        } else if folder_of_installer(alloc) is Some(folder) {
-            paths.push(String.from(alloc, "${folder}\\GameInputRedist.dll"))
+unsafe fn newest<A: Alloc + Copy>(alloc: A) -> Result<Option<Vec<u16, A>>, OutOfMemory> {
+    Ok(unsafe {
+        let system = folder_of_system(alloc)?
+        mut paths = Vec.from(alloc, [String.from(alloc, "${system}\\GameInput.dll")?])?
+        let installed = String.from(alloc, "${system}\\GameInputRedist.dll")?
+        if version_of(alloc, &installed)? is Some(_) {
+            paths.push(installed.move())?
+        } else if folder_of_installer(alloc)? is Some(folder) {
+            paths.push(String.from(alloc, "${folder}\\GameInputRedist.dll")?)?
         }
-        paths.push(String.from(alloc, "${folder_of_program(alloc)}\\GameInputRedist.dll"))
+        paths.push(String.from(alloc, "${folder_of_program(alloc)?}\\GameInputRedist.dll")?)?
         mut found: Option<String<A>> = None
         mut version = 0_u64
         for path in paths.move() {
-            if version_of(alloc, &path) is Some(own) && own >= version {
+            if version_of(alloc, &path)? is Some(own) && own >= version {
                 found = Some(path.move())
                 version = own
             }
         }
-        let found = found.move()?
-        Some(wide(alloc, &found))
-    }
+        let found = found.move() else { return Ok(None) }
+        Some(wide(alloc, &found)?)
+    })
 }
 
 /// None where there is no such file.
-unsafe fn version_of<A: Alloc + Copy>(alloc: A, path: &Str) -> Option<u64> {
-    let path = wide(alloc, path)
+unsafe fn version_of<A: Alloc + Copy>(alloc: A, path: &Str) -> Result<Option<u64>, OutOfMemory> {
+    let path = wide(alloc, path)?
     let path = path.as_slice().as_ptr()
-    unsafe {
+    Ok(unsafe {
         let len = GetFileVersionInfoSizeW(path, 0)
         if len == 0 {
-            return None
+            return Ok(None)
         }
-        mut block = Vec.filled(alloc, usize.from(len), 0_u8)
+        mut block = Vec.filled(alloc, usize.from(len), 0_u8)?
         if GetFileVersionInfoW(path, 0, len, block.as_mut_slice().as_mut_ptr()) == 0 {
-            return None
+            return Ok(None)
         }
         mut about: Option<*VS_FIXEDFILEINFO> = None
         mut about_len = 0_u32
         let all = [0x5c_u16, 0]
         let start = block.as_slice().as_ptr()
         VerQueryValueW(start, all.as_slice().as_ptr(), &mut about, &mut about_len).drop()
-        let about = about?
+        let about = about else { return Ok(None) }
         Some(u64.from((*about).dwFileVersionMS) << 32 | u64.from((*about).dwFileVersionLS))
-    }
+    })
 }
 
 /// The longest path that Windows has.
 comptime PATH_LEN_MAX = 32_768_usize
 
-unsafe fn folder_of_system<A: Alloc + Copy>(alloc: A) -> String<A> {
-    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_system<A: Alloc + Copy>(alloc: A) -> Result<String<A>, OutOfMemory> {
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)?
     unsafe { GetSystemDirectoryW(path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX)).drop() }
     narrow(alloc, &path)
 }
 
-unsafe fn folder_of_program<A: Alloc + Copy>(alloc: A) -> String<A> {
-    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_program<A: Alloc + Copy>(alloc: A) -> Result<String<A>, OutOfMemory> {
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)?
     let len = unsafe {
         GetModuleFileNameW(0, path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX))
     }
@@ -251,10 +253,10 @@ unsafe fn folder_of_program<A: Alloc + Copy>(alloc: A) -> String<A> {
 
 /// Where the installer says that it put it. None where it says nothing: a path of an empty folder is one of the drive that the program
 /// stands on, where another may have put a library.
-unsafe fn folder_of_installer<A: Alloc + Copy>(alloc: A) -> Option<String<A>> {
-    let key = wide(alloc, "SOFTWARE\\Microsoft\\GameInput")
-    let name = wide(alloc, "RedistDir")
-    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_installer<A: Alloc + Copy>(alloc: A) -> Result<Option<String<A>>, OutOfMemory> {
+    let key = wide(alloc, "SOFTWARE\\Microsoft\\GameInput")?
+    let name = wide(alloc, "RedistDir")?
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)?
     mut size = u32.from(PATH_LEN_MAX * 2)
     let result = unsafe {
         RegGetValueW(
@@ -268,8 +270,8 @@ unsafe fn folder_of_installer<A: Alloc + Copy>(alloc: A) -> Option<String<A>> {
         )
     }
     if result != 0 {
-        return None
+        return Ok(None)
     }
-    let folder = narrow(alloc, &path)
-    if folder.is_empty() { None } else { Some(folder.move()) }
+    let folder = narrow(alloc, &path)?
+    Ok(if folder.is_empty() { None } else { Some(folder.move()) })
 }

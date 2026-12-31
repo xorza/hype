@@ -58,6 +58,9 @@ export enum Error {
 
     /// The private key of this end is none: its numbers are of no key of RSA.
     SigningFailed,
+
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 /// A corrupt TLS message payload that resulted in an error.
@@ -141,6 +144,14 @@ export enum InvalidMessage {
 
     /// The peer sent a TLS1.3 Certificate with an unknown extension
     UnknownCertificateExtension,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for InvalidMessage {
+    fn from(_error: OutOfMemory) -> InvalidMessage {
+        InvalidMessage.OutOfMemory
+    }
 }
 
 /// The set of cases where we failed to make a connection because we thought the peer was misbehaving.
@@ -224,9 +235,16 @@ export enum PeerIncompatible {
     UncompressedEcPointsRequired,
 }
 
+impl From<OutOfMemory> for Error {
+    fn from(_error: OutOfMemory) -> Error {
+        Error.OutOfMemory
+    }
+}
+
 impl From<InvalidMessage> for Error {
     fn from(error: InvalidMessage) -> Error {
-        Error.InvalidMessage(error)
+        // It is no fault of the message's.
+        if error == .OutOfMemory { Error.OutOfMemory } else { Error.InvalidMessage(error) }
     }
 }
 
@@ -244,7 +262,7 @@ impl From<PeerIncompatible> for Error {
 
 impl From<CertificateError> for Error {
     fn from(error: CertificateError) -> Error {
-        Error.InvalidCertificate(error)
+        if error == .OutOfMemory { Error.OutOfMemory } else { Error.InvalidCertificate(error) }
     }
 }
 
@@ -253,6 +271,7 @@ pub fn alert_of_message(error: InvalidMessage) -> AlertDescription {
     match error {
         .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) => .IllegalParameter,
         .UnknownHelloRetryRequestExtension => .UnsupportedExtension,
+        .OutOfMemory => .InternalError,
         _ => .DecodeError,
     }
 }
@@ -272,6 +291,7 @@ pub fn alert_of_certificate(error: CertificateError) -> AlertDescription {
         .UnsupportedSignatureAlgorithmForPublicKey => .DecryptError,
         .InvalidPurpose => .UnsupportedCertificate,
         .Other(_) | .System(_) => .CertificateUnknown,
+        .OutOfMemory => .InternalError,
     }
 }
 
@@ -295,6 +315,7 @@ impl Show for Error {
             .PeerSentOversizedRecord => out.put("peer sent excess record size"),
             .NoApplicationProtocol => out.put("peer doesn't support any known protocol"),
             .SigningFailed => out.put("the private key gives no signature"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }

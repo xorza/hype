@@ -6,9 +6,10 @@ Package(
 // A range past the last of a `Vec`.
 use std.out.Out
 
-fn main{Out}(heap: Heap) {
-    let v = Vec.from_slice(heap, &[1_i64, 2, 3])
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let v = Vec.from_slice(heap, &[1_i64, 2, 3])?
     for end in 2..=4_usize {
         Out.print((&v[1..end]).len())
     }
+    Ok(())
 }

@@ -34,9 +34,9 @@ pub fn verify_server_cert(
 ) -> Result<(), CertificateError> {
     mut roots = Vec<&[u8]>.new(heap)
     for root in extra_roots {
-        roots.push(root)
+        roots.push(root)?
     }
-    let host = String.from(heap, server_name)
+    let host = String.from(heap, server_name)?
     let host = host.as_str()
     let result = comptime match target.os {
         .Linux => unreachable(),

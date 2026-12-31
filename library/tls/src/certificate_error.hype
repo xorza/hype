@@ -49,6 +49,9 @@ export enum CertificateError {
 
     /// Another thing that macOS or Windows found, by its number for it: an `OSStatus` or an `HRESULT`.
     System(code: i32),
+
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl CertificateError {
@@ -67,6 +70,7 @@ impl CertificateError {
                 .UnsupportedSignatureAlgorithmForPublicKey,
 
             .RequiredEkuNotFound => .InvalidPurpose,
+            .OutOfMemory => .OutOfMemory,
 
             _ => .Other(error),
         }
@@ -96,14 +100,27 @@ impl Show for CertificateError {
                 out.put("the system refuses the certificate, with the error ")
                 system.write_code(code, out)
             },
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
-test "an error of the system has the number that its documents have" fn(heap: Heap) {
+impl From<OutOfMemory> for CertificateError {
+    fn from(_error: OutOfMemory) -> CertificateError {
+        CertificateError.OutOfMemory
+    }
+}
+
+test "an error of the system has the number that its documents have" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // `CERT_E_CHAINING` is -2146762486 as a signed number, and stands as 0x800b010a everywhere.
-    let shown = String.from(heap, CertificateError.System(i32.wrapping_from(0x800b_010a_u32)))
+    let shown = String.from(heap, CertificateError.System(i32.wrapping_from(0x800b_010a_u32)))?
     let number = if target.os == .Windows { "0x800b010a" } else { "-2146762486" }
-    let expected = String.from(heap, "the system refuses the certificate, with the error ${number}")
+    let expected = String.from(
+        heap,
+        "the system refuses the certificate, with the error ${number}",
+    )?
     assert(shown.as_str() == expected.as_str())
+    Ok(())
 }

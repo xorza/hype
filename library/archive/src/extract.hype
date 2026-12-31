@@ -31,11 +31,7 @@ export fn extract{Fs}(
     // The head of a file, or the end where there is none.
     if bytes.starts_with(&[0x50, 0x4b, 3, 4]) || bytes.starts_with(&[0x50, 0x4b, 5, 6]) {
         let zip = Zip.open(heap, bytes, limits.files_max) catch why {
-            fail if why == .TooLarge {
-                ExtractError.TooManyFiles
-            } else {
-                ExtractError.Archive(why)
-            }
+            fail if why == .TooLarge { ExtractError.TooManyFiles } else { ExtractError.from(why) }
         }
         return extract_zip(&zip, heap, folder, limits)
     }
@@ -59,11 +55,14 @@ fn extract_zip{Fs}(
         let entry = &zip.entries()[nth]
         mut file = tree.add(entry)?
         if entry.kind is .File {
-            mut held = zip.file(heap, nth, limits.window_max)
+            mut held = zip.file(heap, nth, limits.window_max) catch _ {
+                close(file.move())
+                fail .OutOfMemory
+            }
             loop {
                 let next = held.next() catch why {
                     close(file.move())
-                    fail .Archive(why)
+                    fail ExtractError.from(why)
                 }
                 let bytes = next else { break }
                 file = match file.move() {

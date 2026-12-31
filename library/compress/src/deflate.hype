@@ -26,7 +26,7 @@ impl Format {
         bytes: &[u8],
         bytes_max: usize,
     ) -> Result<Vec<u8, A>, UnpackError> {
-        Unpacking.new(alloc, Stream.new(alloc, self))
+        Unpacking.new(alloc, Stream.new(alloc, self)?)
             .whole(bytes, len_guessed(self, bytes), bytes_max)
     }
 
@@ -36,7 +36,7 @@ impl Format {
         alloc: A,
         bytes: &[u8],
         effort: Effort,
-    ) -> Vec<u8, A> {
+    ) -> Result<Vec<u8, A>, OutOfMemory> {
         pack(alloc, self, bytes, effort)
     }
 }
@@ -48,8 +48,8 @@ pub comptime HISTORY = 32_768_usize
 export struct Unpacker<A: Alloc = Heap> { unpacking: Unpacking<Stream<A>, A> }
 
 impl<A: Alloc + Copy> Unpacker<A> {
-    export fn new(alloc: A, format: Format) -> Unpacker<A> {
-        Unpacker(unpacking: Unpacking.new(alloc, Stream.new(alloc, format)))
+    export fn new(alloc: A, format: Format) -> Result<Unpacker<A>, OutOfMemory> {
+        Ok(Unpacker(unpacking: Unpacking.new(alloc, Stream.new(alloc, format)?)))
     }
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given

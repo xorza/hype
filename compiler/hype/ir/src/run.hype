@@ -23,6 +23,21 @@ pub enum Ended {
     OutOfSteps,
 }
 
+/// Why an instruction gives nothing.
+enum Halt { Panicked(kind: PanicKind), OutOfMemory }
+
+impl From<OutOfMemory> for Halt {
+    fn from(_error: OutOfMemory) -> Halt {
+        Halt.OutOfMemory
+    }
+}
+
+impl From<PanicKind> for Halt {
+    fn from(kind: PanicKind) -> Halt {
+        Halt.Panicked(kind)
+    }
+}
+
 /// A call that was made.
 @derive(Eq)
 pub struct Called { pub callee: Callee, pub args: Vec<u64> }
@@ -67,19 +82,19 @@ comptime FRAME: u64 = 0x10000
 
 /// Runs a function on the words given to its parameters. Each call gives the number of calls before it, so
 /// two runs that make the same calls are given the same.
-pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
+pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Result<Trace, OutOfMemory> {
     mut slots = Vec<u64>.new(heap)
     mut end = FRAME
     for slot in &function.slots {
         // The least multiple of the alignment, a power of two, that is not below the end.
         let start = (end + slot.align - 1) & !(slot.align - 1)
-        slots.push(start)
+        slots.push(start)?
         end = start + slot.size
     }
     mut now = Vec<Now>.new(heap)
     mut variables = Vec<usize>.new(heap)
     for variable in &function.variables {
-        variables.push(now.len())
+        variables.push(now.len())?
         for _ in 0..variable.told() {
             now.push(
                 if variable.home is Some(Home(is_from_start: true, ..)) {
@@ -87,23 +102,23 @@ pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
                 } else {
                     Now.Gone
                 },
-            )
+            )?
         }
     }
     mut run = Running(
         function:,
-        values: Vec.filled(heap, function.insts.len(), 0),
+        values: Vec.filled(heap, function.insts.len(), 0)?,
         slots: slots.move(),
-        frame: Vec.filled(heap, usize.from(end - FRAME), Byte.Any),
+        frame: Vec.filled(heap, usize.from(end - FRAME), Byte.Any)?,
         calls: Vec.new(heap),
-        given: Vec.from_slice(heap, given),
+        given: Vec.from_slice(heap, given)?,
         variables: variables.move(),
         now: now.move(),
         shown: Vec.new(heap),
     )
-    let ended = run.blocks(heap)
+    let ended = run.blocks(heap)?
     let Running(calls:, shown:, ..) = run.move()
-    Trace(ended: ended.move(), calls: calls.move(), shown: shown.move())
+    Ok(Trace(ended: ended.move(), calls: calls.move(), shown: shown.move()))
 }
 
 struct Running {
@@ -131,13 +146,13 @@ enum Now { Home, Is(byte: u8), Gone }
 comptime UNWRITTEN: u8 = 0xa5
 
 impl Running {
-    fn blocks(self: &mut Self, heap: Heap) -> Ended {
+    fn blocks(self: &mut Self, heap: Heap) -> Result<Ended, OutOfMemory> {
         mut at = ENTRY
         mut left = STEPS_MAX
         loop {
             let block = self.function.blocks[at]
             if left <= block.insts.len() {
-                return .OutOfSteps
+                return Ok(.OutOfSteps)
             }
             left -= block.insts.len() + 1
             assert(self.given.len() == block.params.len())
@@ -148,22 +163,27 @@ impl Running {
             for nth in block.insts {
                 mark = self.show(Run.new(mark, block.marks.end()), nth)
                 let inst = self.function.insts[ValueId.new(nth)]
-                let bits = self.inst(heap, inst) catch kind { return .Panicked(kind) }
+                let bits = self.inst(heap, inst) catch halt {
+                    return match halt {
+                        .Panicked(kind) => Ok(.Panicked(kind)),
+                        .OutOfMemory => fail OutOfMemory(),
+                    }
+                }
                 self.values[nth] = bits
             }
             self.show(Run.new(mark, block.marks.end()), block.insts.end()).drop()
             self.given.clear()
             at = match block.end {
                 .Jump(to:, args:) => {
-                    self.read(args)
+                    self.read(args)?
                     to
                 },
                 .Branch(test:, yes:, no:) => if self.holds(test) { yes } else { no },
                 .Return(values) => {
-                    self.read(values)
-                    return .Returned(Vec.from_slice(heap, &self.given))
+                    self.read(values)?
+                    return Ok(.Returned(Vec.from_slice(heap, &self.given)?))
                 },
-                .Stop => return .Stopped,
+                .Stop => return Ok(.Stopped),
             }
         }
     }
@@ -190,7 +210,7 @@ impl Running {
     }
 
     /// Notes what each variable is now.
-    fn look(self: &mut Self) {
+    fn look(self: &mut Self) -> Result<(), OutOfMemory> {
         for id in self.function.variables.ids() {
             let variable = self.function.variables[id]
             let start = self.variables[id.index()]
@@ -206,16 +226,18 @@ impl Running {
                     .Is(byte) => .Is(byte),
                     .Gone => .Gone,
                 }
-                self.shown.push(byte)
+                self.shown.push(byte)?
             }
         }
+        Ok(())
     }
 
     /// What a list holds, for the next block or the caller.
-    fn read(self: &mut Self, list: Run) {
+    fn read(self: &mut Self, list: Run) -> Result<(), OutOfMemory> {
         for value in self.function.list(list) {
-            self.given.push(self.of(*value))
+            self.given.push(self.of(*value))?
         }
+        Ok(())
     }
 
     fn of(self: &Self, value: ValueId) -> u64 {
@@ -227,16 +249,16 @@ impl Running {
         }
     }
 
-    fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result<u64, PanicKind> {
+    fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result<u64, Halt> {
         match inst.op {
             .Const(..) | .Slot(..) => Ok(0),
-            .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),
+            .Int(op:, ty:, lhs:, rhs:) => Ok(op.eval_int(ty, self.of(lhs), self.of(rhs))?),
             .Float(op:, lhs:, rhs:) =>
                 Ok(op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs))),
             .FloatUnary(op:, value:) => Ok(op.eval_float(float_ty(inst.class), self.of(value))),
             .MulAdd(a:, b:, c:) =>
                 Ok(mul_add(float_ty(inst.class), self.of(a), self.of(b), self.of(c))),
-            .Count(op:, value:) => op.eval_int(U64, self.of(value)),
+            .Count(op:, value:) => Ok(op.eval_int(U64, self.of(value))?),
             .RotateLeft(width:, value:, by:) => Ok(turned(width, self.of(value), by)),
             .SwapBytes(width:, value:) => Ok(swapped(width, self.of(value))),
             .Compare(test) => Ok(bit(self.holds(test))),
@@ -283,15 +305,15 @@ impl Running {
                 }
                 Ok(0)
             },
-            .Check(test:, kind:) => if self.holds(test) { Ok(0) } else { fail kind },
+            .Check(test:, kind:) => if self.holds(test) { Ok(0) } else { fail .Panicked(kind) },
             .Call(callee:, args:) => {
                 let nth = self.calls.len()
                 mut given = Vec<u64>.new(heap)
                 for value in self.function.list(args) {
-                    given.push(self.of(*value))
+                    given.push(self.of(*value))?
                 }
-                self.calls.push(Called(callee:, args: given.move()))
-                self.look()
+                self.calls.push(Called(callee:, args: given.move()))?
+                self.look()?
                 Ok(u64.from(nth))
             },
             .MulHigh(lhs:, rhs:) => Ok(self.of(lhs).mul_wide(self.of(rhs)).high),

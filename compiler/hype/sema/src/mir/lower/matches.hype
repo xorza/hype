@@ -51,39 +51,46 @@ local struct Held { lent: Place, subject: Subject }
 
 /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
 /// block's end, and what the value is made with to the statement's.
-local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
+local fn lower_let(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    pat: PatId,
+    value: ExprId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     match lowerer.hir.tables.pats[pat] {
         .Binding(binding) => {
             let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
             let known = known_after_let(lowerer, &[binding], node, end)
-            let local = declare(lowerer, binding, known)
-            begin(lowerer, local, node)
+            let local = declare(lowerer, binding, known)?
+            begin(lowerer, local, node)?
             let mark = lowerer.scopes.start_statement()
-            lowerer.lower(heap, value, .Init(Place.whole(local)))
-            exit_to(lowerer, mark, node)
-            return
+            lowerer.lower(heap, value, .Init(Place.whole(local)))?
+            exit_to(lowerer, mark, node)?
+            return Ok(())
         },
         _ => { },
     }
-    begin_bindings(lowerer, pat, node)
+    begin_bindings(lowerer, pat, node)?
     let mark = lowerer.scopes.start_statement()
-    let subject = lower_scrutinee(lowerer, heap, value)
-    let next = lowerer.builder.block()
-    lower_cases(lowerer, &[pat], &[subject], .Begun, next, None)
-    lowerer.builder.enter(next)
+    let subject = lower_scrutinee(lowerer, heap, value)?
+    let next = lowerer.builder.block()?
+    lower_cases(lowerer, &[pat], &[subject], .Begun, next, None)?
+    lowerer.builder.enter(next)?
     exit_to(lowerer, mark, node)
 }
 
 /// The storage of what the pattern of a `let`, at `node`, binds, which lives to the end of the block being lowered.
-fn begin_bindings(lowerer: &mut Lowerer, pat: PatId, node: NodeId) {
+fn begin_bindings(lowerer: &mut Lowerer, pat: PatId, node: NodeId) -> Result<(), OutOfMemory> {
     let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
-    bindings_of(lowerer, pat)
+    bindings_of(lowerer, pat)?
     let known = known_after_let(lowerer, &lowerer.pat_bindings, node, end)
     for nth in 0..lowerer.pat_bindings.len() {
-        let local = declare(lowerer, lowerer.pat_bindings[nth], known)
-        begin(lowerer, local, node)
+        let local = declare(lowerer, lowerer.pat_bindings[nth], known)?
+        begin(lowerer, local, node)?
     }
     lowerer.pat_bindings.clear()
+    Ok(())
 }
 
 /// `let pattern = value else { … }`, as [`lower_let`]. What the value is made with, and what the
@@ -96,21 +103,21 @@ local fn lower_let_else(
     otherwise: ExprId,
     rest: PatId,
     node: NodeId,
-) {
-    begin_bindings(lowerer, pat, node)
+) -> Result<(), OutOfMemory> {
+    begin_bindings(lowerer, pat, node)?
     let mark = lowerer.scopes.start_statement()
-    let subject = lower_scrutinee(lowerer, heap, value)
-    let matched = lowerer.builder.block()
-    let fail_ = lowerer.builder.block()
-    lower_cases_or_end(lowerer, pat, rest, &subject, .Begun, matched, mark, fail_, node)
-    lowerer.builder.enter(matched)
-    exit_to(lowerer, mark, node)
-    let join = lowerer.builder.block()
-    lowerer.builder.end(.Goto(join), node)
-    lowerer.builder.enter(fail_)
-    lowerer.lower(heap, otherwise, .Discard)
-    exit_to(lowerer, mark, node)
-    lowerer.builder.end(.Goto(join), node)
+    let subject = lower_scrutinee(lowerer, heap, value)?
+    let matched = lowerer.builder.block()?
+    let fail_ = lowerer.builder.block()?
+    lower_cases_or_end(lowerer, pat, rest, &subject, .Begun, matched, mark, fail_, node)?
+    lowerer.builder.enter(matched)?
+    exit_to(lowerer, mark, node)?
+    let join = lowerer.builder.block()?
+    lowerer.builder.end(.Goto(join), node)?
+    lowerer.builder.enter(fail_)?
+    lowerer.lower(heap, otherwise, .Discard)?
+    exit_to(lowerer, mark, node)?
+    lowerer.builder.end(.Goto(join), node)?
     lowerer.builder.enter(join)
 }
 
@@ -126,40 +133,46 @@ local fn lower_cases_or_end(
     mark: usize,
     fail_: BlockId,
     node: NodeId,
-) {
-    let untested = lowerer.builder.block()
-    lower_cases(lowerer, &[pat], &[*subject], binds, matched, Some(untested))
-    lowerer.builder.enter(untested)
+) -> Result<(), OutOfMemory> {
+    let untested = lowerer.builder.block()?
+    lower_cases(lowerer, &[pat], &[*subject], binds, matched, Some(untested))?
+    lowerer.builder.enter(untested)?
     if subject.taking == .Apart {
-        let ended = lowerer.builder.block()
-        lower_cases(lowerer, &[rest], &[*subject], binds, ended, None)
-        lowerer.builder.enter(ended)
+        let ended = lowerer.builder.block()?
+        lower_cases(lowerer, &[rest], &[*subject], binds, ended, None)?
+        lowerer.builder.enter(ended)?
     }
-    end_above(lowerer, mark, node)
+    end_above(lowerer, mark, node)?
     lowerer.builder.end(.Goto(fail_), node)
 }
 
 /// Lends the places among `subjects` that are read where they are, until what holds them,
 /// which goes to `held`, is released: nothing changes them in between.
-local fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec<Held>) {
+local fn hold(
+    lowerer: &mut Lowerer,
+    subjects: &[Subject],
+    held: &mut Vec<Held>,
+) -> Result<(), OutOfMemory> {
     for subject in subjects {
         if subject.taking == .Read {
-            let lent = lowerer.lent_ty(subject.ty)
-            let lent = lowerer.builder.local(lent)
-            lowerer.builder.note_read(subject.place, subject.read_node)
+            let lent = lowerer.lent_ty(subject.ty)?
+            let lent = lowerer.builder.local(lent)?
+            lowerer.builder.note_read(subject.place, subject.read_node)?
             let value = Rvalue.Ref(borrow: .Matched, place: subject.place)
-            lowerer.builder.push(lent, value, subject.read_node)
-            held.push(Held(lent:, subject: *subject))
+            lowerer.builder.push(lent, value, subject.read_node)?
+            held.push(Held(lent:, subject: *subject))?
         }
     }
+    Ok(())
 }
 
-fn release(lowerer: &mut Lowerer, held: &[Held]) {
+fn release(lowerer: &mut Lowerer, held: &[Held]) -> Result<(), OutOfMemory> {
     for Held(lent:, subject:) in held {
-        let read = lowerer.lent_ty(subject.ty)
-        let read = lowerer.builder.local(read)
-        lowerer.builder.push(read, .Use(.Copy(*lent)), subject.read_node)
+        let read = lowerer.lent_ty(subject.ty)?
+        let read = lowerer.builder.local(read)?
+        lowerer.builder.push(read, .Use(.Copy(*lent)), subject.read_node)?
     }
+    Ok(())
 }
 
 /// `match a, b { arms }`: each arm's cases tested in turn, the first that matches and whose
@@ -171,7 +184,7 @@ local fn lower_match(
     arms: &[Arm],
     dest: Dest,
     node: NodeId,
-) {
+) -> Result<(), OutOfMemory> {
     let hir = lowerer.hir
     // The arms with no guard cover every value, so the last of them matches untested, and
     // none after it is reached.
@@ -180,8 +193,8 @@ local fn lower_match(
     for nth in 0..arms.len() {
         if arms[nth].guard is None { last = Some(nth) } else { has_guard = true }
     }
-    let subjects = lower_subjects(lowerer, heap, scrutinees, has_guard)
-    let join = lowerer.builder.block()
+    let subjects = lower_subjects(lowerer, heap, scrutinees, has_guard)?
+    let join = lowerer.builder.block()?
     let reached = match last {
         Some(last) => last + 1,
         None => arms.len(),
@@ -192,35 +205,35 @@ local fn lower_match(
         let end = span_of(lowerer, arm_node).end()
         mut locals = Vec<LocalId>.new(heap)
         for at in 0..pats.len() {
-            declare_bindings(lowerer, pats[at], scrutinees[at], end, &mut locals)
+            declare_bindings(lowerer, pats[at], scrutinees[at], end, &mut locals)?
         }
-        let body = lowerer.builder.block()
+        let body = lowerer.builder.block()?
         // The next arm is tested where this one's cases do not match.
-        let untested = (last != Some(nth)).then(|| lowerer.builder.block())
+        let untested = if last != Some(nth) { Some(lowerer.builder.block()?) } else { None }
         if guard is Some(guard) {
             let untested = untested else { panic("an arm with a guard has one after it") }
-            lowerer.scopes.open(arm_node)
-            lower_guard(lowerer, heap, guard, pats, &subjects, body, untested, end)
+            lowerer.scopes.open(arm_node)?
+            lower_guard(lowerer, heap, guard, pats, &subjects, body, untested, end)?
         } else {
             let of = subjects.as_slice()
-            lower_cases(lowerer, pats, of, .PerCase, body, untested)
-            lowerer.builder.enter(body)
-            lowerer.scopes.open(arm_node)
+            lower_cases(lowerer, pats, of, .PerCase, body, untested)?
+            lowerer.builder.enter(body)?
+            lowerer.scopes.open(arm_node)?
         }
-        lowerer.scopes.hold(&locals)
+        lowerer.scopes.hold(&locals)?
         let mark = lowerer.scopes.start_statement()
-        lowerer.lower(heap, value, dest)
-        exit_to(lowerer, mark, hir.tables.nodes[value])
-        close_scope(lowerer, heap)
-        lowerer.builder.end(.Goto(join), arm_node)
+        lowerer.lower(heap, value, dest)?
+        exit_to(lowerer, mark, hir.tables.nodes[value])?
+        close_scope(lowerer, heap)?
+        lowerer.builder.end(.Goto(join), arm_node)?
         if untested is Some(untested) {
-            lowerer.builder.enter(untested)
+            lowerer.builder.enter(untested)?
         }
     }
     // With no arm but guarded ones a scrutinee is never made, and what comes here is reached
     // by nothing.
     if last is None {
-        lowerer.builder.end(.Goto(join), node)
+        lowerer.builder.end(.Goto(join), node)?
     }
     lowerer.builder.enter(join)
 }
@@ -233,41 +246,46 @@ local fn lower_chosen(
     nth: usize,
     dest: Dest,
     node: NodeId,
-) {
+) -> Result<(), OutOfMemory> {
     if lowerer.branches == .Chosen || branches.len() == 1 {
-        lower_in_braces(lowerer, heap, branches[nth], dest)
-        return
+        lower_in_braces(lowerer, heap, branches[nth], dest)?
+        return Ok(())
     }
     lowerer.has_unchosen = true
     mut blocks = Vec<BlockId>.new(heap)
     mut cases = Vec<Case>.new(heap)
     for at in 0..branches.len() {
-        let target = lowerer.builder.block()
-        blocks.push(target)
+        let target = lowerer.builder.block()?
+        blocks.push(target)?
         if at > 0 {
-            cases.push(Case(value: u64.from(at), target:))
+            cases.push(Case(value: u64.from(at), target:))?
         }
     }
     let bits = u64.from(nth)
-    let value = lowerer.program.types.values.intern(.Int(ty: .Usize, bits:))
-    let cases = lowerer.builder.cases.push(&cases)
+    let value = lowerer.program.types.values.intern(.Int(ty: .Usize, bits:))?
+    let cases = lowerer.builder.cases.push(&cases)?
     let value = Operand.Const(value)
-    lowerer.builder.end(.Switch(value:, cases:, otherwise: blocks[0]), node)
-    let join = lowerer.builder.block()
+    lowerer.builder.end(.Switch(value:, cases:, otherwise: blocks[0]), node)?
+    let join = lowerer.builder.block()?
     for at in 0..branches.len() {
-        lowerer.builder.enter(blocks[at])
-        lower_in_braces(lowerer, heap, branches[at], dest)
-        lowerer.builder.end(.Goto(join), node)
+        lowerer.builder.enter(blocks[at])?
+        lower_in_braces(lowerer, heap, branches[at], dest)?
+        lowerer.builder.end(.Goto(join), node)?
     }
     lowerer.builder.enter(join)
 }
 
-fn lower_in_braces(lowerer: &mut Lowerer, heap: Heap, value: ExprId, dest: Dest) {
+fn lower_in_braces(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    value: ExprId,
+    dest: Dest,
+) -> Result<(), OutOfMemory> {
     let node = lowerer.hir.tables.nodes[value]
-    lowerer.scopes.open(node)
+    lowerer.scopes.open(node)?
     let mark = lowerer.scopes.start_statement()
-    lowerer.lower(heap, value, dest)
-    exit_to(lowerer, mark, node)
+    lowerer.lower(heap, value, dest)?
+    exit_to(lowerer, mark, node)?
     close_scope(lowerer, heap)
 }
 
@@ -287,38 +305,38 @@ fn lower_guard(
     body: BlockId,
     untested: BlockId,
     end: usize,
-) {
-    let asked = lowerer.builder.block()
-    let refused = lowerer.builder.block()
+) -> Result<(), OutOfMemory> {
+    let asked = lowerer.builder.block()?
+    let refused = lowerer.builder.block()?
     let elsewhere = lowerer.elsewhere.len()
     for pat in pats {
-        bindings_of(lowerer, *pat)
+        bindings_of(lowerer, *pat)?
     }
     for nth in 0..lowerer.pat_bindings.len() {
         let binding = lowerer.pat_bindings[nth]
         let ty = lowerer.hir.tables.bindings[binding].ty
         // A binding that is a reference is one to the part in the guard too.
         let place = if pats.iter().any(|pat| is_lent(lowerer, *pat, binding)) {
-            lowerer.builder.local(ty)
+            lowerer.builder.local(ty)?
         } else {
-            let lent = lowerer.lent_ty(ty)
-            let lent = lowerer.builder.local(lent)
-            lowerer.builder.part(lent, .Deref)
+            let lent = lowerer.lent_ty(ty)?
+            let lent = lowerer.builder.local(lent)?
+            lowerer.builder.part(lent, .Deref)?
         }
-        hold_elsewhere(lowerer, binding, place)
+        hold_elsewhere(lowerer, binding, place)?
     }
     lowerer.pat_bindings.clear()
-    lower_cases(lowerer, pats, subjects, .Lent, asked, Some(untested))
-    lowerer.builder.enter(asked)
+    lower_cases(lowerer, pats, subjects, .Lent, asked, Some(untested))?
+    lowerer.builder.enter(asked)?
     mut held = Vec<Held>.new(heap)
-    hold(lowerer, subjects, &mut held)
-    condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)
+    hold(lowerer, subjects, &mut held)?
+    condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)?
     lowerer.elsewhere.truncate(elsewhere)
-    release(lowerer, &held)
-    lower_cases(lowerer, pats, subjects, .PerCase, body, None)
-    lowerer.builder.enter(refused)
-    release(lowerer, &held)
-    lowerer.builder.end(.Goto(untested), lowerer.hir.tables.nodes[guard])
+    release(lowerer, &held)?
+    lower_cases(lowerer, pats, subjects, .PerCase, body, None)?
+    lowerer.builder.enter(refused)?
+    release(lowerer, &held)?
+    lowerer.builder.end(.Goto(untested), lowerer.hir.tables.nodes[guard])?
     lowerer.builder.enter(body)
 }
 
@@ -346,12 +364,12 @@ fn lower_cases(
     binds: Binds,
     matched: BlockId,
     untested: Option<BlockId>,
-) {
+) -> Result<(), OutOfMemory> {
     let hir = lowerer.hir
     let count = cases_of_all(hir, pats)
     for case in 0..count {
-        choose_all(lowerer, pats, case)
-        let next_case = (case + 1 < count).then(|| lowerer.builder.block())
+        choose_all(lowerer, pats, case)?
+        let next_case = if case + 1 < count { Some(lowerer.builder.block()?) } else { None }
         let fail_ = match next_case {
             Some(_) => next_case,
             None => untested,
@@ -364,15 +382,15 @@ fn lower_cases(
                     subjects[nth].place,
                     subjects[nth].read_node,
                     fail_,
-                )
+                )?
             }
         }
         if binds == .PerCase {
             for pat in pats {
-                bindings_of(lowerer, *pat)
+                bindings_of(lowerer, *pat)?
                 for nth in 0..lowerer.pat_bindings.len() {
                     let local = local_of(lowerer, lowerer.pat_bindings[nth])
-                    lowerer.builder.begin_storage(local, hir.tables.pat_nodes[*pat])
+                    lowerer.builder.begin_storage(local, hir.tables.pat_nodes[*pat])?
                 }
                 lowerer.pat_bindings.clear()
             }
@@ -381,38 +399,43 @@ fn lower_cases(
             let pat = pats[nth]
             let Subject(taking:, place:, read_node:, ..) = subjects[nth]
             if binds == .Lent {
-                lend(lowerer, pat, place, read_node)
+                lend(lowerer, pat, place, read_node)?
                 continue
             }
-            bind(lowerer, pat, place, read_node, taking)
+            bind(lowerer, pat, place, read_node, taking)?
             if taking == .Apart {
-                end_taken(lowerer, pat, place, read_node)
+                end_taken(lowerer, pat, place, read_node)?
             }
         }
-        lowerer.builder.end(.Goto(matched), hir.tables.pat_nodes[pats[pats.len() - 1]])
+        lowerer.builder.end(.Goto(matched), hir.tables.pat_nodes[pats[pats.len() - 1]])?
         lowerer.choices.clear()
         if next_case is Some(next_case) {
-            lowerer.builder.enter(next_case)
+            lowerer.builder.enter(next_case)?
         }
     }
+    Ok(())
 }
 
 /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
 /// is read, one written `.move()` and a value in a local of its own taken apart. Where
 /// the place is written, for what reads it.
-local fn lower_scrutinee(lowerer: &mut Lowerer, heap: Heap, scrutinee: ExprId) -> Subject {
+local fn lower_scrutinee(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    scrutinee: ExprId,
+) -> Result<Subject, OutOfMemory> {
     let (taking:, named:) = match lowerer.hir.tables.exprs[scrutinee] {
         .Move(moved) => {
-            let taking = if is_of_data(lowerer, moved) { Taking.Read } else { Taking.Apart }
+            let taking = if is_of_data(lowerer, moved)? { Taking.Read } else { Taking.Apart }
             (taking:, named: moved)
         },
         _ => {
-            let taking = if is_read(lowerer, scrutinee) { Taking.Read } else { Taking.Apart }
+            let taking = if is_read(lowerer, scrutinee)? { Taking.Read } else { Taking.Apart }
             (taking:, named: scrutinee)
         },
     }
-    let place = lower_place(lowerer, heap, named)
-    Subject(taking:, place:, ty: lowerer.ty(named), read_node: lowerer.hir.tables.nodes[named])
+    let place = lower_place(lowerer, heap, named)?
+    Ok(Subject(taking:, place:, ty: lowerer.ty(named), read_node: lowerer.hir.tables.nodes[named]))
 }
 
 /// What a `match` matches: its scrutinees, each evaluated before the next. A place is read
@@ -423,30 +446,30 @@ fn lower_subjects(
     heap: Heap,
     scrutinees: &[ExprId],
     has_guard: bool,
-) -> Vec<Subject> {
+) -> Result<Vec<Subject>, OutOfMemory> {
     mut subjects = Vec<Subject>.new(heap)
     mut held = Vec<Held>.new(heap)
     for nth in 0..scrutinees.len() {
         let scrutinee = scrutinees[nth]
-        mut subject = lower_scrutinee(lowerer, heap, scrutinee)
+        mut subject = lower_scrutinee(lowerer, heap, scrutinee)?
         let is_left = has_guard || scrutinees.len() > 1
         if lowerer.hir.tables.exprs[scrutinee] is .Move(..) && is_left {
             let node = lowerer.hir.tables.nodes[scrutinee]
-            let moved = temp(lowerer, subject.ty, node)
-            lowerer.builder.note_read(subject.place, subject.read_node)
+            let moved = temp(lowerer, subject.ty, node)?
+            lowerer.builder.note_read(subject.place, subject.read_node)?
             let value = match subject.taking {
                 .Read => Operand.Copy(subject.place),
                 .Apart => .Move(subject.place),
             }
-            lowerer.builder.push(moved, .Use(value), node)
+            lowerer.builder.push(moved, .Use(value), node)?
             subject.place = moved
         }
-        subjects.push(subject)
+        subjects.push(subject)?
         let after = &scrutinees[nth + 1..]
         if !after.iter().all(|next| is_path(lowerer, *next)) {
-            hold(lowerer, &subjects[nth..], &mut held)
+            hold(lowerer, &subjects[nth..], &mut held)?
         }
     }
-    release(lowerer, &held)
-    subjects
+    release(lowerer, &held)?
+    Ok(subjects.move())
 }

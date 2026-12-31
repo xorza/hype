@@ -57,7 +57,7 @@ impl Moves {
         Moves(all: Vec.new(heap))
     }
 
-    pub fn new(heap: Heap, changes: &[Change]) -> Moves {
+    pub fn new(heap: Heap, changes: &[Change]) -> Result<Moves, OutOfMemory> {
         mut moves = Moves(all: Vec.new(heap))
         for change in changes {
             let file = change.file.index()
@@ -74,9 +74,9 @@ impl Moves {
                         None => 0,
                     },
                 ),
-            )
+            )?
         }
-        moves
+        Ok(moves.move())
     }
 
     /// Where `offset` is, which a name starts at: of a value where the name is short for a field too, after the
@@ -97,7 +97,7 @@ impl Moves {
 }
 
 /// The files of the packages that `program` checks whole, and not as they are [reached](Program.is_brought).
-pub fn whole_files(program: &Program) -> Vec<FileId> {
+pub fn whole_files(program: &Program) -> Result<Vec<FileId>, OutOfMemory> {
     program.sources
         .files()
         .ids()
@@ -112,7 +112,7 @@ pub fn whole_files(program: &Program) -> Vec<FileId> {
 }
 
 /// Every name in `files` that stands for what is declared, in order.
-pub fn links(program: &Program, files: &[FileId], moves: &Moves) -> Vec<Link> {
+pub fn links(program: &Program, files: &[FileId], moves: &Moves) -> Result<Vec<Link>, OutOfMemory> {
     mut links = Vec<Link>.new(program.heap)
     for file in files {
         let file = *file
@@ -130,11 +130,11 @@ pub fn links(program: &Program, files: &[FileId], moves: &Moves) -> Vec<Link> {
                         *meaning is .Binding(_),
                     ),
                 ),
-            )
+            )?
         }
     }
     links.as_mut_slice().sort_by(|a, b| a.compared_to(b))
-    links
+    Ok(links.move())
 }
 
 impl Link {
@@ -154,25 +154,25 @@ impl Link {
 impl Rename {
     /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
     /// end.
-    pub fn refusal(self: &Self, after: &Program) -> Option<String> {
+    pub fn refusal(self: &Self, after: &Program) -> Result<Option<String>, OutOfMemory> {
         let heap = after.heap
-        let wrong = new_error(&self.errors, after, Some(&self.renaming))
+        let wrong = new_error(&self.errors, after, Some(&self.renaming))?
         if wrong is Some(_) {
-            return wrong.move()
+            return Ok(wrong.move())
         }
         if entry_count(after) != self.entry_count {
-            return Some(String.from(heap, "a system starts the function `main`, by its name"))
+            return Ok(Some(String.from(heap, "a system starts the function `main`, by its name")?))
         }
-        let links = links(after, &self.files, &Moves.none(heap))
+        let links = links(after, &self.files, &Moves.none(heap))?
         mut nth = 0_usize
         while nth < links.len() && nth < self.expected.len() && links[nth] == self.expected[nth] {
             nth += 1
         }
         if nth == links.len() && nth == self.expected.len() {
-            return None
+            return Ok(None)
         }
         let link = if nth < links.len() { links[nth] } else { self.expected[nth] }
-        let at = place_text(after, FileId.new(link.file), link.start)
-        Some(String.from(heap, "a name would stand for another thing, at ${at}"))
+        let at = place_text(after, FileId.new(link.file), link.start)?
+        Ok(Some(String.from(heap, "a name would stand for another thing, at ${at}")?))
     }
 }

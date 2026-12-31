@@ -31,22 +31,25 @@ pub fn at_home{Random, Tasks}(
     heap: Heap,
     weather: Weather,
     port: u16,
-    job: &mut async fn{dyn Web}(&Listener) + Send,
-) {
+    job: &mut async fn{dyn Web}(&Listener) -> Result<(), OutOfMemory> + Send,
+) -> Result<(), OutOfMemory> {
     let world = World.new(heap, weather)
     for name in &["a", "b"] {
-        world.name(*name, &[HOME])
+        world.name(*name, &[HOME])?
     }
-    world.silence(SILENT)
+    world.silence(SILENT)?
     with Net = world.net() {
         with Clock = world.clock() {
-            world.run{Random}(async || {
+            let done: Result<(), OutOfMemory> = world.run{Random}(async || {
                 let listener = Net.listen(Address.any(port)) catch why { panic("${why}") }
-                job{Web}(&listener).await()
+                let done = job{Web}(&listener).await()
                 listener.move().close{Net}()
+                done
             })
+            done?
         }
     }
+    Ok(())
 }
 
 /// Runs `job` while requests are answered by `handler`. The server is to stop once `job` closes what it is given, and where it does not
@@ -57,8 +60,8 @@ pub async fn served{Web}(
     over: Over,
     limits: ServerLimits,
     handler: &async fn{dyn Web}(Request) + Sync,
-    job: &mut async fn{dyn Web}(&Channel<()>) + Send,
-) {
+    job: &mut async fn{dyn Web}(&Channel<()>) -> Result<(), OutOfMemory> + Send,
+) -> Result<(), OutOfMemory> {
     served_telling(heap, listener, over, limits, |_| { }, handler, job).await()
 }
 
@@ -70,9 +73,9 @@ pub async fn served_telling{Web}(
     limits: ServerLimits,
     refused: &fn(Refused) + Sync,
     handler: &async fn{dyn Web}(Request) + Sync,
-    job: &mut async fn{dyn Web}(&Channel<()>) + Send,
-) {
-    let stop = Channel<()>.new(heap, 0)
+    job: &mut async fn{dyn Web}(&Channel<()>) -> Result<(), OutOfMemory> + Send,
+) -> Result<(), OutOfMemory> {
+    let stop = Channel<()>.new(heap, 0)?
     let both = Tasks.join(
         async || serve(
             heap,
@@ -84,9 +87,11 @@ pub async fn served_telling{Web}(
             handler,
         ).await(),
         async || {
-            job{Web}(&stop).await()
+            let done = job{Web}(&stop).await()
             stop.close()
+            done
         },
     ).await()
     assert(both.left == Ok(()))
+    both.right
 }

@@ -142,10 +142,10 @@ impl Stream {
     }
 
     /// Takes some of the body.
-    pub fn put(self: &mut Self, bytes: &[u8]) -> Result<(), Malformed> {
+    pub fn put(self: &mut Self, bytes: &[u8]) -> Result<(), HttpError> {
         if self.left is Some(left) {
             if u64.from(bytes.len()) > left {
-                fail .WrongLength
+                fail .Malformed(.WrongLength)
             }
             self.left = Some(left - u64.from(bytes.len()))
         }
@@ -157,7 +157,7 @@ impl Stream {
             self.body.remove_range(0..self.read)
             self.read = 0
         }
-        self.body.push_all(bytes)
+        self.body.push_all(bytes)?
         Ok(())
     }
 

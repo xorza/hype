@@ -51,6 +51,8 @@ export enum TlsError {
     Name(error: ServerNameError),
     /// It ended with no word of the other end that no more comes, so what was read may lack its end.
     CutOff,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 /// The version of TLS that is spoken.
@@ -99,7 +101,10 @@ impl TlsStream {
         protocols: &[&Str],
         time: Duration,
     ) -> Result<TlsStream, TlsError> from (config, stream) {
-        let connection = Connection.client(heap, config, server_name, protocols)
+        let connection = Connection.client(heap, config, server_name, protocols) catch _ {
+            stream.move().close{Net}()
+            fail .OutOfMemory
+        }
         TlsStream.over(heap, stream.move(), connection.move(), time).await()
     }
 
@@ -113,7 +118,10 @@ impl TlsStream {
         protocols: &[&Str],
         time: Duration,
     ) -> Result<TlsStream, TlsError> from (config, stream) {
-        let connection = Connection.server(heap, config, protocols)
+        let connection = Connection.server(heap, config, protocols) catch _ {
+            stream.move().close{Net}()
+            fail .OutOfMemory
+        }
         TlsStream.over(heap, stream.move(), connection.move(), time).await()
     }
 
@@ -123,6 +131,10 @@ impl TlsStream {
         connection: Connection,
         time: Duration,
     ) -> Result<TlsStream, TlsError> from (connection, stream) {
+        let (reading:, writing:) = turns(heap) catch _ {
+            stream.move().close{Net}()
+            fail .OutOfMemory
+        }
         mut connection = connection.move()
         let since = Clock.now()
         let result = Tasks.timeout(
@@ -135,9 +147,7 @@ impl TlsStream {
         }
         let Connection(core:, deframer_buffer:) = connection.move()
         let (core:, sessions:) = core.move().into_traffic()
-        let reading = Channel<DeframerVecBuffer>.new(heap, 1)
         reading.try_send(deframer_buffer.move()).drop()
-        let writing = Channel<ByteQueue>.new(heap, 1)
         writing.try_send(ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT)).drop()
         Ok(
             TlsStream(
@@ -165,10 +175,13 @@ impl TlsStream {
     }
 
     /// The DNS name by which the client asked for the server, at either end, or `None` where it asked for none, as for an address.
-    export fn server_name<A: Alloc + Copy>(self: &Self, alloc: A) -> Option<String<A>> {
+    export fn server_name<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Option<String<A>>, OutOfMemory> {
         self.core.lock(|core| match core.common_state.server_name.as_ref() {
-            Some(name) => Some(String.from(alloc, name)),
-            None => None,
+            Some(name) => Ok(Some(String.from(alloc, name)?)),
+            None => Ok(None),
         })
     }
 
@@ -181,13 +194,24 @@ impl TlsStream {
 
     /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    export fn peer_certificates<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         self.core.lock(|core| core.common_state.peer_certificates(alloc))
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
-    export fn protocol<A: Alloc + Copy>(self: &Self, alloc: A) -> Option<String<A>> {
-        self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(alloc, name)) })
+    export fn protocol<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Option<String<A>>, OutOfMemory> {
+        self.core.lock(|core| {
+            Ok(match core.common_state.protocol() {
+                Some(name) => Some(String.from(alloc, name)?),
+                None => None,
+            })
+        })
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
@@ -220,7 +244,7 @@ impl TlsStream {
             })
             let handled = handled catch error {
                 self.send_left()
-                fail .Tls(error)
+                fail TlsError.from(error)
             }
             let in_handshake = match handled {
                 .Read(count) => return Ok(count),
@@ -231,7 +255,7 @@ impl TlsStream {
             self.send_left()
             // What was handled leaves room: a record has its end within it, and a message whose records take more is refused. It is an
             // error all the same, as the other end chooses what comes.
-            let room = buffer.unfilled(in_handshake) else { fail .Tls(.PeerSentOversizedRecord) }
+            let room = buffer.unfilled(in_handshake)? else { fail .Tls(.PeerSentOversizedRecord) }
             let count = self.stream.read{Net}(room).await()?
             if count == 0 {
                 fail .CutOff
@@ -298,7 +322,7 @@ impl TlsStream {
     }
 
     async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), TlsError> {
-        self.core.lock(|core| core.common_state.send_close_notify(.Finished))
+        self.core.lock(|core| core.common_state.send_close_notify(.Finished))?
         self.write_in_turn(queue, &[]).await()?
         self.stream.finish{Net}()?
         return Ok(())
@@ -388,21 +412,22 @@ impl TlsStream {
     /// Asks the other end for another handshake, as by TLS 1.2.
     @when(test)
     pub async fn ask_for_handshake{Net}(self: &Self) -> Result<(), TlsError> {
-        self.core.lock(|core| {
+        let done: Result<(), OutOfMemory> = self.core.lock(|core| {
             let common = &mut core.common_state
             // `HelloRequest`, which has nothing but its header.
-            let payload = Vec.from_slice(common.heap, &[0_u8, 0, 0, 0])
+            let payload = Vec.from_slice(common.heap, &[0_u8, 0, 0, 0])?
             common.send_msg(
                 &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
             )
         })
+        done?
         self.write(&[]).await()
     }
 
     /// Sends what tells the other end of an error, if it is still there, and gives the error.
     async fn told{Net}(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError {
         self.send(queue).await().drop()
-        TlsError.Tls(error)
+        TlsError.from(error)
     }
 
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
@@ -413,6 +438,13 @@ impl TlsStream {
         }
         return Ok(())
     }
+}
+
+/// What a task takes its turn to read by, and to write, of which none has one yet.
+fn turns(
+    heap: Heap,
+) -> Result<(reading: Channel<DeframerVecBuffer>, writing: Channel<ByteQueue>), OutOfMemory> {
+    Ok((reading: Channel.new(heap, 1)?, writing: Channel.new(heap, 1)?))
 }
 
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so. It has `time` from `since` on.
@@ -428,7 +460,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
             let count = stream.write_some{Net}(connection.sendable()).await() catch error {
                 // Why the other end is gone is told by what it sent, if that has come.
                 result?
-                fail .Net(error)
+                fail TlsError.from(error)
             }
             connection.sent(count)
         }
@@ -437,7 +469,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
             return Ok(())
         }
         // As in `read_in_turn`.
-        let room = connection.room() else { fail .Tls(.PeerSentOversizedRecord) }
+        let room = connection.room()? else { fail .Tls(.PeerSentOversizedRecord) }
         let count = stream.read{Net}(room).await()?
         if count == 0 {
             fail .CutOff
@@ -470,19 +502,26 @@ impl Show for TlsError {
             .Net(error) => out.write("${error}"),
             .Name(error) => out.write("${error}"),
             .CutOff => out.put("the connection was cut off"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for TlsError {
+    fn from(_error: OutOfMemory) -> TlsError {
+        TlsError.OutOfMemory
     }
 }
 
 impl From<Error> for TlsError {
     fn from(error: Error) -> TlsError {
-        TlsError.Tls(error)
+        if error == .OutOfMemory { TlsError.OutOfMemory } else { TlsError.Tls(error) }
     }
 }
 
 impl From<NetError> for TlsError {
     fn from(error: NetError) -> TlsError {
-        TlsError.Net(error)
+        if error == .OutOfMemory { TlsError.OutOfMemory } else { TlsError.Net(error) }
     }
 }
 
@@ -501,4 +540,10 @@ impl From<ChannelError> for TlsError {
             _ => unreachable(),
         }
     }
+}
+
+test "a lack of memory is told in one place" {
+    assert(TlsError.from(NetError.OutOfMemory) == .OutOfMemory)
+    assert(TlsError.from(Error.OutOfMemory) == .OutOfMemory)
+    assert(TlsError.from(NetError.Reset) == .Net(.Reset))
 }

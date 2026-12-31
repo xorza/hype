@@ -27,22 +27,27 @@ use packed.byte_sink.ByteSink
 use packed.byte_source.ByteSource
 use read_error.ReadError
 
-export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, lists: Lists) -> Vec<u8, A> {
+export fn write<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    lists: Lists,
+) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
-    write_to(alloc, value, lists, &mut out)
-    out.move()
+    write_to(alloc, value, lists, &mut out)?
+    Ok(out.move())
 }
 
-/// Writes after what is in `out`, whose room is kept from one value to the next. `alloc` is for columns alone.
+/// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was. `alloc` is for columns alone.
 export fn write_to<T: Encode, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     lists: Lists,
     out: &mut Vec<u8, A>,
-) {
+) -> Result<(), OutOfMemory> {
+    let start = out.len()
     mut to = ByteSink.new(alloc, replace(out, Vec.new(alloc)), lists)
     value.encode(&mut to)
-    *out = to.move().finish()
+    to.move().finish(out, start)
 }
 
 /// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.

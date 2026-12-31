@@ -64,49 +64,55 @@ impl Record {
 impl Question {
     /// The question for the addresses of a name, by a number the answer has too. `names.resolve` found the name to
     /// be one.
-    local fn new(heap: Heap, id: u16, name: &Str, record: Record, has_size: bool) -> Question {
+    local fn new(
+        heap: Heap,
+        id: u16,
+        name: &Str,
+        record: Record,
+        has_size: bool,
+    ) -> Result<Question, OutOfMemory> {
         mut bytes = Vec<u8>.new(heap)
-        push(&mut bytes, id)
+        push(&mut bytes, id)?
         // One question, whose answer the server is to look for itself, and a record after it where it tells the room.
         for word in &[0x0100_u16, 1, 0, 0, if has_size { 1 } else { 0 }] {
-            push(&mut bytes, *word)
+            push(&mut bytes, *word)?
         }
         let plain = name.strip_suffix(".") else name
         for label in plain.split(".") {
-            bytes.push(u8.from(label.len()))
-            bytes.push_all(label.as_bytes())
+            bytes.push(u8.from(label.len()))?
+            bytes.push_all(label.as_bytes())?
         }
-        bytes.push(0)
-        push(&mut bytes, record.number())
-        push(&mut bytes, IN)
+        bytes.push(0)?
+        push(&mut bytes, record.number())?
+        push(&mut bytes, IN)?
         let asked_end = bytes.len()
         if has_size {
             // Of no name, the room in the place of a class, and nothing more to say.
-            bytes.push(0)
+            bytes.push(0)?
             for word in &[OPT, MESSAGE_MAX, 0, 0, 0] {
-                push(&mut bytes, *word)
+                push(&mut bytes, *word)?
             }
         }
-        Question(bytes: bytes.move(), asked_end:, record:, has_size:)
+        Ok(Question(bytes: bytes.move(), asked_end:, record:, has_size:))
     }
 
     @when(test)
-    local fn name(self: &Self, heap: Heap) -> String {
+    local fn name(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         mut name = String.new(heap)
         mut at = HEADER_SIZE
         while self.bytes[at] != 0 {
             if !name.is_empty() {
-                name.append(".")
+                name.append(".")?
             }
             let end = at + 1 + usize.from(self.bytes[at])
-            name.append(Str.from_bytes(&self.bytes.as_slice()[at + 1..end]) else "?")
+            name.append(Str.from_bytes(&self.bytes.as_slice()[at + 1..end]) else "?")?
             at = end
         }
-        name
+        Ok(name.move())
     }
 }
 
-fn push(bytes: &mut Vec<u8>, word: u16) {
+fn push(bytes: &mut Vec<u8>, word: u16) -> Result<(), OutOfMemory> {
     mut both = [0_u8, 0]
     word.put_be(&mut both)
     bytes.push_all(&both)
@@ -233,44 +239,47 @@ local fn answer_of(
     asked: &[u8],
     flags: (high: u8, low: u8),
     records: &[&[u8]],
-) -> Vec<u8> {
+) -> Result<Vec<u8>, OutOfMemory> {
     // The question ends after its name, by an empty label, its kind and its class.
     let end = past_name(asked, HEADER_SIZE) else { panic("a question has a name") }
-    mut answer = Vec<u8>.from_slice(heap, &asked[..end + 4])
+    mut answer = Vec<u8>.from_slice(heap, &asked[..end + 4])?
     answer[2] = flags.high
     answer[3] = flags.low
     answer[7] = u8.from(records.len())
     answer[11] = 0
     for record in records {
-        answer.push_all(*record)
+        answer.push_all(*record)?
     }
-    answer
+    Ok(answer.move())
 }
 
-test "a question is written as RFC 1035 has it" fn(heap: Heap) {
-    let asked = Question.new(heap, 0x1234, "ab.c.", .V6, false)
+test "a question is written as RFC 1035 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let asked = Question.new(heap, 0x1234, "ab.c.", .V6, false)?
     let start = [0x12_u8, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0]
     let name = [2_u8, 97, 98, 1, 99, 0, 0, 28, 0, 1]
     assert(&asked.bytes.as_slice()[..11] == &start)
     assert(asked.bytes[11] == 0)
     assert(&asked.bytes.as_slice()[12..] == &name)
     // One that tells its room has a record more.
-    let asked = Question.new(heap, 0x1234, "ab.c.", .V6, true)
+    let asked = Question.new(heap, 0x1234, "ab.c.", .V6, true)?
     assert(&asked.bytes.as_slice()[..11] == &start)
     assert(asked.bytes[11] == 1)
     assert(&asked.bytes.as_slice()[12..22] == &name)
     assert(&asked.bytes.as_slice()[22..] == &[0, 0, 0x29, 4, 0xd0, 0, 0, 0, 0, 0, 0])
+    Ok(())
 }
 
-test "an answer gives the addresses of its question alone" fn(heap: Heap) {
+test "an answer gives the addresses of its question alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for has_size in &[false, true] {
-        let asked = Question.new(heap, 7, "ab.c", .V4, *has_size)
+        let asked = Question.new(heap, 7, "ab.c", .V4, *has_size)?
         let sent = asked.bytes.as_slice()
         // Another name it goes by, whose own is told by where it stands, then two addresses.
         let alias = [0xc0_u8, 12, 0, 5, 0, 1, 0, 0, 0, 9, 0, 3, 1, 100, 0]
         let first = [1_u8, 100, 0, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1]
         let second = [0xc0_u8, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 2]
-        let good = answer_of(heap, sent, (high: 0x81, low: 0x80), &[&alias, &first, &second])
+        let good = answer_of(heap, sent, (high: 0x81, low: 0x80), &[&alias, &first, &second])?
         mut ips = Addresses.new()
         assert(read_answer(&good, &asked, &mut ips) == .Given)
         assert(ips.as_slice() == &[.V4([192, 0, 2, 1]), .V4([192, 0, 2, 2])])
@@ -294,7 +303,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
             (high: 0x81, low: 0x00, more: 0, reply: .Failed),
             (high: 0x81, low: 0x00, more: 1, reply: .Given),
         ] {
-            mut answer = answer_of(heap, sent, (high: *high, low: *low), &[])
+            mut answer = answer_of(heap, sent, (high: *high, low: *low), &[])?
             answer[11] = *more
             assert(read_answer(&answer, &asked, &mut ips) == *reply)
             assert(ips.as_slice().len() == 2)
@@ -304,23 +313,24 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         assert(read_answer(&bare, &asked, &mut ips) == no_size)
         assert(read_answer(&bare[..11], &asked, &mut ips) == .Other)
         // Of another number, and of another name.
-        let other = Question.new(heap, 8, "ab.c", .V4, *has_size)
+        let other = Question.new(heap, 8, "ab.c", .V4, *has_size)?
         assert(read_answer(&good, &other, &mut ips) == .Other)
         assert(read_answer(&bare, &other, &mut ips) == .Other)
-        let other = Question.new(heap, 7, "ab.d", .V4, *has_size)
+        let other = Question.new(heap, 7, "ab.d", .V4, *has_size)?
         assert(read_answer(&good, &other, &mut ips) == .Other)
-        let same = Question.new(heap, 7, "AB.c", .V4, *has_size)
+        let same = Question.new(heap, 7, "AB.c", .V4, *has_size)?
         assert(read_answer(&good, &same, &mut ips) == .Given)
         assert(ips.as_slice().len() == 4)
     }
+    Ok(())
 }
 
-test "of many addresses the first are kept" fn(heap: Heap) {
-    let asked = Question.new(heap, 7, "a", .V4, true)
-    mut answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[])
+test "of many addresses the first are kept" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let asked = Question.new(heap, 7, "a", .V4, true)?
+    mut answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[])?
     answer[7] = 40
     for nth in 0..40_u8 {
-        answer.push_all(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, nth])
+        answer.push_all(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, nth])?
     }
     mut ips = Addresses.new()
     assert(read_answer(&answer, &asked, &mut ips) == .Given)
@@ -328,17 +338,21 @@ test "of many addresses the first are kept" fn(heap: Heap) {
     for nth in 0..16_u8 {
         assert(ips.as_slice()[usize.from(nth)] == .V4([192, 0, 2, nth]))
     }
+    Ok(())
 }
 
-test "an address of this machine is told as one, however a server writes it" fn(heap: Heap) {
-    let asked = Question.new(heap, 7, "ab.c", .V6, false)
+test "an address of this machine is told as one, however a server writes it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let asked = Question.new(heap, 7, "ab.c", .V6, false)?
     // `::ffff:127.0.0.1`
     let record = [
         0xc0_u8, 12, 0, 28, 0, 1, 0, 0, 0, 9, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127,
         0, 0, 1,
     ]
-    let answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[&record])
+    let answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[&record])?
     mut ips = Addresses.new()
     assert(read_answer(&answer, &asked, &mut ips) == .Given)
     assert(ips.as_slice() == &[.V4([127, 0, 0, 1])])
+    Ok(())
 }

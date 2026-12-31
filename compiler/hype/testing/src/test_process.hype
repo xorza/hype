@@ -50,12 +50,14 @@ impl Run {
             folder: Some(place.folder),
             streams: .Read(input),
         )
+        let room = Vec.filled(heap, 0x2000, 0_u8)?
+        let child = Child.start{Processes}(&command)?
         Ok(
             Run(
-                child: Child.start{Processes}(&command)?,
+                child: child.move(),
                 output: Tail.new(heap),
                 error: Tail.new(heap),
-                room: Vec.filled(heap, 0x2000, 0_u8),
+                room: room.move(),
             ),
         )
     }
@@ -64,7 +66,7 @@ impl Run {
     export fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
         mut run = self.move()
         loop {
-            match run.child.read{Processes}(&mut run.room, until) {
+            let kept = match run.child.read{Processes}(&mut run.room, until) {
                 Ok(.Output(count)) => run.output.push(&run.room[..count]),
                 Ok(.Error(count)) => run.error.push(&run.room[..count]),
                 Ok(.Late) => return Ok(.Late(run.move())),
@@ -73,6 +75,10 @@ impl Run {
                     run.move().stop()
                     fail cause
                 },
+            }
+            if kept is Err(_) {
+                run.move().stop()
+                fail .OutOfMemory
             }
         }
         let Run(child:, output:, error:, ..) = run.move()
@@ -160,17 +166,17 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
         let ChildScript(ended:, output:, after:) = self.script.child(command)?
         let child = ScriptedChild(
             ended:,
-            output: String.from(self.heap, output),
+            output: String.from(self.heap, output)?,
             after:,
             is_late: false,
             is_killed: false,
             is_waited: false,
         )
-        let nth = self.children.lock(move |children| {
-            children.push(child.move())
-            children.len() - 1
+        let nth: Result<usize, OutOfMemory> = self.children.lock(move |children| {
+            children.push(child.move())?
+            Ok(children.len() - 1)
         })
-        let process = i64.wrapping_from(nth)
+        let process = i64.wrapping_from(nth?)
         Ok(ChildFiles(process:))
     }
 
@@ -246,16 +252,20 @@ fn late{Clock, Processes}(heap: Heap, name: &Str) -> Run from Processes {
     }
 }
 
-test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
+@when(test)
+fn is_whole(heap: Heap, outcome: &Outcome) -> Result<bool, OutOfMemory> {
+    Ok(outcome.ended == .Exited(3) && outcome.output.text(heap)?.as_str() == "out")
+}
+
+test "a run is read until it ends, or a moment is past" fn{Clock}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
-    let is_whole = |outcome: &Outcome| {
-        outcome.ended == .Exited(3) && outcome.output.text(heap).as_str() == "out"
-    }
     with Processes = &children {
         let run = late(heap, "ends")
-        assert(&run.move().to_end() is Ok(outcome) && is_whole(outcome))
-        assert(&run_to_end(heap, place, &["ends"]) is Ok(outcome) && is_whole(outcome))
+        assert(&run.move().to_end() is Ok(outcome) && is_whole(heap, outcome)?)
+        assert(&run_to_end(heap, place, &["ends"]) is Ok(outcome) && is_whole(heap, outcome)?)
         late(heap, "never").stop()
     }
     children.children.lock(|children| {
@@ -265,4 +275,5 @@ test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
             assert(children[nth].is_killed == (nth == 2))
         }
     })
+    Ok(())
 }

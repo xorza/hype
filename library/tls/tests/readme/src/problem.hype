@@ -9,6 +9,13 @@ export enum Problem {
     Net(error: NetError),
     Tls(error: TlsError),
     Trust(error: TrustError),
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Problem {
+    fn from(_error: OutOfMemory) -> Problem {
+        Problem.OutOfMemory
+    }
 }
 
 impl From<KeyError> for Problem {

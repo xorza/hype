@@ -14,8 +14,8 @@ struct Item { name: String, health: i32, holder: Option<Id<Item>> }
 
 struct Burning { seconds: i32 }
 
-fn item(heap: Heap, name: &Str, health: i32) -> Item {
-    Item(name: String.from(heap, name), health:, holder: None)
+fn item(heap: Heap, name: &Str, health: i32) -> Result<Item, OutOfMemory> {
+    Ok(Item(name: String.from(heap, name)?, health:, holder: None))
 }
 
 fn say{Out}(items: &SlotMap<Item>) {
@@ -29,21 +29,21 @@ fn say{Out}(items: &SlotMap<Item>) {
     }
 }
 
-fn fight{Out}(heap: Heap) {
+fn fight{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut items = SlotMap<Item>.new(heap)
-    let orc = items.add(item(heap, "orc", 10))
-    let sword = items.add(item(heap, "sword", 4))
+    let orc = items.add(item(heap, "orc", 10)?)?
+    let sword = items.add(item(heap, "sword", 4)?)?
     items[sword].holder = Some(orc)
     mut burning = SideTable<Item, Burning>.new(heap)
-    burning.insert(orc, Burning(seconds: 3)).drop()
+    burning.insert(orc, Burning(seconds: 3))?.drop()
     say(&items)
 
-    let left = items.update(orc, |item, others| {
+    let left: Option<Result<i32, OutOfMemory>> = items.update(orc, |item, others| {
         item.health -= others[sword].health
-        others.add(self_made(heap, item)).drop()
-        item.health
+        others.add(self_made(heap, item)?)?.drop()
+        Ok(item.health)
     })
-    Out.print(left else 0)
+    Out.print((left else Ok(0))?)
     items.keep(|_, item| item.health != 6 || item.name.len() > 3)
     say(&items)
     Out.print("${items.contains(orc)} ${burning.contains(orc)}")
@@ -51,10 +51,10 @@ fn fight{Out}(heap: Heap) {
     Out.print("${burning.len()} ${items.len()}")
 
     // In the slot of the orc, whose id finds it no more.
-    let elf = items.add(item(heap, "elf", 7))
+    let elf = items.add(item(heap, "elf", 7)?)?
     Out.print("${orc} ${elf} ${orc == elf} ${items.get(orc) is None}")
-    burning.insert(elf, Burning(seconds: 1)).drop()
-    Out.print(burning.insert(orc, Burning(seconds: 9)) is Some(Burning(seconds: 9)))
+    burning.insert(elf, Burning(seconds: 1))?.drop()
+    Out.print(burning.insert(orc, Burning(seconds: 9))? is Some(Burning(seconds: 9)))
     for (id:, value:) in &mut burning {
         value.seconds += items[id].health
     }
@@ -62,19 +62,20 @@ fn fight{Out}(heap: Heap) {
     for (value:, ..) in items.move() {
         Out.print(&value.name)
     }
+    Ok(())
 }
 
 /// What the item leaves behind.
-fn self_made(heap: Heap, of: &Item) -> Item {
-    Item(name: String.from(heap, "shadow of ${of.name}"), health: 0, holder: None)
+fn self_made(heap: Heap, of: &Item) -> Result<Item, OutOfMemory> {
+    Ok(Item(name: String.from(heap, "shadow of ${of.name}")?, health: 0, holder: None))
 }
 
 /// Past the ends of a few runs, on an arena, and values that take no byte.
-fn many{Out}(heap: Heap) {
-    let arena = Arena.new(heap)
+fn many{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
     mut squares = SlotMap<u64, &Arena>.new(&arena)
     for n in 0..300_u64 {
-        squares.add(n * n).drop()
+        squares.add(n * n)?.drop()
     }
     squares.keep(|_, value| *value % 7 == 1)
     mut sum = 0_u64
@@ -84,14 +85,15 @@ fn many{Out}(heap: Heap) {
     Out.print("${squares.len()} ${sum}")
     mut marks = SlotMap<()>.new(heap)
     for _ in 0..100_i32 {
-        marks.add(()).drop()
+        marks.add(())?.drop()
     }
     Out.print(marks.len())
     marks.clear()
     Out.print(marks.is_empty())
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    fight(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    fight(heap)?
     many(heap)
 }

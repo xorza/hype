@@ -22,10 +22,10 @@ pub fn named(text: &Str) -> ServerName {
 pub struct Cast { heap: Heap, pub root: Party, of_root: Vec<u8> }
 
 impl Cast {
-    pub fn new(heap: Heap) -> Cast {
-        let root = Party.new(heap, "root", 1)
-        let of_root = authority(heap, &root, &root)
-        Cast(heap:, root: root.move(), of_root: of_root.move())
+    pub fn new(heap: Heap) -> Result<Cast, OutOfMemory> {
+        let root = Party.new(heap, "root", 1)?
+        let of_root = authority(heap, &root, &root)?
+        Ok(Cast(heap:, root: root.move(), of_root: of_root.move()))
     }
 
     pub fn authorities(self: &Self) -> Authorities {
@@ -38,13 +38,17 @@ impl Cast {
         Trust.of(self.authorities())
     }
 
-    pub fn server{Clock, Random}(self: &Self, name: &Str, seed: u8) -> ServerConfig {
-        let party = Party.new(self.heap, name, seed)
-        ServerConfig.new(self.heap, party.certified(self.heap, &[&self.of_server(&party, name)]))
+    pub fn server{Clock, Random}(
+        self: &Self,
+        name: &Str,
+        seed: u8,
+    ) -> Result<ServerConfig, OutOfMemory> {
+        let party = Party.new(self.heap, name, seed)?
+        ServerConfig.new(self.heap, party.certified(self.heap, &[&self.of_server(&party, name)?])?)
     }
 
-    pub fn of_server(self: &Self, party: &Party, name: &Str) -> Vec<u8> {
-        let san = dns_name(self.heap, name)
+    pub fn of_server(self: &Self, party: &Party, name: &Str) -> Result<Vec<u8>, OutOfMemory> {
+        let san = dns_name(self.heap, name)?
         let extensions = [san.as_slice(), &IS_SERVER]
         certificate(self.heap, party, &self.root, Params.new(&extensions))
     }
@@ -60,13 +64,13 @@ pub fn joined{Clock, Random}(
     client: &mut Connection,
     server: &mut Connection,
     change: &mut fn(&mut Vec<u8>),
-) -> Joined {
+) -> Result<Joined, OutOfMemory> {
     mut ends = Joined(client: Ok(()), server: Ok(()))
     while !client.sendable().is_empty() || !server.sendable().is_empty() {
-        carry(heap, client, server, change, &mut ends.server)
-        carry(heap, server, client, change, &mut ends.client)
+        carry(heap, client, server, change, &mut ends.server)?
+        carry(heap, server, client, change, &mut ends.client)?
     }
-    ends
+    Ok(ends.move())
 }
 
 fn carry{Clock, Random}(
@@ -75,8 +79,8 @@ fn carry{Clock, Random}(
     to_end: &mut Connection,
     change: &mut fn(&mut Vec<u8>),
     result: &mut Result<(), Error>,
-) {
-    mut bytes = Vec.from_slice(heap, from_end.sendable())
+) -> Result<(), OutOfMemory> {
+    mut bytes = Vec.from_slice(heap, from_end.sendable())?
     from_end.sent(bytes.len())
     if !bytes.is_empty() {
         change(&mut bytes)
@@ -84,13 +88,14 @@ fn carry{Clock, Random}(
             *result = given(to_end, &bytes)
         }
     }
+    Ok(())
 }
 
 /// Has a connection take `bytes`, in pieces of the room it has.
 pub fn given{Clock, Random}(connection: &mut Connection, bytes: &[u8]) -> Result<(), Error> {
     mut done = 0_usize
     while done < bytes.len() {
-        let room = connection.room() else { panic("it wants more, and has no room for it") }
+        let room = connection.room()? else { panic("it wants more, and has no room for it") }
         let count = min(room.len(), bytes.len() - done)
         (&mut room[..count]).copy_from(&bytes[done..done + count])
         connection.received(count)

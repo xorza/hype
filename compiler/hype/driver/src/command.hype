@@ -162,8 +162,8 @@ impl Format {
             return Ok(.Input)
         }
         fail .Wrong(
-            error: .Other(String.from(heap, "`--stdin` goes without `${beside}`")),
-            command: String.from(heap, "hype fmt"),
+            error: .Other(String.from(heap, "`--stdin` goes without `${beside}`")?),
+            command: String.from(heap, "hype fmt")?,
         )
     }
 }
@@ -186,7 +186,7 @@ pub struct Add {
 }
 
 impl Add {
-    pub fn wanted(self: &Self, heap: Heap) -> Wanted {
+    pub fn wanted(self: &Self, heap: Heap) -> Result<Wanted, OutOfMemory> {
         let folder = match &self.folder {
             Some(folder) => Some(folder.path.as_str()),
             None => None,
@@ -195,11 +195,13 @@ impl Add {
             Some(name) => Some(name.at),
             None => None,
         }
-        Wanted(
-            repository: self.repository.repository.copy(heap),
-            folder:,
-            label: text(&self.as),
-            at:,
+        Ok(
+            Wanted(
+                repository: self.repository.repository.copy(heap)?,
+                folder:,
+                label: text(&self.as),
+                at:,
+            ),
         )
     }
 }
@@ -243,8 +245,8 @@ pub enum Dump {
 pub struct TargetName { pub target: Target }
 
 impl Value for TargetName {
-    fn read(_heap: Heap, text: &Str) -> Option<TargetName> {
-        Some(TargetName(target: Target.from_name(text)?))
+    fn read(_heap: Heap, text: &Str) -> Result<Option<TargetName>, OutOfMemory> {
+        Ok(Some(TargetName(target: (Target.from_name(text) else { return Ok(None) }))))
     }
 
     fn takes(out: &mut Writer) {
@@ -261,9 +263,9 @@ impl Value for TargetName {
 pub struct Count { pub number: u32 }
 
 impl Value for Count {
-    fn read(_heap: Heap, text: &Str) -> Option<Count> {
-        let number = u32.parse(text) catch _ { return None }
-        (number > 0).then(|| Count(number:))
+    fn read(_heap: Heap, text: &Str) -> Result<Option<Count>, OutOfMemory> {
+        let number = u32.parse(text) catch _ { return Ok(None) }
+        Ok((number > 0).then(|| Count(number:)))
     }
 
     fn takes(out: &mut Writer) {
@@ -279,8 +281,8 @@ impl Value for Count {
 pub struct Address { pub repository: Repository }
 
 impl Value for Address {
-    fn read(heap: Heap, text: &Str) -> Option<Address> {
-        Some(Address(repository: Repository.new(heap, text)?))
+    fn read(heap: Heap, text: &Str) -> Result<Option<Address>, OutOfMemory> {
+        Ok(Some(Address(repository: (Repository.new(heap, text)? else { return Ok(None) }))))
     }
 
     fn takes(out: &mut Writer) {
@@ -296,8 +298,8 @@ impl Value for Address {
 pub struct InnerFolder { pub path: String }
 
 impl Value for InnerFolder {
-    fn read(heap: Heap, text: &Str) -> Option<InnerFolder> {
-        is_inward(text).then(|| InnerFolder(path: String.from(heap, text)))
+    fn read(heap: Heap, text: &Str) -> Result<Option<InnerFolder>, OutOfMemory> {
+        Ok(if is_inward(text) { Some(InnerFolder(path: String.from(heap, text)?)) } else { None })
     }
 
     fn takes(out: &mut Writer) {
@@ -314,8 +316,8 @@ impl Value for InnerFolder {
 pub struct AtName { pub at: At }
 
 impl Value for AtName {
-    fn read(_heap: Heap, text: &Str) -> Option<AtName> {
-        Some(AtName(at: At.of_text(text)?))
+    fn read(_heap: Heap, text: &Str) -> Result<Option<AtName>, OutOfMemory> {
+        Ok(Some(AtName(at: (At.of_text(text) else { return Ok(None) }))))
     }
 
     fn takes(out: &mut Writer) {

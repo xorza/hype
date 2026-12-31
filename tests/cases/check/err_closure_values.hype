@@ -42,13 +42,14 @@ fn changes() {
     let e = shared(1)
 }
 
-fn gives(heap: Heap) {
+fn gives(heap: Heap) -> Result<(), OutOfMemory> {
     let p = Player(hp: 1)
     let give = move |x: i32| eat(p.move())
     let a = apply(&give)
-    let b: Box<fn(i32) -> i32> = Box.new(heap, give.move())
+    let b: Box<fn(i32) -> i32> = Box.new(heap, give.move())?
     let r = Player(hp: 1)
     let by_reference = |x: i32| eat(r.move())
+    Ok(())
 }
 
 fn uncopied() {
@@ -203,7 +204,7 @@ fn of_copyables(n: i32, pair: (a: i32, b: i32)) {
 fn lent_box(f: &fn() -> Option<Box<i32>>) { f().drop() }
 
 // What it gives of a capture that is not copied is moved.
-fn gives_captured(heap: Heap) {
+fn gives_captured(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<Box<i32>>.new(heap)
     let x = v.pop()
     let g = move || x
@@ -213,11 +214,11 @@ fn gives_captured(heap: Heap) {
     let held = move || g()
     held().drop()
     lent_box(&held)
-    v.push(Box.new(heap, 1_i32))
+    v.push(Box.new(heap, 1_i32)?)
 }
 
 // Taken as one that is called again, or of what it holds by reference.
-fn stated_lent(heap: Heap) {
+fn stated_lent(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<Box<i32>>.new(heap)
     let x = v.pop()
     let again: &fn() -> Option<Box<i32>> = move || x
@@ -230,7 +231,7 @@ fn stated_lent(heap: Heap) {
     let calls: &mut fn() -> Option<Box<i32>> = move || g()
     let through = &g
     through().drop()
-    v.push(Box.new(heap, 1_i32))
+    v.push(Box.new(heap, 1_i32)?)
 }
 
 // Called through a reference, where it gives away what it captured.
@@ -247,7 +248,7 @@ fn called_behind(p: Box<i32>) {
 }
 
 // It is copied, and lent to change what it holds.
-fn unchanging(heap: Heap) {
+fn unchanging(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<i32>.new(heap)
     let x = v.pop()
     mut n = 0_i32
@@ -260,13 +261,13 @@ fn unchanging(heap: Heap) {
 }
 
 // The second call is of what the first gave away.
-fn called_twice(heap: Heap) {
+fn called_twice(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<Box<i32>>.new(heap)
     let x = v.pop()
     let g = move || x
     g().drop()
     g().drop()
-    v.push(Box.new(heap, 1_i32))
+    v.push(Box.new(heap, 1_i32)?)
 }
 
 // A reference to a closure is no closure given away, which a `fn` held by value takes.
@@ -276,7 +277,7 @@ fn lent_where_given() {
 }
 
 // Known at the end alone, as what `x` holds is stated last, and told beside another mistake in the body.
-fn given_away_late(heap: Heap) {
+fn given_away_late(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<Box<i32>>.new(heap)
     let x = v.pop()
     let inside: &mut fn() -> Option<Box<i32>> = move || {
@@ -284,7 +285,7 @@ fn given_away_late(heap: Heap) {
         inner()
         inner()
     }
-    v.push(Box.new(heap, 1_i32))
+    v.push(Box.new(heap, 1_i32)?)
 }
 
 // A call lends a closure that changes what it captured as `&mut`, for as long as it runs.

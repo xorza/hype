@@ -14,23 +14,24 @@ use std.out.Out
 use tree.found
 use words.{hash_of, words}
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // Of no size does the compiler know anything.
     Out.print("fib ${fib(hidden(20))}")
-    Out.print("primes ${primes_below(heap, hidden(1000))}")
+    Out.print("primes ${primes_below(heap, hidden(1000))?}")
     let n = hidden(10_usize)
-    let a = counted(heap, n, 1)
-    let b = counted(heap, n, 2)
-    Out.print("product ${product(heap, &a, &b, n)[n]}")
-    mut values = unsorted(heap, hidden(100))
+    let a = counted(heap, n, 1)?
+    let b = counted(heap, n, 2)?
+    Out.print("product ${product(heap, &a, &b, n)?[n]}")
+    mut values = unsorted(heap, hidden(100))?
     heap_sort(&mut values)
     Out.print("sorted ${values[50]}")
     mut bodies = sun_and_planets()
     advance(&mut bodies, 0.01, hidden(100))
     Out.print("energy ${energy(&bodies)}")
     Out.print("turns ${turns_of(hidden(20))}")
-    Out.print("hash ${hash_of(&words(heap, hidden(100)))}")
-    Out.print("bytes ${sum_of(&bytes(heap, hidden(1000)))}")
-    Out.print("flips ${flips_of(heap, hidden(6)).checksum}")
-    Out.print("found ${found(heap, hidden(100))}")
+    Out.print("hash ${hash_of(&words(heap, hidden(100))?)}")
+    Out.print("bytes ${sum_of(&bytes(heap, hidden(1000))?)}")
+    Out.print("flips ${flips_of(heap, hidden(6))?.checksum}")
+    Out.print("found ${found(heap, hidden(100))?}")
+    Ok(())
 }

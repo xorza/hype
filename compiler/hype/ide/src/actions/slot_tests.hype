@@ -105,10 +105,10 @@ comptime VALUES: Array<&Str, 41> = [
 ]
 
 /// The body of a function that has `value` at a place.
-fn body_of(heap: Heap, place: &Str, value: &Str) -> (ast: Ast, text: String) {
+fn body_of(heap: Heap, place: &Str, value: &Str) -> Result<(ast: Ast, text: String), OutOfMemory> {
     let (before:, after:) = (place.split_once(HOLE) else { panic("a place has a hole") })
-    let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")
-    (ast: Ast.parse(heap, &text), text: text.move())
+    let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")?
+    Ok((ast: Ast.parse(heap, &text)?, text: text.move()))
 }
 
 /// The one statement of such a body.
@@ -121,41 +121,43 @@ fn statement(ast: &Ast) -> Node {
 }
 
 /// Appends the kinds of the nodes of `node`, what is in parentheses as what it is.
-fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) {
+fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) -> Result<(), OutOfMemory> {
     if ast.node(node) is .Paren(inner) {
         return append_kinds(heap, ast, inner, out)
     }
-    out.append(ast.node(node).name())
-    out.append("(")
+    out.append(ast.node(node).name())?
+    out.append("(")?
     mut parts = Vec<NodeId>.new(heap)
-    ast.children(node, &mut parts)
+    ast.children(node, &mut parts)?
     for part in &parts {
-        append_kinds(heap, ast, *part, out)
+        append_kinds(heap, ast, *part, out)?
     }
     out.append(")")
 }
 
-test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
+test "a value takes parentheses where the parser asks for them" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut wrong = String.new(heap)
     for place in &PLACES {
-        let (ast:, text:) = body_of(heap, *place, HOLE)
+        let (ast:, text:) = body_of(heap, *place, HOLE)?
         assert(ast.errors().is_empty())
-        let parents = Parents.new(heap, &ast)
+        let parents = Parents.new(heap, &ast)?
         let hole = ast.ids().find(|node| {
             ast.node(*node) == .Name &&
                 token_text(ast.tokens(), &text, ast.first_token(*node)) == HOLE
         }) else { panic("it is there") }
         let slot = Slot.of(&ast, &parents, hole)
         for value in &VALUES {
-            let apart = String.from(heap, "(${*value})")
+            let apart = String.from(heap, "(${*value})")?
             mut meant = String.new(heap)
-            let (ast: whole, ..) = body_of(heap, *place, &apart)
-            append_kinds(heap, &whole, whole.root(), &mut meant)
-            let (ast: bare, ..) = body_of(heap, *place, *value)
+            let (ast: whole, ..) = body_of(heap, *place, &apart)?
+            append_kinds(heap, &whole, whole.root(), &mut meant)?
+            let (ast: bare, ..) = body_of(heap, *place, *value)?
             mut kinds = String.new(heap)
-            append_kinds(heap, &bare, bare.root(), &mut kinds)
+            append_kinds(heap, &bare, bare.root(), &mut kinds)?
             let is_alike = bare.errors().is_empty() && kinds == meant
-            let (ast: alone, ..) = body_of(heap, HOLE, *value)
+            let (ast: alone, ..) = body_of(heap, HOLE, *value)?
             let node = statement(&alone)
             let is_apart = slot.is_apart(node)
             // A block, and what ends with a whole expression, is easier to read in them, or has something after it further out.
@@ -176,9 +178,10 @@ test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
                 is_alike
             }
             if !is_right {
-                wrong.append("${*value} in ${*place}\n")
+                wrong.append("${*value} in ${*place}\n")?
             }
         }
     }
     assert(wrong.as_str() == "")
+    Ok(())
 }

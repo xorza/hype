@@ -38,27 +38,36 @@ comptime ABOUT: About = About(
 )
 
 // Why the server did not start: `main` prints it on the standard error, and the status is 1.
-struct StartError { address: Address, error: NetError }
+enum StartError { NotListening(address: Address, error: NetError), OutOfMemory }
+
+impl From<OutOfMemory> for StartError {
+    fn from(_error: OutOfMemory) -> StartError {
+        StartError.OutOfMemory
+    }
+}
 
 impl Show for StartError {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("${self.address}: ${self.error}")
+        match self {
+            .NotListening(address:, error:) => out.write("${address}: ${error}"),
+            .OutOfMemory => out.write("${OutOfMemory()}"),
+        }
     }
 }
 
 async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartError> {
     let server = Server.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let address = Address.local(server.port)
-    let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
+    let listener = Net.listen(address) catch error { fail .NotListening(address:, error:) }
+    defer listener.move().close{Net}()
     Out.print("listening at ${listener.address() else address}")
     Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
         // It is over with the connection either way.
         echo(heap, &stream).await() catch _ { }
         stream.move().close{Net}()
-    }).await()
-    listener.move().close{Net}()
+    }).await()?
     Ok(0)
 }
 
@@ -79,7 +88,7 @@ async fn next{Net, Tasks, Out}(listener: &Listener) -> Option<Stream> {
 }
 
 async fn echo{Net, Tasks}(heap: Heap, stream: &Stream) -> Result<(), NetError> {
-    mut room = Vec.filled(heap, 4096, 0_u8)
+    mut room = Vec.filled(heap, 4096, 0_u8)?
     loop {
         let echoed: Result<usize, NetError> = Tasks.timeout(QUIET_MAX, async || {
             let len = stream.read{Net}(&mut room).await()?

@@ -8,18 +8,19 @@ use mir.own.{push_own, push_start, settle_own}
 use mir.start.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.Program
 use program.bench.bench_ty
-use program.closures.ClosureEffect
+use program.closures.{ClosureEffect, or_too_large}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.DefId
 use program.entry.{Entry, StartError, Test, TestRuns, Tests}
 use program.error.lang_error.{LangError, LangUse}
-use program.goal.self_arg
+use program.goal.{or_unmet, self_arg}
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
 use program.layouts.NO_BOUNDS
 use program.names.{args_ty, item_name, test_kind, test_name}
 use program.package.{PackageId, PathId}
 use program.progress.Part
+use program.reported.or_reported
 use program.signature.Signature
 use program.ty.{Arg, ArgsId, ClosureTy, TupleField, TyId}
 use program.types.NO_ARGS
@@ -58,28 +59,28 @@ struct Started {
 /// Finds the `fn main` of each package of `part`, in its module `main`, and makes the instance of it its
 /// run starts at, or reports why there is none. Then as much for the tests and the benches: those of a
 /// dependency, and what is not built of the two, are held to their shape and never run.
-local fn entries(program: &mut Program, part: Part) {
-    let main = program.symbols.intern("main")
-    let path = program.paths.intern(&[main])
+local fn entries(program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
+    let main = program.symbols.intern("main")?
+    let path = program.paths.intern(&[main])?
     for package in program.sources.packages.ids() {
         if !part.starts(program, package) {
             continue
         }
         let def = main_function(program, package, path, main) else {
-            executable_of_nothing(program, package)
+            executable_of_nothing(program, package)?
             continue
         }
         if written_generic_count(program, def) != 0 {
             let at = program.def_location(def)
-            program.report(.Instance(.GenericMain(at))).drop()
+            program.report(.Instance(.GenericMain(at)))?.drop()
             continue
         }
-        if condition_of(program, def) != ALWAYS {
+        if condition_of(program, def)? != ALWAYS {
             let at = program.def_location(def)
-            program.report(.Resolve(.WhenOfLanguage(at))).drop()
+            program.report(.Resolve(.WhenOfLanguage(at)))?.drop()
             continue
         }
-        let Started(instance:, result: ends, ..) = (entry_instance(program, .Main, def) else {
+        let Started(instance:, result: ends, ..) = (entry_instance(program, .Main, def)? else {
             continue
         })
         program.sources.packages[package].entry = Some(instance)
@@ -88,7 +89,7 @@ local fn entries(program: &mut Program, part: Part) {
             _ => None,
         }
         if !program.has_error() && (error is Some(_) || program.is_async(def)) {
-            let started = start(program, .Main, instance, error, None)
+            let started = start(program, .Main, instance, error, None)?
             program.sources.packages[package].entry = Some(started)
         }
     }
@@ -98,7 +99,7 @@ local fn entries(program: &mut Program, part: Part) {
             continue
         }
         for (value: def, ..) in &program.sources.modules[module].tests {
-            tests.push(*def)
+            tests.push(*def)?
         }
     }
     let built = program.builds else .Test
@@ -112,12 +113,12 @@ local fn entries(program: &mut Program, part: Part) {
             if !is_told_untimed(program) {
                 let at = program.def_location(def)
                 let error = LangError.LangMissing(item: .BenchOf, by: .Bench, at:)
-                program.report(.Lang(error)).drop()
+                program.report(.Lang(error))?.drop()
             }
             continue
         }
         let entry = Entry.of_test(kind)
-        let made = entry_instance(program, entry, def)
+        let made = entry_instance(program, entry, def)?
         match made {
             Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => if !program.has_error() &&
                     kind == built &&
@@ -128,12 +129,12 @@ local fn entries(program: &mut Program, part: Part) {
                     .Fallible(error) => Some(error),
                 }
                 let start = match runs {
-                    .Alike => start(program, entry, instance, error, None),
-                    .Drawn => start_cases(program, instance, error, 1),
-                    .Cases(count) => start_cases(program, instance, error, count),
+                    .Alike => start(program, entry, instance, error, None)?,
+                    .Drawn => start_cases(program, instance, error, 1)?,
+                    .Cases(count) => start_cases(program, instance, error, count)?,
                 }
                 let test = Test(def:, runs:, has_effects:)
-                started.push((package:, run: TestRun(test:, start:)))
+                started.push((package:, run: TestRun(test:, start:)))?
             },
             _ => { },
         }
@@ -142,14 +143,15 @@ local fn entries(program: &mut Program, part: Part) {
         mut own = Vec<TestRun>.new(program.heap)
         for run in &started {
             if run.package == package {
-                own.push(run.run)
+                own.push(run.run)?
             }
         }
         if !own.is_empty() {
-            let tests = start_tests(program, &own)
+            let tests = start_tests(program, &own)?
             program.sources.packages[package].tests = tests.move()
         }
     }
+    Ok(())
 }
 
 /// Whether it is told that nothing in the program times a bench.
@@ -172,30 +174,35 @@ fn main_function(
 }
 
 /// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
-fn executable_of_nothing(program: &mut Program, package: PackageId) {
+fn executable_of_nothing(program: &mut Program, package: PackageId) -> Result<(), OutOfMemory> {
     let package = &program.sources.packages[package]
     let file = package.manifest_file
     if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
         let at = Location(file:, span:)
-        program.report(.Instance(.ExecutableOfNothing(at))).drop()
+        program.report(.Instance(.ExecutableOfNothing(at)))?.drop()
     }
+    Ok(())
 }
 
 /// The instance of `def`, an `entry` of its package, with the default implementation of each
 /// effect it uses, and what it returns, where a run ends with that. An error is reported.
-fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Started> {
+fn entry_instance(
+    program: &mut Program,
+    entry: Entry,
+    def: DefId,
+) -> Result<Option<Started>, OutOfMemory> {
     // One of a package that is known to be right is not checked yet.
     if program.defs.bodies[def] == .Pending {
-        check_body(program, def)
+        check_body(program, def)?
     }
     let at = program.def_location(def)
     // One that could not be read, or has a type that could not, is reported as that.
     let signature = match program.defs.signatures[def] {
         .Done(Ok(signature)) if !signature.holds_error(&program.types) => signature,
-        _ => return None,
+        _ => return Ok(None),
     }
     let heap = program.lang.get(.Heap)
-    let written = written_count(program, signature)
+    let written = written_count(program, signature)?
     let bench = match entry {
         .Main | .Test => None,
         .Bench => bench_ty(program),
@@ -209,52 +216,57 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Sta
             .Adt(def:, ..) => Some(def) == heap,
             _ => false,
         }
-        if Some(ty) == bench { bench_count += 1 } else if !is_heap { values.push((nth:, ty:)) }
+        if Some(ty) == bench { bench_count += 1 } else if !is_heap { values.push((nth:, ty:))? }
     }
     // One that states them wrong is reported.
     let cases = match entry {
         .Main | .Bench => None,
-        .Test => stated_cases(program, def) catch _ { return None },
+        .Test => or_reported(stated_cases(program, def))? catch _ { return Ok(None) },
     }
     let heap_count = written - values.len() - bench_count
     let is_taken = heap_count <= 1 &&
         bench_count == (if entry == .Bench { 1 } else { 0 }) &&
         (values.is_empty() || cases is Some(_))
-    let ends = entry_result(program, entry, signature.ret)
+    let ends = entry_result(program, entry, signature.ret)?
     if !is_taken || ends is None {
-        program.report(.Instance(.EntrySignature(entry:, at:))).drop()
+        program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }
     match ends {
-        Some(.Fallible(error)) => entry_error(program, entry, error, at),
+        Some(.Fallible(error)) => entry_error(program, entry, error, at)?,
         _ => { },
     }
     if signature.asyncness == .Async && program.lang.get(.RuntimeRun) is None {
         let by = LangUse.AsyncEntry(entry)
-        program.report(.Lang(.LangMissing(item: .RuntimeRun, by:, at:))).drop()
-        return None
+        program.report(.Lang(.LangMissing(item: .RuntimeRun, by:, at:)))?.drop()
+        return Ok(None)
     }
-    let (args:, is_drawn:, has_effects:) = default_implementations(program, entry, signature, at)?
+    let (args:, is_drawn:, has_effects:) = (default_implementations(
+        program,
+        entry,
+        signature,
+        at,
+    )? else { return Ok(None) })
     if is_drawn || cases is Some(_) {
-        if !has_cases(program, def) {
-            return None
+        if !has_cases(program, def)? {
+            return Ok(None)
         }
         for (nth:, ty:) in &values {
-            value_is_made(program, def, *nth, *ty)
+            value_is_made(program, def, *nth, *ty)?
         }
         if !is_drawn && values.is_empty() && is_taken {
-            program.report(.Marker(.CasesAlike(at))).drop()
+            program.report(.Marker(.CasesAlike(at)))?.drop()
         }
     }
-    let instance = program.instances.name(Instance(def:, args:))
+    let instance = program.instances.name(Instance(def:, args:))?
     if program.instances.body(instance) is .Named && program.instances.generic(def) is Some(_) {
         // What is wrong with it is reported.
-        let _ = instantiate(program, instance)
+        let _ = or_reported(instantiate(program, instance))?
     }
     let runs = match cases {
         Some(count) => TestRuns.Cases(count),
         None => if is_drawn { TestRuns.Drawn } else { TestRuns.Alike },
     }
-    Some(Started(instance:, result: ends, runs:, has_effects:))
+    Ok(Some(Started(instance:, result: ends, runs:, has_effects:)))
 }
 
 /// The type of the default implementation of each effect `entry` uses, of `signature`, as the
@@ -266,7 +278,7 @@ fn default_implementations(
     entry: Entry,
     signature: Signature,
     at: Location,
-) -> Option<(args: ArgsId, is_drawn: bool, has_effects: bool)> {
+) -> Result<Option<(args: ArgsId, is_drawn: bool, has_effects: bool)>, OutOfMemory> {
     mut args = Vec<Arg>.new(program.heap)
     mut is_whole = true
     mut is_drawn = false
@@ -278,16 +290,16 @@ fn default_implementations(
     for nth in 0..program.types.effects[signature.effects].len() {
         let UsedEffect(def: effect_def, passing:) = program.types.effects[signature.effects][nth]
         if passing == .Table {
-            program.report(.Effect(.EntryDyn(entry:, effect_def:, at:))).drop()
+            program.report(.Effect(.EntryDyn(entry:, effect_def:, at:)))?.drop()
             is_whole = false
             continue
         }
         if cases is Some(cases) {
-            let given = program.types.args.intern(&[.Ty(cases)])
+            let given = program.types.args.intern(&[.Ty(cases)])?
             let goal = program.trait_ref(effect_def, given)
-            if solve(program, goal, NO_BOUNDS) is Ok(_) {
+            if or_unmet(solve(program, goal, NO_BOUNDS))? is Ok(_) {
                 is_drawn = true
-                args.push(.Ty(cases))
+                args.push(.Ty(cases))?
                 continue
             }
         }
@@ -295,49 +307,65 @@ fn default_implementations(
         if program.traits.effect_defaults.get(&effect_def) is Some(block) {
             let header = program.defs.impls[*block].header()
             let header = header else { panic("a default's header was read") }
-            args.push(.Ty(self_arg(program, header)))
+            args.push(.Ty(self_arg(program, header)))?
         } else {
-            program.report(.Effect(.EntryEffect(entry:, effect_def:, at:))).drop()
+            program.report(.Effect(.EntryEffect(entry:, effect_def:, at:)))?.drop()
             is_whole = false
         }
     }
-    is_whole.then(|| (args: program.types.args.intern(&args), is_drawn:, has_effects:))
+    Ok(
+        if is_whole {
+            Some((args: program.types.args.intern(&args)?, is_drawn:, has_effects:))
+        } else {
+            None
+        },
+    )
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
-fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option<EntryResult> {
-    if is_status(program, entry, ret) {
-        return Some(.Status)
+fn entry_result(
+    program: &mut Program,
+    entry: Entry,
+    ret: TyId,
+) -> Result<Option<EntryResult>, OutOfMemory> {
+    if is_status(program, entry, ret)? {
+        return Ok(Some(.Status))
     }
-    let .Adt(def:, args:) = program.types[ret] else { return None }
+    let .Adt(def:, args:) = program.types[ret] else { return Ok(None) }
     if program.lang.get(.ResultTy) != Some(def) {
-        return None
+        return Ok(None)
     }
     let error = args_ty(program, args, 1)
-    is_status(program, entry, args_ty(program, args, 0)).then(|| EntryResult.Fallible(error))
+    Ok(is_status(program, entry, args_ty(program, args, 0))?.then(|| EntryResult.Fallible(error)))
 }
 
 /// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
 /// then dropped. An error is reported at `at`.
-fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
+fn entry_error(
+    program: &mut Program,
+    entry: Entry,
+    ty: TyId,
+    at: Location,
+) -> Result<(), OutOfMemory> {
     let listed = [LangItem.Show, .MainFailed]
     for item in &listed {
         if program.lang.get(*item) is None {
             let by = LangUse.EntryError(entry)
-            program.report(.Lang(.LangMissing(item: *item, by:, at:))).drop()
-            return
+            program.report(.Lang(.LangMissing(item: *item, by:, at:)))?.drop()
+            return Ok(())
         }
     }
     if is_must_close(program, ty) {
-        program.report(.Instance(.EntryErrorKept(entry:, ty:, at:))).drop()
-        return
+        program.report(.Instance(.EntryErrorKept(entry:, ty:, at:)))?.drop()
+        return Ok(())
     }
     let def = program.lang.get(.Show) else { unreachable() }
-    let args = program.types.args.intern(&[.Ty(ty)])
+    let args = program.types.args.intern(&[.Ty(ty)])?
     let goal = program.trait_ref(def, args)
-    if solve(program, goal, NO_BOUNDS) is Err(_) {
-        program.report(.Instance(.EntryErrorHidden(entry:, ty:, at:))).drop()
+    if or_unmet(solve(program, goal, NO_BOUNDS))? is Err(_) {
+        program.report(.Instance(.EntryErrorHidden(entry:, ty:, at:)))?.drop()
     }
+    Ok(())
 }
 
 /// The function a run starts at that runs the test `called` as `start` does, once for each of `count`
@@ -347,18 +375,18 @@ fn start_cases(
     called: InstanceId,
     error: Option<TyId>,
     count: u32,
-) -> InstanceId {
+) -> Result<InstanceId, OutOfMemory> {
     let at = program.instances[called].def
     let cases = cases_ty(program) else { panic("the library has what makes the cases") }
-    let case = start(program, .Test, called, error, Some(cases))
+    let case = start(program, .Test, called, error, Some(cases))?
     let count = Value.Int(ty: U32, bits: u64.from(count))
-    let count = program.types.values.intern(count)
-    let name = String.from(program.heap, test_name(program, at))
-    let name = Value.Text(program.symbols.intern(&name))
-    let name = program.types.values.intern(name)
-    let mir = of_cases(program, case, cases, name, count, program.defs[at].node)
-    let name = String.from(program.heap, "${item_name(program, at)}.cases")
-    let name = program.symbols.intern(&name)
+    let count = program.types.values.intern(count)?
+    let name = String.from(program.heap, test_name(program, at))?
+    let name = Value.Text(program.symbols.intern(&name)?)
+    let name = program.types.values.intern(name)?
+    let mir = of_cases(program, case, cases, name, count, program.defs[at].node)?
+    let name = String.from(program.heap, "${item_name(program, at)}.cases")?
+    let name = program.symbols.intern(&name)?
     push_start(program, name, at, &[], mir.move())
 }
 
@@ -371,35 +399,38 @@ local fn start(
     called: InstanceId,
     error: Option<TyId>,
     cases: Option<TyId>,
-) -> InstanceId {
-    let error = error.map(|error| StartError.of(program, error))
+) -> Result<InstanceId, OutOfMemory> {
+    let error = match error {
+        Some(error) => Some(StartError.of(program, error)?),
+        None => None,
+    }
     let at = program.instances[called].def
     let node = program.defs[at].node
     let cases = match cases {
         Some(cases) => {
-            let written = written_count(program, program.signature(at))
-            let names = value_names(program, at, written)
+            let written = written_count(program, program.signature(at))?
+            let names = value_names(program, at, written)?
             Some(CaseArgs(cases:, names: names.move()))
         },
         None => None,
     }
     mut params = Vec<TyId>.new(program.heap)
     if &cases is Some(cases) {
-        params.push(cases.lent(program))
+        params.push(cases.lent(program)?)?
     }
     let started = StartOf(called:, error:, cases: cases.move())
     let mir = if program.is_async(at) {
-        let closure = start_closure(program, &started)
+        let closure = start_closure(program, &started)?
         let lent = if params.is_empty() { None } else { Some(params[0]) }
-        of_async_start(program, closure, lent, node)
+        of_async_start(program, closure, lent, node)?
     } else {
-        of_start(program, &started, None, node)
+        of_start(program, &started, None, node)?
     }
     let name = match entry {
-        .Main => program.symbols.intern("start"),
+        .Main => program.symbols.intern("start")?,
         .Test | .Bench => {
-            let name = String.from(program.heap, "${item_name(program, at)}.start")
-            program.symbols.intern(&name)
+            let name = String.from(program.heap, "${item_name(program, at)}.start")?
+            program.symbols.intern(&name)?
         },
     }
     push_start(program, name, at, &params, mir.move())
@@ -408,42 +439,42 @@ local fn start(
 /// The type of the closure of the compiler's own that calls what `started` does, a `main` or a test that
 /// may wait, as `start` does one that does not. It captures where the status goes, a `&mut u8`, and what
 /// makes the values and the numbers of a test, where it is given some.
-fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
+fn start_closure(program: &mut Program, started: &StartOf) -> Result<TyId, OutOfMemory> {
     let at = program.instances[started.called].def
-    let name = program.symbols.intern("{start}")
-    let def = push_own(program, .Closure, name, at, .Body(at))
-    let closure = program.types.intern(.Closure(ClosureTy(def:, args: NO_ARGS)))
-    let u8_ty = program.types.intern(.Int(U8))
-    let ty = program.types.intern(.Ref(mutability: .Mutable, pointee: u8_ty))
-    let name = program.symbols.intern("status")
-    mut captures = Vec.from(program.heap, [TupleField(name:, ty:)])
+    let name = program.symbols.intern("{start}")?
+    let def = push_own(program, .Closure, name, at, .Body(at))?
+    let closure = program.types.intern(.Closure(ClosureTy(def:, args: NO_ARGS)))?
+    let u8_ty = program.types.intern(.Int(U8))?
+    let ty = program.types.intern(.Ref(mutability: .Mutable, pointee: u8_ty))?
+    let name = program.symbols.intern("status")?
+    mut captures = Vec.from(program.heap, [TupleField(name:, ty:)])?
     if &started.cases is Some(cases) {
         // A tuple has its fields in the order of their names.
-        let name = program.symbols.intern("test")
-        captures.push(TupleField(name:, ty: cases.lent(program)))
+        let name = program.symbols.intern("test")?
+        captures.push(TupleField(name:, ty: cases.lent(program)?))?
     }
-    let captures = program.tuple(&mut captures)
+    let captures = program.tuple(&mut captures)?
     let effects = Vec<ClosureEffect>.new(program.heap)
     let types = &mut program.types
-    assert(program.closures.insert(types, def, closure, captures, effects.move()) is Ok(_))
-    let env = program.types.intern(.Ref(mutability: .Mutable, pointee: closure))
-    let ret = program.types.intern(.Unit)
-    let params = program.types.lists.intern(&[env])
-    let mir = of_start(program, started, Some(env), program.defs[at].node)
-    settle_own(program, def, params, ret, .Async, mir.move()).drop()
-    closure
+    or_too_large(program.closures.insert(types, def, closure, captures, effects.move()))?
+    let env = program.types.intern(.Ref(mutability: .Mutable, pointee: closure))?
+    let ret = program.types.intern(.Unit)?
+    let params = program.types.lists.intern(&[env])?
+    let mir = of_start(program, started, Some(env), program.defs[at].node)?
+    settle_own(program, def, params, ret, .Async, mir.move())?.drop()
+    Ok(closure)
 }
 
 /// Whether what an entry returns says by itself how the program ends.
-fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> bool {
-    let u8_ty = program.types.intern(.Int(U8))
-    program.types[ty] == .Unit || entry == .Main && ty == u8_ty
+fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> Result<bool, OutOfMemory> {
+    let u8_ty = program.types.intern(.Int(U8))?
+    Ok(program.types[ty] == .Unit || entry == .Main && ty == u8_ty)
 }
 
 /// The tests `runs` of a package, with what an executable of them starts at: `None` where
 /// the library has nothing that says which to run, which is reported. `core` may be alone, as it
 /// can name no library, and is no worse for that until its tests are to run.
-fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
+fn start_tests(program: &mut Program, runs: &[TestRun]) -> Result<Option<Tests>, OutOfMemory> {
     let at = runs[0].test.def
     let listed = [LangItem.IsTest, .NoTest]
     for item in &listed {
@@ -451,22 +482,22 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
             if program.sources.core != Some(program.package_of(at)) {
                 let by = LangUse.Test
                 let at = program.def_location(at)
-                program.report(.Lang(.LangMissing(item: *item, by:, at:))).drop()
+                program.report(.Lang(.LangMissing(item: *item, by:, at:)))?.drop()
             }
-            return None
+            return Ok(None)
         }
     }
     mut tests = Vec<(instance: InstanceId, name: ValueId)>.new(program.heap)
     for TestRun(test:, start:) in runs {
         tests.push({
-            let name = String.from(program.heap, test_name(program, test.def))
-            let name = Value.Text(program.symbols.intern(&name))
-            (name: program.types.values.intern(name), instance: *start)
-        })
+            let name = String.from(program.heap, test_name(program, test.def))?
+            let name = Value.Text(program.symbols.intern(&name)?)
+            (name: program.types.values.intern(name)?, instance: *start)
+        })?
     }
-    let mir = of_tests(program, &tests, program.defs[at].node)
-    let name = program.symbols.intern("tests.start")
-    let entry = push_start(program, name, at, &[], mir.move())
-    let tests = runs.iter().map(|run| run.test).collect(program.heap)
-    Some(Tests(tests: tests.move(), entry:))
+    let mir = of_tests(program, &tests, program.defs[at].node)?
+    let name = program.symbols.intern("tests.start")?
+    let entry = push_start(program, name, at, &[], mir.move())?
+    let tests = runs.iter().map(|run| run.test).collect(program.heap)?
+    Ok(Some(Tests(tests: tests.move(), entry:)))
 }

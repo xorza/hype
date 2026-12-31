@@ -33,7 +33,7 @@ pub enum WarningKind {
     EffectSaid(effect_def: DefId),
 }
 
-fn message(program: &Program, kind: WarningKind) -> String {
+fn message(program: &Program, kind: WarningKind) -> Result<String, OutOfMemory> {
     match kind {
         .Deprecated(name:, text:) => String.from(
             program.heap,
@@ -63,21 +63,22 @@ fn message(program: &Program, kind: WarningKind) -> String {
 }
 
 /// Keeps `warning` where a module of the package being built holds it.
-pub fn warn(program: &mut Program, warning: Warning) {
+pub fn warn(program: &mut Program, warning: Warning) -> Result<(), OutOfMemory> {
     let module = program.sources.module_of(warning.at.file) else {
         panic("what is told of is in a module")
     }
     if program.sources.packages[program.sources.modules[module].package].is_built() {
-        program.told.warn(warning)
+        program.told.warn(warning)?
     }
+    Ok(())
 }
 
 /// Each warning kept, but one inside what is deprecated itself, which goes when that does.
-local fn warning_diagnostics(program: &Program) -> Vec<Diagnostic> {
+local fn warning_diagnostics(program: &Program) -> Result<Vec<Diagnostic>, OutOfMemory> {
     if program.told.warnings().is_empty() {
-        return Vec.new(program.heap)
+        return Ok(Vec.new(program.heap))
     }
-    let leaving = deprecated_places(program)
+    let leaving = deprecated_places(program)?
     mut found = Vec<Diagnostic>.new(program.heap)
     for warning in program.told.warnings() {
         if !leaving.iter().any(|of| {
@@ -88,12 +89,12 @@ local fn warning_diagnostics(program: &Program) -> Vec<Diagnostic> {
             found.push(
                 Diagnostic(
                     severity: .Warning,
-                    message: message(program, warning.kind),
+                    message: message(program, warning.kind)?,
                     place: .Span(warning.at),
                     notes: Vec.new(program.heap),
                 ),
-            )
+            )?
         }
     }
-    found
+    Ok(found.move())
 }

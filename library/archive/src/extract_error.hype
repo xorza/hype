@@ -27,6 +27,8 @@ export enum ExtractError {
     NameTaken(name: String),
     /// The system refuses what is at this path.
     File(path: String, error: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for ExtractError {
@@ -43,71 +45,85 @@ impl Show for ExtractError {
                 out.write("the link `${name}` to `${to}` leads to nothing in the folder"),
             .NameTaken(name) => out.write("the name `${name}` is there twice"),
             .File(path:, error:) => out.write("`${path}`: ${error}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
+impl From<OutOfMemory> for ExtractError {
+    fn from(_error: OutOfMemory) -> ExtractError {
+        ExtractError.OutOfMemory
+    }
+}
+
 impl ExtractError {
-    pub fn of_file(heap: Heap, path: &Str, why: IoError) -> ExtractError {
-        ExtractError.File(path: String.from(heap, path), error: why)
+    pub fn of_file(heap: Heap, path: &Str, why: IoError) -> Result<ExtractError, OutOfMemory> {
+        if why == .OutOfMemory {
+            fail OutOfMemory()
+        }
+        Ok(ExtractError.File(path: String.from(heap, path)?, error: why))
     }
 }
 
 impl From<ArchiveError> for ExtractError {
     fn from(why: ArchiveError) -> ExtractError {
-        ExtractError.Archive(why)
+        if why == .OutOfMemory { ExtractError.OutOfMemory } else { ExtractError.Archive(why) }
     }
 }
 
 impl From<UnpackError> for ExtractError {
     fn from(why: UnpackError) -> ExtractError {
-        ExtractError.Packing(why)
+        if why == .OutOfMemory { ExtractError.OutOfMemory } else { ExtractError.Packing(why) }
     }
 }
 
-test "each error of what is extracted is told in words" fn(heap: Heap) {
+test "each error of what is extracted is told in words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(ExtractError.from(ArchiveError.OutOfMemory) == .OutOfMemory)
+    assert(ExtractError.from(UnpackError.OutOfMemory) == .OutOfMemory)
+    assert(ExtractError.of_file(heap, "a", .OutOfMemory) == Err(OutOfMemory()))
     assert(
-        String.from(heap, ExtractError.UnknownFormat).as_str() ==
+        String.from(heap, ExtractError.UnknownFormat)?.as_str() ==
             "not an archive of a known format",
     )
     assert(
-        String.from(heap, ExtractError.Archive(.Malformed(7))).as_str() ==
+        String.from(heap, ExtractError.Archive(.Malformed(7)))?.as_str() ==
             "the archive is malformed at byte 7",
     )
     assert(
-        String.from(heap, ExtractError.Archive(.Unsupported(.SparseFile))).as_str() ==
+        String.from(heap, ExtractError.Archive(.Unsupported(.SparseFile)))?.as_str() ==
             "a sparse file is not supported",
     )
     assert(
-        String.from(heap, ExtractError.Packing(.CutShort)).as_str() ==
+        String.from(heap, ExtractError.Packing(.CutShort))?.as_str() ==
             "the packed data is cut short",
     )
     assert(
-        String.from(heap, ExtractError.TooManyFiles).as_str() ==
+        String.from(heap, ExtractError.TooManyFiles)?.as_str() ==
             "the archive holds more files than are allowed",
     )
     assert(
-        String.from(heap, ExtractError.FolderNotEmpty(String.from(heap, "a"))).as_str() ==
+        String.from(heap, ExtractError.FolderNotEmpty(String.from(heap, "a")?))?.as_str() ==
             "the folder `a` is not empty",
     )
     assert(
-        String.from(heap, ExtractError.BadName(String.from(heap, "../a"))).as_str() ==
+        String.from(heap, ExtractError.BadName(String.from(heap, "../a")?))?.as_str() ==
             "`../a` is no name in the folder",
     )
     assert(
         String.from(
             heap,
-            ExtractError.BadLink(name: String.from(heap, "a"), to: String.from(heap, "/b")),
-        )
+            ExtractError.BadLink(name: String.from(heap, "a")?, to: String.from(heap, "/b")?),
+        )?
             .as_str() ==
             "the link `a` to `/b` leads to nothing in the folder",
     )
     assert(
-        String.from(heap, ExtractError.NameTaken(String.from(heap, "a"))).as_str() ==
+        String.from(heap, ExtractError.NameTaken(String.from(heap, "a")?))?.as_str() ==
             "the name `a` is there twice",
     )
     assert(
-        String.from(heap, ExtractError.of_file(heap, "a/b", .NoSpace)).as_str() ==
+        String.from(heap, ExtractError.of_file(heap, "a/b", .NoSpace)?)?.as_str() ==
             "`a/b`: no space left",
     )
+    Ok(())
 }

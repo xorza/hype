@@ -21,54 +21,54 @@ use std.threads.Threads
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
-pub fn serve{In, Loading, Terminal, Threads}(heap: Heap) -> u8 {
+pub fn serve{In, Loading, Terminal, Threads}(heap: Heap) -> Result<u8, OutOfMemory> {
     // It is asked for at each read of a program, and stays the same.
-    let library = library_hash(heap)
+    let library = library_hash(heap)?
     mut disk = Disk(
         heap:,
         library:,
-        made: Made.open(heap),
+        made: Made.open(heap)?,
         keys: Map.new(heap),
         known: Map.new(heap),
     )
     mut server = Server.new(heap)
     mut frames = Frames.new(heap)
     mut out = String.new(heap)
-    mut piece = Vec<u8>.filled(heap, PIECE_BYTES, 0)
+    mut piece = Vec<u8>.filled(heap, PIECE_BYTES, 0)?
     loop {
         if Out.write(out.as_str().as_bytes()) is Err(_) {
-            return GONE
+            return Ok(GONE)
         }
         out.clear()
         let message = match frames.next() {
             Ok(message) => message.move(),
             Err(error) => {
-                let message = String.from(heap, "no message can be read: ${error}")
-                tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move()))
-                return GONE
+                let message = String.from(heap, "no message can be read: ${error}")?
+                tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move())?)?
+                return Ok(GONE)
             },
         }
         if message.move() is Some(message) {
-            if server.receive(&message, &mut out) is .Exit(status) {
-                return status
+            if server.receive(&message, &mut out)? is .Exit(status) {
+                return Ok(status)
             }
             continue
         }
         // What waits may change what there is to do.
         if !is_waited_for() {
-            if server.work(&mut out) is Some(work) {
-                disk.do_work(&mut server, work.move(), &mut out)
+            if server.work(&mut out)? is Some(work) {
+                disk.do_work(&mut server, work.move(), &mut out)?
                 continue
             }
             if !out.is_empty() {
                 continue
             }
         }
-        let count = In.read(&mut piece) catch _ { return GONE }
+        let count = In.read(&mut piece) catch _ { return Ok(GONE) }
         if count == 0 {
-            return GONE
+            return Ok(GONE)
         }
-        frames.push(&piece.as_slice()[..count])
+        frames.push(&piece.as_slice()[..count])?
     }
 }
 
@@ -95,7 +95,7 @@ impl Disk {
         server: &mut Server,
         work: Work,
         out: &mut String,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let (heap:, library:) = (heap: self.heap, library: self.library)
         match work.move() {
             .Text(path) => {
@@ -103,15 +103,16 @@ impl Disk {
                 // One that cannot be read is told of where the packages are.
                 let text = match Fs.read_text(heap, path) {
                     Ok(text) => Some(text.move()),
+                    Err(.OutOfMemory) => fail OutOfMemory(),
                     Err(_) => None,
                 }
-                server.on_disk(path, text.move(), out)
+                server.on_disk(path, text.move(), out)?
             },
-            .Place(name:, path:) => server.placed(&name, editor.real_path(heap, &path), out),
+            .Place(name:, path:) => server.placed(&name, editor.real_path(heap, &path)?, out)?,
             .House(name:, path:) => {
-                let texts = server.texts()
-                let home = editor.home(heap, &path, .Editor(texts: &texts, library:))
-                server.housed(&name, home.move(), out)
+                let texts = server.texts()?
+                let home = editor.home(heap, &path, .Editor(texts: &texts, library:))?
+                server.housed(&name, home.move(), out)?
             },
             .Read(folder:, before:, texts:, reason:) => {
                 let folder = folder.as_str()
@@ -119,8 +120,8 @@ impl Disk {
                     .Trial(trying), Some(program) if !editor.is_on_disk(
                         heap,
                         &program,
-                        &server.texts(),
-                    ) => server.outdated(folder, program.move(), trying.move(), out),
+                        &server.texts()?,
+                    )? => server.outdated(folder, program.move(), trying.move(), out)?,
                     reason, before => {
                         let reader = Reader.Editor(texts: &texts, library:)
                         mut known = self.known.remove(folder) else KnownProofs.new(heap)
@@ -136,30 +137,31 @@ impl Disk {
                             before.move(),
                             reader,
                             trusted.move(),
-                        )
-                        self.known.insert(String.from(heap, folder), known.move())
+                        )?
+                        self.known.insert(String.from(heap, folder)?, known.move())?
                         let given = match read.move() {
                             Ok(ReadProgram(program:, keys: Some(keys))) if is_to_check => {
-                                self.keys.insert(String.from(heap, folder), keys.move())
+                                self.keys.insert(String.from(heap, folder)?, keys.move())?
                                 Ok(program.move())
                             },
                             Ok(ReadProgram(program:, ..)) => Ok(program.move()),
                             Err(report) => Err(report.move()),
                         }
-                        server.read(folder, reason.move(), given.move(), out)
+                        server.read(folder, reason.move(), given.move(), out)?
                     },
                 }
             },
             .Check => {
-                let whole = server.check(|| is_waited_for(), out) else { return }
+                let whole = server.check(|| is_waited_for(), out)? else { return Ok(()) }
                 let keys = self.keys.remove(whole.folder)
                 if &keys is Some(_) {
-                    self.made.keep_proofs(&keys, whole.program)
-                    self.made.keep_roots(&keys, whole.program, &[])
+                    self.made.keep_proofs(&keys, whole.program)?
+                    self.made.keep_roots(&keys, whole.program, &[])?
                     self.made.end()
                 }
             },
         }
+        Ok(())
     }
 }
 

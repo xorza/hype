@@ -14,7 +14,7 @@ use hir.ExprId
 use program.error.SemaError
 use program.error.check_error.FormatPart
 use program.lang.{FillKind, LangItem, PieceKind}
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.ty.{DynTy, NO_THREADS, TyId}
 use program.types.{NO_ARGS, NO_ITEMS}
 use resolve.lang.lang_def
@@ -72,21 +72,21 @@ impl Format {
 }
 
 /// Whether the place an expression is written in states a `Fmt`.
-local fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
-    let ty = expect.ty() else { return false }
-    let ty = resolved(checker, ty)
+local fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> Result<bool, OutOfMemory> {
+    let ty = expect.ty() else { return Ok(false) }
+    let ty = resolved(checker, ty)?
     let fmt = checker.names.program.lang.get(.FmtTy)
     match checker.kind(ty) {
-        .Adt(def:, ..) => Some(def) == fmt,
-        _ => false,
+        .Adt(def:, ..) => Ok(Some(def) == fmt),
+        _ => Ok(false),
     }
 }
 
 /// A literal as a `Fmt`: `pieces` are its texts and its substitutions, whose values are
 /// evaluated where it is written and borrowed by it.
-local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
+local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let at = checker.names.at(node)
-    let fmt = lang_def(&mut checker.names, .FmtTy, .Literal, at) catch _ {
+    let fmt = or_reported(lang_def(&mut checker.names, .FmtTy, .Literal, at))? catch _ {
         return checker.error_expr(node)
     }
     let mark = checker.walk.stack.len()
@@ -96,45 +96,45 @@ local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
         let piece = checker.names.nth(pieces, nth)
         let .Subst(value:, spec:) = checker.names.node(piece) else {
             let token = checker.names.first_token(piece)
-            checker.names.push_text(token, &mut text)
+            checker.names.push_text(token, &mut text)?
             continue
         }
-        text_piece(checker, &mut text, node)
-        match substitution(checker, value, spec) {
-            Ok(piece) => checker.walk.stack.push(piece),
+        text_piece(checker, &mut text, node)?
+        match or_reported(substitution(checker, value, spec))? {
+            Ok(piece) => checker.walk.stack.push(piece)?,
             Err(_) => is_whole = false,
         }
     }
-    text_piece(checker, &mut text, node)
+    text_piece(checker, &mut text, node)?
     if !is_whole {
         checker.walk.stack.truncate(mark)
         return checker.error_expr(node)
     }
     let len = Value.Int(ty: .Usize, bits: u64.from(checker.walk.stack.len() - mark))
-    let items = checker.take_list(mark)
-    let len = checker.names.program.types.values.intern(len)
-    let elem = lang_ty(checker, .Piece)
-    let ty = checker.names.intern(.ArrayTy(elem:, len:))
-    let array = checker.push(.ArrayOf(items), ty, node)
-    let array = borrowed(checker, array)
-    let ty = checker.names.intern(.Slice(elem))
-    let ty = reference(&mut checker.names, .Shared, ty)
-    let value = checker.push(.Unsize(array), ty, node)
-    let inits = checker.push_inits(&[value])
-    let ty = checker.names.intern(.Adt(def: fmt, args: NO_ARGS))
+    let items = checker.take_list(mark)?
+    let len = checker.names.program.types.values.intern(len)?
+    let elem = lang_ty(checker, .Piece)?
+    let ty = checker.names.intern(.ArrayTy(elem:, len:))?
+    let array = checker.push(.ArrayOf(items), ty, node)?
+    let array = borrowed(checker, array)?
+    let ty = checker.names.intern(.Slice(elem))?
+    let ty = reference(&mut checker.names, .Shared, ty)?
+    let value = checker.push(.Unsize(array), ty, node)?
+    let inits = checker.push_inits(&[value])?
+    let ty = checker.names.intern(.Adt(def: fmt, args: NO_ARGS))?
     checker.push(.Struct(inits), ty, node)
 }
 
 /// Puts the piece of `text`, which is taken, on the stack, where it holds anything.
-fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) {
+fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) -> Result<(), OutOfMemory> {
     if text.is_empty() {
-        return
+        return Ok(())
     }
-    let value = checker.names.program.symbols.intern(text)
+    let value = checker.names.program.symbols.intern(text)?
     text.clear()
-    let value = constant(checker, .Text(value), checker.text_ref, node)
-    let width = usize_constant(checker, 0, node)
-    let piece = piece(checker, .Text, &[value, width], node)
+    let value = constant(checker, .Text(value), checker.text_ref, node)?
+    let width = usize_constant(checker, 0, node)?
+    let piece = piece(checker, .Text, &[value, width], node)?
     checker.walk.stack.push(piece)
 }
 
@@ -144,13 +144,13 @@ fn substitution(
     checker: &mut Checker,
     node: NodeId,
     spec: Option<TokenId>,
-) -> Result<ExprId, Reported> {
+) -> Result<ExprId, Stopped> {
     let marks = marks(checker)
-    let value = checker.infer_expr(node, .Anything)
-    settle(checker, marks)
-    let ty = known_or_assoc(checker, checker.body.hir.tys[value], node)
+    let value = checker.infer_expr(node, .Anything)?
+    settle(checker, marks)?
+    let ty = known_or_assoc(checker, checker.body.hir.tys[value], node)?
     if ty == checker.error {
-        fail checker.names.assert_reported()
+        fail .Reported(checker.names.assert_reported())
     }
     let format = match spec {
         Some(token) => {
@@ -158,7 +158,7 @@ fn substitution(
             let text = text.strip_prefix(':') else { panic("a format starts with one") }
             let format = Format.read(text) else {
                 let at = checker.names.at_token(token)
-                fail checker.names.error(.Check(.FormatForm(at)))
+                fail .Reported(checker.names.error(.Check(.FormatForm(at)))?)
             }
             format
         },
@@ -186,13 +186,13 @@ fn substitution(
         Some(part), Some(token) => {
             let at = checker.names.at_token(token)
             let error = SemaError.Check(.FormatOf(part:, ty:, at:))
-            fail checker.names.error(error)
+            fail .Reported(checker.names.error(error)?)
         },
         _, _ => { },
     }
 
     if kind == .Value {
-        let lent = borrowed(checker, value)
+        let lent = borrowed(checker, value)?
         let def = checker.names.program.lang.get(.Show)
         let shown = checker.names.intern(
             .Dyn(
@@ -203,16 +203,16 @@ fn substitution(
                     threads: NO_THREADS,
                 ),
             ),
-        )
-        let shown = reference(&mut checker.names, .Shared, shown)
+        )?
+        let shown = reference(&mut checker.names, .Shared, shown)?
         // One of no size is shown as the reference to it is.
-        let lent = if is_unsized(checker.names.program, ty) && checker.ty(lent) != shown {
-            borrowed(checker, lent)
+        let lent = if is_unsized(checker.names.program, ty) && checker.ty(lent)? != shown {
+            borrowed(checker, lent)?
         } else {
             lent
         }
-        let lent = held_to(checker, lent, .Ty(shown))
-        return Ok(piece(checker, kind, &[lent], node))
+        let lent = held_to(checker, lent, .Ty(shown))?
+        return Ok(piece(checker, kind, &[lent], node)?)
     }
     mut value = value
     // A text has no size to read it by, so it stays behind its last reference.
@@ -220,53 +220,58 @@ fn substitution(
     loop {
         match checker.kind(of) {
             .Ref(pointee:, ..) if of != checker.text_ref => {
-                value = checker.push(.Deref(value), pointee, node)
+                value = checker.push(.Deref(value), pointee, node)?
                 of = pointee
             },
             _ => break,
         }
     }
     if of == shown && kind == .Text {
-        value = borrowed(checker, value)
+        value = borrowed(checker, value)?
     }
     let Width(least:, fill:) = (format.width else Width(least: 0, fill: .Spaces))
-    let width = usize_constant(checker, usize.from(least), node)
+    let width = usize_constant(checker, usize.from(least), node)?
     if format.style is .Fixed(digits) {
-        let value = convert(checker, .Exact, value, .Float(.F64), node)
-        let precision = usize_constant(checker, usize.from(digits), node)
-        let fill = filled(checker, fill, node)
-        return Ok(piece(checker, .Fixed, &[value, width, fill, precision], node))
+        let value = convert(checker, .Exact, value, .Float(.F64), node)?
+        let precision = usize_constant(checker, usize.from(digits), node)?
+        let fill = filled(checker, fill, node)?
+        return Ok(piece(checker, .Fixed, &[value, width, fill, precision], node)?)
     }
     let kind = if format.style is .Hex { PieceKind.Hex } else { kind }
     if format.style is .Hex && checker.kind(shown) is .Int(int) {
         // A number below zero is shown by the bits it has, not by those it is widened to.
         let bits = NumberType.Int(int.unsigned())
-        value = convert(checker, .Wrapping, value, bits, node)
+        value = convert(checker, .Wrapping, value, bits, node)?
     }
     if kind.number(&checker.names.program.lang_shapes) is Some(number) {
-        value = convert(checker, .Exact, value, number, node)
-        let fill = filled(checker, fill, node)
-        return Ok(piece(checker, kind, &[value, width, fill], node))
+        value = convert(checker, .Exact, value, number, node)?
+        let fill = filled(checker, fill, node)?
+        return Ok(piece(checker, kind, &[value, width, fill], node)?)
     }
-    Ok(piece(checker, kind, &[value, width], node))
+    Ok(piece(checker, kind, &[value, width], node)?)
 }
 
 /// The library's `Fill` of the variant `fill`.
-fn filled(checker: &mut Checker, fill: FillKind, node: NodeId) -> ExprId {
-    let ty = lang_ty(checker, .Fill)
+fn filled(checker: &mut Checker, fill: FillKind, node: NodeId) -> Result<ExprId, OutOfMemory> {
+    let ty = lang_ty(checker, .Fill)?
     checker.push(.Variant(variant: fill.variant_index(), inits: NO_RUN), ty, node)
 }
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
-fn piece(checker: &mut Checker, kind: PieceKind, fields: &[ExprId], node: NodeId) -> ExprId {
-    let inits = checker.push_inits(fields)
-    let ty = lang_ty(checker, .Piece)
+fn piece(
+    checker: &mut Checker,
+    kind: PieceKind,
+    fields: &[ExprId],
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let inits = checker.push_inits(fields)?
+    let ty = lang_ty(checker, .Piece)?
     let variant = kind.variant_index()
     checker.push(.Variant(variant:, inits:), ty, node)
 }
 
 /// The type of a lang item of no parameter, which another the program has names.
-fn lang_ty(checker: &mut Checker, item: LangItem) -> TyId {
+fn lang_ty(checker: &mut Checker, item: LangItem) -> Result<TyId, OutOfMemory> {
     let def = checker.names.program.lang.get(item)
     checker.names.intern(
         .Adt(def: def else { panic("the shape of a `Fmt` names it") }, args: NO_ARGS),

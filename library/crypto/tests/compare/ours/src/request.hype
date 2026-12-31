@@ -6,14 +6,14 @@ use std.hex
 pub struct Request { pub operation: &Str, heap: Heap, arguments: Vec<&Str> }
 
 impl Request {
-    pub fn parse(heap: Heap, line: &Str) -> Request {
+    pub fn parse(heap: Heap, line: &Str) -> Result<Request, OutOfMemory> {
         mut words = line.split(" ")
         let operation = words.next() else { panic("a line is empty") }
         mut arguments = Vec<&Str>.new(heap)
         for word in words.move() {
-            arguments.push(word)
+            arguments.push(word)?
         }
-        Request(operation:, heap:, arguments: arguments.move())
+        Ok(Request(operation:, heap:, arguments: arguments.move()))
     }
 
     pub fn name(self: &Self, at: usize) -> &Str {

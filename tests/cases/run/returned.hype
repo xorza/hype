@@ -34,10 +34,10 @@ fn shape(heap: Heap, n: i32) -> Result<Box<dyn Shape>, i32> {
     if n < 0 {
         fail n
     }
-    Ok(Box.new(heap, Sq(side: n)))
+    Ok(Box.new(heap, Sq(side: n)) catch _ { fail 0 })
 }
-fn adder(heap: Heap, by: i32) -> Option<Box<fn(i32) -> i32>> {
-    Some(Box.new(heap, move |n| n + by))
+fn adder(heap: Heap, by: i32) -> Result<Option<Box<fn(i32) -> i32>>, OutOfMemory> {
+    Ok(Some(Box.new(heap, move |n| n + by)?))
 }
 fn twice(x: &Array<i32, 2>) -> Option<Option<&[i32]>> {
     Some(Some(&x[0..]))
@@ -67,7 +67,7 @@ fn item<I: Iterator<Item = i32>>(it: &mut I) -> Option<i32> {
 fn first<I: Iterator>(it: I, n: I.Item) -> Option<I.Item> {
     Some(n.move())
 }
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let bytes = [1_u8, 2, 3, 4]
     mut more = [1_u8, 2, 3, 4]
     if view(&bytes) is Some(v) {
@@ -90,7 +90,7 @@ fn main{Out}(heap: Heap) {
     if shape(heap, -1) is Err(x) {
         Out.print("${x}")
     }
-    if adder(heap, 3) is Some(f) {
+    if adder(heap, 3)? is Some(f) {
         Out.print("${f(4)}")
     }
     mut n = 8_i32
@@ -105,4 +105,5 @@ fn main{Out}(heap: Heap) {
     if twice(&[1, 2]) is Some(Some(x)) {
         Out.print("${x.len()}")
     }
+    Ok(())
 }

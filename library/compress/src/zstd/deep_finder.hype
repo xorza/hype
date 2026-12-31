@@ -31,16 +31,25 @@ comptime LEN_ENOUGH = 256_usize
 
 impl<A: Alloc + Copy> DeepFinder<A> {
     /// For `len` bytes.
-    pub fn new(alloc: A, len: usize, window_bits: u32) -> DeepFinder<A> {
-        DeepFinder(chains: Chains.new(alloc, len, HASH_BITS, window_bits), past: if len <= FEW {
-            32
-        } else {
-            24
-        })
+    pub fn new(alloc: A, len: usize, window_bits: u32) -> Result<DeepFinder<A>, OutOfMemory> {
+        Ok(
+            DeepFinder(chains: Chains.new(alloc, len, HASH_BITS, window_bits)?, past: if len <=
+                    FEW {
+                32
+            } else {
+                24
+            }),
+        )
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
-    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps<A>) {
+    pub fn find(
+        self: &mut Self,
+        bytes: &[u8],
+        start: usize,
+        end: usize,
+        steps: &mut Steps<A>,
+    ) -> Result<(), OutOfMemory> {
         // Behind this no place is looked at.
         let limit = min(end, max(bytes.len(), AHEAD) - AHEAD)
         self.chains.known = max(self.chains.known, start)
@@ -79,7 +88,7 @@ impl<A: Alloc + Copy> DeepFinder<A> {
                 at -= 1
                 len += 1
             }
-            steps.push(bytes, from, at, best.distance, len)
+            steps.push(bytes, from, at, best.distance, len)?
             at += len
             from = at
             // The distance before the last costs nothing where a copy follows a copy.
@@ -90,12 +99,13 @@ impl<A: Alloc + Copy> DeepFinder<A> {
                     break
                 }
                 let len = same_len(bytes, at - distance, at, end - at)
-                steps.push(bytes, at, at, distance, len)
+                steps.push(bytes, at, at, distance, len)?
                 at += len
                 from = at
             }
         }
         steps.push_literals(bytes, from, end)
+        Ok(())
     }
 
     /// What is worth more than `best` from `at` on, or `best`.

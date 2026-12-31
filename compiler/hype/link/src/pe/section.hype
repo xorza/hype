@@ -51,16 +51,16 @@ impl Section {
         next_multiple(self.size, FILE_ALIGN)
     }
 
-    pub fn put_header(self: Self, file: &mut File) {
+    pub fn put_header(self: Self, file: &mut File) -> Result<(), OutOfMemory> {
         let end = file.len() + SECTION_NAME_LEN
-        file.put_bytes(self.name.as_bytes())
-        file.pad_to(end)
-        file.put_u32(self.size)
-        file.put_u32(self.addr)
-        file.put_u32(self.raw_size())
-        file.put_u32(self.offset)
+        file.put_bytes(self.name.as_bytes())?
+        file.pad_to(end)?
+        file.put_u32(self.size)?
+        file.put_u32(self.addr)?
+        file.put_u32(self.raw_size())?
+        file.put_u32(self.offset)?
         // No relocations and no line numbers, and none of either.
-        file.pad_to(end + 28)
+        file.pad_to(end + 28)?
         file.put_u32(self.flags)
     }
 }

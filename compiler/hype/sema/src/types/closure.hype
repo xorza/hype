@@ -17,60 +17,79 @@ use types.subst.subst
 pub fn fill_closure(program: &mut Program, closure: TyId) -> Result<(), TooLarge> {
     if program.closures.tuple(closure) is Some(_) {
         if program.closures.is_refused(closure) {
-            fail TooLarge()
+            fail .TooLarge
         }
         return Ok(())
     }
     let .Closure(ClosureTy(def:, args:)) = program.types[closure] else {
         panic("a closure's captures are a closure type's")
     }
-    let captures = subst(program, program.closures.captures(def), args, .Open)
+    let captures = subst(program, program.closures.captures(def), args, .Open)?
     if !program.types.facts(captures).is_too_large() {
         mut held = Vec<TyId>.new(program.heap)
-        push_closures(program, captures, &mut held)
+        push_closures(program, captures, &mut held)?
         for closure in &held {
             // What holds one too large is so itself.
-            fill_closure(program, *closure).drop()
+            fill_closure_met(program, *closure)?
         }
     }
     program.closures.insert_tuple(&mut program.types, closure, captures)
 }
 
+/// [`fill_closure`] of one that is met in another type, where it does not matter whether it is too large.
+pub fn fill_closure_met(program: &mut Program, closure: TyId) -> Result<(), OutOfMemory> {
+    match fill_closure(program, closure) {
+        Ok(_) | Err(.TooLarge) => Ok(()),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+    }
+}
+
 /// Pushes to `out` each closure type that `ty` is written with.
-fn push_closures(program: &Program, ty: TyId, out: &mut Vec<TyId>) {
+fn push_closures(program: &Program, ty: TyId, out: &mut Vec<TyId>) -> Result<(), OutOfMemory> {
     if !program.types.facts(ty).holds_closure {
-        return
+        return Ok(())
     }
     if program.types[ty] is .Closure(..) {
-        out.push(ty)
+        out.push(ty)?
     }
     let _ = program.types.any_part(ty, |part| {
         if part is .Ty(ty) {
-            push_closures(program, ty, out)
+            push_closures(program, ty, out)?
         }
-        false
-    })
+        Ok(false)
+    })?
+    Ok(())
 }
 
 /// Each of a list of types with the arguments `args` put in, as [`subst`] does.
-pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, bounds: Bounds) -> TysId {
+pub fn subst_tys(
+    program: &mut Program,
+    tys: TysId,
+    args: ArgsId,
+    bounds: Bounds,
+) -> Result<TysId, OutOfMemory> {
     let types = &program.types
     if !types.lists[tys].iter().any(|ty| types.facts(*ty).takes_args()) {
-        return tys
+        return Ok(tys)
     }
     let count = types.lists[tys].len()
     mut substituted = Vec<TyId>.new(program.heap)
-    substituted.reserve(count)
+    substituted.reserve(count)?
     for nth in 0..count {
-        substituted.push(subst(program, program.types.lists[tys][nth], args, bounds))
+        substituted.push(subst(program, program.types.lists[tys][nth], args, bounds)?)?
     }
     program.types.lists.intern(&substituted)
 }
 
 /// A `fn` type with the arguments `args` put in, as [`subst`] does.
-pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, bounds: Bounds) -> FnTy {
-    let ret = subst(program, fn_ty.ret, args, bounds)
-    let params = subst_tys(program, fn_ty.params, args, bounds)
+pub fn subst_fn(
+    program: &mut Program,
+    fn_ty: FnTy,
+    args: ArgsId,
+    bounds: Bounds,
+) -> Result<FnTy, OutOfMemory> {
+    let ret = subst(program, fn_ty.ret, args, bounds)?
+    let params = subst_tys(program, fn_ty.params, args, bounds)?
     if fn_ty.head.result_from is .Open(written) {
         let open = FnTy(
             head: fn_ty.head,
@@ -79,14 +98,18 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, bounds: Bounds
             given: NO_POSITIONS,
             given_params: NO_POSITIONS,
         )
-        return if program.adts.are_facts_found { settled_fn(program, open, written) } else { open }
+        return Ok(
+            if program.adts.are_facts_found { settled_fn(program, open, written)? } else { open },
+        )
     }
-    FnTy(
-        head: fn_ty.head,
-        params:,
-        ret:,
-        given: given_through(program, fn_ty.ret, fn_ty.given, ret),
-        given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params),
+    Ok(
+        FnTy(
+            head: fn_ty.head,
+            params:,
+            ret:,
+            given: given_through(program, fn_ty.ret, fn_ty.given, ret)?,
+            given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params)?,
+        ),
     )
 }
 
@@ -97,23 +120,29 @@ pub fn given_through(
     declared: TyId,
     given: PositionsId,
     ret: TyId,
-) -> PositionsId {
+) -> Result<PositionsId, OutOfMemory> {
     if declared == ret {
-        return given
+        return Ok(given)
     }
-    let found = given_in(program, declared, given, ret)
+    let found = given_in(program, declared, given, ret)?
     program.types.positions.intern(&found)
 }
 
 /// What [`given_through`] finds, before it is kept.
-local fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId) -> Vec<usize> {
+local fn given_in(
+    program: &Program,
+    declared: TyId,
+    given: PositionsId,
+    ret: TyId,
+) -> Result<Vec<usize>, OutOfMemory> {
     mut found = Vec<usize>.new(program.heap)
     GivenRegions.new(program, given).each(program, declared, ret, |_, at| {
         for nth in at {
-            found.push(nth)
+            found.push(nth)?
         }
-    })
-    found
+        Ok(())
+    })?
+    Ok(found.move())
 }
 
 /// The given regions of a `fn`'s parameters, `params`, which are `declared`, whose given ones
@@ -123,11 +152,11 @@ pub fn given_params_through(
     declared: TysId,
     given: PositionsId,
     params: TysId,
-) -> PositionsId {
+) -> Result<PositionsId, OutOfMemory> {
     if declared == params {
-        return given
+        return Ok(given)
     }
-    let found = given_params_in(program, declared, given, params)
+    let found = given_params_in(program, declared, given, params)?
     program.types.positions.intern(&found)
 }
 
@@ -137,7 +166,7 @@ local fn given_params_in(
     declared: TysId,
     given: PositionsId,
     params: TysId,
-) -> Vec<usize> {
+) -> Result<Vec<usize>, OutOfMemory> {
     let declared = &program.types.lists[declared]
     let params = &program.types.lists[params]
     mut found = Vec<usize>.new(program.heap)
@@ -145,9 +174,10 @@ local fn given_params_in(
     for nth in 0..params.len() {
         given.each(program, declared[nth], params[nth], |_, at| {
             for nth in at {
-                found.push(nth)
+                found.push(nth)?
             }
-        })
+            Ok(())
+        })?
     }
-    found
+    Ok(found.move())
 }

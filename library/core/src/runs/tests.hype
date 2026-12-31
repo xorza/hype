@@ -21,7 +21,7 @@ impl Counted {
 }
 
 unsafe impl Alloc for Counted {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.blocks.add(1).drop()
         self.bytes.add(u64.from(size)).drop()
         self.heap.alloc(size, align)
@@ -35,7 +35,9 @@ unsafe impl Alloc for Counted {
 }
 
 /// The runs have room for 16, 32 and 64, so their first values are numbered 16, 32 and 64.
-test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
+test "a value stays where it is, at the ends of each run" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let counted = Counted.new(heap)
     mut runs = Runs<u64, &Counted>.new(&counted)
     assert(counted.is_unused())
@@ -43,7 +45,7 @@ test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
     mut places = Array<usize, 128>.filled(0)
     for number in 16..128_usize {
         assert(runs.end() == number)
-        runs.push(u64.from(number) * 3)
+        runs.push(u64.from(number) * 3)?
         assert(runs[number] == u64.from(number) * 3)
         let held = if number < 32 { 1_u64 } else if number < 64 { 2 } else { 3 }
         assert(counted.blocks.load() == held)
@@ -85,16 +87,18 @@ test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
     assert(counted.bytes.load() == 896)
     runs.drop()
     assert(counted.is_unused())
+    Ok(())
 }
 
-test "runs of values that take no byte" fn(heap: Heap) {
+test "runs of values that take no byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut runs = Runs<()>.new(heap)
     for _ in 0..100_usize {
-        runs.push(())
+        runs.push(())?
     }
     assert(runs.iter().count() == 100)
     assert(runs.pop() is Some(_))
     assert(runs.len() == 99)
+    Ok(())
 }
 
 /// Adds `by` to a sum as it ends. It holds a pointer, as a closure can put no value with a reference in a list that
@@ -115,11 +119,11 @@ impl Destroy for Ended {
 }
 
 /// Each adds a power of two of its own, so the sum says which ended, and one that ends twice shows.
-test "each value ends once" fn(heap: Heap) {
+test "each value ends once" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let ends = Atomic.new(0_u64)
     mut runs = Runs<Ended>.new(heap)
     for nth in 0..40_u64 {
-        runs.push(Ended.new(&ends, 1 << nth))
+        runs.push(Ended.new(&ends, 1 << nth))?
     }
     runs.pop().drop()
     assert(ends.load() == 1 << 39)
@@ -127,7 +131,8 @@ test "each value ends once" fn(heap: Heap) {
     assert(ends.load() == (1 << 39) + 1)
     runs.clear()
     assert(ends.load() == (1 << 41) - 1)
-    runs.push(Ended.new(&ends, 1 << 41))
+    runs.push(Ended.new(&ends, 1 << 41))?
     runs.drop()
     assert(ends.load() == (1 << 42) - 1)
+    Ok(())
 }

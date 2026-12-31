@@ -10,25 +10,30 @@ use x86_64.shorten.Stretches
 
 /// How long a function is once its branch is as short as it reaches: that branch, and a return at its end. `between` bytes are between the
 /// branch and the place it goes to, which is before it where `is_back`.
-fn len_with(heap: Heap, cond: Option<Cond>, between: usize, is_back: bool) -> usize {
+fn len_with(
+    heap: Heap,
+    cond: Option<Cond>,
+    between: usize,
+    is_back: bool,
+) -> Result<usize, OutOfMemory> {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
-    let to = code.label()
+    let to = code.label()?
     if is_back {
         code.bind(to)
-        code.bytes.resize(between, 0x90)
+        code.bytes.resize(between, 0x90)?
     }
-    stretches.branch(&mut code, cond, to)
+    stretches.branch(&mut code, cond, to)?
     if !is_back {
-        code.bytes.resize(code.here() + between, 0x90)
+        code.bytes.resize(code.here() + between, 0x90)?
         code.bind(to)
     }
-    code.bytes.push(0xc3)
-    assert(stretches.shorten(&mut code))
-    code.here()
+    code.bytes.push(0xc3)?
+    assert(stretches.shorten(&mut code)?)
+    Ok(code.here())
 }
 
-test "a branch is as short as it reaches" fn(heap: Heap) {
+test "a branch is as short as it reaches" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let holds = Some(Cond.G)
     // What is between and a return, and 2 bytes of a branch, or 5 and 6.
     for (cond:, between:, is_back:, len:) in &[
@@ -44,56 +49,58 @@ test "a branch is as short as it reaches" fn(heap: Heap) {
         (cond: None, between: 127, is_back: true, len: 133),
         (cond: holds, between: 127, is_back: true, len: 134),
     ] {
-        assert(len_with(heap, *cond, *between, *is_back) == *len)
+        assert(len_with(heap, *cond, *between, *is_back)? == *len)
     }
+    Ok(())
 }
 
-test "a branch that grows has the next one grow" fn(heap: Heap) {
+test "a branch that grows has the next one grow" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
-    let (first:, second:) = (first: code.label(), second: code.label())
+    let (first:, second:) = (first: code.label()?, second: code.label()?)
     // From the first one 124 bytes, the second one and 1 byte: 127 with a short one, and 131 with one that is long. The second goes 128
     // bytes on.
-    stretches.branch(&mut code, Some(.E), first)
-    code.bytes.resize(code.here() + 124, 0x90)
-    stretches.branch(&mut code, Some(.O), second)
-    code.bytes.push(0x90)
+    stretches.branch(&mut code, Some(.E), first)?
+    code.bytes.resize(code.here() + 124, 0x90)?
+    stretches.branch(&mut code, Some(.O), second)?
+    code.bytes.push(0x90)?
     code.bind(first)
-    code.bytes.resize(code.here() + 127, 0x90)
+    code.bytes.resize(code.here() + 127, 0x90)?
     code.bind(second)
-    assert(stretches.shorten(&mut code))
+    assert(stretches.shorten(&mut code)?)
     assert(code.here() == 6 + 124 + 6 + 128)
     assert(&code.bytes[..6] == &[0x0f, 0x84, 131, 0, 0, 0])
     assert(&code.bytes[130..136] == &[0x0f, 0x80, 128, 0, 0, 0])
+    Ok(())
 }
 
-test "what was held is held where it is now" fn(heap: Heap) {
+test "what was held is held where it is now" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
     let row = |source: usize| CodePlace(call: None, source:)
-    code.row(row(1))
-    code.bytes.push(0x55)
-    code.save(AnyReg.general(RBX), 8)
-    let (head:, end:) = (head: code.label(), end: code.label())
-    code.row(row(2))
+    code.row(row(1))?
+    code.bytes.push(0x55)?
+    code.save(AnyReg.general(RBX), 8)?
+    let (head:, end:) = (head: code.label()?, end: code.label()?)
+    code.row(row(2))?
     // Written at 1 to 7, and at 1 to 3 once it is short.
-    stretches.branch(&mut code, Some(.E), end)
+    stretches.branch(&mut code, Some(.E), end)?
     // Written up to 16, as it is then.
-    stretches.align_loop(&mut code)
+    stretches.align_loop(&mut code)?
     code.bind(head)
-    code.row(row(3))
+    code.row(row(3))?
     // A call, at 16 to 21.
-    code.bytes.push_all(&[0xe8, 0, 0, 0, 0])
-    code.link(17, .Rel32, Id.new(4))
+    code.bytes.push_all(&[0xe8, 0, 0, 0, 0])?
+    code.link(17, .Rel32, Id.new(4))?
     // At 21 to 26, and to 23. Then one that goes nowhere, at 26 to 31, and is gone.
-    stretches.branch(&mut code, None, head)
-    code.row(row(4))
-    stretches.branch(&mut code, None, end)
+    stretches.branch(&mut code, None, head)?
+    code.row(row(4))?
+    stretches.branch(&mut code, None, end)?
     code.bind(end)
-    code.row(row(5))
-    code.returns_here()
-    code.bytes.push(0xc3)
-    assert(stretches.shorten(&mut code))
+    code.row(row(5))?
+    code.returns_here()?
+    code.bytes.push(0xc3)?
+    assert(stretches.shorten(&mut code)?)
     assert(
         code.bytes.as_slice() ==
             &[
@@ -118,9 +125,12 @@ test "what was held is held where it is now" fn(heap: Heap) {
         assert(code.rows.list[nth].at == rows[nth].at)
         assert(code.rows.list[nth].place.source == rows[nth].source)
     }
+    Ok(())
 }
 
-test "what fills up before a loop is as long as the branches before it leave" fn(heap: Heap) {
+test "what fills up before a loop is as long as the branches before it leave" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // A branch and `before` bytes are written before the loop, and the branch becomes 4 bytes shorter.
     for (before:, written:, len:) in &[
         (before: 10_usize, written: 16_usize, len: 16_usize),
@@ -131,14 +141,15 @@ test "what fills up before a loop is as long as the branches before it leave" fn
     ] {
         mut code = Code.new(heap)
         mut stretches = Stretches.new(heap)
-        let head = code.label()
-        stretches.branch(&mut code, Some(.E), head)
-        code.bytes.resize(6 + *before, 0x90)
-        stretches.align_loop(&mut code)
+        let head = code.label()?
+        stretches.branch(&mut code, Some(.E), head)?
+        code.bytes.resize(6 + *before, 0x90)?
+        stretches.align_loop(&mut code)?
         code.bind(head)
         assert(code.here() == *written)
-        assert(stretches.shorten(&mut code))
+        assert(stretches.shorten(&mut code)?)
         assert(code.here() == *len)
         assert(code.bytes[1] == u8.from(*len - 2))
     }
+    Ok(())
 }

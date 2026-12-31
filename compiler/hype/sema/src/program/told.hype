@@ -49,9 +49,9 @@ impl Told {
     }
 
     /// Tells of `error`, and gives what stands for the result that is missing by it.
-    pub fn report(self: &mut Self, error: SemaError) -> Reported {
-        self.errors.push(error)
-        Reported.of(true)
+    pub fn report(self: &mut Self, error: SemaError) -> Result<Reported, OutOfMemory> {
+        self.errors.push(error)?
+        Ok(Reported.of(true))
     }
 
     /// Gives what stands for a result that is missing by an error told later: that one is told is held
@@ -68,7 +68,7 @@ impl Told {
         }
     }
 
-    pub fn warn(self: &mut Self, warning: Warning) {
+    pub fn warn(self: &mut Self, warning: Warning) -> Result<(), OutOfMemory> {
         self.warnings.push(warning)
     }
 
@@ -92,10 +92,10 @@ impl Told {
     }
 
     /// Keeps what asked in turn for a trait not met, the outermost first.
-    pub fn keep_chain(self: &mut Self, steps: &[Step]) -> Run {
+    pub fn keep_chain(self: &mut Self, steps: &[Step]) -> Result<Run, OutOfMemory> {
         let start = self.unmet_chains.len()
-        self.unmet_chains.push_all(steps)
-        Run.new(start, self.unmet_chains.len())
+        self.unmet_chains.push_all(steps)?
+        Ok(Run.new(start, self.unmet_chains.len()))
     }
 
     pub fn chain(self: &Self, chain: Run) -> &[Step] {
@@ -103,10 +103,10 @@ impl Told {
     }
 
     /// Keeps the runs of a ring of instances whose frames would hold themselves.
-    pub fn keep_ring(self: &mut Self, steps: &[RingStep]) -> Run {
+    pub fn keep_ring(self: &mut Self, steps: &[RingStep]) -> Result<Run, OutOfMemory> {
         let start = self.ring_steps.len()
-        self.ring_steps.push_all(steps)
-        Run.new(start, self.ring_steps.len())
+        self.ring_steps.push_all(steps)?
+        Ok(Run.new(start, self.ring_steps.len()))
     }
 
     pub fn ring(self: &Self, ring: Run) -> &[RingStep] {
@@ -114,29 +114,42 @@ impl Told {
     }
 
     /// Keeps the errors told since there were `start` of them as those of `instance`.
-    pub fn in_instance(self: &mut Self, instance: InstanceId, start: usize) {
+    pub fn in_instance(
+        self: &mut Self,
+        instance: InstanceId,
+        start: usize,
+    ) -> Result<(), OutOfMemory> {
         self.keep_errors(Some(instance), start)
     }
 
     /// Keeps the errors told since there were `start` of them as those of a declaration.
-    pub fn in_declaration(self: &mut Self, start: usize) {
+    pub fn in_declaration(self: &mut Self, start: usize) -> Result<(), OutOfMemory> {
         self.keep_errors(None, start)
     }
 
-    fn keep_errors(self: &mut Self, instance: Option<InstanceId>, start: usize) {
+    fn keep_errors(
+        self: &mut Self,
+        instance: Option<InstanceId>,
+        start: usize,
+    ) -> Result<(), OutOfMemory> {
         if self.errors.len() > start {
-            self.errors_of.push(ErrorsOf(errors: Run.new(start, self.errors.len()), instance:))
+            self.errors_of.push(ErrorsOf(errors: Run.new(start, self.errors.len()), instance:))?
         }
+        Ok(())
     }
 
     /// The instances that the error `nth` is of alone, the innermost first.
-    pub fn instances_of(self: &Self, nth: usize, heap: Heap) -> Vec<InstanceId> {
+    pub fn instances_of(
+        self: &Self,
+        nth: usize,
+        heap: Heap,
+    ) -> Result<Vec<InstanceId>, OutOfMemory> {
         mut instances = Vec<InstanceId>.new(heap)
         for of in &self.errors_of {
             if of.errors.contains(nth) {
-                instances.push(of.instance else { break })
+                instances.push(of.instance else { break })?
             }
         }
-        instances
+        Ok(instances.move())
     }
 }

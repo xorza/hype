@@ -18,16 +18,20 @@ fn take(b: Box<dyn Told>) { }
 
 fn held<A: Alloc>(a: Option<A>) -> Box<It, A> { loop { } }
 
-fn stated_by_place() -> Box<dyn Told> { Box.new(never(), It(x: 1)) }
+fn stated_by_place() -> Result<Box<dyn Told>, OutOfMemory> { Ok(Box.new(never(), It(x: 1))?) }
 
-fn stated_by_argument() { take(Box.new(never(), It(x: 1))) }
+fn stated_by_argument() -> Result<(), OutOfMemory> { take(Box.new(never(), It(x: 1))?)
+Ok(()) }
 
-fn never_stated() { let b = Box.new(never(), It(x: 1)) }
+fn never_stated() -> Result<(), OutOfMemory> { let b = Box.new(never(), It(x: 1))?
+Ok(()) }
 
 // An allocator that never comes states none, also beside what is wrong.
-fn beside_wrong() { missing(Box.new(never(), It(x: 1))) }
+fn beside_wrong() -> Result<(), OutOfMemory> { missing(Box.new(never(), It(x: 1))?)
+Ok(()) }
 
-fn of_wrong() { let b: Missing = Box.new(never(), It(x: 1)) }
+fn of_wrong() -> Result<(), OutOfMemory> { let b: Missing = Box.new(never(), It(x: 1))?
+Ok(()) }
 
 fn kept(b: Box<It, Arena<Heap>>) { take(b) }
 

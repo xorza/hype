@@ -31,11 +31,11 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
 }
 
 /// The effects that the set `def` names, in the order written: none of one in error.
-export fn effects_of_set(program: &Program, def: DefId) -> Vec<DefId> {
+export fn effects_of_set(program: &Program, def: DefId) -> Result<Vec<DefId>, OutOfMemory> {
     match program.traits.effect_sets.get(&def) {
         Some(Ok(effects)) =>
             program.types.effects[*effects].iter().map(|used| used.def).collect(program.heap),
-        _ => Vec.new(program.heap),
+        _ => Ok(Vec.new(program.heap)),
     }
 }
 
@@ -81,21 +81,25 @@ pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
 /// `&dyn effect`: what is passed for an effect used as a `dyn`. It has none of the marks of the
 /// `effect_reference` a program writes, so a parameter of it is one for the effect. What is passed
 /// is copied, as a `&` is.
-pub fn effect_pair(program: &mut Program, effect_def: DefId) -> TyId {
+pub fn effect_pair(program: &mut Program, effect_def: DefId) -> Result<TyId, OutOfMemory> {
     effect_dyn(program, effect_def, NO_THREADS)
 }
 
 /// `&dyn effect` as a program writes it: a value
 /// as any other, `Send` and `Sync` as each implementation is `Sync`.
-pub fn effect_reference(program: &mut Program, effect_def: DefId) -> TyId {
+pub fn effect_reference(program: &mut Program, effect_def: DefId) -> Result<TyId, OutOfMemory> {
     effect_dyn(program, effect_def, BOTH_THREADS)
 }
 
-fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) -> TyId {
+fn effect_dyn(
+    program: &mut Program,
+    effect_def: DefId,
+    threads: ThreadMarks,
+) -> Result<TyId, OutOfMemory> {
     let args = NO_ARGS
     let pointee = program.types.intern(
         .Dyn(DynTy(def: effect_def, args:, stated: NO_ITEMS, threads:)),
-    )
+    )?
     program.types.intern(.Ref(mutability: .Shared, pointee:))
 }
 
@@ -121,28 +125,38 @@ pub fn fn_written_count(program: &Program, params: TysId) -> usize {
 
 /// How many of a function's parameters its declaration writes: those for its effects
 /// follow, in the order of its list of them.
-pub fn written_count(program: &Program, signature: Signature) -> usize {
-    let hidden = passed_effects(program, signature.effects).len()
-    program.types.lists[signature.params].len() - hidden
+pub fn written_count(program: &Program, signature: Signature) -> Result<usize, OutOfMemory> {
+    let hidden = passed_effects(program, signature.effects)?.len()
+    Ok(program.types.lists[signature.params].len() - hidden)
 }
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
 /// `None` where that is one its declaration writes.
-pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Option<DefId> {
-    let written = written_count(program, signature)
-    (nth >= written).then(|| passed_effects(program, signature.effects)[nth - written])
+pub fn passed_effect(
+    program: &Program,
+    signature: Signature,
+    nth: usize,
+) -> Result<Option<DefId>, OutOfMemory> {
+    let written = written_count(program, signature)?
+    Ok(
+        if nth >= written {
+            Some(passed_effects(program, signature.effects)?[nth - written])
+        } else {
+            None
+        },
+    )
 }
 
 /// The effects of a list that a function is passed an implementation of, in the order of the
 /// parameters.
-pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec<DefId> {
+pub fn passed_effects(program: &Program, effects: EffectsId) -> Result<Vec<DefId>, OutOfMemory> {
     mut passed = Vec<DefId>.new(program.heap)
     for used in &program.types.effects[effects] {
         if used.passing != .Nothing {
-            passed.push(used.def)
+            passed.push(used.def)?
         }
     }
-    passed.move()
+    Ok(passed.move())
 }
 
 /// How many of the generic parameters of the function `def` are those of its block or its trait, which

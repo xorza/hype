@@ -254,14 +254,14 @@ test "a box is seen with no perspective" {
     assert(room.matrix().point(Vec3(x: 1.0, y: 0.0, z: -10.0)) == Vec3(x: 0.0, y: 0.0, z: 0.0))
 }
 
-test "a matrix is told by its columns" fn(heap: Heap) {
-    let shown = String.from(heap, "${Mat3<f32>.ONE}")
+test "a matrix is told by its columns" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let shown = String.from(heap, "${Mat3<f32>.ONE}")?
     let three = "
         Mat3<f32>.of_columns([Vec3<f32>(x: 1.0, y: 0.0, z: 0.0), Vec3<f32>(x: 0.0, y: 1.0, z: 0.0), Vec3<f32>(x: 0.0, y: 0.0, z: 1.0)])
     "
     assert(shown.as_str() == three)
     let first = Mat4.of_columns([Vec4<f64>.X, Vec4.ZERO, Vec4.ZERO, Vec4.ZERO])
-    let shown = String.from(heap, "${first}")
+    let shown = String.from(heap, "${first}")?
     let four = "
         Mat4<f64>.of_columns([Vec4<f64>(x: 1.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0)])
     "
@@ -273,4 +273,5 @@ test "a matrix is told by its columns" fn(heap: Heap) {
     let product = Mat3.of_columns([Vec3(x: infinite, y: infinite, z: infinite), Vec3.ONE, Vec3.ONE])
     assert(ones * wide == product)
     assert(ones * wide != ones)
+    Ok(())
 }

@@ -13,7 +13,7 @@ use program.comptimes.Waited
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.layouts.NO_BOUNDS
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.signature.fallible
 use program.ty.TyId
 use resolve.Resolver
@@ -26,10 +26,10 @@ use value.ValueId
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it
 /// states, or else its value's, whose body is checked for it. Where a function that returns a `Result` gives it,
 /// that is what an `Ok` of it holds.
-pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<TyId, Reported> {
+pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<TyId, Stopped> {
     if program.defs.signatures[def] == .Pending {
         let module = program.defs[def].module
-        stated_constant(&mut Resolver.new(program, module), def)
+        stated_constant(&mut Resolver.new(program, module), def)?
     }
     if program.defs.signatures[def] == .Pending {
         check_constant(program, def, at)?
@@ -48,14 +48,14 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<Ty
 }
 
 /// Checks the body of `def`, named at `at`, where it is not checked yet.
-fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result<(), Reported> {
+fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result<(), Stopped> {
     let waited = Waited(of: .Def(def), def:, at:)
     match program.defs.bodies[def] {
         .Pending => program.nested(waited, |program| {
-            check_body(program, def)
+            check_body(program, def)?
             Ok(())
         }),
-        .Running => fail program.value_cycle(waited),
+        .Running => fail .Reported(program.value_cycle(waited)?),
         .Done(..) => Ok(()),
     }
 }
@@ -65,10 +65,10 @@ pub fn constant(
     program: &mut Program,
     instance: InstanceId,
     at: Location,
-) -> Result<Comptime, Reported> {
+) -> Result<Comptime, Stopped> {
     let Instance(def:, args:) = program.instances[instance]
     if program.types.args_facts(args).is_too_large() {
-        fail program.report(.Instance(.ConstantTooLarge(def:, at:)))
+        fail .Reported(program.report(.Instance(.ConstantTooLarge(def:, at:)))?)
     }
     // Its body is checked for its type at the latest, by which it is told where that is wrong.
     constant_ty(program, def, at)?.drop()
@@ -76,27 +76,27 @@ pub fn constant(
     program.computed(.Instance(instance), at, |program| {
         instantiate(program, instance)?
         let start = program.told.errors().len()
-        let done = compute(program, instance)
+        let done = or_reported(compute(program, instance))?
         if done is Err(_) {
-            program.told.in_instance(instance, start)
+            program.told.in_instance(instance, start)?
         }
-        done
+        Ok(done?)
     })
 }
 
 /// Computes each constant that `mir`, the body of an instance of `def`, names, and puts its data in
 /// the name's place.
-pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result<(), Reported> {
+pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result<(), Stopped> {
     for nth in 0..mir.statements.len() {
         let .Assign(place:, value: .LendConstant(def: constant_def, args:)) = mir.statements[
             nth
         ] else { continue }
         let at = program.node_location(program.def_file(def), mir.nodes[nth])
-        let instance = program.instances.name(Instance(def: constant_def, args:))
+        let instance = program.instances.name(Instance(def: constant_def, args:))?
         let Comptime(ty:, value:) = constant(program, instance, at)?
         let global = match value {
             .Global(global) => global,
-            .Value(value) => value_global(program, ty, value),
+            .Value(value) => value_global(program, ty, value)?,
         }
         mir.statements[nth] = .Assign(place:, value: .Lend(global))
     }
@@ -104,13 +104,13 @@ pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result
 }
 
 /// The data that holds `value`, of the type `ty`.
-fn value_global(program: &mut Program, ty: TyId, value: ValueId) -> GlobalId {
+fn value_global(program: &mut Program, ty: TyId, value: ValueId) -> Result<GlobalId, OutOfMemory> {
     if program.data.of_value(value) is Some(global) {
-        return global
+        return Ok(global)
     }
-    fill(program, ty, &NO_BOUNDS)
+    fill(program, ty, &NO_BOUNDS)?
     let layout = layout(program, ty) else { panic("a value's type has a size") }
-    mut data = Constant.zeroed(program.heap, layout.size)
-    data.write_value(program, 0, program.types.values[value])
+    mut data = Constant.zeroed(program.heap, layout.size)?
+    data.write_value(program, 0, program.types.values[value])?
     program.data.push_value(value, ty, &data)
 }

@@ -78,12 +78,12 @@ impl<A: Alloc + Copy> Image<A> {
     }
 
     /// The same picture with four bytes a pixel, as a GPU takes them: 16 bits as the nearest of 8, and gray as three equal numbers.
-    export fn into_rgba8(self: Self, alloc: A) -> Image<A> {
+    export fn into_rgba8(self: Self, alloc: A) -> Result<Image<A>, OutOfMemory> {
         let Image(width:, height:, channels:, samples:, color:) = self.move()
         let bytes = match samples.move() {
             .Bits8(bytes) => bytes.move(),
             .Bits16(wide) => {
-                mut bytes = Vec.filled(alloc, wide.len(), 0_u8)
+                mut bytes = Vec.filled(alloc, wide.len(), 0_u8)?
                 for (at:, item: sample) in wide.iter().enumerate() {
                     bytes[at] = of_wide(*sample)
                 }
@@ -95,7 +95,7 @@ impl<A: Alloc + Copy> Image<A> {
         let bytes = if channels == .Rgba {
             bytes.move()
         } else {
-            mut wide = Vec.filled(alloc, pixels * 4, 255_u8)
+            mut wide = Vec.filled(alloc, pixels * 4, 255_u8)?
             for at in 0..pixels {
                 let from = &bytes.as_slice()[at * count..(at + 1) * count]
                 let to = &mut wide.as_mut_slice()[at * 4..at * 4 + 4]
@@ -107,7 +107,15 @@ impl<A: Alloc + Copy> Image<A> {
             }
             wide.move()
         }
-        Image(width:, height:, channels: .Rgba, samples: .Bits8(bytes.move()), color: color.move())
+        Ok(
+            Image(
+                width:,
+                height:,
+                channels: .Rgba,
+                samples: .Bits8(bytes.move()),
+                color: color.move(),
+            ),
+        )
     }
 }
 
@@ -131,7 +139,7 @@ test "16 bits become the nearest of 8" {
     }
 }
 
-test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
+test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (channels:, samples:, wanted:) in &[
         (
             channels: Channels.Gray,
@@ -154,15 +162,16 @@ test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
             wanted: [1, 2, 3, 4, 5, 6, 7, 8],
         ),
     ] {
-        let narrow = Image.new(2, 1, *channels, .Bits8(Vec.from_slice(heap, *samples)))
+        let narrow = Image.new(2, 1, *channels, .Bits8(Vec.from_slice(heap, *samples)?))
         mut wide = Vec<u16>.new(heap)
         for sample in *samples {
-            wide.push(u16.from(*sample) * 257)
+            wide.push(u16.from(*sample) * 257)?
         }
         let wide = Image.new(2, 1, *channels, .Bits16(wide.move()))
-        for image in &[narrow.move().into_rgba8(heap), wide.move().into_rgba8(heap)] {
+        for image in &[narrow.move().into_rgba8(heap)?, wide.move().into_rgba8(heap)?] {
             assert(image.channels() == .Rgba)
             assert(image.samples() is Samples.Bits8(bytes) && bytes.as_slice() == wanted.as_slice())
         }
     }
+    Ok(())
 }

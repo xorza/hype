@@ -93,10 +93,10 @@ impl Plan {
             planned: Vec.new(heap),
             known: Map.new(heap),
         )
-        planner.step_of(Pair(was: planner.was.root, now: now.root), None, .Itself).drop()
+        planner.step_of(Pair(was: planner.was.root, now: now.root), None, .Itself)?.drop()
         mut steps = Vec<Step>.new(heap)
         while steps.len() < planner.planned.len() {
-            steps.push(planner.step(steps.len())?)
+            steps.push(planner.step(steps.len())?)?
         }
         let Planner(moves:, ..) = planner.move()
         Ok(Plan(steps: steps.move(), moves: moves.move()))
@@ -113,14 +113,19 @@ impl Plan {
 
 impl Planner {
     /// The place of the step for `pair`, which `found` is of what `held` is the place of.
-    fn step_of(self: &mut Self, pair: Pair, held: Option<usize>, found: Found) -> usize {
+    fn step_of(
+        self: &mut Self,
+        pair: Pair,
+        held: Option<usize>,
+        found: Found,
+    ) -> Result<usize, OutOfMemory> {
         if self.known.get(&pair) is Some(at) {
-            return *at
+            return Ok(*at)
         }
         let at = self.planned.len()
-        self.planned.push(Planned(pair:, held:, found:))
-        self.known.insert(pair, at)
-        at
+        self.planned.push(Planned(pair:, held:, found:))?
+        self.known.insert(pair, at)?
+        Ok(at)
     }
 
     fn step(self: &mut Self, at: usize) -> Result<Step, ReadError> {
@@ -130,21 +135,21 @@ impl Planner {
         let held = Some(at)
         Ok(match (from:, to:) {
             (from: .Maybe(a), to: .Maybe(b)) =>
-                .Maybe(self.step_of(Pair(was: a, now: b), held, .Itself)),
-            (from: _, to: .Maybe(b)) => .Always(self.step_of(Pair(was:, now: b), held, .Itself)),
+                .Maybe(self.step_of(Pair(was: a, now: b), held, .Itself)?),
+            (from: _, to: .Maybe(b)) => .Always(self.step_of(Pair(was:, now: b), held, .Itself)?),
             (from: .Plain(a), to: .Plain(b)) if a.fits(b) => .Plain(a),
             (from: .List(a), to: .List(b)) =>
-                .List(self.step_of(Pair(was: a, now: b), held, .Item)),
+                .List(self.step_of(Pair(was: a, now: b), held, .Item)?),
             (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other =>
-                .Row(of: self.step_of(Pair(was: a, now: b), held, .Item), len:),
+                .Row(of: self.step_of(Pair(was: a, now: b), held, .Item)?, len:),
             (from: .Map(key: a, value: c), to: .Map(key: b, value: d)) => .Map(
-                key: self.step_of(Pair(was: a, now: b), held, .Item),
-                value: self.step_of(Pair(was: c, now: d), held, .Item),
+                key: self.step_of(Pair(was: a, now: b), held, .Item)?,
+                value: self.step_of(Pair(was: c, now: d), held, .Item)?,
             ),
             (from: .Fields(start: a, len:), to: .Fields(start: b, len: count)) =>
-                .Fields(start: self.members(at, a, len, b, count), len:),
+                .Fields(start: self.members(at, a, len, b, count)?, len:),
             (from: .Variants(start: a, len:), to: .Variants(start: b, len: count)) =>
-                .Variants(start: self.members(at, a, len, b, count), len:),
+                .Variants(start: self.members(at, a, len, b, count)?, len:),
             _ => fail self.other_type(at, from.form(), to.form()),
         })
     }
@@ -172,10 +177,10 @@ impl Planner {
         len: usize,
         now: usize,
         count: usize,
-    ) -> usize {
+    ) -> Result<usize, OutOfMemory> {
         let start = self.moves.len()
         for member in &self.was.members[was..was + len] {
-            self.moves.push(Move(was: member.of.at, to: None))
+            self.moves.push(Move(was: member.of.at, to: None))?
         }
         for place in 0..count {
             let member = self.now.members[now + place]
@@ -185,10 +190,10 @@ impl Planner {
                 member.was,
             ) else { continue }
             let pair = Pair(was: self.was.members[was + found].of.at, now: member.of.at)
-            let step = self.step_of(pair, Some(at), .Member(now + place))
+            let step = self.step_of(pair, Some(at), .Member(now + place))?
             self.moves[start + found].to = Some(Target(place:, step:))
         }
-        start
+        Ok(start)
     }
 
     /// The place of the member `name` among those that were there. None was there without a name.
@@ -205,18 +210,18 @@ impl Planner {
     }
 }
 
-test "types may lie in each other as deep as they like" fn(heap: Heap) {
+test "types may lie in each other as deep as they like" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A `u8` in 1,000 lists, each of which the type of today may leave out.
     mut was = Shapes.new(heap)
     mut now = Shapes.new(heap)
-    mut old = was.plain(.Unsigned(8))
-    mut new = now.plain(.Unsigned(16))
+    mut old = was.plain(.Unsigned(8))?
+    mut new = now.plain(.Unsigned(16))?
     for _ in 0..1_000_u32 {
-        old = was.list(old)
-        let list = now.list(new)
-        new = now.maybe(list)
+        old = was.list(old)?
+        let list = now.list(new)?
+        new = now.maybe(list)?
     }
-    let bytes = was.schema(old).bytes(heap)
+    let bytes = was.schema(old).bytes(heap)?
     let read = ReadSchema.read(ByteSource.new(heap, &bytes, 0, .ByRows)) catch error {
         panic("${error}")
     }
@@ -230,4 +235,5 @@ test "types may lie in each other as deep as they like" fn(heap: Heap) {
         }
     }
     assert(plan.step(at) is .Plain(.Unsigned(8)))
+    Ok(())
 }

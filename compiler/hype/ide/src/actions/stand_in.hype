@@ -37,20 +37,25 @@ impl StandIn {
     }
 
     /// Writes it in `file` where `name` is read. `None` where it would not be on the one line of a text.
-    pub fn at(self: &Self, file: FileId, parents: &Parents, name: NodeId) -> Option<Placed> {
+    pub fn at(
+        self: &Self,
+        file: FileId,
+        parents: &Parents,
+        name: NodeId,
+    ) -> Result<Option<Placed>, OutOfMemory> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(file)
         let text = self.program.sources.files()[file].text()
         let Met(place:, node:, meant:) = self.met(ast, parents, name)
         if parents.is_in_text(ast, place) && self.text_of(node).contains("\n") {
-            return None
+            return Ok(None)
         }
         mut at = ast.span(text, place)
         mut pieces = Vec<Piece>.new(heap)
         if parents.of(place) is Some(above) &&
                 ast.node(above) is .Labeled(name: label, ..) &&
                 label == ast.first_token(place) {
-            pieces.push(.Text(String.from(heap, "${&text[at.start()..at.end()]}: ")))
+            pieces.push(.Text(String.from(heap, "${&text[at.start()..at.end()]}: ")?))?
             at = ast.span(text, above)
         }
         let written = match meant {
@@ -60,30 +65,35 @@ impl StandIn {
         }
         let is_apart = Slot.of(ast, parents, place).is_apart(written)
         if is_apart {
-            pieces.push(.Text(String.from(heap, "(")))
+            pieces.push(.Text(String.from(heap, "(")?))?
         }
-        self.write(node, meant, &mut pieces)
+        self.write(node, meant, &mut pieces)?
         if is_apart {
-            pieces.push(.Text(String.from(heap, ")")))
+            pieces.push(.Text(String.from(heap, ")")?))?
         }
         let node = if is_apart { Node.Paren(node) } else { written }
-        Some(Placed(edit: Edit(at:, pieces: pieces.move()), node:))
+        Ok(Some(Placed(edit: Edit(at:, pieces: pieces.move()), node:)))
     }
 
     /// Writes all of it.
-    pub fn whole(self: &Self, out: &mut Vec<Piece>) {
+    pub fn whole(self: &Self, out: &mut Vec<Piece>) -> Result<(), OutOfMemory> {
         self.write(self.node, self.meant, out)
     }
 
-    fn write(self: &Self, node: NodeId, meant: Meant, out: &mut Vec<Piece>) {
+    fn write(
+        self: &Self,
+        node: NodeId,
+        meant: Meant,
+        out: &mut Vec<Piece>,
+    ) -> Result<(), OutOfMemory> {
         let heap = self.program.heap
         match meant {
-            .Lent(.Shared) => out.push(.Text(String.from(heap, "&"))),
-            .Lent(.Mutable) => out.push(.Text(String.from(heap, "&mut "))),
+            .Lent(.Shared) => out.push(.Text(String.from(heap, "&")?))?,
+            .Lent(.Mutable) => out.push(.Text(String.from(heap, "&mut ")?))?,
             .AsWritten => { },
         }
         let text = self.program.sources.files()[self.file].text()
-        let typed = typed(self.program, self.file, self.numbers)
+        let typed = typed(self.program, self.file, self.numbers)?
         splice(self.file, self.ast().span(text, node), typed.move(), out)
     }
 
@@ -110,17 +120,21 @@ impl StandIn {
 }
 
 /// Each of `numbers`, which are in `file`, with its type.
-pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec<Edit> {
+pub fn typed(
+    program: &Program,
+    file: FileId,
+    numbers: &[OpenNumber],
+) -> Result<Vec<Edit>, OutOfMemory> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let file = &program.sources.files()[file]
     mut edits = Vec<Edit>.new(heap)
     for OpenNumber(node:, ty:, ..) in numbers {
         let at = ast.span(file.text(), *node)
-        let text = String.from(heap, "${file.slice(at)}_${ty_source(program, *ty)}")
-        edits.push(Edit(at:, pieces: Vec.from(heap, [Piece.Text(text.move())])))
+        let text = String.from(heap, "${file.slice(at)}_${ty_source(program, *ty)}")?
+        edits.push(Edit(at:, pieces: Vec.from(heap, [Piece.Text(text.move())])?))?
     }
-    edits
+    Ok(edits.move())
 }
 
 /// Where a name is read: all of `name.move()` where that gives it away.

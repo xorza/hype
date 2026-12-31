@@ -13,7 +13,7 @@ use check.generic_args.forget_ty
 use check.overload.{lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
 use check.pending.{is_known_there, note_open}
-use check.place.{place, reach}
+use check.place.reach
 use check.resolved.resolved
 use check.statement.{arm_of, jump_from_defer, match_of}
 use collections.id.NO_RUN
@@ -23,6 +23,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm, FallibleKind, ToWrap}
 use program.error.lang_error.LangUse
+use program.reported.or_reported
 use program.ty.{Arg, TyId}
 use resolve.adts.enum_variants
 use resolve.lang.lang_def
@@ -65,30 +66,32 @@ enum Absent {
 
 /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
 /// compiler knows, as one of another shape is reported.
-local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
-    let ty = resolved(checker, ty)
-    let .Adt(def:, ..) = checker.kind(ty) else { return None }
-    let kind = match checker.names.program.lang.item_of(def)? {
+local fn fallible(checker: &mut Checker, ty: TyId) -> Result<Option<Fallible>, OutOfMemory> {
+    let ty = resolved(checker, ty)?
+    let .Adt(def:, ..) = checker.kind(ty) else { return Ok(None) }
+    let kind = match (checker.names.program.lang.item_of(def) else { return Ok(None) }) {
         .OptionTy => FallibleKind.OptionTy,
         .ResultTy => .ResultTy,
-        _ => return None,
+        _ => return Ok(None),
     }
-    let variants = enum_variants(&mut checker.names, def) catch _ { return None }
+    let variants = or_reported(enum_variants(&mut checker.names, def))? catch _ { return Ok(None) }
     if variants.end() - variants.start() != 2 {
-        return None
+        return Ok(None)
     }
-    let value = positional_field(checker, .Variant(ty:, variant: PRESENT))?
+    let value = positional_field(checker, .Variant(ty:, variant: PRESENT))? else { return Ok(None) }
     let error = match kind {
-        .ResultTy => Some(positional_field(checker, .Variant(ty:, variant: ABSENT))?),
-        .OptionTy => if has_fields(checker, def, ABSENT) { return None } else { None },
+        .ResultTy => Some(
+            (positional_field(checker, .Variant(ty:, variant: ABSENT))? else { return Ok(None) }),
+        ),
+        .OptionTy => if has_fields(checker, def, ABSENT) { return Ok(None) } else { None },
     }
-    Some(Fallible(kind:, ty:, value:, error:))
+    Ok(Some(Fallible(kind:, ty:, value:, error:)))
 }
 
 /// What the function or the closure being checked returns, as far as it is known.
-fn returned(checker: &mut Checker) -> Option<TyId> {
-    let ret = checker.flow.ret?
-    Some(resolved(checker, ret))
+fn returned(checker: &mut Checker) -> Result<Option<TyId>, OutOfMemory> {
+    let ret = checker.flow.ret else { return Ok(None) }
+    Ok(Some(resolved(checker, ret)?))
 }
 
 /// The error of `expr`, of the type `found`, where its place takes an `Option` or a `Result`, `expected`,
@@ -98,48 +101,54 @@ local fn unwrapped(
     expr: ExprId,
     found: TyId,
     expected: TyId,
-) -> Option<CheckError> {
-    let of = fallible(checker, expected)?
-    let held = resolved(checker, of.value)
+) -> Result<Option<CheckError>, OutOfMemory> {
+    let of = fallible(checker, expected)? else { return Ok(None) }
+    let held = resolved(checker, of.value)?
     let lent = if checker.kind(found) is .Ref(mutability: .Mutable, ..) {
-        given(checker, expr, .Ty(held), .Mutable)
+        given(checker, expr, .Ty(held), .Mutable)?
     } else {
         expr
     }
-    let given = checker.ty(lent)
+    let given = checker.ty(lent)?
     // What it would be wrapped as states nothing.
-    if !could_be(checker, given, held) && viewed(checker, lent, held) is None {
-        adapted(checker, lent, held)?.drop()
+    if !could_be(checker, given, held)? && viewed(checker, lent, held)? is None {
+        (adapted(checker, lent, held)? else { return Ok(None) }).drop()
     }
-    let is_place = checker.body.hir.exprs[expr] is .Move(_) || reach(checker, expr) == Some(.Owned)
+    let is_place = checker.body.hir.exprs[expr] is .Move(_) || reach(checker, expr)? == Some(.Owned)
     let value = if checker.kind(found) == .Unit {
         ToWrap.Unit
-    } else if is_place && !is_copy(checker.names.program, found, checker.names.scope.env) {
+    } else if is_place && !is_copy(checker.names.program, found, checker.names.scope.env)? {
         ToWrap.Place
     } else {
         ToWrap.Value
     }
     let at = checker.names.at(checker.node(expr))
-    Some(.Unwrapped(expected:, found:, of: of.kind, value:, at:))
+    Ok(Some(.Unwrapped(expected:, found:, of: of.kind, value:, at:)))
 }
 
 /// Refuses an `Err(…)` written as what the function returns, which `fail` does. In a closure whose error
 /// nothing states yet, `fail` returns none.
-local fn refuse_err(checker: &mut Checker, def: DefId, expect: Expect, node: NodeId) {
+local fn refuse_err(
+    checker: &mut Checker,
+    def: DefId,
+    expect: Expect,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     let ty = match expect {
-        .Returned(ty) => resolved(checker, ty),
-        _ => return,
+        .Returned(ty) => resolved(checker, ty)?,
+        _ => return Ok(()),
     }
-    if returned(checker) != Some(ty) {
-        return
+    if returned(checker)? != Some(ty) {
+        return Ok(())
     }
-    let error = (fallible(checker, ty) else { return }).error else { return }
-    let error = resolved(checker, error)
+    let error = (fallible(checker, ty)? else { return Ok(()) }).error else { return Ok(()) }
+    let error = resolved(checker, error)?
     let is_open = checker.names.program.types.facts(error).holds_infer
     if !is_open && checker.kind(ty) is .Adt(def: of, ..) && of == def {
         let at = checker.names.at(node)
-        checker.names.error(.Check(.ErrReturned(at))).drop()
+        checker.names.error(.Check(.ErrReturned(at)))?.drop()
     }
+    Ok(())
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
@@ -150,20 +159,27 @@ local fn variant_of(
     variant: usize,
     value: Option<ExprId>,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let inits = match value {
-        Some(value) => checker.push_inits(&[value]),
+        Some(value) => checker.push_inits(&[value])?,
         None => NO_RUN,
     }
     checker.push(.Variant(variant:, inits:), fallible.ty, node)
 }
 
 /// The library's `Option` of a `ty`, which what `by` names gives at `node`.
-local fn option_of(checker: &mut Checker, ty: TyId, by: LangUse, node: NodeId) -> Option<Fallible> {
+local fn option_of(
+    checker: &mut Checker,
+    ty: TyId,
+    by: LangUse,
+    node: NodeId,
+) -> Result<Option<Fallible>, OutOfMemory> {
     let at = checker.names.at(node)
-    let def = lang_def(&mut checker.names, .OptionTy, by, at) catch _ { return None }
-    let args = checker.names.program.types.args.intern(&[.Ty(ty)])
-    let ty = checker.names.intern(.Adt(def:, args:))
+    let def = or_reported(lang_def(&mut checker.names, .OptionTy, by, at))? catch _ {
+        return Ok(None)
+    }
+    let args = checker.names.program.types.args.intern(&[.Ty(ty)])?
+    let ty = checker.names.intern(.Adt(def:, args:))?
     fallible(checker, ty)
 }
 
@@ -174,38 +190,43 @@ local fn option_value(
     value: Option<ExprId>,
     by: LangUse,
     node: NodeId,
-) -> ExprId {
-    let option = option_of(checker, ty, by, node) else { return checker.error_expr(node) }
+) -> Result<ExprId, OutOfMemory> {
+    let option = option_of(checker, ty, by, node)? else { return checker.error_expr(node) }
     let variant = if value is None { ABSENT } else { PRESENT }
     variant_of(checker, option, variant, value, node)
 }
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
-local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.first_token(node)
-    jump_from_defer(checker, .Function, token).drop()
+    jump_from_defer(checker, .Function, token)?.drop()
     let at = checker.names.at_token(token)
-    let ret = exit_result(checker, .ResultTy, .Check(.FailOutsideResult(at)), at) else {
-        checker.expr(value, .Returned(checker.error)).drop()
+    let ret = exit_result(checker, .ResultTy, .Check(.FailOutsideResult(at)), at)? else {
+        checker.expr(value, .Returned(checker.error))?.drop()
         return checker.error_expr(node)
     }
     let error = ret.error else { panic("a `Result` holds an error") }
-    let value = checker.expr(value, .Returned(error))
-    let err = variant_of(checker, ret, ABSENT, Some(value), node)
+    let value = checker.expr(value, .Returned(error))?
+    let err = variant_of(checker, ret, ABSENT, Some(value), node)?
     checker.push(.Return(Some(err)), checker.never, node)
 }
 
 /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
 /// error, an error of another type converted through `From`, as `DESIGN.md` says.
-local fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+local fn try_(
+    checker: &mut Checker,
+    value: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.last_token(node)
-    let (expr: scrutinee, fallible: held) = (taken_apart(checker, value, .Try) else {
+    let (expr: scrutinee, fallible: held) = (taken_apart(checker, value, .Try, expect)? else {
         return checker.error_expr(node)
     })
     let at = checker.names.at_token(token)
     let other = SemaError.Check(.TryReturn(of: held.kind, at:))
-    let ret = exit_result(checker, held.kind, other, at) else { return checker.error_expr(node) }
-    jump_from_defer(checker, .Function, token).drop()
+    let ret = exit_result(checker, held.kind, other, at)? else { return checker.error_expr(node) }
+    jump_from_defer(checker, .Function, token)?.drop()
     split(checker, scrutinee, held, token, .Returned(ret), node)
 }
 
@@ -217,22 +238,22 @@ fn exit_result(
     kind: FallibleKind,
     other: SemaError,
     at: Location,
-) -> Option<Fallible> {
+) -> Result<Option<Fallible>, OutOfMemory> {
     mut error = other.move()
-    if returned(checker) is Some(ty) {
+    if returned(checker)? is Some(ty) {
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
-        if fallible(checker, ty) is Some(ret) && ret.kind == kind {
-            let left_with = ret.error else { return Some(ret) }
-            let left_with = resolved(checker, left_with)
+        if fallible(checker, ty)? is Some(ret) && ret.kind == kind {
+            let left_with = ret.error else { return Ok(Some(ret)) }
+            let left_with = resolved(checker, left_with)?
             if !checker.names.program.types.facts(left_with).holds_infer {
-                return Some(ret)
+                return Ok(Some(ret))
             }
             // Taken from this exit, it would be the order of a closure's lines that decides it.
             open = Some(left_with)
         }
         // The type it states is wrong, which is told where it stands.
         if ty == checker.error {
-            return None
+            return Ok(None)
         }
         if open is Some(open) {
             // It is told of once.
@@ -246,15 +267,21 @@ fn exit_result(
             )
         }
     }
-    checker.names.error(error.move()).drop()
-    None
+    checker.names.error(error.move())?.drop()
+    Ok(None)
 }
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
-local fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
+local fn else_(
+    checker: &mut Checker,
+    value: NodeId,
+    otherwise: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.token_after(value, .KwElse)
-    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Else) else {
-        checker.expr(otherwise, .Ty(checker.error)).drop()
+    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Else, expect)? else {
+        checker.expr(otherwise, .Ty(checker.error))?.drop()
         return checker.error_expr(node)
     })
     split(checker, scrutinee, fallible, token, .Otherwise(otherwise), node)
@@ -268,16 +295,17 @@ local fn catch_(
     name: Option<TokenId>,
     handler: NodeId,
     node: NodeId,
-) -> ExprId {
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.token_after(value, .KwCatch)
-    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Catch) else {
-        checker.expr(handler, .Ty(checker.error)).drop()
+    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Catch, expect)? else {
+        checker.expr(handler, .Ty(checker.error))?.drop()
         return checker.error_expr(node)
     })
     if name is None {
         let ty = fallible.error else { panic("`catch` takes a `Result`") }
         let at = checker.names.at(node)
-        allowed(checker, ty, at, .ErrorDropped).drop()
+        allowed(checker, ty, at, .ErrorDropped)?.drop()
     }
     split(checker, scrutinee, fallible, token, .Caught(name:, handler:), node)
 }
@@ -288,23 +316,24 @@ fn taken_apart(
     checker: &mut Checker,
     value: NodeId,
     form: FallibleForm,
-) -> Option<(expr: ExprId, fallible: Fallible)> {
-    let scrutinee = place(checker, value, .Anything)
-    let ty = known(checker, checker.body.hir.tys[scrutinee], value)
+    expect: Expect,
+) -> Result<Option<(expr: ExprId, fallible: Fallible)>, OutOfMemory> {
+    let scrutinee = checker.infer_expr(value, expect.of_holder())?
+    let ty = known(checker, checker.body.hir.tys[scrutinee], value)?
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
-    let fallible = fallible(checker, ty)
+    let fallible = fallible(checker, ty)?
     match fallible, form.takes() {
-        Some(fallible), None => return Some((expr: scrutinee, fallible:)),
+        Some(fallible), None => return Ok(Some((expr: scrutinee, fallible:))),
         Some(fallible), Some(kind) if kind == fallible.kind =>
-            return Some((expr: scrutinee, fallible:)),
+            return Ok(Some((expr: scrutinee, fallible:))),
         _, _ => { },
     }
     if checker.kind(ty) != .Error {
         let found = fallible.map(|other| other.kind)
         let at = checker.names.at(value)
-        checker.names.error(.Check(.NotFallible(form:, found:, ty:, at:))).drop()
+        checker.names.error(.Check(.NotFallible(form:, found:, ty:, at:)))?.drop()
     }
-    None
+    Ok(None)
 }
 
 /// The `match` of `scrutinee`, a `fallible`, whose first arm gives what `Some` or `Ok`
@@ -316,75 +345,76 @@ fn split(
     token: TokenId,
     absent: Absent,
     node: NodeId,
-) -> ExprId {
-    let name = checker.names.symbol(token)
-    let held = checker.made_binding(token, name, fallible.value, .Shared)
-    let present_pat = bound_variant(checker, fallible, PRESENT, held, node)
-    let value = checker.push(.Binding(held), fallible.value, node)
-    let value = given(checker, value, .Returned(fallible.value), .Mutable)
-    let present = arm_of(checker, present_pat, value, node)
+) -> Result<ExprId, OutOfMemory> {
+    let name = checker.names.symbol(token)?
+    let held = checker.made_binding(token, name, fallible.value, .Shared)?
+    let present_pat = bound_variant(checker, fallible, PRESENT, held, node)?
+    let value = checker.push(.Binding(held), fallible.value, node)?
+    let value = given(checker, value, .Returned(fallible.value), .Mutable)?
+    let present = arm_of(checker, present_pat, value, node)?
 
     let scope = checker.names.scope.locals_mark()
     let (pat:, value:) = match absent {
         .Returned(ret) => {
             let (pat:, value: error) = match fallible.error {
                 Some(error) => {
-                    let held = checker.made_binding(token, name, error, .Shared)
-                    let pat = bound_variant(checker, fallible, ABSENT, held, node)
-                    (pat:, value: Some(converted(checker, held, error, ret, node)))
+                    let held = checker.made_binding(token, name, error, .Shared)?
+                    let pat = bound_variant(checker, fallible, ABSENT, held, node)?
+                    (pat:, value: Some(converted(checker, held, error, ret, node)?))
                 },
-                None => (pat: variant_pat(checker, fallible, ABSENT, None, node), value: None),
+                None => (pat: variant_pat(checker, fallible, ABSENT, None, node)?, value: None),
             }
-            let value = variant_of(checker, ret, ABSENT, error, node)
-            (pat:, value: checker.push(.Return(Some(value)), checker.never, node))
+            let value = variant_of(checker, ret, ABSENT, error, node)?
+            (pat:, value: checker.push(.Return(Some(value)), checker.never, node)?)
         },
         .Otherwise(otherwise) => {
-            let pat = variant_pat(checker, fallible, ABSENT, None, node)
-            let value = checker.expr(otherwise, .Ty(fallible.value))
-            let ty = checker.ty(value)
-            refuse_fallback(checker, otherwise, ty)
+            let pat = variant_pat(checker, fallible, ABSENT, None, node)?
+            let value = checker.expr(otherwise, .Ty(fallible.value))?
+            let ty = checker.ty(value)?
+            refuse_fallback(checker, otherwise, ty)?
             (pat:, value:)
         },
         .Caught(name:, handler:) => {
             let error = fallible.error else { panic("`catch` takes a `Result`") }
             let pat = match name {
                 Some(name) => {
-                    let held = checker.declare(name, error, .Shared)
-                    note_open(checker, held)
-                    bound_variant(checker, fallible, ABSENT, held, node)
+                    let held = checker.declare(name, error, .Shared)?
+                    note_open(checker, held)?
+                    bound_variant(checker, fallible, ABSENT, held, node)?
                 },
                 None => {
-                    let wild = push_pat(checker, .Wild, error, node)
-                    variant_pat(checker, fallible, ABSENT, Some(wild), node)
+                    let wild = push_pat(checker, .Wild, error, node)?
+                    variant_pat(checker, fallible, ABSENT, Some(wild), node)?
                 },
             }
-            (pat:, value: checker.expr(handler, .Ty(fallible.value)))
+            (pat:, value: checker.expr(handler, .Ty(fallible.value))?)
         },
     }
-    checker.names.scope.leave(scope)
-    let absent = arm_of(checker, pat, value, node)
+    checker.names.scope.leave(scope)?
+    let absent = arm_of(checker, pat, value, node)?
 
-    let scrutinee = pattern.scrutinee(checker, scrutinee, &[present_pat, pat])
+    let scrutinee = pattern.scrutinee(checker, scrutinee, &[present_pat, pat])?
     match_of(checker, scrutinee, &[present, absent], fallible.value, node)
 }
 
 /// Tells of what stands after an `else`, of the type `ty`, where it is a value in braces, or gives none and stands in none.
-fn refuse_fallback(checker: &mut Checker, node: NodeId, ty: TyId) {
+fn refuse_fallback(checker: &mut Checker, node: NodeId, ty: TyId) -> Result<(), OutOfMemory> {
     let at = checker.names.at(node)
     let is_block = checker.names.node(node) is .Block(_)
     let error = match checker.kind(ty) {
         .NeverTy if !is_block => CheckError.BareExit(at),
-        .NeverTy | .Error => return,
+        .NeverTy | .Error => return Ok(()),
         _ => {
             let ast = checker.names.program.sources.ast(checker.names.scope.file)
-            let held = ast.only_expression(node) else { return }
+            let held = ast.only_expression(node) else { return Ok(()) }
             if checker.names.node(held) is .Binary(op:, ..) && Power.of(op) == Power.of(.Assign) {
-                return
+                return Ok(())
             }
             CheckError.FallbackInBraces(at)
         },
     }
-    checker.names.error(.Check(error)).drop()
+    checker.names.error(.Check(error))?.drop()
+    Ok(())
 }
 
 /// The pattern of the variant at `variant` of `fallible` that binds what it holds as `binding`.
@@ -394,9 +424,9 @@ fn bound_variant(
     variant: usize,
     binding: BindingId,
     node: NodeId,
-) -> PatId {
+) -> Result<PatId, OutOfMemory> {
     let ty = checker.body.hir.bindings[binding].ty
-    let held = push_pat(checker, .Binding(binding), ty, node)
+    let held = push_pat(checker, .Binding(binding), ty, node)?
     variant_pat(checker, fallible, variant, Some(held), node)
 }
 
@@ -408,9 +438,9 @@ local fn variant_pat(
     variant: usize,
     held: Option<PatId>,
     node: NodeId,
-) -> PatId {
+) -> Result<PatId, OutOfMemory> {
     let fields = match held {
-        Some(held) => checker.body.hir.pat_lists.push(&[held]),
+        Some(held) => checker.body.hir.pat_lists.push(&[held])?,
         None => no_ids(),
     }
     push_variant(checker, variant, fields, fallible.ty, node)
@@ -424,21 +454,21 @@ fn converted(
     error: TyId,
     ret: Fallible,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let ret_error = ret.error else { panic("`?` on a `Result` returns one") }
-    let value = checker.push(.Binding(held), error, node)
-    let value = given(checker, value, .Returned(error), .Mutable)
-    match unify(checker, error, ret_error, .Bind) {
-        .Same => value,
+    let value = checker.push(.Binding(held), error, node)?
+    let value = given(checker, value, .Returned(error), .Mutable)?
+    match unify(checker, error, ret_error, .Bind)? {
+        .Same => Ok(value),
         .Open => {
-            is_known_there(checker, error, checker.names.at(node)).drop()
-            value
+            is_known_there(checker, error, checker.names.at(node))?.drop()
+            Ok(value)
         },
         .Other => {
-            let from = lang_method(checker, .From, "from", .Operator, node) catch _ {
+            let from = or_reported(lang_method(checker, .From, "from", .Operator, node))? catch _ {
                 return checker.error_expr(node)
             }
-            let args = [Arg.Ty(ret_error), .Ty(checker.ty(value))]
+            let args = [Arg.Ty(ret_error), .Ty(checker.ty(value)?)]
             lang_call(checker, from, &args, &[value], node)
         },
     }

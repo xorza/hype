@@ -38,12 +38,16 @@ export struct TestLabel {
 }
 
 impl TestLabel {
-    export fn new(heap: Heap, package: Option<&Str>, name: String) -> TestLabel {
+    export fn new(
+        heap: Heap,
+        package: Option<&Str>,
+        name: String,
+    ) -> Result<TestLabel, OutOfMemory> {
         let shown = match package {
-            Some(package) => String.from(heap, "${package}/${name}"),
-            None => String.from(heap, name.as_str()),
+            Some(package) => String.from(heap, "${package}/${name}")?,
+            None => String.from(heap, name.as_str())?,
         }
-        TestLabel(name: name.move(), shown: shown.move())
+        Ok(TestLabel(name: name.move(), shown: shown.move()))
     }
 }
 

@@ -4,17 +4,55 @@ main.after
 bb0:
     return
 main.made
-    _0: Shape
+    _0: Result<Shape, OutOfMemory>
     _1: Heap heap
-    _2: String<Heap>
+    _2: Shape
+    _3: String<Heap>
+    _4: Result<String<Heap>, OutOfMemory>
+    _5: String<Heap> ?
+    _6: u8
+    _7: OutOfMemory ?
 bb0:
     StorageLive(_2)
-    _2 = call hype.core/string.String.from<hype.core/alloc.Heap, &Str>(_1, "a") -> bb1
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = call hype.core/string.String.from<hype.core/alloc.Heap, &Str>(_1, "a") -> bb1
 bb1:
-    _0 = Shape.Named(name: move _2)
-    StorageDead(_2)
-    drop _1 -> bb2
+    _6 = discriminant(_4)
+    switch _6 [0: bb2, else: bb4]
 bb2:
+    StorageLive(_5)
+    _5 = move (_4 as Ok).value
+    Deinit(_4)
+    goto bb3
+bb3:
+    _3 = move _5
+    StorageDead(_5)
+    goto bb8
+bb4:
+    StorageLive(_7)
+    _7 = move (_4 as Err).error
+    Deinit(_4)
+    goto bb5
+bb5:
+    _0 = Result<Shape, OutOfMemory>.Err(error: _7)
+    drop _7 -> bb6
+bb6:
+    StorageDead(_7)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    drop _1 -> bb7
+bb7:
+    return
+bb8:
+    _2 = Shape.Named(name: move _3)
+    _0 = Result<Shape, OutOfMemory>.Ok(value: move _2)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    drop _1 -> bb9
+bb9:
     return
 main.read
     _0: i32
@@ -53,69 +91,108 @@ bb10:
     StorageDead(_2)
     return
 main.taken
-    _0: String<Heap>
+    _0: Result<String<Heap>, OutOfMemory>
     _1: Heap heap
     _2: String<Heap> name
     _3: Shape
-    _4: u8
-    _5: &Heap
-    _6: ()
-    _7: &Heap
-    _8: ()
-    _9: &mut Vec<u8, Heap>
+    _4: Result<Shape, OutOfMemory>
+    _5: Shape ?
+    _6: u8
+    _7: OutOfMemory ?
+    _8: u8
+    _9: &Heap
     _10: ()
-    _11: u8
+    _11: String<Heap>
+    _12: &Heap
+    _13: ()
+    _14: &mut Vec<u8, Heap>
+    _15: ()
+    _16: u8
 bb0:
     StorageLive(_2)
     StorageLive(_3)
-    _3 = call main.made(_1) -> bb1
+    StorageLive(_4)
+    _4 = call main.made(_1) -> bb1
 bb1:
-    _4 = discriminant(_3)
-    switch _4 [1: bb2, else: bb3]
+    _6 = discriminant(_4)
+    switch _6 [0: bb2, else: bb4]
 bb2:
-    _2 = move (_3 as Named).name
-    Deinit(_3)
-    goto bb6
+    StorageLive(_5)
+    _5 = move (_4 as Ok).value
+    Deinit(_4)
+    goto bb3
 bb3:
-    goto bb15
+    _3 = move _5
+    StorageDead(_5)
+    goto bb8
 bb4:
+    StorageLive(_7)
+    _7 = move (_4 as Err).error
+    Deinit(_4)
     goto bb5
 bb5:
-    StorageDead(_3)
-    goto bb7
+    _0 = Result<String<Heap>, OutOfMemory>.Err(error: _7)
+    drop _7 -> bb6
 bb6:
-    StorageDead(_3)
-    goto bb11
-bb7:
-    StorageLive(_5)
-    _5 = &_1
-    StorageLive(_6)
-    _6 = call main.after(_5) -> bb8
-bb8:
-    StorageDead(_6)
-    StorageDead(_5)
-    _0 = call hype.core/string.String.new<hype.core/alloc.Heap>(_1) -> bb9
-bb9:
-    StorageDead(_2)
-    drop _1 -> bb10
-bb10:
-    return
-bb11:
-    StorageLive(_7)
-    _7 = &_1
-    StorageLive(_8)
-    _8 = call main.after(_7) -> bb12
-bb12:
-    StorageDead(_8)
     StorageDead(_7)
-    _0 = move _2
+    StorageDead(_4)
+    StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb13
-bb13:
+    drop _1 -> bb7
+bb7:
     return
+bb8:
+    _8 = discriminant(_3)
+    switch _8 [1: bb9, else: bb10]
+bb9:
+    _2 = move (_3 as Named).name
+    Deinit(_3)
+    goto bb13
+bb10:
+    goto bb22
+bb11:
+    goto bb12
+bb12:
+    StorageDead(_4)
+    StorageDead(_3)
+    goto bb14
+bb13:
+    StorageDead(_4)
+    StorageDead(_3)
+    goto bb18
 bb14:
-    _9 = &mut (_3 as Named).name.bytes
-    _10 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _9) -> bb4
+    StorageLive(_9)
+    _9 = &_1
+    StorageLive(_10)
+    _10 = call main.after(_9) -> bb15
 bb15:
-    _11 = discriminant(_3)
-    switch _11 [1: bb14, else: bb4]
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageLive(_11)
+    _11 = call hype.core/string.String.new<hype.core/alloc.Heap>(_1) -> bb16
+bb16:
+    _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _11)
+    StorageDead(_11)
+    StorageDead(_2)
+    drop _1 -> bb17
+bb17:
+    return
+bb18:
+    StorageLive(_12)
+    _12 = &_1
+    StorageLive(_13)
+    _13 = call main.after(_12) -> bb19
+bb19:
+    StorageDead(_13)
+    StorageDead(_12)
+    _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _2)
+    StorageDead(_2)
+    drop _1 -> bb20
+bb20:
+    return
+bb21:
+    _14 = &mut (_3 as Named).name.bytes
+    _15 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _14) -> bb11
+bb22:
+    _16 = discriminant(_3)
+    switch _16 [1: bb21, else: bb11]

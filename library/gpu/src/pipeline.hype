@@ -146,7 +146,11 @@ impl DrawPipeline {
                 "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
             )
         }
-        let handle = unsafe { device.driver.new_draw_pipeline(&options, &formats)? }
+        device.expect()?
+        let handle = unsafe { device.driver.new_draw_pipeline(&options, &formats) } catch error {
+            device.forget()
+            fail error
+        }
         Ok(DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:))
     }
 }

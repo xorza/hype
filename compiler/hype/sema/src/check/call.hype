@@ -10,6 +10,7 @@ use check.captures.{out_of_capture, push_move}
 use check.construct.{placed_variant, reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.expect.{BeforeDot, Expect, MethodName, Reach, StatedArgs, WrittenArgs}
+use check.fallible.fallible
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, offered, stays}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
@@ -37,7 +38,7 @@ use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.NumberFunction
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.MemberKey
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.signature.Signature
 use program.traits.{is_bound_unread, is_param_refused}
 use program.ty.{ArgsId, FnTy, TyId, TyKind}
@@ -58,10 +59,10 @@ use types.ownership.is_destructor
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw
 /// pointer or an `Option` of one.
-local fn check_variadic(checker: &mut Checker) {
+local fn check_variadic(checker: &mut Checker) -> Result<(), OutOfMemory> {
     for expr in checker.body.hir.exprs.ids() {
         let .Call(callee:, args:, ..) = checker.body.hir.exprs[expr] else { continue }
-        let signature = signature(&mut checker.names, callee) catch _ { continue }
+        let signature = or_reported(signature(&mut checker.names, callee))? catch _ { continue }
         if signature.arity == .Fixed {
             continue
         }
@@ -79,10 +80,11 @@ local fn check_variadic(checker: &mut Checker) {
             }
             if !is_taken {
                 let at = checker.names.at(checker.node(arg))
-                checker.names.error(.Check(.VariadicType(ty:, at:))).drop()
+                checker.names.error(.Check(.VariadicType(ty:, at:)))?.drop()
             }
         }
     }
+    Ok(())
 }
 
 /// A call, written where `expect` says what takes its result.
@@ -93,11 +95,11 @@ local fn call(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let asked = checker.walk.asked.len()
-    let called = call_of(checker, callee, args, node, expect)
-    hold_to_named(checker, used_effects, asked, called, node)
-    called
+    let called = call_of(checker, callee, args, node, expect)?
+    hold_to_named(checker, used_effects, asked, called, node)?
+    Ok(called)
 }
 
 /// A call, whatever it says of its effects.
@@ -107,34 +109,34 @@ fn call_of(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
-    if variant_of_name(checker, callee) is Some(of) {
+) -> Result<ExprId, OutOfMemory> {
+    if variant_of_name(checker, callee)? is Some(of) {
         return reflected_variant_value(checker, of, args, node)
     }
-    let (callee: dotted, written:) = method_named_at(checker, callee)
+    let (callee: dotted, written:) = method_named_at(checker, callee)?
     let named = match checker.names.node(dotted) {
         .Field(base:, name:) => {
-            if checker.names.is_cursor(name) {
-                arguments_alone(checker, args)
+            if checker.names.is_cursor(name)? {
+                arguments_alone(checker, args)?
                 return after_dot(checker, base, name, node)
             }
             let method = MethodName(at: name, written:)
-            if marker_read(checker, base, method, args, node) is Some(read) {
-                return read
+            if marker_read(checker, base, method, args, node)? is Some(read) {
+                return Ok(read)
             }
-            if written is None && reflected_len(checker, base, name, args, node) is Some(len) {
-                return len
+            if written is None && reflected_len(checker, base, name, args, node)? is Some(len) {
+                return Ok(len)
             }
-            if module_before_dot(checker, base) is Some(module) {
-                match member_with_args(&mut checker.names, module, name, callee) {
+            if module_before_dot(checker, base)? is Some(module) {
+                match or_reported(member_with_args(&mut checker.names, module, name, callee))? {
                     Ok((named:, own:)) => Ok((named:, stated: StatedArgs.own(own))),
                     Err(reported) => Err(reported),
                 }
             } else {
                 let word = checker.names.token_kind(name)
                 if word is .KwDrop | .KwMove {
-                    if takes_none(checker, method, args, node) is Some(error) {
-                        return error
+                    if takes_none(checker, method, args, node)? is Some(error) {
+                        return Ok(error)
                     }
                     return if word == .KwDrop {
                         drop_(checker, base, args, node)
@@ -142,51 +144,52 @@ fn call_of(
                         move_(checker, base, args, node)
                     }
                 }
-                return if type_before_dot(checker, base) is Some(owner) {
+                return if type_before_dot(checker, base)? is Some(owner) {
                     call_on_type(checker, owner, base, method, args, node, expect)
                 } else {
                     method_call(checker, base, method, args, node, expect)
                 }
             }
         },
-        .VariantName(name) => match placed_variant(checker, name, callee, expect) {
+        .VariantName(name) => match or_reported(placed_variant(checker, name, callee, expect))? {
             Ok((def:, variant:)) => Ok((named: .Variant(def:, variant:), stated: .Unstated)),
             Err(reported) => Err(reported),
         },
-        .Name | .Generic(..) => match named_before_dot(checker, callee) {
+        .Name | .Generic(..) => match named_before_dot(checker, callee)? {
             Some((named:, stated: written)) => match named {
                 Ok(named) => Ok((named:, stated: written)),
                 Err(reported) => Err(reported),
             },
             None => if lang_variant_with_args(&checker.names, callee) {
                 let at = checker.names.at(callee)
-                Err(checker.names.error(.Resolve(.NotGeneric(at))))
+                Err(checker.names.error(.Resolve(.NotGeneric(at)))?)
             } else if checker.names.node(callee) == .Name &&
                     is_lang_variant(&checker.names, checker.names.first_token(callee)) {
-                match checker.names.name(checker.names.first_token(callee)) {
+                match or_reported(checker.names.name(checker.names.first_token(callee)))? {
                     Ok(named) => Ok((named:, stated: .Unstated)),
                     Err(reported) => Err(reported),
                 }
             } else {
                 // A binding, which may be a `fn` or refer to one.
-                let place = place(checker, callee, .Anything)
+                let place = place(checker, callee, .Anything)?
                 return call_fn(checker, place, callee, args, node)
             },
         },
         _ => {
-            let place = place(checker, callee, .Anything)
+            let place = place(checker, callee, .Anything)?
             return call_fn(checker, place, callee, args, node)
         },
     }
     match named {
         Ok((named: .Def(def), stated: written)) => match checker.names.program.defs[def].kind {
-            .Fn | .ExternFn => if item_args(checker, def, written, callee) is Ok(instance) {
-                return call_function(checker, def, None, instance, args, node, expect)
-            },
+            .Fn | .ExternFn =>
+                if or_reported(item_args(checker, def, written, callee))? is Ok(instance) {
+                    return call_function(checker, def, None, instance, args, node, expect)
+                },
             .Struct => return struct_value(checker, def, written, args, node, expect),
-            .Enum | .Trait | .Effect | .EffectSet => checker.expected(.Function, callee),
+            .Enum | .Trait | .Effect | .EffectSet => checker.expected(.Function, callee)?,
             .Comptime | .ExternLet => {
-                let place = place(checker, callee, .Anything)
+                let place = place(checker, callee, .Anything)?
                 return call_fn(checker, place, callee, args, node)
             },
             .TypeName => panic("a name for a type is gone through"),
@@ -195,10 +198,10 @@ fn call_of(
         },
         Ok((named: .Variant(def:, variant:), ..)) =>
             return variant_value(checker, def, .Unstated, variant, args, node, expect),
-        Ok((named: .Module(..) | .Builtin(..), ..)) => checker.expected(.Function, callee),
+        Ok((named: .Module(..) | .Builtin(..), ..)) => checker.expected(.Function, callee)?,
         Err(_) => { },
     }
-    arguments_alone(checker, args)
+    arguments_alone(checker, args)?
     checker.error_expr(node)
 }
 
@@ -216,15 +219,15 @@ fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
 fn method_named_at(
     checker: &mut Checker,
     callee: NodeId,
-) -> (callee: NodeId, written: Option<WrittenArgs>) {
+) -> Result<(callee: NodeId, written: Option<WrittenArgs>), OutOfMemory> {
     match checker.names.node(callee) {
         .Generic(base: dotted, args:) => if checker.names.node(dotted) is .Field(base:, ..) &&
-                module_before_dot(checker, base) is None {
-            return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
+                module_before_dot(checker, base)? is None {
+            return Ok((callee: dotted, written: Some(WrittenArgs(args:, node: callee))))
         },
         _ => { },
     }
-    (callee:, written: None)
+    Ok((callee:, written: None))
 }
 
 /// The error where generic arguments are written after `method`, a name that the language calls and
@@ -234,12 +237,12 @@ fn takes_none(
     method: MethodName,
     args: NodeList,
     node: NodeId,
-) -> Option<ExprId> {
-    let WrittenArgs(node: written, ..) = method.written?
+) -> Result<Option<ExprId>, OutOfMemory> {
+    let WrittenArgs(node: written, ..) = (method.written else { return Ok(None) })
     let at = checker.names.at(written)
-    checker.names.error(.Resolve(.NotGeneric(at))).drop()
-    arguments_alone(checker, args)
-    Some(checker.error_expr(node))
+    checker.names.error(.Resolve(.NotGeneric(at)))?.drop()
+    arguments_alone(checker, args)?
+    Ok(Some(checker.error_expr(node)?))
 }
 
 /// `Shape.Circle(1.0)`, `Vec<i32>.new(a)` or `i32.abs(n)`: a variant of an enum, or a
@@ -252,61 +255,61 @@ fn call_on_type(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let name = method.at
     // A parameter is a number in the body of one instance, and has its functions after what
     // its bounds give.
     let number = match before {
         Ok((before: .Ty(.Builtin(ty)), ..)) => Some(ty),
         Ok((before: .Ty(.Integer), stated: .Own(args))) =>
-            Some(OwnerRef(owner: .Integer, args:).ty(&mut checker.names.program.types)),
+            Some(OwnerRef(owner: .Integer, args:).ty(&mut checker.names.program.types)?),
         Ok((before: .Param(ty), ..)) => {
-            let ty = checker.names.in_instance(ty)
-            let symbol = checker.names.symbol(name)
-            (!has_bound_method(checker, ty, symbol)).then(|| ty)
+            let ty = checker.names.in_instance(ty)?
+            let symbol = checker.names.symbol(name)?
+            (!has_bound_method(checker, ty, symbol)?).then(|| ty)
         },
         _ => None,
     }
     if number is Some(ty) &&
             NumberFunction.of(checker.kind(ty), checker.names.token_text(name)) is Some(function) {
-        if takes_none(checker, method, args, node) is Some(error) {
-            return error
+        if takes_none(checker, method, args, node)? is Some(error) {
+            return Ok(error)
         }
         return conversion(checker, function, ty, base, name, args, node)
     }
     let owner = match before {
         Ok((before: .Trait(def), stated: written)) => {
-            if trait_call(checker, def, written.first(), method, node) is
+            if or_reported(trait_call(checker, def, written.first(), method, node))? is
                     Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
             }
-            arguments_alone(checker, args)
+            arguments_alone(checker, args)?
             return checker.error_expr(node)
         },
         Ok((before: .Effect(def), stated: written)) => {
-            let found = function_of_effect(checker, def, written, method, node) else {
+            let found = function_of_effect(checker, def, written, method, node)? else {
                 return operation(checker, def, written.first(), method, args, node)
             }
             if found is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
             }
-            arguments_alone(checker, args)
+            arguments_alone(checker, args)?
             return checker.error_expr(node)
         },
         Ok((before: .Param(ty), ..)) => {
-            let found = trait_method(checker, ty, method, node) else
-                if assoc.has_unread_bound(&mut checker.names, ty) {
+            let found = trait_method(checker, ty, method, node)? else
+                if assoc.has_unread_bound(&mut checker.names, ty)? {
                     Err(checker.names.assert_reported())
                 } else {
                     // In an instance its parameter stands for what is given for it.
-                    let given = checker.names.in_instance(ty)
+                    let given = checker.names.in_instance(ty)?
                     let of = FieldsOwner.of_ty(checker.names.program, given)
-                    Err(no_method(checker, ty, of, name))
+                    Err(no_method(checker, ty, of, name)?)
                 }
             if found is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
             }
-            arguments_alone(checker, args)
+            arguments_alone(checker, args)?
             return checker.error_expr(node)
         },
         Ok((before: .Ty(owner), stated: written)) => Ok((owner:, stated: written)),
@@ -315,8 +318,8 @@ fn call_on_type(
     match owner {
         Ok((owner: .Adt(owner), stated: written)) => if checker.names.program.defs[owner].kind ==
             .Enum &&
-                enum_variants(&mut checker.names, owner) is Ok(_) {
-            let symbol = checker.names.symbol(name)
+                or_reported(enum_variants(&mut checker.names, owner))? is Ok(_) {
+            let symbol = checker.names.symbol(name)?
             let variant = match checker.names.program.adts.variant_indices.get(
                 &MemberKey(def: owner, name: symbol),
             ) {
@@ -325,9 +328,9 @@ fn call_on_type(
             }
             if variant is Some(variant) {
                 let at = checker.names.at_token(name)
-                checker.names.used_variant(owner, variant, at)
-                if takes_none(checker, method, args, node) is Some(error) {
-                    return error
+                checker.names.used_variant(owner, variant, at)?
+                if takes_none(checker, method, args, node)? is Some(error) {
+                    return Ok(error)
                 }
                 return variant_value(checker, owner, written, variant, args, node, expect)
             }
@@ -338,13 +341,13 @@ fn call_on_type(
     // own first, then a trait's.
     let called = match owner {
         Ok((owner:, stated: written)) =>
-            function_of_type(checker, owner, written, base, method, node),
+            or_reported(function_of_type(checker, owner, written, base, method, node))?,
         Err(reported) => Err(reported),
     }
     if called is Ok((def:, args: instance)) {
         return call_function(checker, def, None, instance, args, node, expect)
     }
-    arguments_alone(checker, args)
+    arguments_alone(checker, args)?
     checker.error_expr(node)
 }
 
@@ -353,35 +356,36 @@ local fn unnamed_arg(
     checker: &mut Checker,
     args: NodeList,
     nth: usize,
-) -> (arg: NodeId, is_named: bool) {
+) -> Result<(arg: NodeId, is_named: bool), OutOfMemory> {
     let arg = checker.names.nth(args, nth)
     match checker.names.node(arg) {
         .Labeled(value:, ..) => {
             let at = checker.names.at(arg)
-            checker.names.error(.Check(.LabeledArgument(at))).drop()
-            (arg: value, is_named: true)
+            checker.names.error(.Check(.LabeledArgument(at)))?.drop()
+            Ok((arg: value, is_named: true))
         },
-        _ => (arg:, is_named: false),
+        _ => Ok((arg:, is_named: false)),
     }
 }
 
 /// Checks the arguments of a call that nothing states the parameters of, each by itself.
-local fn arguments_alone(checker: &mut Checker, args: NodeList) {
+local fn arguments_alone(checker: &mut Checker, args: NodeList) -> Result<(), OutOfMemory> {
     for nth in 0..args.len() {
         let arg = match checker.names.node(checker.names.nth(args, nth)) {
             .Labeled(value:, ..) => value,
             // Its fields may be right, were what takes them known.
             .Comptime(inner) if holds_items(checker, inner) => continue,
             // So may a word of a loop, as `f` of `value.field<f.name>()`.
-            .Name if is_reflected(checker, checker.names.nth(args, nth)) => continue,
+            .Name if is_reflected(checker, checker.names.nth(args, nth))? => continue,
             _ => checker.names.nth(args, nth),
         }
         // Nothing takes it, so a place is not held to how it is given.
-        place(checker, arg, .Ty(checker.error)).drop()
+        place(checker, arg, .Ty(checker.error))?.drop()
     }
+    Ok(())
 }
 
-fn nothing_after_dot(checker: &mut Checker, base: NodeId) -> Reported {
+fn nothing_after_dot(checker: &mut Checker, base: NodeId) -> Result<Reported, OutOfMemory> {
     let at = checker.names.at(base)
     checker.names.error(.Resolve(.NothingAfterDot(at)))
 }
@@ -392,12 +396,12 @@ local fn type_named(
     named: Named,
     written: StatedArgs,
     base: NodeId,
-) -> Result<(before: BeforeDot, stated: StatedArgs), Reported> {
+) -> Result<(before: BeforeDot, stated: StatedArgs), Stopped> {
     let builtin = match named {
         .Def(def) => return match checker.names.program.defs[def].kind {
             .Struct | .Enum => Ok((before: .Ty(.Adt(def)), stated: written)),
             .Trait => Ok((before: .Trait(def), stated: written)),
-            .Fn | .ExternFn | .EffectSet => fail nothing_after_dot(checker, base),
+            .Fn | .ExternFn | .EffectSet => fail .Reported(nothing_after_dot(checker, base)?),
             .Closure => panic("a closure has no name a program writes"),
             .Effect => Ok((before: .Effect(def), stated: written)),
             .Comptime | .ExternLet => panic("a constant or a variable before a dot is a value"),
@@ -406,7 +410,7 @@ local fn type_named(
         },
         .Builtin(builtin) => builtin,
         .Variant(..) => panic("a variant is a value before a dot"),
-        .Module(..) => fail nothing_after_dot(checker, base),
+        .Module(..) => fail .Reported(nothing_after_dot(checker, base)?),
     }
     if builtin == .ArrayTy {
         return Ok((before: .Ty(.ArrayTy), stated: written))
@@ -415,21 +419,21 @@ local fn type_named(
         .Unstated => { },
         _ => {
             let at = checker.names.at(base)
-            fail checker.names.error(.Resolve(.NotGeneric(at)))
+            fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
         },
     }
     let kind = match builtin {
         .Number(.Int(ty)) => {
-            let args = integer_args(checker, ty)
+            let args = integer_args(checker, ty)?
             return Ok((before: .Ty(.Integer), stated: args))
         },
         .Number(.Float(ty)) => TyKind.Float(ty),
         .Bool => .Bool,
         .Char => .Char,
         .StrTy => return Ok((before: .Ty(.StrTy), stated: .Unstated)),
-        _ => fail nothing_after_dot(checker, base),
+        _ => fail .Reported(nothing_after_dot(checker, base)?),
     }
-    let ty = checker.names.intern(kind)
+    let ty = checker.names.intern(kind)?
     Ok((before: .Ty(.Builtin(ty)), stated: .Unstated))
 }
 
@@ -440,18 +444,18 @@ local fn method_named(
     owner: Owner,
     of: FieldsOwner,
     name: TokenId,
-) -> Result<DefId, Reported> {
-    let symbol = checker.names.symbol(name)
+) -> Result<DefId, Stopped> {
+    let symbol = checker.names.symbol(name)?
     let at = checker.names.at_token(name)
     let def = checker.names.program.members.method(
         &checker.names.program.defs,
         owner,
         symbol,
-    ) else { fail checker.names.error(.Check(.NoMethod(of:, at:))) }
+    ) else { fail .Reported(checker.names.error(.Check(.NoMethod(of:, at:)))?) }
     if !may_call(checker, def) {
-        fail checker.names.unseen(def, at)
+        fail .Reported(checker.names.unseen(def, at)?)
     }
-    checker.names.used(def, at)
+    checker.names.used(def, at)?
     Ok(def)
 }
 
@@ -464,12 +468,12 @@ fn method_call(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let MethodName(at: name, written:) = method
-    if payload_field(checker, base, method, args, node) is Some(read) {
-        return read
+    if payload_field(checker, base, method, args, node)? is Some(read) {
+        return Ok(read)
     }
-    mut receiver = place(checker, base, .Anything)
+    mut receiver = place(checker, base, .Anything)?
     // Before what the type has of the name: a function that reflects is written for types that it does not know.
     if written is Some(_) &&
             checker.names.token_text(name) == "field" &&
@@ -479,96 +483,96 @@ fn method_call(
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
     mut found: Option<(def: DefId, args: ArgsId)> = None
     loop {
-        let ty = checker.ty(receiver)
+        let ty = checker.ty(receiver)?
         let ty = behind_references(checker, ty)
-        let ty = known_or_assoc(checker, ty, base)
+        let ty = known_or_assoc(checker, ty, base)?
         if value_function(checker, ty, checker.names.token_text(name)) is Some(function) {
-            if takes_none(checker, method, args, node) is Some(error) {
-                return error
+            if takes_none(checker, method, args, node)? is Some(error) {
+                return Ok(error)
             }
-            let value = through_references(checker, receiver)
+            let value = through_references(checker, receiver)?
             return value_call(checker, function, value, ty, args, node)
         }
         if ty == checker.error {
             break
         }
-        if method_of(checker, ty, method, node) is Some(own) {
+        if method_of(checker, ty, method, node)? is Some(own) {
             if own is Ok(own) {
                 found = Some(own)
             }
             break
         }
         // Its value's where a `Box` has none, and last what a field holds.
-        if box_get(checker, receiver) is Some(value) {
+        if box_get(checker, receiver)? is Some(value) {
             receiver = value
             continue
         }
-        if written is Some(written) && has_field(checker, ty, name) {
+        if written is Some(written) && has_field(checker, ty, name)? {
             let at = checker.names.at(written.node)
-            checker.names.error(.Resolve(.TypesOfValue(at))).drop()
+            checker.names.error(.Resolve(.TypesOfValue(at)))?.drop()
             break
         }
-        if fn_field(checker, receiver, name) is Some(callee) {
+        if fn_field(checker, receiver, name)? is Some(callee) {
             let at = checker.names.at_token(name)
-            checker.names.error(.Check(.FieldCalled(at))).drop()
+            checker.names.error(.Check(.FieldCalled(at)))?.drop()
             return call_fn(checker, callee, base, args, node)
         }
         if checker.names.token_text(name) == "field" &&
                 Asked.of(&checker.names, written, args) is Some(asked) {
             return field_by_name(checker, receiver, name, asked, node)
         }
-        if assoc.has_unread_bound(&mut checker.names, ty) {
+        if assoc.has_unread_bound(&mut checker.names, ty)? {
             break
         }
-        let symbol = checker.names.symbol(name)
-        if is_open_assoc(checker, ty) || may_have_method(checker, ty, symbol) {
-            not_known(checker, ty, base).drop()
+        let symbol = checker.names.symbol(name)?
+        if is_open_assoc(checker, ty) || may_have_method(checker, ty, symbol)? {
+            not_known(checker, ty, base)?.drop()
             break
         }
         let of = FieldsOwner.of_ty(checker.names.program, ty)
-        no_method(checker, ty, of, name).drop()
+        no_method(checker, ty, of, name)?.drop()
         break
     }
     let (def:, args: instance) = (found else {
-        arguments_alone(checker, args)
+        arguments_alone(checker, args)?
         return checker.error_expr(node)
     })
     let seen = match operation_of(checker.names.program, def) {
         Some(effect_def) => operation_on_reference(checker, def, effect_def, name, node),
         None => Ok(()),
     }
-    let signature = (match seen {
+    let signature = or_reported(match seen {
         Ok(_) => signature_with_receiver(checker, def, name),
         Err(reported) => Err(reported),
-    }) catch _ {
+    })? catch _ {
         forget_args(checker, instance)
-        let receiver = checker.ty(receiver)
+        let receiver = checker.ty(receiver)?
         forget_ty(checker, receiver)
-        arguments_alone(checker, args)
+        arguments_alone(checker, args)?
         return checker.error_expr(node)
     }
     let this = checker.names.program.types.lists[signature.params][0]
-    let this = declared(checker, this, instance)
+    let this = declared(checker, this, instance)?
     let receiver = match checker.kind(this) {
         // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
-        .Ref(mutability:, ..) => if mutability == .Shared && checker.ty(receiver) == this {
+        .Ref(mutability:, ..) => if mutability == .Shared && checker.ty(receiver)? == this {
             receiver
         } else {
-            let place = through_references(checker, receiver)
+            let place = through_references(checker, receiver)?
             let borrow = match mutability {
                 .Shared => Borrow.Shared,
                 .Mutable => {
-                    changeable(checker, place, .Borrow)
+                    changeable(checker, place, .Borrow)?
                     Borrow.TwoPhase
                 },
             }
-            checker.push(.Ref(borrow:, place:), this, base)
+            checker.push(.Ref(borrow:, place:), this, base)?
         },
         // How it takes one is not known.
         .Error => receiver,
         _ => {
-            let value = through_references(checker, receiver)
-            given_receiver(checker, value, name)
+            let value = through_references(checker, receiver)?
+            given_receiver(checker, value, name)?
         },
     }
     call_function(checker, def, Some(receiver), instance, args, node, expect)
@@ -576,14 +580,18 @@ fn method_call(
 
 /// What a method, named at `name`, that takes the value it is called on is given: that of a place is copied,
 /// or stands there with `.move()`.
-fn given_receiver(checker: &mut Checker, value: ExprId, name: TokenId) -> ExprId {
-    let (given:, refused:) = offered(checker, value, .Anything, .Mutable)
+fn given_receiver(
+    checker: &mut Checker,
+    value: ExprId,
+    name: TokenId,
+) -> Result<ExprId, OutOfMemory> {
+    let (given:, refused:) = offered(checker, value, .Anything, .Mutable)?
     let reach = match refused {
         Some(.Given(reach)) => reach,
-        _ => return given,
+        _ => return Ok(given),
     }
-    let ty = checker.ty(given)
-    let method = checker.names.symbol(name)
+    let ty = checker.ty(given)?
+    let method = checker.names.symbol(name)?
     stays(checker, given, ty, .Called(method:, reach:))
 }
 
@@ -592,12 +600,12 @@ fn signature_with_receiver(
     checker: &mut Checker,
     def: DefId,
     name: TokenId,
-) -> Result<Signature, Reported> {
+) -> Result<Signature, Stopped> {
     let signature = signature(&mut checker.names, def)?
     if !signature.has_receiver {
         let at = checker.names.at_token(name)
         let declared = checker.names.program.def_location(def)
-        fail checker.names.error(.Check(.NoReceiver(at:, declared:)))
+        fail .Reported(checker.names.error(.Check(.NoReceiver(at:, declared:)))?)
     }
     Ok(signature)
 }
@@ -609,15 +617,15 @@ fn method_of(
     ty: TyId,
     method: MethodName,
     node: NodeId,
-) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
+) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
     let name = method.at
-    let ty = resolved(checker, ty)
-    let OwnerRef(owner:, args:) = (OwnerRef.of(ty, &mut checker.names.program.types) else {
+    let ty = resolved(checker, ty)?
+    let OwnerRef(owner:, args:) = (OwnerRef.of(ty, &mut checker.names.program.types)? else {
         return trait_method(checker, ty, method, node)
     })
     let of = FieldsOwner.of_ty(checker.names.program, ty)
-    let symbol = checker.names.symbol(name)
-    if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
+    let symbol = checker.names.symbol(name)?
+    if has_bound_method(checker, ty, symbol)? || !has_own_method(checker, owner, ty, symbol)? {
         return trait_method(checker, ty, method, node)
     }
     let own = checker.names.program.members.method(
@@ -626,15 +634,15 @@ fn method_of(
         symbol,
     ) else { panic("it has one of its own") }
     if may_call(checker, own) {
-        if trait_candidates(checker, ty, symbol).first() is Some(given) {
+        if trait_candidates(checker, ty, symbol)?.first() is Some(given) {
             let given_by = given.def
             let at = checker.names.at_token(name)
             let own = checker.names.program.def_location(own)
             let error = SemaError.Trait(.MethodOwnAndTrait(at:, of:, own:, given_by:))
-            return Some(Err(checker.names.error(error)))
+            return Ok(Some(Err(checker.names.error(error)?)))
         }
     }
-    Some(own_method(checker, owner, of, args, method, node))
+    Ok(Some(or_reported(own_method(checker, owner, of, args, method, node))?))
 }
 
 /// A call of the function `def`, with the generic arguments `instance`, and the
@@ -648,27 +656,27 @@ local fn call_function(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> ExprId {
-    let signature = signature(&mut checker.names, def)
+) -> Result<ExprId, OutOfMemory> {
+    let signature = or_reported(signature(&mut checker.names, def))?
     if is_destructor(checker.names.program, def) {
         let at = checker.names.at(node)
-        checker.names.error(.Check(.DestroyCalled(at))).drop()
+        checker.names.error(.Check(.DestroyCalled(at)))?.drop()
     }
     match signature {
         Ok(Signature(safety: .Unsafe, ..)) => if checker.walk.unsafe_depth == 0 {
             let at = checker.names.at(node)
-            checker.names.error(.Check(.UnsafeCall(at))).drop()
+            checker.names.error(.Check(.UnsafeCall(at)))?.drop()
         },
         _ => { },
     }
     if checker.names.program.intrinsics.get(def) is Some(Ok(.NotImplemented)) {
         let at = checker.names.at(node)
-        warn(checker.names.program, Warning(kind: .NotImplemented, at:))
+        warn(checker.names.program, Warning(kind: .NotImplemented, at:))?
     }
     // A method's `self` is no argument that is written.
     let first = if receiver is Some(_) { 1_usize } else { 0 }
     let param_count = match signature {
-        Ok(signature) => written_count(checker.names.program, signature) - first,
+        Ok(signature) => written_count(checker.names.program, signature)? - first,
         Err(_) => args.len(),
     }
     let arity = match signature {
@@ -686,7 +694,7 @@ local fn call_function(
                 .Fixed => .Check(.ArgumentCount(expected: param_count, found: args.len(), at:)),
                 .Variadic =>
                     .Check(.ArgumentCountLeast(least: param_count, found: args.len(), at:)),
-            })
+            })?
             .drop()
     }
     // What is reported says why nothing states an argument.
@@ -695,19 +703,19 @@ local fn call_function(
             is_param_refused(checker.names.program, def),
         Err(_) => true,
     }
-    let stated = stated_by_call(checker, def, instance)
+    let stated = stated_by_call(checker, def, instance)?
     if is_broken {
         // What it uses is not known where its signature is not.
         forget_args(checker, if signature is Err(_) { instance } else { stated })
     }
     let boxed = match signature {
-        Ok(signature) => boxed_fn(checker, signature.ret, instance, expect),
+        Ok(signature) => boxed_fn(checker, signature.ret, instance, expect)?,
         Err(_) => None,
     }
     let called = match signature {
         Ok(signature) => match expect.ty() {
             Some(expected) => {
-                let ty = declared(checker, signature.ret, instance)
+                let ty = declared(checker, signature.ret, instance)?
                 Some(Called(ty:, expected:))
             },
             None => None,
@@ -717,10 +725,10 @@ local fn call_function(
     let around = replace(&mut checker.walk.called, called)
     let mark = checker.walk.stack.len()
     if receiver is Some(receiver) {
-        checker.walk.stack.push(receiver)
+        checker.walk.stack.push(receiver)?
     }
     for nth in 0..args.len() {
-        let (arg:, is_named:) = unnamed_arg(checker, args, nth)
+        let (arg:, is_named:) = unnamed_arg(checker, args, nth)?
         let param = match signature {
             Ok(signature) if !is_named && nth < param_count => {
                 let params = &checker.names.program.types.lists[signature.params]
@@ -730,9 +738,9 @@ local fn call_function(
         }
         let expect = match param, arity {
             Some(param), _ => {
-                let ty = declared(checker, param, instance)
+                let ty = declared(checker, param, instance)?
                 match boxed {
-                    Some((ty: of, fn_ty:)) if resolved(checker, ty) == of =>
+                    Some((ty: of, fn_ty:)) if resolved(checker, ty)? == of =>
                         Expect.Boxed(ty:, fn_ty:),
                     _ => .Ty(ty),
                 }
@@ -742,27 +750,28 @@ local fn call_function(
             None, .Variadic => .Anything,
             None, .Fixed => .Ty(checker.error),
         }
-        let arg = checker.argument(arg, expect)
-        checker.walk.stack.push(arg)
-        infer_stated(checker, def, instance, node).drop()
+        let arg = checker.argument(arg, expect)?
+        checker.walk.stack.push(arg)?
+        infer_stated(checker, def, instance, node)?.drop()
     }
     checker.walk.called = around
     if signature is Ok(signature) && signature.effects != NO_EFFECTS {
         let effects = signature.effects
-        if pass_effects(checker, def, effects, instance, param_count + first, node) is Err(_) {
+        if or_reported(pass_effects(checker, def, effects, instance, param_count + first, node))? is
+                Err(_) {
             forget_args(checker, stated)
         }
     }
-    let args = checker.take_list(mark)
+    let args = checker.take_list(mark)?
     let ty = match signature {
-        Ok(signature) => declared(checker, signature.ret, instance),
+        Ok(signature) => declared(checker, signature.ret, instance)?,
         Err(_) => checker.error,
     }
     if is_bound_unread(checker.names.program, def) {
         // It may be what states one that the arguments do not.
         forget_args(checker, stated)
     }
-    oblige(checker, def, instance, node)
+    oblige(checker, def, instance, node)?
     if !is_counted || expect.ty() is Some(expected) && checker.kind(expected) == .Error {
         // An argument too few, or what is wrong with its place, may be why nothing states one.
         forget_args(checker, stated)
@@ -773,57 +782,77 @@ local fn call_function(
 
 /// Of the generic arguments `instance` of a call of `def` those that the call states or leaves open. The type
 /// of an effect's implementation is that of the `with` that gives it, which is held to it there.
-local fn stated_by_call(checker: &mut Checker, def: DefId, instance: ArgsId) -> ArgsId {
+local fn stated_by_call(
+    checker: &mut Checker,
+    def: DefId,
+    instance: ArgsId,
+) -> Result<ArgsId, OutOfMemory> {
     if operation_of(checker.names.program, def) is Some(_) {
-        return NO_ARGS
+        return Ok(NO_ARGS)
     }
     let effects = checker.names.program.defs.generics[def].len() -
         written_generic_count(checker.names.program, def)
     if effects == 0 {
-        return instance
+        return Ok(instance)
     }
     let types = &mut checker.names.program.types
-    let args = Vec.from_slice(checker.heap, &types.args[instance])
+    let args = Vec.from_slice(checker.heap, &types.args[instance])?
     types.args.intern(&args[..args.len() - effects])
 }
 
-/// Where the declared result `ret` of a call is a `Box` of a type no argument states yet,
-/// and `expect` takes a `Box` of a `fn`: that type, and the `fn`.
+/// Where the declared result `ret` of a call is a `Box` of a type no argument states yet, or holds one that is taken out
+/// at once, and `expect` takes a `Box` of a `fn`: that type, and the `fn`.
 fn boxed_fn(
     checker: &mut Checker,
     ret: TyId,
     instance: ArgsId,
     expect: Expect,
-) -> Option<(ty: TyId, fn_ty: FnTy)> {
+) -> Result<Option<(ty: TyId, fn_ty: FnTy)>, OutOfMemory> {
     // The result is a `Box`, or this says nothing.
-    let expected = expect.ty()?
-    let expected = resolved(checker, expected)
-    let .Fn(fn_ty) = checker.kind(boxed(checker, expected)?.value) else { return None }
-    let ret = declared(checker, ret, instance)
-    let ret = resolved(checker, ret)
-    let of = boxed(checker, ret)?.value
-    let of = resolved(checker, of)
-    if checker.kind(of) is .Infer(..) { Some((ty: of, fn_ty:)) } else { None }
+    let expected = match expect {
+        .Holder(ty) => ty,
+        _ => expect.ty() else { return Ok(None) },
+    }
+    let expected = resolved(checker, expected)?
+    let .Fn(fn_ty) = checker.kind((boxed(checker, expected) else { return Ok(None) }).value) else {
+        return Ok(None)
+    }
+    let ret = declared(checker, ret, instance)?
+    let ret = if expect is .Holder(_) {
+        (fallible(checker, ret)? else { return Ok(None) }).value
+    } else {
+        ret
+    }
+    let ret = resolved(checker, ret)?
+    let of = (boxed(checker, ret) else { return Ok(None) }).value
+    let of = resolved(checker, of)?
+    Ok(if checker.kind(of) is .Infer(..) { Some((ty: of, fn_ty:)) } else { None })
 }
 
 /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.
-fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
+fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) -> Result<(), OutOfMemory> {
     if !args.is_empty() {
         let at = checker.names.at(node)
-        checker.names.error(.Check(.ArgumentCount(expected: 0, found: args.len(), at:))).drop()
+        checker.names.error(.Check(.ArgumentCount(expected: 0, found: args.len(), at:)))?.drop()
     }
+    Ok(())
 }
 
 /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
 /// must-close value ends by being closed alone.
-local fn drop_(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    no_arguments(checker, args, node)
-    let value = place(checker, value, .Anything)
-    let ty = checker.ty(value)
+local fn drop_(
+    checker: &mut Checker,
+    value: NodeId,
+    args: NodeList,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    no_arguments(checker, args, node)?
+    let value = place(checker, value, .Anything)?
+    let ty = checker.ty(value)?
     // One that may not is reported, and ends all the same.
-    allowed(checker, ty, checker.names.at(node), .Dropped).drop()
-    let value = match reach(checker, value) {
-        Some(reach) => ended(checker, value, reach),
+    allowed(checker, ty, checker.names.at(node), .Dropped)?.drop()
+    let value = match reach(checker, value)? {
+        Some(reach) => ended(checker, value, reach)?,
         None => value,
     }
     checker.push(.Drop(value), checker.unit, node)
@@ -831,15 +860,20 @@ local fn drop_(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeI
 
 /// `place.move()`: the place ends whatever its type, and a value in no place is given
 /// away as it is, with no `.move()`.
-fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    no_arguments(checker, args, node)
-    let place = place(checker, base, .Anything)
-    if checker.ty(place) == checker.error {
+fn move_(
+    checker: &mut Checker,
+    base: NodeId,
+    args: NodeList,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    no_arguments(checker, args, node)?
+    let place = place(checker, base, .Anything)?
+    if checker.ty(place)? == checker.error {
         return checker.error_expr(node)
     }
-    let reach = reach(checker, place) else {
+    let reach = reach(checker, place)? else {
         let at = checker.names.at(base)
-        checker.names.error(.Place(.MoveOfValue(at))).drop()
+        checker.names.error(.Place(.MoveOfValue(at)))?.drop()
         return checker.error_expr(node)
     }
     ended(checker, place, reach)
@@ -847,13 +881,13 @@ fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> E
 
 /// A place that `.move()` or `.drop()` ends, moved out of: one behind a reference is
 /// not the body's to end.
-fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
-    let ty = checker.ty(place)
+fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.ty(place)?
     let node = checker.node(place)
     match reach {
         .Owned => push_move(checker, place),
         // What is wrong with it is told of already.
-        _ if ty == checker.error => place,
+        _ if ty == checker.error => Ok(place),
         .Borrowed(..) | .Indexed | .Captured(..) | .Guarded(..) => {
             let at = checker.names.at(node)
             checker.names
@@ -867,10 +901,10 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
                     .Guarded(binding) => taken_in_guard(checker, binding, at),
                     .Borrowed(through) => .Place(.EndBehindReference(through:, at:)),
                     .Owned => unreachable(),
-                })
+                })?
                 .drop()
             checker.body.hir.tys[place] = checker.error
-            place
+            Ok(place)
         },
     }
 }

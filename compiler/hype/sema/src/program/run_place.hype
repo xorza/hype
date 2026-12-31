@@ -48,7 +48,7 @@ impl Show for PanicLine {
 
 impl RunPlace {
     /// What a line of a panic here starts with, `path:line:col: panic: `.
-    pub fn panicked(self: &Self, heap: Heap) -> String {
+    pub fn panicked(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         String.from(heap, "${self}: panic: ")
     }
 }

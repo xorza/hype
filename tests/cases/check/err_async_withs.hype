@@ -50,10 +50,10 @@ fn locked(files: &Mutex<File>) -> i32 {
     with Fs = Fake() { files.lock(|file| file.size()) }
 }
 
-fn boxed(heap: Heap, file: &File) -> i32 {
+fn boxed(heap: Heap, file: &File) -> Result<i32, OutOfMemory> {
     with Fs = Fake() {
-        let size: Box<fn() -> i32> = Box.new(heap, || file.size())
-        size()
+        let size: Box<fn() -> i32> = Box.new(heap, || file.size())?
+        Ok(size())
     }
 }
 
@@ -71,34 +71,35 @@ async fn in_a_task{Tasks}(heap: Heap, file: &File) {
         Tasks.each(heap, 2, async || {
             given += 1
             if given < 3 { Some(file) } else { None }
-        }, async |file| read(file).await().drop()).await()
+        }, async |file| read(file).await().drop()).await().drop()
     }
 }
 
-async fn made{Tasks, Threads}(heap: Heap) -> i32 {
+async fn made{Tasks, Threads}(heap: Heap) -> Result<i32, OutOfMemory> {
     with Fs = Fake() {
         let file = File.open()
         let files = Mutex.new(File.open())
-        let size: Box<fn() -> i32> = Box.new(heap, || file.size())
+        let size: Box<fn() -> i32> = Box.new(heap, || file.size())?
         mut given = 0_i32
         Tasks.each(heap, 2, async || {
             given += 1
             if given < 3 { Some(File.open()) } else { None }
-        }, async |file| read(&file).await().drop()).await()
+        }, async |file| read(&file).await().drop()).await()?
         let sizes = Threads.join(|| file.size(), || files.lock(|file| file.size()))
         let read = read(&file).await() + run(async || read(&file).await()).await()
-        size() + sizes.left + sizes.right + read
+        Ok(size() + sizes.left + sizes.right + read)
     }
 }
 
-async fn main{Tasks, Threads}(heap: Heap) {
+async fn main{Tasks, Threads}(heap: Heap) -> Result<(), OutOfMemory> {
     with Fs = Fake() {
         let file = File.open()
         locked(&Mutex.new(File.open())).drop()
-        boxed(heap, &file).drop()
+        boxed(heap, &file)?.drop()
         in_a_thread(&file).drop()
         waited(&file).await().drop()
         in_a_task(heap, &file).await()
     }
-    made(heap).await().drop()
+    made(heap).await()?.drop()
+    Ok(())
 }

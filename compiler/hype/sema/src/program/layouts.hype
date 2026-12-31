@@ -107,24 +107,31 @@ impl Layouts {
         if ty.index() < self.filled.len() { self.filled[ty] } else { Filled.Not }
     }
 
-    pub fn set(self: &mut Self, types: &Types, ty: TyId, env: &Run, filled: Filled) {
+    pub fn set(
+        self: &mut Self,
+        types: &Types,
+        ty: TyId,
+        env: &Run,
+        filled: Filled,
+    ) -> Result<(), OutOfMemory> {
         if is_open(types, ty) {
-            self.open.insert(OpenTy(ty:, env: *env), filled)
-            return
+            self.open.insert(OpenTy(ty:, env: *env), filled)?
+            return Ok(())
         }
         while self.filled.len() <= ty.index() {
-            self.filled.push(.Not).drop()
+            self.filled.push(.Not)?.drop()
         }
         self.filled[ty] = filled
+        Ok(())
     }
 
     /// Keeps the types of the fields of one type.
-    pub fn push_fields(self: &mut Self, tys: &[TyId]) -> Run {
+    pub fn push_fields(self: &mut Self, tys: &[TyId]) -> Result<Run, OutOfMemory> {
         let start = self.field_tys.len()
         for ty in tys {
-            self.field_tys.push(*ty)
+            self.field_tys.push(*ty)?
         }
-        Run.new(start, self.field_tys.len())
+        Ok(Run.new(start, self.field_tys.len()))
     }
 
     /// The type of the field at a position among those of every type.
@@ -140,10 +147,10 @@ impl Layouts {
         offsets: &[u64],
         spare: Option<Spare>,
         tag: Option<Tag>,
-    ) -> Id<Laid> {
+    ) -> Result<Id<Laid>, OutOfMemory> {
         let start = self.field_offsets.len()
         for offset in offsets {
-            self.field_offsets.push(*offset)
+            self.field_offsets.push(*offset)?
         }
         let field_offsets = Run.new(start, self.field_offsets.len())
         self.laid.push(Laid(ty:, layout:, field_offsets:, spare:, tag:))

@@ -15,21 +15,22 @@ use x86_64.reg.{
 use x86_64.vector.{TO_F16, TO_F32, common, second, third}
 
 /// Holds an instruction to its bytes, in hexadecimal.
-fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) {
+fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) -> Result<(), OutOfMemory> {
     let digits = "0123456789abcdef".as_bytes()
     mut encoded = Vec<u8>.new(heap)
-    inst.encode(&mut encoded)
+    inst.encode(&mut encoded)?
     mut written = Vec<u8>.new(heap)
     for byte in &encoded {
         if !written.is_empty() {
-            written.push(32_u8)
+            written.push(32_u8)?
         }
-        written.push(digits[usize.from(*byte >> 4)])
-        written.push(digits[usize.from(*byte & 15)])
+        written.push(digits[usize.from(*byte >> 4)])?
+        written.push(digits[usize.from(*byte & 15)])?
     }
     let written = Str.from_bytes(&written) else { panic("a digit is a character") }
-    let written = String.from(heap, "${text}: ${written}")
-    assert(written.as_str() == String.from(heap, "${text}: ${bytes}").as_str())
+    let written = String.from(heap, "${text}: ${written}")?
+    assert(written.as_str() == String.from(heap, "${text}: ${bytes}")?.as_str())
+    Ok(())
 }
 
 fn mov_imm(rd: Reg, imm: u64) -> Inst {
@@ -65,25 +66,25 @@ fn cmpxchg(rn: Reg, base: Reg, offset: i64) -> Inst {
     Inst.LockCmpxchg(rn:, at: Address.past(base, offset))
 }
 
-test "a number is moved in the shortest form" fn(heap: Heap) {
-    encodes(heap, mov_imm(RAX, 0), "xor eax, eax", "31 c0")
-    encodes(heap, mov_imm(R15, 0), "xor r15d, r15d", "45 31 ff")
-    encodes(heap, mov_imm(RAX, 1), "mov eax, 1", "b8 01 00 00 00")
-    encodes(heap, mov_imm(R15, 0xffff_ffff), "mov r15d, 0xffffffff", "41 bf ff ff ff ff")
-    encodes(heap, mov_imm(RDI, 0x8000_0000), "mov edi, 0x80000000", "bf 00 00 00 80")
-    encodes(heap, mov_imm(RAX, 0xffff_ffff_ffff_ffff), "mov rax, -1", "48 c7 c0 ff ff ff ff")
+test "a number is moved in the shortest form" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, mov_imm(RAX, 0), "xor eax, eax", "31 c0")?
+    encodes(heap, mov_imm(R15, 0), "xor r15d, r15d", "45 31 ff")?
+    encodes(heap, mov_imm(RAX, 1), "mov eax, 1", "b8 01 00 00 00")?
+    encodes(heap, mov_imm(R15, 0xffff_ffff), "mov r15d, 0xffffffff", "41 bf ff ff ff ff")?
+    encodes(heap, mov_imm(RDI, 0x8000_0000), "mov edi, 0x80000000", "bf 00 00 00 80")?
+    encodes(heap, mov_imm(RAX, 0xffff_ffff_ffff_ffff), "mov rax, -1", "48 c7 c0 ff ff ff ff")?
     encodes(
         heap,
         mov_imm(R15, 0xffff_ffff_8000_0000),
         "mov r15, -0x80000000",
         "49 c7 c7 00 00 00 80",
-    )
+    )?
     encodes(
         heap,
         mov_imm(RCX, 0x1_0000_0000),
         "movabs rcx, 0x100000000",
         "48 b9 00 00 00 00 01 00 00 00",
-    )
+    )?
     encodes(
         heap,
         mov_imm(R8, 0xffff_ffff_7fff_ffff),
@@ -92,159 +93,173 @@ test "a number is moved in the shortest form" fn(heap: Heap) {
     )
 }
 
-test "a register is copied" fn(heap: Heap) {
-    encodes(heap, .Mov(rd: RAX, rn: R15), "mov rax, r15", "4c 89 f8")
-    encodes(heap, .Mov(rd: R15, rn: RAX), "mov r15, rax", "49 89 c7")
+test "a register is copied" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .Mov(rd: RAX, rn: R15), "mov rax, r15", "4c 89 f8")?
+    encodes(heap, .Mov(rd: R15, rn: RAX), "mov r15, rax", "49 89 c7")?
     encodes(heap, .Mov(rd: RBP, rn: RSP), "mov rbp, rsp", "48 89 e5")
 }
 
 /// `rsp` and `r12` take a byte more, and `rbp` and `r13` an offset of zero.
-test "an address is a base and an offset in as few bytes as hold it" fn(heap: Heap) {
-    encodes(heap, load(.X, .Zero, RAX, RAX, 0), "mov rax, qword ptr [rax]", "48 8b 00")
-    encodes(heap, load(.X, .Zero, RAX, RSP, 0), "mov rax, qword ptr [rsp]", "48 8b 04 24")
-    encodes(heap, load(.X, .Zero, RAX, RBP, 0), "mov rax, qword ptr [rbp]", "48 8b 45 00")
-    encodes(heap, load(.X, .Zero, RAX, R12, 0), "mov rax, qword ptr [r12]", "49 8b 04 24")
-    encodes(heap, load(.X, .Zero, RAX, R13, 0), "mov rax, qword ptr [r13]", "49 8b 45 00")
+test "an address is a base and an offset in as few bytes as hold it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    encodes(heap, load(.X, .Zero, RAX, RAX, 0), "mov rax, qword ptr [rax]", "48 8b 00")?
+    encodes(heap, load(.X, .Zero, RAX, RSP, 0), "mov rax, qword ptr [rsp]", "48 8b 04 24")?
+    encodes(heap, load(.X, .Zero, RAX, RBP, 0), "mov rax, qword ptr [rbp]", "48 8b 45 00")?
+    encodes(heap, load(.X, .Zero, RAX, R12, 0), "mov rax, qword ptr [r12]", "49 8b 04 24")?
+    encodes(heap, load(.X, .Zero, RAX, R13, 0), "mov rax, qword ptr [r13]", "49 8b 45 00")?
     encodes(
         heap,
         load(.X, .Zero, RAX, RSP, 127),
         "mov rax, qword ptr [rsp + 0x7f]",
         "48 8b 44 24 7f",
-    )
-    encodes(heap, load(.X, .Zero, RAX, RBP, -128), "mov rax, qword ptr [rbp - 0x80]", "48 8b 45 80")
+    )?
+    encodes(
+        heap,
+        load(.X, .Zero, RAX, RBP, -128),
+        "mov rax, qword ptr [rbp - 0x80]",
+        "48 8b 45 80",
+    )?
     encodes(
         heap,
         load(.X, .Zero, RAX, R12, 128),
         "mov rax, qword ptr [r12 + 0x80]",
         "49 8b 84 24 80 00 00 00",
-    )
+    )?
     encodes(
         heap,
         load(.X, .Zero, RAX, R13, -129),
         "mov rax, qword ptr [r13 - 0x81]",
         "49 8b 85 7f ff ff ff",
-    )
+    )?
     encodes(
         heap,
         load(.X, .Zero, RAX, R8, 2147483647),
         "mov rax, qword ptr [r8 + 0x7fffffff]",
         "49 8b 80 ff ff ff 7f",
-    )
-    encodes(heap, store(.X, R9, RAX, 0), "mov qword ptr [rax], r9", "4c 89 08")
-    encodes(heap, store(.X, R9, RSP, 0), "mov qword ptr [rsp], r9", "4c 89 0c 24")
-    encodes(heap, store(.X, R9, RBP, 0), "mov qword ptr [rbp], r9", "4c 89 4d 00")
-    encodes(heap, store(.X, R9, R12, 0), "mov qword ptr [r12], r9", "4d 89 0c 24")
-    encodes(heap, store(.X, R9, R13, 0), "mov qword ptr [r13], r9", "4d 89 4d 00")
+    )?
+    encodes(heap, store(.X, R9, RAX, 0), "mov qword ptr [rax], r9", "4c 89 08")?
+    encodes(heap, store(.X, R9, RSP, 0), "mov qword ptr [rsp], r9", "4c 89 0c 24")?
+    encodes(heap, store(.X, R9, RBP, 0), "mov qword ptr [rbp], r9", "4c 89 4d 00")?
+    encodes(heap, store(.X, R9, R12, 0), "mov qword ptr [r12], r9", "4d 89 0c 24")?
+    encodes(heap, store(.X, R9, R13, 0), "mov qword ptr [r13], r9", "4d 89 4d 00")?
     encodes(
         heap,
         store(.X, R9, R12, 128),
         "mov qword ptr [r12 + 0x80], r9",
         "4d 89 8c 24 80 00 00 00",
-    )
+    )?
     encodes(
         heap,
         .Lea(width: .X, rd: RSP, of: Address.past(RBP, 0)),
         "lea rsp, [rbp + 0]",
         "48 8d 65 00",
-    )
+    )?
     encodes(
         heap,
         .Lea(width: .X, rd: R15, of: Address.past(RSP, 128)),
         "lea r15, [rsp + 128]",
         "4c 8d bc 24 80 00 00 00",
-    )
-    encodes(heap, .LeaRip(RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")
-    encodes(heap, .LeaRip(R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")
-    encodes(heap, .LoadRip(RAX), "mov rax, qword ptr [rip + 0]", "48 8b 05 00 00 00 00")
+    )?
+    encodes(heap, .LeaRip(RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")?
+    encodes(heap, .LeaRip(R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")?
+    encodes(heap, .LoadRip(RAX), "mov rax, qword ptr [rip + 0]", "48 8b 05 00 00 00 00")?
     encodes(heap, .LoadRip(R15), "mov r15, qword ptr [rip + 0]", "4c 8b 3d 00 00 00 00")
 }
 
 /// The low bytes of `rsi` and `rdi` are named with a prefix.
-test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
-    encodes(heap, load(.B, .Zero, RAX, RCX, 0), "movzx eax, byte ptr [rcx]", "0f b6 01")
-    encodes(heap, load(.B, .Zero, R15, R14, 0), "movzx r15d, byte ptr [r14]", "45 0f b6 3e")
-    encodes(heap, load(.B, .Zero, RSI, R12, 0), "movzx esi, byte ptr [r12]", "41 0f b6 34 24")
-    encodes(heap, extend(.B, .Zero, RAX, RCX), "movzx eax, cl", "0f b6 c1")
-    encodes(heap, extend(.B, .Zero, RDI, RAX), "movzx edi, al", "0f b6 f8")
-    encodes(heap, extend(.B, .Zero, RDI, RSI), "movzx edi, sil", "40 0f b6 fe")
-    encodes(heap, extend(.B, .Zero, R15, RAX), "movzx r15d, al", "44 0f b6 f8")
-    encodes(heap, extend(.B, .Zero, RAX, R15), "movzx eax, r15b", "41 0f b6 c7")
-    encodes(heap, extend(.B, .Zero, RAX, RSI), "movzx eax, sil", "40 0f b6 c6")
-    encodes(heap, load(.B, .Sign, RAX, RCX, 0), "movsx rax, byte ptr [rcx]", "48 0f be 01")
-    encodes(heap, load(.B, .Sign, R15, R14, 0), "movsx r15, byte ptr [r14]", "4d 0f be 3e")
-    encodes(heap, load(.B, .Sign, RSI, R12, 0), "movsx rsi, byte ptr [r12]", "49 0f be 34 24")
-    encodes(heap, extend(.B, .Sign, RAX, RCX), "movsx rax, cl", "48 0f be c1")
-    encodes(heap, extend(.B, .Sign, R15, RAX), "movsx r15, al", "4c 0f be f8")
-    encodes(heap, extend(.B, .Sign, RAX, R15), "movsx rax, r15b", "49 0f be c7")
-    encodes(heap, extend(.B, .Sign, RAX, RSI), "movsx rax, sil", "48 0f be c6")
-    encodes(heap, store(.B, RAX, RCX, 0), "mov byte ptr [rcx], al", "88 01")
-    encodes(heap, store(.B, RAX, RSI, 0), "mov byte ptr [rsi], al", "88 06")
-    encodes(heap, store(.B, R15, RAX, 0), "mov byte ptr [rax], r15b", "44 88 38")
-    encodes(heap, store(.B, RAX, R15, 0), "mov byte ptr [r15], al", "41 88 07")
-    encodes(heap, store(.B, RSI, RAX, 0), "mov byte ptr [rax], sil", "40 88 30")
-    encodes(heap, store(.B, RDI, RSP, 0), "mov byte ptr [rsp], dil", "40 88 3c 24")
-    encodes(heap, load(.H, .Zero, RAX, RCX, 0), "movzx eax, word ptr [rcx]", "0f b7 01")
-    encodes(heap, load(.H, .Zero, R15, R14, 0), "movzx r15d, word ptr [r14]", "45 0f b7 3e")
-    encodes(heap, load(.H, .Zero, RSI, R12, 0), "movzx esi, word ptr [r12]", "41 0f b7 34 24")
-    encodes(heap, extend(.H, .Zero, RAX, RCX), "movzx eax, cx", "0f b7 c1")
-    encodes(heap, extend(.H, .Zero, R15, RAX), "movzx r15d, ax", "44 0f b7 f8")
-    encodes(heap, extend(.H, .Zero, RAX, R15), "movzx eax, r15w", "41 0f b7 c7")
-    encodes(heap, extend(.H, .Zero, RAX, RSI), "movzx eax, si", "0f b7 c6")
-    encodes(heap, load(.H, .Sign, RAX, RCX, 0), "movsx rax, word ptr [rcx]", "48 0f bf 01")
-    encodes(heap, load(.H, .Sign, R15, R14, 0), "movsx r15, word ptr [r14]", "4d 0f bf 3e")
-    encodes(heap, load(.H, .Sign, RSI, R12, 0), "movsx rsi, word ptr [r12]", "49 0f bf 34 24")
-    encodes(heap, extend(.H, .Sign, RAX, RCX), "movsx rax, cx", "48 0f bf c1")
-    encodes(heap, extend(.H, .Sign, R15, RAX), "movsx r15, ax", "4c 0f bf f8")
-    encodes(heap, extend(.H, .Sign, RAX, R15), "movsx rax, r15w", "49 0f bf c7")
-    encodes(heap, extend(.H, .Sign, RAX, RSI), "movsx rax, si", "48 0f bf c6")
-    encodes(heap, store(.H, RAX, RCX, 0), "mov word ptr [rcx], ax", "66 89 01")
-    encodes(heap, store(.H, R15, RAX, 0), "mov word ptr [rax], r15w", "66 44 89 38")
-    encodes(heap, store(.H, RAX, R15, 0), "mov word ptr [r15], ax", "66 41 89 07")
-    encodes(heap, store(.H, RSI, RAX, 0), "mov word ptr [rax], si", "66 89 30")
-    encodes(heap, store(.H, RDI, RSP, 0), "mov word ptr [rsp], di", "66 89 3c 24")
-    encodes(heap, load(.W, .Zero, RAX, RCX, 0), "mov eax, dword ptr [rcx]", "8b 01")
-    encodes(heap, load(.W, .Zero, R15, R14, 0), "mov r15d, dword ptr [r14]", "45 8b 3e")
-    encodes(heap, load(.W, .Zero, RSI, R12, 0), "mov esi, dword ptr [r12]", "41 8b 34 24")
-    encodes(heap, extend(.W, .Zero, RAX, RCX), "mov eax, ecx", "8b c1")
-    encodes(heap, extend(.W, .Zero, R15, RAX), "mov r15d, eax", "44 8b f8")
-    encodes(heap, extend(.W, .Zero, RAX, R15), "mov eax, r15d", "41 8b c7")
-    encodes(heap, extend(.W, .Zero, RAX, RSI), "mov eax, esi", "8b c6")
-    encodes(heap, load(.W, .Sign, RAX, RCX, 0), "movsxd rax, dword ptr [rcx]", "48 63 01")
-    encodes(heap, load(.W, .Sign, R15, R14, 0), "movsxd r15, dword ptr [r14]", "4d 63 3e")
-    encodes(heap, load(.W, .Sign, RSI, R12, 0), "movsxd rsi, dword ptr [r12]", "49 63 34 24")
-    encodes(heap, extend(.W, .Sign, RAX, RCX), "movsxd rax, ecx", "48 63 c1")
-    encodes(heap, extend(.W, .Sign, R15, RAX), "movsxd r15, eax", "4c 63 f8")
-    encodes(heap, extend(.W, .Sign, RAX, R15), "movsxd rax, r15d", "49 63 c7")
-    encodes(heap, extend(.W, .Sign, RAX, RSI), "movsxd rax, esi", "48 63 c6")
-    encodes(heap, store(.W, RAX, RCX, 0), "mov dword ptr [rcx], eax", "89 01")
-    encodes(heap, store(.W, R15, RAX, 0), "mov dword ptr [rax], r15d", "44 89 38")
-    encodes(heap, store(.W, RAX, R15, 0), "mov dword ptr [r15], eax", "41 89 07")
-    encodes(heap, store(.W, RSI, RAX, 0), "mov dword ptr [rax], esi", "89 30")
-    encodes(heap, store(.W, RDI, RSP, 0), "mov dword ptr [rsp], edi", "89 3c 24")
-    encodes(heap, load(.X, .Zero, RAX, RCX, 0), "mov rax, qword ptr [rcx]", "48 8b 01")
-    encodes(heap, load(.X, .Zero, R15, R14, 0), "mov r15, qword ptr [r14]", "4d 8b 3e")
-    encodes(heap, load(.X, .Zero, RSI, R12, 0), "mov rsi, qword ptr [r12]", "49 8b 34 24")
-    encodes(heap, store(.X, RAX, RCX, 0), "mov qword ptr [rcx], rax", "48 89 01")
-    encodes(heap, store(.X, R15, RAX, 0), "mov qword ptr [rax], r15", "4c 89 38")
-    encodes(heap, store(.X, RAX, R15, 0), "mov qword ptr [r15], rax", "49 89 07")
-    encodes(heap, store(.X, RSI, RAX, 0), "mov qword ptr [rax], rsi", "48 89 30")
+test "a narrow value is loaded extended and stored alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    encodes(heap, load(.B, .Zero, RAX, RCX, 0), "movzx eax, byte ptr [rcx]", "0f b6 01")?
+    encodes(heap, load(.B, .Zero, R15, R14, 0), "movzx r15d, byte ptr [r14]", "45 0f b6 3e")?
+    encodes(heap, load(.B, .Zero, RSI, R12, 0), "movzx esi, byte ptr [r12]", "41 0f b6 34 24")?
+    encodes(heap, extend(.B, .Zero, RAX, RCX), "movzx eax, cl", "0f b6 c1")?
+    encodes(heap, extend(.B, .Zero, RDI, RAX), "movzx edi, al", "0f b6 f8")?
+    encodes(heap, extend(.B, .Zero, RDI, RSI), "movzx edi, sil", "40 0f b6 fe")?
+    encodes(heap, extend(.B, .Zero, R15, RAX), "movzx r15d, al", "44 0f b6 f8")?
+    encodes(heap, extend(.B, .Zero, RAX, R15), "movzx eax, r15b", "41 0f b6 c7")?
+    encodes(heap, extend(.B, .Zero, RAX, RSI), "movzx eax, sil", "40 0f b6 c6")?
+    encodes(heap, load(.B, .Sign, RAX, RCX, 0), "movsx rax, byte ptr [rcx]", "48 0f be 01")?
+    encodes(heap, load(.B, .Sign, R15, R14, 0), "movsx r15, byte ptr [r14]", "4d 0f be 3e")?
+    encodes(heap, load(.B, .Sign, RSI, R12, 0), "movsx rsi, byte ptr [r12]", "49 0f be 34 24")?
+    encodes(heap, extend(.B, .Sign, RAX, RCX), "movsx rax, cl", "48 0f be c1")?
+    encodes(heap, extend(.B, .Sign, R15, RAX), "movsx r15, al", "4c 0f be f8")?
+    encodes(heap, extend(.B, .Sign, RAX, R15), "movsx rax, r15b", "49 0f be c7")?
+    encodes(heap, extend(.B, .Sign, RAX, RSI), "movsx rax, sil", "48 0f be c6")?
+    encodes(heap, store(.B, RAX, RCX, 0), "mov byte ptr [rcx], al", "88 01")?
+    encodes(heap, store(.B, RAX, RSI, 0), "mov byte ptr [rsi], al", "88 06")?
+    encodes(heap, store(.B, R15, RAX, 0), "mov byte ptr [rax], r15b", "44 88 38")?
+    encodes(heap, store(.B, RAX, R15, 0), "mov byte ptr [r15], al", "41 88 07")?
+    encodes(heap, store(.B, RSI, RAX, 0), "mov byte ptr [rax], sil", "40 88 30")?
+    encodes(heap, store(.B, RDI, RSP, 0), "mov byte ptr [rsp], dil", "40 88 3c 24")?
+    encodes(heap, load(.H, .Zero, RAX, RCX, 0), "movzx eax, word ptr [rcx]", "0f b7 01")?
+    encodes(heap, load(.H, .Zero, R15, R14, 0), "movzx r15d, word ptr [r14]", "45 0f b7 3e")?
+    encodes(heap, load(.H, .Zero, RSI, R12, 0), "movzx esi, word ptr [r12]", "41 0f b7 34 24")?
+    encodes(heap, extend(.H, .Zero, RAX, RCX), "movzx eax, cx", "0f b7 c1")?
+    encodes(heap, extend(.H, .Zero, R15, RAX), "movzx r15d, ax", "44 0f b7 f8")?
+    encodes(heap, extend(.H, .Zero, RAX, R15), "movzx eax, r15w", "41 0f b7 c7")?
+    encodes(heap, extend(.H, .Zero, RAX, RSI), "movzx eax, si", "0f b7 c6")?
+    encodes(heap, load(.H, .Sign, RAX, RCX, 0), "movsx rax, word ptr [rcx]", "48 0f bf 01")?
+    encodes(heap, load(.H, .Sign, R15, R14, 0), "movsx r15, word ptr [r14]", "4d 0f bf 3e")?
+    encodes(heap, load(.H, .Sign, RSI, R12, 0), "movsx rsi, word ptr [r12]", "49 0f bf 34 24")?
+    encodes(heap, extend(.H, .Sign, RAX, RCX), "movsx rax, cx", "48 0f bf c1")?
+    encodes(heap, extend(.H, .Sign, R15, RAX), "movsx r15, ax", "4c 0f bf f8")?
+    encodes(heap, extend(.H, .Sign, RAX, R15), "movsx rax, r15w", "49 0f bf c7")?
+    encodes(heap, extend(.H, .Sign, RAX, RSI), "movsx rax, si", "48 0f bf c6")?
+    encodes(heap, store(.H, RAX, RCX, 0), "mov word ptr [rcx], ax", "66 89 01")?
+    encodes(heap, store(.H, R15, RAX, 0), "mov word ptr [rax], r15w", "66 44 89 38")?
+    encodes(heap, store(.H, RAX, R15, 0), "mov word ptr [r15], ax", "66 41 89 07")?
+    encodes(heap, store(.H, RSI, RAX, 0), "mov word ptr [rax], si", "66 89 30")?
+    encodes(heap, store(.H, RDI, RSP, 0), "mov word ptr [rsp], di", "66 89 3c 24")?
+    encodes(heap, load(.W, .Zero, RAX, RCX, 0), "mov eax, dword ptr [rcx]", "8b 01")?
+    encodes(heap, load(.W, .Zero, R15, R14, 0), "mov r15d, dword ptr [r14]", "45 8b 3e")?
+    encodes(heap, load(.W, .Zero, RSI, R12, 0), "mov esi, dword ptr [r12]", "41 8b 34 24")?
+    encodes(heap, extend(.W, .Zero, RAX, RCX), "mov eax, ecx", "8b c1")?
+    encodes(heap, extend(.W, .Zero, R15, RAX), "mov r15d, eax", "44 8b f8")?
+    encodes(heap, extend(.W, .Zero, RAX, R15), "mov eax, r15d", "41 8b c7")?
+    encodes(heap, extend(.W, .Zero, RAX, RSI), "mov eax, esi", "8b c6")?
+    encodes(heap, load(.W, .Sign, RAX, RCX, 0), "movsxd rax, dword ptr [rcx]", "48 63 01")?
+    encodes(heap, load(.W, .Sign, R15, R14, 0), "movsxd r15, dword ptr [r14]", "4d 63 3e")?
+    encodes(heap, load(.W, .Sign, RSI, R12, 0), "movsxd rsi, dword ptr [r12]", "49 63 34 24")?
+    encodes(heap, extend(.W, .Sign, RAX, RCX), "movsxd rax, ecx", "48 63 c1")?
+    encodes(heap, extend(.W, .Sign, R15, RAX), "movsxd r15, eax", "4c 63 f8")?
+    encodes(heap, extend(.W, .Sign, RAX, R15), "movsxd rax, r15d", "49 63 c7")?
+    encodes(heap, extend(.W, .Sign, RAX, RSI), "movsxd rax, esi", "48 63 c6")?
+    encodes(heap, store(.W, RAX, RCX, 0), "mov dword ptr [rcx], eax", "89 01")?
+    encodes(heap, store(.W, R15, RAX, 0), "mov dword ptr [rax], r15d", "44 89 38")?
+    encodes(heap, store(.W, RAX, R15, 0), "mov dword ptr [r15], eax", "41 89 07")?
+    encodes(heap, store(.W, RSI, RAX, 0), "mov dword ptr [rax], esi", "89 30")?
+    encodes(heap, store(.W, RDI, RSP, 0), "mov dword ptr [rsp], edi", "89 3c 24")?
+    encodes(heap, load(.X, .Zero, RAX, RCX, 0), "mov rax, qword ptr [rcx]", "48 8b 01")?
+    encodes(heap, load(.X, .Zero, R15, R14, 0), "mov r15, qword ptr [r14]", "4d 8b 3e")?
+    encodes(heap, load(.X, .Zero, RSI, R12, 0), "mov rsi, qword ptr [r12]", "49 8b 34 24")?
+    encodes(heap, store(.X, RAX, RCX, 0), "mov qword ptr [rcx], rax", "48 89 01")?
+    encodes(heap, store(.X, R15, RAX, 0), "mov qword ptr [rax], r15", "4c 89 38")?
+    encodes(heap, store(.X, RAX, R15, 0), "mov qword ptr [r15], rax", "49 89 07")?
+    encodes(heap, store(.X, RSI, RAX, 0), "mov qword ptr [rax], rsi", "48 89 30")?
     encodes(heap, store(.X, RDI, RSP, 0), "mov qword ptr [rsp], rdi", "48 89 3c 24")
 }
 
-test "an operation is of 32 or 64 bits" fn(heap: Heap) {
+test "an operation is of 32 or 64 bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let add = |rd: Reg, rn: Reg| Inst.Binary(op: .Add, width: .W, rd:, rn:)
-    encodes(heap, add(RAX, RCX), "add eax, ecx", "01 c8")
-    encodes(heap, add(R8, R15), "add r8d, r15d", "45 01 f8")
-    encodes(heap, .Binary(op: .Sub, width: .W, rd: R12, rn: RAX), "sub r12d, eax", "41 29 c4")
-    encodes(heap, .Imm(op: .Sub, width: .W, rd: RCX, imm: 127), "sub ecx, 127", "83 e9 7f")
-    encodes(heap, .Imm(op: .Add, width: .W, rd: RDX, imm: 128), "add edx, 128", "81 c2 80 00 00 00")
+    encodes(heap, add(RAX, RCX), "add eax, ecx", "01 c8")?
+    encodes(heap, add(R8, R15), "add r8d, r15d", "45 01 f8")?
+    encodes(heap, .Binary(op: .Sub, width: .W, rd: R12, rn: RAX), "sub r12d, eax", "41 29 c4")?
+    encodes(heap, .Imm(op: .Sub, width: .W, rd: RCX, imm: 127), "sub ecx, 127", "83 e9 7f")?
+    encodes(
+        heap,
+        .Imm(op: .Add, width: .W, rd: RDX, imm: 128),
+        "add edx, 128",
+        "81 c2 80 00 00 00",
+    )?
     encodes(
         heap,
         .Lea(width: .W, rd: RDI, of: Address.past(RSI, 128)),
         "lea edi, [rsi + 128]",
         "8d be 80 00 00 00",
-    )
-    encodes(heap, .Unary(op: .Neg, width: .W, rd: RAX), "neg eax", "f7 d8")
+    )?
+    encodes(heap, .Unary(op: .Neg, width: .W, rd: RAX), "neg eax", "f7 d8")?
 
     let at = Address.past(RSI, 8)
     encodes(
@@ -252,337 +267,337 @@ test "an operation is of 32 or 64 bits" fn(heap: Heap) {
         .BinaryAt(op: .Add, width: .X, rd: RAX, at:),
         "add rax, qword ptr [rsi + 8]",
         "48 03 46 08",
-    )
+    )?
     encodes(
         heap,
         .BinaryAt(op: .Sub, width: .W, rd: R9, at:),
         "sub r9d, dword ptr [rsi + 8]",
         "44 2b 4e 08",
-    )
-    encodes(heap, binary(.Add, RAX, R15), "add rax, r15", "4c 01 f8")
-    encodes(heap, binary(.Add, R15, RAX), "add r15, rax", "49 01 c7")
-    encodes(heap, imm(.Add, RCX, 127), "add rcx, 127", "48 83 c1 7f")
-    encodes(heap, imm(.Add, R15, -128), "add r15, -128", "49 83 c7 80")
-    encodes(heap, imm(.Add, RCX, 128), "add rcx, 128", "48 81 c1 80 00 00 00")
-    encodes(heap, imm(.Add, R15, -0x8000_0000), "add r15, -2147483648", "49 81 c7 00 00 00 80")
-    encodes(heap, binary(.Or, RAX, R15), "or rax, r15", "4c 09 f8")
-    encodes(heap, binary(.Or, R15, RAX), "or r15, rax", "49 09 c7")
-    encodes(heap, imm(.Or, RCX, 127), "or rcx, 127", "48 83 c9 7f")
-    encodes(heap, imm(.Or, R15, -128), "or r15, -128", "49 83 cf 80")
-    encodes(heap, imm(.Or, RCX, 128), "or rcx, 128", "48 81 c9 80 00 00 00")
-    encodes(heap, imm(.Or, R15, -0x8000_0000), "or r15, -2147483648", "49 81 cf 00 00 00 80")
-    encodes(heap, binary(.And, RAX, R15), "and rax, r15", "4c 21 f8")
-    encodes(heap, binary(.And, R15, RAX), "and r15, rax", "49 21 c7")
-    encodes(heap, imm(.And, RCX, 127), "and rcx, 127", "48 83 e1 7f")
-    encodes(heap, imm(.And, R15, -128), "and r15, -128", "49 83 e7 80")
-    encodes(heap, imm(.And, RCX, 128), "and rcx, 128", "48 81 e1 80 00 00 00")
-    encodes(heap, imm(.And, R15, -0x8000_0000), "and r15, -2147483648", "49 81 e7 00 00 00 80")
-    encodes(heap, binary(.Sub, RAX, R15), "sub rax, r15", "4c 29 f8")
-    encodes(heap, binary(.Sub, R15, RAX), "sub r15, rax", "49 29 c7")
-    encodes(heap, imm(.Sub, RCX, 127), "sub rcx, 127", "48 83 e9 7f")
-    encodes(heap, imm(.Sub, R15, -128), "sub r15, -128", "49 83 ef 80")
-    encodes(heap, imm(.Sub, RCX, 128), "sub rcx, 128", "48 81 e9 80 00 00 00")
-    encodes(heap, imm(.Sub, R15, -0x8000_0000), "sub r15, -2147483648", "49 81 ef 00 00 00 80")
-    encodes(heap, binary(.Xor, RAX, R15), "xor rax, r15", "4c 31 f8")
-    encodes(heap, binary(.Xor, R15, RAX), "xor r15, rax", "49 31 c7")
-    encodes(heap, imm(.Xor, RCX, 127), "xor rcx, 127", "48 83 f1 7f")
-    encodes(heap, imm(.Xor, R15, -128), "xor r15, -128", "49 83 f7 80")
-    encodes(heap, imm(.Xor, RCX, 128), "xor rcx, 128", "48 81 f1 80 00 00 00")
-    encodes(heap, imm(.Xor, R15, -0x8000_0000), "xor r15, -2147483648", "49 81 f7 00 00 00 80")
-    encodes(heap, binary(.Cmp, RAX, R15), "cmp rax, r15", "4c 39 f8")
-    encodes(heap, binary(.Cmp, R15, RAX), "cmp r15, rax", "49 39 c7")
-    encodes(heap, imm(.Cmp, RCX, 127), "cmp rcx, 127", "48 83 f9 7f")
-    encodes(heap, imm(.Cmp, R15, -128), "cmp r15, -128", "49 83 ff 80")
-    encodes(heap, imm(.Cmp, RCX, 128), "cmp rcx, 128", "48 81 f9 80 00 00 00")
-    encodes(heap, imm(.Cmp, R15, -0x8000_0000), "cmp r15, -2147483648", "49 81 ff 00 00 00 80")
-    encodes(heap, .Imul(rd: RAX, rn: R15), "imul rax, r15", "49 0f af c7")
-    encodes(heap, .Imul(rd: R15, rn: RAX), "imul r15, rax", "4c 0f af f8")
-    encodes(heap, .Unary(op: .Neg, width: .X, rd: RAX), "neg rax", "48 f7 d8")
-    encodes(heap, .Unary(op: .Neg, width: .X, rd: R15), "neg r15", "49 f7 df")
-    encodes(heap, .Unary(op: .Mul, width: .X, rd: RAX), "mul rax", "48 f7 e0")
-    encodes(heap, .Unary(op: .Mul, width: .X, rd: R15), "mul r15", "49 f7 e7")
-    encodes(heap, .Unary(op: .Div, width: .X, rd: RAX), "div rax", "48 f7 f0")
-    encodes(heap, .Unary(op: .Div, width: .X, rd: R15), "div r15", "49 f7 f7")
-    encodes(heap, .Unary(op: .Idiv, width: .X, rd: RAX), "idiv rax", "48 f7 f8")
-    encodes(heap, .Unary(op: .Idiv, width: .X, rd: R15), "idiv r15", "49 f7 ff")
-    encodes(heap, .Unary(op: .Div, width: .W, rd: RCX), "div ecx", "f7 f1")
-    encodes(heap, .Unary(op: .Idiv, width: .W, rd: R15), "idiv r15d", "41 f7 ff")
-    encodes(heap, .SpreadSign(.X), "cqo", "48 99")
-    encodes(heap, .SpreadSign(.W), "cdq", "99")
+    )?
+    encodes(heap, binary(.Add, RAX, R15), "add rax, r15", "4c 01 f8")?
+    encodes(heap, binary(.Add, R15, RAX), "add r15, rax", "49 01 c7")?
+    encodes(heap, imm(.Add, RCX, 127), "add rcx, 127", "48 83 c1 7f")?
+    encodes(heap, imm(.Add, R15, -128), "add r15, -128", "49 83 c7 80")?
+    encodes(heap, imm(.Add, RCX, 128), "add rcx, 128", "48 81 c1 80 00 00 00")?
+    encodes(heap, imm(.Add, R15, -0x8000_0000), "add r15, -2147483648", "49 81 c7 00 00 00 80")?
+    encodes(heap, binary(.Or, RAX, R15), "or rax, r15", "4c 09 f8")?
+    encodes(heap, binary(.Or, R15, RAX), "or r15, rax", "49 09 c7")?
+    encodes(heap, imm(.Or, RCX, 127), "or rcx, 127", "48 83 c9 7f")?
+    encodes(heap, imm(.Or, R15, -128), "or r15, -128", "49 83 cf 80")?
+    encodes(heap, imm(.Or, RCX, 128), "or rcx, 128", "48 81 c9 80 00 00 00")?
+    encodes(heap, imm(.Or, R15, -0x8000_0000), "or r15, -2147483648", "49 81 cf 00 00 00 80")?
+    encodes(heap, binary(.And, RAX, R15), "and rax, r15", "4c 21 f8")?
+    encodes(heap, binary(.And, R15, RAX), "and r15, rax", "49 21 c7")?
+    encodes(heap, imm(.And, RCX, 127), "and rcx, 127", "48 83 e1 7f")?
+    encodes(heap, imm(.And, R15, -128), "and r15, -128", "49 83 e7 80")?
+    encodes(heap, imm(.And, RCX, 128), "and rcx, 128", "48 81 e1 80 00 00 00")?
+    encodes(heap, imm(.And, R15, -0x8000_0000), "and r15, -2147483648", "49 81 e7 00 00 00 80")?
+    encodes(heap, binary(.Sub, RAX, R15), "sub rax, r15", "4c 29 f8")?
+    encodes(heap, binary(.Sub, R15, RAX), "sub r15, rax", "49 29 c7")?
+    encodes(heap, imm(.Sub, RCX, 127), "sub rcx, 127", "48 83 e9 7f")?
+    encodes(heap, imm(.Sub, R15, -128), "sub r15, -128", "49 83 ef 80")?
+    encodes(heap, imm(.Sub, RCX, 128), "sub rcx, 128", "48 81 e9 80 00 00 00")?
+    encodes(heap, imm(.Sub, R15, -0x8000_0000), "sub r15, -2147483648", "49 81 ef 00 00 00 80")?
+    encodes(heap, binary(.Xor, RAX, R15), "xor rax, r15", "4c 31 f8")?
+    encodes(heap, binary(.Xor, R15, RAX), "xor r15, rax", "49 31 c7")?
+    encodes(heap, imm(.Xor, RCX, 127), "xor rcx, 127", "48 83 f1 7f")?
+    encodes(heap, imm(.Xor, R15, -128), "xor r15, -128", "49 83 f7 80")?
+    encodes(heap, imm(.Xor, RCX, 128), "xor rcx, 128", "48 81 f1 80 00 00 00")?
+    encodes(heap, imm(.Xor, R15, -0x8000_0000), "xor r15, -2147483648", "49 81 f7 00 00 00 80")?
+    encodes(heap, binary(.Cmp, RAX, R15), "cmp rax, r15", "4c 39 f8")?
+    encodes(heap, binary(.Cmp, R15, RAX), "cmp r15, rax", "49 39 c7")?
+    encodes(heap, imm(.Cmp, RCX, 127), "cmp rcx, 127", "48 83 f9 7f")?
+    encodes(heap, imm(.Cmp, R15, -128), "cmp r15, -128", "49 83 ff 80")?
+    encodes(heap, imm(.Cmp, RCX, 128), "cmp rcx, 128", "48 81 f9 80 00 00 00")?
+    encodes(heap, imm(.Cmp, R15, -0x8000_0000), "cmp r15, -2147483648", "49 81 ff 00 00 00 80")?
+    encodes(heap, .Imul(rd: RAX, rn: R15), "imul rax, r15", "49 0f af c7")?
+    encodes(heap, .Imul(rd: R15, rn: RAX), "imul r15, rax", "4c 0f af f8")?
+    encodes(heap, .Unary(op: .Neg, width: .X, rd: RAX), "neg rax", "48 f7 d8")?
+    encodes(heap, .Unary(op: .Neg, width: .X, rd: R15), "neg r15", "49 f7 df")?
+    encodes(heap, .Unary(op: .Mul, width: .X, rd: RAX), "mul rax", "48 f7 e0")?
+    encodes(heap, .Unary(op: .Mul, width: .X, rd: R15), "mul r15", "49 f7 e7")?
+    encodes(heap, .Unary(op: .Div, width: .X, rd: RAX), "div rax", "48 f7 f0")?
+    encodes(heap, .Unary(op: .Div, width: .X, rd: R15), "div r15", "49 f7 f7")?
+    encodes(heap, .Unary(op: .Idiv, width: .X, rd: RAX), "idiv rax", "48 f7 f8")?
+    encodes(heap, .Unary(op: .Idiv, width: .X, rd: R15), "idiv r15", "49 f7 ff")?
+    encodes(heap, .Unary(op: .Div, width: .W, rd: RCX), "div ecx", "f7 f1")?
+    encodes(heap, .Unary(op: .Idiv, width: .W, rd: R15), "idiv r15d", "41 f7 ff")?
+    encodes(heap, .SpreadSign(.X), "cqo", "48 99")?
+    encodes(heap, .SpreadSign(.W), "cdq", "99")?
     encodes(
         heap,
         .Shift(op: .Shl, rd: RAX, rn: RCX, by: RDX),
         "shlx rax, rcx, rdx",
         "c4 e2 e9 f7 c1",
-    )
+    )?
     encodes(
         heap,
         .Shift(op: .Shl, rd: RAX, rn: RCX, by: R15),
         "shlx rax, rcx, r15",
         "c4 e2 81 f7 c1",
-    )
+    )?
     encodes(
         heap,
         .Shift(op: .Shr, rd: R15, rn: RAX, by: RCX),
         "shrx r15, rax, rcx",
         "c4 62 f3 f7 f8",
-    )
+    )?
     encodes(
         heap,
         .Shift(op: .Sar, rd: RCX, rn: R15, by: RAX),
         "sarx rcx, r15, rax",
         "c4 c2 fa f7 cf",
-    )
-    encodes(heap, .ShiftImm(op: .Shl, rd: RAX, by: 2), "shl rax, 2", "48 c1 e0 02")
-    encodes(heap, .ShiftImm(op: .Shl, rd: R15, by: 63), "shl r15, 63", "49 c1 e7 3f")
-    encodes(heap, .ShiftImm(op: .Shr, rd: RAX, by: 2), "shr rax, 2", "48 c1 e8 02")
-    encodes(heap, .ShiftImm(op: .Shr, rd: R15, by: 63), "shr r15, 63", "49 c1 ef 3f")
-    encodes(heap, .ShiftImm(op: .Sar, rd: RAX, by: 2), "sar rax, 2", "48 c1 f8 02")
+    )?
+    encodes(heap, .ShiftImm(op: .Shl, rd: RAX, by: 2), "shl rax, 2", "48 c1 e0 02")?
+    encodes(heap, .ShiftImm(op: .Shl, rd: R15, by: 63), "shl r15, 63", "49 c1 e7 3f")?
+    encodes(heap, .ShiftImm(op: .Shr, rd: RAX, by: 2), "shr rax, 2", "48 c1 e8 02")?
+    encodes(heap, .ShiftImm(op: .Shr, rd: R15, by: 63), "shr r15, 63", "49 c1 ef 3f")?
+    encodes(heap, .ShiftImm(op: .Sar, rd: RAX, by: 2), "sar rax, 2", "48 c1 f8 02")?
     encodes(heap, .ShiftImm(op: .Sar, rd: R15, by: 63), "sar r15, 63", "49 c1 ff 3f")
 }
 
-test "a condition is a byte" fn(heap: Heap) {
-    encodes(heap, .Set(cond: .O, rd: RAX), "seto al", "0f 90 c0")
-    encodes(heap, .Set(cond: .B, rd: RAX), "setb al", "0f 92 c0")
-    encodes(heap, .Set(cond: .Ae, rd: RAX), "setae al", "0f 93 c0")
-    encodes(heap, .Set(cond: .E, rd: RAX), "sete al", "0f 94 c0")
-    encodes(heap, .Set(cond: .Ne, rd: RAX), "setne al", "0f 95 c0")
-    encodes(heap, .Set(cond: .Be, rd: RAX), "setbe al", "0f 96 c0")
-    encodes(heap, .Set(cond: .A, rd: RAX), "seta al", "0f 97 c0")
-    encodes(heap, .Set(cond: .P, rd: RAX), "setp al", "0f 9a c0")
-    encodes(heap, .Set(cond: .Np, rd: RAX), "setnp al", "0f 9b c0")
-    encodes(heap, .Set(cond: .L, rd: RAX), "setl al", "0f 9c c0")
-    encodes(heap, .Set(cond: .Ge, rd: RAX), "setge al", "0f 9d c0")
-    encodes(heap, .Set(cond: .Le, rd: RAX), "setle al", "0f 9e c0")
-    encodes(heap, .Set(cond: .G, rd: RAX), "setg al", "0f 9f c0")
-    encodes(heap, .Set(cond: .E, rd: RSI), "sete sil", "40 0f 94 c6")
+test "a condition is a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .Set(cond: .O, rd: RAX), "seto al", "0f 90 c0")?
+    encodes(heap, .Set(cond: .B, rd: RAX), "setb al", "0f 92 c0")?
+    encodes(heap, .Set(cond: .Ae, rd: RAX), "setae al", "0f 93 c0")?
+    encodes(heap, .Set(cond: .E, rd: RAX), "sete al", "0f 94 c0")?
+    encodes(heap, .Set(cond: .Ne, rd: RAX), "setne al", "0f 95 c0")?
+    encodes(heap, .Set(cond: .Be, rd: RAX), "setbe al", "0f 96 c0")?
+    encodes(heap, .Set(cond: .A, rd: RAX), "seta al", "0f 97 c0")?
+    encodes(heap, .Set(cond: .P, rd: RAX), "setp al", "0f 9a c0")?
+    encodes(heap, .Set(cond: .Np, rd: RAX), "setnp al", "0f 9b c0")?
+    encodes(heap, .Set(cond: .L, rd: RAX), "setl al", "0f 9c c0")?
+    encodes(heap, .Set(cond: .Ge, rd: RAX), "setge al", "0f 9d c0")?
+    encodes(heap, .Set(cond: .Le, rd: RAX), "setle al", "0f 9e c0")?
+    encodes(heap, .Set(cond: .G, rd: RAX), "setg al", "0f 9f c0")?
+    encodes(heap, .Set(cond: .E, rd: RSI), "sete sil", "40 0f 94 c6")?
     encodes(heap, .Set(cond: .E, rd: R15), "sete r15b", "41 0f 94 c7")
 }
 
 /// A distance is from the next instruction.
-test "a function is called and left" fn(heap: Heap) {
-    encodes(heap, .Push(RBP), "push rbp", "55")
-    encodes(heap, .Push(R15), "push r15", "41 57")
-    encodes(heap, .Pop(RBP), "pop rbp", "5d")
-    encodes(heap, .Pop(R15), "pop r15", "41 5f")
-    encodes(heap, .CallReg(RBX), "call rbx", "ff d3")
-    encodes(heap, .CallReg(R15), "call r15", "41 ff d7")
-    encodes(heap, .CallRip, "call qword ptr [rip + 0]", "ff 15 00 00 00 00")
-    encodes(heap, .Ret, "ret", "c3")
-    encodes(heap, .Int3, "int3", "cc")
-    encodes(heap, .Nop(1), "nop", "90")
-    encodes(heap, .Nop(2), "nop", "66 90")
-    encodes(heap, .Nop(3), "nopl (%rax)", "0f 1f 00")
-    encodes(heap, .Nop(4), "nopl (%rax)", "0f 1f 40 00")
-    encodes(heap, .Nop(5), "nopl (%rax,%rax)", "0f 1f 44 00 00")
-    encodes(heap, .Nop(6), "nopw (%rax,%rax)", "66 0f 1f 44 00 00")
-    encodes(heap, .Nop(7), "nopl (%rax)", "0f 1f 80 00 00 00 00")
-    encodes(heap, .Nop(8), "nopl (%rax,%rax)", "0f 1f 84 00 00 00 00 00")
-    encodes(heap, .Nop(9), "nopw (%rax,%rax)", "66 0f 1f 84 00 00 00 00 00")
-    encodes(heap, .Syscall, "syscall", "0f 05")
-    encodes(heap, .Cpuid, "cpuid", "0f a2")
-    encodes(heap, .Xgetbv, "xgetbv", "0f 01 d0")
-    encodes(heap, .Jmp, "jmp 0", "e9 00 00 00 00")
-    encodes(heap, .Call, "call 0", "e8 00 00 00 00")
-    encodes(heap, .JmpShort(-2), "jmp -2", "eb fe")
-    encodes(heap, .JccShort(cond: .G, distance: 127), "jg 127", "7f 7f")
-    encodes(heap, .Jcc(.O), "jo 0", "0f 80 00 00 00 00")
+test "a function is called and left" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .Push(RBP), "push rbp", "55")?
+    encodes(heap, .Push(R15), "push r15", "41 57")?
+    encodes(heap, .Pop(RBP), "pop rbp", "5d")?
+    encodes(heap, .Pop(R15), "pop r15", "41 5f")?
+    encodes(heap, .CallReg(RBX), "call rbx", "ff d3")?
+    encodes(heap, .CallReg(R15), "call r15", "41 ff d7")?
+    encodes(heap, .CallRip, "call qword ptr [rip + 0]", "ff 15 00 00 00 00")?
+    encodes(heap, .Ret, "ret", "c3")?
+    encodes(heap, .Int3, "int3", "cc")?
+    encodes(heap, .Nop(1), "nop", "90")?
+    encodes(heap, .Nop(2), "nop", "66 90")?
+    encodes(heap, .Nop(3), "nopl (%rax)", "0f 1f 00")?
+    encodes(heap, .Nop(4), "nopl (%rax)", "0f 1f 40 00")?
+    encodes(heap, .Nop(5), "nopl (%rax,%rax)", "0f 1f 44 00 00")?
+    encodes(heap, .Nop(6), "nopw (%rax,%rax)", "66 0f 1f 44 00 00")?
+    encodes(heap, .Nop(7), "nopl (%rax)", "0f 1f 80 00 00 00 00")?
+    encodes(heap, .Nop(8), "nopl (%rax,%rax)", "0f 1f 84 00 00 00 00 00")?
+    encodes(heap, .Nop(9), "nopw (%rax,%rax)", "66 0f 1f 84 00 00 00 00 00")?
+    encodes(heap, .Syscall, "syscall", "0f 05")?
+    encodes(heap, .Cpuid, "cpuid", "0f a2")?
+    encodes(heap, .Xgetbv, "xgetbv", "0f 01 d0")?
+    encodes(heap, .Jmp, "jmp 0", "e9 00 00 00 00")?
+    encodes(heap, .Call, "call 0", "e8 00 00 00 00")?
+    encodes(heap, .JmpShort(-2), "jmp -2", "eb fe")?
+    encodes(heap, .JccShort(cond: .G, distance: 127), "jg 127", "7f 7f")?
+    encodes(heap, .Jcc(.O), "jo 0", "0f 80 00 00 00 00")?
     encodes(heap, .Jcc(.G), "jg 0", "0f 8f 00 00 00 00")
 }
 
-test "a float is computed with in its own registers" fn(heap: Heap) {
+test "a float is computed with in its own registers" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(
         heap,
         .Float(op: .Add, size: .S, rd: XMM0, rn: XMM0, rm: XMM1),
         "vaddss xmm0, xmm0, xmm1",
         "c5 fa 58 c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Add, size: .S, rd: XMM1, rn: XMM1, rm: XMM15),
         "vaddss xmm1, xmm1, xmm15",
         "c4 c1 72 58 cf",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Add, size: .S, rd: XMM15, rn: XMM15, rm: XMM0),
         "vaddss xmm15, xmm15, xmm0",
         "c5 02 58 f8",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Mul, size: .S, rd: XMM0, rn: XMM0, rm: XMM1),
         "vmulss xmm0, xmm0, xmm1",
         "c5 fa 59 c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Sub, size: .S, rd: XMM0, rn: XMM0, rm: XMM1),
         "vsubss xmm0, xmm0, xmm1",
         "c5 fa 5c c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Div, size: .S, rd: XMM0, rn: XMM0, rm: XMM1),
         "vdivss xmm0, xmm0, xmm1",
         "c5 fa 5e c1",
-    )
-    encodes(heap, .Ucomi(size: .S, rn: XMM0, rm: XMM1), "vucomiss xmm0, xmm1", "c5 f8 2e c1")
-    encodes(heap, .Ucomi(size: .S, rn: XMM1, rm: XMM15), "vucomiss xmm1, xmm15", "c4 c1 78 2e cf")
-    encodes(heap, .Ucomi(size: .S, rn: XMM15, rm: XMM0), "vucomiss xmm15, xmm0", "c5 78 2e f8")
-    encodes(heap, .MovToFp(size: .S, rd: XMM0, rn: RAX), "vmovd xmm0, eax", "c5 f9 6e c0")
-    encodes(heap, .MovFromFp(size: .S, rd: RAX, rn: XMM0), "vmovd eax, xmm0", "c5 f9 7e c0")
+    )?
+    encodes(heap, .Ucomi(size: .S, rn: XMM0, rm: XMM1), "vucomiss xmm0, xmm1", "c5 f8 2e c1")?
+    encodes(heap, .Ucomi(size: .S, rn: XMM1, rm: XMM15), "vucomiss xmm1, xmm15", "c4 c1 78 2e cf")?
+    encodes(heap, .Ucomi(size: .S, rn: XMM15, rm: XMM0), "vucomiss xmm15, xmm0", "c5 78 2e f8")?
+    encodes(heap, .MovToFp(size: .S, rd: XMM0, rn: RAX), "vmovd xmm0, eax", "c5 f9 6e c0")?
+    encodes(heap, .MovFromFp(size: .S, rd: RAX, rn: XMM0), "vmovd eax, xmm0", "c5 f9 7e c0")?
     encodes(
         heap,
         .IntToFloat(size: .S, rd: XMM0, rn: RAX),
         "vcvtsi2ss xmm0, xmm0, rax",
         "c4 e1 fa 2a c0",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .S, rd: RAX, rn: XMM0),
         "vcvttss2si rax, xmm0",
         "c4 e1 fa 2c c0",
-    )
-    encodes(heap, .MovToFp(size: .S, rd: XMM15, rn: RAX), "vmovd xmm15, eax", "c5 79 6e f8")
-    encodes(heap, .MovFromFp(size: .S, rd: RAX, rn: XMM15), "vmovd eax, xmm15", "c5 79 7e f8")
+    )?
+    encodes(heap, .MovToFp(size: .S, rd: XMM15, rn: RAX), "vmovd xmm15, eax", "c5 79 6e f8")?
+    encodes(heap, .MovFromFp(size: .S, rd: RAX, rn: XMM15), "vmovd eax, xmm15", "c5 79 7e f8")?
     encodes(
         heap,
         .IntToFloat(size: .S, rd: XMM15, rn: RAX),
         "vcvtsi2ss xmm15, xmm15, rax",
         "c4 61 82 2a f8",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .S, rd: RAX, rn: XMM15),
         "vcvttss2si rax, xmm15",
         "c4 c1 fa 2c c7",
-    )
-    encodes(heap, .MovToFp(size: .S, rd: XMM0, rn: R15), "vmovd xmm0, r15d", "c4 c1 79 6e c7")
-    encodes(heap, .MovFromFp(size: .S, rd: R15, rn: XMM0), "vmovd r15d, xmm0", "c4 c1 79 7e c7")
+    )?
+    encodes(heap, .MovToFp(size: .S, rd: XMM0, rn: R15), "vmovd xmm0, r15d", "c4 c1 79 6e c7")?
+    encodes(heap, .MovFromFp(size: .S, rd: R15, rn: XMM0), "vmovd r15d, xmm0", "c4 c1 79 7e c7")?
     encodes(
         heap,
         .IntToFloat(size: .S, rd: XMM0, rn: R15),
         "vcvtsi2ss xmm0, xmm0, r15",
         "c4 c1 fa 2a c7",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .S, rd: R15, rn: XMM0),
         "vcvttss2si r15, xmm0",
         "c4 61 fa 2c f8",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .S, rd: XMM0, rn: XMM1),
         "vcvtsd2ss xmm0, xmm1, xmm1",
         "c5 f3 5a c1",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .S, rd: XMM1, rn: XMM15),
         "vcvtsd2ss xmm1, xmm15, xmm15",
         "c4 c1 03 5a cf",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .S, rd: XMM15, rn: XMM0),
         "vcvtsd2ss xmm15, xmm0, xmm0",
         "c5 7b 5a f8",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Add, size: .D, rd: XMM0, rn: XMM0, rm: XMM1),
         "vaddsd xmm0, xmm0, xmm1",
         "c5 fb 58 c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Add, size: .D, rd: XMM1, rn: XMM1, rm: XMM15),
         "vaddsd xmm1, xmm1, xmm15",
         "c4 c1 73 58 cf",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Add, size: .D, rd: XMM15, rn: XMM15, rm: XMM0),
         "vaddsd xmm15, xmm15, xmm0",
         "c5 03 58 f8",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Mul, size: .D, rd: XMM0, rn: XMM0, rm: XMM1),
         "vmulsd xmm0, xmm0, xmm1",
         "c5 fb 59 c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Sub, size: .D, rd: XMM0, rn: XMM0, rm: XMM1),
         "vsubsd xmm0, xmm0, xmm1",
         "c5 fb 5c c1",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Div, size: .D, rd: XMM0, rn: XMM0, rm: XMM1),
         "vdivsd xmm0, xmm0, xmm1",
         "c5 fb 5e c1",
-    )
-    encodes(heap, .Ucomi(size: .D, rn: XMM0, rm: XMM1), "vucomisd xmm0, xmm1", "c5 f9 2e c1")
-    encodes(heap, .Ucomi(size: .D, rn: XMM1, rm: XMM15), "vucomisd xmm1, xmm15", "c4 c1 79 2e cf")
-    encodes(heap, .Ucomi(size: .D, rn: XMM15, rm: XMM0), "vucomisd xmm15, xmm0", "c5 79 2e f8")
-    encodes(heap, .MovToFp(size: .D, rd: XMM0, rn: RAX), "vmovq xmm0, rax", "c4 e1 f9 6e c0")
-    encodes(heap, .MovFromFp(size: .D, rd: RAX, rn: XMM0), "vmovq rax, xmm0", "c4 e1 f9 7e c0")
+    )?
+    encodes(heap, .Ucomi(size: .D, rn: XMM0, rm: XMM1), "vucomisd xmm0, xmm1", "c5 f9 2e c1")?
+    encodes(heap, .Ucomi(size: .D, rn: XMM1, rm: XMM15), "vucomisd xmm1, xmm15", "c4 c1 79 2e cf")?
+    encodes(heap, .Ucomi(size: .D, rn: XMM15, rm: XMM0), "vucomisd xmm15, xmm0", "c5 79 2e f8")?
+    encodes(heap, .MovToFp(size: .D, rd: XMM0, rn: RAX), "vmovq xmm0, rax", "c4 e1 f9 6e c0")?
+    encodes(heap, .MovFromFp(size: .D, rd: RAX, rn: XMM0), "vmovq rax, xmm0", "c4 e1 f9 7e c0")?
     encodes(
         heap,
         .IntToFloat(size: .D, rd: XMM0, rn: RAX),
         "vcvtsi2sd xmm0, xmm0, rax",
         "c4 e1 fb 2a c0",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .D, rd: RAX, rn: XMM0),
         "vcvttsd2si rax, xmm0",
         "c4 e1 fb 2c c0",
-    )
-    encodes(heap, .MovToFp(size: .D, rd: XMM15, rn: RAX), "vmovq xmm15, rax", "c4 61 f9 6e f8")
-    encodes(heap, .MovFromFp(size: .D, rd: RAX, rn: XMM15), "vmovq rax, xmm15", "c4 61 f9 7e f8")
+    )?
+    encodes(heap, .MovToFp(size: .D, rd: XMM15, rn: RAX), "vmovq xmm15, rax", "c4 61 f9 6e f8")?
+    encodes(heap, .MovFromFp(size: .D, rd: RAX, rn: XMM15), "vmovq rax, xmm15", "c4 61 f9 7e f8")?
     encodes(
         heap,
         .IntToFloat(size: .D, rd: XMM15, rn: RAX),
         "vcvtsi2sd xmm15, xmm15, rax",
         "c4 61 83 2a f8",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .D, rd: RAX, rn: XMM15),
         "vcvttsd2si rax, xmm15",
         "c4 c1 fb 2c c7",
-    )
-    encodes(heap, .MovToFp(size: .D, rd: XMM0, rn: R15), "vmovq xmm0, r15", "c4 c1 f9 6e c7")
-    encodes(heap, .MovFromFp(size: .D, rd: R15, rn: XMM0), "vmovq r15, xmm0", "c4 c1 f9 7e c7")
+    )?
+    encodes(heap, .MovToFp(size: .D, rd: XMM0, rn: R15), "vmovq xmm0, r15", "c4 c1 f9 6e c7")?
+    encodes(heap, .MovFromFp(size: .D, rd: R15, rn: XMM0), "vmovq r15, xmm0", "c4 c1 f9 7e c7")?
     encodes(
         heap,
         .IntToFloat(size: .D, rd: XMM0, rn: R15),
         "vcvtsi2sd xmm0, xmm0, r15",
         "c4 c1 fb 2a c7",
-    )
+    )?
     encodes(
         heap,
         .FloatToInt(size: .D, rd: R15, rn: XMM0),
         "vcvttsd2si r15, xmm0",
         "c4 61 fb 2c f8",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .D, rd: XMM0, rn: XMM1),
         "vcvtss2sd xmm0, xmm1, xmm1",
         "c5 f2 5a c1",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .D, rd: XMM1, rn: XMM15),
         "vcvtss2sd xmm1, xmm15, xmm15",
         "c4 c1 02 5a cf",
-    )
+    )?
     encodes(
         heap,
         .FloatToFloat(to: .D, rd: XMM15, rn: XMM0),
@@ -591,13 +606,13 @@ test "a float is computed with in its own registers" fn(heap: Heap) {
     )
 }
 
-test "a number is turned" fn(heap: Heap) {
+test "a number is turned" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(
         heap,
         .RotateRight(size: .Wide, rd: RAX, rn: R15, by: 59),
         "rorx rax, r15, 59",
         "c4 c3 fb f0 c7 3b",
-    )
+    )?
     encodes(
         heap,
         .RotateRight(size: .Least, rd: R15, rn: RAX, by: 25),
@@ -606,52 +621,52 @@ test "a number is turned" fn(heap: Heap) {
     )
 }
 
-test "a number is counted, rounded and multiplied" fn(heap: Heap) {
-    encodes(heap, .Count(op: .Ones, rd: RAX, rn: RAX), "popcnt rax, rax", "f3 48 0f b8 c0")
-    encodes(heap, .Count(op: .Ones, rd: R15, rn: R8), "popcnt r15, r8", "f3 4d 0f b8 f8")
-    encodes(heap, .SwapBytes(size: .Least, rd: RAX), "bswap eax", "0f c8")
-    encodes(heap, .SwapBytes(size: .Least, rd: R15), "bswap r15d", "41 0f cf")
-    encodes(heap, .SwapBytes(size: .Wide, rd: R8), "bswap r8", "49 0f c8")
-    encodes(heap, .Count(op: .LeadingZeros, rd: RAX, rn: R15), "lzcnt rax, r15", "f3 49 0f bd c7")
-    encodes(heap, .Count(op: .TrailingZeros, rd: R15, rn: RAX), "tzcnt r15, rax", "f3 4c 0f bc f8")
-    encodes(heap, .Sqrt(size: .S, rd: XMM0, rn: XMM1), "vsqrtss xmm0, xmm1, xmm1", "c5 f2 51 c1")
-    encodes(heap, .Sqrt(size: .D, rd: XMM15, rn: XMM0), "vsqrtsd xmm15, xmm0, xmm0", "c5 7b 51 f8")
+test "a number is counted, rounded and multiplied" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .Count(op: .Ones, rd: RAX, rn: RAX), "popcnt rax, rax", "f3 48 0f b8 c0")?
+    encodes(heap, .Count(op: .Ones, rd: R15, rn: R8), "popcnt r15, r8", "f3 4d 0f b8 f8")?
+    encodes(heap, .SwapBytes(size: .Least, rd: RAX), "bswap eax", "0f c8")?
+    encodes(heap, .SwapBytes(size: .Least, rd: R15), "bswap r15d", "41 0f cf")?
+    encodes(heap, .SwapBytes(size: .Wide, rd: R8), "bswap r8", "49 0f c8")?
+    encodes(heap, .Count(op: .LeadingZeros, rd: RAX, rn: R15), "lzcnt rax, r15", "f3 49 0f bd c7")?
+    encodes(heap, .Count(op: .TrailingZeros, rd: R15, rn: RAX), "tzcnt r15, rax", "f3 4c 0f bc f8")?
+    encodes(heap, .Sqrt(size: .S, rd: XMM0, rn: XMM1), "vsqrtss xmm0, xmm1, xmm1", "c5 f2 51 c1")?
+    encodes(heap, .Sqrt(size: .D, rd: XMM15, rn: XMM0), "vsqrtsd xmm15, xmm0, xmm0", "c5 7b 51 f8")?
     encodes(
         heap,
         .Round(mode: .Down, size: .S, rd: XMM0, rn: XMM1),
         "vroundss xmm0, xmm1, xmm1, 9",
         "c4 e3 71 0a c1 09",
-    )
+    )?
     encodes(
         heap,
         .Round(mode: .Up, size: .D, rd: XMM15, rn: XMM0),
         "vroundsd xmm15, xmm0, xmm0, 10",
         "c4 63 79 0b f8 0a",
-    )
+    )?
     encodes(
         heap,
         .Round(mode: .TowardZero, size: .D, rd: XMM0, rn: XMM15),
         "vroundsd xmm0, xmm15, xmm15, 11",
         "c4 c3 01 0b c7 0b",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xa9), .Least, XMM0, XMM1, XMM0),
         "vfmadd213ss xmm0, xmm1, xmm0",
         "c4 e2 71 a9 c0",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xa9), .Wide, XMM15, XMM0, XMM1),
         "vfmadd213sd xmm15, xmm0, xmm1",
         "c4 62 f9 a9 f9",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xa9), .Wide, XMM0, XMM15, XMM1),
         "vfmadd213sd xmm0, xmm15, xmm1",
         "c4 e2 81 a9 c1",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xb9), .Wide, XMM0, XMM1, XMM15),
@@ -660,14 +675,14 @@ test "a number is counted, rounded and multiplied" fn(heap: Heap) {
     )
 }
 
-test "a word changes at once" fn(heap: Heap) {
-    encodes(heap, xchg(RCX, RAX, 0), "xchg qword ptr [rax], rcx", "48 87 08")
-    encodes(heap, xchg(RAX, RBX, 0), "xchg qword ptr [rbx], rax", "48 87 03")
-    encodes(heap, xchg(R15, R12, 0), "xchg qword ptr [r12], r15", "4d 87 3c 24")
-    encodes(heap, xchg(RAX, R13, 0), "xchg qword ptr [r13], rax", "49 87 45 00")
-    encodes(heap, cmpxchg(RCX, RAX, 0), "lock cmpxchg qword ptr [rax], rcx", "f0 48 0f b1 08")
-    encodes(heap, cmpxchg(R10, RBX, 0), "lock cmpxchg qword ptr [rbx], r10", "f0 4c 0f b1 13")
-    encodes(heap, cmpxchg(R15, R12, 0), "lock cmpxchg qword ptr [r12], r15", "f0 4d 0f b1 3c 24")
+test "a word changes at once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, xchg(RCX, RAX, 0), "xchg qword ptr [rax], rcx", "48 87 08")?
+    encodes(heap, xchg(RAX, RBX, 0), "xchg qword ptr [rbx], rax", "48 87 03")?
+    encodes(heap, xchg(R15, R12, 0), "xchg qword ptr [r12], r15", "4d 87 3c 24")?
+    encodes(heap, xchg(RAX, R13, 0), "xchg qword ptr [r13], rax", "49 87 45 00")?
+    encodes(heap, cmpxchg(RCX, RAX, 0), "lock cmpxchg qword ptr [rax], rcx", "f0 48 0f b1 08")?
+    encodes(heap, cmpxchg(R10, RBX, 0), "lock cmpxchg qword ptr [rbx], r10", "f0 4c 0f b1 13")?
+    encodes(heap, cmpxchg(R15, R12, 0), "lock cmpxchg qword ptr [r12], r15", "f0 4d 0f b1 3c 24")?
     encodes(
         heap,
         cmpxchg(RAX, R13, 8),
@@ -680,25 +695,25 @@ fn at(base: Reg, index: Reg, by: u8, offset: i64) -> Address {
     Address(base:, index: Some(Index(reg: index, by:)), offset:)
 }
 
-test "a place is a base and a multiple of an index" fn(heap: Heap) {
+test "a place is a base and a multiple of an index" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(
         heap,
         .Load(width: .X, extension: .Zero, rd: RAX, from: at(RBX, RCX, 8, 16)),
         "mov rax, qword ptr [rbx + 8*rcx + 0x10]",
         "48 8b 44 cb 10",
-    )
+    )?
     encodes(
         heap,
         .Load(width: .X, extension: .Zero, rd: R9, from: at(R13, R14, 4, 0)),
         "mov r9, qword ptr [r13 + 4*r14]",
         "4f 8b 4c b5 00",
-    )
+    )?
     encodes(
         heap,
         .Load(width: .W, extension: .Zero, rd: RAX, from: at(RSP, R12, 2, -129)),
         "mov eax, dword ptr [rsp + 2*r12 - 0x81]",
         "42 8b 84 64 7f ff ff ff",
-    )
+    )?
     encodes(
         heap,
         .Store(width: .B, rn: RSI, to: at(R12, R13, 1, 0)),
@@ -707,25 +722,25 @@ test "a place is a base and a multiple of an index" fn(heap: Heap) {
     )
 }
 
-test "a number is stored as wide as its place" fn(heap: Heap) {
+test "a number is stored as wide as its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(
         heap,
         .StoreImm(width: .B, imm: 127, to: Address.past(RAX, 0)),
         "mov byte ptr [rax], 0x7f",
         "c6 00 7f",
-    )
+    )?
     encodes(
         heap,
         .StoreImm(width: .H, imm: 0x1234, to: Address.past(RBP, -4)),
         "mov word ptr [rbp - 4], 0x1234",
         "66 c7 45 fc 34 12",
-    )
+    )?
     encodes(
         heap,
         .StoreImm(width: .W, imm: -2, to: Address.past(R12, 8)),
         "mov dword ptr [r12 + 8], -2",
         "41 c7 44 24 08 fe ff ff ff",
-    )
+    )?
     encodes(
         heap,
         .StoreImm(width: .X, imm: -1, to: at(RSP, R15, 8, 512)),
@@ -734,82 +749,82 @@ test "a number is stored as wide as its place" fn(heap: Heap) {
     )
 }
 
-test "a place in memory is compared as it is" fn(heap: Heap) {
+test "a place in memory is compared as it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let past = Address.past(RDI, 8)
-    encodes(heap, .CmpAt(width: .B, rn: RAX, at: past), "cmp byte ptr [rdi + 8], al", "38 47 08")
+    encodes(heap, .CmpAt(width: .B, rn: RAX, at: past), "cmp byte ptr [rdi + 8], al", "38 47 08")?
     encodes(
         heap,
         .BinaryAt(op: .Cmp, width: .B, rd: RCX, at: Address.past(RBP, 8)),
         "cmp cl, byte ptr [rbp + 8]",
         "3a 4d 08",
-    )
+    )?
     encodes(
         heap,
         .CmpAt(width: .B, rn: RSI, at: Address.past(RAX, 0)),
         "cmp byte ptr [rax], sil",
         "40 38 30",
-    )
+    )?
     encodes(
         heap,
         .BinaryAt(op: .Cmp, width: .B, rd: RDX, at: Address.past(R8, 10)),
         "cmp dl, byte ptr [r8 + 10]",
         "41 3a 50 0a",
-    )
+    )?
     encodes(
         heap,
         .BinaryAt(op: .Cmp, width: .H, rd: R10, at: Address.past(RSI, 4)),
         "cmp r10w, word ptr [rsi + 4]",
         "66 44 3b 56 04",
-    )
+    )?
     encodes(
         heap,
         .BinaryAt(op: .Cmp, width: .W, rd: RCX, at: past),
         "cmp ecx, dword ptr [rdi + 8]",
         "3b 4f 08",
-    )
+    )?
     let half = Address.past(RSI, 2)
     encodes(
         heap,
         .CmpImmAt(width: .H, at: half, imm: -129),
         "cmp word ptr [rsi + 2], -129",
         "66 81 7e 02 7f ff",
-    )
+    )?
     encodes(
         heap,
         .CmpImmAt(width: .H, at: half, imm: 65535),
         "cmp word ptr [rsi + 2], 65535",
         "66 83 7e 02 ff",
-    )
+    )?
     encodes(
         heap,
         .CmpImmAt(width: .W, at: Address.past(R15, 1), imm: 0xffff_fff0),
         "cmp dword ptr [r15 + 1], 4294967280",
         "41 83 7f 01 f0",
-    )
+    )?
     encodes(
         heap,
         .BinaryAt(op: .Cmp, width: .X, rd: RAX, at: past),
         "cmp rax, qword ptr [rdi + 8]",
         "48 3b 47 08",
-    )
+    )?
     encodes(
         heap,
         .CmpAt(width: .X, rn: R15, at: at(RSP, R15, 8, 512)),
         "cmp qword ptr [rsp + 8*r15 + 0x200], r15",
         "4e 39 bc fc 00 02 00 00",
-    )
+    )?
     encodes(
         heap,
         .CmpImmAt(width: .B, at: Address.past(RAX, 0), imm: 254),
         "cmp byte ptr [rax], 0xfe",
         "80 38 fe",
-    )
+    )?
     encodes(
         heap,
         .CmpImmAt(width: .W, at: Address.past(R12, 8), imm: 300),
         "cmp dword ptr [r12 + 8], 0x12c",
         "41 81 7c 24 08 2c 01 00 00",
-    )
+    )?
     encodes(
         heap,
         .CmpImmAt(width: .X, at: Address.past(RBP, -8), imm: -1),
@@ -818,10 +833,10 @@ test "a place in memory is compared as it is" fn(heap: Heap) {
     )
 }
 
-test "a register is tested and multiplied by a number" fn(heap: Heap) {
-    encodes(heap, .Test(rd: RAX, rn: R9), "test rax, r9", "4c 85 c8")
-    encodes(heap, .Test(rd: R12, rn: RBX), "test r12, rbx", "49 85 dc")
-    encodes(heap, .ImulImm(rd: RAX, rn: R9, imm: -128), "imul rax, r9, -0x80", "49 6b c1 80")
+test "a register is tested and multiplied by a number" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .Test(rd: RAX, rn: R9), "test rax, r9", "4c 85 c8")?
+    encodes(heap, .Test(rd: R12, rn: RBX), "test r12, rbx", "49 85 dc")?
+    encodes(heap, .ImulImm(rd: RAX, rn: R9, imm: -128), "imul rax, r9, -0x80", "49 6b c1 80")?
     encodes(
         heap,
         .ImulImm(rd: R10, rn: RCX, imm: 128),
@@ -830,193 +845,195 @@ test "a register is tested and multiplied by a number" fn(heap: Heap) {
     )
 }
 
-test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
-    encodes(heap, .MovFp(block: .B16, rd: XMM1, rn: XMM15), "vmovaps xmm1, xmm15", "c5 78 29 f9")
-    encodes(heap, .MovFp(block: .B16, rd: XMM15, rn: XMM1), "vmovaps xmm15, xmm1", "c5 78 28 f9")
+test "a float and 16 bytes move between a register and a place" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    encodes(heap, .MovFp(block: .B16, rd: XMM1, rn: XMM15), "vmovaps xmm1, xmm15", "c5 78 29 f9")?
+    encodes(heap, .MovFp(block: .B16, rd: XMM15, rn: XMM1), "vmovaps xmm15, xmm1", "c5 78 28 f9")?
     encodes(
         heap,
         .LoadFp(size: .S, rd: XMM1, from: Address.past(RSP, 4)),
         "vmovss xmm1, dword ptr [rsp + 4]",
         "c5 fa 10 4c 24 04",
-    )
+    )?
     encodes(
         heap,
         .LoadFp(size: .D, rd: XMM15, from: at(R13, RAX, 8, 0)),
         "vmovsd xmm15, qword ptr [r13 + 8*rax]",
         "c4 41 7b 10 7c c5 00",
-    )
+    )?
     encodes(
         heap,
         .StoreFp(size: .S, rn: XMM15, to: Address.past(R12, 0)),
         "vmovss dword ptr [r12], xmm15",
         "c4 41 7a 11 3c 24",
-    )
+    )?
     encodes(
         heap,
         .StoreFp(size: .D, rn: XMM0, to: Address.past(RDI, -8)),
         "vmovsd qword ptr [rdi - 8], xmm0",
         "c5 fb 11 47 f8",
-    )
+    )?
     encodes(
         heap,
         .LoadBlock(block: .B16, rd: XMM15, from: at(RSI, R11, 1, 0)),
         "vmovups xmm15, xmmword ptr [rsi + r11]",
         "c4 21 78 10 3c 1e",
-    )
+    )?
     encodes(
         heap,
         .StoreBlock(block: .B16, rn: XMM15, to: Address.past(R8, 256)),
         "vmovups xmmword ptr [r8 + 0x100], xmm15",
         "c4 41 78 11 b8 00 01 00 00",
-    )
-    encodes(heap, .XorFp(rd: XMM0, rn: XMM0, rm: XMM0), "vxorps xmm0, xmm0, xmm0", "c5 f8 57 c0")
+    )?
+    encodes(heap, .XorFp(rd: XMM0, rn: XMM0, rm: XMM0), "vxorps xmm0, xmm0, xmm0", "c5 f8 57 c0")?
     encodes(
         heap,
         .XorFp(rd: XMM1, rn: XMM15, rm: XMM15),
         "vxorps xmm1, xmm15, xmm15",
         "c4 c1 00 57 cf",
-    )
+    )?
     encodes(
         heap,
         .Float(op: .Sub, size: .D, rd: XMM0, rn: XMM15, rm: XMM1),
         "vsubsd xmm0, xmm15, xmm1",
         "c5 83 5c c1",
-    )
-    encodes(heap, .XorFp(rd: XMM15, rn: XMM1, rm: XMM0), "vxorps xmm15, xmm1, xmm0", "c5 70 57 f8")
+    )?
+    encodes(heap, .XorFp(rd: XMM15, rn: XMM1, rm: XMM0), "vxorps xmm15, xmm1, xmm0", "c5 70 57 f8")?
     encodes(
         heap,
         .LoadBlock(block: .B32, rd: XMM15, from: Address.past(RAX, 32)),
         "vmovups ymm15, ymmword ptr [rax + 32]",
         "c5 7c 10 78 20",
-    )
+    )?
     encodes(
         heap,
         .LoadBlock(block: .B32, rd: XMM0, from: at(R9, R10, 8, 64)),
         "vmovups ymm0, ymmword ptr [r9 + 8*r10 + 64]",
         "c4 81 7c 10 44 d1 40",
-    )
+    )?
     encodes(
         heap,
         .StoreBlock(block: .B32, rn: XMM15, to: Address.past(R13, 0)),
         "vmovups ymmword ptr [r13], ymm15",
         "c4 41 7c 11 7d 00",
-    )
+    )?
     encodes(
         heap,
         .StoreBlock(block: .B32, rn: XMM1, to: Address.past(RBX, 0)),
         "vmovups ymmword ptr [rbx], ymm1",
         "c5 fc 11 0b",
-    )
+    )?
     encodes(heap, .ZeroUpper, "vzeroupper", "c5 f8 77")
 }
 
-test "the parts of a register are worked on together" fn(heap: Heap) {
-    encodes(heap, .MovFp(block: .B32, rd: XMM1, rn: XMM15), "vmovaps ymm1, ymm15", "c5 7c 29 f9")
-    encodes(heap, .MovFp(block: .B32, rd: XMM15, rn: XMM1), "vmovaps ymm15, ymm1", "c5 7c 28 f9")
+test "the parts of a register are worked on together" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    encodes(heap, .MovFp(block: .B32, rd: XMM1, rn: XMM15), "vmovaps ymm1, ymm15", "c5 7c 29 f9")?
+    encodes(heap, .MovFp(block: .B32, rd: XMM15, rn: XMM1), "vmovaps ymm15, ymm1", "c5 7c 28 f9")?
     encodes(
         heap,
         .LoadPair(rd: XMM15, from: at(RAX, R10, 8, 2)),
         "vpbroadcastw xmm15, word ptr [rax + 8*r10 + 2]",
         "c4 22 79 79 7c d0 02",
-    )
+    )?
     encodes(
         heap,
         .StorePair(rn: XMM15, to: Address.past(R13, 2)),
         "vpextrw word ptr [r13 + 2], xmm15, 0",
         "c4 43 79 15 7d 02 00",
-    )
+    )?
     encodes(
         heap,
         parts(TO_F32, .Least, XMM1, XMM0, XMM15),
         "vcvtph2ps xmm1, xmm15",
         "c4 c2 79 13 cf",
-    )
+    )?
     encodes(
         heap,
         parts(TO_F32, .Long, XMM1, XMM0, XMM15),
         "vcvtph2ps ymm1, xmm15",
         "c4 c2 7d 13 cf",
-    )
+    )?
     encodes(
         heap,
         parts_by(TO_F16, .Least, XMM1, XMM0, XMM15, 0),
         "vcvtps2ph xmm15, xmm1, 0",
         "c4 c3 79 1d cf 00",
-    )
+    )?
     encodes(
         heap,
         parts_by(TO_F16, .Long, XMM1, XMM0, XMM15, 0),
         "vcvtps2ph xmm15, ymm1, 0",
         "c4 c3 7d 1d cf 00",
-    )
+    )?
     encodes(
         heap,
         parts_by(third(0x38), .Long, XMM1, XMM1, XMM15, 1),
         "vinserti128 ymm1, ymm1, xmm15, 1",
         "c4 c3 75 38 cf 01",
-    )
+    )?
     encodes(
         heap,
         parts(common(0xfc), .Least, XMM1, XMM15, XMM0),
         "vpaddb xmm1, xmm15, xmm0",
         "c5 81 fc c8",
-    )
+    )?
     encodes(
         heap,
         parts(common(0xfc), .Long, XMM15, XMM1, XMM15),
         "vpaddb ymm15, ymm1, ymm15",
         "c4 41 75 fc ff",
-    )
+    )?
     encodes(
         heap,
         parts(second(0x37), .Long, XMM0, XMM1, XMM15),
         "vpcmpgtq ymm0, ymm1, ymm15",
         "c4 c2 75 37 c7",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xa8), .Wide, XMM0, XMM15, XMM1),
         "vfmadd213pd xmm0, xmm15, xmm1",
         "c4 e2 81 a8 c1",
-    )
+    )?
     encodes(
         heap,
         parts(second(0xb8), .LongWide, XMM15, XMM1, XMM0),
         "vfmadd231pd ymm15, ymm1, ymm0",
         "c4 62 f5 b8 f8",
-    )
+    )?
     encodes(
         heap,
         parts_by(third(0x00), .LongWide, XMM15, XMM0, XMM1, 0x1b),
         "vpermq ymm15, ymm1, 0x1b",
         "c4 63 fd 00 f9 1b",
-    )
+    )?
     encodes(
         heap,
         parts_by(third(0x4c), .Long, XMM0, XMM1, XMM15, 0xf0),
         "vpblendvb ymm0, ymm1, ymm15, ymm15",
         "c4 c3 75 4c c7 f0",
-    )
+    )?
     encodes(
         heap,
         parts_by(third(0x39), .Long, XMM1, XMM0, XMM15, 1),
         "vextracti128 xmm15, ymm1, 1",
         "c4 c3 7d 39 cf 01",
-    )
-    encodes(heap, shift(0x71, 6, .B32, XMM15, XMM1, 8), "vpsllw ymm15, ymm1, 8", "c5 85 71 f1 08")
+    )?
+    encodes(heap, shift(0x71, 6, .B32, XMM15, XMM1, 8), "vpsllw ymm15, ymm1, 8", "c5 85 71 f1 08")?
     encodes(
         heap,
         shift(0x72, 4, .B16, XMM0, XMM15, 31),
         "vpsrad xmm0, xmm15, 31",
         "c4 c1 79 72 e7 1f",
-    )
+    )?
     let bits = common(0xd7)
     encodes(
         heap,
         .MaskBits(of: bits, size: .Long, rd: R11, rn: XMM15),
         "vpmovmskb r11d, ymm15",
         "c4 41 7d d7 df",
-    )
+    )?
     encodes(
         heap,
         .MaskBits(of: common(0x50), size: .Least, rd: RAX, rn: XMM1),

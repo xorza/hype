@@ -81,11 +81,13 @@ pub struct CheckedMoves {
 
 impl CheckedMoves {
     /// Of a body of `block_count` blocks that neither moves nor ends a value.
-    pub fn new(heap: Heap, block_count: usize) -> CheckedMoves {
-        CheckedMoves(
-            moved_uses: Vec.new(heap),
-            unclosed: Vec.new(heap),
-            destroying: BitSet.new(heap, block_count),
+    pub fn new(heap: Heap, block_count: usize) -> Result<CheckedMoves, OutOfMemory> {
+        Ok(
+            CheckedMoves(
+                moved_uses: Vec.new(heap),
+                unclosed: Vec.new(heap),
+                destroying: BitSet.new(heap, block_count)?,
+            ),
         )
     }
 }
@@ -109,12 +111,18 @@ local fn may_lack(state: &State, path: MovePathId) -> bool {
 }
 
 /// Makes what holds before an effect, in `state`, what holds after it.
-fn apply(paths: &MovePaths, mir: &Mir, effect_def: Effect, state: &mut State) {
+fn apply(
+    paths: &MovePaths,
+    mir: &Mir,
+    effect_def: Effect,
+    state: &mut State,
+) -> Result<(), OutOfMemory> {
     match effect_def {
         .Read(..) => { },
-        .Move(place) | .Drop(place) | .Deinit(place) => give(paths, mir, place, .Nothing, state),
-        .Write(place) => give(paths, mir, place, .Value, state),
+        .Move(place) | .Drop(place) | .Deinit(place) => give(paths, mir, place, .Nothing, state)?,
+        .Write(place) => give(paths, mir, place, .Value, state)?,
     }
+    Ok(())
 }
 
 /// Makes what holds after the effects of a point, in `state`, what holds before the next: a local whose
@@ -136,72 +144,85 @@ fn pass(
     block: BlockId,
     effects: &mut Vec<Effect>,
     state: &mut State,
-) {
+) -> Result<(), OutOfMemory> {
     for at in mir.points_of(block) {
-        effects_at(mir, at, effects)
+        effects_at(mir, at, effects)?
         for effect_def in effects {
-            apply(paths, mir, *effect_def, state)
+            apply(paths, mir, *effect_def, state)?
         }
         leave(paths, mir, at, state)
     }
+    Ok(())
 }
 
 /// Makes a place, and what is inside it, hold `holding`, where it is a path: a field nothing moves,
 /// or what a reference refers to, is never without its value by itself.
-fn give(paths: &MovePaths, mir: &Mir, place: Place, holding: Holding, state: &mut State) {
+fn give(
+    paths: &MovePaths,
+    mir: &Mir,
+    place: Place,
+    holding: Holding,
+    state: &mut State,
+) -> Result<(), OutOfMemory> {
     let found = paths.find(mir, place)
     if found.is_exact && paths.is_emptied(place.local) {
         for path in paths.with_inner(found.path) {
-            state.insert(path, holding)
+            state.insert(path, holding)?
         }
     }
+    Ok(())
 }
 
 impl Dataflow {
-    pub fn run(heap: Heap, mir: &Mir) -> Self {
-        let paths = MovePaths.new(heap, mir)
+    pub fn run(heap: Heap, mir: &Mir) -> Result<Self, OutOfMemory> {
+        let paths = MovePaths.new(heap, mir)?
         // The parameters hold their values where the function starts.
-        mut state: State = SparseMap.new(heap, paths.len())
+        mut state: State = SparseMap.new(heap, paths.len())?
         for nth in 0..mir.param_count {
-            give(&paths, mir, Place.whole(Mir.param(nth)), .Value, &mut state)
+            give(&paths, mir, Place.whole(Mir.param(nth)), .Value, &mut state)?
         }
         mut effects = Vec<Effect>.new(heap)
         let entry = EntryStates.run(heap, mir, paths.len(), &mut state, join, |block, state| {
             pass(&paths, mir, block, &mut effects, state)
-        })
-        Dataflow(paths: paths.move(), entry: entry.move())
+        })?
+        Ok(Dataflow(paths: paths.move(), entry: entry.move()))
     }
 
     /// A walk over the body, block by block.
-    local fn walk(self: &Self, heap: Heap, mir: &Mir) -> Walk {
+    local fn walk(self: &Self, heap: Heap, mir: &Mir) -> Result<Walk, OutOfMemory> {
         mut walk = Walk(
             flow: self,
-            state: SparseMap.new(heap, self.paths.len()),
+            state: SparseMap.new(heap, self.paths.len())?,
             effects: Vec.new(heap),
             at: Point(block: ENTRY, statement: 0),
             count: 0,
         )
-        self.entry.enter(ENTRY, &mut walk.state)
-        effects_at(mir, walk.at, &mut walk.effects)
-        walk
+        self.entry.enter(ENTRY, &mut walk.state)?
+        effects_at(mir, walk.at, &mut walk.effects)?
+        Ok(walk.move())
     }
 
     /// What is wrong with the moves of the body, and what its borrows are checked by, to `found`, which holds
     /// nothing of another body.
-    pub fn check(self: &Self, program: &Program, lowered: &Lowered, found: &mut CheckedMoves) {
+    pub fn check(
+        self: &Self,
+        program: &Program,
+        lowered: &Lowered,
+        found: &mut CheckedMoves,
+    ) -> Result<(), OutOfMemory> {
         assert(found.moved_uses.is_empty())
         assert(found.unclosed.is_empty())
         let mir = &lowered.mir
-        mut walk = self.walk(program.heap, mir)
-        mut search = MoveSearch.new(program.heap, &self.paths, lowered)
-        while walk.step(mir) is Some(effect_def) {
+        mut walk = self.walk(program.heap, mir)?
+        mut search = MoveSearch.new(program.heap, &self.paths, lowered)?
+        while walk.step(mir)? is Some(effect_def) {
             let (at:, state:) = (at: walk.at, state: &walk.state)
             if self.missing(mir, effect_def, state) is Some(path) {
                 if written(lowered, at, walk.before(), effect_def) is Some(used) {
-                    let (moved:, is_of_earlier_turn:) = search.find(at, walk.before(), path)
+                    let (moved:, is_of_earlier_turn:) = search.find(at, walk.before(), path)?
                     // The first after each move, as rustc reports a move's uses once.
                     if found.moved_uses.iter().all(|earlier| earlier.moved != moved) {
-                        found.moved_uses.push(MovedUse(used:, moved:, is_of_earlier_turn:))
+                        found.moved_uses.push(MovedUse(used:, moved:, is_of_earlier_turn:))?
                     }
                 }
             }
@@ -215,10 +236,11 @@ impl Dataflow {
                 }
                 if self.is_open(program, held, ty, &mir.env, state) {
                     let name = mir.locals[place.local].name.map(|name| name.text())
-                    found.unclosed.push(Unclosed(name:, ended: mir.blocks[at.block].node))
+                    found.unclosed.push(Unclosed(name:, ended: mir.blocks[at.block].node))?
                 }
             }
         }
+        Ok(())
     }
 
     /// The path that keeps a statement or a block's end from what it does with a place, where
@@ -302,10 +324,10 @@ impl Dataflow {
 
 impl Walk {
     /// Goes on to the next effect of the body `mir`.
-    local fn step(self: &mut Self, mir: &Mir) -> Option<Effect> {
+    local fn step(self: &mut Self, mir: &Mir) -> Result<Option<Effect>, OutOfMemory> {
         let paths = &self.flow.paths
         if self.count > 0 {
-            apply(paths, mir, self.effects[self.count - 1], &mut self.state)
+            apply(paths, mir, self.effects[self.count - 1], &mut self.state)?
         }
         while self.count == self.effects.len() {
             leave(paths, mir, self.at, &mut self.state)
@@ -314,16 +336,16 @@ impl Walk {
             } else {
                 let next = self.at.block.index() + 1
                 if next == mir.blocks.len() {
-                    return None
+                    return Ok(None)
                 }
                 self.at = Point(block: BlockId.new(next), statement: 0)
-                self.flow.entry.enter(self.at.block, &mut self.state)
+                self.flow.entry.enter(self.at.block, &mut self.state)?
             }
-            effects_at(mir, self.at, &mut self.effects)
+            effects_at(mir, self.at, &mut self.effects)?
             self.count = 0
         }
         self.count += 1
-        Some(self.effects[self.count - 1])
+        Ok(Some(self.effects[self.count - 1]))
     }
 
     /// The effects of the point before the one that came last.
@@ -352,22 +374,28 @@ fn written(lowered: &Lowered, at: Point, before: &[Effect], effect_def: Effect) 
 
 /// What the local after the result holds where each block starts of a body as [`graph`] has it.
 @when(test)
-fn starts(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Vec<Option<Holding>> {
-    let mir = graph(heap, ways, statements)
-    let flow = Dataflow.run(heap, &mir)
+fn starts(
+    heap: Heap,
+    ways: &[&[usize]],
+    statements: &[&[Statement]],
+) -> Result<Vec<Option<Holding>>, OutOfMemory> {
+    let mir = graph(heap, ways, statements)?
+    let flow = Dataflow.run(heap, &mir)?
     let path = flow.paths.of_local(LocalId.new(1))
-    mut state: State = SparseMap.new(heap, flow.paths.len())
+    mut state: State = SparseMap.new(heap, flow.paths.len())?
     mut effects = Vec<Effect>.new(heap)
     mut starts = Vec<Option<Holding>>.new(heap)
     for block in mir.blocks.ids() {
-        flow.entry.enter(block, &mut state)
-        starts.push(state.get(path))
-        pass(&flow.paths, &mir, block, &mut effects, &mut state)
+        flow.entry.enter(block, &mut state)?
+        starts.push(state.get(path))?
+        pass(&flow.paths, &mir, block, &mut effects, &mut state)?
     }
-    starts
+    Ok(starts.move())
 }
 
-test "a local holds a value where every way to a block gave it one and took none" fn(heap: Heap) {
+test "a local holds a value where every way to a block gave it one and took none" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let local = LocalId.new(1)
     let place = Place.whole(local)
     let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
@@ -382,31 +410,34 @@ test "a local holds a value where every way to a block gave it one and took none
     let turns: &[&[usize]] = &[&[1], &[2, 3], &[1], &[]]
 
     // One of two ways takes it, or both do, one by its parts.
-    let of_one = starts(heap, ways, &[&[give], &[take]])
+    let of_one = starts(heap, ways, &[&[give], &[take]])?
     assert(of_one.as_slice() == &[None, value, value, either])
-    let of_both = starts(heap, ways, &[&[give], &[take], &[.Deinit(place)]])
+    let of_both = starts(heap, ways, &[&[give], &[take], &[.Deinit(place)]])?
     assert(of_both.as_slice() == &[None, value, value, nothing])
     // A loop takes it, so its second turn may have none, unless each gives it again.
-    let of_loop = starts(heap, turns, &[&[give], &[], &[take]])
+    let of_loop = starts(heap, turns, &[&[give], &[], &[take]])?
     assert(of_loop.as_slice() == &[None, either, either, either])
-    let of_given = starts(heap, turns, &[&[give], &[], &[take, give]])
+    let of_given = starts(heap, turns, &[&[give], &[], &[take, give]])?
     assert(of_given.as_slice() == &[None, value, value, value])
     // A way on which its scope has ended has no value.
-    let of_ended = starts(heap, ways, &[&[give], &[take, give, end]])
+    let of_ended = starts(heap, ways, &[&[give], &[take, give, end]])?
     assert(of_ended.as_slice() == &[None, value, value, either])
     // Nothing is kept of one that is never moved.
-    let of_unmoved = starts(heap, ways, &[&[give]])
+    let of_unmoved = starts(heap, ways, &[&[give]])?
     assert(of_unmoved.as_slice() == &[None, None, None, None])
+    Ok(())
 }
 
-test "a walk gives every effect with what holds before it" fn(heap: Heap) {
+test "a walk gives every effect with what holds before it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let local = LocalId.new(1)
     let place = Place.whole(local)
     let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
     let take = Statement.Assign(place: Place.whole(RESULT), value: .Use(.Move(place)))
-    let mir = graph(heap, &[&[1], &[]], &[&[give, .StorageLive(local), take], &[give]])
-    let flow = Dataflow.run(heap, &mir)
-    mut walk = flow.walk(heap, &mir)
+    let mir = graph(heap, &[&[1], &[]], &[&[give, .StorageLive(local), take], &[give]])?
+    let flow = Dataflow.run(heap, &mir)?
+    mut walk = flow.walk(heap, &mir)?
     let expected = [
         (
             block: 0_usize,
@@ -426,10 +457,11 @@ test "a walk gives every effect with what holds before it" fn(heap: Heap) {
         (block: 1, statement: 0, nth: 0, effect_def: .Write(place), holding: Some(.Nothing)),
     ]
     for (block:, statement:, nth:, effect_def:, holding:) in &expected {
-        assert(walk.step(&mir) == Some(*effect_def))
+        assert(walk.step(&mir)? == Some(*effect_def))
         assert(walk.at == Point(block: BlockId.new(*block), statement: *statement))
         assert(walk.before().len() == *nth)
         assert(walk.state.get(flow.paths.of_local(local)) == *holding)
     }
-    assert(walk.step(&mir) is None)
+    assert(walk.step(&mir)? is None)
+    Ok(())
 }

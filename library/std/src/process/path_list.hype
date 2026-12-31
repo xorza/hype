@@ -4,13 +4,13 @@
 
 use core.io_error.IoError
 use core.{path, target}
-use env.{Env, VarError}
+use env.Env
 use env.given_env.GivenEnv
 use fs.{File, Fs, OpenMode}
 use fs.tests.make_empty
 use process.find_program
 
-fn at(heap: Heap, folder: &String, inner: &Str) -> String {
+fn at(heap: Heap, folder: &String, inner: &Str) -> Result<String, OutOfMemory> {
     path.join(heap, folder, inner)
 }
 
@@ -20,34 +20,34 @@ test "a program is the first file of the name that may be run" fn{Fs}(
     let whole = "build/find-program"
     make_empty(heap, whole)?
     for name in &["folder/tool", "folder/tool.exe", "data", "program"] {
-        Fs.make_folders(&path.join(heap, whole, *name))?
+        Fs.make_folders(&path.join(heap, whole, *name)?)?
     }
     let modes = [(folder: "data", mode: OpenMode.Write), (folder: "program", mode: .WriteProgram)]
     for (folder:, mode:) in &modes {
         for name in &["tool", "tool.exe"] {
-            let folder = path.join(heap, whole, *folder)
-            File.open(&path.join(heap, &folder, *name), *mode)?.close()
+            let folder = path.join(heap, whole, *folder)?
+            File.open(&path.join(heap, &folder, *name)?, *mode)?.close()
         }
     }
     let is_windows = target.os == .Windows
     let real = Fs.real_path(heap, whole)?
-    assert(Fs.is_program(&at(heap, &real, "data/tool")) == Ok(is_windows))
-    assert(Fs.is_program(&at(heap, &real, "program/tool")) == Ok(true))
-    assert(Fs.is_program(&at(heap, &real, "folder/tool")) == Ok(false))
-    assert(Fs.is_program(&at(heap, &real, "none")) == Err(.NotFound))
+    assert(Fs.is_program(&at(heap, &real, "data/tool")?) == Ok(is_windows))
+    assert(Fs.is_program(&at(heap, &real, "program/tool")?) == Ok(true))
+    assert(Fs.is_program(&at(heap, &real, "folder/tool")?) == Ok(false))
+    assert(Fs.is_program(&at(heap, &real, "none")?) == Err(.NotFound))
 
     let part = if is_windows { ";" } else { ":" }
     // The first is not from the root, and the second is not there.
     let list = String.from(
         heap,
-        "${whole}/program${part}${at(heap, &real, "none")}${part}${at(heap, &real, "folder")}${part}${at(heap, &real, "data")}${part}${at(heap, &real, "program")}",
-    )
+        "${whole}/program${part}${at(heap, &real, "none")?}${part}${at(heap, &real, "folder")?}${part}${at(heap, &real, "data")?}${part}${at(heap, &real, "program")?}",
+    )?
     mut env = GivenEnv.new(heap)
-    env.set("PATH", &list)
+    env.set("PATH", &list)?
     let found = with Env = &env { find_program(heap, "tool") }
     // On Windows a file is one that may be run.
-    let expected = at(heap, &real, if is_windows { "data/tool.exe" } else { "program/tool" })
-    let expected: Result<Option<String>, VarError> = Ok(Some(expected.move()))
+    let expected = at(heap, &real, if is_windows { "data/tool.exe" } else { "program/tool" })?
+    let expected: Result<Option<String>, IoError> = Ok(Some(expected.move()))
     assert(found == expected)
     Fs.remove_all(heap, whole)
 }

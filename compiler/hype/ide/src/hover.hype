@@ -15,34 +15,40 @@ export struct Hover { export at: Span, export text: String }
 
 /// What is said of the name at `offset` in a file: its declaration as it is written, or the type of a
 /// binding, and the documentation.
-export fn hover(program: &Program, file: FileId, offset: usize) -> Option<Hover> {
-    let named = named(program, file, offset)?
+export fn hover(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Option<Hover>, OutOfMemory> {
+    let named = named(program, file, offset)? else { return Ok(None) }
     mut text = String.new(program.heap)
     for meaning in &named.meanings {
-        let said = said_of(program, *meaning) else { continue }
+        let said = said_of(program, *meaning)? else { continue }
         if !text.is_empty() {
-            text.append("\n\n---\n\n")
+            text.append("\n\n---\n\n")?
         }
-        text.append(said.as_str())
+        text.append(said.as_str())?
     }
-    if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) }
+    Ok(if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) })
 }
 
-fn said_of(program: &Program, meaning: Meaning) -> Option<String> {
-    mut said = String.from(program.heap, "```hype\n")
+fn said_of(program: &Program, meaning: Meaning) -> Result<Option<String>, OutOfMemory> {
+    mut said = String.from(program.heap, "```hype\n")?
     let (file:, docs:) = match meaning {
         .Binding(place) => {
-            let Holds(ty:, mutability:, ..) = program.editor.as_ref()?.record.holds_of(place)?
+            let Holds(ty:, mutability:, ..) = ((program.editor.as_ref() else {
+                return Ok(None)
+            }).record.holds_of(place) else { return Ok(None) })
             let TokenKey(file:, token:, ..) = place
             if mutability == .Mutable {
-                said.append("mut ")
+                said.append("mut ")?
             }
             let name = token_text(
                 program.sources.ast(file).tokens(),
                 program.sources.files()[file].text(),
                 token,
             )
-            said.append("${name}: ${ty_name(program, ty)}")
+            said.append("${name}: ${ty_name(program, ty)}")?
             (file:, docs: NO_NODES)
         },
         .Declared(node) => {
@@ -53,22 +59,22 @@ fn said_of(program: &Program, meaning: Meaning) -> Option<String> {
                 program.sources.files()[node.file].text(),
                 node.node,
                 &mut said,
-            )
+            )?
             (file: node.file, docs: docs_of(ast.node(node.node)))
         },
         .Module(module) => {
             let file = program.sources.modules[module].file()
-            said.append(program.sources.files()[file].name())
+            said.append(program.sources.files()[file].name())?
             let ast = program.sources.ast(file)
             (file:, docs: docs_of(ast.node(ast.root())))
         },
-        .Undeclared => return None,
+        .Undeclared => return Ok(None),
     }
-    said.append("\n```")
-    let docs = docs_text(program, file, docs)
+    said.append("\n```")?
+    let docs = docs_text(program, file, docs)?
     if !docs.is_empty() {
-        said.append("\n\n")
-        said.append(docs.as_str())
+        said.append("\n\n")?
+        said.append(docs.as_str())?
     }
-    Some(said.move())
+    Ok(Some(said.move()))
 }

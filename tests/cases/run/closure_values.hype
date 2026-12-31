@@ -96,12 +96,12 @@ fn generic<T>(value: T, f: fn(T) -> i32) -> i32 {
     next(f(same(value.move())))
 }
 
-fn boxed(heap: Heap, n: i32) -> Box<fn(i32) -> i32> {
+fn boxed(heap: Heap, n: i32) -> Result<Box<fn(i32) -> i32>, OutOfMemory> {
     let times = move |x: i32| x * n
-    Box.new(heap, times.move())
+    Ok(Box.new(heap, times.move())?)
 }
 
-fn called{Out}(heap: Heap) {
+fn called{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let n = 100_i32
     let plus = |x: i32| x + n
     // 101 101 201
@@ -147,20 +147,21 @@ fn called{Out}(heap: Heap) {
     // (42 + 7) + 1
     Out.print(generic(7_i32, reads.move()))
     // 5 * 3
-    Out.print("${boxed(heap, 3)(5)}")
+    Out.print("${boxed(heap, 3)?(5)}")
     let held = Held(value: |x: i32| x - 1)
     let some = Some(|x: i32| x + 7)
     // 0 8
     Out.print("${(held.value)(1)} ${if &some is Some(f) { f(1) } else { 0 }}")
     // No line can write the type of a closure, so what makes the list states it.
     let n = 6_i32
-    let list = Vec.from(heap, [move |x: i32| x * n])
+    let list = Vec.from(heap, [move |x: i32| x * n])?
     mut sum = 0_i32
     for f in &list {
         sum += f(10)
     }
     // 10 * 6
     Out.print("${sum}")
+    Ok(())
 }
 
 fn length(name: &&Str) -> i32 {
@@ -259,7 +260,7 @@ fn owned(f: fn() -> Option<i32>) -> Option<i32> {
 
 // Each gives what it captured, whose type the last line states, as often as it is called: 3 of `g`, and
 // 3 and what `n` is by then of `c`.
-fn stated_later{Out}(heap: Heap) {
+fn stated_later{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<i32>.new(heap)
     let x = v.pop()
     let g = move || x else 3_i32
@@ -273,12 +274,13 @@ fn stated_later{Out}(heap: Heap) {
     Out.print("${c()} ${c()}")
     let held = move || x
     Out.print("${lent(&held) else 5} ${owned(held.move()) else 6}")
-    v.push(1_i32)
+    v.push(1_i32)?
     Out.print("${n}")
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    called(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    called(heap)?
     constant()
     given()
     around()

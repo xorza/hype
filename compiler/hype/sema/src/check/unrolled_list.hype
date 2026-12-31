@@ -6,6 +6,7 @@ use check.reflection.{each_turn, holds_items}
 use core.mem.replace
 use program.condition.ConditionId
 use program.local.Local
+use program.reported.or_reported
 use syntax.node.{NodeId, NodeList}
 use value.symbol.Symbol
 
@@ -31,26 +32,30 @@ enum Step {
 /// What is done with a list, one step after another.
 local trait ListWork {
     /// Checks an item, where its names are declared.
-    fn item(self: &mut Self, checker: &mut Checker, node: NodeId)
+    fn item(self: &mut Self, checker: &mut Checker, node: NodeId) -> Result<(), OutOfMemory>
 
     fn loop_ends(self: &mut Self, _checker: &mut Checker) { }
 
     /// What follows is none of the list, until `left_ends`. One such may hold another.
-    fn left_starts(self: &mut Self, checker: &mut Checker)
+    fn left_starts(self: &mut Self, checker: &mut Checker) -> Result<(), OutOfMemory>
 
-    fn left_ends(self: &mut Self, checker: &mut Checker)
+    fn left_ends(self: &mut Self, checker: &mut Checker) -> Result<(), OutOfMemory>
 }
 
 impl UnrolledList {
-    local fn of(checker: &mut Checker, list: NodeList) -> UnrolledList {
+    local fn of(checker: &mut Checker, list: NodeList) -> Result<UnrolledList, OutOfMemory> {
         let heap = checker.heap
         mut unrolled = UnrolledList(steps: Vec.new(heap), names: Vec.new(heap), is_whole: true)
         let mark = checker.names.scope.locals_mark()
-        unrolled.add_all(checker, mark, list)
-        unrolled
+        unrolled.add_all(checker, mark, list)?
+        Ok(unrolled.move())
     }
 
-    local fn check<W: ListWork>(self: &Self, checker: &mut Checker, work: &mut W) {
+    local fn check<W: ListWork>(
+        self: &Self,
+        checker: &mut Checker,
+        work: &mut W,
+    ) -> Result<(), OutOfMemory> {
         for step in &self.steps {
             match *step {
                 .Item(node:, names:, name_count:, known:) => {
@@ -58,56 +63,71 @@ impl UnrolledList {
                     let around = replace(&mut checker.names.scope.known, known)
                     let loops = checker.flow.loops.len()
                     for (name:, local:) in &self.names.as_slice()[names..names + name_count] {
-                        checker.names.scope.declare_local(*name, *local)
+                        checker.names.scope.declare_local(*name, *local)?
                         if *local is .Reflected(..) {
-                            checker.flow.loops.push(.Unrolled)
+                            checker.flow.loops.push(.Unrolled)?
                         }
                     }
-                    work.item(checker, node)
+                    work.item(checker, node)?
                     checker.flow.loops.truncate(loops)
                     checker.names.scope.known = around
-                    checker.names.scope.leave(scope)
+                    checker.names.scope.leave(scope)?
                 },
                 .LoopEnd => work.loop_ends(checker),
-                .LeftStart => work.left_starts(checker),
-                .LeftEnd => work.left_ends(checker),
+                .LeftStart => work.left_starts(checker)?,
+                .LeftEnd => work.left_ends(checker)?,
             }
         }
+        Ok(())
     }
 
-    fn add_all(self: &mut Self, checker: &mut Checker, mark: usize, list: NodeList) {
+    fn add_all(
+        self: &mut Self,
+        checker: &mut Checker,
+        mark: usize,
+        list: NodeList,
+    ) -> Result<(), OutOfMemory> {
         for nth in 0..list.len() {
-            self.add(checker, mark, checker.names.nth(list, nth))
+            self.add(checker, mark, checker.names.nth(list, nth))?
         }
+        Ok(())
     }
 
     /// Adds what is written at `node`, in loops whose names are declared from `mark` on.
-    fn add(self: &mut Self, checker: &mut Checker, mark: usize, node: NodeId) {
+    fn add(
+        self: &mut Self,
+        checker: &mut Checker,
+        mark: usize,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
         match checker.names.node(node) {
-            .Fields(list) | .Arms(list) => self.add_all(checker, mark, list),
+            .Fields(list) | .Arms(list) => self.add_all(checker, mark, list)?,
             .Comptime(inner) if holds_items(checker, inner) => match checker.names.node(inner) {
-                .If(..) => self.add_branch(checker, mark, inner, node),
-                _ => self.add(checker, mark, inner),
+                .If(..) => self.add_branch(checker, mark, inner, node)?,
+                _ => self.add(checker, mark, inner)?,
             },
             // After an `else`.
-            .If(..) if holds_items(checker, node) => self.add_branch(checker, mark, node, node),
+            .If(..) if holds_items(checker, node) => self.add_branch(checker, mark, node, node)?,
             .For(pattern:, iterable:, body:) if holds_items(checker, node) => {
-                let turns = each_turn(checker, pattern, iterable, |checker| {
-                    self.add(checker, mark, body)
-                })
+                let turns = or_reported(
+                    each_turn(checker, pattern, iterable, |checker| {
+                        self.add(checker, mark, body)
+                    }),
+                )?
                 match turns {
-                    Ok(_) => self.steps.push(.LoopEnd),
+                    Ok(_) => self.steps.push(.LoopEnd)?,
                     Err(_) => self.is_whole = false,
                 }
             },
             _ => {
                 let names = self.names.len()
-                checker.names.scope.names_from(mark, &mut self.names)
+                checker.names.scope.names_from(mark, &mut self.names)?
                 let name_count = self.names.len() - names
                 let known = checker.names.scope.known
-                self.steps.push(.Item(node:, names:, name_count:, known:))
+                self.steps.push(.Item(node:, names:, name_count:, known:))?
             },
         }
+        Ok(())
     }
 
     /// Adds the branch that `branches`, an `if`, picks, after the one it does not. `node` is what its condition is declared
@@ -118,31 +138,34 @@ impl UnrolledList {
         mark: usize,
         branches: NodeId,
         node: NodeId,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut names = Vec<(name: Symbol, local: Local)>.new(checker.heap)
-        let Picked(taken:, left:) = picked(checker, branches, node, &mut names) catch _ {
+        let Picked(taken:, left:) = or_reported(
+            picked(checker, branches, node, &mut names),
+        )? catch _ {
             self.is_whole = false
-            return
+            return Ok(())
         }
         let around = checker.names.scope.known
         if left is Some((node: items, known:)) {
             checker.names.scope.known = known
             // What is wrong there is told, and the list is whole without it.
             let is_whole = self.is_whole
-            self.steps.push(.LeftStart)
-            self.add(checker, mark, items)
-            self.steps.push(.LeftEnd)
+            self.steps.push(.LeftStart)?
+            self.add(checker, mark, items)?
+            self.steps.push(.LeftEnd)?
             self.is_whole = is_whole
         }
         if taken is Some((node: items, known:)) {
             checker.names.scope.known = known
             let scope = checker.names.scope.locals_mark()
             for (name:, local:) in &names {
-                checker.names.scope.declare_local(*name, *local)
+                checker.names.scope.declare_local(*name, *local)?
             }
-            self.add(checker, mark, items)
-            checker.names.scope.leave(scope)
+            self.add(checker, mark, items)?
+            checker.names.scope.leave(scope)?
         }
         checker.names.scope.known = around
+        Ok(())
     }
 }

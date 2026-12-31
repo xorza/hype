@@ -57,9 +57,9 @@ async fn send_all{Net}(stream: &Stream, bytes: &[u8]) -> Result<(), NetError> {
 
 // More than a socket holds goes there and back, so both ends wait.
 async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
-    let sent: Vec<u8> = Vec.filled(heap, 3_000_000, 7)
-    mut there: Vec<u8> = Vec.filled(heap, 65_536, 0)
-    mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)
+    let sent: Vec<u8> = Vec.filled(heap, 3_000_000, 7)?
+    mut there: Vec<u8> = Vec.filled(heap, 65_536, 0)?
+    mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)?
     let stream = Net.connect_at(PATH).await()?
     defer stream.move().close{Net}()
     tell(

@@ -32,7 +32,7 @@ fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out { f(from.conv()) }
 
 fn same(x: u8) -> u8 { x }
 
-fn differs(heap: Heap) {
+fn differs(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<u16>.new(heap)
     let a: u8 = conv_of(&v)
     let b: (x: u8, y: i32) = (x: conv_of(&v), y: 1)
@@ -41,13 +41,13 @@ fn differs(heap: Heap) {
     v.push(1_u16)
 }
 
-fn returned(heap: Heap, is_early: bool) -> Option<u8> {
+fn returned(heap: Heap, is_early: bool) -> Result<Option<u8>, OutOfMemory> {
     mut v = Vec<u16>.new(heap)
     if is_early {
-        return conv_of(&v)
+        return Ok(conv_of(&v))
     }
-    v.push(1_u16)
-    None
+    v.push(1_u16)?
+    Ok(None)
 }
 
 fn never_stated(heap: Heap) {
@@ -55,7 +55,7 @@ fn never_stated(heap: Heap) {
     let a: u8 = conv_of(&v)
 }
 
-fn lost(heap: Heap) {
+fn lost(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     conv_of(&v)
     v.push(1_u8)
@@ -67,31 +67,31 @@ fn numbers() {
     let c = Kept(value: 1).none()
 }
 
-fn field(heap: Heap) {
+fn field(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = conv_of(&v).value
     v.push(1_u8)
 }
 
-fn method(heap: Heap) {
+fn method(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = v.conv()
     v.push(1_u8)
 }
 
-fn method_of_it(heap: Heap) {
+fn method_of_it(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = conv_of(&v).conv()
     v.push(1_u8)
 }
 
-fn looped(heap: Heap) {
+fn looped(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     for each in conv_of(&v) { }
     v.push(1_u16)
 }
 
-fn dereferenced(heap: Heap) {
+fn dereferenced(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = *conv_of(&v)
     v.push(1_u8)
@@ -100,36 +100,36 @@ fn dereferenced(heap: Heap) {
 fn asked(heap: Heap) -> Option<bool> {
     mut v = Vec.new(heap)
     let a = conv_of(&v)?
-    v.push(1_u16)
+    v.push(1_u16).drop()
     None
 }
 
-fn added(heap: Heap) {
+fn added(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = conv_of(&v)
     let b = a + 1
     v.push(1_u8)
 }
 
-fn negated(heap: Heap) {
+fn negated(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = -conv_of(&v)
     v.push(1_u8)
 }
 
-fn compared(heap: Heap) {
+fn compared(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = conv_of(&v) == 1_u8
     v.push(1_u8)
 }
 
-fn indexed(heap: Heap) {
+fn indexed(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = conv_of(&v)[0]
     v.push(1_u8)
 }
 
-fn matched(heap: Heap) {
+fn matched(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     let a = match conv_of(&v) {
         "a" => 1_u8,
@@ -138,18 +138,18 @@ fn matched(heap: Heap) {
     v.push(1_u8)
 }
 
-fn unknown_allocator(heap: Missing) {
+fn unknown_allocator(heap: Missing) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
     v.push(1_u16)
 }
 
-fn before_error(heap: Heap) -> Option<u8> {
+fn before_error(heap: Heap) -> Result<Option<u8>, OutOfMemory> {
     mut v = Vec<u16>.new(heap)
     if missing {
-        return conv_of(&v)
+        return Ok(conv_of(&v))
     }
-    v.push(1_u16)
-    None
+    v.push(1_u16)?
+    Ok(None)
 }
 
 fn named(pair: (left: i32, right: f32)) { }
@@ -163,9 +163,9 @@ fn numbers_in_other_types() {
 }
 
 // What a type not known yet is used for says so, at what has it.
-fn used_before(heap: Heap) {
+fn used_before(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec.new(heap)
-    let a = v.pop() else { return }
+    let a = v.pop() else { return Ok(()) }
     for i in a..a { }
     v.push(1_i32)
 }

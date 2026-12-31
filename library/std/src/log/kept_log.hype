@@ -5,30 +5,43 @@ use log.{Level, Log, Record}
 use log.log_line.LogLine
 
 /// Keeps each record, for a test to look at.
-export struct KeptLog<A: Alloc = Heap> { alloc: A, kept: Mutex<Vec<Kept<A>, A>> }
+export struct KeptLog<A: Alloc = Heap> { alloc: A, records: Mutex<Records<A>> }
+
+struct Records<A: Alloc = Heap> {
+    list: Vec<Kept<A>, A>,
+    /// Whether one is missing, as there was no memory for it. A log tells that to nobody who writes to it.
+    is_short: bool,
+}
 
 struct Kept<A: Alloc = Heap> { level: Level, text: String<A>, line: String<A> }
 
 impl<A: Alloc + Copy> KeptLog<A> {
     export fn new(alloc: A) -> KeptLog<A> {
-        KeptLog(alloc:, kept: Mutex.new(Vec.new(alloc)))
+        KeptLog(alloc:, records: Mutex.new(Records(list: Vec.new(alloc), is_short: false)))
     }
 
-    /// Whether there is a record of `level` with this text, whatever its fields.
-    export fn has(self: &Self, level: Level, text: &Str) -> bool {
-        self.kept.lock(|kept| {
-            kept.iter().any(|record| record.level == level && record.text.as_str() == text)
+    /// Whether there is a record of `level` with this text, whatever its fields. An error where a record was lost, as in
+    /// `lines`.
+    export fn has(self: &Self, level: Level, text: &Str) -> Result<bool, OutOfMemory> {
+        self.records.lock(|records| {
+            let is_there = records.list
+                .iter()
+                .any(|record| record.level == level && record.text.as_str() == text)
+            if !is_there && records.is_short { fail OutOfMemory() } else { Ok(is_there) }
         })
     }
 
     /// Every record in its order, each a line as `LineLog` writes it, with no time: `info served path=/a status=200`.
-    export fn lines(self: &Self) -> String<A> {
-        self.kept.lock(|kept| {
-            mut lines = String.new(self.alloc)
-            for record in kept.iter() {
-                lines.append("${record.line}\n")
+    export fn lines(self: &Self) -> Result<String<A>, OutOfMemory> {
+        self.records.lock(|records| {
+            if records.is_short {
+                fail OutOfMemory()
             }
-            lines.move()
+            mut lines = String.new(self.alloc)
+            for record in &records.list {
+                lines.append("${record.line}\n")?
+            }
+            Ok(lines.move())
         })
     }
 }
@@ -39,10 +52,19 @@ impl<A: Alloc + Copy + Send + Sync> Log for KeptLog<A> {
     }
 
     fn write(self: &Self, record: &Record) {
-        let text = String.from(self.alloc, record.text)
-        let line = String.from(self.alloc, LogLine(time: None, record:))
-        self.kept.lock(move |kept| {
-            kept.push(Kept(level: record.level, text: text.move(), line: line.move()))
+        let kept = kept_of(self.alloc, record)
+        self.records.lock(move |records| {
+            let is_kept = match kept.move() {
+                Ok(kept) => records.list.push(kept.move()) is Ok(_),
+                Err(_) => false,
+            }
+            records.is_short = records.is_short || !is_kept
         })
     }
+}
+
+fn kept_of<A: Alloc + Copy>(alloc: A, record: &Record) -> Result<Kept<A>, OutOfMemory> {
+    let text = String.from(alloc, record.text)?
+    let line = String.from(alloc, LogLine(time: None, record:))?
+    Ok(Kept(level: record.level, text: text.move(), line: line.move()))
 }

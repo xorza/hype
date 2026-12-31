@@ -15,12 +15,14 @@ pub struct Solver {
 }
 
 impl Solver {
-    pub fn new(heap: Heap) -> Solver {
-        Solver(
-            impls: ImplIndex.new(heap),
-            solutions: Map.new(heap),
-            assocs: Map.new(heap),
-            walk: NO_WALK,
+    pub fn new(heap: Heap) -> Result<Solver, OutOfMemory> {
+        Ok(
+            Solver(
+                impls: ImplIndex.new(heap)?,
+                solutions: Map.new(heap),
+                assocs: Map.new(heap),
+                walk: NO_WALK,
+            ),
         )
     }
 
@@ -40,7 +42,11 @@ impl Solver {
         self.solutions.get(goal)
     }
 
-    pub fn keep(self: &mut Self, goal: Goal, found: Result<Source, Unmet>) {
+    pub fn keep(
+        self: &mut Self,
+        goal: Goal,
+        found: Result<Source, Unmet>,
+    ) -> Result<(), OutOfMemory> {
         self.solutions.insert(goal, found.move())
     }
 
@@ -49,7 +55,7 @@ impl Solver {
         self.assocs.get(goal).map(|ty| *ty)
     }
 
-    pub fn keep_assoc(self: &mut Self, goal: AssocGoal, ty: TyId) {
+    pub fn keep_assoc(self: &mut Self, goal: AssocGoal, ty: TyId) -> Result<(), OutOfMemory> {
         self.assocs.insert(goal, ty)
     }
 }

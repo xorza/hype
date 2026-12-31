@@ -11,22 +11,24 @@ use sync.Atomic
 
 struct Item { name: String, health: i32, own: Option<Id<Item>> }
 
-fn made(heap: Heap, name: &Str, health: i32) -> Item {
-    Item(name: String.from(heap, name), health:, own: None)
+fn made(heap: Heap, name: &Str, health: i32) -> Result<Item, OutOfMemory> {
+    Ok(Item(name: String.from(heap, name)?, health:, own: None))
 }
 
-test "an id finds its value alone, also once its slot has another" fn(heap: Heap) {
+test "an id finds its value alone, also once its slot has another" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut items = SlotMap<Item>.new(heap)
     assert(items.is_empty())
-    let orc = items.add(made(heap, "orc", 10))
-    let sword = items.add(made(heap, "sword", 4))
+    let orc = items.add(made(heap, "orc", 10)?)?
+    let sword = items.add(made(heap, "sword", 4)?)?
     assert(items.get(sword) is Some(there) && there.health == 4)
     let hit = items[sword].health
     items[orc].health -= hit
     assert(items[orc].health == 6)
     assert(items.remove(sword) is Some(gone) && gone.name.as_str() == "sword")
     assert(items.remove(sword) is None)
-    let potion = items.add(made(heap, "potion", 1))
+    let potion = items.add(made(heap, "potion", 1)?)?
     assert(potion.slot == sword.slot)
     assert(potion != sword)
     assert(!items.contains(sword))
@@ -35,29 +37,34 @@ test "an id finds its value alone, also once its slot has another" fn(heap: Heap
     assert(items.remove(sword) is None)
     assert(items[potion].name.as_str() == "potion")
     assert(items.len() == 2)
-    let ring = items.add_with(|id| Item(name: String.from(heap, "ring"), health: 0, own: Some(id)))
+    let name = String.from(heap, "ring")?
+    let ring = items.add_with(move |id| Item(name: name.move(), health: 0, own: Some(id)))?
     assert(items[ring].own == Some(ring))
     assert(
-        String.from(heap, "${orc} ${sword} ${potion} ${ring}").as_str() ==
+        String.from(heap, "${orc} ${sword} ${potion} ${ring}")?.as_str() ==
             "Id(0v0) Id(1v0) Id(1v1) Id(2v0)",
     )
+    Ok(())
 }
 
-test "a map given another's id finds what stands there" fn(heap: Heap) {
+test "a map given another's id finds what stands there" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut one = SlotMap<i32>.new(heap)
     let two = SlotMap<i32>.new(heap)
-    let id = one.add(1)
+    let id = one.add(1)?
     assert(two.get(id) is None)
     assert(!two.contains(id))
+    Ok(())
 }
 
 /// 200 slots, so four words of bits: the first of 48, then two whole ones, and one of 24.
-test "a walk meets each value once, whatever is gone between them" fn(heap: Heap) {
+test "a walk meets each value once, whatever is gone between them" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for apart in &[1_usize, 2, 7, 64, 199] {
         mut map = SlotMap<usize>.new(heap)
         mut ids = Vec<Id<usize>>.new(heap)
         for nth in 0..200_usize {
-            ids.push(map.add(nth))
+            ids.push(map.add(nth)?)?
         }
         map.keep(|id, value| {
             assert(ids[*value] == id)
@@ -86,13 +93,14 @@ test "a walk meets each value once, whatever is gone between them" fn(heap: Heap
         }
         assert(given == nth)
     }
+    Ok(())
 }
 
-test "a walk starts where the first value is" fn(heap: Heap) {
+test "a walk starts where the first value is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = SlotMap<usize>.new(heap)
     assert(map.iter().next() is None)
     for nth in 0..200_usize {
-        map.add(nth).drop()
+        map.add(nth)?.drop()
     }
     // Numbers of slots from 16 on: the last of the first run, the ends of the second, and those of a word.
     for first in &[15_usize, 16, 47, 48, 111, 112, 199] {
@@ -103,25 +111,27 @@ test "a walk starts where the first value is" fn(heap: Heap) {
     }
     map.clear()
     assert(map.iter().next() is None)
+    Ok(())
 }
 
 fn sent<T: Send>(value: T) -> T {
     value.move()
 }
 
-test "a walk may go on in another thread" fn(heap: Heap) {
+test "a walk may go on in another thread" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = SlotMap<u8>.new(heap)
-    map.add(7).drop()
+    map.add(7)?.drop()
     assert(sent(map.iter()).count() == 1)
     assert(sent(map.iter_mut()).count() == 1)
     assert(sent(map.move().into_iter()).next() is Some((value:, ..)) && value == 7)
+    Ok(())
 }
 
-test "a value is changed beside the others" fn(heap: Heap) {
+test "a value is changed beside the others" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut items = SlotMap<Item>.new(heap)
-    let orc = items.add(made(heap, "orc", 10))
-    let sword = items.add(made(heap, "sword", 4))
-    let left = items.update(orc, |item, others| {
+    let orc = items.add(made(heap, "orc", 10)?)?
+    let sword = items.add(made(heap, "sword", 4)?)?
+    let left: Option<Result<i32, OutOfMemory>> = items.update(orc, |item, others| {
         assert(others.get(orc) is None)
         assert(others.remove(orc) is None)
         assert(others.update(orc, |_, _| ()) is None)
@@ -130,22 +140,23 @@ test "a value is changed beside the others" fn(heap: Heap) {
         item.health -= others[sword].health
         others.remove(sword).drop()
         // The slot of the one that is lent is no free one.
-        let shield = others.add(made(heap, "shield", 7))
+        let shield = others.add(made(heap, "shield", 7)?)?
         assert(shield.slot == sword.slot)
-        assert(others.add(made(heap, "ring", 1)).slot == 18)
-        item.health
+        assert(others.add(made(heap, "ring", 1)?)?.slot == 18)
+        Ok(item.health)
     })
-    assert(left == Some(6))
+    assert(left is Some(Ok(6)))
     assert(items[orc].health == 6)
     assert(items.len() == 3)
     assert(items.remove(orc) is Some(_))
     assert(items.update(orc, |item, _| item.health) is None)
+    Ok(())
 }
 
-test "one value is lent within another's turn" fn(heap: Heap) {
+test "one value is lent within another's turn" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = SlotMap<i32>.new(heap)
-    let one = map.add(1)
-    let two = map.add(2)
+    let one = map.add(1)?
+    let two = map.add(2)?
     let sum = map.update(one, |one_value, others| {
         others.update(two, |two_value, rest| {
             assert(rest.is_empty())
@@ -158,36 +169,39 @@ test "one value is lent within another's turn" fn(heap: Heap) {
     assert(map[one] == 11)
     assert(map[two] == 13)
     assert(map.len() == 2)
+    Ok(())
 }
 
-test "a value ends where its map is cleared or replaced as it is lent" fn(heap: Heap) {
+test "a value ends where its map is cleared or replaced as it is lent" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let ends = Atomic.new(0_u64)
     mut map = SlotMap<Ended>.new(heap)
-    let first = map.add(Ended.new(&ends, 1))
-    let second = map.add(Ended.new(&ends, 2))
-    map
-        .update(first, |_, others| {
-            others.clear()
-            assert(ends.load() == 2)
-            // In the slot of the one that is lent, which is free now.
-            let third = others.add(Ended.new(&ends, 4))
-            assert(third.slot == first.slot)
-            assert(third != first)
-        })
-        .drop()
+    let first = map.add(Ended.new(&ends, 1))?
+    let second = map.add(Ended.new(&ends, 2))?
+    let done: Option<Result<(), OutOfMemory>> = map.update(first, |_, others| {
+        others.clear()
+        assert(ends.load() == 2)
+        // In the slot of the one that is lent, which is free now.
+        let third = others.add(Ended.new(&ends, 4))?
+        assert(third.slot == first.slot)
+        assert(third != first)
+        Ok(())
+    })
+    assert(done is Some(Ok(_)))
     assert(ends.load() == 3)
     assert(!map.contains(first))
     assert(!map.contains(second))
     assert(map.len() == 1)
-    let fourth = map.add(Ended.new(&ends, 8))
-    map
-        .update(fourth, |_, others| {
-            *others = SlotMap.new(heap)
-            assert(ends.load() == 7)
-            others.add(Ended.new(&ends, 16)).drop()
-            others.add(Ended.new(&ends, 32)).drop()
-        })
-        .drop()
+    let fourth = map.add(Ended.new(&ends, 8))?
+    let done: Option<Result<(), OutOfMemory>> = map.update(fourth, |_, others| {
+        *others = SlotMap.new(heap)
+        assert(ends.load() == 7)
+        others.add(Ended.new(&ends, 16))?.drop()
+        others.add(Ended.new(&ends, 32))?.drop()
+        Ok(())
+    })
+    assert(done is Some(Ok(_)))
     assert(ends.load() == 15)
     assert(map.len() == 2)
     // One put back in its place has its value again.
@@ -202,10 +216,11 @@ test "a value ends where its map is cleared or replaced as it is lent" fn(heap: 
     assert(ends.load() == 15)
     map.drop()
     assert(ends.load() == 63)
+    Ok(())
 }
 
 /// The model finds each value by a number of its own, and keeps the ids that were given.
-test "a slot map is what a map by numbers is" fn(heap: Heap) {
+test "a slot map is what a map by numbers is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut state = 1_u64
     let counted = Counted.new(heap)
     mut map = SlotMap<u64, &Counted>.new(&counted)
@@ -215,8 +230,8 @@ test "a slot map is what a map by numbers is" fn(heap: Heap) {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
         // More come than go at first, and more go than come at last.
         if ids.is_empty() || (state >> 50) % 6000 > step {
-            model.insert(u64.from(ids.len()), step)
-            ids.push(map.add(step))
+            model.insert(u64.from(ids.len()), step)?
+            ids.push(map.add(step)?)?
         } else {
             let nth = usize.from((state >> 33) % u64.from(ids.len()))
             assert(map.get(ids[nth]) == model.get(&u64.from(nth)))
@@ -246,4 +261,5 @@ test "a slot map is what a map by numbers is" fn(heap: Heap) {
     }
     map.drop()
     assert(counted.is_unused())
+    Ok(())
 }

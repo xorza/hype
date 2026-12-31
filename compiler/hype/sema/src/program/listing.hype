@@ -16,7 +16,7 @@ pub struct Listing { pub file: FileId, pub built: Vec<PackageId> }
 pub struct Taken { pub package: PackageId, pub by: PackageId, pub name: Symbol }
 
 /// Those of the program, each file once.
-pub fn listings(program: &Program) -> Vec<Listing> {
+pub fn listings(program: &Program) -> Result<Vec<Listing>, OutOfMemory> {
     mut listings = Vec<Listing>.new(program.heap)
     for id in program.sources.packages.ids() {
         let package = &program.sources.packages[id]
@@ -26,22 +26,22 @@ pub fn listings(program: &Program) -> Vec<Listing> {
         let file = package.place.workspace else package.manifest_file
         let nth = listings.iter().position(|listing| listing.file == file)
         match nth {
-            Some(nth) => listings[nth].built.push(id),
-            None => listings.push(Listing(file:, built: Vec.from(program.heap, [id]))),
+            Some(nth) => listings[nth].built.push(id)?,
+            None => listings.push(Listing(file:, built: Vec.from(program.heap, [id])?))?,
         }
     }
-    listings
+    Ok(listings.move())
 }
 
 impl Listing {
     /// The packages from outside, each once, in the order they are reached. The members of the workspace are
     /// none, and are gone through.
-    pub fn taken(self: &Self, program: &Program) -> Vec<Taken> {
-        mut seen = BitSet<Package>.new(program.heap, program.sources.packages.len())
+    pub fn taken(self: &Self, program: &Program) -> Result<Vec<Taken>, OutOfMemory> {
+        mut seen = BitSet<Package>.new(program.heap, program.sources.packages.len())?
         for id in &self.built {
             seen.insert(*id)
         }
-        mut reached = Vec.from_slice(program.heap, &self.built)
+        mut reached = Vec.from_slice(program.heap, &self.built)?
         mut taken = Vec<Taken>.new(program.heap)
         mut next = 0_usize
         while next < reached.len() {
@@ -52,13 +52,13 @@ impl Listing {
                     continue
                 }
                 seen.insert(*package)
-                reached.push(*package)
+                reached.push(*package)?
                 if program.sources.packages[*package].place.workspace != Some(self.file) {
-                    taken.push(Taken(package: *package, by:, name: *name))
+                    taken.push(Taken(package: *package, by:, name: *name))?
                 }
             }
         }
-        taken
+        Ok(taken.move())
     }
 }
 

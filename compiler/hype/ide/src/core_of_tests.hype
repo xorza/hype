@@ -12,7 +12,7 @@ use source.source_file.file_of
 fn library_files() -> &[&Str]
 
 /// Adds it to a program that has no `core`.
-pub fn add_core(program: &mut Program) {
+pub fn add_core(program: &mut Program) -> Result<(), OutOfMemory> {
     let heap = program.heap
     let files = library_files()
     let place = PackagePlace(
@@ -22,12 +22,13 @@ pub fn add_core(program: &mut Program) {
         chooser: .Root,
         release: None,
     )
-    let core = program.add_package(file_of(heap, "/core/package.hon", files[1]), place)
+    let core = program.add_package(file_of(heap, "/core/package.hon", files[1])?, place)?
     mut at = 2_usize
     while files[at].strip_prefix("core/") is Some(path) {
-        let names = path["src/".len()..path.len() - ".hype".len()].split('/').collect(heap)
-        let path = String.from(heap, "/core/${path}")
-        program.add_module(core, &names, file_of(heap, &path, files[at + 1])).drop()
+        let names = path["src/".len()..path.len() - ".hype".len()].split('/').collect(heap)?
+        let path = String.from(heap, "/core/${path}")?
+        program.add_module(core, &names, file_of(heap, &path, files[at + 1])?)?.drop()
         at += 2
     }
+    Ok(())
 }

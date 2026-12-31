@@ -20,39 +20,40 @@ local fn condition(
     mark: usize,
     fail_: BlockId,
     end: usize,
-) {
+) -> Result<(), OutOfMemory> {
     let hir = lowerer.hir
     let node = hir.tables.nodes[cond]
     match hir.tables.exprs[cond] {
         .Logic(op: .And, lhs:, rhs:) => {
-            condition(lowerer, heap, lhs, mark, fail_, end)
-            condition(lowerer, heap, rhs, mark, fail_, end)
+            condition(lowerer, heap, lhs, mark, fail_, end)?
+            condition(lowerer, heap, rhs, mark, fail_, end)?
         },
         .Is(scrutinee:, pat:, rest:) => {
-            let subject = lower_scrutinee(lowerer, heap, scrutinee)
+            let subject = lower_scrutinee(lowerer, heap, scrutinee)?
             mut locals = Vec<LocalId>.new(heap)
-            declare_bindings(lowerer, pat, scrutinee, end, &mut locals)
-            let matched = lowerer.builder.block()
-            lower_cases_or_end(lowerer, pat, rest, &subject, .PerCase, matched, mark, fail_, node)
-            lowerer.builder.enter(matched)
-            lowerer.scopes.hold(&locals)
+            declare_bindings(lowerer, pat, scrutinee, end, &mut locals)?
+            let matched = lowerer.builder.block()?
+            lower_cases_or_end(lowerer, pat, rest, &subject, .PerCase, matched, mark, fail_, node)?
+            lowerer.builder.enter(matched)?
+            lowerer.scopes.hold(&locals)?
         },
         _ => {
             let made = lowerer.scopes.mark()
-            let value = lower_operand(lowerer, heap, cond)
-            let next = lowerer.builder.block()
-            let out = if lowerer.scopes.mark() > mark { lowerer.builder.block() } else { fail_ }
-            let cases = lowerer.builder.cases.push(&[Case(value: 0, target: out)])
-            lowerer.builder.end(.Switch(value:, cases:, otherwise: next), node)
+            let value = lower_operand(lowerer, heap, cond)?
+            let next = lowerer.builder.block()?
+            let out = if lowerer.scopes.mark() > mark { lowerer.builder.block()? } else { fail_ }
+            let cases = lowerer.builder.cases.push(&[Case(value: 0, target: out)])?
+            lowerer.builder.end(.Switch(value:, cases:, otherwise: next), node)?
             if out != fail_ {
-                lowerer.builder.enter(out)
-                end_above(lowerer, mark, node)
-                lowerer.builder.end(.Goto(fail_), node)
+                lowerer.builder.enter(out)?
+                end_above(lowerer, mark, node)?
+                lowerer.builder.end(.Goto(fail_), node)?
             }
-            lowerer.builder.enter(next)
-            exit_to(lowerer, made, node)
+            lowerer.builder.enter(next)?
+            exit_to(lowerer, made, node)?
         },
     }
+    Ok(())
 }
 
 /// Whether a condition tests a pattern whose names what stands after it may read.
@@ -65,20 +66,26 @@ local fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
 }
 
 /// A condition with an `is`, `cond`, as a value.
-local fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, dest: Dest) {
+local fn lower_condition(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    cond: ExprId,
+    dest: Dest,
+) -> Result<(), OutOfMemory> {
     let node = lowerer.hir.tables.nodes[cond]
-    let place = lowerer.place_of(dest, cond)
+    let place = lowerer.place_of(dest, cond)?
     let mark = lowerer.scopes.mark()
-    let fail_ = lowerer.builder.block()
-    let join = lowerer.builder.block()
-    condition(lowerer, heap, cond, mark, fail_, span_of(lowerer, node).end())
-    exit_to(lowerer, mark, node)
+    let fail_ = lowerer.builder.block()?
+    let join = lowerer.builder.block()?
+    condition(lowerer, heap, cond, mark, fail_, span_of(lowerer, node).end())?
+    exit_to(lowerer, mark, node)?
     for holds in &[true, false] {
-        let value = lowerer.program.types.values.intern(.Bool(*holds))
-        lowerer.builder.push(place, .Use(.Const(value)), node)
-        lowerer.builder.end(.Goto(join), node)
-        lowerer.builder.enter(if *holds { fail_ } else { join })
+        let value = lowerer.program.types.values.intern(.Bool(*holds))?
+        lowerer.builder.push(place, .Use(.Const(value)), node)?
+        lowerer.builder.end(.Goto(join), node)?
+        lowerer.builder.enter(if *holds { fail_ } else { join })?
     }
+    Ok(())
 }
 
 /// `&&` or `||` into a place neither side reads: the left side's value, and the right
@@ -91,29 +98,29 @@ local fn lower_logic(
     rhs: ExprId,
     place: Place,
     node: NodeId,
-) {
+) -> Result<(), OutOfMemory> {
     let mark = lowerer.scopes.mark()
     let before = lowerer.hir.tables.nodes[lhs]
     // The left of an `&&` has no pattern either, which `lower` would look for at each link of a chain.
     if op == .And && lowerer.hir.tables.exprs[lhs] is .Logic(op: .And, lhs: first, rhs: second) {
-        lower_logic(lowerer, heap, op, first, second, place, before)
+        lower_logic(lowerer, heap, op, first, second, place, before)?
     } else {
-        lowerer.lower(heap, lhs, .Init(place))
+        lowerer.lower(heap, lhs, .Init(place))?
     }
-    exit_to(lowerer, mark, before)
-    let rhs_block = lowerer.builder.block()
-    let join = lowerer.builder.block()
+    exit_to(lowerer, mark, before)?
+    let rhs_block = lowerer.builder.block()?
+    let join = lowerer.builder.block()?
     // `false` decides an `&&`, and `true` an `||`.
     let (on_false:, on_true:) = match op {
         .And => (on_false: join, on_true: rhs_block),
         .Or => (on_false: rhs_block, on_true: join),
     }
-    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: on_false)])
+    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: on_false)])?
     let switch = Terminator.Switch(value: .Copy(place), cases:, otherwise: on_true)
-    lowerer.builder.end(switch, node)
-    lowerer.builder.enter(rhs_block)
-    lowerer.lower(heap, rhs, .Init(place))
-    exit_to(lowerer, mark, lowerer.hir.tables.nodes[rhs])
-    lowerer.builder.end(.Goto(join), node)
+    lowerer.builder.end(switch, node)?
+    lowerer.builder.enter(rhs_block)?
+    lowerer.lower(heap, rhs, .Init(place))?
+    exit_to(lowerer, mark, lowerer.hir.tables.nodes[rhs])?
+    lowerer.builder.end(.Goto(join), node)?
     lowerer.builder.enter(join)
 }

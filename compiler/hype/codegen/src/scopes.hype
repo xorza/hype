@@ -96,10 +96,10 @@ impl Scopes {
         calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.names.clear()
         for variable in &function.variables {
-            self.names.push(block_of(program, *variable))
+            self.names.push(block_of(program, *variable))?
         }
         self.fill_named(function, rows, calls, size, blocks_end)
     }
@@ -114,11 +114,11 @@ impl Scopes {
         calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
-    ) -> Self {
+    ) -> Result<Self, OutOfMemory> {
         mut scopes = Self.new(heap)
-        scopes.names.push_all(names)
-        scopes.fill_named(function, rows, calls, size, blocks_end)
-        scopes
+        scopes.names.push_all(names)?
+        scopes.fill_named(function, rows, calls, size, blocks_end)?
+        Ok(scopes.move())
     }
 
     fn fill_named(
@@ -128,7 +128,7 @@ impl Scopes {
         calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.list.clear()
         self.contexts.clear()
         self.blocks.clear()
@@ -136,7 +136,7 @@ impl Scopes {
         for id in function.variables.ids() {
             if context_of(function.variables[id], calls) is Some(context) &&
                     self.names[id.index()] is Some(span) {
-                self.found.push((context:, span:))
+                self.found.push((context:, span:))?
             }
         }
         self.found.as_mut_slice().sort_by(|a, b| {
@@ -154,14 +154,14 @@ impl Scopes {
             if context > 0 {
                 let id = Id<CodeCall>.new(context - 1)
                 let above = self.innermost(rows.calls[id].place)
-                scope = Some(self.list.push(CodeScope.new(above, Some(id), size)))
+                scope = Some(self.list.push(CodeScope.new(above, Some(id), size))?)
             }
             let from = self.blocks.len()
             while next < self.found.len() && self.found[next].context == context {
-                self.add_block(self.found[next].span, scope, from, size)
+                self.add_block(self.found[next].span, scope, from, size)?
                 next += 1
             }
-            self.contexts.push(Context(scope:, blocks: (from:, to: self.blocks.len())))
+            self.contexts.push(Context(scope:, blocks: (from:, to: self.blocks.len())))?
         }
 
         self.of_rows.clear()
@@ -170,8 +170,8 @@ impl Scopes {
             let start = rows.list[nth].at
             let end = if nth + 1 < rows.list.len() { rows.list[nth + 1].at } else { size }
             let scope = self.innermost(rows.list[nth].place)
-            self.of_rows.push(scope)
-            self.starts.push(start)
+            self.of_rows.push(scope)?
+            self.starts.push(start)?
             if scope is Some(scope) {
                 let body_end = if start < blocks_end { min(end, blocks_end) } else { 0 }
                 self.list[scope].take(start, end, body_end)
@@ -189,8 +189,9 @@ impl Scopes {
         for id in function.variables.ids() {
             let context = context_of(function.variables[id], calls)
             let shown = self.shown(context, self.names[id.index()])
-            self.of_variables.push(shown)
+            self.of_variables.push(shown)?
         }
+        Ok(())
     }
 
     /// The scope of the code at `at`.
@@ -206,13 +207,13 @@ impl Scopes {
         scope: Option<Id<CodeScope>>,
         from: usize,
         size: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut above = (self.blocks.len() > from).then(|| self.blocks.len() - 1)
         // Up the blocks that ended before it.
         while above is Some(nth) {
             let block = self.blocks[nth]
             if block.span == span {
-                return
+                return Ok(())
             }
             if span.start() < block.span.end() {
                 break
@@ -223,7 +224,7 @@ impl Scopes {
             Some(nth) => Some(self.blocks[nth].scope),
             None => scope,
         }
-        let scope = self.list.push(CodeScope.new(above_scope, None, size))
+        let scope = self.list.push(CodeScope.new(above_scope, None, size))?
         self.blocks.push(Block(span:, scope:, above:))
     }
 

@@ -11,7 +11,7 @@ use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr
 use program.closures.ClosureEffect
 use program.error.SemaError
 use program.error.place_error.CaptureWhy
-use program.reported.Reported
+use program.reported.Stopped
 use program.ty.TupleField
 use resolve.types.reference
 use source.location.Location
@@ -65,8 +65,8 @@ local fn env_found(frame: &ClosureFrame) -> Env {
 
 /// `place`, moved out of. The only place that makes an `Expr.Move`, so the closure whose body it is in knows
 /// what it gives away.
-local fn push_move(checker: &mut Checker, place: ExprId) -> ExprId {
-    let ty = checker.ty(place)
+local fn push_move(checker: &mut Checker, place: ExprId) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.ty(place)?
     let node = checker.node(place)
     let moved = root_binding(checker, place)
     if checker.walk.closure_frames.last_mut() is Some(frame) &&
@@ -94,20 +94,20 @@ local fn captured_value(
     binding: BindingId,
     by: CaptureBy,
     node: NodeId,
-) -> ExprId {
-    let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
-    let place = checker.push(.Binding(binding), ty, node)
+) -> Result<ExprId, OutOfMemory> {
+    let ty = resolved(checker, checker.body.hir.bindings[binding].ty)?
+    let place = checker.push(.Binding(binding), ty, node)?
     match by {
         .Ref | .Mut => {
             let (mutability:, borrow:) = match by {
                 .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
                 _ => (mutability: .Mutable, borrow: .Mutable),
             }
-            let ty = reference(&mut checker.names, mutability, ty)
+            let ty = reference(&mut checker.names, mutability, ty)?
             checker.push(.Ref(borrow:, place:), ty, node)
         },
         // The closure or the arm around this one may have it, and may not give it away.
-        .Value => if allowed(checker, ty, checker.names.at(node), .Captured) {
+        .Value => if allowed(checker, ty, checker.names.at(node), .Captured)? {
             taken(checker, place)
         } else {
             checker.error_expr(node)
@@ -129,20 +129,25 @@ local fn out_of_capture(
 
 /// Notes that the code being checked uses a binding: each closure around it that the binding
 /// is declared outside of captures it, as one holds what the ones inside it do.
-local fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
+local fn capture(
+    checker: &mut Checker,
+    binding: BindingId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     for nth in (0..checker.walk.closure_frames.len()).rev() {
         let frame = &checker.walk.closure_frames[nth]
         if binding.index() >= frame.first || frame.captured(binding) is Some(_) {
-            return
+            return Ok(())
         }
         // What is passed for an effect is copied, whatever a `move` says.
         let by = match frame.written, checker.body.hir.bindings[binding].role {
             .ByRef, .Named | .Made => CaptureBy.Ref,
             _, _ => .Value,
         }
-        let name = capture_name(checker, binding)
-        checker.walk.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))
+        let name = capture_name(checker, binding)?
+        checker.walk.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))?
     }
+    Ok(())
 }
 
 /// How a place whose binding is `binding` is reached in the closure being checked, where
@@ -166,28 +171,33 @@ local fn is_in_own_closure(checker: &Checker) -> bool {
 /// The code being checked changes `binding`, or what a `&mut` it holds refers to, at `at`.
 /// Each closure around it that captures it, up to one that holds a value of its own, is
 /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
-local fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) {
+local fn capture_changed(
+    checker: &mut Checker,
+    binding: BindingId,
+    at: Location,
+) -> Result<(), OutOfMemory> {
     for at_frame in (0..checker.walk.closure_frames.len()).rev() {
-        let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return }
+        let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return Ok(()) }
         let frame = &mut checker.walk.closure_frames[at_frame]
         if frame.env == .Shared {
             if frame.env_by == .Place {
                 let name = checker.body.hir.bindings[binding].name
-                checker.names.error(.Place(.ClosureChanges(name:, at:))).drop()
-                return
+                checker.names.error(.Place(.ClosureChanges(name:, at:)))?.drop()
+                return Ok(())
             }
             frame.env = .Mutable
         }
         if frame.captures[nth].by == .Value {
-            return
+            return Ok(())
         }
         frame.captures[nth].by = .Mut
     }
+    Ok(())
 }
 
 /// Keeps what the closure `nth` of the body captures, in the types known now: its settled ones
 /// take their place at the body's end. What is too large is reported, once a closure.
-local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Reported> {
+local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Stopped> {
     let ClosureBody(def:, ty: closure_ty, captures:, ..) = checker.body.hir.closures[nth]
     mut fields = Vec<TupleField>.new(checker.heap)
     mut held = Vec<ClosureEffect>.new(checker.heap)
@@ -195,31 +205,33 @@ local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Reported
         let Captured(binding:, by:, name:, ..) = checker.body.hir.captures[nth]
         let Binding(ty:, role:, ..) = checker.body.hir.bindings[binding]
         match role {
-            .Effect(effect_def) => held.push(ClosureEffect(field: name, effect_def:)),
+            .Effect(effect_def) => held.push(ClosureEffect(field: name, effect_def:))?,
             _ => { },
         }
-        let ty = resolved(checker, ty)
+        let ty = resolved(checker, ty)?
         let ty = match by {
-            .Ref => reference(&mut checker.names, .Shared, ty),
-            .Mut => reference(&mut checker.names, .Mutable, ty),
+            .Ref => reference(&mut checker.names, .Shared, ty)?,
+            .Mut => reference(&mut checker.names, .Mutable, ty)?,
             .Value => ty,
         }
-        fields.push(TupleField(name:, ty:))
+        fields.push(TupleField(name:, ty:))?
     }
     let at = checker.names.at(checker.names.program.defs[def].node)
     let program = &mut *checker.names.program
     let captures = if fields.is_empty() {
-        program.types.intern(.Unit)
+        program.types.intern(.Unit)?
     } else {
-        program.tuple(&mut fields)
+        program.tuple(&mut fields)?
     }
     let is_told = program.closures.is_refused(closure_ty)
     let kept = program.closures.insert(&mut program.types, def, closure_ty, captures, held.move())
-    if kept is Ok(_) {
-        return Ok(())
+    match kept {
+        Ok(_) => return Ok(()),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(.TooLarge) => { },
     }
     if is_told {
-        fail program.assert_reported()
+        fail .Reported(program.assert_reported())
     }
-    fail program.report(.Resolve(.TypeTooLarge(at)))
+    fail .Reported(program.report(.Resolve(.TypeTooLarge(at)))?)
 }

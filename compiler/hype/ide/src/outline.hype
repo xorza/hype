@@ -40,57 +40,60 @@ export struct Symbol {
 
 /// The symbols of a file whose tree is `ast`, each before those inside it. A tree with errors gives
 /// those it has.
-export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec<Symbol> {
+export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Result<Vec<Symbol>, OutOfMemory> {
     mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
     match ast.node(ast.root()) {
-        .File(items:, ..) => outline.add_all(items, .Function),
-        .Hon(value) => if ast.node(value) is .Call(args:, ..) { outline.add_all(args, .Function) },
+        .File(items:, ..) => outline.add_all(items, .Function)?,
+        .Hon(value) => if ast.node(value) is .Call(args:, ..) { outline.add_all(args, .Function)? },
         _ => panic("a tree is of a module or a value"),
     }
-    outline.symbols.move()
+    Ok(outline.symbols.move())
 }
 
 struct Outline { heap: Heap, ast: &Ast, text: &Str, symbols: Vec<Symbol> }
 
 impl Outline {
     /// Adds what `nodes` declare. A function among them is a `function`.
-    fn add_all(self: &mut Self, nodes: NodeList, function: SymbolKind) {
+    fn add_all(self: &mut Self, nodes: NodeList, function: SymbolKind) -> Result<(), OutOfMemory> {
         for node in self.ast.list(nodes) {
-            self.add(*node, function)
+            self.add(*node, function)?
         }
+        Ok(())
     }
 
-    fn add(self: &mut Self, id: NodeId, function: SymbolKind) {
+    fn add(self: &mut Self, id: NodeId, function: SymbolKind) -> Result<(), OutOfMemory> {
         let ast = self.ast
         match ast.node(id) {
-            .Fn(docs:, name:, ..) => self.named(id, docs, name, function, None),
-            .Test(docs:, name:, ..) => self.named(id, docs, name, .Function, None),
+            .Fn(docs:, name:, ..) => self.named(id, docs, name, function, None)?,
+            .Test(docs:, name:, ..) => self.named(id, docs, name, .Function, None)?,
             .Struct(docs:, name:, members:, ..) =>
-                self.named(id, docs, name, .Struct, Some(members)),
-            .Enum(docs:, name:, variants:, ..) => self.named(id, docs, name, .Enum, Some(variants)),
-            .Variant(docs:, name:, ..) => self.named(id, docs, name, .Variant, None),
+                self.named(id, docs, name, .Struct, Some(members))?,
+            .Enum(docs:, name:, variants:, ..) =>
+                self.named(id, docs, name, .Enum, Some(variants))?,
+            .Variant(docs:, name:, ..) => self.named(id, docs, name, .Variant, None)?,
             .FieldDecl(docs:, name:, ..) if !self.is_missing(name) =>
-                self.named(id, docs, ast.first_token(name), .Field, None),
-            .Trait(docs:, name:, items:, ..) => self.named(id, docs, name, .Trait, Some(items)),
-            .Effect(docs:, name:, items:, ..) => self.named(id, docs, name, .Effect, Some(items)),
-            .EffectSet(docs:, name:, ..) => self.named(id, docs, name, .Effect, None),
-            .AssocType(docs:, name:, ..) => self.named(id, docs, name, .AssocType, None),
-            .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, .Constant, None),
-            .ExternLet(docs:, name:, ..) => self.named(id, docs, name, .Variable, None),
-            .Labeled(name:, ..) => self.named(id, NO_NODES, name, .Entry, None),
+                self.named(id, docs, ast.first_token(name), .Field, None)?,
+            .Trait(docs:, name:, items:, ..) => self.named(id, docs, name, .Trait, Some(items))?,
+            .Effect(docs:, name:, items:, ..) => self.named(id, docs, name, .Effect, Some(items))?,
+            .EffectSet(docs:, name:, ..) => self.named(id, docs, name, .Effect, None)?,
+            .AssocType(docs:, name:, ..) => self.named(id, docs, name, .AssocType, None)?,
+            .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, .Constant, None)?,
+            .ExternLet(docs:, name:, ..) => self.named(id, docs, name, .Variable, None)?,
+            .Labeled(name:, ..) => self.named(id, NO_NODES, name, .Entry, None)?,
             .Impl(docs:, implemented:, ty:, items:, ..) if !self.is_missing(ty) => {
-                mut name = String.from(self.heap, "impl ")
+                mut name = String.from(self.heap, "impl ")?
                 if implemented is Some(implemented) {
-                    self.append(implemented, &mut name)
-                    name.append(" for ")
+                    self.append(implemented, &mut name)?
+                    name.append(" for ")?
                 }
-                self.append(ty, &mut name)
+                self.append(ty, &mut name)?
                 let name_at = ast.span(self.text, ty)
-                self.push(id, docs, name.move(), name_at, .Impl, Some(items))
+                self.push(id, docs, name.move(), name_at, .Impl, Some(items))?
             },
             // A `use`, an error, what has no name yet, and what is declared for one target alone.
             _ => { },
         }
+        Ok(())
     }
 
     /// Whether `name` could not be read, so that it stands at what comes after the item.
@@ -105,8 +108,8 @@ impl Outline {
         name: TokenId,
         kind: SymbolKind,
         inner: Option<NodeList>,
-    ) {
-        let text = String.from(self.heap, token_text(self.ast.tokens(), self.text, name))
+    ) -> Result<(), OutOfMemory> {
+        let text = String.from(self.heap, token_text(self.ast.tokens(), self.text, name))?
         self.push(id, docs, text.move(), self.ast.tokens().span(self.text, name), kind, inner)
     }
 
@@ -118,7 +121,7 @@ impl Outline {
         name_at: Span,
         kind: SymbolKind,
         inner: Option<NodeList>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let item = self.ast.span(self.text, id)
         let at = match self.ast.list(docs).first() {
             Some(first) => Span.new(self.ast.span(self.text, *first).start(), item.end()),
@@ -127,16 +130,17 @@ impl Outline {
         assert(at.start() <= name_at.start())
         assert(name_at.end() <= at.end())
         let place = self.symbols.len()
-        self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))
+        self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))?
         if inner is Some(inner) {
-            self.add_all(inner, .Method)
+            self.add_all(inner, .Method)?
         }
         let end = self.symbols.len()
         self.symbols[place].end = end
+        Ok(())
     }
 
     /// Appends a type as it is written, on one line.
-    fn append(self: &Self, node: NodeId, out: &mut String) {
+    fn append(self: &Self, node: NodeId, out: &mut String) -> Result<(), OutOfMemory> {
         let at = self.ast.span(self.text, node)
         in_one_line(&self.text[at.start()..at.end()], out)
     }
@@ -144,8 +148,8 @@ impl Outline {
 
 /// Holds the outline of `text` to `expected`: a line a symbol, what is inside another further in.
 @when(test)
-fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
-    let symbols = outline(heap, ast, text)
+fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) -> Result<(), OutOfMemory> {
+    let symbols = outline(heap, ast, text)?
     mut lines = String.new(heap)
     mut ends = Vec<usize>.new(heap)
     for nth in 0..symbols.len() {
@@ -153,17 +157,18 @@ fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
             ends.pop().drop()
         }
         for _ in 0..ends.len() {
-            lines.append("  ")
+            lines.append("  ")?
         }
         let symbol = &symbols[nth]
         let name = &text[symbol.name_at.start()..symbol.name_at.end()]
-        lines.append("${symbol.name} [${name}] ${symbol.at.start()}..${symbol.at.end()}\n")
-        ends.push(symbol.end)
+        lines.append("${symbol.name} [${name}] ${symbol.at.start()}..${symbol.at.end()}\n")?
+        ends.push(symbol.end)?
     }
     assert(lines.as_str() == expected)
+    Ok(())
 }
 
-test "an outline has what is inside what" fn(heap: Heap) {
+test "an outline has what is inside what" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "
         use std.a
         /// Doc.
@@ -181,7 +186,7 @@ test "an outline has what is inside what" fn(heap: Heap) {
         test "a b" { }
     "
     // The lines start at 0, 10, 19, 55, 78, 96, 102, 106, 121, 137, 139, 150, 165 and 186.
-    outlines(heap, &Ast.parse(heap, text), text, "
+    outlines(heap, &Ast.parse(heap, text)?, text, "
         S [S] 10..54
           a [a] 37..41
           b [b] 43..52
@@ -201,21 +206,21 @@ test "an outline has what is inside what" fn(heap: Heap) {
     ")
 }
 
-test "an outline of a broken text has what is whole" fn(heap: Heap) {
+test "an outline of a broken text has what is whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "fn a( { }\nstruct B { x: }\nfn c() { }\n"
-    let symbols = outline(heap, &Ast.parse(heap, text), text)
+    let symbols = outline(heap, &Ast.parse(heap, text)?, text)?
     let last = symbols.last() else { panic("it has some") }
     assert(last.name.as_str() == "c")
     // What has no name yet is not told by the token after it.
     let text = "struct S { a: u8, pub }\nfn c() { }\nimpl"
-    outlines(heap, &Ast.parse(heap, text), text, "S [S] 0..23\n  a [a] 11..16\nc [c] 24..34\n")
+    outlines(heap, &Ast.parse(heap, text)?, text, "S [S] 0..23\n  a [a] 11..16\nc [c] 24..34\n")
 }
 
-test "a value is outlined by its fields" fn(heap: Heap) {
+test "a value is outlined by its fields" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "Package(name: \"a.b\", has_unsafe: true)\n"
     outlines(
         heap,
-        &Ast.parse_hon(heap, text),
+        &Ast.parse_hon(heap, text)?,
         text,
         "name [name] 8..19\nhas_unsafe [has_unsafe] 21..37\n",
     )

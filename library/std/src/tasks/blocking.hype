@@ -444,7 +444,9 @@ test "a request whose thread is refused is left to another, and run here with al
     }
 }
 
-test "a thread that waits for long ends, and the next request has a new one" fn(heap: Heap) {
+test "a thread that waits for long ends, and the next request has a new one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     unsafe {
         mut standing = Standing.NotStarted
         let idle = Idle.new(&mut standing, 1)
@@ -454,7 +456,7 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         // The last thread that ended is waited for by none.
-        let pool = Box.new(heap, Pool.new(2, 1_000_000, start_thread)).leak()
+        let pool = Box.new(heap, Pool.new(2, 1_000_000, start_thread))?.leak()
         mut signal = 0_u64
         threads.new_signal(&mut signal)
         mut ended = Array<usize, 3>.filled(0)
@@ -475,6 +477,7 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         assert(ended[1] != ended[2])
         threads.end_signal(&mut signal)
     }
+    Ok(())
 }
 
 test "those that wait leave the line from any place in it" {

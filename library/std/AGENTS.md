@@ -49,8 +49,8 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 
 ## Arguments and output
 
-- **`Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program**, or the error that an argument is not UTF-8.
-- **`Env.var(name)` reads a variable of the environment**: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none.
+- **`Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program**, or the error that an argument is not UTF-8 or that there is no memory for the list.
+- **`Env.var(name)` reads a variable of the environment**: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8, or on Windows where there is no memory for the environment. A program sets none.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the words the start of a program writes on the other systems, so `Env` is one code. Half a surrogate pair is the three bytes that are not UTF-8, which `ArgsError` and `VarError` then report, as in Rust's [WTF-8](https://simonsapin.github.io/wtf-8/).
 - **`Env.var` ignores the case of a name on Windows**, as the system decides what a variable's name is and usually writes `Path`.
   - Refused: case that counts everywhere, by which `var("PATH")` finds nothing on most Windows machines.

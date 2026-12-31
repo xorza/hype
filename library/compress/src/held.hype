@@ -7,14 +7,19 @@ use core.cmp.min
 pub struct Held<A: Alloc = Heap> { bytes: Vec<u8, A>, count: usize }
 
 impl<A: Alloc + Copy> Held<A> {
-    pub fn new(alloc: A) -> Held<A> {
-        Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0), count: 0)
+    pub fn new(alloc: A) -> Result<Held<A>, OutOfMemory> {
+        Ok(Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0)?, count: 0))
     }
 
     /// Whether `len` bytes are there, and then the next call begins with none. It takes no more than those of the input.
-    pub fn hold(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> bool {
+    pub fn hold(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        len: usize,
+    ) -> Result<bool, OutOfMemory> {
         if self.bytes.len() < len + 2 * PAD {
-            self.bytes.resize(len + 2 * PAD, 0)
+            self.bytes.resize(len + 2 * PAD, 0)?
         }
         let count = min(len - self.count, input.len() - *read)
         let to = PAD + self.count
@@ -22,15 +27,20 @@ impl<A: Alloc + Copy> Held<A> {
         *read += count
         self.count += count
         if self.count < len {
-            return false
+            return Ok(false)
         }
         self.count = 0
-        true
+        Ok(true)
     }
 
     /// The number of the next `len` bytes, the lowest first.
-    pub fn number(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> Option<u64> {
-        if self.hold(input, read, len) { Some(self.number_at(0, len)) } else { None }
+    pub fn number(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        len: usize,
+    ) -> Result<Option<u64>, OutOfMemory> {
+        Ok(if self.hold(input, read, len)? { Some(self.number_at(0, len)) } else { None })
     }
 
     /// The number of `len` of the bytes that were held, up to 8, from `at` on.

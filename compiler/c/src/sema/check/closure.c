@@ -675,6 +675,20 @@ static void check_passing(Checker *c, const Node *n, const Function *f, TypeKind
                     "nothing: `&mut` lends it, as a `&mut fn`");
     }
 }
+// Whether a closure of the type `actual` is one of `target` as well. Which references a call keeps
+// is asked of what both are known to be, so what one leaves open is bound by the other first.
+static bool is_taken_as(Checker *c, Type actual, Type target) {
+    if ((actual.open || target.open) && could_be(target, actual)) {
+        (void)equate(c->arena, target, actual);
+        actual = resolve_type(c->arena, actual);
+        target = resolve_type(c->arena, target);
+        if (actual.kind != FUNCTION_TYPE || target.kind != FUNCTION_TYPE) {
+            // Of a part that is wrong, which was told where it stands, the whole is not known.
+            return true;
+        }
+    }
+    return accepts_regions(signature_of(actual), signature_of(target));
+}
 static Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
     Function *f = named_record(closure)->closure;
     Type actual = f->callable;
@@ -690,8 +704,7 @@ static Type closure_as(Checker *c, const Node *n, Type closure, Type target, Typ
         if (signature_of(target)->result.kind == UNKNOWN &&
             signature_of(target)->arity == signature_of(actual)->arity) {
             target = actual;
-        } else if (!accepts_regions(signature_of(actual), signature_of(target)) &&
-                   !require_type(c, n, target, actual)) {
+        } else if (!is_taken_as(c, actual, target) && !require_type(c, n, target, actual)) {
             return target;
         }
     }

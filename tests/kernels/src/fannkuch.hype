@@ -11,10 +11,10 @@ pub struct Flips {
     pub count_max: i32,
 }
 
-pub fn flips_of(heap: Heap, n: usize) -> Flips {
-    mut order: Vec<usize> = (0..n).collect(heap)
-    mut turned = Vec.filled(heap, n, 0_usize)
-    mut counts = Vec.filled(heap, n, 0_usize)
+pub fn flips_of(heap: Heap, n: usize) -> Result<Flips, OutOfMemory> {
+    mut order: Vec<usize> = (0..n).collect(heap)?
+    mut turned = Vec.filled(heap, n, 0_usize)?
+    mut counts = Vec.filled(heap, n, 0_usize)?
     mut flips = Flips(checksum: 0, count_max: 0)
     mut is_even = true
     mut r = n
@@ -48,7 +48,7 @@ pub fn flips_of(heap: Heap, n: usize) -> Flips {
         // The next order.
         loop {
             if r == n {
-                return flips
+                return Ok(flips)
             }
             let first = order[0]
             for i in 0..r {
@@ -66,12 +66,13 @@ pub fn flips_of(heap: Heap, n: usize) -> Flips {
     }
 }
 
-test "the counts are those of others" fn(heap: Heap) {
+test "the counts are those of others" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // As the Benchmarks Game has it of 7. Of 3, by hand: 012, 102, 021, 120, 201 and 210 take 0, 1, 0, 2, 2 and 1.
-    assert(flips_of(heap, 7) == Flips(checksum: 228, count_max: 16))
-    assert(flips_of(heap, 3) == Flips(checksum: 2, count_max: 2))
+    assert(flips_of(heap, 7)? == Flips(checksum: 228, count_max: 16))
+    assert(flips_of(heap, 3)? == Flips(checksum: 2, count_max: 2))
+    Ok(())
 }
 
-bench "Fannkuch of 7" fn(heap: Heap, bench: Bench) {
-    bench.move().run(|| flips_of(heap, hidden(7)).checksum)
+bench "Fannkuch of 7" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    bench.move().run(|| flips_of(heap, hidden(7)))
 }

@@ -123,13 +123,13 @@ impl JsonSource {
                 self.unescaped.clear()
                 is_plain = false
             }
-            self.unescaped.append(&self.cursor.text[start..end])
+            self.unescaped.append(&self.cursor.text[start..end])?
             self.cursor.at += 1
             if byte == 0x22 {
                 return Ok(.Unescaped)
             }
             let c = self.escape()?
-            self.unescaped.append(c)
+            self.unescaped.append(c)?
             start = self.cursor.at
         }
     }
@@ -339,7 +339,7 @@ impl JsonSource {
                 while self.cursor.has_next(0x7d)? {
                     let at = self.cursor.at
                     let name = self.member()?
-                    let name = String.from(self.cursor.heap, self.shown(name))
+                    let name = String.from(self.cursor.heap, self.shown(name))?
                     if members.contains(&name) {
                         let error = ReadError.new(self.cursor.heap, .Twice, at)
                         fail error.move().in_field(self.cursor.heap, &name)
@@ -347,7 +347,7 @@ impl JsonSource {
                     let value = self.any() catch error {
                         fail error.move().in_field(self.cursor.heap, &name)
                     }
-                    members.insert(name.move(), value.move())
+                    members.insert(name.move(), value.move())?
                 }
                 Ok(.Object(members.move()))
             },
@@ -358,7 +358,7 @@ impl JsonSource {
                     let value = self.any() catch error {
                         fail error.move().in_item(self.cursor.heap, items.len())
                     }
-                    items.push(value.move())
+                    items.push(value.move())?
                 }
                 Ok(.List(items.move()))
             },
@@ -473,13 +473,13 @@ impl Source for JsonSource {
             fail self.other(.Text)
         }
         let text = self.quoted()?
-        Ok(String.from(self.cursor.heap, self.shown(text)))
+        Ok(String.from(self.cursor.heap, self.shown(text))?)
     }
 
     fn digits(self: &mut Self) -> Result<String, ReadError> {
         let start = self.number_start(.Number)?
         self.pass_number()?.drop()
-        Ok(String.from(self.cursor.heap, &self.cursor.text[start..self.cursor.at]))
+        Ok(String.from(self.cursor.heap, &self.cursor.text[start..self.cursor.at])?)
     }
 
     fn is_some(self: &mut Self) -> Result<bool, ReadError> {

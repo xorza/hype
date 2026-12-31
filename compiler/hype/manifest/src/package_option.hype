@@ -30,7 +30,11 @@ export struct SetOptions {
 }
 
 impl Entry for PackageOption {
-    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+    fn read_entry(
+        reader: &mut Reader,
+        name: Id<Str>,
+        field: &NamedField,
+    ) -> Result<Option<Self>, OutOfMemory> {
         let ast = reader.ast
         let written = ast.span(reader.text, field.field)
         let value = field.value
@@ -44,13 +48,13 @@ impl Entry for PackageOption {
             _ => false,
         }
         if !is_value {
-            reader.expected(.OptionValue, value)
-            return None
+            reader.expected(.OptionValue, value)?
+            return Ok(None)
         }
-        Some(PackageOption(name:, at: field.name_at, field: field.field, written:))
+        Ok(Some(PackageOption(name:, at: field.name_at, field: field.field, written:)))
     }
 
-    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         bool.offer(cursor, offers)
     }
 
@@ -60,12 +64,16 @@ impl Entry for PackageOption {
 }
 
 impl Entry for SetOptions {
-    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
-        let options = Vec<PackageOption>.read(reader, field.value)?
-        Some(SetOptions(name:, at: field.name_at, options: options.move()))
+    fn read_entry(
+        reader: &mut Reader,
+        name: Id<Str>,
+        field: &NamedField,
+    ) -> Result<Option<Self>, OutOfMemory> {
+        let options = Vec<PackageOption>.read(reader, field.value)? else { return Ok(None) }
+        Ok(Some(SetOptions(name:, at: field.name_at, options: options.move())))
     }
 
-    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         Vec<PackageOption>.offer(cursor, offers)
     }
 

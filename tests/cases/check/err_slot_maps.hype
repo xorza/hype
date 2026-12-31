@@ -9,12 +9,13 @@ struct Item { health: i32 }
 @must_close
 struct Open { handle: i32 }
 
-fn wrong(heap: Heap) {
+fn wrong(heap: Heap) -> Result<(), OutOfMemory> {
     mut items: SlotMap<Item> = SlotMap.new(heap)
     let numbers: SlotMap<i32> = SlotMap.new(heap)
-    let one = items.add(Item(health: 1))
+    let one = items.add(Item(health: 1))?
     numbers.get(one).drop()
     let made: Id<Item> = Id(slot: 16, version: 0)
+    Ok(())
 }
 
 fn closed(heap: Heap) {

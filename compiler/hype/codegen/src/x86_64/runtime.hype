@@ -33,154 +33,158 @@ impl Runtime {
 
     /// The system starts the program here, with the stack it made. Windows leaves nothing on it
     /// to keep in `words`.
-    local fn start(self: &mut Self, start: Start) {
+    local fn start(self: &mut Self, start: Start) -> Result<(), OutOfMemory> {
         let Start(words:, then:) = start
-        let lacking = self.asm.code.label()
-        let not_moved = self.asm.code.label()
+        let lacking = self.asm.code.label()?
+        let not_moved = self.asm.code.label()?
         match self.system {
             .Linux => {
                 // What the loader left, which it asks the C library to run at the program's end.
-                self.asm.mov(R9, RDX)
+                self.asm.mov(R9, RDX)?
                 // No caller's frame is above it.
-                self.asm.mov_imm(RBP, 0)
-                floor.check(self.asm, lacking)
-                linux.move_addresses(self.asm, self.names.moved(), not_moved)
-                linux.started(self.asm)
-                self.asm.address_of(RBX, words)
-                self.asm.store(.X, RAX, Mem(base: RBX, offset: 0))
-                self.asm.store(.X, RCX, Mem(base: RBX, offset: 8))
-                self.asm.store(.X, RDX, Mem(base: RBX, offset: 16))
+                self.asm.mov_imm(RBP, 0)?
+                floor.check(self.asm, lacking)?
+                linux.move_addresses(self.asm, self.names.moved()?, not_moved)?
+                linux.started(self.asm)?
+                self.asm.address_of(RBX, words)?
+                self.asm.store(.X, RAX, Mem(base: RBX, offset: 0))?
+                self.asm.store(.X, RCX, Mem(base: RBX, offset: 8))?
+                self.asm.store(.X, RDX, Mem(base: RBX, offset: 16))?
             },
             .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
-                self.asm.enter(&[], windows.FRAME_SIZE)
-                floor.check(self.asm, lacking)
+                self.asm.enter(&[], windows.FRAME_SIZE)?
+                floor.check(self.asm, lacking)?
             },
         }
         match then {
             .Run(main) => {
-                run(self.asm, main, AnyReg.general(RAX))
-                self.exit()
+                run(self.asm, main, AnyReg.general(RAX))?
+                self.exit()?
             },
-            .Library(main) => linux.start_library(self.asm, self.names, main),
+            .Library(main) => linux.start_library(self.asm, self.names, main)?,
         }
         if self.system == .Linux {
             self.asm.code.bind(not_moved)
-            self.end_told(NOT_MOVED)
+            self.end_told(NOT_MOVED)?
         }
         self.asm.code.bind(lacking)
         self.end_told(floor.LACKING)
     }
 
     /// Prints a line to the standard error and ends the program.
-    fn end_told(self: &mut Self, line: &Str) {
-        let line = self.names.text(line)
-        self.asm.address_of(RDI, line)
-        self.read_line()
+    fn end_told(self: &mut Self, line: &Str) -> Result<(), OutOfMemory> {
+        let line = self.names.text(line)?
+        self.asm.address_of(RDI, line)?
+        self.read_line()?
         self.end_panicked()
     }
 
     /// Prints the line at `rdi`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
-    local fn panic(self: &mut Self, lock: Option<Id<Named>>) {
+    local fn panic(self: &mut Self, lock: Option<Id<Named>>) -> Result<(), OutOfMemory> {
         let frame_size = self.frame_size()
         // What a debugger shows of the caller is right with the two that this writes to.
-        self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)
-        self.read_line()
+        self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)?
+        self.read_line()?
         if lock is Some(lock) {
-            self.asm.call(lock)
+            self.asm.call(lock)?
         }
         self.end_panicked()
     }
 
     /// Leaves the line at `rdi` in the two registers that it is printed from, which a call keeps.
-    fn read_line(self: &mut Self) {
-        self.asm.load(.W, .Zero, LEN, Mem(base: RDI, offset: 0))
+    fn read_line(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.asm.load(.W, .Zero, LEN, Mem(base: RDI, offset: 0))?
         self.asm.address(BYTES, Mem(base: RDI, offset: i64.from(LINE_LEN_SIZE)))
     }
 
     /// Prints the `LEN` bytes at `BYTES` to the standard error and ends the program.
-    fn end_panicked(self: &mut Self) {
-        self.write_panic()
-        self.asm.mov_imm(RAX, EXIT_PANIC)
+    fn end_panicked(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.write_panic()?
+        self.asm.mov_imm(RAX, EXIT_PANIC)?
         self.exit()
     }
 
     /// Where a library starts a thread, with a word: runs `run`, given the word, and ends the thread.
     /// glibc's thread ends as this returns 0, and a function of Hype keeps every register it has kept.
     /// Windows' ends here, so the registers it would have back are never missed.
-    local fn thread_entry(self: &mut Self, run: Id<Named>) {
+    local fn thread_entry(self: &mut Self, run: Id<Named>) -> Result<(), OutOfMemory> {
         match self.system {
             .Linux => {
-                self.asm.enter(&[], 0)
-                self.asm.call(run)
-                self.asm.mov_imm(RAX, 0)
-                self.asm.leave(&[], 0)
+                self.asm.enter(&[], 0)?
+                self.asm.call(run)?
+                self.asm.mov_imm(RAX, 0)?
+                self.asm.leave(&[], 0)?
             },
             .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
-                self.asm.enter(&[], windows.FRAME_SIZE)
-                self.asm.mov(RDI, RCX)
-                self.asm.call(run)
-                windows.exit_thread(self.asm, self.names)
+                self.asm.enter(&[], windows.FRAME_SIZE)?
+                self.asm.mov(RDI, RCX)?
+                self.asm.call(run)?
+                windows.exit_thread(self.asm, self.names)?
             },
         }
+        Ok(())
     }
 
     /// What the system calls at a fault, on a stack that has room.
-    local fn fault_entry(self: &mut Self, run: Id<Named>) {
+    local fn fault_entry(self: &mut Self, run: Id<Named>) -> Result<(), OutOfMemory> {
         match self.system {
             .Linux => {
                 // The number of the signal, what is said of it, and the registers.
-                self.asm.enter(&[], 0)
-                self.asm.mov(RDI, RSI)
-                self.asm.mov(RSI, RDX)
-                self.asm.call(run)
-                self.asm.leave(&[], 0)
+                self.asm.enter(&[], 0)?
+                self.asm.mov(RDI, RSI)?
+                self.asm.mov(RSI, RDX)?
+                self.asm.call(run)?
+                self.asm.leave(&[], 0)?
             },
             .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
-                let other = self.asm.code.label()
-                self.asm.enter(&[], windows.FRAME_SIZE)
-                windows.if_no_overflow(self.asm, other)
+                let other = self.asm.code.label()?
+                self.asm.enter(&[], windows.FRAME_SIZE)?
+                windows.if_no_overflow(self.asm, other)?
                 // `run` returns from no such fault.
-                self.asm.mov(RDI, RCX)
-                self.asm.mov(RSI, RCX)
-                self.asm.call(run)
+                self.asm.mov(RDI, RCX)?
+                self.asm.mov(RSI, RCX)?
+                self.asm.call(run)?
                 self.asm.code.bind(other)
-                self.asm.mov_imm(RAX, windows.CONTINUE_SEARCH)
-                self.asm.leave(&[], windows.FRAME_SIZE)
+                self.asm.mov_imm(RAX, windows.CONTINUE_SEARCH)?
+                self.asm.leave(&[], windows.FRAME_SIZE)?
             },
         }
+        Ok(())
     }
 
     /// Writes the `LEN` bytes at `BYTES` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked.
-    fn write_panic(self: &mut Self) {
-        let more = self.asm.code.label()
-        let done = self.asm.code.label()
+    fn write_panic(self: &mut Self) -> Result<(), OutOfMemory> {
+        let more = self.asm.code.label()?
+        let done = self.asm.code.label()?
         self.asm.code.bind(more)
         match self.system {
-            .Linux => linux.write(self.asm, STDERR, BYTES, LEN),
+            .Linux => linux.write(self.asm, STDERR, BYTES, LEN)?,
             .Macos => panic("no code is written for macOS on x86-64"),
-            .Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
+            .Windows => windows.write_error(self.asm, self.names, BYTES, LEN)?,
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
-        self.asm.arith_imm(.Cmp, RAX, 0)
-        self.asm.branch_if(.Le, done)
-        self.asm.arith(.Add, BYTES, RAX)
-        self.asm.arith(.Sub, LEN, RAX)
-        self.asm.branch_if(.Ne, more)
+        self.asm.arith_imm(.Cmp, RAX, 0)?
+        self.asm.branch_if(.Le, done)?
+        self.asm.arith(.Add, BYTES, RAX)?
+        self.asm.arith(.Sub, LEN, RAX)?
+        self.asm.branch_if(.Ne, more)?
         self.asm.code.bind(done)
+        Ok(())
     }
 
     /// Ends the program with the status in `rax`, where a function returned it.
-    fn exit(self: &mut Self) {
+    fn exit(self: &mut Self) -> Result<(), OutOfMemory> {
         match self.system {
-            .Linux => linux.exit(self.asm),
+            .Linux => linux.exit(self.asm)?,
             .Macos => panic("no code is written for macOS on x86-64"),
-            .Windows => windows.exit(self.asm, self.names),
+            .Windows => windows.exit(self.asm, self.names)?,
         }
+        Ok(())
     }
 }

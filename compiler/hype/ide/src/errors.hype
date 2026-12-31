@@ -10,7 +10,7 @@ pub struct Renaming { pub old: String, pub new: String }
 
 impl Renaming {
     /// `text` with each word `old` as `new`.
-    fn of(self: &Self, heap: Heap, text: &Str) -> String {
+    fn of(self: &Self, heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
         let old = self.old.as_str()
         let bytes = text.as_bytes()
         mut changed = String.new(heap)
@@ -22,15 +22,24 @@ impl Renaming {
             let is_whole = (at == 0 || !is_word(char.from(bytes[at - 1]))) &&
                 (end == bytes.len() || !is_word(char.from(bytes[end])))
             if is_whole {
-                changed.append(&text[done..at])
-                changed.append(self.new.as_str())
+                changed.append(&text[done..at])?
+                changed.append(self.new.as_str())?
                 done = end
             }
             start = end
         }
-        changed.append(&text[done..])
-        changed
+        changed.append(&text[done..])?
+        Ok(changed.move())
     }
+}
+
+/// Whether `b` is the message `a`, or that with the names that `renaming` changes.
+fn is_one(heap: Heap, a: &Str, b: &Str, renaming: Option<&Renaming>) -> Result<bool, OutOfMemory> {
+    if a == b {
+        return Ok(true)
+    }
+    let renaming = renaming else { return Ok(false) }
+    Ok(renaming.of(heap, a)? == renaming.of(heap, b)?)
 }
 
 /// What is wrong with a program that had `errors`, where it has more. A message is the same one where it differs by what
@@ -39,37 +48,34 @@ pub fn new_error(
     errors: &[String],
     after: &Program,
     renaming: Option<&Renaming>,
-) -> Option<String> {
-    let is_one = |a: &String, b: &String| a == b || match renaming {
-        Some(renaming) => renaming.of(after.heap, a) == renaming.of(after.heap, b),
-        None => false,
-    }
-    let found = errors_of(after)
+) -> Result<Option<String>, OutOfMemory> {
+    let found = errors_of(after)?
     if found.len() <= errors.len() {
-        return None
+        return Ok(None)
     }
     mut nth = 0_usize
-    while nth < errors.len() && is_one(&errors[nth], &found[nth]) {
+    while nth < errors.len() && is_one(after.heap, &errors[nth], &found[nth], renaming)? {
         nth += 1
     }
-    Some(would_be_wrong(after.heap, &found[nth]))
+    Ok(Some(would_be_wrong(after.heap, &found[nth])?))
 }
 
-pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
+pub fn would_be_wrong(heap: Heap, message: &Str) -> Result<String, OutOfMemory> {
     String.from(heap, "the program would be wrong: ${message}")
 }
 
 /// The errors of a program and no warning: a call that is the last of what a `use` names may go.
-pub fn errors_of(program: &Program) -> Vec<String> {
-    let errors = diagnostics(program)
-        .iter()
-        .filter(|diagnostic| diagnostic.severity == .Error)
-        .map(|diagnostic| String.from(program.heap, diagnostic.message.as_str()))
-        .collect(program.heap)
-    errors
+pub fn errors_of(program: &Program) -> Result<Vec<String>, OutOfMemory> {
+    mut errors = Vec<String>.new(program.heap)
+    for diagnostic in &diagnostics(program)? {
+        if diagnostic.severity == .Error {
+            errors.push(String.from(program.heap, diagnostic.message.as_str())?)?
+        }
+    }
+    Ok(errors.move())
 }
 
-pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
+pub fn place_text(program: &Program, file: FileId, offset: usize) -> Result<String, OutOfMemory> {
     let source = &program.sources.files()[file]
     let at = source.line_col(offset)
     String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")

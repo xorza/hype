@@ -169,7 +169,7 @@ impl Abilities {
     }
 }
 
-test "a client is what its `initialize` says" fn(heap: Heap) {
+test "a client is what its `initialize` says" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (said:, client:) in &[
         (said: "", client: Client()),
         (
@@ -232,9 +232,10 @@ test "a client is what its `initialize` says" fn(heap: Heap) {
             client: Client(redraws_hints: true),
         ),
     ] {
-        let message = String.from(heap, "{\"params\":{\"capabilities\":{${said}}}}")
+        let message = String.from(heap, "{\"params\":{\"capabilities\":{${said}}}}")?
         let read = Client.read(heap, &message)
         assert(read.move() is Ok(read) && read == *client)
     }
     assert(Client.read(heap, "{\"params\":{}}") is Err(.BadParams))
+    Ok(())
 }

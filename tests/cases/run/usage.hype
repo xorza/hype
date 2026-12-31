@@ -7,10 +7,11 @@ use std.out.Out
 use std.usage.Usage
 
 // No package here sets the option `counts_heap` of `std`, so nothing counts the heap.
-fn main{Out, Usage}(heap: Heap) {
+fn main{Out, Usage}(heap: Heap) -> Result<(), OutOfMemory> {
     let start = Usage.processor_time()
-    let text = String.from(heap, "a block")
+    let text = String.from(heap, "a block")?
     let is_counted = Usage.heap() is Some(_)
     let goes_on = Usage.processor_time().ns >= start.ns
     Out.print("${text}: ${is_counted} ${goes_on}\n")
+    Ok(())
 }

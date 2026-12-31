@@ -24,56 +24,56 @@ local fn write_arm(
     witness: &Witness,
     out: &mut String,
     named: &mut Vec<DefId>,
-) -> Option<()> {
+) -> Result<Option<()>, OutOfMemory> {
     let program = of.program
     let (ctor:, ty:, fields:) = match witness {
         .Wild | .Later(_) => {
-            out.append('_')
-            return Some(())
+            out.append('_')?
+            return Ok(Some(()))
         },
-        .Unlisted | .Ctor(ctor: .Int(_), ..) => return None,
+        .Unlisted | .Ctor(ctor: .Int(_), ..) => return Ok(None),
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
     }
     mut is_of_another = false
     match ctor, program.types[ty] {
         .Truth(value), _ => {
-            out.append("${value}")
-            return Some(())
+            out.append("${value}")?
+            return Ok(Some(()))
         },
         .Variant(variant), .Adt(def:, ..) => {
             let name = variant_name(program, ty, variant)
             // `Some` and its like are names alone.
             if program.lang.get(.OptionTy) != Some(def) &&
                     program.lang.get(.ResultTy) != Some(def) {
-                out.append('.')
+                out.append('.')?
             }
-            out.append(name)
+            out.append(name)?
             if fields.is_empty() {
-                return Some(())
+                return Ok(Some(()))
             }
             if fields.len() == 1 {
-                out.append('(')
-                write_arm(of, &fields[0], out, named)?
-                out.append(')')
-                return Some(())
+                out.append('(')?
+                (write_arm(of, &fields[0], out, named)? else { return Ok(None) })
+                out.append(')')?
+                return Ok(Some(()))
             }
         },
         .Single, .Unit => {
-            out.append("()")
-            return Some(())
+            out.append("()")?
+            return Ok(Some(()))
         },
         .Single, .Ref(..) => return write_arm(of, &fields[0], out, named),
         .Single, .Adt(def:, ..) => {
             is_of_another = program.package_of(def) != of.package
-            out.append(&program.symbols[program.defs[def].name])
+            out.append(&program.symbols[program.defs[def].name])?
             if !named.contains(&def) {
-                named.push(def)
+                named.push(def)?
             }
         },
         .Single, .Tuple(..) => { },
         _, _ => panic("a value that is missing is of a type taken apart"),
     }
-    out.append('(')
+    out.append('(')?
     mut separator = ""
     mut has_rest = is_of_another
     for nth in 0..fields.len() {
@@ -85,15 +85,15 @@ local fn write_arm(
             .Variant(variant) => &program.symbols[variant_fields(program, ty, variant)[nth].name],
             _ => field_name(program, ty, nth),
         }
-        out.append("${separator}${name}: ")
-        write_arm(of, &fields[nth], out, named)?
+        out.append("${separator}${name}: ")?
+        (write_arm(of, &fields[nth], out, named)? else { return Ok(None) })
         separator = ", "
     }
     if has_rest {
-        out.append("${separator}..")
+        out.append("${separator}..")?
     }
-    out.append(')')
-    Some(())
+    out.append(')')?
+    Ok(Some(()))
 }
 
 /// A witness as a pattern is written, and the first enum in it that may gain a variant.
@@ -102,67 +102,67 @@ local fn write_witness(
     witness: &Witness,
     out: &mut String,
     grows: &mut Option<DefId>,
-) {
+) -> Result<(), OutOfMemory> {
     let (ctor:, ty:, fields:) = match witness {
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
         .Wild | .Unlisted => {
-            out.append('_')
-            return
+            out.append('_')?
+            return Ok(())
         },
         .Later(def) => {
             if grows is None {
                 *grows = Some(*def)
             }
-            out.append('_')
-            return
+            out.append('_')?
+            return Ok(())
         },
     }
     let kind = program.types[ty]
     match ctor {
         .Truth(value) => {
-            out.append("${value}")
-            return
+            out.append("${value}")?
+            return Ok(())
         },
         .Int(bits) => match kind {
             .Int(int_ty) => {
-                out.append("${int.value(int_ty, bits)}")
-                return
+                out.append("${int.value(int_ty, bits)}")?
+                return Ok(())
             },
             _ => panic("only an integer has an integer's constructor"),
         },
         .Variant(variant) => match kind {
             .Adt(def:, ..) => {
                 let enum_name = &program.symbols[program.defs[def].name]
-                out.append("${enum_name}.${variant_name(program, ty, variant)}")
+                out.append("${enum_name}.${variant_name(program, ty, variant)}")?
                 if fields.is_empty() {
-                    return
+                    return Ok(())
                 }
             },
             _ => panic("only an enum has variants"),
         },
         .Single => match kind {
             .Unit => {
-                out.append("()")
-                return
+                out.append("()")?
+                return Ok(())
             },
             // It is matched by what it refers to.
             .Ref(..) => {
-                write_witness(program, &fields[0], out, grows)
-                return
+                write_witness(program, &fields[0], out, grows)?
+                return Ok(())
             },
-            .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name]),
+            .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name])?,
             .Tuple(..) => { },
             _ => panic("no other type has one constructor"),
         },
         .Float(..) | .Char(..) | .Text(..) => panic("no witness names a float, a `char` or a text"),
     }
-    out.append('(')
+    out.append('(')?
     mut has_rest = false
     mut separator = ""
     for nth in 0..fields.len() {
         let name = match ctor {
             .Variant(variant) => if fields.len() == 1 {
-                write_witness(program, &fields[0], out, grows)
+                write_witness(program, &fields[0], out, grows)?
                 break
             } else {
                 &program.symbols[variant_fields(program, ty, variant)[nth].name]
@@ -172,13 +172,13 @@ local fn write_witness(
         if &fields[nth] is .Wild | .Unlisted {
             has_rest = true
         } else {
-            out.append("${separator}${name}: ")
-            write_witness(program, &fields[nth], out, grows)
+            out.append("${separator}${name}: ")?
+            write_witness(program, &fields[nth], out, grows)?
             separator = ", "
         }
     }
     if has_rest {
-        out.append("${separator}..")
+        out.append("${separator}..")?
     }
     out.append(')')
 }

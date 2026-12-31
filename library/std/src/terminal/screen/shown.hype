@@ -3,10 +3,9 @@
 use core.mem.{align_of, size_of}
 use core.sync.Atomic
 use erased.Erased
-use intrinsics.{heap_alloc, heap_free, out_of_memory}
+use intrinsics.{heap_alloc, heap_free}
 use runtime
 use runtime.Change
-use tasks.WaitError
 use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.scheduler.Scheduler
@@ -14,7 +13,7 @@ use tasks.task.{Task, begin, this_task}
 use tasks.waiters.Waited
 use terminal.Size
 use terminal.event.Event
-use terminal.screen.{OpenError, ScreenOptions}
+use terminal.screen.{InputError, OpenError, ScreenOptions}
 use terminal.screen.device.{Came, Device}
 use terminal.screen.sequences.Sequences
 use thread_start.Call
@@ -39,7 +38,7 @@ local struct Shown {
 impl Shown {
     local unsafe fn open(heap: Heap, options: ScreenOptions) -> Result<(), OpenError> {
         unsafe {
-            let shown = &mut *made()
+            let shown = &mut *made()?
             if shown.is_open.swap(true) {
                 fail .IsOpen
             }
@@ -68,7 +67,7 @@ impl Shown {
             self.is_changed.store(true)
             device.change(resized) catch why {
                 self.end(scheduler, &device)
-                fail .Io(why)
+                fail OpenError.from(why)
             }
             Ok(())
         }
@@ -77,7 +76,7 @@ impl Shown {
     local unsafe fn close() {
         unsafe {
             let scheduler = &*Scheduler.of_program()
-            let shown = &mut *made()
+            let shown = &mut *opened()
             let device = shown.device else { panic("the `Screen` was opened") }
             shown.end(scheduler, &device)
             shown.came = None
@@ -93,7 +92,7 @@ impl Shown {
         }
     }
 
-    local async unsafe fn next() -> Result<Event, WaitError> {
+    local async unsafe fn next() -> Result<Event, InputError> {
         let task = this_task().await()
         unsafe {
             if Task.is_of_world(task) {
@@ -101,12 +100,12 @@ impl Shown {
             }
             begin(task).await()?
             let scheduler = &*(*task).scheduler
-            let shown = &mut *made()
+            let shown = &mut *opened()
             let device = shown.device else { panic("the `Screen` is open") }
             mut is_all = false
             loop {
                 let came = shown.came.as_mut() else { panic("the `Screen` is open") }
-                if came.next(is_all) is Some(event) {
+                if came.next(is_all)? is Some(event) {
                     return Ok(event.move())
                 }
                 if shown.is_ended {
@@ -122,6 +121,8 @@ impl Shown {
                 let is_waiting = came.is_waiting()
                 mut given = Came.Nothing
                 let bytes = shown.bytes.as_mut_slice()
+                // Before it is read, or it would be lost.
+                came.make_room(bytes.len())?
                 mut wait = || unsafe { given = device.wait(bytes, is_waiting) }
                 let call = Call.new(&mut wait)
                 mut request = Request.new(&call, task, None)
@@ -138,7 +139,7 @@ impl Shown {
                 }).await().drop()
                 is_all = given == .Nothing
                 match given {
-                    .Typed(len) => came.push(&shown.bytes.as_slice()[..len]),
+                    .Typed(len) => came.push(&shown.bytes.as_slice()[..len])?,
                     .Nothing => { },
                     // What it was for is looked at next.
                     .Woken => shown.is_woken.store(false),
@@ -151,7 +152,7 @@ impl Shown {
     /// Ends the wait for what is typed, or the next. The handler of a signal calls it, so it takes no lock.
     unsafe fn wake() {
         unsafe {
-            let shown = &*made()
+            let shown = &*opened()
             if shown.device is Some(device) && !shown.is_woken.swap(true) {
                 device.wake()
             }
@@ -159,13 +160,18 @@ impl Shown {
     }
 }
 
-/// The program's one.
-unsafe fn made() -> *mut Shown {
+/// The program's one, which was opened.
+unsafe fn opened() -> *mut Shown {
+    unsafe { (*(runtime.kept_change() else { panic("the `Screen` was opened") })).at() }.cast()
+}
+
+/// The program's one, made where nobody asked for it before.
+unsafe fn made() -> Result<*mut Shown, OutOfMemory> {
     unsafe {
-        if runtime.kept_change() is Some(kept) {
-            return (*kept).at().cast()
+        if runtime.kept_change() is Some(_) {
+            return Ok(opened())
         }
-        let room = heap_alloc(size_of<Shown>(), align_of<Shown>()) else { out_of_memory() }
+        let room = heap_alloc(size_of<Shown>(), align_of<Shown>()) else { fail OutOfMemory() }
         let shown: *mut Shown = room.cast()
         let change: &dyn Change = &*shown
         shown.write(
@@ -181,10 +187,10 @@ unsafe fn made() -> *mut Shown {
                 bytes: Array.filled(0),
             ),
         )
-        let first = runtime.keep_change(&(*shown).kept) else { return shown }
+        let first = runtime.keep_change(&(*shown).kept) else { return Ok(shown) }
         // Another thread made one meanwhile.
         heap_free(room, size_of<Shown>(), align_of<Shown>())
-        (*first).at().cast()
+        Ok((*first).at().cast())
     }
 }
 
@@ -200,14 +206,21 @@ extern fn resized(_signal: i32) {
     unsafe { Shown.wake() }
 }
 
+/// 0 where there is no memory for it.
+@when(test)
+fn address_of_made() -> usize {
+    match unsafe { made() } {
+        Ok(shown) => shown.address(),
+        Err(_) => 0,
+    }
+}
+
 test "of two threads that ask first at once both get the one" fn{Threads}() {
     for _ in 0..100_u32 {
         // As before anybody asked. What was made is left, as in a program.
         unsafe { runtime.forget_change() }
-        let (left:, right:) = Threads.join(
-            || unsafe { made() }.address(),
-            || unsafe { made() }.address(),
-        )
+        let (left:, right:) = Threads.join(|| address_of_made(), || address_of_made())
         assert(left == right)
+        assert(left != 0)
     }
 }

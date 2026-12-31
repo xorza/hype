@@ -23,7 +23,7 @@ pub struct Operators { local program: &mut Program, local mir: &mut Mir }
 local struct Written { dest: Place, next: BlockId, pub node: NodeId }
 
 impl Operators {
-    pub fn run(program: &mut Program, mir: &mut Mir) {
+    pub fn run(program: &mut Program, mir: &mut Mir) -> Result<(), OutOfMemory> {
         mut operators = Operators(program:, mir:)
         let block_count = operators.mir.blocks.len()
         for each in 0..block_count {
@@ -33,7 +33,7 @@ impl Operators {
                 written.terminator else { continue }
             let node = written.node
             let called = Instance(def:, args: generics)
-            let operator = builtin_operator(operators.program, called) else { continue }
+            let operator = builtin_operator(operators.program, called)? else { continue }
             if operator.runs() is Some(item) {
                 let def = operators.program.lang.get(item)
                 operators.mir.blocks[block].terminator = .Call(
@@ -56,9 +56,9 @@ impl Operators {
             let rhs = if operands.len() == 1 { None } else { Some(operands[1]) }
             let first = match rhs {
                 Some(rhs) => if operator == .Show {
-                    operators.show(heap, lhs, rhs, written)
+                    operators.show(heap, lhs, rhs, written)?
                 } else {
-                    operators.binary(heap, operator, lhs, rhs, written)
+                    operators.binary(heap, operator, lhs, rhs, written)?
                 },
                 None => {
                     let value = match operator {
@@ -67,11 +67,12 @@ impl Operators {
                         .IntoIter => .Use(lhs),
                         _ => panic("it takes two operands"),
                     }
-                    operators.assign(dest, value, written)
+                    operators.assign(dest, value, written)?
                 },
             }
             operators.mir.blocks[block].terminator = .Goto(first)
         }
+        Ok(())
     }
 
     fn binary(
@@ -81,22 +82,22 @@ impl Operators {
         lhs: Operand,
         rhs: Operand,
         written: Written,
-    ) -> BlockId {
+    ) -> Result<BlockId, OutOfMemory> {
         match operator {
             .Binary(op) => {
                 let is_lent = op.is_comparison()
-                let lhs = if is_lent { Operand.Copy(self.lent(heap, lhs)) } else { lhs }
-                let rhs = if is_lent { Operand.Copy(self.lent(heap, rhs)) } else { rhs }
+                let lhs = if is_lent { Operand.Copy(self.lent(heap, lhs)?) } else { lhs }
+                let rhs = if is_lent { Operand.Copy(self.lent(heap, rhs)?) } else { rhs }
                 self.assign(written.dest, .Binary(op:, lhs:, rhs:), written)
             },
             .Assign(op) => {
-                let place = self.lent(heap, lhs)
+                let place = self.lent(heap, lhs)?
                 let lhs = Operand.Copy(place)
                 self.assign(place, .Binary(op:, lhs:, rhs:), written)
             },
             .Cmp => {
-                let lhs = Operand.Copy(self.lent(heap, lhs))
-                let rhs = Operand.Copy(self.lent(heap, rhs))
+                let lhs = Operand.Copy(self.lent(heap, lhs)?)
+                let rhs = Operand.Copy(self.lent(heap, rhs)?)
                 self.cmp(lhs, rhs, written)
             },
             .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => panic("it is no binary operator"),
@@ -111,11 +112,11 @@ impl Operators {
         value: Operand,
         out: Operand,
         written: Written,
-    ) -> BlockId {
+    ) -> Result<BlockId, OutOfMemory> {
         let show_piece = shown_by(self.program, .ShowPiece)
         let piece_def = shown_by(self.program, .Piece)
-        let ty = self.program.types.intern(.Adt(def: piece_def, args: NO_ARGS))
-        let place = self.lent(heap, value)
+        let ty = self.program.types.intern(.Adt(def: piece_def, args: NO_ARGS))?
+        let place = self.lent(heap, value)?
         let shown = self.mir.place_ty(self.program, place)
         let kind = PieceKind.of(self.program.types[shown]) else {
             panic("the type is one shown so")
@@ -127,46 +128,46 @@ impl Operators {
                 let widened = self.program.types.intern(match to {
                     .Int(ty) => .Int(ty),
                     .Float(ty) => .Float(ty),
-                })
+                })?
                 if widened == shown {
                     Operand.Copy(place)
                 } else {
-                    let widened = self.mir.push_local(widened)
+                    let widened = self.mir.push_local(widened)?
                     let value = Rvalue.Convert(
                         conversion: .Exact,
                         operand: .Copy(place),
                         to: .Number(to),
                     )
-                    statements.push(.Assign(place: widened, value:))
+                    statements.push(.Assign(place: widened, value:))?
                     Operand.Copy(widened)
                 }
             },
             None => .Copy(place),
         }
         let width = Value.Int(ty: .Usize, bits: 0)
-        let width = Operand.Const(self.program.types.values.intern(width))
-        let piece = self.mir.push_local(ty)
+        let width = Operand.Const(self.program.types.values.intern(width)?)
+        let piece = self.mir.push_local(ty)?
         let fields = match kind.number(&self.program.lang_shapes) {
             Some(_) => {
                 let def = shown_by(self.program, .Fill)
-                let ty = self.program.types.intern(.Adt(def:, args: NO_ARGS))
-                let fill = self.mir.push_local(ty)
+                let ty = self.program.types.intern(.Adt(def:, args: NO_ARGS))?
+                let fill = self.mir.push_local(ty)?
                 let variant = FillKind.Spaces.variant_index()
-                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.push(&[]))
-                statements.push(.Assign(place: fill, value: made))
-                self.mir.operands.push(&[value, width, .Copy(fill)])
+                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.push(&[])?)
+                statements.push(.Assign(place: fill, value: made))?
+                self.mir.operands.push(&[value, width, .Copy(fill)])?
             },
-            None => self.mir.operands.push(&[value, width]),
+            None => self.mir.operands.push(&[value, width])?,
         }
         let made = Rvalue.Variant(ty:, variant: kind.variant_index(), fields:)
-        statements.push(.Assign(place: piece, value: made))
-        let lent = self.program.types.intern(.Ref(mutability: .Shared, pointee: ty))
-        let lent = self.mir.push_local(lent)
+        statements.push(.Assign(place: piece, value: made))?
+        let lent = self.program.types.intern(.Ref(mutability: .Shared, pointee: ty))?
+        let lent = self.mir.push_local(lent)?
         let reference = Rvalue.Ref(borrow: .Shared, place: piece)
-        statements.push(.Assign(place: lent, value: reference))
+        statements.push(.Assign(place: lent, value: reference))?
         let call = Terminator.Call(
             callee: .Item(def: show_piece, args: NO_ARGS),
-            args: self.mir.operands.push(&[.Copy(lent), out]),
+            args: self.mir.operands.push(&[.Copy(lent), out])?,
             dest: written.dest,
             next: written.next,
         )
@@ -175,26 +176,31 @@ impl Operators {
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,
     /// and else `Greater`.
-    fn cmp(self: &mut Self, lhs: Operand, rhs: Operand, written: Written) -> BlockId {
+    fn cmp(
+        self: &mut Self,
+        lhs: Operand,
+        rhs: Operand,
+        written: Written,
+    ) -> Result<BlockId, OutOfMemory> {
         let def = self.program.lang.get(.Ordering)
         let def = def else { panic("a checked `Ord` gives an `Ordering`") }
-        let ty = self.program.types.intern(.Adt(def:, args: NO_ARGS))
-        let fields = self.mir.operands.push(&[])
+        let ty = self.program.types.intern(.Adt(def:, args: NO_ARGS))?
+        let fields = self.mir.operands.push(&[])?
         let less = {
             let value = Rvalue.Variant(ty:, variant: 0, fields:)
-            self.assign(written.dest, value, written)
+            self.assign(written.dest, value, written)?
         }
         let equal = {
             let value = Rvalue.Variant(ty:, variant: 1, fields:)
-            self.assign(written.dest, value, written)
+            self.assign(written.dest, value, written)?
         }
         let greater = {
             let value = Rvalue.Variant(ty:, variant: 2, fields:)
-            self.assign(written.dest, value, written)
+            self.assign(written.dest, value, written)?
         }
-        let bool_ty = self.program.types.intern(.Bool)
+        let bool_ty = self.program.types.intern(.Bool)?
         let is_equal = Rvalue.Binary(op: .Eq, lhs:, rhs:)
-        let otherwise = self.choose(is_equal, bool_ty, equal, greater, written)
+        let otherwise = self.choose(is_equal, bool_ty, equal, greater, written)?
         let is_less = Rvalue.Binary(op: .Lt, lhs:, rhs:)
         self.choose(is_less, bool_ty, less, otherwise, written)
     }
@@ -207,22 +213,27 @@ impl Operators {
         then: BlockId,
         otherwise: BlockId,
         written: Written,
-    ) -> BlockId {
-        let holds = self.mir.push_local(bool_ty)
-        let cases = self.mir.cases.push(&[Case(value: 1, target: then)])
+    ) -> Result<BlockId, OutOfMemory> {
+        let holds = self.mir.push_local(bool_ty)?
+        let cases = self.mir.cases.push(&[Case(value: 1, target: then)])?
         let switch = Terminator.Switch(value: .Copy(holds), cases:, otherwise:)
         let test = Statement.Assign(place: holds, value: cond)
         self.mir.push_block(&[test], switch, written.node)
     }
 
     /// A block that writes `value` to `place` and goes on after the call.
-    fn assign(self: &mut Self, place: Place, value: Rvalue, written: Written) -> BlockId {
+    fn assign(
+        self: &mut Self,
+        place: Place,
+        value: Rvalue,
+        written: Written,
+    ) -> Result<BlockId, OutOfMemory> {
         let statement = Statement.Assign(place:, value:)
         self.mir.push_block(&[statement], .Goto(written.next), written.node)
     }
 
     /// The place a reference to a number, `operand`, refers to.
-    fn lent(self: &mut Self, heap: Heap, operand: Operand) -> Place {
+    fn lent(self: &mut Self, heap: Heap, operand: Operand) -> Result<Place, OutOfMemory> {
         let reference = operand.place() else { panic("a reference to a number is no constant") }
         self.mir.project(heap, reference, .Deref)
     }
@@ -231,28 +242,37 @@ impl Operators {
 /// The body of an operator's function on a number, `called`, of the parameters `params`
 /// and the result `ret`: a call of itself, which [`Operators`] writes as the operator.
 /// What a `dyn`'s table holds of it.
-pub fn of_operator(heap: Heap, called: Instance, params: &[TyId], ret: TyId, node: NodeId) -> Mir {
-    mut builder = BodyBuilder.new(heap)
-    let dest = builder.local(ret)
-    let args = params.iter().map(|param| Operand.Move(builder.local(*param))).collect(heap)
+pub fn of_operator(
+    heap: Heap,
+    called: Instance,
+    params: &[TyId],
+    ret: TyId,
+    node: NodeId,
+) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(heap)?
+    let dest = builder.local(ret)?
+    mut args = Vec<Operand>.new(heap)
+    for param in params {
+        args.push(.Move(builder.local(*param)?))?
+    }
     let callee = Callee.Item(def: called.def, args: called.args)
-    builder.call(callee, &args, dest, node)
-    builder.end(.Return, node)
-    let (mir:, ..) = builder.move().finish(heap, params.len(), Vec.new(heap), NO_BOUNDS)
-    mir.move()
+    builder.call(callee, &args, dest, node)?
+    builder.end(.Return, node)?
+    let (mir:, ..) = builder.move().finish(heap, params.len(), Vec.new(heap), NO_BOUNDS)?
+    Ok(mir.move())
 }
 
 /// The body of `drop_in_place` of a pointer of the type `pointer`, which a table calls:
 /// what it points to ends.
-pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Mir {
-    mut builder = BodyBuilder.new(heap)
-    builder.local(unit).drop()
-    let pointer = builder.local(pointer)
-    let dropped = builder.part(pointer, .Deref)
-    builder.drop_place(dropped, node)
-    builder.end(.Return, node)
-    let (mir:, ..) = builder.move().finish(heap, 1, Vec.new(heap), NO_BOUNDS)
-    mir.move()
+pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(heap)?
+    builder.local(unit)?.drop()
+    let pointer = builder.local(pointer)?
+    let dropped = builder.part(pointer, .Deref)?
+    builder.drop_place(dropped, node)?
+    builder.end(.Return, node)?
+    let (mir:, ..) = builder.move().finish(heap, 1, Vec.new(heap), NO_BOUNDS)?
+    Ok(mir.move())
 }
 
 /// The library item a value is shown by.

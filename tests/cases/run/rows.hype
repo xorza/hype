@@ -17,30 +17,31 @@ fn hash_of<T: Hash>(value: T) -> u64 {
     hasher.finish()
 }
 
-fn text<T: Show>(heap: Heap, value: T) -> String {
+fn text<T: Show>(heap: Heap, value: T) -> Result<String, OutOfMemory> {
     String.from(heap, "${value}")
 }
 
-fn shown{Out}(heap: Heap) {
+fn shown{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let numbers = [1_i32, 2, 3]
-    Out.print("${numbers} ${numbers.as_slice()} ${Vec.from(heap, numbers)} ${&numbers[1..2]}")
+    Out.print("${numbers} ${numbers.as_slice()} ${Vec.from(heap, numbers)?} ${&numbers[1..2]}")
     let none = Vec<i32>.new(heap)
     Out.print("${none} ${()} ${[(), ()]} ${["a", "b, c"]} ${[[1.5_f64], [2.0]]}")
-    Out.print("${Box.new(heap, [Some('x'), None])} ${[Ordering.Less, Ordering.Greater]}")
+    Out.print("${Box.new(heap, [Some('x'), None])?} ${[Ordering.Less, Ordering.Greater]}")
     let done: Result<(), IoError> = Ok(())
-    let read: Result<Vec<u8>, IoError> = Ok(Vec.from(heap, [104, 105]))
+    let read: Result<Vec<u8>, IoError> = Ok(Vec.from(heap, [104, 105])?)
     Out.print("${done} ${read}")
-    assert(text(heap, [7_u8]) == text(heap, &[7_u8]))
+    assert(text(heap, [7_u8])? == text(heap, &[7_u8])?)
+    Ok(())
 }
 
-fn ordered(heap: Heap) {
+fn ordered(heap: Heap) -> Result<(), OutOfMemory> {
     // The first that differs decides, then the length.
     assert([1_i32, 9] < [2, 0])
     assert([1_i32, 2].cmp(&[1, 2]) == Ordering.Equal)
-    assert(Vec.from(heap, [1_i32, 9]) < Vec.from(heap, [2]))
-    assert(Vec.from(heap, [1_i32]) < Vec.from(heap, [1, 0]))
-    assert(Vec.from(heap, [1_i32]).cmp(&Vec.from(heap, [1])) == Ordering.Equal)
-    assert(Box.new(heap, 3_i32) > Box.new(heap, 2))
+    assert(Vec.from(heap, [1_i32, 9])? < Vec.from(heap, [2])?)
+    assert(Vec.from(heap, [1_i32])? < Vec.from(heap, [1, 0])?)
+    assert(Vec.from(heap, [1_i32])?.cmp(&Vec.from(heap, [1])?) == Ordering.Equal)
+    assert(Box.new(heap, 3_i32)? > Box.new(heap, 2)?)
     assert(().cmp(&()) == Ordering.Equal)
     // An order is copied.
     let order = 1_i32.cmp(&2)
@@ -48,20 +49,24 @@ fn ordered(heap: Heap) {
     assert(order == same)
     mut names = Vec.from(
         heap,
-        [Vec.from(heap, [2_u8]), Vec.from(heap, [1, 5]), Vec.from(heap, [1])],
-    )
+        [Vec.from(heap, [2_u8])?, Vec.from(heap, [1, 5])?, Vec.from(heap, [1])?],
+    )?
     names.as_mut_slice().sort()
     assert(
         names ==
-            Vec.from(heap, [Vec.from(heap, [1_u8]), Vec.from(heap, [1, 5]), Vec.from(heap, [2])]),
+            Vec.from(
+                heap,
+                [Vec.from(heap, [1_u8])?, Vec.from(heap, [1, 5])?, Vec.from(heap, [2])?],
+            )?,
     )
+    Ok(())
 }
 
-fn hashed(heap: Heap) {
+fn hashed(heap: Heap) -> Result<(), OutOfMemory> {
     let of_slice = hash_of([1_u32, 2].as_slice())
     assert(hash_of([1_u32, 2]) == of_slice)
-    assert(hash_of(Vec.from(heap, [1_u32, 2])) == of_slice)
-    assert(hash_of(Box.new(heap, [1_u32, 2])) == of_slice)
+    assert(hash_of(Vec.from(heap, [1_u32, 2])?) == of_slice)
+    assert(hash_of(Box.new(heap, [1_u32, 2])?) == of_slice)
     assert(hash_of([2_u32, 1]) != of_slice)
     // Which of the two it is tells apart what holds the same.
     let good: Result<u32, u32> = Ok(1)
@@ -69,29 +74,30 @@ fn hashed(heap: Heap) {
     assert(hash_of(good) != hash_of(bad))
     assert(hash_of(good) == hash_of(Result<u32, u32>.Ok(1)))
     mut seen = Map<Vec<u32>, i32>.new(heap)
-    seen.insert(Vec.from(heap, [1, 2]), 12)
-    seen.insert(Vec.from(heap, [2, 1]), 21)
-    seen.insert(Vec.from(heap, [1, 2]), 13)
+    seen.insert(Vec.from(heap, [1, 2])?, 12)?
+    seen.insert(Vec.from(heap, [2, 1])?, 21)?
+    seen.insert(Vec.from(heap, [1, 2])?, 13)?
     assert(seen.len() == 2)
-    assert(seen.get(&Vec.from(heap, [1_u32, 2])) == Some(&13))
+    assert(seen.get(&Vec.from(heap, [1_u32, 2])?) == Some(&13))
     // By its values alone, of a slice and of what a box holds, in a map of either kind.
     assert(seen.get([2_u32, 1].as_slice()) == Some(&21))
     assert(seen.get([2_u32].as_slice()) is None)
     mut boxed = Map<Box<u32>, i32>.new(heap)
-    boxed.insert(Box.new(heap, 7), 70)
+    boxed.insert(Box.new(heap, 7)?, 70)?
     assert(boxed.get(&7_u32) == Some(&70))
     assert(boxed.get(&8_u32) is None)
     mut in_order = OrderedMap<Vec<u32>, i32>.new(heap)
-    in_order.insert(Vec.from(heap, [2, 1]), 21)
-    in_order.insert(Vec.from(heap, [1, 2]), 12)
+    in_order.insert(Vec.from(heap, [2, 1])?, 21)?
+    in_order.insert(Vec.from(heap, [1, 2])?, 12)?
     assert(in_order.get([2_u32, 1].as_slice()) == Some(&21))
     assert(in_order.get([1_u32].as_slice()) is None)
     mut boxes = OrderedMap<Box<u32>, i32>.new(heap)
-    boxes.insert(Box.new(heap, 7), 70)
+    boxes.insert(Box.new(heap, 7)?, 70)?
     assert(boxes.remove(&7_u32) == Some(70))
+    Ok(())
 }
 
-fn copied{Out}(heap: Heap) {
+fn copied{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut row = [1_i32, 2, 3, 4, 5]
     row[1..4].copy_from(&[7, 8, 9])
     row[5..].copy_from(&[])
@@ -107,20 +113,21 @@ fn copied{Out}(heap: Heap) {
     Out.print(row)
     mut many = Vec<u32>.new(heap)
     for at in 0..300_u32 {
-        many.push(at)
+        many.push(at)?
     }
     many.as_mut_slice().copy_within(1..300, 0)
     assert(many[0] == 1 && many[298] == 299 && many[299] == 299)
     many.as_mut_slice().copy_within(0..299, 1)
     assert(many[0] == 1 && many[1] == 1 && many[299] == 299)
-    mut texts = Vec.from(heap, ["a", "b"])
+    mut texts = Vec.from(heap, ["a", "b"])?
     texts.as_mut_slice().copy_from(&["c", "d"])
     Out.print(texts.move())
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    shown(heap)
-    ordered(heap)
-    hashed(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    shown(heap)?
+    ordered(heap)?
+    hashed(heap)?
     copied(heap)
 }

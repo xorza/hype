@@ -28,18 +28,18 @@ impl Tree {
         let is_free = match Fs.list(heap, folder) {
             Ok(entries) => entries.is_empty(),
             Err(.NotFound) => {
-                Fs.make_folders(folder) catch why { fail ExtractError.of_file(heap, folder, why) }
+                Fs.make_folders(folder) catch why { fail ExtractError.of_file(heap, folder, why)? }
                 true
             },
-            Err(why) => fail ExtractError.of_file(heap, folder, why),
+            Err(why) => fail ExtractError.of_file(heap, folder, why)?,
         }
         if !is_free {
-            fail .FolderNotEmpty(String.from(heap, folder))
+            fail .FolderNotEmpty(String.from(heap, folder)?)
         }
         Ok(
             Tree(
                 heap:,
-                folder: String.from(heap, folder),
+                folder: String.from(heap, folder)?,
                 files_left: limits.files_max,
                 bytes_left: limits.bytes_max,
                 folders: Set.new(heap),
@@ -64,8 +64,8 @@ impl Tree {
     ) -> Result<Option<NewFile>, ExtractError> from Fs {
         self.count()?
         let name = entry.name.as_str()
-        let at = place(self.heap, name, target.os) else {
-            fail .BadName(String.from(self.heap, name))
+        let at = place(self.heap, name, target.os)? else {
+            fail .BadName(String.from(self.heap, name)?)
         }
         if entry.kind is .Folder {
             self.make_folder(name, &at, false)?
@@ -73,7 +73,7 @@ impl Tree {
         }
         // `a/.` is a folder.
         if at.is_empty() || !name.ends_with(path.name(&at) else "/") {
-            fail .BadName(String.from(self.heap, name))
+            fail .BadName(String.from(self.heap, name)?)
         }
         if path.parent(&at) is Some(above) && !above.is_empty() {
             self.make_folder(name, above, true)?
@@ -86,15 +86,15 @@ impl Tree {
             },
             .Link(to) => {
                 if !is_inside(&at, to, target.os) {
-                    fail self.bad_link(name, to)
+                    fail self.bad_link(name, to)?
                 }
                 self.links.push(
                     Link(
-                        name: String.from(self.heap, name),
+                        name: String.from(self.heap, name)?,
                         place: at.move(),
-                        to: String.from(self.heap, to.as_str()),
+                        to: String.from(self.heap, to.as_str())?,
                     ),
-                )
+                )?
                 Ok(None)
             },
             .Folder => Ok(None),
@@ -104,18 +104,18 @@ impl Tree {
     /// Makes the links, as all else is there. Windows has one kind for a file and another for a folder, so one that leads to another link comes
     /// after that one.
     pub fn end{Fs}(self: Self) -> Result<(), ExtractError> {
-        mut waiting: Vec<usize> = (0..self.links.len()).collect(self.heap)
+        mut waiting: Vec<usize> = (0..self.links.len()).collect(self.heap)?
         for _ in 0..LINKS_MAX {
             let count = waiting.len()
             mut later = Vec<usize>.new(self.heap)
             for nth in &waiting {
                 let link = &self.links[*nth]
                 let from = path.parent(&link.place) else ""
-                let to = path.join(self.heap, from, &link.to)
-                if Fs.info(&self.path(&to)) is Ok(_) {
-                    self.make_link(link)?
-                } else {
-                    later.push(*nth)
+                let to = path.join(self.heap, from, &link.to)?
+                match Fs.info(&self.path(&to)?) {
+                    Ok(_) => self.make_link(link)?,
+                    Err(.OutOfMemory) => fail .OutOfMemory,
+                    Err(_) => later.push(*nth)?,
                 }
             }
             waiting = later.move()
@@ -137,7 +137,7 @@ impl Tree {
         Ok(())
     }
 
-    fn path(self: &Self, place: &Str) -> String {
+    fn path(self: &Self, place: &Str) -> Result<String, OutOfMemory> {
         if place.is_empty() {
             return String.from(self.heap, self.folder.as_str())
         }
@@ -167,21 +167,21 @@ impl Tree {
             if is_implied || end < place.len() {
                 self.count()?
             }
-            let path = self.path(folder)
+            let path = self.path(folder)?
             match Fs.make_folder(&path) {
                 Ok(_) => { },
                 // By a name that the disk sees no difference to.
                 Err(.AlreadyExists) => {
                     let info = Fs.info(&path) catch why {
-                        fail ExtractError.of_file(self.heap, &path, why)
+                        fail ExtractError.of_file(self.heap, &path, why)?
                     }
                     if info.kind != .Folder {
-                        fail .NameTaken(String.from(self.heap, name))
+                        fail .NameTaken(String.from(self.heap, name)?)
                     }
                 },
-                Err(why) => fail ExtractError.of_file(self.heap, &path, why),
+                Err(why) => fail ExtractError.of_file(self.heap, &path, why)?,
             }
-            self.folders.insert(String.from(self.heap, folder)).drop()
+            self.folders.insert(String.from(self.heap, folder)?)?.drop()
         }
         Ok(())
     }
@@ -192,13 +192,13 @@ impl Tree {
         place: &Str,
         size: u64,
     ) -> Result<NewFile, ExtractError> from Fs {
-        let path = self.path(place)
+        let path = self.path(place)?
         let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
         let file = File.open{Fs}(&path, mode) catch why {
             if why == .AlreadyExists {
-                fail .NameTaken(String.from(self.heap, entry.name.as_str()))
+                fail .NameTaken(String.from(self.heap, entry.name.as_str())?)
             }
-            fail ExtractError.of_file(self.heap, &path, why)
+            fail ExtractError.of_file(self.heap, &path, why)?
         }
         Ok(
             NewFile(
@@ -213,33 +213,33 @@ impl Tree {
 
     /// Writes the bytes of the file that an earlier entry `from` made.
     fn copy{Fs}(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result<(), ExtractError> {
-        let earlier = place(self.heap, from, target.os) else {
-            fail self.bad_link(&entry.name, from)
+        let earlier = place(self.heap, from, target.os)? else {
+            fail self.bad_link(&entry.name, from)?
         }
-        let path = self.path(&earlier)
+        let path = self.path(&earlier)?
         let source = File.open{Fs}(&path, .Read) catch why {
             match why {
-                .NotFound | .NotAFolder | .IsAFolder => fail self.bad_link(&entry.name, from),
-                _ => fail ExtractError.of_file(self.heap, &path, why),
+                .NotFound | .NotAFolder | .IsAFolder => fail self.bad_link(&entry.name, from)?,
+                _ => fail ExtractError.of_file(self.heap, &path, why)?,
             }
         }
         defer source.move().close{Fs}()
         let size = match Fs.info(&path) {
             Ok(info) => info.size,
-            Err(why) => fail ExtractError.of_file(self.heap, &path, why),
+            Err(why) => fail ExtractError.of_file(self.heap, &path, why)?,
         }
         self.spend(size)?
+        mut room = Vec.filled(self.heap, 65_536, 0_u8)?
         mut file = self.make_file(entry, at, size)?.write(&[])?
-        mut room = Vec.filled(self.heap, 65_536, 0_u8)
         while file is Some(to) {
             let len = source.read{Fs}(&mut room) catch why {
                 to.move().close()
-                fail ExtractError.of_file(self.heap, &path, why)
+                fail ExtractError.of_file(self.heap, &path, why)?
             }
             // It is as long as it was made, unless another program is at it.
             if len == 0 || u64.from(len) > to.left {
                 to.move().close()
-                fail self.bad_link(&entry.name, from)
+                fail self.bad_link(&entry.name, from)?
             }
             file = to.move().write(&room.as_slice()[..len])?
         }
@@ -247,17 +247,22 @@ impl Tree {
     }
 
     fn make_link{Fs}(self: &Self, link: &Link) -> Result<(), ExtractError> {
-        let path = self.path(&link.place)
+        let path = self.path(&link.place)?
         Fs.make_link(&path, &link.to) catch why {
             if why == .AlreadyExists {
-                fail .NameTaken(String.from(self.heap, link.name.as_str()))
+                fail .NameTaken(String.from(self.heap, link.name.as_str())?)
             }
-            fail ExtractError.of_file(self.heap, &path, why)
+            fail ExtractError.of_file(self.heap, &path, why)?
         }
         Ok(())
     }
 
-    fn bad_link(self: &Self, name: &Str, to: &Str) -> ExtractError {
-        ExtractError.BadLink(name: String.from(self.heap, name), to: String.from(self.heap, to))
+    fn bad_link(self: &Self, name: &Str, to: &Str) -> Result<ExtractError, OutOfMemory> {
+        Ok(
+            ExtractError.BadLink(
+                name: String.from(self.heap, name)?,
+                to: String.from(self.heap, to)?,
+            ),
+        )
     }
 }

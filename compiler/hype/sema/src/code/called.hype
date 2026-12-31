@@ -53,136 +53,146 @@ export struct Argument {
 
 /// That which is written at `node`. `None` of any that is no plain call of a function with a body, or whose body leaves it
 /// before its end.
-export fn called(code: &Code, node: NodeId) -> Option<Called> {
+export fn called(code: &Code, node: NodeId) -> Result<Option<Called>, OutOfMemory> {
     let hir = &code.body.hir
     let program = code.program
     mut found: Option<ExprId> = None
     for expr in hir.tables.exprs.ids() {
         if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Call(..) {
             if found is Some(_) {
-                return None
+                return Ok(None)
             }
             found = Some(expr)
         }
     }
-    let (def:, given:) = match hir.tables.exprs[found?] {
+    let (def:, given:) = match hir.tables.exprs[(found else { return Ok(None) })] {
         .Call(callee:, args:, ..) => (def: callee, given: hir.tables.lists.get(args)),
-        _ => return None,
+        _ => return Ok(None),
     }
     // Another's names what is its own, and may be another with its next release.
     if !code.is_of_package(def) {
-        return None
+        return Ok(None)
     }
     match program.defs[def].parent {
         .Module => { },
         // One that a trait gives is another for each type.
         .Impl(block) if program.defs.impls[block].of is .Ty(..) => { },
-        _ => return None,
+        _ => return Ok(None),
     }
     let .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) = program.sources
         .ast(program.def_file(def))
-        .node(program.defs[def].node) else { return None }
-    let of = Code.of(program, def)?
+        .node(program.defs[def].node) else { return Ok(None) }
+    let of = Code.of(program, def)? else { return Ok(None) }
     if !of.is_whole() {
-        return None
+        return Ok(None)
     }
     mut ends = Vec<ExprId>.new(program.heap)
-    push_ends(&of, of.body.hir.root, &mut ends)
+    push_ends(&of, of.body.hir.root, &mut ends)?
     if leaves(&of) ||
-            is_kept(&of) ||
+            is_kept(&of)? ||
             asks_a_bound(&of) ||
             ends.iter().any(|one| is_made_of(&of, *one)) {
-        return None
+        return Ok(None)
     }
     mut moved = Vec<NodeId>.new(program.heap)
     for end in &ends {
         if of.body.hir.tables.exprs[*end] is .Move(_) {
-            moved.push(of.body.hir.tables.nodes[*end])
+            moved.push(of.body.hir.tables.nodes[*end])?
         }
     }
-    let Unstated(numbers:, is_placed:) = unstated(&of, body)
+    let Unstated(numbers:, is_placed:) = unstated(&of, body)?
     if is_placed {
-        return None
+        return Ok(None)
     }
     // Those for its effects come after what is written.
     let count = (0..of.body.hir.param_count)
         .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role is .Named | .Made)
         .count()
-    let written = written(code, node, count)?
+    let written = written(code, node, count)? else { return Ok(None) }
     mut args = Vec<Argument>.new(program.heap)
     for nth in 0..written.len() {
-        args.push(argument(code, &of, nth, written[nth], given[nth])?)
+        args.push((argument(code, &of, nth, written[nth], given[nth])? else { return Ok(None) }))?
     }
     let is_of_one_type = program.defs[def].parent == program.defs[code.def].parent &&
         !is_generic(program, def)
-    Some(
-        Called(
-            def:,
-            args: args.move(),
-            moved: moved.move(),
-            numbers: numbers.move(),
-            bound: &of.body.hir.tables.binding_tokens,
-            is_of_one_type:,
+    Ok(
+        Some(
+            Called(
+                def:,
+                args: args.move(),
+                moved: moved.move(),
+                numbers: numbers.move(),
+                bound: &of.body.hir.tables.binding_tokens,
+                is_of_one_type:,
+            ),
         ),
     )
 }
 
 /// The arguments of a call as they are written, what is before the dot of a method the first of them.
-fn written(code: &Code, node: NodeId, count: usize) -> Option<Vec<NodeId>> {
+fn written(code: &Code, node: NodeId, count: usize) -> Result<Option<Vec<NodeId>>, OutOfMemory> {
     let ast = code.ast()
     let (callee:, args:) = match ast.node(node) {
         .Call(callee:, args:, ..) => (callee:, args: ast.list(args)),
-        _ => return None,
+        _ => return Ok(None),
     }
     mut written = Vec<NodeId>.new(code.program.heap)
     if args.len() < count {
         match ast.node(callee) {
-            .Field(base:, ..) => written.push(base),
-            _ => return None,
+            .Field(base:, ..) => written.push(base)?,
+            _ => return Ok(None),
         }
     }
     for arg in args {
-        written.push(*arg)
+        written.push(*arg)?
     }
-    if written.len() == count { Some(written.move()) } else { None }
+    Ok(if written.len() == count { Some(written.move()) } else { None })
 }
 
 /// `given`, which is written at `node`, for the parameter `nth` of the body `of`.
-fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> Option<Argument> {
+fn argument(
+    code: &Code,
+    of: &Code,
+    nth: usize,
+    node: NodeId,
+    given: ExprId,
+) -> Result<Option<Argument>, OutOfMemory> {
     let hir = &code.body.hir
     // It would end as the block does, and not after the call.
-    if code.lends_ended(given) {
-        return None
+    if code.lends_ended(given)? {
+        return Ok(None)
     }
     let binding = BindingId.new(nth)
     let param = of.body.hir.tables.bindings[binding]
-    let read_at = Uses.new(of, binding)
-    let Unstated(numbers:, is_placed:) = unstated(code, node)
+    let read_at = Uses.new(of, binding)?
+    let Unstated(numbers:, is_placed:) = unstated(code, node)?
     let is_taken_for_another = is_placed || is_taken_for_another(hir.tables.exprs[given])
-    let moved = code.motion(given)
-    let effects = code.effects_of(given)
+    let moved = code.motion(given)?
+    let effects = code.effects_of(given)?
     let is_other = |one: ExprId| of.is_given_another(&effects, one, None)
     let is_free = !is_taken_for_another &&
         !read_at.exprs.iter().any(|one| is_other(*one)) &&
         param.mutability == .Shared &&
         moved.is_steady() &&
-        (moved.is_free() || read_at.exprs.iter().all(|one| of.runs_once(*one))) &&
-        (read_at.exprs.is_empty() || read_at.may_be(moved))
+        (moved.is_free() || read_at.exprs.iter().try_all(|one| of.runs_once(*one))?) &&
+        (read_at.exprs.is_empty() || read_at.may_be(moved)?)
     // What a `let` refers to is there after it.
-    if !is_free && code.refers_to_made(given) {
-        return None
+    if !is_free && code.refers_to_made(given)? {
+        return Ok(None)
     }
-    Some(
-        Argument(
-            token: of.body.hir.tables.binding_tokens[nth],
-            ty: hir.tables.tys[given],
-            mutability: param.mutability,
-            node:,
-            meant: meant(code, node, given),
-            numbers: numbers.move(),
-            is_taken_for_another:,
-            reads: read_at.reads(),
-            is_free:,
+    Ok(
+        Some(
+            Argument(
+                token: of.body.hir.tables.binding_tokens[nth],
+                ty: hir.tables.tys[given],
+                mutability: param.mutability,
+                node:,
+                meant: meant(code, node, given),
+                numbers: numbers.move(),
+                is_taken_for_another:,
+                reads: read_at.reads()?,
+                is_free:,
+            ),
         ),
     )
 }
@@ -244,27 +254,28 @@ fn asks_a_bound(code: &Code) -> bool {
 }
 
 /// Whether something ends by a destructor once a body has its value, which would live on where that is a part of another.
-fn is_kept(code: &Code) -> bool {
+fn is_kept(code: &Code) -> Result<bool, OutOfMemory> {
     match code.body.hir.tables.exprs[code.body.hir.root] {
         .Block(tail: Some(tail), ..) => code.lends_ended(tail),
-        _ => false,
+        _ => Ok(false),
     }
 }
 
 /// Pushes the expressions that `expr` has the value of one of.
-fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) {
+fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) -> Result<(), OutOfMemory> {
     let hir = &code.body.hir
     match hir.tables.exprs[expr] {
-        .Block(tail: Some(tail), ..) => push_ends(code, tail, out),
+        .Block(tail: Some(tail), ..) => push_ends(code, tail, out)?,
         .If(then:, otherwise: Some(otherwise), ..) => {
-            push_ends(code, then, out)
-            push_ends(code, otherwise, out)
+            push_ends(code, then, out)?
+            push_ends(code, otherwise, out)?
         },
         .Match(arms:, ..) => for nth in arms {
-            push_ends(code, hir.tables.arms[nth].value, out)
+            push_ends(code, hir.tables.arms[nth].value, out)?
         },
-        _ => out.push(expr),
+        _ => out.push(expr)?,
     }
+    Ok(())
 }
 
 /// Whether `expr`, which a body ends with, is made of the value written there because it is returned.

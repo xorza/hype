@@ -31,19 +31,19 @@ impl Dominators {
 
     /// Finds those of a function's blocks: whether each block is after one that leads to it, as
     /// the order needs.
-    export fn find(self: &mut Self, function: &Function) -> bool {
+    export fn find(self: &mut Self, function: &Function) -> Result<bool, OutOfMemory> {
         let count = function.blocks.len()
         self.nodes.refill(
             count,
             Node(found: None, above: ENTRY, jump: ENTRY, depth: 0, place: 0, count: 1),
-        )
+        )?
         self.nodes[ENTRY.index()].found = Some(ENTRY)
         // Each repeat follows a change to a strictly earlier parent.
         loop {
             mut revisit = false
             for block in function.blocks.ids() {
                 if block != ENTRY {
-                    let above = self.nodes[block.index()].found else { return false }
+                    let above = self.nodes[block.index()].found else { return Ok(false) }
                     let depth = self.nodes[above.index()].depth + 1
                     let jump = self.jump_from(above)
                     let node = &mut self.nodes[block.index()]
@@ -85,7 +85,7 @@ impl Dominators {
             let end = parent.place + parent.count
             self.nodes[block].place = end - self.nodes[block].place
         }
-        true
+        Ok(true)
     }
 
     /// Whether nothing before a block leads to it, once `find` says that there is such a block.
@@ -153,34 +153,34 @@ impl Dominators {
 
 /// A function whose blocks go on to those listed for each: to none, to one or to either of two.
 @when(test)
-export fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
+export fn graph(heap: Heap, ways: &[&[usize]]) -> Result<Function, OutOfMemory> {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
-    )
+    )?
     for ways in ways {
-        function.start_block(&[], origin).drop()
+        function.start_block(&[], origin)?.drop()
         let end = match ways.len() {
             0 => End.Stop,
             1 => .Jump(to: BlockId.new(ways[0]), args: NO_RUN),
             _ => {
                 let zero = Inst(op: .Const(0), class: .Word, origin:)
-                let zero = function.insts.push(zero)
+                let zero = function.insts.push(zero)?
                 let test = Test(cond: .Eq, lhs: zero, rhs: zero)
                 End.Branch(test:, yes: BlockId.new(ways[0]), no: BlockId.new(ways[1]))
             },
         }
         function.end_block(end, origin)
     }
-    function
+    Ok(function.move())
 }
 
-test "a block is dominated by those on every way" fn(heap: Heap) {
+test "a block is dominated by those on every way" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The first parts into 1 and 2, which meet in 3. From there 4 and 5 are a loop with two ways
     // out, 6 from its start and 7 from its middle, which 6 leads to as well.
-    let function = graph(heap, &[&[1, 2], &[3], &[3], &[4], &[5, 6], &[4, 7], &[7], &[]])
+    let function = graph(heap, &[&[1, 2], &[3], &[3], &[4], &[5, 6], &[4, 7], &[7], &[]])?
     mut dominators = Dominators.new(heap)
-    assert(dominators.find(&function))
+    assert(dominators.find(&function)?)
     let above = [0_usize, 0, 0, 0, 3, 4, 4, 4]
     for block in 0..above.len() {
         assert(dominators.above(BlockId.new(block)).index() == above[block])
@@ -197,15 +197,15 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
     }
     // A way down from each block of which another leaves: the nearest above two is that of the walk up.
     let long = 40_usize
-    let parts = (0..long).map(|block| [block + 1, long + 1 + block]).collect(heap)
+    let parts = (0..long).map(|block| [block + 1, long + 1 + block]).collect(heap)?
     mut ways = Vec<&[usize]>.new(heap)
     for part in &parts {
-        ways.push(part)
+        ways.push(part)?
     }
     for _ in 0..=long {
-        ways.push(&[])
+        ways.push(&[])?
     }
-    assert(dominators.find(&graph(heap, &ways)))
+    assert(dominators.find(&graph(heap, &ways)?)?)
     let on_way = |block: usize| if block > long { block - long - 1 } else { block }
     for a in 0..ways.len() {
         for b in 0..ways.len() {
@@ -214,13 +214,13 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
         }
     }
     // 4 reaches 2 without going through 1. The next round carries that to 3.
-    let across = graph(heap, &[&[1, 4], &[2, 3], &[3], &[], &[2]])
-    assert(dominators.find(&across))
+    let across = graph(heap, &[&[1, 4], &[2, 3], &[3], &[], &[2]])?
+    assert(dominators.find(&across)?)
     assert(dominators.above(BlockId.new(2)) == ENTRY)
     assert(dominators.above(BlockId.new(3)) == ENTRY)
     // The walk visits 0, 1, 3, 6, 4, 2, 5. The subtree at 1 stops just before 2.
-    let nested = graph(heap, &[&[1, 2], &[3, 4], &[5], &[6], &[], &[], &[]])
-    assert(dominators.find(&nested))
+    let nested = graph(heap, &[&[1, 2], &[3, 4], &[5], &[6], &[], &[], &[]])?
+    assert(dominators.find(&nested)?)
     let starts = [0_usize, 1, 5, 2, 4, 6, 3]
     let ends = [7_usize, 5, 7, 4, 5, 7, 4]
     for block in 0..starts.len() {
@@ -228,22 +228,25 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
         assert(start == starts[block])
         assert(end == ends[block])
     }
-    assert(dominators.find(&graph(heap, &[&[]])))
+    assert(dominators.find(&graph(heap, &[&[]])?)?)
     let (start:, end:) = dominators.places(ENTRY)
     assert(start == 0)
     assert(end == 1)
     // One that nothing before it leads to is out of order.
-    assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])))
+    assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])?)?)
+    Ok(())
 }
 
-test "a block is dominated by those it is not reached without" fn(heap: Heap) {
+test "a block is dominated by those it is not reached without" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let count = 10_usize
     mut random = Random.new(1)
     mut dominators = Dominators.new(heap)
     for _ in 0..400_usize {
         // A block before each leads to it, and what is left of the ways goes anywhere: back into the
         // middle of a loop too.
-        mut parts = Vec<Array<usize, 2>>.filled(heap, count, [0, 0])
+        mut parts = Vec<Array<usize, 2>>.filled(heap, count, [0, 0])?
         for block in 1..count {
             mut from = random.below(block)
             while parts[from][1] != 0 {
@@ -261,14 +264,14 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
         }
         mut ways = Vec<&[usize]>.new(heap)
         for part in &parts {
-            ways.push(part)
+            ways.push(part)?
         }
-        assert(dominators.find(&graph(heap, &ways)))
+        assert(dominators.find(&graph(heap, &ways)?)?)
         for by in 0..count {
-            mut is_reached = Vec<bool>.filled(heap, count, false)
+            mut is_reached = Vec<bool>.filled(heap, count, false)?
             mut waiting = Vec<usize>.new(heap)
             if by != 0 {
-                waiting.push(0)
+                waiting.push(0)?
             }
             while waiting.pop() is Some(block) {
                 if is_reached[block] {
@@ -277,7 +280,7 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
                 is_reached[block] = true
                 for to in &parts[block] {
                     if *to != by {
-                        waiting.push(*to)
+                        waiting.push(*to)?
                     }
                 }
             }
@@ -287,4 +290,5 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
             }
         }
     }
+    Ok(())
 }

@@ -26,9 +26,15 @@ use windows.Windows
 pub comptime CLASS = "hype.window"
 comptime SPACE = 0x20_isize
 
-pub unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option<*mut State>) -> isize {
-    let class = wide(heap, CLASS)
-    let title = wide(heap, title)
+/// Zero where Windows makes none.
+pub unsafe fn new_window(
+    heap: Heap,
+    title: &Str,
+    style: u32,
+    state: Option<*mut State>,
+) -> Result<isize, OutOfMemory> {
+    let class = wide(heap, CLASS)?
+    let title = wide(heap, title)?
     let anywhere = user32.CW_USEDEFAULT
     unsafe {
         let window = CreateWindowExW(
@@ -48,7 +54,7 @@ pub unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option<*mut
         if window != 0 {
             set_state(window, state)
         }
-        window
+        Ok(window)
     }
 }
 
@@ -130,16 +136,21 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
             return 0
         }
         if of.says(user32.WM_TIMER) && of.wparam == clipboard.TIMER {
-            State.tell_clipboard(state, (*state).clipboard.go_on((*state).own))
+            match (*state).clipboard.go_on((*state).own) {
+                Ok(event) => State.tell_clipboard(state, event.move()),
+                Err(_) => (*state).inbox.events.lose(),
+            }
             return 0
         }
         if of.says(user32.WM_DISPLAYCHANGE) {
             (*state).inbox.events.push(.MonitorsChanged)
         }
         if of.says(user32.WM_SETTINGCHANGE) {
-            let is_dark = theme.is_dark((*state).heap)
-            for window in &(*state).windows {
-                theme.set_dark(window.handle, is_dark)
+            match theme.is_dark((*state).heap) {
+                Ok(is_dark) => for window in &(*state).windows {
+                    theme.set_dark(window.handle, is_dark)
+                },
+                Err(_) => (*state).inbox.events.lose(),
             }
         }
         State.by_default(state, of)
@@ -315,7 +326,8 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
         }
         if of.says(user32.WM_CHAR) {
             let unit = u16.wrapping_from(of.wparam)
-            (*state).keyboard.type_unit(unit, of.lparam, &mut (*state).inbox)
+            let done = (*state).keyboard.type_unit(unit, of.lparam, &mut (*state).inbox)
+            (*state).inbox.events.note(done)
             return Some(0)
         }
         // It beeps for each with Alt that no menu has.
@@ -329,7 +341,10 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
         if of.says(user32.WM_SETFOCUS) {
             (*state).keyboard.read_layout()
             let pads = match &mut (*state).pad_devices {
-                Some(devices) => devices.current((*state).heap),
+                Some(devices) => devices.current((*state).heap) catch _ {
+                    (*state).inbox.events.lose()
+                    Vec.new((*state).heap)
+                },
                 None => Vec.new((*state).heap),
             }
             (*state).inbox.focus(id, &pads)
@@ -363,7 +378,9 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
             return Some(0)
         }
         if of.says(user32.WM_IME_COMPOSITION) {
-            (*state).composition.take(of.lparam, of.window, id, &mut (*state).inbox.events)
+            let State(composition:, inbox:, ..) = &mut *state
+            let done = composition.take(of.lparam, of.window, id, &mut inbox.events)
+            inbox.events.note(done)
             return Some(0)
         }
         if of.says(user32.WM_IME_ENDCOMPOSITION) {

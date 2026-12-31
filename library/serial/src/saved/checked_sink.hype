@@ -13,6 +13,12 @@ use sink.{Sink, VariantHead}
 /// panic, as nobody could read it.
 pub struct CheckedSink<A: Alloc = Heap> {
     bytes: ByteSink<A>,
+    /// `None` once some of the value is missing for a lack of memory, as then nothing is read.
+    shape: Option<Checked<A>>,
+}
+
+/// What was written, against what the type tells.
+struct Checked<A: Alloc = Heap> {
     schema: Schema,
     /// The type of the value that has to come now, and `None` where a part or an end does.
     due: Option<usize>,
@@ -41,16 +47,33 @@ impl<A: Alloc + Copy> CheckedSink<A> {
         mut bytes = ByteSink.new(alloc, out.move(), lists)
         bytes.unsigned(u64.from(stated.len()))
         bytes.bytes(stated)
-        CheckedSink(bytes: bytes.move(), schema:, due: Some(schema.root), open: Vec.new(alloc))
+        let shape = Checked(schema:, due: Some(schema.root), open: Vec.new(alloc))
+        CheckedSink(bytes: bytes.move(), shape: Some(shape.move()))
     }
 
-    pub fn finish(self: Self) -> Vec<u8, A> {
+    /// As `ByteBuffer.finish`.
+    pub fn finish(self: Self, into: &mut Vec<u8, A>, len: usize) -> Result<(), OutOfMemory> {
+        let CheckedSink(bytes:, shape:) = self.move()
+        if shape.move() is Some(shape) {
+            shape.finish()
+        }
+        bytes.move().finish(into, len)
+    }
+
+    /// Goes on where a value may have started, or knows no more what comes.
+    fn started(self: &mut Self, by: Result<(), OutOfMemory>) {
+        if by is Err(_) {
+            self.lose()
+        }
+    }
+}
+
+impl<A: Alloc + Copy> Checked<A> {
+    fn finish(self: &Self) {
         self.hold_written()
         if !self.open.is_empty() {
             panic("a type starts a value that it does not end")
         }
-        let CheckedSink(bytes:, ..) = self.move()
-        bytes.move().finish()
     }
 
     fn hold_written(self: &Self) {
@@ -82,7 +105,7 @@ impl<A: Alloc + Copy> CheckedSink<A> {
         }
     }
 
-    fn start(self: &mut Self, node: usize, len: usize) {
+    fn start(self: &mut Self, node: usize, len: usize) -> Result<(), OutOfMemory> {
         self.open.push(Open(node:, len:, count: 0))
     }
 
@@ -119,59 +142,20 @@ impl<A: Alloc + Copy> CheckedSink<A> {
             panic("a type says that a value has ${open.len} parts, and writes ${open.count}")
         }
     }
-}
-
-impl<A: Alloc + Copy> Sink for CheckedSink<A> {
-    fn boolean(self: &mut Self, value: bool) {
-        self.plain(.Bool)
-        self.bytes.boolean(value)
-    }
-
-    fn byte(self: &mut Self, value: u8) {
-        self.plain(.Unsigned(8))
-        self.bytes.byte(value)
-    }
 
     /// Of any width but that of a byte, as each is written alike.
-    fn unsigned(self: &mut Self, value: u64) {
+    fn unsigned(self: &mut Self) {
         let node = self.next()
         if !(self.schema.nodes[node] is .Plain(.Unsigned(16 | 32 | 64))) {
             self.wrong(node, .Unsigned(64))
         }
-        self.bytes.unsigned(value)
     }
 
-    fn signed(self: &mut Self, value: i64) {
+    fn signed(self: &mut Self) {
         let node = self.next()
         if !(self.schema.nodes[node] is .Plain(.Signed(16 | 32 | 64))) {
             self.wrong(node, .Signed(64))
         }
-        self.bytes.signed(value)
-    }
-
-    fn signed_byte(self: &mut Self, value: i8) {
-        self.plain(.Signed(8))
-        self.bytes.signed_byte(value)
-    }
-
-    fn float32(self: &mut Self, value: f32) {
-        self.plain(.Float(32))
-        self.bytes.float32(value)
-    }
-
-    fn float64(self: &mut Self, value: f64) {
-        self.plain(.Float(64))
-        self.bytes.float64(value)
-    }
-
-    fn character(self: &mut Self, value: char) {
-        self.plain(.Char)
-        self.bytes.character(value)
-    }
-
-    fn text(self: &mut Self, value: &Str) {
-        self.plain(.Text)
-        self.bytes.text(value)
     }
 
     fn none(self: &mut Self) {
@@ -179,7 +163,6 @@ impl<A: Alloc + Copy> Sink for CheckedSink<A> {
         if !(self.schema.nodes[node] is .Maybe(_)) {
             self.wrong(node, .Maybe)
         }
-        self.bytes.none()
     }
 
     fn some(self: &mut Self) {
@@ -189,87 +172,57 @@ impl<A: Alloc + Copy> Sink for CheckedSink<A> {
         } else {
             self.wrong(node, .Maybe)
         }
-        self.bytes.some()
     }
 
-    fn list(self: &mut Self, len: usize) {
+    fn list(self: &mut Self, len: usize) -> Result<(), OutOfMemory> {
         let node = self.next()
         if !(self.schema.nodes[node] is .List(_)) {
             self.wrong(node, .List)
         }
         self.start(node, len)
-        self.bytes.list(len)
     }
 
-    fn array(self: &mut Self, len: usize) {
+    fn array(self: &mut Self, len: usize) -> Result<(), OutOfMemory> {
         let node = self.next()
         if self.schema.nodes[node].form() != .Row(len) {
             self.wrong(node, .Row(len))
         }
         self.start(node, len)
-        self.bytes.array(len)
     }
 
     fn item(self: &mut Self) {
         self.due = Some(self.items(1))
-        self.bytes.item()
     }
 
-    fn bytes(self: &mut Self, items: &[u8]) {
-        let node = self.items(items.len())
-        self.hold(node, .Unsigned(8))
-        self.bytes.bytes(items)
+    /// Items that are written at once.
+    fn row(self: &mut Self, count: usize, form: Form) {
+        let node = self.items(count)
+        self.hold(node, form)
     }
 
-    fn floats32(self: &mut Self, items: &[f32]) {
-        let node = self.items(items.len())
-        self.hold(node, .Float(32))
-        self.bytes.floats32(items)
-    }
-
-    fn floats64(self: &mut Self, items: &[f64]) {
-        let node = self.items(items.len())
-        self.hold(node, .Float(64))
-        self.bytes.floats64(items)
-    }
-
-    fn list_end(self: &mut Self) {
-        self.end()
-        self.bytes.list_end()
-    }
-
-    fn map(self: &mut Self, len: usize) {
+    fn map(self: &mut Self, len: usize) -> Result<(), OutOfMemory> {
         let node = self.next()
         if !(self.schema.nodes[node] is .Map(..)) {
             self.wrong(node, .Map)
         }
         self.start(node, 2 * len)
-        self.bytes.map(len)
     }
 
     fn key(self: &mut Self) {
         self.due = Some(self.entry(true).key)
-        self.bytes.key()
     }
 
     fn value(self: &mut Self) {
         self.due = Some(self.entry(false).value)
-        self.bytes.value()
     }
 
-    fn map_end(self: &mut Self) {
-        self.end()
-        self.bytes.map_end()
-    }
-
-    fn fields(self: &mut Self, name: &Str, count: usize) {
+    fn fields(self: &mut Self, count: usize) -> Result<(), OutOfMemory> {
         let node = self.next()
         match self.schema.nodes[node] {
             .Fields(len:, ..) if len == count => { },
             _ => self.wrong(node, .Struct),
         }
         self.start(node, count)
-        self.bytes.fields(name, count)
     }
 
     fn field(self: &mut Self, name: &Name) {
@@ -279,26 +232,220 @@ impl<A: Alloc + Copy> Sink for CheckedSink<A> {
         } else {
             panic("a type writes the field `${name.own}`, which its `shape` does not tell")
         }
-        self.bytes.field(name)
     }
 
-    fn fields_end(self: &mut Self) {
-        self.end()
-        self.bytes.fields_end()
-    }
-
-    fn variant(self: &mut Self, head: &VariantHead) {
+    fn variant(self: &mut Self, head: &VariantHead) -> Result<(), OutOfMemory> {
         let node = self.next()
         if self.schema.nodes[node] is .Variants(start:, len:) && head.index < len {
             self.start(self.schema.members[start + head.index].of.at, head.count)
         } else {
             self.wrong(node, .Enum)
         }
+    }
+}
+
+impl<A: Alloc + Copy> Sink for CheckedSink<A> {
+    fn boolean(self: &mut Self, value: bool) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Bool)
+        }
+        self.bytes.boolean(value)
+    }
+
+    fn byte(self: &mut Self, value: u8) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Unsigned(8))
+        }
+        self.bytes.byte(value)
+    }
+
+    fn unsigned(self: &mut Self, value: u64) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.unsigned()
+        }
+        self.bytes.unsigned(value)
+    }
+
+    fn signed(self: &mut Self, value: i64) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.signed()
+        }
+        self.bytes.signed(value)
+    }
+
+    fn signed_byte(self: &mut Self, value: i8) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Signed(8))
+        }
+        self.bytes.signed_byte(value)
+    }
+
+    fn float32(self: &mut Self, value: f32) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Float(32))
+        }
+        self.bytes.float32(value)
+    }
+
+    fn float64(self: &mut Self, value: f64) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Float(64))
+        }
+        self.bytes.float64(value)
+    }
+
+    fn character(self: &mut Self, value: char) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Char)
+        }
+        self.bytes.character(value)
+    }
+
+    fn text(self: &mut Self, value: &Str) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.plain(.Text)
+        }
+        self.bytes.text(value)
+    }
+
+    fn none(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.none()
+        }
+        self.bytes.none()
+    }
+
+    fn some(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.some()
+        }
+        self.bytes.some()
+    }
+
+    fn list(self: &mut Self, len: usize) {
+        let started = match self.shape.as_mut() {
+            Some(shape) => shape.list(len),
+            None => Ok(()),
+        }
+        self.started(started)
+        self.bytes.list(len)
+    }
+
+    fn array(self: &mut Self, len: usize) {
+        let started = match self.shape.as_mut() {
+            Some(shape) => shape.array(len),
+            None => Ok(()),
+        }
+        self.started(started)
+        self.bytes.array(len)
+    }
+
+    fn item(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.item()
+        }
+        self.bytes.item()
+    }
+
+    fn bytes(self: &mut Self, items: &[u8]) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.row(items.len(), .Unsigned(8))
+        }
+        self.bytes.bytes(items)
+    }
+
+    fn floats32(self: &mut Self, items: &[f32]) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.row(items.len(), .Float(32))
+        }
+        self.bytes.floats32(items)
+    }
+
+    fn floats64(self: &mut Self, items: &[f64]) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.row(items.len(), .Float(64))
+        }
+        self.bytes.floats64(items)
+    }
+
+    fn list_end(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.end()
+        }
+        self.bytes.list_end()
+    }
+
+    fn map(self: &mut Self, len: usize) {
+        let started = match self.shape.as_mut() {
+            Some(shape) => shape.map(len),
+            None => Ok(()),
+        }
+        self.started(started)
+        self.bytes.map(len)
+    }
+
+    fn key(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.key()
+        }
+        self.bytes.key()
+    }
+
+    fn value(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.value()
+        }
+        self.bytes.value()
+    }
+
+    fn map_end(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.end()
+        }
+        self.bytes.map_end()
+    }
+
+    fn fields(self: &mut Self, name: &Str, count: usize) {
+        let started = match self.shape.as_mut() {
+            Some(shape) => shape.fields(count),
+            None => Ok(()),
+        }
+        self.started(started)
+        self.bytes.fields(name, count)
+    }
+
+    fn field(self: &mut Self, name: &Name) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.field(name)
+        }
+        self.bytes.field(name)
+    }
+
+    fn fields_end(self: &mut Self) {
+        if self.shape.as_mut() is Some(shape) {
+            shape.end()
+        }
+        self.bytes.fields_end()
+    }
+
+    fn variant(self: &mut Self, head: &VariantHead) {
+        let started = match self.shape.as_mut() {
+            Some(shape) => shape.variant(head),
+            None => Ok(()),
+        }
+        self.started(started)
         self.bytes.variant(head)
     }
 
     fn variant_end(self: &mut Self, head: &VariantHead) {
-        self.end()
+        if self.shape.as_mut() is Some(shape) {
+            shape.end()
+        }
         self.bytes.variant_end(head)
+    }
+
+    fn lose(self: &mut Self) {
+        self.shape = None
+        self.bytes.lose()
     }
 }

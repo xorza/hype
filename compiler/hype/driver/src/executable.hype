@@ -7,6 +7,7 @@ use core.io_error.IoError
 use core.mem.replace
 use core.path
 use host.host
+use ir.error.Unbuilt
 use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
@@ -20,7 +21,7 @@ use package_loader.load
 use packages.listed_fs.ListedFs
 use packages.package_graph.PackageGraph
 use packages.whole_file
-use packages.whole_file.{NewFile, Unwritten}
+use packages.whole_file.NewFile
 use sema.drive
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
@@ -44,19 +45,46 @@ pub enum BuildError {
     Output(path: String, cause: IoError),
     /// The place of the executable is that of a device or a pipe.
     NoFile(path: String),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for BuildError {
+    fn from(_error: OutOfMemory) -> BuildError {
+        BuildError.OutOfMemory
+    }
+}
+
+impl From<CodegenError> for BuildError {
+    fn from(cause: CodegenError) -> BuildError {
+        if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Codegen(cause) }
+    }
+}
+
+impl From<LinkError> for BuildError {
+    fn from(cause: LinkError) -> BuildError {
+        if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Link(cause) }
+    }
 }
 
 impl BuildError {
     /// Appends the error as it prints: what `program` is refused for is told at its place in it.
-    pub fn render(self: &Self, heap: Heap, program: &Program, page: Page, out: &mut String) {
+    pub fn render(
+        self: &Self,
+        heap: Heap,
+        program: &Program,
+        page: Page,
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
         let of = |path: &String| String.from(heap, path.as_str())
         let report = match self {
+            .OutOfMemory => fail OutOfMemory(),
             .Codegen(cause) =>
-                return cause.diagnostic(program).render(program.sources.files(), page, out),
-            .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")),
+                return cause.diagnostic(program)?.render(program.sources.files(), page, out),
+            .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")?)?,
             .Output(path:, cause:) =>
-                Report.of_path(heap, of(path), String.from(heap, "${*cause}")),
-            .NoFile(path) => Report.of_path(heap, of(path), String.from(heap, "is no file")),
+                Report.of_path(heap, of(path)?, String.from(heap, "${*cause}")?)?,
+            .NoFile(path) => Report.of_path(heap, of(path)?, String.from(heap, "is no file")?)?,
         }
         report.render(page, out)
     }
@@ -67,15 +95,24 @@ pub enum RunError {
     /// `program` is not started, or not waited for.
     Start(program: String, cause: IoError),
     Ended(ended: Ended),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for RunError {
+    fn from(_error: OutOfMemory) -> RunError {
+        RunError.OutOfMemory
+    }
 }
 
 impl RunError {
-    pub fn report(self: Self, heap: Heap) -> Report {
+    pub fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
         match self.move() {
+            .OutOfMemory => fail OutOfMemory(),
             .Start(program:, cause:) =>
-                Report.of_path(heap, program.move(), String.from(heap, "${cause}")),
+                Report.of_path(heap, program.move(), String.from(heap, "${cause}")?),
             .Ended(ended) =>
-                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")),
+                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")?),
         }
     }
 }
@@ -91,11 +128,11 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     forms: &mut Forms,
 ) -> Result<BuiltProgram, BuildError> {
     let name = path.name(output) else {
-        fail .Output(path: String.from(heap, output), cause: .InvalidPath)
+        fail .Output(path: String.from(heap, output)?, cause: .InvalidPath)
     }
     // What is written is moved there, and no device is to be gone for it. What else is wrong the writing tells.
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
-        fail .NoFile(String.from(heap, output))
+        fail .NoFile(String.from(heap, output)?)
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
     Metrics.begin(.Write)
@@ -103,20 +140,22 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     let files = [
         // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
         // that runs, the debugger's file stays that of the program which is there.
-        NewFile(path: String.from(heap, output), bytes: bytes.move(), mode: .WriteProgram),
+        NewFile(path: String.from(heap, output)?, bytes: bytes.move(), mode: .WriteProgram),
         NewFile(
-            path: path.join(heap, path.parent(output) else "", &debug_path),
+            path: path.join(heap, path.parent(output) else "", &debug_path)?,
             bytes: debug_bytes.move(),
             mode: .Write,
         ),
     ]
     let written = whole_file.write_together{Clock, Fs}(heap, &files) catch error {
-        let Unwritten(path:, cause:, ..) = error.move()
-        fail .Output(path: path.move(), cause:)
+        match error.move() {
+            .Io(path:, cause:) => fail .Output(path: path.move(), cause:),
+            .OutOfMemory => fail .OutOfMemory,
+        }
     }
     let (executable:, debug:) = (executable: written[0], debug: written[1])
     let files = BuiltFiles.new(executable, debug_path.move(), debug)
-    Ok(BuiltProgram.new(String.from(heap, output), files.move()))
+    Ok(BuiltProgram.new(String.from(heap, output)?, files.move()))
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.
@@ -131,12 +170,10 @@ fn linked{Clock, Metrics, Threads}(
     Metrics.begin(.Optimize)
     let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
         Ok(functions) => functions.move(),
-        Err(cause) => fail .Codegen(.Unbuilt(cause)),
+        Err(cause) => fail BuildError.from(CodegenError.from(cause)),
     }
     Metrics.begin(.Encode)
-    let object = compile{Threads}(heap, program, functions.move(), entry, verify) catch cause {
-        fail .Codegen(cause)
-    }
+    let object = compile{Threads}(heap, program, functions.move(), entry, verify)?
     Metrics.begin(.Link)
     let output = Output(
         target: program.target,
@@ -144,7 +181,7 @@ fn linked{Clock, Metrics, Threads}(
         is_windowed: program.is_windowed(),
         macos: program.macos(),
     )
-    Ok(link{Threads}(heap, &object, &output) catch cause { fail .Link(cause) })
+    Ok(link{Threads}(heap, &object, &output)?)
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
@@ -162,7 +199,8 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
             }
             fail .Ended(ended)
         },
-        Err(cause) => fail .Start(program: String.from(heap, program), cause: cause.move()),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(cause) => fail .Start(program: String.from(heap, program)?, cause: cause.move()),
     }
 }
 
@@ -171,9 +209,9 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
 fn loaded{Loading, Threads}(
     heap: Heap,
     files: &[(path: &Str, text: &Str)],
-) -> (program: Program, root: PackageId) {
-    mut program = Program.new(heap, host())
-    let files = ListedFs.new(heap, "/", files)
+) -> Result<(program: Program, root: PackageId), OutOfMemory> {
+    mut program = Program.new(heap, host())?
+    let files = ListedFs.new(heap, "/", files)?
     let roots = with Fs = &files {
         match PackageGraph.asked{Fs}(heap, "app", .Command) {
             Ok(mut graph) => load(heap, &mut program, &mut graph),
@@ -182,11 +220,11 @@ fn loaded{Loading, Threads}(
     }
     let roots = roots.move() catch error {
         mut told = String.new(heap)
-        error.move().report(heap).render(Page(), &mut told)
+        error.move().report(heap)?.render(Page(), &mut told)?
         panic("${told}")
     }
     let root = roots[0]
-    (program: program.move(), root:)
+    Ok((program: program.move(), root:))
 }
 
 test "an executable is the same whichever thread writes each function" fn{
@@ -199,32 +237,32 @@ test "an executable is the same whichever thread writes each function" fn{
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // Enough functions for many threads. Each step is called by itself and by the one before it, and goes into none. Each half of a pair
     // calls the other, and what goes into the steps calls one of them.
-    mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")
+    mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")?
     for nth in 0..40_i64 {
-        text.append("fn step${nth}(n: i64) -> i64 {\n")
+        text.append("fn step${nth}(n: i64) -> i64 {\n")?
         text.append(
             "    if n < ${nth} { into${nth}(n) } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
-        )
-        text.append("fn into${nth}(n: i64) -> i64 { small(n) + even${nth}(n) + ${nth} }\n")
+        )?
+        text.append("fn into${nth}(n: i64) -> i64 { small(n) + even${nth}(n) + ${nth} }\n")?
         text.append(
             "fn even${nth}(n: i64) -> i64 { if n < 1 { small(n) } else { odd${nth}(n - 1) } }\n",
-        )
+        )?
         text.append(
             "fn odd${nth}(n: i64) -> i64 { if n < 1 { ${nth} } else { even${nth}(n - 1) } }\n",
-        )
+        )?
     }
-    text.append("fn small(n: i64) -> i64 { n * 3 - 1 }\n")
+    text.append("fn small(n: i64) -> i64 { n * 3 - 1 }\n")?
     (mut program:, let root:) = loaded(
         heap,
         &[
             (path: "app/package.hon", text: "Package(name: \"mona.app\")"),
             (path: "app/src/main.hype", text: &text),
         ],
-    )
-    drive.check(&mut program)
+    )?
+    drive.check(&mut program)?
     let entry = program.entry(root) else { panic("it has a `main`") }
     mut forms = Forms.unshared(heap)
     let by_many = linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
@@ -240,6 +278,7 @@ test "an executable is the same whichever thread writes each function" fn{
         assert(is_same)
         assert(is_same_debug)
     }
+    Ok(())
 }
 
 test "an executable is the same whether its dependencies are checked with it, proven or taken" fn{
@@ -252,7 +291,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // What the program does not reach makes a type, an instance, a constant, a table of a `dyn` and a frame of its own.
     // One of its instances is that of the program as well, and it needs how a type lies that the program only points to.
     let lib = "
@@ -319,32 +358,32 @@ test "an executable is the same whether its dependencies are checked with it, pr
     mut found = Vec<PackageProof>.new(heap)
     mut proven = Vec<PackageProof>.new(heap)
     for nth in 0_usize..3 {
-        (mut program:, let root:) = loaded(heap, &files)
+        (mut program:, let root:) = loaded(heap, &files)?
         let given = replace(if nth == 1 { &mut proven } else { &mut found }, Vec.new(heap))
         assert((nth == 0) == given.is_empty())
         for proof in given.move() {
-            prove(&mut program, proof.move())
+            prove(&mut program, proof.move())?
         }
         if nth == 0 {
             leave_bodies(&mut program)
         }
-        drive.check(&mut program)
+        drive.check(&mut program)?
         if !program.is_sound() {
             mut told = String.new(heap)
-            for diagnostic in &diagnostics(&program) {
-                diagnostic.render(program.sources.files(), Page(), &mut told)
+            for diagnostic in &diagnostics(&program)? {
+                diagnostic.render(program.sources.files(), Page(), &mut told)?
             }
             panic("${told}")
         }
         if nth == 0 {
-            found = proofs(&program)
+            found = proofs(&program)?
             for PackageProof(package:, ..) in &found {
                 let proof = PackageProof(
                     package: *package,
                     effects: Vec.new(heap),
                     bodies: Vec.new(heap),
                 )
-                proven.push(proof.move())
+                proven.push(proof.move())?
             }
             assert(!found[0].bodies.is_empty())
         }
@@ -354,7 +393,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
             (linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
                 panic("it is one")
             }),
-        )
+        )?
     }
     // Not in the asserts, which would print the files.
     for other in &(&written)[1..] {
@@ -363,4 +402,12 @@ test "an executable is the same whether its dependencies are checked with it, pr
         assert(is_same)
         assert(is_same_debug)
     }
+    Ok(())
+}
+
+test "a lack of memory is told in one place" {
+    assert(BuildError.from(CodegenError.OutOfMemory) is .OutOfMemory)
+    assert(BuildError.from(CodegenError.from(Unbuilt.OutOfMemory)) is .OutOfMemory)
+    assert(BuildError.from(LinkError.OutOfMemory) is .OutOfMemory)
+    assert(BuildError.from(LinkError.TooLarge) is .Link(.TooLarge))
 }

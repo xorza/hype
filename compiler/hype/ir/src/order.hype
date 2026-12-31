@@ -29,20 +29,20 @@ impl Order {
     }
 
     /// Puts each block after one that leads to it, and leaves out those that nothing leads to.
-    pub fn arrange(self: &mut Self, function: &mut Function) {
+    pub fn arrange(self: &mut Self, function: &mut Function) -> Result<(), OutOfMemory> {
         let count = function.blocks.len()
-        self.is_met.refill(count, false)
+        self.is_met.refill(count, false)?
         self.done.clear()
-        self.waiting.push((block: ENTRY, left: 2))
+        self.waiting.push((block: ENTRY, left: 2))?
         self.is_met[ENTRY.index()] = true
         // A block is met once.
         loop {
             let (block:, left:) = (self.waiting.pop() else { break })
             if left == 0 {
-                self.done.push(block)
+                self.done.push(block)?
                 continue
             }
-            self.waiting.push((block:, left: left - 1))
+            self.waiting.push((block:, left: left - 1))?
             // The one that is met last comes first after it.
             let to = match function.blocks[block].end {
                 .Jump(to:, ..) if left == 2 => to,
@@ -55,10 +55,10 @@ impl Order {
             }
             if !self.is_met[to.index()] {
                 self.is_met[to.index()] = true
-                self.waiting.push((block: to, left: 2))
+                self.waiting.push((block: to, left: 2))?
             }
         }
-        self.numbers.resize(count, ENTRY)
+        self.numbers.resize(count, ENTRY)?
         let left = self.done.len()
         for nth in 0..left {
             self.numbers[self.done[left - 1 - nth].index()] = BlockId.new(nth)
@@ -68,9 +68,10 @@ impl Order {
         for nth in (0..left).rev() {
             mut block = function.blocks[self.done[nth]]
             block.end = block.end.to(|to| numbers[to.index()])
-            self.blocks.push(block).drop()
+            self.blocks.push(block)?.drop()
         }
         let old = replace(&mut function.blocks, replace(&mut self.blocks, Table.new(self.heap)))
         self.blocks = old.move()
+        Ok(())
     }
 }

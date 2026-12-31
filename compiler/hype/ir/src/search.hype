@@ -68,21 +68,25 @@ impl Searcher {
     }
 
     /// Does so in a function, which is to be written again after it, and says whether it had one.
-    pub fn search(self: &mut Self, function: &mut Function) -> bool {
+    pub fn search(self: &mut Self, function: &mut Function) -> Result<bool, OutOfMemory> {
         self.run(function, Some(TESTS_MIN))
     }
 
     /// Has a chain end where several of its cases are told from each other by nothing: those that go on
     /// alike, and those that test another value with their own word, which is a test of the two values.
     /// So is every derived `Eq` of an enum.
-    pub fn join(self: &mut Self, function: &mut Function) -> bool {
+    pub fn join(self: &mut Self, function: &mut Function) -> Result<bool, OutOfMemory> {
         self.run(function, None)
     }
 
     /// Changes the chains of so many cases at least, and those of which some are joined.
-    fn run(self: &mut Self, function: &mut Function, tests_min: Option<usize>) -> bool {
+    fn run(
+        self: &mut Self,
+        function: &mut Function,
+        tests_min: Option<usize>,
+    ) -> Result<bool, OutOfMemory> {
         if function.blocks.len() < JOINED_MIN {
-            return false
+            return Ok(false)
         }
         mut is_ready = false
         mut is_any = false
@@ -96,8 +100,8 @@ impl Searcher {
                 if second.value != head.value {
                     continue
                 }
-                self.preds.find(function)
-                self.are_parts.refill(function.blocks.len(), false)
+                self.preds.find(function)?
+                self.are_parts.refill(function.blocks.len(), false)?
                 is_ready = true
             }
             // It is a part of the one before.
@@ -107,9 +111,9 @@ impl Searcher {
                     before.other == id {
                 continue
             }
-            let other = self.chain(function, head)
+            let other = self.chain(function, head)?
             let count = self.cases.len()
-            let is_joined = count >= JOINED_MIN && self.join_cases(function, head.value)
+            let is_joined = count >= JOINED_MIN && self.join_cases(function, head.value)?
             let is_searched = match tests_min {
                 Some(tests_min) => count >= tests_min,
                 None => false,
@@ -117,20 +121,20 @@ impl Searcher {
             if !is_searched && !is_joined {
                 continue
             }
-            self.divide(function, other)
+            self.divide(function, other)?
             let origin = function.blocks[id].origin
-            let end = self.test(function, head.value, origin, 0, self.parts.len())
+            let end = self.test(function, head.value, origin, 0, self.parts.len())?
             function.blocks[id].end = end
             for part in &self.later {
                 self.are_parts[part.index()] = true
             }
-            function.forget_after(id, &self.later)
+            function.forget_after(id, &self.later)?
             is_any = true
         }
         if is_any {
-            self.order.arrange(function)
+            self.order.arrange(function)?
         }
-        is_any
+        Ok(is_any)
     }
 
     /// Whether a block does nothing but test, or say what is lost with it.
@@ -140,10 +144,10 @@ impl Searcher {
     }
 
     /// Lists the cases of a chain by their words, and gives where the others lead.
-    fn chain(self: &mut Self, function: &Function, head: Link) -> BlockId {
+    fn chain(self: &mut Self, function: &Function, head: Link) -> Result<BlockId, OutOfMemory> {
         self.cases.clear()
         self.later.clear()
-        self.cases.push(head.case)
+        self.cases.push(head.case)?
         mut other = head.other
         // Each block of the chain is met once, as one before it alone leads to it.
         while self.is_inside(function, other) {
@@ -151,17 +155,21 @@ impl Searcher {
             if next.value != head.value {
                 break
             }
-            self.cases.push(next.case)
-            self.later.push(other)
+            self.cases.push(next.case)?
+            self.later.push(other)?
             other = next.other
         }
         self.cases.as_mut_slice().sort_by_key(|it| it.word)
-        other
+        Ok(other)
     }
 
     /// Gives the cases that do the same one block to lead to, and says whether there were some that
     /// tested another value.
-    fn join_cases(self: &mut Self, function: &mut Function, value: ValueId) -> bool {
+    fn join_cases(
+        self: &mut Self,
+        function: &mut Function,
+        value: ValueId,
+    ) -> Result<bool, OutOfMemory> {
         self.kinds.clear()
         mut is_any = false
         for nth in 0..self.cases.len() {
@@ -178,7 +186,7 @@ impl Searcher {
                     self.kinds[kind].count += 1
                     self.cases[nth].joined = self.kinds[kind].case.to
                 },
-                None if self.kinds.len() < KINDS_MAX => self.kinds.push(Kind(case:, count: 1)),
+                None if self.kinds.len() < KINDS_MAX => self.kinds.push(Kind(case:, count: 1))?,
                 None => { },
             }
         }
@@ -194,11 +202,11 @@ impl Searcher {
                 is_any = true
             }
         }
-        is_any
+        Ok(is_any)
     }
 
     /// Divides all words by where they lead.
-    fn divide(self: &mut Self, function: &mut Function, other: BlockId) {
+    fn divide(self: &mut Self, function: &mut Function, other: BlockId) -> Result<(), OutOfMemory> {
         self.parts.clear()
         // The least word of no case yet.
         mut next: Option<u64> = Some(0)
@@ -209,18 +217,19 @@ impl Searcher {
                 continue
             }
             if case.word > from {
-                add(&mut self.parts, Part(word: from, to: other))
+                add(&mut self.parts, Part(word: from, to: other))?
             }
             // Only a chain that will replace the tests can lose a location.
             if case.joined != case.to {
-                stand_for_both(function, case.joined, case.to)
+                stand_for_both(function, case.joined, case.to)?
             }
-            add(&mut self.parts, Part(word: case.word, to: case.joined))
+            add(&mut self.parts, Part(word: case.word, to: case.joined))?
             next = (case.word != LAST).then(|| case.word + 1)
         }
         if next is Some(from) {
-            add(&mut self.parts, Part(word: from, to: other))
+            add(&mut self.parts, Part(word: from, to: other))?
         }
+        Ok(())
     }
 
     /// The test that finds which of some parts a value is of. It calls itself for each half of them.
@@ -231,24 +240,24 @@ impl Searcher {
         origin: Id<Origin>,
         start: usize,
         end: usize,
-    ) -> End {
+    ) -> Result<End, OutOfMemory> {
         let count = end - start
         let parts = &self.parts
         if count == 1 {
-            return .Jump(to: parts[start].to, args: NO_RUN)
+            return Ok(.Jump(to: parts[start].to, args: NO_RUN))
         }
         if count == 3 &&
                 parts[start].to == parts[start + 2].to &&
                 parts[start + 1].word + 1 == parts[start + 2].word {
-            let rhs = self.word(function, parts[start + 1].word, origin)
+            let rhs = self.word(function, parts[start + 1].word, origin)?
             let test = Test(cond: .Eq, lhs: value, rhs:)
-            return .Branch(test:, yes: parts[start + 1].to, no: parts[start].to)
+            return Ok(.Branch(test:, yes: parts[start + 1].to, no: parts[start].to))
         }
         let middle = start + count / 2
-        let rhs = self.word(function, parts[middle].word, origin)
-        let yes = self.half(function, value, origin, start, middle)
-        let no = self.half(function, value, origin, middle, end)
-        End.Branch(test: Test(cond: .Below, lhs: value, rhs:), yes:, no:)
+        let rhs = self.word(function, parts[middle].word, origin)?
+        let yes = self.half(function, value, origin, start, middle)?
+        let no = self.half(function, value, origin, middle, end)?
+        Ok(End.Branch(test: Test(cond: .Below, lhs: value, rhs:), yes:, no:))
     }
 
     /// Where some parts are told from each other, or the one there is leads.
@@ -259,9 +268,9 @@ impl Searcher {
         origin: Id<Origin>,
         start: usize,
         end: usize,
-    ) -> BlockId {
-        match self.test(function, value, origin, start, end) {
-            .Jump(to:, ..) => to,
+    ) -> Result<BlockId, OutOfMemory> {
+        match self.test(function, value, origin, start, end)? {
+            .Jump(to:, ..) => Ok(to),
             end => function.blocks.push(
                 Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end:, origin:),
             ),
@@ -269,7 +278,12 @@ impl Searcher {
     }
 
     /// A constant, which is made again where it is read, so it stands in no block.
-    fn word(self: &Self, function: &mut Function, bits: u64, origin: Id<Origin>) -> ValueId {
+    fn word(
+        self: &Self,
+        function: &mut Function,
+        bits: u64,
+        origin: Id<Origin>,
+    ) -> Result<ValueId, OutOfMemory> {
         function.insts.push(Inst(op: .Const(bits), class: .Word, origin:))
     }
 }
@@ -314,19 +328,24 @@ fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
 }
 
 /// Has the block of a case stand for another's too, with the two that each goes on to where they are not one.
-fn stand_for_both(function: &mut Function, block: BlockId, other: BlockId) {
-    function.forget_both(block, other)
+fn stand_for_both(
+    function: &mut Function,
+    block: BlockId,
+    other: BlockId,
+) -> Result<(), OutOfMemory> {
+    function.forget_both(block, other)?
     match function.blocks[block].end, function.blocks[other].end {
         .Branch(yes:, no:, ..), .Branch(yes: other_yes, no: other_no, ..) => {
             if yes != other_yes {
-                function.forget_both(yes, other_yes)
+                function.forget_both(yes, other_yes)?
             }
             if no != other_no {
-                function.forget_both(no, other_no)
+                function.forget_both(no, other_no)?
             }
         },
         _, _ => { },
     }
+    Ok(())
 }
 
 /// Whether a block that others are joined to may have an instruction: what a `Holds` says would be taken
@@ -390,9 +409,9 @@ fn is_empty(function: &Function, id: BlockId) -> bool {
 }
 
 /// Adds a part, or makes the last one larger where both lead to one block.
-fn add(parts: &mut Vec<Part>, part: Part) {
+fn add(parts: &mut Vec<Part>, part: Part) -> Result<(), OutOfMemory> {
     if parts.last() is Some(last) && last.to == part.to {
-        return
+        return Ok(())
     }
     parts.push(part)
 }
@@ -412,20 +431,38 @@ fn link(function: &Function, id: BlockId) -> Option<Link> {
     Some(Link(value: test.lhs, case: Case(word:, to:, joined: to), other:))
 }
 
-test "a chain is searched once" fn(heap: Heap) {
+/// Holds the chain of the test below to what each number leads to.
+@when(test)
+fn hold_chain(heap: Heap, function: &Function) -> Result<(), OutOfMemory> {
+    for (word:, nth:) in &[
+        (word: 9_u64, nth: 8_u64),
+        (word: 10, nth: 0),
+        (word: 11, nth: 8),
+        (word: 45, nth: 8),
+        (word: 79, nth: 8),
+        (word: 80, nth: 7),
+        (word: 81, nth: 8),
+    ] {
+        let run = trace(heap, function, &[*word])?
+        assert(run.ended == .Returned(Vec.from(heap, [*nth])?))
+    }
+    Ok(())
+}
+
+test "a chain is searched once" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
-    )
+    )?
     // `10` to `80`, a block each, which tests the value and goes on to the next: those they lead to
     // are after them, and that of no case is the last.
     let value = ValueId.new(0)
     for nth in 0..8_usize {
-        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin).drop()
+        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin)?.drop()
         let word = Op.Const(u64.from(10 * (nth + 1)))
-        let rhs = function.insts.push(Inst(op: word, class: .Word, origin:))
+        let rhs = function.insts.push(Inst(op: word, class: .Word, origin:))?
         // Each says of a local of its own what it is.
-        let variable = function.variables.push(word_variable(nth))
+        let variable = function.variables.push(word_variable(nth))?
         function.marks.push(
             Mark(
                 before: function.insts.len(),
@@ -433,35 +470,21 @@ test "a chain is searched once" fn(heap: Heap) {
                 bytes: Bytes(offset: 0, size: 8),
                 shown: .Const(1),
             ),
-        )
+        )?
         let no = BlockId.new(if nth == 7 { 16 } else { nth + 1 })
         let test = Test(cond: .Eq, lhs: value, rhs:)
         function.end_block(.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
     }
     // Each gives its own number, that of no case 8.
     for nth in 0..9_u64 {
-        function.start_block(&[], origin).drop()
-        let nth = function.insts.push(Inst(op: .Const(nth), class: .Word, origin:))
-        let values = function.push_list(&[nth])
+        function.start_block(&[], origin)?.drop()
+        let nth = function.insts.push(Inst(op: .Const(nth), class: .Word, origin:))?
+        let values = function.push_list(&[nth])?
         function.end_block(.Return(values), origin)
     }
-    let hold = |function: &Function| {
-        for (word:, nth:) in &[
-            (word: 9_u64, nth: 8_u64),
-            (word: 10, nth: 0),
-            (word: 11, nth: 8),
-            (word: 45, nth: 8),
-            (word: 79, nth: 8),
-            (word: 80, nth: 7),
-            (word: 81, nth: 8),
-        ] {
-            let run = trace(heap, function, &[*word])
-            assert(run.ended == .Returned(Vec.from(heap, [*nth])))
-        }
-    }
-    hold(&function)
-    assert(Searcher.new(heap).search(&mut function))
-    hold(&function)
+    hold_chain(heap, &function)?
+    assert(Searcher.new(heap).search(&mut function)?)
+    hold_chain(heap, &function)?
     // The parameter, the 8 words and the 9 numbers there were, and one for each test. Of the 17 parts, a case's and
     // the one between it and the next in turn, 8 are left of the first test and 9 right of it, and
     // each half takes 7: 4 parts take 3, 5 take 3, as the last 3 are told by one.
@@ -480,19 +503,22 @@ test "a chain is searched once" fn(heap: Heap) {
         assert(mark.variable.index() == nth)
         assert((mark.shown == .Nowhere) == (nth > 0))
     }
+    Ok(())
 }
 
-test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
+test "only a chain that is taken can lose a debug location" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
-    )
-    let variable = function.variables.push(word_variable(0))
+    )?
+    let variable = function.variables.push(word_variable(0))?
     let lhs = ValueId.new(0)
     for nth in 0..6_usize {
-        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin).drop()
+        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin)?.drop()
         let op = Op.Const(u64.from(nth) + 1)
-        let rhs = function.insts.push(Inst(op:, class: .Word, origin:))
+        let rhs = function.insts.push(Inst(op:, class: .Word, origin:))?
         let test = Test(cond: .Eq, lhs:, rhs:)
         let yes = BlockId.new(nth + 6)
         let no = BlockId.new(if nth == 5 { 12 } else { nth + 1 })
@@ -500,8 +526,8 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
     }
     // The six cases pass the same value on, but each knows another constant for the local.
     for nth in 1..=6_u64 {
-        function.start_block(&[], origin).drop()
-        let value = function.insts.push(Inst(op: .Const(7), class: .Word, origin:))
+        function.start_block(&[], origin)?.drop()
+        let value = function.insts.push(Inst(op: .Const(7), class: .Word, origin:))?
         function.marks.push(
             Mark(
                 before: function.insts.len(),
@@ -509,26 +535,26 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
                 bytes: Bytes(offset: 0, size: 8),
                 shown: .Const(nth),
             ),
-        )
-        let args = function.push_list(&[value])
+        )?
+        let args = function.push_list(&[value])?
         function.end_block(.Jump(to: BlockId.new(13), args:), origin)
     }
-    function.start_block(&[], origin).drop()
-    let other = function.push_list(&[lhs])
+    function.start_block(&[], origin)?.drop()
+    let other = function.push_list(&[lhs])?
     function.end_block(.Return(other), origin)
-    let end = function.start_block(&[.Word], origin)
-    let result = function.push_list(&[ValueId.new(function.blocks[end].params.start())])
+    let end = function.start_block(&[.Word], origin)?
+    let result = function.push_list(&[ValueId.new(function.blocks[end].params.start())])?
     function.end_block(.Return(result), origin)
     assert(verify(heap, &function, .Finished) is Ok(_))
     mut searcher = Searcher.new(heap)
-    assert(!searcher.join(&mut function))
+    assert(!searcher.join(&mut function)?)
     assert(function.marks.len() == 6)
     for nth in 0..6_usize {
         let marks = function.blocks[BlockId.new(nth + 6)].marks
         assert(marks.len() == 1)
         assert(function.marks[marks.start()].shown == .Const(u64.from(nth) + 1))
     }
-    assert(searcher.search(&mut function))
+    assert(searcher.search(&mut function)?)
     assert(verify(heap, &function, .Between) is Ok(_))
     mut count = 0_usize
     for block in function.blocks.ids() {
@@ -545,7 +571,8 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
         (word: 6, expected: 7),
         (word: 8, expected: 8),
     ] {
-        let run = trace(heap, &function, &[*word])
-        assert(run.ended == .Returned(Vec.from(heap, [*expected])))
+        let run = trace(heap, &function, &[*word])?
+        assert(run.ended == .Returned(Vec.from(heap, [*expected])?))
     }
+    Ok(())
 }

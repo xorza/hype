@@ -32,19 +32,24 @@ impl Untrusted {
 impl Show for Untrusted {
     fn show(self: &Self, out: &mut Writer) {
         for c in self.text.chars() {
-            if c.is_hidden() { put_hidden(c, out) } else { out.write("${c}") }
+            if c.is_hidden() { HiddenChar(c:).show(out) } else { out.write("${c}") }
         }
     }
 }
 
-/// Writes a hidden character as it is shown, `\u{FEFF}`.
-export fn put_hidden(c: char, out: &mut Writer) {
-    out.put("\\u{")
-    put_code(c, out)
-    out.put("}")
+/// A hidden character, which shows as `\u{FEFF}`.
+export struct HiddenChar { export c: char }
+
+impl Show for HiddenChar {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("\\u{")
+        put_code(self.c, out)
+        out.put("}")
+    }
 }
 
-test "a text of others moves no cursor" fn(heap: Heap) {
-    let shown = String.from(heap, Untrusted(text: "a\x1b]0;b\x07 é\n\u{202e}.hype"))
+test "a text of others moves no cursor" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let shown = String.from(heap, Untrusted(text: "a\x1b]0;b\x07 é\n\u{202e}.hype"))?
     assert(shown.as_str() == "a\\u{001B}]0;b\\u{0007} é\\u{000A}\\u{202E}.hype")
+    Ok(())
 }

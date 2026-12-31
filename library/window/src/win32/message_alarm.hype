@@ -24,9 +24,9 @@ struct MessageAlarm {
 }
 
 /// Its address, by which the others are called.
-pub fn open(heap: Heap, window: isize, message: u32) -> isize {
+pub fn open(heap: Heap, window: isize, message: u32) -> Result<isize, OutOfMemory> {
     let window = Mutex.new(Some((handle: window, is_raised: false)))
-    isize.from(place(heap, MessageAlarm(heap:, message:, window: window.move())).address())
+    Ok(isize.from(place(heap, MessageAlarm(heap:, message:, window: window.move()))?.address()))
 }
 
 fn at(alarm: isize) -> *mut MessageAlarm {

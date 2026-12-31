@@ -1,6 +1,6 @@
 //! A growing list whose values never move, for the containers of `core` that grow with no pause.
 
-use alloc.{Alloc, free_room}
+use alloc.{Alloc, bytes_of, free_room}
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
 use ops.{Destroy, Index, IndexMut}
@@ -43,16 +43,19 @@ impl<T, A: Alloc> Runs<T, A> {
     }
 
     /// Puts `value` after the last, under the number `end`.
-    pub fn push(self: &mut Self, value: T) {
+    pub fn push(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
         assert(self.end < END_MAX)
         let nth = run_of(self.end)
         let start = self.starts[nth] else {
-            let start: *mut T = self.alloc.alloc(room_of(nth) * size_of<T>(), align_of<T>()).cast()
+            let start: *mut T = self.alloc
+                .alloc(bytes_of(room_of(nth), size_of<T>())?, align_of<T>())?
+                .cast()
             self.starts[nth] = Some(start)
             start
         }
         unsafe { start.add(self.end - room_of(nth)).write(value.move()) }
         self.end += 1
+        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.

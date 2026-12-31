@@ -20,41 +20,61 @@ local fn computed(b: &Building, ty: FloatType) -> FloatType {
     }
 }
 
-local fn binary(b: &mut Building, op: BinOp, ty: FloatType, lhs: ValueId, rhs: ValueId) -> ValueId {
+local fn binary(
+    b: &mut Building,
+    op: BinOp,
+    ty: FloatType,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> Result<ValueId, OutOfMemory> {
     let by = computed(b, ty)
-    let lhs = converted(b, lhs, ty, by)
-    let rhs = converted(b, rhs, ty, by)
-    let value = b.push(.Float(op:, lhs:, rhs:), Class.of_float(by))
+    let lhs = converted(b, lhs, ty, by)?
+    let rhs = converted(b, rhs, ty, by)?
+    let value = b.push(.Float(op:, lhs:, rhs:), Class.of_float(by))?
     converted(b, value, by, ty)
 }
 
-local fn unary(b: &mut Building, op: UnOp, ty: FloatType, value: ValueId) -> ValueId {
+local fn unary(
+    b: &mut Building,
+    op: UnOp,
+    ty: FloatType,
+    value: ValueId,
+) -> Result<ValueId, OutOfMemory> {
     // A negation turns a bit, of a NaN too.
     let by = if op == .Neg { ty } else { computed(b, ty) }
-    let value = converted(b, value, ty, by)
-    let value = b.push(.FloatUnary(op:, value:), Class.of_float(by))
+    let value = converted(b, value, ty, by)?
+    let value = b.push(.FloatUnary(op:, value:), Class.of_float(by))?
     converted(b, value, by, ty)
 }
 
 /// `a * b + c`, rounded once. An `f32` between would round an `f16` twice, and an `f64` does not.
-local fn mul_add(b: &mut Building, ty: FloatType, of: Array<ValueId, 3>) -> ValueId {
+local fn mul_add(
+    b: &mut Building,
+    ty: FloatType,
+    of: Array<ValueId, 3>,
+) -> Result<ValueId, OutOfMemory> {
     let by = if computed(b, ty) == ty { ty } else { FloatType.F64 }
-    let first = converted(b, of[0], ty, by)
-    let second = converted(b, of[1], ty, by)
-    let third = converted(b, of[2], ty, by)
-    let value = b.push(.MulAdd(a: first, b: second, c: third), Class.of_float(by))
+    let first = converted(b, of[0], ty, by)?
+    let second = converted(b, of[1], ty, by)?
+    let third = converted(b, of[2], ty, by)?
+    let value = b.push(.MulAdd(a: first, b: second, c: third), Class.of_float(by))?
     converted(b, value, by, ty)
 }
 
 /// The float of the type `to` nearest one of the type `from`, an infinity past the largest.
-local fn converted(b: &mut Building, value: ValueId, from: FloatType, to: FloatType) -> ValueId {
+local fn converted(
+    b: &mut Building,
+    value: ValueId,
+    from: FloatType,
+    to: FloatType,
+) -> Result<ValueId, OutOfMemory> {
     if from == to {
-        return value
+        return Ok(value)
     }
     let is_by_one = b.program.target.arch is .X86_64
     let value = match from, to {
-        .F16, .F64 if is_by_one => b.push(.FloatToFloat(value), .F32),
-        .F64, .F16 if is_by_one => gathered(b, value),
+        .F16, .F64 if is_by_one => b.push(.FloatToFloat(value), .F32)?,
+        .F64, .F16 if is_by_one => gathered(b, value)?,
         _, _ => value,
     }
     b.push(.FloatToFloat(value), Class.of_float(to))
@@ -62,15 +82,15 @@ local fn converted(b: &mut Building, value: ValueId, from: FloatType, to: FloatT
 
 /// The `f32` that rounds to an `f16` as an `f64` does: where it loses any bit of it, its last one is set, so
 /// it lies on the same side of the middle of two.
-fn gathered(b: &mut Building, value: ValueId) -> ValueId {
-    let bits = b.push(.Bits(value), .Word)
-    let lost = b.word(LOST)
-    let low = b.int(.BitAnd, bits, lost)
+fn gathered(b: &mut Building, value: ValueId) -> Result<ValueId, OutOfMemory> {
+    let bits = b.push(.Bits(value), .Word)?
+    let lost = b.word(LOST)?
+    let low = b.int(.BitAnd, bits, lost)?
     // The bit above them is set where any of them is.
-    let carried = b.int(.AddWrapping, low, lost)
-    let marked = b.int(.BitOr, bits, carried)
-    let kept = b.word(!LOST)
-    let bits = b.int(.BitAnd, marked, kept)
-    let value = b.push(.Bits(bits), .F64)
+    let carried = b.int(.AddWrapping, low, lost)?
+    let marked = b.int(.BitOr, bits, carried)?
+    let kept = b.word(!LOST)?
+    let bits = b.int(.BitAnd, marked, kept)?
+    let value = b.push(.Bits(bits), .F64)?
     b.push(.FloatToFloat(value), .F32)
 }

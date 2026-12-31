@@ -163,7 +163,7 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline) -> Result<(
     mut row = Vec<u32>.new(bench.heap)
     for met in &want {
         for number in met {
-            row.push(*number)
+            row.push(*number)?
         }
     }
     // Six numbers a ray.
@@ -192,16 +192,14 @@ fn meets_what_is_built_last{Gpu}(
             commands.build_ray_mesh(&square, &vertices, &indices, SQUARE)
             commands.build_ray_scene(&scene, &[RayInstance(mesh: &square)])
             trace(commands, pipeline, &scene, &ray, mets.address().at(nth * 6))
-            for number in &[0, 0, 1, 512 - u32.from(nth), 128, 64] {
-                want.push(*number)
-            }
         }
         commands.build_ray_scene(&scene, &[])
         trace(commands, pipeline, &scene, &ray, mets.address().at(ROUNDS * 6))
-        for number in &NOTHING {
-            want.push(*number)
-        }
     })?
+    for nth in 0..ROUNDS {
+        want.push_all(&[0, 0, 1, 512 - u32.from(nth), 128, 64])?
+    }
+    want.push_all(&NOTHING)?
     same("rays in turn", &bench.values(&mets, want.len(), 0)?, &want)
     Ok(())
 }

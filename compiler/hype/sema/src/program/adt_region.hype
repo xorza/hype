@@ -70,40 +70,45 @@ impl AdtRegion {
 /// at each call, then those of its parameters that are, which are invariant, as those of Rust's
 /// `dyn Fn(T)`; a `dyn`'s own, then those of its trait's arguments, invariant too. A parameter has
 /// none in the body it is declared for: what a call gives it is held to the call.
-pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut fn(TypeRegion)) {
+pub fn regions_of_type(
+    program: &Program,
+    ty: TyId,
+    outer: Variance,
+    each: &mut fn(TypeRegion) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     match program.types[ty] {
         .Ref(mutability:, pointee:) => {
-            each(TypeRegion(variance: outer, of: ty))
-            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each)
+            each(TypeRegion(variance: outer, of: ty))?
+            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each)?
         },
         // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
         // `T` and `*mut T` invariant.
         .Ptr(mutability:, pointee:) =>
-            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each),
+            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each)?,
         // How long what the value holds, or what its closure captured, lives: `dyn Trait + 'a`
         // to Rust.
         .Dyn(DynTy(args:, ..)) => {
-            each(TypeRegion(variance: outer, of: ty))
+            each(TypeRegion(variance: outer, of: ty))?
             for arg in &program.types.args[args] {
                 if *arg is .Ty(arg) {
-                    regions_of_type(program, arg, .Invariant, each)
+                    regions_of_type(program, arg, .Invariant, each)?
                 }
             }
         },
         .Fn(fn_ty) => {
-            each(TypeRegion(variance: outer, of: ty))
-            let given = given_regions(program, fn_ty)
+            each(TypeRegion(variance: outer, of: ty))?
+            let given = given_regions(program, fn_ty)?
             for TypeRegion(variance:, of:) in given.move() {
-                each(TypeRegion(variance: outer.or(variance), of:))
+                each(TypeRegion(variance: outer.or(variance), of:))?
             }
             for _ in &program.types.positions[fn_ty.given_params] {
-                each(TypeRegion(variance: .Invariant, of: ty))
+                each(TypeRegion(variance: .Invariant, of: ty))?
             }
         },
-        .Closure(..) => regions_of_type(program, captures(program, ty), outer, each),
+        .Closure(..) => regions_of_type(program, captures(program, ty), outer, each)?,
         .Adt(def:, args:) => {
             if program.adts.facts().regions.get(&def) is Some(region) {
-                each(TypeRegion(variance: outer.or(region.variance), of: ty))
+                each(TypeRegion(variance: outer.or(region.variance), of: ty))?
             }
             let start = program.defs.generics[def].start()
             for nth in 0..program.types.args[args].len() {
@@ -115,18 +120,19 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
                         } else {
                             outer
                         }
-                        regions_of_type(program, arg, variance, each)
+                        regions_of_type(program, arg, variance, each)?
                     },
                     _ => { },
                 }
             }
         },
         .Tuple(fields) => for field in &program.types.tuples[fields] {
-            regions_of_type(program, field.ty, outer, each)
+            regions_of_type(program, field.ty, outer, each)?
         },
-        .ArrayTy(elem:, ..) | .Slice(elem) => regions_of_type(program, elem, outer, each),
+        .ArrayTy(elem:, ..) | .Slice(elem) => regions_of_type(program, elem, outer, each)?,
         _ => { },
     }
+    Ok(())
 }
 
 /// How what a reference or a pointer to `pointee` leads to relates. Nothing replaces the value behind a
@@ -141,63 +147,70 @@ fn behind(program: &Program, mutability: Mutability, pointee: TyId, outer: Varia
 }
 
 /// How each region of a `fn`'s result that is the same at each call relates.
-pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec<TypeRegion> {
+pub fn given_regions(program: &Program, fn_ty: FnTy) -> Result<Vec<TypeRegion>, OutOfMemory> {
     let given = &program.types.positions[fn_ty.given]
     if given.is_empty() {
-        return Vec.new(program.heap)
+        return Ok(Vec.new(program.heap))
     }
     mut regions = Vec<TypeRegion>.new(program.heap)
-    regions_of_type(program, fn_ty.ret, .Covariant, |each| { regions.push(each) })
-    let found = given.iter().map(|position| regions[*position]).collect(program.heap)
-    found
+    regions_of_type(program, fn_ty.ret, .Covariant, |each| { regions.push(each) })?
+    let found = given.iter().map(|position| regions[*position]).collect(program.heap)?
+    Ok(found.move())
 }
 
 /// How many regions a type has, as [`regions_of_type`] orders
 /// them.
-export fn region_count(program: &Program, ty: TyId) -> usize {
+export fn region_count(program: &Program, ty: TyId) -> Result<usize, OutOfMemory> {
     mut count = 0_usize
-    regions_of_type(program, ty, .Covariant, |_| count += 1)
-    count
+    regions_of_type(program, ty, .Covariant, |_| {
+        count += 1
+        Ok(())
+    })?
+    Ok(count)
 }
 
 /// Whether what is wrong with a type, which is reported, leaves unknown what a value of it refers to.
-pub fn is_in_doubt(program: &Program, ty: TyId) -> bool {
+pub fn is_in_doubt(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     match program.types[ty] {
-        .Error => true,
+        .Error => Ok(true),
         .Ref(pointee: inner, ..) |
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => is_in_doubt(program, inner),
         .Tuple(..) => program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
-        .Adt(def:, ..) => program.adts.facts().in_doubt.contains(def) ||
-            program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
-        _ => false,
+        .Adt(def:, ..) => Ok(
+            program.adts.facts().in_doubt.contains(def) ||
+                program.types.any_part(ty, |part| is_part_in_doubt(program, part))?,
+        ),
+        _ => Ok(false),
     }
 }
 
-fn is_part_in_doubt(program: &Program, part: Arg) -> bool {
+fn is_part_in_doubt(program: &Program, part: Arg) -> Result<bool, OutOfMemory> {
     match part {
         .Ty(ty) => is_in_doubt(program, ty),
-        .Value(..) => false,
+        .Value(..) => Ok(false),
     }
 }
 
 /// Whether a value of the type refers to something, whatever [is in doubt](is_in_doubt) of it.
-pub fn surely_refers(program: &Program, ty: TyId) -> bool {
+pub fn surely_refers(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     match program.types[ty] {
-        .Ref(..) | .Fn(..) | .Dyn(..) => true,
-        .Adt(def:, ..) => program.adts.facts().regions.contains(&def) &&
-            !program.adts.facts().in_doubt.contains(def) ||
-            program.types.any_part(ty, |part| part_surely_refers(program, part)),
+        .Ref(..) | .Fn(..) | .Dyn(..) => Ok(true),
+        .Adt(def:, ..) => Ok(
+            program.adts.facts().regions.contains(&def) &&
+                !program.adts.facts().in_doubt.contains(def) ||
+                program.types.any_part(ty, |part| part_surely_refers(program, part))?,
+        ),
         .Ptr(..) | .ArrayTy(..) | .Slice(_) | .Tuple(..) =>
             program.types.any_part(ty, |part| part_surely_refers(program, part)),
-        _ => false,
+        _ => Ok(false),
     }
 }
 
-fn part_surely_refers(program: &Program, part: Arg) -> bool {
+fn part_surely_refers(program: &Program, part: Arg) -> Result<bool, OutOfMemory> {
     match part {
         .Ty(ty) => surely_refers(program, ty),
-        .Value(..) => false,
+        .Value(..) => Ok(false),
     }
 }

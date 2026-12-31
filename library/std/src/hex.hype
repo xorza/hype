@@ -40,7 +40,7 @@ impl Show for Hex {
 /// The bytes that a text writes, in letters of either case, so two texts may write the same: whoever compares does it by the bytes.
 export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u8, A>, TextError> {
     // Of an odd one the last digit has no byte, and the text is told to end too early.
-    mut bytes = Vec.filled(alloc.move(), text.len() / 2 + text.len() % 2, 0_u8)
+    mut bytes = Vec.filled(alloc.move(), text.len() / 2 + text.len() % 2, 0_u8)?
     read_into(text, &mut bytes)?
     Ok(bytes.move())
 }
@@ -54,13 +54,13 @@ export fn read_into(text: &Str, into: &mut [u8]) -> Result<(), TextError> {
         for at in 0..end {
             let _ = digit(digits, at)?
         }
-        fail TextError(at: end)
+        fail .Wrong(end)
     }
     for at in 0..into.len() {
         let high = VALUES[usize.from(digits[at * 2])]
         let low = VALUES[usize.from(digits[at * 2 + 1])]
         if (high | low) & NONE != 0 {
-            fail TextError(at: at * 2 + if high == NONE { 0 } else { 1 })
+            fail .Wrong(at * 2 + if high == NONE { 0 } else { 1 })
         }
         into[at] = high << 4 | low
     }
@@ -75,7 +75,7 @@ pub fn digit(digits: &[u8], at: usize) -> Result<u8, TextError> {
             return Ok(value)
         }
     }
-    fail TextError(at: min(at, digits.len()))
+    fail .Wrong(min(at, digits.len()))
 }
 
 /// What stands for no digit.
@@ -95,12 +95,12 @@ fn values() -> Array<u8, 256> {
     values
 }
 
-test "two digits are a byte" fn(heap: Heap) {
+test "two digits are a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let bytes = [0x00_u8, 0x09, 0x90, 0xa9, 0xff]
-    assert(String.from(heap, of(&bytes)).as_str() == "000990a9ff")
-    assert(String.from(heap, of(&[])).as_str() == "")
+    assert(String.from(heap, of(&bytes))?.as_str() == "000990a9ff")
+    assert(String.from(heap, of(&[]))?.as_str() == "")
     for text in &["000990a9ff", "000990A9fF"] {
-        assert(read(heap, *text) == Ok(Vec.from_slice(heap, &bytes)))
+        assert(read(heap, *text) == Ok(Vec.from_slice(heap, &bytes)?))
     }
     assert(read(heap, "") == Ok(Vec.new(heap)))
     mut two = [0_u8, 0]
@@ -115,24 +115,26 @@ test "two digits are a byte" fn(heap: Heap) {
         (text: "000", at: 3),
     ]
     for (text:, at:) in &wrong {
-        assert(read(heap, *text) == Err(TextError(at: *at)))
-        assert(read_into(*text, &mut two) == Err(TextError(at: *at)))
+        assert(read(heap, *text) == Err(TextError.Wrong(*at)))
+        assert(read_into(*text, &mut two) == Err(TextError.Wrong(*at)))
     }
-    assert(read_into("00", &mut two) == Err(TextError(at: 2)))
-    assert(read_into("000000", &mut two) == Err(TextError(at: 4)))
+    assert(read_into("00", &mut two) == Err(TextError.Wrong(2)))
+    assert(read_into("000000", &mut two) == Err(TextError.Wrong(4)))
+    Ok(())
 }
 
-test "a text longer than a piece is whole" fn(heap: Heap) {
+test "a text longer than a piece is whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for len in 0..200_usize {
         mut bytes = Vec<u8>.new(heap)
         mut one_by_one = String.new(heap)
         for nth in 0..len {
             let byte = u8.wrapping_from(nth * 37 + 11)
-            bytes.push(byte)
-            one_by_one.append("${byte >> 4:x}${byte & 0xf:x}")
+            bytes.push(byte)?
+            one_by_one.append("${byte >> 4:x}${byte & 0xf:x}")?
         }
-        let text = String.from(heap, of(&bytes))
+        let text = String.from(heap, of(&bytes))?
         assert(text.as_str() == one_by_one.as_str())
         assert(read(heap, &text) == Ok(bytes.move()))
     }
+    Ok(())
 }

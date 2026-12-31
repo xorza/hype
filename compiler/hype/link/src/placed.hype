@@ -72,7 +72,7 @@ impl Addresses {
 }
 
 /// The datums of an object gathered by kind, in the order added.
-pub fn lay_out_data(heap: Heap, object: &Object) -> DataLayout {
+pub fn lay_out_data(heap: Heap, object: &Object) -> Result<DataLayout, OutOfMemory> {
     mut layout = DataLayout(
         read_only: Data(bytes: Vec.new(heap), align: 1),
         addresses: Data(bytes: Vec.new(heap), align: 1),
@@ -83,19 +83,19 @@ pub fn lay_out_data(heap: Heap, object: &Object) -> DataLayout {
     for datum in &object.datums {
         let data = layout.data_mut(datum.kind)
         let start = next_multiple(data.bytes.len(), datum.align)
-        data.bytes.resize(start, 0)
-        data.bytes.push_all(items_of(&object.data, datum.bytes))
+        data.bytes.resize(start, 0)?
+        data.bytes.push_all(items_of(&object.data, datum.bytes))?
         data.align = max(data.align, datum.align)
-        layout.offsets.push(start)
+        layout.offsets.push(start)?
     }
     for relocation in &object.data_relocations {
         if relocation.target is .Address(..) {
             let start = layout.offsets[relocation.datum.index()]
-            layout.address_places.push(start + relocation.offset)
+            layout.address_places.push(start + relocation.offset)?
         }
     }
     layout.address_places.as_mut_slice().sort()
-    layout
+    Ok(layout.move())
 }
 
 /// Fills in every place of the data.
@@ -147,7 +147,7 @@ impl Placed {
     pub fn put_code(self: Self, file: &mut File) -> Result<(), LinkError> {
         let Placed(object:, data:, addrs:, ..) = self
         let start = file.len()
-        file.put_bytes(&object.code)
+        file.put_bytes(&object.code)?
         let code = &mut file.bytes[start..]
         for relocation in &object.relocations {
             let target = match relocation.target {

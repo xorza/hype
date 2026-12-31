@@ -1,17 +1,42 @@
 //! What is still to be told, in the order that it came.
 
 use core.deque.Deque
+use core.mem.replace
 use event.Event
 
-pub struct EventQueue { events: Deque<Event> }
+pub struct EventQueue {
+    events: Deque<Event>,
+    /// Whether some event is missing, as there was no memory for it.
+    is_short: bool,
+}
 
 impl EventQueue {
     pub fn new(heap: Heap) -> EventQueue {
-        EventQueue(events: Deque.new(heap))
+        EventQueue(events: Deque.new(heap), is_short: false)
     }
 
     pub fn push(self: &mut Self, event: Event) {
-        self.events.push_back(event.move())
+        let done = self.events.push_back(event.move())
+        self.note(done)
+    }
+
+    /// Keeps that `done` failed, where nobody else can be told: the system calls some functions, which give it no error.
+    pub fn note(self: &mut Self, done: Result<(), OutOfMemory>) {
+        self.is_short = self.is_short || done is Err(_)
+    }
+
+    /// Keeps that something is missing.
+    pub fn lose(self: &mut Self) {
+        self.is_short = true
+    }
+
+    pub fn is_short(self: &Self) -> bool {
+        self.is_short
+    }
+
+    /// Fails where something went missing since the last call, which whoever runs the program's loop tells it.
+    pub fn check(self: &mut Self) -> Result<(), OutOfMemory> {
+        if replace(&mut self.is_short, false) { fail OutOfMemory() } else { Ok(()) }
     }
 
     pub fn pop(self: &mut Self) -> Option<Event> {

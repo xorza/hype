@@ -40,15 +40,17 @@ comptime ABOUT: About = About(
     says: "Speaks TLS by `hype.tls` as a server",
 )
 
-async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
+async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(
+    heap: Heap,
+) -> Result<u8, OutOfMemory> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
     let certified = certified{Fs}(heap, &asked.certificate, &asked.key)
-    mut config = ServerConfig.new{Clock, Random}(heap, certified.move())
+    mut config = ServerConfig.new{Clock, Random}(heap, certified.move())?
     mut protocols = Vec<&Str>.new(heap)
     if &asked.protocol is Some(protocol) {
-        protocols.push(protocol)
+        protocols.push(protocol)?
     }
     if &asked.trusted is Some(trusted) {
         mut authorities = Authorities.new(heap)
@@ -66,10 +68,10 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
         let tcp = listener.accept{Net}().await() catch _ { panic("nobody came") }
         serve(heap, tcp.move(), &config, &protocols, asked.len).await() catch error {
             Out.print_error(error)
-            return 1
+            return Ok(1)
         }
     }
-    0
+    Ok(0)
 }
 
 async fn serve{Clock, Net, Out, Random, Tasks}(
@@ -87,8 +89,8 @@ async fn serve{Clock, Net, Out, Random, Tasks}(
         Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
-    let protocol = stream.protocol(heap) else String.from(heap, "-")
-    let is_known = !stream.peer_certificates(heap).is_empty()
+    let protocol = stream.protocol(heap)? else String.from(heap, "-")?
+    let is_known = !stream.peer_certificates(heap)?.is_empty()
     Out.print("${stream.handshake_kind()} ${protocol} ${is_known}")
 
     mut left = len

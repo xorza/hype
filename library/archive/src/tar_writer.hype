@@ -24,54 +24,83 @@ impl<A: Alloc + Copy> TarWriter<A> {
     }
 
     /// Puts a file of these bytes behind the others. A folder and a link have none. A name is of one byte or more, with no zero, and only a folder's may end
-    /// with a `/`. Nothing else is asked of it, though a program that unpacks may well refuse one that leads out of its folder.
-    export fn add<B: Alloc>(self: &mut Self, entry: &Entry<B>, bytes: &[u8]) {
-        self.begin(entry, u64.from(bytes.len()))
-        self.write(bytes)
+    /// with a `/`. Nothing else is asked of it, though a program that unpacks may well refuse one that leads out of its folder. An error leaves the tar as
+    /// it was, here and in `begin` and `write`.
+    export fn add<B: Alloc>(
+        self: &mut Self,
+        entry: &Entry<B>,
+        bytes: &[u8],
+    ) -> Result<(), OutOfMemory> {
+        let len = self.out.len()
+        self.begin(entry, u64.from(bytes.len()))?
+        self.write(bytes) catch why { fail self.go_back(len, why) }
+        Ok(())
     }
 
     /// As `add`, of a file whose `size` bytes come by `write`, all of them before the next file and the end.
-    export fn begin<B: Alloc>(self: &mut Self, entry: &Entry<B>, size: u64) {
+    export fn begin<B: Alloc>(
+        self: &mut Self,
+        entry: &Entry<B>,
+        size: u64,
+    ) -> Result<(), OutOfMemory> {
         assert(self.left == 0)
         assert(entry.kind is .File || size == 0)
+        let len = self.out.len()
+        self.put_heads(entry, size) catch why { fail self.go_back(len, why) }
+        Ok(())
+    }
+
+    /// Takes back all behind the first `len` bytes, where the file that they end with is whole.
+    fn go_back(self: &mut Self, len: usize, why: OutOfMemory) -> OutOfMemory {
+        self.out.truncate(len)
+        self.left = 0
+        self.filling = 0
+        why
+    }
+
+    fn put_heads<B: Alloc>(
+        self: &mut Self,
+        entry: &Entry<B>,
+        size: u64,
+    ) -> Result<(), OutOfMemory> {
         let (kind:, link:) = match &entry.kind {
             .File => (kind: Kind.File, link: ""),
             .Folder => (kind: .Folder, link: ""),
             .Link(to) => (kind: .Link, link: to),
             .SameAs(name) => (kind: .SameAs, link: name),
         }
-        mut name = String.from(self.alloc, entry.name.as_str())
+        mut name = String.from(self.alloc, entry.name.as_str())?
         assert(!name.is_empty())
         assert(!name.as_str().contains('\0'))
         assert(!link.contains('\0'))
         assert(!(kind is .Link | .SameAs) || !link.is_empty())
         if !name.as_str().ends_with("/") {
             if kind is .Folder {
-                name.append("/")
+                name.append("/")?
             }
         } else {
             assert(kind is .Folder)
         }
-        let lines = lines_of(self.alloc, &name, link, size, entry.modified)
+        let lines = lines_of(self.alloc, &name, link, size, entry.modified)?
         if !lines.is_empty() {
             self.start(
                 Head(
                     kind: .More(.Lines),
-                    name: cut(self.alloc, "././@PaxHeader"),
+                    name: cut(self.alloc, "././@PaxHeader")?,
                     link: Vec.new(self.alloc),
                     size: u64.from(lines.len()),
                     modified_s: 0,
                     is_program: false,
                 ),
                 u64.from(lines.len()),
-            )
-            self.write(&lines)
+            )?
+            self.write(&lines)?
         }
         self.start(
             Head(
                 kind:,
-                name: cut(self.alloc, &name),
-                link: cut(self.alloc, link),
+                name: cut(self.alloc, &name)?,
+                link: cut(self.alloc, link)?,
                 size: if size > NUMBER_MAX { 0 } else { size },
                 modified_s: if has_room(entry.modified) { entry.modified.unix_s() } else { 0 },
                 is_program: entry.is_program || kind is .Folder | .Link,
@@ -81,14 +110,16 @@ impl<A: Alloc + Copy> TarWriter<A> {
     }
 
     /// The next bytes of the file that was begun, and no more than are to come.
-    export fn write(self: &mut Self, bytes: &[u8]) {
+    export fn write(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         assert(u64.from(bytes.len()) <= self.left)
-        self.left -= u64.from(bytes.len())
-        self.out.push_all(bytes)
-        if self.left == 0 {
-            self.out.resize(self.out.len() + self.filling, 0)
-            self.filling = 0
-        }
+        let left = self.left - u64.from(bytes.len())
+        let filling = if left == 0 { self.filling } else { 0 }
+        self.out.reserve(bytes.len() + filling)?
+        self.out.push_all(bytes)?
+        self.out.resize(self.out.len() + filling, 0)?
+        self.left = left
+        self.filling -= filling
+        Ok(())
     }
 
     /// What was written since the last call, for a program that passes on a tar that is not to be in memory as a whole.
@@ -97,17 +128,18 @@ impl<A: Alloc + Copy> TarWriter<A> {
     }
 
     /// The whole with its end, or what `take` has not given of it.
-    export fn finish(self: Self) -> Vec<u8, A> {
+    export fn finish(self: Self) -> Result<Vec<u8, A>, OutOfMemory> {
         assert(self.left == 0)
         mut out = self.out.move()
-        out.resize(out.len() + 2 * BLOCK, 0)
-        out.move()
+        out.resize(out.len() + 2 * BLOCK, 0)?
+        Ok(out.move())
     }
 
-    fn start(self: &mut Self, head: Head<A>, size: u64) {
-        head.write(&mut self.out)
+    fn start(self: &mut Self, head: Head<A>, size: u64) -> Result<(), OutOfMemory> {
+        head.write(&mut self.out)?
         self.left = size
         self.filling = usize.from(filling_of(size))
+        Ok(())
     }
 }
 
@@ -118,21 +150,21 @@ pub fn lines_of<A: Alloc + Copy>(
     link: &Str,
     size: u64,
     modified: Time,
-) -> Vec<u8, A> {
+) -> Result<Vec<u8, A>, OutOfMemory> {
     mut lines = Vec<u8>.new(alloc)
     if !fits(name) {
-        write_line(&mut lines, alloc, "path", name)
+        write_line(&mut lines, alloc, "path", name)?
     }
     if !fits(link) {
-        write_line(&mut lines, alloc, "linkpath", link)
+        write_line(&mut lines, alloc, "linkpath", link)?
     }
     if size > NUMBER_MAX {
-        write_line(&mut lines, alloc, "size", &String.from(alloc, size))
+        write_line(&mut lines, alloc, "size", &String.from(alloc, size)?)?
     }
     if !has_room(modified) || modified.ns() > 0 {
-        write_line(&mut lines, alloc, "mtime", &seconds(alloc, modified))
+        write_line(&mut lines, alloc, "mtime", &seconds(alloc, modified)?)?
     }
-    lines.move()
+    Ok(lines.move())
 }
 
 fn has_room(modified: Time) -> bool {
@@ -145,35 +177,35 @@ fn fits(name: &Str) -> bool {
 }
 
 /// As much of a name as a head has room for, for who does not read the lines before it.
-fn cut<A: Alloc + Copy>(alloc: A, name: &Str) -> Vec<u8, A> {
+fn cut<A: Alloc + Copy>(alloc: A, name: &Str) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
     for each in name.chars() {
         if out.len() == NAME_MAX {
             break
         }
-        out.push(if each <= '\x7f' { u8.from(u32.from(each)) } else { 0x3f })
+        out.push(if each <= '\x7f' { u8.from(u32.from(each)) } else { 0x3f })?
     }
-    out.move()
+    Ok(out.move())
 }
 
 /// Since 1970, with as many digits behind the `.` as say something.
-fn seconds<A: Alloc + Copy>(alloc: A, time: Time) -> String<A> {
+fn seconds<A: Alloc + Copy>(alloc: A, time: Time) -> Result<String<A>, OutOfMemory> {
     // A part of a second counts away from zero on both sides.
     let is_before = time.unix_s() < 0
     let has_part = time.ns() > 0
     let whole = if is_before && has_part { time.unix_s() + 1 } else { time.unix_s() }
     mut part = if is_before && has_part { 1_000_000_000 - time.ns() } else { time.ns() }
     mut out = String.new(alloc)
-    out.append(if is_before && whole == 0 { "-" } else { "" })
-    out.append(whole)
+    out.append(if is_before && whole == 0 { "-" } else { "" })?
+    out.append(whole)?
     if has_part {
-        out.append(".")
+        out.append(".")?
         mut unit = 100_000_000_u32
         while part > 0 {
-            out.append(part / unit)
+            out.append(part / unit)?
             part %= unit
             unit /= 10
         }
     }
-    out.move()
+    Ok(out.move())
 }

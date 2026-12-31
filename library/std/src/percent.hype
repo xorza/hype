@@ -59,19 +59,19 @@ impl Show for Percent {
 export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, TextError> {
     let bytes = text.as_bytes()
     mut read = Vec<u8>.new(alloc.move())
-    read.reserve(bytes.len())
+    read.reserve(bytes.len())?
     mut at = 0_usize
     while at < bytes.len() {
         if bytes[at] == 0x25 {
-            read.push(digit(bytes, at + 1)? << 4 | digit(bytes, at + 2)?)
+            read.push(digit(bytes, at + 1)? << 4 | digit(bytes, at + 2)?)?
             at += 3
         } else {
-            read.push(bytes[at])
+            read.push(bytes[at])?
             at += 1
         }
     }
     if Str.utf8_error(&read) is Some(error) {
-        fail TextError(at: written_at(bytes, error.valid_len))
+        fail .Wrong(written_at(bytes, error.valid_len))
     }
     let read = String.from_bytes(read.move()) else { panic("its bytes are UTF-8") }
     Ok(read.move())
@@ -86,7 +86,7 @@ fn written_at(bytes: &[u8], nth: usize) -> usize {
     at
 }
 
-test "a text goes into a URL and back" fn(heap: Heap) {
+test "a text goes into a URL and back" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (text: "", all: "", path: ""),
         (text: "aZ09-._~", all: "aZ09-._~", path: "aZ09-._~"),
@@ -96,14 +96,15 @@ test "a text goes into a URL and back" fn(heap: Heap) {
         (text: "😀", all: "%F0%9F%98%80", path: "%F0%9F%98%80"),
     ]
     for (text:, all:, path:) in &cases {
-        assert(String.from(heap, of(*text, .Nothing)).as_str() == *all)
-        assert(String.from(heap, of(*text, .Slashes)).as_str() == *path)
+        assert(String.from(heap, of(*text, .Nothing))?.as_str() == *all)
+        assert(String.from(heap, of(*text, .Slashes))?.as_str() == *path)
         for written in &[*all, *path] {
-            assert(read(heap, *written) == Ok(String.from(heap, *text)))
+            assert(read(heap, *written) == Ok(String.from(heap, *text)?))
         }
     }
     // What needs no `%` may stand as it is or not, and its digits are of either case.
-    assert(read(heap, "a+b %2f%2F%41é") == Ok(String.from(heap, "a+b //Aé")))
+    assert(read(heap, "a+b %2f%2F%41é") == Ok(String.from(heap, "a+b //Aé")?))
+    Ok(())
 }
 
 test "what stands for no text is told of by its place" fn(heap: Heap) {
@@ -120,6 +121,6 @@ test "what stands for no text is told of by its place" fn(heap: Heap) {
         (text: "%C3%A9%ff", at: 6),
     ]
     for (text:, at:) in &wrong {
-        assert(read(heap, *text) == Err(TextError(at: *at)))
+        assert(read(heap, *text) == Err(TextError.Wrong(*at)))
     }
 }

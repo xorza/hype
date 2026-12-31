@@ -107,20 +107,20 @@ pub comptime PDB_MARK: &Str = "RSDS"
 comptime EXE: &Str = ".exe"
 
 /// The entry of the debug directory, which is at `addr`, and the record it is of, whose id is zeros.
-fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
+fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> Result<File, OutOfMemory> {
     mut record = File.new(heap)
     // Four bytes with no meaning, no time and no version; the bytes of the record, and where it is in
     // memory and in the file, the last zeros here.
-    record.pad_to(12)
-    record.put_u32(IMAGE_DEBUG_TYPE_CODEVIEW)
-    record.put_u32(PDB_MARK.len() + ID_LEN + 4 + pdb_name.len() + 1)
-    record.put_u32(addr + DEBUG_ENTRY_LEN)
-    record.put_u32(0)
-    record.put_bytes(PDB_MARK.as_bytes())
-    record.pad_to(DEBUG_ENTRY_LEN + PDB_MARK.len() + ID_LEN)
-    record.put_u32(AGE)
-    record.put_text(pdb_name)
-    record
+    record.pad_to(12)?
+    record.put_u32(IMAGE_DEBUG_TYPE_CODEVIEW)?
+    record.put_u32(PDB_MARK.len() + ID_LEN + 4 + pdb_name.len() + 1)?
+    record.put_u32(addr + DEBUG_ENTRY_LEN)?
+    record.put_u32(0)?
+    record.put_bytes(PDB_MARK.as_bytes())?
+    record.pad_to(DEBUG_ENTRY_LEN + PDB_MARK.len() + ID_LEN)?
+    record.put_u32(AGE)?
+    record.put_text(pdb_name)?
+    Ok(record.move())
 }
 
 /// Where a part of the image starts that follows one which ends at `end`. Each is placed by this, so no table is
@@ -171,22 +171,22 @@ impl Layout {
         let read_only_end = read_only_addr + data.read_only.bytes.len()
         let addresses_addr = after(read_only_end, data.addresses.align)?
         let imports_addr = after(addresses_addr + data.addresses.bytes.len(), SLOT_LEN)?
-        let imports = Imports.new(heap, object, imports_addr)
+        let imports = Imports.new(heap, object, imports_addr)?
         let unwind_addr = after(imports_addr + imports.file.len(), 4)?
-        let unwind = Unwind.new(heap, object)
+        let unwind = Unwind.new(heap, object)?
         let record_addr = after(unwind_addr + unwind.records.len(), 4)?
-        let record = pdb_record(heap, record_addr, pdb_name)
+        let record = pdb_record(heap, record_addr, pdb_name)?
         let writable_addr = after(record_addr + record.len(), SECTION_ALIGN)?
         let pdata_addr = after(writable_addr + data.writable.bytes.len(), SECTION_ALIGN)?
         let pdata_len = RUNTIME_FUNCTION_LEN * object.functions.len()
         let resources_addr = after(pdata_addr + pdata_len, SECTION_ALIGN)?
         let resources = if is_windowed {
-            resources(heap, resources_addr, WINDOWED_MANIFEST)
+            resources(heap, resources_addr, WINDOWED_MANIFEST)?
         } else {
             File.new(heap)
         }
         let relocations_addr = after(resources_addr + resources.len(), SECTION_ALIGN)?
-        let relocations = relocation_table(heap, addresses_addr, &data.address_places)
+        let relocations = relocation_table(heap, addresses_addr, &data.address_places)?
         let end = after(relocations_addr + relocations.len(), SECTION_ALIGN)?
         Ok(
             Layout(
@@ -221,27 +221,28 @@ impl Layout {
     }
 
     /// Appends the bytes of `.rdata`.
-    fn put_read_only(self: &Self, file: &mut File, data: &DataLayout) {
+    fn put_read_only(self: &Self, file: &mut File, data: &DataLayout) -> Result<(), OutOfMemory> {
         let start = file.len()
-        file.put_bytes(&data.read_only.bytes)
-        file.pad_to(start + self.addresses_addr - self.read_only_addr)
-        file.put_bytes(&data.addresses.bytes)
-        file.pad_to(start + self.imports_addr - self.read_only_addr)
-        file.put_bytes(&self.imports.file.bytes)
-        file.pad_to(start + self.unwind_addr - self.read_only_addr)
-        file.put_bytes(&self.unwind.records)
-        file.pad_to(start + self.record_addr - self.read_only_addr)
+        file.put_bytes(&data.read_only.bytes)?
+        file.pad_to(start + self.addresses_addr - self.read_only_addr)?
+        file.put_bytes(&data.addresses.bytes)?
+        file.pad_to(start + self.imports_addr - self.read_only_addr)?
+        file.put_bytes(&self.imports.file.bytes)?
+        file.pad_to(start + self.unwind_addr - self.read_only_addr)?
+        file.put_bytes(&self.unwind.records)?
+        file.pad_to(start + self.record_addr - self.read_only_addr)?
         file.put_bytes(&self.record.bytes)
     }
 
     /// Appends the bytes of `.pdata`: where each function starts and ends, and its record.
-    fn put_exceptions(self: &Self, file: &mut File, object: &Object) {
+    fn put_exceptions(self: &Self, file: &mut File, object: &Object) -> Result<(), OutOfMemory> {
         for id in object.functions.ids() {
             let function = &object.functions[id]
-            file.put_u32(TEXT_ADDR + function.code.start())
-            file.put_u32(TEXT_ADDR + function.code.end())
-            file.put_u32(self.unwind_addr + self.unwind.places[id.index()])
+            file.put_u32(TEXT_ADDR + function.code.start())?
+            file.put_u32(TEXT_ADDR + function.code.end())?
+            file.put_u32(self.unwind_addr + self.unwind.places[id.index()])?
         }
+        Ok(())
     }
 
     /// The sections of the image, in the order of their addresses and of the file.
@@ -250,7 +251,7 @@ impl Layout {
         heap: Heap,
         object: &Object,
         data: &DataLayout,
-    ) -> Vec<Section> from static {
+    ) -> Result<Vec<Section>, OutOfMemory> from static {
         mut sections = Vec<Section>.new(heap)
         for section in &[
             Section(
@@ -298,7 +299,7 @@ impl Layout {
         ] {
             // The loader refuses a section of no bytes.
             if section.size > 0 {
-                sections.push(*section)
+                sections.push(*section)?
             }
         }
         mut offset = next_multiple(headers_len(sections.len()), FILE_ALIGN)
@@ -306,13 +307,18 @@ impl Layout {
             section.offset = offset
             offset += section.raw_size()
         }
-        sections
+        Ok(sections.move())
     }
 
     /// The headers of the image, the last those of its `sections`, in a file with room for all of it. `entry` is
     /// where the code starts that runs first.
-    fn headers(self: &Self, heap: Heap, sections: &[Section], entry: usize) -> File {
-        mut directories = Vec.filled(heap, DIRECTORY_COUNT, NO_DIRECTORY)
+    fn headers(
+        self: &Self,
+        heap: Heap,
+        sections: &[Section],
+        entry: usize,
+    ) -> Result<File, OutOfMemory> {
+        mut directories = Vec.filled(heap, DIRECTORY_COUNT, NO_DIRECTORY)?
         directories[IMPORT_DIRECTORY] = self.imports.descriptors
         directories[IMPORT_ADDRESS_DIRECTORY] = self.imports.slots
         directories[DEBUG_DIRECTORY] = Directory(addr: self.record_addr, size: DEBUG_ENTRY_LEN)
@@ -328,61 +334,61 @@ impl Layout {
             data_size += section.raw_size()
         }
 
-        mut file = File.with_room(heap, headers_size + code_size + data_size)
-        file.put_bytes("MZ".as_bytes())
-        file.pad_to(DOS_HEADER_LEN - 4)
-        file.put_u32(DOS_HEADER_LEN)
+        mut file = File.with_room(heap, headers_size + code_size + data_size)?
+        file.put_bytes("MZ".as_bytes())?
+        file.pad_to(DOS_HEADER_LEN - 4)?
+        file.put_u32(DOS_HEADER_LEN)?
 
-        file.put_bytes("PE\0\0".as_bytes())
-        file.put_u16(IMAGE_FILE_MACHINE_AMD64)
-        file.put_u16(sections.len())
+        file.put_bytes("PE\0\0".as_bytes())?
+        file.put_u16(IMAGE_FILE_MACHINE_AMD64)?
+        file.put_u16(sections.len())?
         // No time, so two builds of one program are one file.
-        file.put_u32(0)
+        file.put_u32(0)?
         // No symbols, which the format has left behind.
-        file.put_u32(0)
-        file.put_u32(0)
-        file.put_u16(OPTIONAL_HEADER_LEN)
-        file.put_u16(FILE_FLAGS)
+        file.put_u32(0)?
+        file.put_u32(0)?
+        file.put_u16(OPTIONAL_HEADER_LEN)?
+        file.put_u16(FILE_FLAGS)?
 
-        file.put_u16(PE32_PLUS)
+        file.put_u16(PE32_PLUS)?
         // No version of the linker.
-        file.put_u16(0)
-        file.put_u32(code_size)
-        file.put_u32(data_size)
+        file.put_u16(0)?
+        file.put_u32(code_size)?
+        file.put_u32(data_size)?
         // Nothing is zeros alone.
-        file.put_u32(0)
-        file.put_u32(TEXT_ADDR + entry)
-        file.put_u32(TEXT_ADDR)
-        file.put_u64(BASE)
-        file.put_u32(SECTION_ALIGN)
-        file.put_u32(FILE_ALIGN)
+        file.put_u32(0)?
+        file.put_u32(TEXT_ADDR + entry)?
+        file.put_u32(TEXT_ADDR)?
+        file.put_u64(BASE)?
+        file.put_u32(SECTION_ALIGN)?
+        file.put_u32(FILE_ALIGN)?
         // The system's version, the image's own, and the subsystem's, each with a minor one.
-        file.put_u32(WINDOWS_VERSION)
-        file.put_u32(0)
-        file.put_u32(WINDOWS_VERSION)
-        file.put_u32(0)
-        file.put_u32(self.end)
-        file.put_u32(headers_size)
+        file.put_u32(WINDOWS_VERSION)?
+        file.put_u32(0)?
+        file.put_u32(WINDOWS_VERSION)?
+        file.put_u32(0)?
+        file.put_u32(self.end)?
+        file.put_u32(headers_size)?
         // A checksum, which the loader reads of a driver alone.
-        file.put_u32(0)
-        file.put_u16(IMAGE_SUBSYSTEM_WINDOWS_CUI)
-        file.put_u16(DLL_FLAGS)
-        file.put_u64(STACK_RESERVE)
-        file.put_u64(STACK_COMMIT)
-        file.put_u64(HEAP_RESERVE)
-        file.put_u64(HEAP_COMMIT)
-        file.put_u32(0)
-        file.put_u32(DIRECTORY_COUNT)
+        file.put_u32(0)?
+        file.put_u16(IMAGE_SUBSYSTEM_WINDOWS_CUI)?
+        file.put_u16(DLL_FLAGS)?
+        file.put_u64(STACK_RESERVE)?
+        file.put_u64(STACK_COMMIT)?
+        file.put_u64(HEAP_RESERVE)?
+        file.put_u64(HEAP_COMMIT)?
+        file.put_u32(0)?
+        file.put_u32(DIRECTORY_COUNT)?
         for directory in &directories {
-            file.put_u32(directory.addr)
-            file.put_u32(directory.size)
+            file.put_u32(directory.addr)?
+            file.put_u32(directory.size)?
         }
 
         for section in sections {
-            section.put_header(&mut file)
+            section.put_header(&mut file)?
         }
         assert(file.len() == headers_len(sections.len()))
-        file
+        Ok(file.move())
     }
 }
 
@@ -391,7 +397,7 @@ fn headers_len(section_count: usize) -> usize {
 }
 
 /// Zeros up to where the next section starts in the file.
-fn end_section(file: &mut File) {
+fn end_section(file: &mut File) -> Result<(), OutOfMemory> {
     let end = next_multiple(file.len(), FILE_ALIGN)
     file.pad_to(end)
 }
@@ -403,40 +409,40 @@ pub fn link{Threads}(
     name: &Str,
     is_windowed: bool,
 ) -> Result<Linked, LinkError> {
-    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
-    mut data = lay_out_data(heap, object)
+    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")?
+    mut data = lay_out_data(heap, object)?
     let layout = Layout.new(heap, object, &data, &pdb_name, is_windowed)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: .X86_64, data: &data, addrs:)
 
-    let sections = layout.sections(heap, object, &data)
-    mut file = layout.headers(heap, &sections, object.entry())
-    end_section(&mut file)
+    let sections = layout.sections(heap, object, &data)?
+    mut file = layout.headers(heap, &sections, object.entry())?
+    end_section(&mut file)?
     mut size = file.len()
     for section in &sections {
         size += section.raw_size()
     }
     placed.put_code(&mut file)?
-    end_section(&mut file)
+    end_section(&mut file)?
     let read_only_at = file.len()
-    layout.put_read_only(&mut file, &data)
-    end_section(&mut file)
+    layout.put_read_only(&mut file, &data)?
+    end_section(&mut file)?
     // One of no bytes, which has no header, adds none here.
-    file.put_bytes(&data.writable.bytes)
-    end_section(&mut file)
-    layout.put_exceptions(&mut file, object)
-    end_section(&mut file)
-    file.put_bytes(&layout.resources.bytes)
-    end_section(&mut file)
-    file.put_bytes(&layout.relocations.bytes)
-    end_section(&mut file)
+    file.put_bytes(&data.writable.bytes)?
+    end_section(&mut file)?
+    layout.put_exceptions(&mut file, object)?
+    end_section(&mut file)?
+    file.put_bytes(&layout.resources.bytes)?
+    end_section(&mut file)?
+    file.put_bytes(&layout.relocations.bytes)?
+    end_section(&mut file)?
     assert(file.len() == size)
     let record_at = read_only_at + layout.record_addr - layout.read_only_addr + DEBUG_ENTRY_LEN
     u32.from(record_at).put_le(&mut file.bytes[record_at - 4..])
 
     mut debug = pdb.write(heap, object, &sections)?
-    identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)
+    identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)?
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))
 }
@@ -451,8 +457,8 @@ test "a program with windows holds what the system reads of it, and another has 
     Threads,
 }(
     heap: Heap,
-) {
-    let file = resources(heap, 0x5000, "<a/>")
+) -> Result<(), OutOfMemory> {
+    let file = resources(heap, 0x5000, "<a/>")?
     let bytes = file.bytes.as_slice()
     // Three tables of 24 bytes, whose entries are the kind, the name and no language, each with where the next is.
     for (at:, key:, next:) in &[
@@ -469,7 +475,7 @@ test "a program with windows holds what the system reads of it, and another has 
     assert(u32.from_le(&bytes[76..]) == 4)
     assert(&bytes[88..] == "<a/>".as_bytes())
 
-    let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)
+    let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)?
     for is_windowed in &[false, true] {
         let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }
         let file = linked.executable.as_slice()
@@ -477,4 +483,5 @@ test "a program with windows holds what the system reads of it, and another has 
         let addr = u32.from_le(&file[64 + 24 + 112 + 8 * RESOURCE_DIRECTORY..])
         assert((addr != 0) == *is_windowed)
     }
+    Ok(())
 }

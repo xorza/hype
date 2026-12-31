@@ -73,59 +73,60 @@ impl Rewritten {
         Rewritten(form:, pieces: Vec.new(form.program.heap))
     }
 
-    pub fn text(self: &mut Self, text: &Str) {
-        self.pieces.push(.Text(String.from(self.form.program.heap, text)))
+    pub fn text(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
+        self.pieces.push(.Text(String.from(self.form.program.heap, text)?))
     }
 
-    pub fn piece(self: &mut Self, piece: Piece) {
+    pub fn piece(self: &mut Self, piece: Piece) -> Result<(), OutOfMemory> {
         self.pieces.push(piece.move())
     }
 
     /// `node` as it is written.
-    pub fn kept(self: &mut Self, node: NodeId) {
+    pub fn kept(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         let form = self.form
         self.pieces.push(.Kept(file: form.file, at: form.ast().span(form.text(), node)))
     }
 
     /// A name as it is written.
-    pub fn token(self: &mut Self, token: TokenId) {
+    pub fn token(self: &mut Self, token: TokenId) -> Result<(), OutOfMemory> {
         let form = self.form
         let at = form.ast().tokens().span(form.text(), token)
         self.pieces.push(.Kept(file: form.file, at:))
     }
 
     /// The value at `node`, in parentheses where it takes them in `slot`.
-    pub fn value(self: &mut Self, node: NodeId, slot: Slot) {
+    pub fn value(self: &mut Self, node: NodeId, slot: Slot) -> Result<(), OutOfMemory> {
         let node = self.form.ast().unwrapped(node)
         let is_apart = slot.is_apart(self.form.ast().node(node))
         if is_apart {
-            self.text("(")
+            self.text("(")?
         }
-        self.kept(node)
+        self.kept(node)?
         if is_apart {
-            self.text(")")
+            self.text(")")?
         }
+        Ok(())
     }
 
     /// The value at `node` as a block.
-    pub fn block(self: &mut Self, node: NodeId) {
+    pub fn block(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         if self.form.ast().node(node) is .Block(_) {
-            self.kept(node)
-            return
+            self.kept(node)?
+            return Ok(())
         }
-        self.text("{\n")
-        self.kept(node)
+        self.text("{\n")?
+        self.kept(node)?
         self.text("\n}")
     }
 
     /// Puts it where the form is, which `now` is once it is read again.
-    pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) {
+    pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) -> Result<(), OutOfMemory> {
         Rewritten(let form:, mut pieces:) = self.move()
         let ast = form.ast()
         if Slot.of(ast, form.parents, form.node).is_apart(now) {
             let heap = form.program.heap
-            pieces.insert(0, .Text(String.from(heap, "(")))
-            pieces.push(.Text(String.from(heap, ")")))
+            pieces.insert(0, .Text(String.from(heap, "(")?))?
+            pieces.push(.Text(String.from(heap, ")")?))?
         }
         rewrite.write(ast.span(form.text(), form.node), pieces.move())
     }

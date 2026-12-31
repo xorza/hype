@@ -31,8 +31,8 @@ fn negate(x: i64) -> i64 {
     -x
 }
 
-fn adder(heap: Heap, n: i64) -> Box<fn(i64) -> i64> {
-    Box.new(heap, move |x| x + n)
+fn adder(heap: Heap, n: i64) -> Result<Box<fn(i64) -> i64>, OutOfMemory> {
+    Ok(Box.new(heap, move |x| x + n)?)
 }
 
 fn same<T>(x: T) -> T {
@@ -82,11 +82,11 @@ comptime CAPTURED = {
     count(|x| x + step)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut handlers: Vec<Box<fn(i64) -> i64>> = Vec.new(heap)
-    handlers.push(adder(heap, 1))
-    handlers.push(adder(heap, 10))
-    Out.print("${handlers[0](3)} ${handlers[1](3)} ${adder(heap, 1)(2)}")
+    handlers.push(adder(heap, 1)?)?
+    handlers.push(adder(heap, 10)?)?
+    Out.print("${handlers[0](3)} ${handlers[1](3)} ${adder(heap, 1)?(2)}")
 
     Out.print("${apply(same)} ${apply(twice)}")
     Out.print("${once(Named(name: "a", count: 4), twice)} ${once(5_i64, same)}")
@@ -105,8 +105,9 @@ fn main{Out}(heap: Heap) {
     })
     Out.print("${label} ${sum}")
     // A part that is moved out of the argument is the closure's, and the rest of it ends.
-    let boxed = once((kept: Box.new(heap, 7_i64), count: 3_i64), |(kept:, count: _)| kept)
+    let boxed = once((kept: Box.new(heap, 7_i64)?, count: 3_i64), |(kept:, count: _)| kept)
     Out.print("${*boxed}")
 
     Out.print("${COUNTED} ${BY_NAME} ${CAPTURED}")
+    Ok(())
 }

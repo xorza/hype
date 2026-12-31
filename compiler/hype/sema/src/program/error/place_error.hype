@@ -77,55 +77,55 @@ pub enum PlaceError {
 }
 
 impl PlaceError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .MoveOutOfDestroyed(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} has a destructor, which runs on the whole value, so no part of it is moved out",
-                ),
+                    "${ty_phrase(program, ty)?} has a destructor, which runs on the whole value, so no part of it is moved out",
+                )?,
                 location: at,
             ),
             .NotMutable(name:, at:, declared:) => {
-                notes = note(program, "declared here", declared)
+                notes = note(program, "declared here", declared)?
                 (
                     message: String.from(
                         program.heap,
                         "`${program.symbols[name]}` is not declared `mut`",
-                    ),
+                    )?,
                     location: at,
                 )
             },
             .NotAPlace(at) =>
-                (message: String.from(program.heap, "this cannot be assigned to"), location: at),
+                (message: String.from(program.heap, "this cannot be assigned to")?, location: at),
             .BehindShared(through:, at:) => (
                 message: String.from(program.heap, match through {
                     .Reference =>
                         "this is behind a `&`, and only a `&mut` changes what it refers to",
                     .Pointer =>
                         "this is behind a `*T`, and only a `*mut T` changes what it points to",
-                }),
+                })?,
                 location: at,
             ),
             .LibraryLet(at:, declared:) => {
-                notes = note(program, "declared here", program.def_location(declared))
+                notes = note(program, "declared here", program.def_location(declared))?
                 let message =
                     "a variable of a library that is written is declared `mut`, and not `let`"
-                (message: String.from(program.heap, message), location: at)
+                (message: String.from(program.heap, message)?, location: at)
             },
             .NotCopyable(ty:, at:) if program.types[ty] is .Closure(..) => (
                 message: String.from(
                     program.heap,
                     "a closure is not copyable: `&` lends it, and `.move()` gives it away",
-                ),
+                )?,
                 location: at,
             ),
             .NotCopyable(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is not copyable: `.move()` gives it away",
-                ),
+                    "${ty_phrase(program, ty)?} is not copyable: `.move()` gives it away",
+                )?,
                 location: at,
             ),
             .ReceiverNotGiven(method:, ty:, at:) => {
@@ -134,8 +134,8 @@ impl PlaceError {
                 (
                     message: String.from(
                         program.heap,
-                        "`${program.symbols[method]}` takes ${ty_phrase(program, ty)}, which is not copyable: `${place}.move()` gives it away",
-                    ),
+                        "`${program.symbols[method]}` takes ${ty_phrase(program, ty)?}, which is not copyable: `${place}.move()` gives it away",
+                    )?,
                     location: at,
                 )
             },
@@ -143,42 +143,42 @@ impl PlaceError {
                 message: String.from(
                     program.heap,
                     "this is behind ${through.phrase()}, and what is not copyable is not moved out of one",
-                ),
+                )?,
                 location: at,
             ),
             .EndBehindReference(through:, at:) => (
                 message: String.from(
                     program.heap,
                     "`.move()` and `.drop()` end a place, and this one is behind ${through.phrase()}",
-                ),
+                )?,
                 location: at,
             ),
             .MoveOutOfIndex(at) => (
                 message: String.from(
                     program.heap,
                     "this is a value of an array, and what is not copyable is not moved out of one",
-                ),
+                )?,
                 location: at,
             ),
             .EndOfIndex(at) => (
                 message: String.from(
                     program.heap,
                     "a value of an array is not ended by itself: the array is",
-                ),
+                )?,
                 location: at,
             ),
             .SliceValue(at) => (
                 message: String.from(
                     program.heap,
                     "a slice is reached through a reference alone, as `&a[i..j]`",
-                ),
+                )?,
                 location: at,
             ),
             .DynValue(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is reached through a reference alone, and a function that takes `self` by value is not called through one",
-                ),
+                    "${ty_phrase(program, ty)?} is reached through a reference alone, and a function that takes `self` by value is not called through one",
+                )?,
                 location: at,
             ),
             .MoveOutOfCapture(name:, why:, at:) => {
@@ -187,11 +187,11 @@ impl PlaceError {
                     .ByReference => String.from(
                         program.heap,
                         "the closure captures `${name}` by reference, and nothing is moved out of one: `move` captures it by value",
-                    ),
+                    )?,
                     .CalledAgain => String.from(
                         program.heap,
                         "the closure moves `${name}` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`",
-                    ),
+                    )?,
                 }
                 (message: message.move(), location: at)
             },
@@ -199,42 +199,42 @@ impl PlaceError {
                 message: String.from(
                     program.heap,
                     "the closure changes `${program.symbols[name]}`, and is taken as `&fn`, which changes nothing: `&mut fn` does",
-                ),
+                )?,
                 location: at,
             ),
             .ClosureLentChanges(at) => (
                 message: String.from(
                     program.heap,
                     "this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`",
-                ),
+                )?,
                 location: at,
             ),
             .ClosureLentOnce(at) => (
                 message: String.from(
                     program.heap,
                     "this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`",
-                ),
+                )?,
                 location: at,
             ),
             .RunBehindShared(at) => (
                 message: String.from(
                     program.heap,
                     "an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`",
-                ),
+                )?,
                 location: at,
             ),
             .CaptureMustClose(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call",
-                ),
+                    "${ty_phrase(program, ty)?} is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call",
+                )?,
                 location: at,
             ),
             .MoveOfValue(at) => (
                 message: String.from(
                     program.heap,
                     "this value is in no place, and is given away without `.move()`",
-                ),
+                )?,
                 location: at,
             ),
             .UseAfterMove(at:, moved:, is_of_earlier_turn:) => {
@@ -243,63 +243,63 @@ impl PlaceError {
                 } else {
                     "moved here"
                 }
-                notes = note(program, how, moved)
+                notes = note(program, how, moved)?
                 let message = String.from(
                     program.heap,
                     "`${text_at(program, moved)}` was moved, and holds no value here",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .UnsizedAssigned(ty:, at:) => (
                 message: String.from(
                     program.heap,
                     "a `${ty_name(program, ty)}` behind a reference is not replaced: how much it takes there is not known",
-                ),
+                )?,
                 location: at,
             ),
             .DropMustClose(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is must-close: it ends by being closed, and `.drop()` does not close it",
-                ),
+                    "${ty_phrase(program, ty)?} is must-close: it ends by being closed, and `.drop()` does not close it",
+                )?,
                 location: at,
             ),
             .LendsOwnedFn(at) => (
                 message: String.from(
                     program.heap,
                     "a `fn` held by value is called once, and is not lent: a `&fn` is called any number of times",
-                ),
+                )?,
                 location: at,
             ),
             .StrValue(at) => (
                 message: String.from(
                     program.heap,
                     "a `Str` is reached through a reference alone, as `&text[i..j]`",
-                ),
+                )?,
                 location: at,
             ),
             .EndUncalled(word:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${program.symbols[word]}` is called: `${text_at(program, at)}()`",
-                ),
+                )?,
                 location: at,
             ),
             .NotClosed(name:, at:) => {
                 let what = match name {
-                    Some(name) => String.from(program.heap, "`${program.symbols[name]}`"),
-                    None => String.from(program.heap, "this value"),
+                    Some(name) => String.from(program.heap, "`${program.symbols[name]}`")?,
+                    None => String.from(program.heap, "this value")?,
                 }
                 (
                     message: String.from(
                         program.heap,
                         "${what} is must-close, and is neither closed nor passed on here",
-                    ),
+                    )?,
                     location: at,
                 )
             },
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 

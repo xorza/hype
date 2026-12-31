@@ -6,21 +6,22 @@ use std.out.Out
 use vulkan_structs
 use win32_structs
 
-fn main{Out}(heap: Heap) {
-    vulkan_structs.print_structs(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    vulkan_structs.print_structs(heap)?
     comptime if target.os == .Linux {
-        print_layout<wayland.wl_argument>(heap)
-        print_layout<wayland.wl_array>(heap)
-        print_layout<wayland.wl_interface>(heap)
-        print_layout<wayland.wl_message>(heap)
-        print_layout<evdev.input_event>(heap)
-        print_layout<evdev.input_id>(heap)
-        print_layout<evdev.input_absinfo>(heap)
-        print_layout<evdev.inotify_event>(heap)
-        print_layout<evdev.dirent>(heap)
-        print_layout<system.sockaddr_un>(heap)
+        print_layout<wayland.wl_argument>(heap)?
+        print_layout<wayland.wl_array>(heap)?
+        print_layout<wayland.wl_interface>(heap)?
+        print_layout<wayland.wl_message>(heap)?
+        print_layout<evdev.input_event>(heap)?
+        print_layout<evdev.input_id>(heap)?
+        print_layout<evdev.input_absinfo>(heap)?
+        print_layout<evdev.inotify_event>(heap)?
+        print_layout<evdev.dirent>(heap)?
+        print_layout<system.sockaddr_un>(heap)?
     }
     comptime if target.os == .Windows {
-        win32_structs.print_structs(heap)
+        win32_structs.print_structs(heap)?
     }
+    Ok(())
 }

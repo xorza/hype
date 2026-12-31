@@ -21,15 +21,15 @@ pub fn derived(ast: &Ast, text: &Str, attribute: NodeId) -> Option<NodeList> {
 }
 
 /// The names and the dots of a path.
-pub fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
+pub fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> Result<String, OutOfMemory> {
     let tokens = ast.tokens()
     mut joined = String.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
         if tokens.kind_at(at) != .Newline {
-            joined.append(token_text(tokens, text, TokenId.new(at)))
+            joined.append(token_text(tokens, text, TokenId.new(at)))?
         }
     }
-    joined
+    Ok(joined.move())
 }
 
 /// Whether it is names with dots between them.

@@ -93,7 +93,13 @@ impl Layout {
     }
 
     /// Adds to `text` what the key types after the accent that `dead` has, and leaves there the one that it begins.
-    pub fn type_to(self: &Self, text: &mut String, number: u32, level: &Level, dead: &mut u32) {
+    pub fn type_to(
+        self: &Self,
+        text: &mut String,
+        number: u32,
+        level: &Level,
+        dead: &mut u32,
+    ) -> Result<(), OutOfMemory> {
         let Typed(units:, len:, dead: next) = self.translate(number, level.bits(), *dead)
         *dead = next
         mut at = 0_usize
@@ -102,9 +108,10 @@ impl Layout {
             let second = if at + 1 < len { units[at + 1] } else { 0 }
             at += if first & 0xfc00 == 0xd800 { 2 } else { 1 }
             if character(first, second) is Some(value) && !value.is_control() {
-                text.append(value)
+                text.append(value)?
             }
         }
+        Ok(())
     }
 
     fn key_with(self: &Self, number: u32, held: u32) -> Key {

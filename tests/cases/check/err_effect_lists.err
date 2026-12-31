@@ -8,12 +8,12 @@ note: `corpus.called` uses `Net` at called/src/lib.hype:3:24
 note: `corpus.far` uses `Net` at far/src/lib.hype:5:5
 note: `corpus.generic` uses `Net` at generic/src/lib.hype:4:11
 note: `corpus.handle` uses `Net` at handle/src/lib.hype:5:25
-note: `corpus.named` uses `Net` at named/src/lib.hype:4:62
+note: `corpus.named` uses `Net` at named/src/lib.hype:4:86
 note: `corpus.optional` uses `Net` at optional/src/lib.hype:5:24
 note: `corpus.reference` uses `Net` at reference/src/lib.hype:4:25
 note: `corpus.tested` uses `Net` at tested/src/lib.hype:4:20
 note: `corpus.trusted` uses `Net` at trusted/src/lib.hype:3:33
-note: `corpus.written` uses `Net` at written/src/lib.hype:3:65
-named/src/lib.hype:4:62: error: `send_all` uses `Net`, which its name alone does not say: a closure that calls it does
-export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
-                                                             ^^^^^^^^
+note: `corpus.written` uses `Net` at written/src/lib.hype:3:89
+named/src/lib.hype:4:86: error: `send_all` uses `Net`, which its name alone does not say: a closure that calls it does
+export fn hook(heap: Heap) -> Result<Hook, OutOfMemory> { Ok(Hook(run: Box.new(heap, send_all)?)) }
+                                                                                     ^^^^^^^^

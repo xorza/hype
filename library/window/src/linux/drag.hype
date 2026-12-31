@@ -118,26 +118,32 @@ impl Drag {
         }
     }
 
-    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
         if &self.dropped is Some(dropped) {
-            files.push(pollfd(fd: dropped.reading.pipe.number, events: system.POLLIN))
+            files.push(pollfd(fd: dropped.reading.pipe.number, events: system.POLLIN))?
         }
+        Ok(())
     }
 
-    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) -> Result<(), OutOfMemory> {
         unsafe {
             let dropped = match &mut self.dropped {
                 Some(dropped) => dropped,
-                None => return,
+                None => return Ok(()),
             }
-            let end = dropped.reading.go_on() else { return }
-            let Dropped(over:, reading:) = (mem.replace(&mut self.dropped, None) else { return })
+            let end = dropped.reading.go_on()? else { return Ok(()) }
+            let Dropped(over:, reading:) = (mem.replace(&mut self.dropped, None) else {
+                return Ok(())
+            })
             if end == .Whole {
                 over.offer.object.finish()
             }
             over.offer.end()
             let paths = match reading.move().text() {
-                Some(text) if end == .Whole => paths_of(self.heap, &text),
+                Some(text) if end == .Whole => paths_of(self.heap, &text) catch _ {
+                    events.lose()
+                    Vec.new(self.heap)
+                },
                 _ => Vec.new(self.heap),
             }
             let Over(window:, place:, ..) = over
@@ -149,5 +155,6 @@ impl Drag {
                 },
             )
         }
+        Ok(())
     }
 }

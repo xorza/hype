@@ -30,6 +30,9 @@ struct Whole {
     /// bytes of the text at least, which bounds them.
     enclosing: Vec<Subst>,
     errors: &mut Vec<SyntaxError>,
+    /// Whether there was no memory for one of either, so that the tokens are not those of the text. It is told at the
+    /// end: no token that is lexed again asks for any.
+    is_short: bool = false,
 }
 
 /// What the bytes at `pos` are part of.
@@ -61,7 +64,11 @@ enum Quoted {
 }
 
 impl Lexer {
-    pub fn run(heap: Heap, text: &Str, errors: &mut Vec<SyntaxError>) -> Tokens {
+    pub fn run(
+        heap: Heap,
+        text: &Str,
+        errors: &mut Vec<SyntaxError>,
+    ) -> Result<Tokens, OutOfMemory> {
         mut lexer = Lexer(
             text:,
             pos: 0,
@@ -92,13 +99,16 @@ impl Lexer {
                     }
                     if passed is Some(line_end) &&
                             (lexer.is_cut || ends_statement(&tokens) && !lexer.continues_line()) {
-                        tokens.push(.Newline, line_end)
+                        tokens.push(.Newline, line_end)?
                     }
                     lexer.is_cut = false
                     if lexer.is_at_end() {
-                        tokens.push(.Eof, text.len())
+                        tokens.push(.Eof, text.len())?
+                        if &lexer.whole is Some(whole) && whole.is_short {
+                            fail OutOfMemory()
+                        }
                         lexer.sort_errors()
-                        return tokens
+                        return Ok(tokens.move())
                     }
                 },
             }
@@ -109,7 +119,7 @@ impl Lexer {
             }
             let kind = lexer.token()
             assert(lexer.pos > start)
-            tokens.push(kind, start)
+            tokens.push(kind, start)?
         }
     }
 
@@ -199,7 +209,9 @@ impl Lexer {
 
     fn error(self: &mut Self, kind: SyntaxErrorKind, start: usize, end: usize) {
         if &mut self.whole is Some(whole) {
-            whole.errors.push(SyntaxError(kind:, at: Span.new(start, end)))
+            if whole.errors.push(SyntaxError(kind:, at: Span.new(start, end))) is Err(_) {
+                whole.is_short = true
+            }
         }
     }
 
@@ -488,7 +500,9 @@ impl Lexer {
             return self.triple()
         }
         if &mut self.whole is Some(whole) {
-            whole.enclosing.push(within)
+            if whole.enclosing.push(within) is Err(_) {
+                whole.is_short = true
+            }
         }
         self.mode = .Text(.Line(self.pos))
         self.pos += 1

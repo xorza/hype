@@ -122,20 +122,20 @@ impl Scope {
     /// An item: its module, the `impl` block, the trait or the struct it is in, whose header is
     /// read, its parameters, and its bounds, where they are read. The body of one instance names
     /// the parameters of its function.
-    pub fn of_def(program: &mut Program, def: DefId) -> Scope {
+    pub fn of_def(program: &mut Program, def: DefId) -> Result<Scope, OutOfMemory> {
         let (declared:, instance_args:) = match specialized(program, def) {
             Some(Instance(def:, args:)) => (declared: def, instance_args: Some(args)),
             None => (declared: def, instance_args: None),
         }
         mut scope = Scope.of_module(program, program.defs[def].module)
-        scope.known = condition_of(program, def)
+        scope.known = condition_of(program, def)?
         scope.self_of = match program.defs[def].parent {
             // A marker names what its module does, wherever it stands.
             _ if program.is_marker(def) => None,
             .Module => None,
             .Impl(block) => block_self(program, block),
             .Trait(..) => Some(Ok(.Trait)),
-            .Struct(owner) => Some(match own_args(program, owner) {
+            .Struct(owner) => Some(match own_args(program, owner)? {
                 Some(args) => Ok(.Ty(OwnerRef(owner: .Adt(owner), args:))),
                 None => Err(program.assert_reported()),
             }),
@@ -145,7 +145,7 @@ impl Scope {
         scope.env = program.env_of(.Def(declared), program.defs.bounds[declared])
         scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
-        scope
+        Ok(scope.move())
     }
 
     /// An `impl` block: its parameters, its condition, and its bounds, where they are read. Its
@@ -160,10 +160,10 @@ impl Scope {
     }
 
     /// What has the bounds of `of`.
-    pub fn of_bounds(program: &mut Program, of: BoundsOf) -> Scope {
+    pub fn of_bounds(program: &mut Program, of: BoundsOf) -> Result<Scope, OutOfMemory> {
         match of {
             .Def(def) => Scope.of_def(program, def),
-            .Impl(block) => Scope.of_impl(program, block),
+            .Impl(block) => Ok(Scope.of_impl(program, block)),
         }
     }
 
@@ -174,9 +174,9 @@ impl Scope {
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
     /// ends.
-    pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
+    pub fn declare_local(self: &mut Self, name: Symbol, local: Local) -> Result<(), OutOfMemory> {
         let before = self.local(name)
-        self.visible.insert(name, Some(local))
+        self.visible.insert(name, Some(local))?
         self.hidden.push((name:, local: before))
     }
 
@@ -188,24 +188,30 @@ impl Scope {
 
     /// The names that a body declares here, the innermost first, each as often as it is declared,
     /// with what it stands for.
-    pub fn declared_names(self: &Self, heap: Heap) -> Vec<(name: Symbol, local: Local)> {
+    pub fn declared_names(
+        self: &Self,
+        heap: Heap,
+    ) -> Result<Vec<(name: Symbol, local: Local)>, OutOfMemory> {
         mut names = Vec<(local: Local, name: Symbol)>.new(heap)
         for back in 1..=self.hidden.len() {
             let name = self.hidden[self.hidden.len() - back].name
             let local = self.local(name) else { panic("a name declared is visible") }
-            names.push((name:, local:))
+            names.push((name:, local:))?
         }
-        names
+        Ok(names.move())
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
     /// them, written to `out`: its bindings as ones it cannot read. What a turn stands for is among
     /// them where another name hides it.
-    pub fn outer_scope(self: &Self, out: &mut Vec<(name: Symbol, local: Local)>) {
+    pub fn outer_scope(
+        self: &Self,
+        out: &mut Vec<(name: Symbol, local: Local)>,
+    ) -> Result<(), OutOfMemory> {
         out.clear()
         for (name:, local: before) in &self.hidden {
             if is_turn(*before) && *before is Some(before) {
-                out.push((name: *name, local: before))
+                out.push((name: *name, local: before))?
             }
             let item = {
                 let local = self.local(*name) else { panic("a name declared is visible") }
@@ -215,16 +221,22 @@ impl Scope {
                 }
                 (name: *name, local:)
             }
-            out.push(item)
+            out.push(item)?
         }
+        Ok(())
     }
 
     /// Appends the names declared since they were `mark` many, in their order, with what each stands for.
-    pub fn names_from(self: &Self, mark: usize, out: &mut Vec<(name: Symbol, local: Local)>) {
+    pub fn names_from(
+        self: &Self,
+        mark: usize,
+        out: &mut Vec<(name: Symbol, local: Local)>,
+    ) -> Result<(), OutOfMemory> {
         for (name:, ..) in &self.hidden.as_slice()[mark..] {
             let local = self.local(*name) else { panic("a name declared is visible") }
-            out.push((name: *name, local:))
+            out.push((name: *name, local:))?
         }
+        Ok(())
     }
 
     /// Where the names declared from here on start: what [`leave`](Scope.leave) takes.
@@ -233,11 +245,12 @@ impl Scope {
     }
 
     /// Ends the blocks opened since the names declared were `mark` many.
-    pub fn leave(self: &mut Self, mark: usize) {
+    pub fn leave(self: &mut Self, mark: usize) -> Result<(), OutOfMemory> {
         while self.hidden.len() > mark {
             let (name:, local: before) = (self.hidden.pop() else { panic("longer than the mark") })
-            self.visible.insert(name, before)
+            self.visible.insert(name, before)?
         }
+        Ok(())
     }
 }
 

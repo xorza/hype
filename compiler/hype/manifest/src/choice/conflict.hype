@@ -25,6 +25,8 @@ export enum Conflict {
     /// A package asked for at commits of which none has all the others in its history.
     NoLatest(name: String, first: At, second: At),
     TooMany,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for Conflict {
@@ -54,6 +56,13 @@ impl Show for Conflict {
                 "`${name}` is asked for at ${first} and at ${second}, and neither has the other in its history",
             ),
             .TooMany => out.write("the build needs more than ${NODES_MAX} packages"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for Conflict {
+    fn from(_error: OutOfMemory) -> Conflict {
+        Conflict.OutOfMemory
     }
 }

@@ -386,8 +386,10 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
         // A shortcut is no method of input's.
         if input.number == 0 || flags & app_kit.NSEventModifierFlagCommand != 0 {
             (*state).keyboard.tell(message, press, inbox)
-            if (*state).keyboard.type_key(message, press) is Some(text) {
-                inbox.events.push(.Text(window: id, text: text.move()))
+            match (*state).keyboard.type_key(message, press) {
+                Ok(Some(text)) => inbox.events.push(.Text(window: id, text: text.move())),
+                Ok(None) => { },
+                Err(_) => inbox.events.lose(),
             }
             return
         }
@@ -407,6 +409,7 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
         if !is_taken && !is_after {
             (*state).keyboard.tell(message, press, inbox)
         }
+        inbox.events.note(typed.check())
         while typed.pop() is Some(event) {
             inbox.events.push(event.move())
         }
@@ -592,7 +595,10 @@ extern fn keys_came(view: Id, _name: Selector, _note: Id) {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
         let pads = match &(*state).pad_devices {
-            Some(devices) => devices.current(),
+            Some(devices) => devices.current() catch _ {
+                (*state).inbox.events.lose()
+                Vec.new((*state).heap)
+            },
             None => Vec.new((*state).heap),
         }
         (*state).inbox.focus(id, &pads)
@@ -688,7 +694,10 @@ extern fn files_dropped(view: Id, _name: Selector, info: Id) -> bool {
     unsafe {
         let state = state_of(view) else { return false }
         let Over(window:, ..) = (replace(&mut (*state).dragged, None) else { return false })
-        let paths = drag.paths((*state).heap, &(*state).methods, info)
+        let paths = drag.paths((*state).heap, &(*state).methods, info) catch _ {
+            (*state).inbox.events.lose()
+            Vec.new((*state).heap)
+        }
         if paths.is_empty() {
             (*state).inbox.events.push(.FilesLeft(window))
             return false
@@ -768,7 +777,8 @@ extern fn pad_came(delegate: Id, _name: Selector, note: Id) {
         let state = state_of(delegate) else { return }
         let State(methods:, inbox:, pad_devices:, ..) = &mut *state
         if pad_devices is Some(devices) {
-            devices.come(methods, note, &mut inbox.pads, &mut inbox.events)
+            let done = devices.come(methods, note, &mut inbox.pads, &mut inbox.events)
+            inbox.events.note(done)
         }
     }
 }

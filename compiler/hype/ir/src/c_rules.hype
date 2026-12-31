@@ -54,32 +54,32 @@ impl CRules {
         ty: TyId,
         way: Way,
         parts: &mut Vec<Leaf>,
-    ) -> bool {
+    ) -> Result<bool, OutOfMemory> {
         let size = known_layout(program, ty).size
         match self {
             .Windows => match size {
                 0 => { },
-                1 | 2 | 4 | 8 => parts.push(Leaf(offset: 0, access: Access.raw(size))),
-                _ => return false,
+                1 | 2 | 4 | 8 => parts.push(Leaf(offset: 0, access: Access.raw(size)))?,
+                _ => return Ok(false),
             },
             .Aapcs64 => if alike_floats(program, ty, size) is Some(access) {
                 for nth in 0..size / access.bytes() {
-                    parts.push(Leaf(offset: nth * access.bytes(), access:))
+                    parts.push(Leaf(offset: nth * access.bytes(), access:))?
                 }
             } else if size <= WORDS_BYTES_MAX {
-                add_words(size, parts)
+                add_words(size, parts)?
             } else {
-                return false
+                return Ok(false)
             },
             .SystemV => if size <= WORDS_BYTES_MAX {
-                add_eights(program, ty, size, parts)
+                add_eights(program, ty, size, parts)?
             } else if way == .Given {
-                add_words(size, parts)
+                add_words(size, parts)?
             } else {
-                return false
+                return Ok(false)
             },
         }
-        true
+        Ok(true)
     }
 }
 
@@ -93,14 +93,20 @@ fn word(left: u64) -> Access {
     if left is 1 | 2 | 4 { Access.raw(left) } else { Access.Word }
 }
 
-fn add_words(size: u64, parts: &mut Vec<Leaf>) {
+fn add_words(size: u64, parts: &mut Vec<Leaf>) -> Result<(), OutOfMemory> {
     for nth in 0..words(size) {
-        parts.push(Leaf(offset: 8 * nth, access: word(size - 8 * nth)))
+        parts.push(Leaf(offset: 8 * nth, access: word(size - 8 * nth)))?
     }
+    Ok(())
 }
 
 /// Each 8 bytes of a struct of up to 16: a float where they hold nothing else.
-fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec<Leaf>) {
+fn add_eights(
+    program: &Program,
+    ty: TyId,
+    size: u64,
+    parts: &mut Vec<Leaf>,
+) -> Result<(), OutOfMemory> {
     mut has_word = [false, false]
     each_scalar(program, ty, 0, |scalar| {
         if scalar.access.class() == .Word {
@@ -118,8 +124,9 @@ fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec<Leaf>) {
                 _ => .F64,
             }
         }
-        parts.push(Leaf(offset: 8 * nth, access:))
+        parts.push(Leaf(offset: 8 * nth, access:))?
     }
+    Ok(())
 }
 
 /// The type of the floats a struct is made of, where it is up to four of one type and nothing else.
@@ -203,7 +210,13 @@ comptime TYPES: &Str = "
 
 /// Holds in which parts the parameter of the function `name` goes to C: in none where it goes by its address.
 @when(test)
-fn goes(of: &Checked, rules: CRules, way: Way, name: &Str, expected: &[Leaf]) {
+fn goes(
+    of: &Checked,
+    rules: CRules,
+    way: Way,
+    name: &Str,
+    expected: &[Leaf],
+) -> Result<(), OutOfMemory> {
     let program = &of.program
     for made in program.instances.made() {
         if program.name(program.instances[made.instance].def) != name {
@@ -211,54 +224,56 @@ fn goes(of: &Checked, rules: CRules, way: Way, name: &Str, expected: &[Leaf]) {
         }
         let ty = program.signature_types(made.instance).params[0]
         mut parts = Vec<Leaf>.new(program.heap)
-        assert(rules.add_parts(program, ty, way, &mut parts) == !expected.is_empty())
+        assert(rules.add_parts(program, ty, way, &mut parts)? == !expected.is_empty())
         assert(parts.as_slice() == expected)
-        return
+        return Ok(())
     }
     panic("the program has `${name}`")
 }
 
-test "a struct goes to C in the parts of each system's rules" fn(heap: Heap) {
-    let of = Checked.new(heap, TYPES)
+test "a struct goes to C in the parts of each system's rules" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let of = Checked.new(heap, TYPES)?
     let part = |offset: u64, access: Access| Leaf(offset:, access:)
     let each = [Way.Given, .Returned]
     for way in each.as_slice() {
         // 12 bytes: two floats in one register of System V's, and the third alone.
         let floats = [part(0, .F64), part(8, .F32)]
-        goes(&of, .SystemV, *way, "floats", &floats)
-        goes(&of, .Windows, *way, "floats", &[])
+        goes(&of, .SystemV, *way, "floats", &floats)?
+        goes(&of, .Windows, *way, "floats", &[])?
         let floats = [part(0, .F32), part(4, .F32), part(8, .F32), part(12, .F32)]
-        goes(&of, .Aapcs64, *way, "floats", &floats[..3])
-        goes(&of, .Aapcs64, *way, "four", &floats)
+        goes(&of, .Aapcs64, *way, "floats", &floats[..3])?
+        goes(&of, .Aapcs64, *way, "four", &floats)?
         // One more than go each by itself, of 20 bytes.
-        goes(&of, .Aapcs64, *way, "five", &[])
+        goes(&of, .Aapcs64, *way, "five", &[])?
         // 32 bytes of four alike.
         let doubles = [part(0, .F64), part(8, .F64), part(16, .F64), part(24, .F64)]
-        goes(&of, .Aapcs64, *way, "doubles", &doubles)
+        goes(&of, .Aapcs64, *way, "doubles", &doubles)?
 
         let words = [part(0, .Word), part(8, .Word)]
         // Of two types, floats are no floats to AAPCS64. The first 8 bytes are a float and what fills them.
-        goes(&of, .SystemV, *way, "both", &doubles[..2])
-        goes(&of, .Aapcs64, *way, "both", &words)
+        goes(&of, .SystemV, *way, "both", &doubles[..2])?
+        goes(&of, .Aapcs64, *way, "both", &words)?
         // An integer beside a float has both go as one.
         let mixed = [part(0, .Word), part(8, .F64)]
-        goes(&of, .SystemV, *way, "mixed", &mixed)
-        goes(&of, .Aapcs64, *way, "mixed", &words)
+        goes(&of, .SystemV, *way, "mixed", &mixed)?
+        goes(&of, .Aapcs64, *way, "mixed", &words)?
         for rules in &[CRules.SystemV, .Aapcs64] {
-            goes(&of, *rules, *way, "pointers", &words)
+            goes(&of, *rules, *way, "pointers", &words)?
             // The last 3 of 11 bytes are read with 5 past them.
-            goes(&of, *rules, *way, "bytes", &words)
+            goes(&of, *rules, *way, "bytes", &words)?
         }
-        goes(&of, .Windows, *way, "pointers", &[])
+        goes(&of, .Windows, *way, "pointers", &[])?
         for rules in &[CRules.SystemV, .Windows, .Aapcs64] {
-            goes(&of, *rules, *way, "small", &[part(0, .U32)])
+            goes(&of, *rules, *way, "small", &[part(0, .U32)])?
         }
-        goes(&of, .Windows, *way, "long", &[])
-        goes(&of, .Aapcs64, *way, "long", &[])
+        goes(&of, .Windows, *way, "long", &[])?
+        goes(&of, .Aapcs64, *way, "long", &[])?
     }
     // 32 bytes, on System V's stack as they are, and returned where the caller says.
     let large = [part(0, .Word), part(8, .Word), part(16, .Word), part(24, .Word)]
-    goes(&of, .SystemV, .Given, "large", &large)
-    goes(&of, .SystemV, .Returned, "large", &[])
+    goes(&of, .SystemV, .Given, "large", &large)?
+    goes(&of, .SystemV, .Returned, "large", &[])?
     goes(&of, .Aapcs64, .Given, "large", &[])
 }

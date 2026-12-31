@@ -11,8 +11,8 @@ use manifest.source_folder.FOLDER
 use package_key.PackageKeys
 use packages.folder.Folder
 use packages.load_error.LoadError
+use packages.or_absent.or_absent
 use packages.package_files
-use packages.package_files.exists
 use packages.package_graph.PackageGraph
 use packages.package_texts.{ModuleText, PackageTexts}
 use packages.reader.Reader
@@ -26,65 +26,73 @@ use std.threads.Threads
 
 /// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
 /// `None` where its folder is not there either.
-pub fn real_path{Fs}(heap: Heap, path: &Str) -> Option<String> {
-    if Fs.real_path(heap, path) is Ok(real) {
-        return Some(real.move())
+pub fn real_path{Fs}(heap: Heap, path: &Str) -> Result<Option<String>, OutOfMemory> {
+    if or_absent(Fs.real_path(heap, path))? is Some(real) {
+        return Ok(Some(real.move()))
     }
-    let folder = Fs.real_path(heap, parent(path)?) catch _ { return None }
-    Some(join(heap, &folder, name(path)?))
+    let folder = parent(path) else { return Ok(None) }
+    let folder = or_absent(Fs.real_path(heap, folder))? else { return Ok(None) }
+    Ok(Some(join(heap, &folder, (name(path) else { return Ok(None) }))?))
 }
 
 /// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
 /// its package, or that package's. `None` of one in no package.
-pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
-    let kind = FileKind.of_name(name(path)?)
+pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Result<Option<Homed>, OutOfMemory> {
+    let kind = FileKind.of_name((name(path) else { return Ok(None) }))
     let above = match kind {
-        .Module => package_of_module(heap, path)?,
-        .Manifest(_) => parent(path)?,
-        .Hon => return None,
+        .Module => (package_of_module(heap, path)? else { return Ok(None) }),
+        .Manifest(_) => (parent(path) else { return Ok(None) }),
+        .Hon => return Ok(None),
     }
     if kind == .Manifest(.Workspace) {
-        return Some(Homed(folder: String.from(heap, above), kind:))
+        return Ok(Some(Homed(folder: String.from(heap, above)?, kind:)))
     }
-    let folder = Folder.of_real(heap, String.from(heap, above))
-    let graph = PackageGraph.of_package{Fs}(heap, folder.move(), reader)
+    let folder = Folder.of_real(heap, String.from(heap, above)?)?
+    let graph = PackageGraph.of_package{Fs}(heap, folder.move(), reader)?
     let folder = match graph.nodes[graph.roots[0]].workspace {
         Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
         None => above,
     }
-    Some(Homed(folder: String.from(heap, folder), kind:))
+    Ok(Some(Homed(folder: String.from(heap, folder)?, kind:)))
 }
 
 /// The folder of the package that the file at `path` is a module of.
-fn package_of_module{Fs}(heap: Heap, path: &Str) -> Option<&Str> {
-    mut below = parent(path)?
+fn package_of_module{Fs}(heap: Heap, path: &Str) -> Result<Option<&Str>, OutOfMemory> {
+    mut below = parent(path) else { return Ok(None) }
     loop {
-        let above = parent(below)?
-        // One that cannot be asked about is none.
-        if name(below) == Some(FOLDER) &&
-                (exists{Fs}(heap, &package_files.manifest(heap, above)) catch _ { false }) {
-            return Some(above)
+        let above = parent(below) else { return Ok(None) }
+        if name(below) == Some(FOLDER) && is_there(&package_files.manifest(heap, above)?)? {
+            return Ok(Some(above))
         }
         below = above
     }
 }
 
+/// Whether there is something at `path`. What cannot be asked about is not there.
+fn is_there{Fs}(path: &Str) -> Result<bool, OutOfMemory> {
+    Ok(or_absent(Fs.info(path))? is Some(_))
+}
+
 /// Whether each file of `program` has the text on the disk that it has there, but for those open in the editor, whose
 /// `texts` are by the URIs of their paths.
-pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>) -> bool {
+pub fn is_on_disk{Fs}(
+    heap: Heap,
+    program: &Program,
+    texts: &Map<String, String>,
+) -> Result<bool, OutOfMemory> {
     for file in program.sources.files().ids() {
         let source = &program.sources.files()[file]
         // The text of a `core` that is brought is the compiler's own, whatever its file has.
         if program.is_brought_file(file) ||
-                texts.contains(uri.of_path(heap, source.name()).as_str()) {
+                texts.contains(uri.of_path(heap, source.name())?.as_str()) {
             continue
         }
-        let text = Fs.read_text(heap, source.name()) catch _ { return false }
+        let text = or_absent(Fs.read_text(heap, source.name()))? else { return Ok(false) }
         if text.as_str() != source.text() {
-            return false
+            return Ok(false)
         }
     }
-    true
+    Ok(true)
 }
 
 /// Which packages of a program are taken for right.
@@ -107,34 +115,38 @@ pub fn program{Loading, Threads}(
     before: Option<Program>,
     reader: Reader,
     trusted: Trusted,
-) -> Result<ReadProgram, Report> {
+) -> Result<Result<ReadProgram, Report>, OutOfMemory> {
     match read_program(heap, folder, before.move(), reader, trusted.move()) {
-        Ok(read) => Ok(read.move()),
-        Err(.Manifest(report)) => fail report.move(),
+        Ok(read) => Ok(Ok(read.move())),
+        Err(.Manifest(report)) => Ok(Err(report.move())),
+        Err(.OutOfMemory) => fail OutOfMemory(),
         // What it is about may be a file that no editor shows, or none.
         Err(error) => {
-            let workspace = package_files.workspace(heap, folder)
-            let has_workspace = exists{Fs}(heap, &workspace) catch _ { false }
-            let path = if has_workspace {
+            let workspace = package_files.workspace(heap, folder)?
+            let path = if is_there(&workspace)? {
                 workspace.move()
             } else {
-                package_files.manifest(heap, folder)
+                package_files.manifest(heap, folder)?
             }
-            fail error.move().report(heap).told_of(heap, path.move())
+            Ok(Err(error.move().report(heap)?.told_of(heap, path.move())?))
         },
     }
 }
 
 /// Takes the file and the tree of each module whose text is the same from the program before `program`. A file that was
 /// hashed there still is.
-fn known_texts(heap: Heap, texts: PackageTexts, program: &mut Program) -> PackageTexts {
+fn known_texts(
+    heap: Heap,
+    texts: PackageTexts,
+    program: &mut Program,
+) -> Result<PackageTexts, OutOfMemory> {
     let PackageTexts(packages:, modules:, ..) = texts.move()
     mut known = Vec<ModuleText>.new(heap)
     for ModuleText(path:, file:, ..) in modules.move() {
         let KnownFile(file:, ast:, ..) = program.known(file.move())
-        known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))
+        known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))?
     }
-    PackageTexts(packages: packages.move(), modules: known.move())
+    Ok(PackageTexts(packages: packages.move(), modules: known.move()))
 }
 
 fn read_program{Loading, Threads}(
@@ -150,27 +162,27 @@ fn read_program{Loading, Threads}(
             if before.is_taken(package) {
                 let manifest = before.sources.packages[package].manifest_file
                 let name = before.sources.files()[manifest].name()
-                taken.insert(String.from(heap, name)).drop()
+                taken.insert(String.from(heap, name)?)?.drop()
             }
         }
     }
-    mut session = Session.for_editor(heap, host(), before.move())
+    mut session = Session.for_editor(heap, host(), before.move())?
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
     let texts = known_texts(
         heap,
         PackageTexts.read{Loading}(heap, &mut graph)?,
         &mut session.program,
-    )
+    )?
     let made = match &trusted {
         .Made(made:, ..) | .Same(made:, ..) => *made,
     }
-    let keys = made.keys(&graph, &texts, host(), None)
-    session.take(&graph, texts.move()).drop()
+    let keys = made.keys(&graph, &texts, host(), None)?
+    session.take(&graph, texts.move())?.drop()
     mut program = session.move().into_program()
     if &keys is Some(keys) {
         match trusted.move() {
-            .Made(known:, ..) => made.prove_again(keys, known, &mut program),
-            .Same(known:, ..) => made.prove_same(keys, known, &taken, &mut program),
+            .Made(known:, ..) => made.prove_again(keys, known, &mut program)?,
+            .Same(known:, ..) => made.prove_same(keys, known, &taken, &mut program)?,
         }
     }
     Ok(ReadProgram(program: program.move(), keys: keys.move()))

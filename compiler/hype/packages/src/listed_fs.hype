@@ -23,18 +23,26 @@ struct Opened { file: usize, read_size: usize }
 
 impl ListedFs {
     /// The files at these paths from `folder`, a path from the root with no link in it, which is the current one.
-    export fn new(heap: Heap, folder: &Str, files: &[(path: &Str, text: &Str)]) -> ListedFs {
+    export fn new(
+        heap: Heap,
+        folder: &Str,
+        files: &[(path: &Str, text: &Str)],
+    ) -> Result<ListedFs, OutOfMemory> {
         // The system's own path of a folder may part its names by another sign than `join` does.
-        let folder = folded(heap, folder)
+        let folder = folded(heap, folder)?
         mut listed = Vec<Listed>.new(heap)
         for (path:, text:) in files {
-            listed.push(Listed(path: whole(heap, &folder, *path), text: String.from(heap, *text)))
+            listed.push(
+                Listed(path: whole(heap, &folder, *path)?, text: String.from(heap, *text)?),
+            )?
         }
-        ListedFs(
-            heap:,
-            folder: folder.move(),
-            files: listed.move(),
-            opened: Mutex.new(Vec.new(heap)),
+        Ok(
+            ListedFs(
+                heap:,
+                folder: folder.move(),
+                files: listed.move(),
+                opened: Mutex.new(Vec.new(heap)),
+            ),
         )
     }
 
@@ -49,30 +57,30 @@ impl ListedFs {
         )
     }
 
-    fn at(self: &Self, path: &Str) -> Option<usize> {
-        let whole = self.whole(self.heap, path)
-        self.files.iter().position(|file| file.path == whole)
+    fn at(self: &Self, path: &Str) -> Result<Option<usize>, OutOfMemory> {
+        let whole = self.whole(self.heap, path)?
+        Ok(self.files.iter().position(|file| file.path == whole))
     }
 
     /// The one path of what is at `path`.
-    fn whole(self: &Self, heap: Heap, path: &Str) -> String {
+    fn whole(self: &Self, heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
         whole(heap, &self.folder, path)
     }
 
     /// Whether `path` is the current folder, or lies in it.
-    pub fn is_inside(self: &Self, path: &Str) -> bool {
-        let whole = self.whole(self.heap, path)
-        whole == self.folder || is_inside(&self.folder, &whole)
+    pub fn is_inside(self: &Self, path: &Str) -> Result<bool, OutOfMemory> {
+        let whole = self.whole(self.heap, path)?
+        Ok(whole == self.folder || is_inside(&self.folder, &whole))
     }
 
-    fn has_folder(self: &Self, path: &Str) -> bool {
-        let folder = self.whole(self.heap, path)
-        self.files.iter().any(|file| is_inside(&folder, &file.path))
+    fn has_folder(self: &Self, path: &Str) -> Result<bool, OutOfMemory> {
+        let folder = self.whole(self.heap, path)?
+        Ok(self.files.iter().any(|file| is_inside(&folder, &file.path)))
     }
 }
 
-fn whole(heap: Heap, folder: &Str, path: &Str) -> String {
-    folded(heap, &join(heap, folder, path))
+fn whole(heap: Heap, folder: &Str, path: &Str) -> Result<String, OutOfMemory> {
+    folded(heap, &join(heap, folder, path)?)
 }
 
 impl Fs for &ListedFs {
@@ -80,11 +88,11 @@ impl Fs for &ListedFs {
         if !(mode is .Read) {
             fail .NoPermission
         }
-        let file = self.at(path) else {
-            fail if self.has_folder(path) { IoError.IsAFolder } else { IoError.NotFound }
+        let file = self.at(path)? else {
+            fail if self.has_folder(path)? { IoError.IsAFolder } else { IoError.NotFound }
         }
         self.opened.lock(|opened| {
-            opened.push(Opened(file:, read_size: 0))
+            opened.push(Opened(file:, read_size: 0))?
             Ok(i32.wrapping_from(opened.len() - 1))
         })
     }
@@ -138,21 +146,21 @@ impl Fs for &ListedFs {
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let modified = Time.from_unix(0, 0)
-        if self.at(path) is Some(file) {
+        if self.at(path)? is Some(file) {
             let size = u64.from(self.files[file].text.len())
             return Ok(FileInfo(kind: .File, size:, modified:))
         }
-        if self.has_folder(path) {
+        if self.has_folder(path)? {
             return Ok(FileInfo(kind: .Folder, size: 0, modified:))
         }
         fail .NotFound
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        if self.at(path) is None && !self.has_folder(path) {
+        if self.at(path)? is None && !self.has_folder(path)? {
             fail .NotFound
         }
-        Ok(self.whole(heap, path))
+        Ok(self.whole(heap, path)?)
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
@@ -175,10 +183,10 @@ impl Fs for &ListedFs {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
-        if !self.has_folder(path) {
-            fail if self.at(path) is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
+        if !self.has_folder(path)? {
+            fail if self.at(path)? is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
         }
-        let folder = self.whole(heap, path)
+        let folder = self.whole(heap, path)?
         mut entries = Vec<Entry>.new(heap)
         for file in &self.files {
             mut below = file.path.as_str()
@@ -189,9 +197,9 @@ impl Fs for &ListedFs {
                     } else {
                         EntryKind.Folder
                     }
-                    let entry = Entry(name: String.from(heap, name(below) else ""), kind:)
+                    let entry = Entry(name: String.from(heap, name(below) else "")?, kind:)
                     if !entries.contains(&entry) {
-                        entries.push(entry.move())
+                        entries.push(entry.move())?
                     }
                 }
                 below = above
@@ -200,7 +208,7 @@ impl Fs for &ListedFs {
         entries.as_mut_slice().sort()
         mut listed = Vec<Result<Entry, NotUtf8Name>>.new(heap)
         for entry in entries.move() {
-            listed.push(Ok(entry.move()))
+            listed.push(Ok(entry.move()))?
         }
         Ok(listed.move())
     }

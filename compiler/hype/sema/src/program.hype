@@ -45,7 +45,7 @@ use program.package.{Package, PackageId, PackagePlace}
 use program.program_size.ProgramSize
 use program.progress.{Progress, Read}
 use program.record.Meaning
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.signature.{Arity, Signature}
 use program.solver.Solver
 use program.sources.Sources
@@ -115,87 +115,102 @@ export struct Program {
 
 impl Program {
     /// A program with no package yet, compiled for `target`.
-    export fn new(heap: Heap, target: Target) -> Self {
-        Program(
-            heap:,
-            target:,
-            sources: Sources.new(heap, Trees.new(heap, .Kept)),
-            symbols: StrInterner.new(heap),
-            paths: SliceInterner.new(heap),
-            defs: Defs.new(heap),
-            members: Members.new(heap),
-            lang: LangItems.new(heap),
-            lang_shapes: LangShapes.new(heap),
-            type_ids: TypeIds.new(heap),
-            options: Options.new(heap),
-            types: Types.new(heap),
-            adts: Adts.new(heap),
-            traits: Traits.new(heap),
-            solver: Solver.new(heap),
-            layouts: Layouts.new(heap),
-            frames: Frames.new(heap),
-            instances: Instances.new(heap),
-            tables: Tables.new(heap),
-            closures: Closures.new(heap),
-            intrinsics: Intrinsics.new(heap),
-            comptimes: Comptimes.new(heap),
-            data: Data.new(heap),
-            named_values: NamedValues.new(heap),
-            limits: RUN,
-            told: Told.new(heap),
-            markers: Markers.new(heap),
-            conditions: Conditions.new(heap),
-            found: FoundNames.new(heap),
-            builds: None,
-            progress: .Unread,
-            bodies: BodyStore.new(heap),
-            editor: None,
+    export fn new(heap: Heap, target: Target) -> Result<Self, OutOfMemory> {
+        Ok(
+            Program(
+                heap:,
+                target:,
+                sources: Sources.new(heap, Trees.new(heap, .Kept)),
+                symbols: StrInterner.new(heap),
+                paths: SliceInterner.new(heap),
+                defs: Defs.new(heap),
+                members: Members.new(heap),
+                lang: LangItems.new(heap)?,
+                lang_shapes: LangShapes.new(heap)?,
+                type_ids: TypeIds.new(heap),
+                options: Options.new(heap),
+                types: Types.new(heap)?,
+                adts: Adts.new(heap),
+                traits: Traits.new(heap),
+                solver: Solver.new(heap)?,
+                layouts: Layouts.new(heap),
+                frames: Frames.new(heap),
+                instances: Instances.new(heap),
+                tables: Tables.new(heap),
+                closures: Closures.new(heap),
+                intrinsics: Intrinsics.new(heap),
+                comptimes: Comptimes.new(heap),
+                data: Data.new(heap),
+                named_values: NamedValues.new(heap),
+                limits: RUN,
+                told: Told.new(heap),
+                markers: Markers.new(heap),
+                conditions: Conditions.new(heap)?,
+                found: FoundNames.new(heap),
+                builds: None,
+                progress: .Unread,
+                bodies: BodyStore.new(heap),
+                editor: None,
+            ),
         )
     }
 
     /// A program for an editor: a module with a syntax error is checked but for the items the errors are
     /// in, of which their own errors alone are told. It is read in the place of `before`, where there is
     /// one, whose files may have other texts now.
-    export fn for_editor(heap: Heap, target: Target, before: Option<Program>) -> Program {
-        mut program = Program.new(heap, target)
+    export fn for_editor(
+        heap: Heap,
+        target: Target,
+        before: Option<Program>,
+    ) -> Result<Program, OutOfMemory> {
+        mut program = Program.new(heap, target)?
         program.sources.trees = match before.move() {
-            Some(before) => before.sources.move().into_trees(heap),
+            Some(before) => before.sources.move().into_trees(heap)?,
             None => Trees.new(heap, .LeftOut),
         }
         program.editor = Some(Editor.new(heap))
-        program
+        Ok(program.move())
     }
 
     /// Adds a workspace by its file, which is parsed and read here.
-    export fn add_workspace(self: &mut Self, file: SourceFile) -> FileId {
+    export fn add_workspace(self: &mut Self, file: SourceFile) -> Result<FileId, OutOfMemory> {
         assert(self.progress is .Unread)
-        let ast = Ast.parse_hon(self.heap, file.text())
-        let file = self.sources.add(file.move(), ast.move(), None)
+        let ast = Ast.parse_hon(self.heap, file.text())?
+        let file = self.sources.add(file.move(), ast.move(), None)?
         let text = self.sources.files()[file].text()
         let ast = self.sources.ast(file)
         mut errors = Vec<ManifestError>.new(self.heap)
-        let workspace = Workspace.read(self.heap, ast, text, &mut self.symbols, &mut errors)
-        self.add_manifest_errors(file, &errors)
+        let workspace = Workspace.read(self.heap, ast, text, &mut self.symbols, &mut errors)?
+        self.add_manifest_errors(file, &errors)?
         let stated = match workspace.move() {
             Some(workspace) => Ok(workspace.move()),
             None => Err(self.assert_reported()),
         }
-        self.sources.workspaces.insert(file, stated.move())
-        file
+        self.sources.workspaces.insert(file, stated.move())?
+        Ok(file)
     }
 
-    fn add_manifest_errors(self: &mut Self, file: FileId, errors: &[ManifestError]) {
+    fn add_manifest_errors(
+        self: &mut Self,
+        file: FileId,
+        errors: &[ManifestError],
+    ) -> Result<(), OutOfMemory> {
         for error in errors {
-            self.report(.Package(.Manifest(file:, error: *error))).drop()
+            self.report(.Package(.Manifest(file:, error: *error)))?.drop()
         }
+        Ok(())
     }
 
     /// Adds a package by its manifest, which is parsed and read here, and its place. One
     /// that declares the name of a package added before is an error of the program.
-    export fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> PackageId {
+    export fn add_package(
+        self: &mut Self,
+        manifest: SourceFile,
+        place: PackagePlace,
+    ) -> Result<PackageId, OutOfMemory> {
         assert(self.progress is .Unread)
-        let ast = Ast.parse_hon(self.heap, manifest.text())
-        let file = self.sources.add(manifest.move(), ast.move(), None)
+        let ast = Ast.parse_hon(self.heap, manifest.text())?
+        let file = self.sources.add(manifest.move(), ast.move(), None)?
         let text = self.sources.files()[file].text()
         let ast = self.sources.ast(file)
         let standing = match place.workspace {
@@ -207,8 +222,15 @@ impl Program {
             },
         }
         mut errors = Vec<ManifestError>.new(self.heap)
-        let manifest = Manifest.read(self.heap, ast, text, standing, &mut self.symbols, &mut errors)
-        self.add_manifest_errors(file, &errors)
+        let manifest = Manifest.read(
+            self.heap,
+            ast,
+            text,
+            standing,
+            &mut self.symbols,
+            &mut errors,
+        )?
+        self.add_manifest_errors(file, &errors)?
         let manifest = match manifest.move() {
             Some(manifest) => Ok(manifest.move()),
             None => Err(self.assert_reported()),
@@ -235,11 +257,11 @@ impl Program {
                 options: None,
                 bodies: .Unknown,
             ),
-        )
+        )?
         if library is Some(library) {
             if place.library is None || self.sources.library(library) is Some(_) {
                 self.sources.is_ambiguous = true
-                self.report(.Package(.LibraryName(package))).drop()
+                self.report(.Package(.LibraryName(package)))?.drop()
             } else {
                 match library {
                     .Core => self.sources.core = Some(package),
@@ -248,33 +270,44 @@ impl Program {
             }
         } else if first is Some(first) {
             self.sources.is_ambiguous = true
-            self.report(.Package(.PackageTwice(package:, first:))).drop()
+            self.report(.Package(.PackageTwice(package:, first:)))?.drop()
         }
         if declares_options {
-            let path = self.paths.intern(&[self.symbols.intern(OPTIONS)])
-            let parent = self.paths.intern(&[])
+            let path = self.paths.intern(&[self.symbols.intern(OPTIONS)?])?
+            let parent = self.paths.intern(&[])?
             let options = Module.new(self.heap, package, path, parent, file)
-            let module = self.sources.modules.push(options.move())
-            self.sources.packages[package].modules.insert(path, module)
+            let module = self.sources.modules.push(options.move())?
+            self.sources.packages[package].modules.insert(path, module)?
             self.sources.packages[package].options = Some(module)
         }
-        package
+        Ok(package)
     }
 
     /// States that the dependency `name` of the file of a workspace is `package`, whose options it
     /// may set, as the driver found it.
-    export fn add_shared(self: &mut Self, workspace: FileId, name: Symbol, package: PackageId) {
+    export fn add_shared(
+        self: &mut Self,
+        workspace: FileId,
+        name: Symbol,
+        package: PackageId,
+    ) -> Result<(), OutOfMemory> {
         assert(self.progress is .Unread)
         self.options.shared.push(Shared(workspace:, name:, package:))
     }
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its
     /// manifest names, as the driver found it.
-    export fn add_dependency(self: &mut Self, from: PackageId, name: Symbol, to: PackageId) {
+    export fn add_dependency(
+        self: &mut Self,
+        from: PackageId,
+        name: Symbol,
+        to: PackageId,
+    ) -> Result<(), OutOfMemory> {
         assert(self.progress is .Unread)
         assert(from != to)
-        let previous = self.sources.packages[from].dependencies.replace(name, to)
+        let previous = self.sources.packages[from].dependencies.replace(name, to)?
         assert(previous is None)
+        Ok(())
     }
 
     /// The module `file` as the program before this one had it, with its tree, where its text is the same. It is
@@ -294,9 +327,9 @@ impl Program {
         package: PackageId,
         path: &[&Str],
         file: SourceFile,
-    ) -> ModuleId {
+    ) -> Result<ModuleId, OutOfMemory> {
         let KnownFile(file:, ast:) = self.known(file.move())
-        let ast = ast.move() else Ast.parse_as(self.heap, file.text(), self.unreadable())
+        let ast = ast.move() else Ast.parse_as(self.heap, file.text(), self.unreadable())?
         self.add_parsed(package, path, file.move(), ast.move())
     }
 
@@ -311,16 +344,16 @@ impl Program {
         path: &[&Str],
         file: SourceFile,
         ast: Ast,
-    ) -> ModuleId {
+    ) -> Result<ModuleId, OutOfMemory> {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
         let names = path
         mut symbols = Vec<Symbol>.new(self.heap)
         for name in names {
-            symbols.push(self.symbols.intern(*name))
+            symbols.push(self.symbols.intern(*name)?)?
         }
-        let path = self.paths.intern(&symbols)
-        let parent = self.paths.intern(&symbols[..symbols.len() - 1])
+        let path = self.paths.intern(&symbols)?
+        let parent = self.paths.intern(&symbols[..symbols.len() - 1])?
         let module = self.sources.add_module(
             self.heap,
             file.move(),
@@ -328,25 +361,25 @@ impl Program {
             package,
             path,
             parent,
-        )
+        )?
         for nth in 0..symbols.len() {
             let part = symbols[nth]
             let name = &names[nth]
             if !is_name(*name) {
-                self.report(.Package(.ModuleName(module:, part:))).drop()
+                self.report(.Package(.ModuleName(module:, part:)))?.drop()
             }
         }
         if Library.labelled(names[0]) is Some(_) {
-            self.report(.Package(.LibraryModule(module))).drop()
+            self.report(.Package(.LibraryModule(module)))?.drop()
         }
         if self.sources.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
             assert(self.sources.packages[package].options == Some(*first))
-            self.report(.Package(.OptionsModule(module))).drop()
+            self.report(.Package(.OptionsModule(module)))?.drop()
         } else {
-            self.sources.packages[package].modules.insert(path, module)
+            self.sources.packages[package].modules.insert(path, module)?
         }
-        module
+        Ok(module)
     }
 
     /// Whether a file declares `def`, which the compiler did not make.
@@ -415,7 +448,7 @@ impl Program {
     }
 
     /// Reports what is wrong where no pass is at hand to.
-    pub fn report(self: &mut Self, error: SemaError) -> Reported {
+    pub fn report(self: &mut Self, error: SemaError) -> Result<Reported, OutOfMemory> {
         self.told.report(error)
     }
 
@@ -429,11 +462,11 @@ impl Program {
         name: Symbol,
         node: NodeId,
         known: ConditionId,
-    ) -> DefId {
+    ) -> Result<DefId, OutOfMemory> {
         let Def(module:, parent:, ..) = self.defs[owner]
-        let def = self.push_computed(module, parent, name, node, Some(owner))
-        self.conditions.set_def(def, known)
-        def
+        let def = self.push_computed(module, parent, name, node, Some(owner))?
+        self.conditions.set_def(def, known)?
+        Ok(def)
     }
 
     /// Declares what `node` of `module` computes, under `name`, with no generic parameter, in the scope of
@@ -445,7 +478,7 @@ impl Program {
         name: Symbol,
         node: NodeId,
         owner: Option<DefId>,
-    ) -> DefId {
+    ) -> Result<DefId, OutOfMemory> {
         let kind = DefKind.Comptime
         let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
         self.make_def(def, .Computed(owner))
@@ -480,11 +513,16 @@ impl Program {
         }
     }
 
-    fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy<Comptime>) {
+    fn set_comptime(
+        self: &mut Self,
+        of: ComptimeOf,
+        computed: Lazy<Comptime>,
+    ) -> Result<(), OutOfMemory> {
         match of {
             .Def(def) => self.defs.comptimes[def] = computed,
-            .Instance(instance) => self.comptimes.of_instances.insert(instance, computed),
+            .Instance(instance) => self.comptimes.of_instances.insert(instance, computed)?,
         }
+        Ok(())
     }
 
     /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
@@ -492,8 +530,8 @@ impl Program {
         self: &mut Self,
         of: ComptimeOf,
         at: Location,
-        compute: fn(&mut Self) -> Result<Comptime, Reported>,
-    ) -> Result<Comptime, Reported> {
+        compute: fn(&mut Self) -> Result<Comptime, Stopped>,
+    ) -> Result<Comptime, Stopped> {
         let waited = Waited(
             of:,
             def: match of {
@@ -505,25 +543,24 @@ impl Program {
         match self.comptime_state(of) {
             .Done(done) => {
                 self.type_ids.names(of)
-                return done
+                return Ok(done?)
             },
-            .Running => fail self.value_cycle(waited),
+            .Running => fail .Reported(self.value_cycle(waited)?),
             .Pending => { },
         }
         if self.lang.wrong is Some(reported) {
-            fail reported
+            fail .Reported(reported)
         }
-        let done = self.nested(waited, move |program| {
-            program.set_comptime(of, .Running)
+        self.nested(waited, move |program| {
+            program.set_comptime(of, .Running)?
             let asked = program.type_ids.asked()
-            let done = compute(program)
+            let done = or_reported(compute(program))?
             if program.type_ids.asked() != asked {
-                program.type_ids.note_value(of)
+                program.type_ids.note_value(of)?
             }
-            program.set_comptime(of, .Done(done))
-            Ok(done)
-        })?
-        done
+            program.set_comptime(of, .Done(done))?
+            Ok(done?)
+        })
     }
 
     /// Does `work`, which `waited` waits on. One under more than
@@ -532,17 +569,19 @@ impl Program {
     pub fn nested<T>(
         self: &mut Self,
         waited: Waited,
-        work: fn(&mut Self) -> Result<T, Reported>,
-    ) -> Result<T, Reported> {
+        work: fn(&mut Self) -> Result<T, Stopped>,
+    ) -> Result<T, Stopped> {
         let at = waited.at
         if self.comptimes.depth() > COMPTIME_DEPTH_MAX {
-            fail self.report(.Comptime(.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)))
+            fail .Reported(self.report(.Comptime(.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)))?)
         }
         let height = self.def_height(waited.def)
         if self.comptimes.levels() + height > COMPTIME_LEVELS_MAX {
-            fail self.report(.Comptime(.ComptimeNestsTooDeep(max: COMPTIME_LEVELS_MAX, at:)))
+            fail .Reported(
+                self.report(.Comptime(.ComptimeNestsTooDeep(max: COMPTIME_LEVELS_MAX, at:)))?,
+            )
         }
-        self.comptimes.enter(waited, height)
+        self.comptimes.enter(waited, height)?
         let done = work(self)
         self.comptimes.leave(height)
         done
@@ -555,7 +594,7 @@ impl Program {
     }
 
     /// Reports that `closing`, which is being computed, is named by what it waits on.
-    pub fn value_cycle(self: &mut Self, closing: Waited) -> Reported {
+    pub fn value_cycle(self: &mut Self, closing: Waited) -> Result<Reported, OutOfMemory> {
         let depth = self.comptimes.depth_of(closing.of)
         let first = self.comptimes.first_of_circle(depth + 1, Some(closing))
         self.comptime_cycle(first.def, first.at)
@@ -563,42 +602,47 @@ impl Program {
 
     /// Reports that what was begun as `depth` values were being computed, and is not done, is needed
     /// by one that it waits on.
-    pub fn cycle_since(self: &mut Self, depth: usize) -> Reported {
+    pub fn cycle_since(self: &mut Self, depth: usize) -> Result<Reported, OutOfMemory> {
         let first = self.comptimes.first_of_circle(depth, None)
         self.comptime_cycle(first.def, first.at)
     }
 
     /// Reports, once, that what `def` computes, or its type, needs itself, named at `at`.
-    pub fn comptime_cycle(self: &mut Self, def: DefId, at: Location) -> Reported {
+    pub fn comptime_cycle(
+        self: &mut Self,
+        def: DefId,
+        at: Location,
+    ) -> Result<Reported, OutOfMemory> {
         if self.progress is .Reading(.Structs) {
-            self.comptimes.hold(Circular(def:, at:))
-            return self.assert_reported()
+            self.comptimes.hold(Circular(def:, at:))?
+            return Ok(self.assert_reported())
         }
-        if !self.comptimes.note_circular(def) {
-            return self.assert_reported()
+        if !self.comptimes.note_circular(def)? {
+            return Ok(self.assert_reported())
         }
         self.report(.Comptime(.ComptimeCycle(def:, at:)))
     }
 
     /// Adds what an item of a file declares, or the default of a field.
-    pub fn push_def(self: &mut Self, def: Def) -> DefId {
-        let id = self.defs.declare(def)
-        self.note_def(id)
-        id
+    pub fn push_def(self: &mut Self, def: Def) -> Result<DefId, OutOfMemory> {
+        let id = self.defs.declare(def)?
+        self.note_def(id)?
+        Ok(id)
     }
 
     /// Adds a definition that no item of a file declares.
-    pub fn make_def(self: &mut Self, def: Def, made: Made) -> DefId {
-        let id = self.defs.make(def, made)
-        self.note_def(id)
-        id
+    pub fn make_def(self: &mut Self, def: Def, made: Made) -> Result<DefId, OutOfMemory> {
+        let id = self.defs.make(def, made)?
+        self.note_def(id)?
+        Ok(id)
     }
 
     /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
-    export fn complete_at(self: &mut Self, name: &Str) {
+    export fn complete_at(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
         assert(self.progress is .Unread)
         let editor = self.editor.as_mut() else { panic("an editor asks it") }
-        editor.cursor = Some(Cursor(name: self.symbols.intern(name), slot: None))
+        editor.cursor = Some(Cursor(name: self.symbols.intern(name)?, slot: None))
+        Ok(())
     }
 
     /// The name an editor asks about, where one asks.
@@ -618,10 +662,16 @@ impl Program {
     }
 
     /// Keeps what the name that starts at `start` stands for, where the program is an editor's.
-    pub fn note(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
+    pub fn note(
+        self: &mut Self,
+        file: FileId,
+        start: usize,
+        meaning: Meaning,
+    ) -> Result<(), OutOfMemory> {
         if &mut self.editor is Some(editor) {
-            editor.record.name(file, start, meaning)
+            editor.record.name(file, start, meaning)?
         }
+        Ok(())
     }
 
     /// Whether `def` is the value of a marker.
@@ -630,18 +680,18 @@ impl Program {
     }
 
     /// Keeps which node declares a definition, and where its name is written, of one that has a name.
-    fn note_def(self: &mut Self, id: DefId) {
-        let editor = self.editor.as_mut() else { return }
+    fn note_def(self: &mut Self, id: DefId) -> Result<(), OutOfMemory> {
+        let editor = self.editor.as_mut() else { return Ok(()) }
         let def = self.defs[id]
         let file = self.sources.modules[def.module].file
-        editor.record.declare(NodeKey(file:, node: def.node), id)
+        editor.record.declare(NodeKey(file:, node: def.node), id)?
         if def.kind == .Closure {
-            return
+            return Ok(())
         }
         let ast = self.sources.ast(file)
         // The condition of a `comptime if` or an `@when`, and a marker's value.
         if ast.node(def.node) is .Comptime(..) | .If(..) | .Attribute(..) | .When(..) {
-            return
+            return Ok(())
         }
         let start = ast.tokens().get(def.name_token(ast)).start
         self.note(file, start, .Declared(NodeKey(file:, node: def.node)))
@@ -929,7 +979,7 @@ impl Program {
     /// A tuple of the fields, sorted here by their names' text: the type, or the error type
     /// where a field's type is the error, as a tuple with something wrong in it is wrong
     /// whole. No two fields have one name.
-    pub fn tuple(self: &mut Self, fields: &mut [TupleField]) -> TyId {
+    pub fn tuple(self: &mut Self, fields: &mut [TupleField]) -> Result<TyId, OutOfMemory> {
         assert(!fields.is_empty())
         if fields.iter().any(|field| self.types[field.ty] == .Error) {
             return self.types.intern(.Error)
@@ -939,7 +989,7 @@ impl Program {
         for nth in 1..fields.len() {
             assert(fields[nth - 1].name != fields[nth].name)
         }
-        let fields = self.types.tuples.intern(fields)
+        let fields = self.types.tuples.intern(fields)?
         self.types.intern(.Tuple(fields))
     }
 

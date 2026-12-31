@@ -71,7 +71,7 @@ fn holds(context: *mut u8, of: i64) -> i64 {
 
 fn main{Out}(heap: Heap) {
     // The 1232 bytes of a `CONTEXT`, at a multiple of 16.
-    mut words = Vec.filled(heap, 155, 0_u64)
+    mut words = Vec.filled(heap, 155, 0_u64) catch _ { return }
     let start = words.as_mut_slice().as_mut_ptr()
     let context: *mut u8 = unsafe { start.add(start.address() / 8 % 2) }.cast()
     holds(context, 0).drop()

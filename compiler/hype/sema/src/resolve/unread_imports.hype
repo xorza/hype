@@ -10,18 +10,19 @@ use value.symbol.Symbol
 
 /// Warns of each in the file of `module`, where that is built. What a condition leaves out reads a name too, since
 /// another target has it.
-pub fn warn_unread_imports(program: &mut Program, module: ModuleId) {
+pub fn warn_unread_imports(program: &mut Program, module: ModuleId) -> Result<(), OutOfMemory> {
     let module = &program.sources.modules[module]
     if module.imports.is_empty() || !program.sources.packages[module.package].is_built() {
-        return
+        return Ok(())
     }
     let file = module.file
     mut unread = Vec<(name: Symbol, token: TokenId)>.new(program.heap)
-    find_unread(program, module, &mut unread)
+    find_unread(program, module, &mut unread)?
     for (name:, token:) in unread.move() {
         let at = program.token_location(file, token)
-        warn(program, Warning(kind: .UnreadImport(name), at:))
+        warn(program, Warning(kind: .UnreadImport(name), at:))?
     }
+    Ok(())
 }
 
 /// Appends each that nothing in the file of `module` reads.
@@ -29,7 +30,7 @@ fn find_unread(
     program: &Program,
     module: &Module,
     unread: &mut Vec<(name: Symbol, token: TokenId)>,
-) {
+) -> Result<(), OutOfMemory> {
     let ast = program.sources.ast(module.file)
     let text = program.sources.files()[module.file].text()
     let symbol = |token: TokenId| program.symbols.find(token_text(ast.tokens(), text, token))
@@ -37,15 +38,15 @@ fn find_unread(
     mut names = Set<Symbol>.new(program.heap)
     mut members = Set<Symbol>.new(program.heap)
     mut left = Vec<NodeId>.new(program.heap)
-    ast.children(ast.root(), &mut left)
+    ast.children(ast.root(), &mut left)?
     while left.pop() is Some(node) {
         match ast.node(node) {
             .Use(..) => continue,
-            .Name => if symbol(ast.first_token(node)) is Some(name) { names.insert(name).drop() },
-            .Field(name:, ..) => if symbol(name) is Some(name) { members.insert(name).drop() },
+            .Name => if symbol(ast.first_token(node)) is Some(name) { names.insert(name)?.drop() },
+            .Field(name:, ..) => if symbol(name) is Some(name) { members.insert(name)?.drop() },
             _ => { },
         }
-        ast.children(node, &mut left)
+        ast.children(node, &mut left)?
     }
     for (key: name, value: import) in &module.imports {
         let target = import.target catch _ { continue }
@@ -58,7 +59,8 @@ fn find_unread(
             _ => false,
         }
         if !is_read {
-            unread.push((name: *name, token: import.name))
+            unread.push((name: *name, token: import.name))?
         }
     }
+    Ok(())
 }

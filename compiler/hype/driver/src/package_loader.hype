@@ -40,7 +40,7 @@ pub fn load{Loading, Threads}(
     graph: &mut PackageGraph,
 ) -> Result<Vec<PackageId>, LoadError> {
     let texts = PackageTexts.read{Loading}(heap, graph)?
-    Ok(give(heap, program, graph, texts.move()))
+    Ok(give(heap, program, graph, texts.move())?)
 }
 
 /// Gives a program the packages of `graph`, whose files are `texts`. Gives those that are asked for.
@@ -49,23 +49,27 @@ pub fn give{Fs, Threads}(
     program: &mut Program,
     graph: &PackageGraph,
     mut texts: PackageTexts,
-) -> Vec<PackageId> {
-    parse(heap, program.unreadable(), &mut texts.modules)
+) -> Result<Vec<PackageId>, OutOfMemory> {
+    parse(heap, program.unreadable(), &mut texts.modules)?
     declare(heap, program, graph, texts.move())
 }
 
 /// Makes the tree of each module that has none, by several threads where that is much.
-fn parse{Threads}(heap: Heap, unreadable: Unreadable, modules: &mut [ModuleText]) {
+fn parse{Threads}(
+    heap: Heap,
+    unreadable: Unreadable,
+    modules: &mut [ModuleText],
+) -> Result<(), OutOfMemory> {
     mut waiting = Vec<usize>.new(heap)
     mut bytes = 0_usize
     for (at: nth, item: module) in modules.iter().enumerate() {
         if module.ast is None {
-            waiting.push(nth)
+            waiting.push(nth)?
             bytes += module.file.text().len()
         }
     }
     let count = min(1 + bytes / BYTES_PER_PARSER, PARSERS_MAX)
-    mut parsers: Vec<Vec<(nth: usize, ast: Ast)>> = (0..count).map(|_| Vec.new(heap)).collect(heap)
+    mut parsers: Vec<Vec<(nth: usize, ast: Ast)>> = (0..count).map(|_| Vec.new(heap)).collect(heap)?
     let next = Atomic.new(0_usize)
     let waiting = waiting.as_slice()
     Threads.each(&mut parsers, |parsed| {
@@ -76,16 +80,18 @@ fn parse{Threads}(heap: Heap, unreadable: Unreadable, modules: &mut [ModuleText]
                     break
                 }
                 let nth = waiting[place]
-                let ast = Ast.parse_as(heap, modules[nth].file.text(), unreadable)
-                parsed.push((nth:, ast: ast.move()))
+                let ast = Ast.parse_as(heap, modules[nth].file.text(), unreadable)?
+                parsed.push((nth:, ast: ast.move()))?
             }
+            Ok(())
         })
-    })
+    })?
     for parsed in parsers.move() {
         for (nth:, ast:) in parsed.move() {
             modules[nth].ast = Some(ast.move())
         }
     }
+    Ok(())
 }
 
 /// Gives a program all that is read, each module with its tree, and what each package depends on, and gives the packages that are asked for.
@@ -94,16 +100,16 @@ fn declare{Fs}(
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
-) -> Vec<PackageId> {
+) -> Result<Vec<PackageId>, OutOfMemory> {
     let PackageTexts(packages:, modules:, ..) = texts.move()
     // Of each node of the graph, once the program has it.
-    mut ids = Vec<Option<PackageId>>.filled(heap, graph.nodes.len(), None)
+    mut ids = Vec<Option<PackageId>>.filled(heap, graph.nodes.len(), None)?
     // Of each workspace, whose file the program gets with the first package it lists.
-    mut workspaces = Vec<Option<FileId>>.filled(heap, graph.workspaces.len(), None)
+    mut workspaces = Vec<Option<FileId>>.filled(heap, graph.workspaces.len(), None)?
     mut modules = modules.move().into_iter()
     for PackageText(of:, manifest:, module_count:, ..) in packages.move() {
         let place = match of {
-            .Node(node) => package_place(heap, program, graph, node, &mut workspaces),
+            .Node(node) => package_place(heap, program, graph, node, &mut workspaces)?,
             .Held(_) => PackagePlace(
                 workspace: None,
                 role: .Dependency,
@@ -112,7 +118,7 @@ fn declare{Fs}(
                 release: None,
             ),
         }
-        let id = program.add_package(manifest.move(), place)
+        let id = program.add_package(manifest.move(), place)?
         if of is .Node(node) {
             ids[node] = Some(id)
         }
@@ -122,9 +128,9 @@ fn declare{Fs}(
             let ast = ast.move() else { panic("each is parsed") }
             mut names = Vec<&Str>.new(heap)
             for name in &path {
-                names.push(name)
+                names.push(name)?
             }
-            program.add_parsed(id, &names, file.move(), ast.move()).drop()
+            program.add_parsed(id, &names, file.move(), ast.move())?.drop()
         }
     }
     let id_of = |node: usize| ids[node] else { panic("what is needed is read") }
@@ -136,10 +142,10 @@ fn declare{Fs}(
                 panic("it has needs")
             }
             let name = manifest.dependencies()[nth].name
-            program.add_dependency(from, name, id_of(*need))
+            program.add_dependency(from, name, id_of(*need))?
         }
     }
-    share(heap, program, graph, &ids, &workspaces)
+    share(heap, program, graph, &ids, &workspaces)?
     graph.roots.iter().map(|root| id_of(*root)).collect(heap)
 }
 
@@ -150,22 +156,27 @@ fn package_place(
     graph: &PackageGraph,
     node: usize,
     workspaces: &mut Vec<Option<FileId>>,
-) -> PackagePlace {
+) -> Result<PackagePlace, OutOfMemory> {
     let role = if graph.roots.contains(&node) { Role.Built } else { Role.Dependency }
     let library = graph.library_of(node).map(|_| LibraryFrom.Program)
     let node = &graph.nodes[node]
     if node.workspace is Some(place) && workspaces[place] is None {
-        workspaces[place] = Some(program.add_workspace(graph.workspaces[place].source.copy(heap)))
+        workspaces[place] = Some(program.add_workspace(graph.workspaces[place].source.copy(heap)?)?)
     }
-    PackagePlace(
-        workspace: match node.workspace {
-            Some(place) => workspaces[place],
-            None => None,
-        },
-        role:,
-        library:,
-        chooser: node.chooser,
-        release: node.origin.as_ref().map(|origin| program.symbols.intern(&origin.at.shown(heap))),
+    Ok(
+        PackagePlace(
+            workspace: match node.workspace {
+                Some(place) => workspaces[place],
+                None => None,
+            },
+            role:,
+            library:,
+            chooser: node.chooser,
+            release: match node.origin.as_ref() {
+                Some(origin) => Some(program.symbols.intern(&origin.at.shown(heap)?)?),
+                None => None,
+            },
+        ),
     )
 }
 
@@ -177,30 +188,31 @@ fn share{Fs}(
     graph: &PackageGraph,
     ids: &[Option<PackageId>],
     workspaces: &[Option<FileId>],
-) {
+) -> Result<(), OutOfMemory> {
     for (at: place, item: file) in workspaces.iter().enumerate() {
         let file = *file else { continue }
         // By this name it is the library's, whether a member is that or the compiler's own.
         if program.sources.std is Some(std) {
-            let label = program.symbols.intern(Library.Std.label())
-            program.add_shared(file, label, std)
+            let label = program.symbols.intern(Library.Std.label())?
+            program.add_shared(file, label, std)?
         }
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
-        for dependency in stated.with_options(heap) {
+        for dependency in stated.with_options(heap)? {
             if Library.labelled(graph.label(dependency)) == Some(.Std) {
                 continue
             }
-            let name = graph.shared_name{Fs}(workspace, dependency) else { continue }
+            let name = graph.shared_name{Fs}(workspace, dependency)? else { continue }
             for (at: node, item: id) in ids.iter().enumerate() {
                 if *id is Some(package) && graph.nodes[node].name() == Some(name) {
-                    let label = program.symbols.intern(graph.label(dependency))
-                    program.add_shared(file, label, package)
+                    let label = program.symbols.intern(graph.label(dependency))?
+                    program.add_shared(file, label, package)?
                     break
                 }
             }
         }
     }
+    Ok(())
 }
 
 test "the files of a program are in the order its packages need each other" fn{
@@ -212,7 +224,7 @@ test "the files of a program are in the order its packages need each other" fn{
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let app = "Package(name: \"mona.app\", dependencies: (b: Workspace, a: Workspace))"
     let b = "Package(name: \"mona.b\", dependencies: (a: Workspace))"
     let ordered =
@@ -245,8 +257,8 @@ test "the files of a program are in the order its packages need each other" fn{
                 (path: "w/b/package.hon", text: b),
                 (path: *module_of_b, text: ""),
             ],
-        )
-        mut program = Program.new(heap, host())
+        )?
+        mut program = Program.new(heap, host())?
         let loaded = with Fs = &listed {
             match PackageGraph.asked{Fs}(heap, "w/app", .Command) {
                 Ok(mut graph) => load(heap, &mut program, &mut graph),
@@ -261,7 +273,7 @@ test "the files of a program are in the order its packages need each other" fn{
                     panic("it is read")
                 }
                 assert(manifest.name().text.as_str() == "mona.app")
-                let held = held_files(heap)
+                let held = held_files(heap)?
                 let std_count = held.iter().filter(|file| file.library == .Std).count()
                 mut held_count = 0_usize
                 for id in program.sources.files().ids() {
@@ -273,15 +285,34 @@ test "the files of a program are in the order its packages need each other" fn{
                         continue
                     }
                     assert(held_count == 0)
-                    told.append(if told.is_empty() { "" } else { " " })
-                    told.append(name)
+                    told.append(if told.is_empty() { "" } else { " " })?
+                    told.append(name)?
                 }
                 assert(held_count == held.len())
             },
-            Err(error) => error.move().report(heap).render(Page(), &mut told),
+            Err(error) => error.move().report(heap)?.render(Page(), &mut told)?,
         }
         assert(told.as_str() == *expected)
     }
+    Ok(())
+}
+
+/// What is wrong with the package `app` of `listed`.
+fn told_of{Clock, Env, Fs, Out, Processes, Threads}(
+    heap: Heap,
+    listed: &ListedFs,
+) -> Result<String, OutOfMemory> {
+    mut program = Program.new(heap, host())?
+    with Fs = listed {
+        mut graph = PackageGraph.asked{Fs}(heap, "app", .Command) catch _ { panic("it is one") }
+        let roots = load(heap, &mut program, &mut graph) catch _ { panic("it is one") }
+        assert(roots.len() == 1)
+    }
+    mut told = String.new(heap)
+    for diagnostic in diagnostics(&program)? {
+        diagnostic.render(program.sources.files(), Page(), &mut told)?
+    }
+    Ok(told.move())
 }
 
 test "a program is the same whichever thread parses each file" fn{
@@ -293,24 +324,22 @@ test "a program is the same whichever thread parses each file" fn{
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // Three of the files are each as much as a thread is taken for, and each has an error, after a tree as
     // high as one gets.
-    let texts = ["fn a( { }", "fn b( { }", "fn c( { }"]
-        .iter()
-        .map(|line| {
-            mut text = String.from(heap, *line)
-            text.append("\nfn high(a: i64) -> i64 { if a == 0 { 0 }")
-            for _ in 0..16_379_usize {
-                text.append(" else if a == 1 { 1 }")
-            }
-            text.append(" else { 2 } }\n")
-            while text.len() <= BYTES_PER_PARSER {
-                text.append("// A line that a parser looks past, and that is as long as others.\n")
-            }
-            text
-        })
-        .collect(heap)
+    mut texts = Vec<String>.new(heap)
+    for line in &["fn a( { }", "fn b( { }", "fn c( { }"] {
+        mut text = String.from(heap, *line)?
+        text.append("\nfn high(a: i64) -> i64 { if a == 0 { 0 }")?
+        for _ in 0..16_379_usize {
+            text.append(" else if a == 1 { 1 }")?
+        }
+        text.append(" else { 2 } }\n")?
+        while text.len() <= BYTES_PER_PARSER {
+            text.append("// A line that a parser looks past, and that is as long as others.\n")?
+        }
+        texts.push(text.move())?
+    }
     let listed = ListedFs.new(
         heap,
         "/",
@@ -321,27 +350,19 @@ test "a program is the same whichever thread parses each file" fn{
             (path: "app/src/b.hype", text: &texts[1]),
             (path: "app/src/c.hype", text: &texts[2]),
         ],
-    )
-    let told = || {
-        mut program = Program.new(heap, host())
-        with Fs = &listed {
-            mut graph = PackageGraph.asked{Fs}(heap, "app", .Command) catch _ { panic("it is one") }
-            let roots = load(heap, &mut program, &mut graph) catch _ { panic("it is one") }
-            assert(roots.len() == 1)
-        }
-        mut told = String.new(heap)
-        for diagnostic in diagnostics(&program) {
-            diagnostic.render(program.sources.files(), Page(), &mut told)
-        }
-        told
-    }
-    let by_one = with Threads = OneThread.FirstToLast { told() }
-    assert(by_one == told())
-    let errors = by_one.as_str().split('\n').filter(|line| line.contains(": error: ")).collect(heap)
+    )?
+    let by_one = with Threads = OneThread.FirstToLast { told_of(heap, &listed)? }
+    assert(by_one == told_of(heap, &listed)?)
+    let errors = by_one
+        .as_str()
+        .split('\n')
+        .filter(|line| line.contains(": error: "))
+        .collect(heap)?
     let expected = [
         "app/src/a.hype:1:7: error: expected a name, found `{`",
         "app/src/b.hype:1:7: error: expected a name, found `{`",
         "app/src/c.hype:1:7: error: expected a name, found `{`",
     ]
     assert(errors.as_slice() == &expected)
+    Ok(())
 }

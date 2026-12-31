@@ -69,17 +69,17 @@ pub enum PatternError {
 }
 
 impl PatternError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .ConstantInPattern(at:, declared:) => {
-                notes = note(program, "declared here", declared)
+                notes = note(program, "declared here", declared)?
                 let name = text_at(program, at)
                 (
                     message: String.from(
                         program.heap,
                         "`${name}` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == ${name}` does, or give what is bound another name",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -87,42 +87,42 @@ impl PatternError {
                 message: String.from(
                     program.heap,
                     "a guard reads what its arm binds, and `${program.symbols[name]}` is taken here: it is the arm's once the guard holds",
-                ),
+                )?,
                 location: at,
             ),
             .GuardChanges(name:, at:) => (
                 message: String.from(
                     program.heap,
                     "a guard reads what its arm binds, and `${program.symbols[name]}` is changed here",
-                ),
+                )?,
                 location: at,
             ),
             .MutOfReference(ty:, at:) => (
                 message: String.from(
                     program.heap,
                     "the pattern binds this name as a `${ty_name(program, ty)}` to a part of what it matches, and takes no `mut` there",
-                ),
+                )?,
                 location: at,
             ),
             .RestOutsidePattern(at) => (
                 message: String.from(
                     program.heap,
                     "`..` stands for the fields a pattern leaves out, and this is none",
-                ),
+                )?,
                 location: at,
             ),
             .RestNotLast(at) => (
                 message: String.from(
                     program.heap,
                     "`..` stands last, after the fields the pattern names",
-                ),
+                )?,
                 location: at,
             ),
             .NoRest(def:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${item_name(program, def)}` is of another package, which may give it a field: its pattern ends in `..`",
-                ),
+                )?,
                 location: at,
             ),
             .FieldsForm(of:, at:) => {
@@ -135,83 +135,86 @@ impl PatternError {
                             "has fields, which a value of it sets, as a struct's"
                         },
                 }
-                (message: String.from(program.heap, "${of.phrase(program)} ${form}"), location: at)
+                (
+                    message: String.from(program.heap, "${of.phrase(program)?} ${form}")?,
+                    location: at,
+                )
             },
             .NoVariant(def:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${item_name(program, def)}` has no variant `${text_at(program, at)}`",
-                ),
+                )?,
                 location: at,
             ),
             .MoveInPattern(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is not copyable, and is taken out only of a value given with `.move()`",
-                ),
+                    "${ty_phrase(program, ty)?} is not copyable, and is taken out only of a value given with `.move()`",
+                )?,
                 location: at,
             ),
             .NonExhaustive(missing:, grows:, at:) => {
-                notes = grown(program, grows)
+                notes = grown(program, grows)?
                 let message = String.from(
                     program.heap,
                     "this `match` does not cover `${program.symbols[missing]}`",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .ArmPatterns(expected:, found:, at:) => (
                 message: String.from(
                     program.heap,
                     "an arm has a pattern for each value matched: ${expected}, and this one has ${found}",
-                ),
+                )?,
                 location: at,
             ),
             .VariantOfNoEnum(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "this names a variant of what is matched, which is ${ty_phrase(program, ty)}, and no enum",
-                ),
+                    "this names a variant of what is matched, which is ${ty_phrase(program, ty)?}, and no enum",
+                )?,
                 location: at,
             ),
             .VariantOfPlace(name:, ty: Some(ty), at:) => (
                 message: String.from(
                     program.heap,
-                    "`.${program.symbols[name]}` names a variant of an enum, and its place takes ${ty_phrase(program, ty)}",
-                ),
+                    "`.${program.symbols[name]}` names a variant of an enum, and its place takes ${ty_phrase(program, ty)?}",
+                )?,
                 location: at,
             ),
             .VariantOfPlace(name:, ty: None, at:) => (
                 message: String.from(
                     program.heap,
                     "nothing here states the enum of `.${program.symbols[name]}`: it is written with it, as `Shape.Circle`",
-                ),
+                )?,
                 location: at,
             ),
             .Refutable(missing:, grows:, at:) => {
-                notes = grown(program, grows)
+                notes = grown(program, grows)?
                 let message = String.from(
                     program.heap,
                     "a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `${program.symbols[missing]}`",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .AlwaysMatches(test:, at:) => (
                 message: String.from(program.heap, match test {
                     .Is => "every value matches this pattern, so `is` tests nothing",
                     .LetElse => "every value matches this pattern, so its `else` never runs",
-                }),
+                })?,
                 location: at,
             ),
             .BoundUnread(at) => (
                 message: String.from(
                     program.heap,
                     "nothing can read `${text_at(program, at)}` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards",
-                ),
+                )?,
                 location: at,
             ),
             .Unreachable(at:, covered:) => {
-                notes = note(program, "every value it matches is matched here", covered)
-                (message: String.from(program.heap, "no value reaches this pattern"), location: at)
+                notes = note(program, "every value it matches is matched here", covered)?
+                (message: String.from(program.heap, "no value reaches this pattern")?, location: at)
             },
             .OrBinding(name:, differs:, at:) => {
                 let name = &program.symbols[name]
@@ -219,31 +222,31 @@ impl PatternError {
                     .Missing => String.from(
                         program.heap,
                         "the first side of `|` binds `${name}`, and this one does not",
-                    ),
+                    )?,
                     .Extra => String.from(
                         program.heap,
                         "this side of `|` binds `${name}`, and the first does not",
-                    ),
+                    )?,
                     .Mutability => String.from(
                         program.heap,
                         "the sides of `|` bind `${name}` as `mut` and not",
-                    ),
+                    )?,
                 }
                 (message: message.move(), location: at)
             },
             .PatternTooComplex(at) => (
-                message: String.from(program.heap, "these patterns have too many cases to check"),
+                message: String.from(program.heap, "these patterns have too many cases to check")?,
                 location: at,
             ),
             .TuplePattern(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is no tuple, and this pattern matches one",
-                ),
+                    "${ty_phrase(program, ty)?} is no tuple, and this pattern matches one",
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
@@ -259,8 +262,8 @@ pub enum OrDiffers {
 }
 
 /// The note of the enum whose variants may grow, which is what a pattern leaves out.
-fn grown(program: &Program, grows: Option<Location>) -> Vec<Note> {
-    let at = grows else { return Vec.new(program.heap) }
+fn grown(program: &Program, grows: Option<Location>) -> Result<Vec<Note>, OutOfMemory> {
+    let at = grows else { return Ok(Vec.new(program.heap)) }
     note(
         program,
         "this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`",

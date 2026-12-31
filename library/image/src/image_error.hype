@@ -13,6 +13,8 @@ export enum ImageError {
     /// It asks for more than `ReadLimits` allow.
     TooLarge,
     Unsupported(what: Unsupported),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for ImageError {
@@ -23,7 +25,14 @@ impl Show for ImageError {
             .CutShort => out.write("the picture is cut short"),
             .TooLarge => out.write("the picture is larger than is allowed"),
             .Unsupported(what) => out.write("${what} is not supported"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for ImageError {
+    fn from(_error: OutOfMemory) -> ImageError {
+        ImageError.OutOfMemory
     }
 }
 
@@ -71,6 +80,8 @@ export enum UnwritableError {
     HasAlpha,
     /// The format cannot say what the numbers mean.
     Color,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for UnwritableError {
@@ -79,23 +90,31 @@ impl Show for UnwritableError {
             .TooLarge => out.write("a side is longer than the format allows"),
             .HasAlpha => out.write("the format has no alpha"),
             .Color => out.write("the format cannot say what the colors mean"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
-test "each error of a picture is told in words" fn(heap: Heap) {
-    assert(String.from(heap, ImageError.NotThisFormat).as_str() == "not a file of this format")
+impl From<OutOfMemory> for UnwritableError {
+    fn from(_error: OutOfMemory) -> UnwritableError {
+        UnwritableError.OutOfMemory
+    }
+}
+
+test "each error of a picture is told in words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(String.from(heap, ImageError.NotThisFormat)?.as_str() == "not a file of this format")
     assert(
-        String.from(heap, ImageError.Malformed(33)).as_str() ==
+        String.from(heap, ImageError.Malformed(33))?.as_str() ==
             "the picture is malformed at byte 33",
     )
-    assert(String.from(heap, ImageError.CutShort).as_str() == "the picture is cut short")
+    assert(String.from(heap, ImageError.CutShort)?.as_str() == "the picture is cut short")
     assert(
-        String.from(heap, ImageError.TooLarge).as_str() == "the picture is larger than is allowed",
+        String.from(heap, ImageError.TooLarge)?.as_str() == "the picture is larger than is allowed",
     )
     assert(
-        String.from(heap, ImageError.Unsupported(.JpegColors)).as_str() ==
+        String.from(heap, ImageError.Unsupported(.JpegColors))?.as_str() ==
             "a JPEG of two or four colors is not supported",
     )
-    assert(String.from(heap, UnwritableError.HasAlpha).as_str() == "the format has no alpha")
+    assert(String.from(heap, UnwritableError.HasAlpha)?.as_str() == "the format has no alpha")
+    Ok(())
 }

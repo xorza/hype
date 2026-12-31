@@ -66,55 +66,68 @@ impl Encoding {
         Encoding(bytes:)
     }
 
-    local fn byte(self: &mut Self, byte: u8) {
+    local fn byte(self: &mut Self, byte: u8) -> Result<(), OutOfMemory> {
         self.bytes.push(byte)
     }
 
     /// The opcode after the byte 0x0f.
-    local fn opcode2(self: &mut Self, opcode: u8) {
-        self.byte(0x0f)
+    local fn opcode2(self: &mut Self, opcode: u8) -> Result<(), OutOfMemory> {
+        self.byte(0x0f)?
         self.byte(opcode)
     }
 
     /// The low `size` bytes of a number, low byte first.
-    fn number(self: &mut Self, value: u64, size: u64) {
+    fn number(self: &mut Self, value: u64, size: u64) -> Result<(), OutOfMemory> {
         for nth in 0..size {
-            self.byte(u8.wrapping_from(value >> 8 * nth))
+            self.byte(u8.wrapping_from(value >> 8 * nth))?
         }
+        Ok(())
     }
 
-    local fn imm16(self: &mut Self, value: i64) {
+    local fn imm16(self: &mut Self, value: i64) -> Result<(), OutOfMemory> {
         self.number(u64.wrapping_from(value), 2)
     }
 
     /// A number in four bytes, where it fits them with a sign or without.
-    local fn imm32(self: &mut Self, value: i64) {
+    local fn imm32(self: &mut Self, value: i64) -> Result<(), OutOfMemory> {
         assert(value >= -0x8000_0000)
         assert(value <= 0xffff_ffff)
         self.number(u64.wrapping_from(value), 4)
     }
 
-    local fn imm64(self: &mut Self, value: u64) {
+    local fn imm64(self: &mut Self, value: u64) -> Result<(), OutOfMemory> {
         self.number(value, 8)
     }
 
     /// Only the low field may name a byte in a register extension or a set on condition.
-    local fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_rm_byte: bool) {
+    local fn rex(
+        self: &mut Self,
+        is_wide: bool,
+        reg: u8,
+        rm: u8,
+        is_rm_byte: bool,
+    ) -> Result<(), OutOfMemory> {
         self.prefix(is_wide, reg, 0, rm, is_rm_byte && rm >= 4)
     }
 
     /// `code`, of `reg` and a place that a distance past the next instruction says, for the linker to
     /// fill.
-    local fn past_next(self: &mut Self, code: u8, reg: Reg) {
-        self.rex(true, reg.number, 0, false)
-        self.byte(code)
+    local fn past_next(self: &mut Self, code: u8, reg: Reg) -> Result<(), OutOfMemory> {
+        self.rex(true, reg.number, 0, false)?
+        self.byte(code)?
         // No base: the address of the next instruction, and four bytes.
-        self.byte((reg.number & 7) << 3 | 5)
+        self.byte((reg.number & 7) << 3 | 5)?
         self.imm32(0)
     }
 
     /// A byte in a register can only be in the middle field when memory takes the low one.
-    local fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_reg_byte: bool) {
+    local fn rex_at(
+        self: &mut Self,
+        is_wide: bool,
+        reg: u8,
+        at: Address,
+        is_reg_byte: bool,
+    ) -> Result<(), OutOfMemory> {
         let index = match at.index {
             Some(index) => index.reg.number,
             None => 0,
@@ -123,85 +136,138 @@ impl Encoding {
     }
 
     // Without a prefix byte registers 4 to 7 would be the high bytes of the first four.
-    fn prefix(self: &mut Self, is_wide: bool, reg: u8, index: u8, rm: u8, is_required: bool) {
+    fn prefix(
+        self: &mut Self,
+        is_wide: bool,
+        reg: u8,
+        index: u8,
+        rm: u8,
+        is_required: bool,
+    ) -> Result<(), OutOfMemory> {
         let high = (if is_wide { 8_u8 } else { 0 }) | reg >> 3 << 2 | index >> 3 << 1 | rm >> 3
         if high != 0 || is_required {
-            self.byte(0x40 | high)
+            self.byte(0x40 | high)?
         }
+        Ok(())
     }
 
     /// An instruction of two registers, or of one and a number that tells the operation.
-    local fn reg(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
-        self.rex(is_wide, reg, rm, false)
-        self.byte(opcode)
+    local fn reg(
+        self: &mut Self,
+        is_wide: bool,
+        opcode: u8,
+        reg: u8,
+        rm: u8,
+    ) -> Result<(), OutOfMemory> {
+        self.rex(is_wide, reg, rm, false)?
+        self.byte(opcode)?
         self.direct(reg, rm)
     }
 
     /// As [`reg`](Encoding.reg), with the opcode after the byte 0x0f.
-    local fn reg2(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
-        self.rex(is_wide, reg, rm, false)
-        self.opcode2(opcode)
+    local fn reg2(
+        self: &mut Self,
+        is_wide: bool,
+        opcode: u8,
+        reg: u8,
+        rm: u8,
+    ) -> Result<(), OutOfMemory> {
+        self.rex(is_wide, reg, rm, false)?
+        self.opcode2(opcode)?
         self.direct(reg, rm)
     }
 
     /// An instruction of three registers, `second` the one its prefix holds: 0 where it takes two.
-    local fn vex(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, rm: u8) {
-        self.vex_prefix(of, size, reg, second, 0, rm)
-        self.byte(of.opcode)
+    local fn vex(
+        self: &mut Self,
+        of: Vex,
+        size: Size,
+        reg: u8,
+        second: u8,
+        rm: u8,
+    ) -> Result<(), OutOfMemory> {
+        self.vex_prefix(of, size, reg, second, 0, rm)?
+        self.byte(of.opcode)?
         self.direct(reg, rm)
     }
 
     /// As [`vex`](Encoding.vex), of a register and a place in memory.
-    local fn vex_at(self: &mut Self, of: Vex, size: Size, reg: u8, at: Address) {
+    local fn vex_at(
+        self: &mut Self,
+        of: Vex,
+        size: Size,
+        reg: u8,
+        at: Address,
+    ) -> Result<(), OutOfMemory> {
         let index = match at.index {
             Some(index) => index.reg.number,
             None => 0,
         }
-        self.vex_prefix(of, size, reg, 0, index, at.base.number)
-        self.byte(of.opcode)
+        self.vex_prefix(of, size, reg, 0, index, at.base.number)?
+        self.byte(of.opcode)?
         self.indirect(reg, at)
     }
 
     /// In two bytes where they hold it. The high bits of the registers are turned in it, and `second` is as a
     /// whole.
-    fn vex_prefix(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, index: u8, rm: u8) {
+    fn vex_prefix(
+        self: &mut Self,
+        of: Vex,
+        size: Size,
+        reg: u8,
+        second: u8,
+        index: u8,
+        rm: u8,
+    ) -> Result<(), OutOfMemory> {
         let high = (reg >> 3 ^ 1) << 7
         let long: u8 = if size.is_long() { 1 } else { 0 }
         let rest = (15 - second) << 3 | long << 2 | of.prefix.number()
         if of.table == .X0f && !size.is_wide() && index < 8 && rm < 8 {
-            self.byte(0xc5)
-            self.byte(high | rest)
-            return
+            self.byte(0xc5)?
+            self.byte(high | rest)?
+            return Ok(())
         }
-        self.byte(0xc4)
-        self.byte(high | (index >> 3 ^ 1) << 6 | (rm >> 3 ^ 1) << 5 | of.table.number())
+        self.byte(0xc4)?
+        self.byte(high | (index >> 3 ^ 1) << 6 | (rm >> 3 ^ 1) << 5 | of.table.number())?
         self.byte((if size.is_wide() { 0x80_u8 } else { 0 }) | rest)
     }
 
     /// An instruction of a register and a place in memory.
-    local fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
-        self.rex_at(is_wide, reg, at, false)
-        self.byte(opcode)
+    local fn mem(
+        self: &mut Self,
+        is_wide: bool,
+        opcode: u8,
+        reg: u8,
+        at: Address,
+    ) -> Result<(), OutOfMemory> {
+        self.rex_at(is_wide, reg, at, false)?
+        self.byte(opcode)?
         self.indirect(reg, at)
     }
 
     /// The opcode of the byte form is one less than that of the other widths.
-    local fn sized_mem(self: &mut Self, width: Width, byte: u8, reg: Reg, at: Address) {
+    local fn sized_mem(
+        self: &mut Self,
+        width: Width,
+        byte: u8,
+        reg: Reg,
+        at: Address,
+    ) -> Result<(), OutOfMemory> {
         if width == .H {
-            self.byte(0x66)
+            self.byte(0x66)?
         }
-        self.rex_at(width == .X, reg.number, at, width == .B)
-        self.byte(if width == .B { byte } else { byte + 1 })
+        self.rex_at(width == .X, reg.number, at, width == .B)?
+        self.byte(if width == .B { byte } else { byte + 1 })?
         self.indirect(reg.number, at)
     }
 
     /// The byte that names two registers.
-    local fn direct(self: &mut Self, reg: u8, rm: u8) {
+    local fn direct(self: &mut Self, reg: u8, rm: u8) -> Result<(), OutOfMemory> {
         self.byte(0xc0 | (reg & 7) << 3 | rm & 7)
     }
 
     /// The bytes that name a register and a place in memory, its offset in as few as hold it.
-    local fn indirect(self: &mut Self, reg: u8, at: Address) {
+    local fn indirect(self: &mut Self, reg: u8, at: Address) -> Result<(), OutOfMemory> {
         assert(is_imm32(at.offset))
         let low = at.base.number & 7
         // With no offset, `rbp`'s number and `r13`'s would name no base at all.
@@ -223,19 +289,20 @@ impl Encoding {
                 8 => 3,
                 _ => panic("an index is multiplied by 1, 2, 4 or 8"),
             }
-            self.byte(mode << 6 | (reg & 7) << 3 | BASE_AND_INDEX)
-            self.byte(scale << 6 | (index.number & 7) << 3 | low)
+            self.byte(mode << 6 | (reg & 7) << 3 | BASE_AND_INDEX)?
+            self.byte(scale << 6 | (index.number & 7) << 3 | low)?
         } else {
-            self.byte(mode << 6 | (reg & 7) << 3 | low)
+            self.byte(mode << 6 | (reg & 7) << 3 | low)?
             if low == BASE_AND_INDEX {
-                self.byte(0x24)
+                self.byte(0x24)?
             }
         }
         match mode {
             0 => { },
-            1 => self.byte(u8.wrapping_from(at.offset)),
-            _ => self.imm32(at.offset),
+            1 => self.byte(u8.wrapping_from(at.offset))?,
+            _ => self.imm32(at.offset)?,
         }
+        Ok(())
     }
 }
 

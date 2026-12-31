@@ -4,6 +4,7 @@ use collections.id.Run
 use program.{Program, adt}
 use program.adt.{adt_fields, captures}
 use program.def.DefId
+use program.goal.or_unmet
 use program.ty.{ArgsId, TyId}
 use types.solve.solve
 
@@ -11,25 +12,25 @@ use types.solve.solve
 /// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a
 /// tuple and an array of them, and a type that implements the library's `Copy`. Any
 /// other is given away with `.move()`, and a `&mut` is lent or moved.
-pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
-    match copy_rule(program, ty) {
-        .Copied => true,
-        .Moved => false,
+pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> Result<bool, OutOfMemory> {
+    match copy_rule(program, ty)? {
+        .Copied => Ok(true),
+        .Moved => Ok(false),
         .Parts(parts) => {
             for part in parts.move() {
-                if !is_copy(program, part, env) {
-                    return false
+                if !is_copy(program, part, env)? {
+                    return Ok(false)
                 }
             }
-            true
+            Ok(true)
         },
         .Impl => match program.lang.get(.Copy) {
             Some(copy) => {
-                let args = program.types.args.intern(&[.Ty(ty)])
+                let args = program.types.args.intern(&[.Ty(ty)])?
                 let goal = program.trait_ref(copy, args)
-                solve(program, goal, env) is Ok(_)
+                Ok(or_unmet(solve(program, goal, env))? is Ok(_))
             },
-            None => false,
+            None => Ok(false),
         },
     }
 }
@@ -47,7 +48,7 @@ export fn is_unsized(program: &Program, ty: TyId) -> bool {
 }
 
 /// What the language says of copying a value of the type.
-local fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
+local fn copy_rule(program: &Program, ty: TyId) -> Result<CopyRule, OutOfMemory> {
     match program.types[ty] {
         // A literal with no type yet is a number, and an error is reported once.
         .Bool |
@@ -59,24 +60,26 @@ local fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         .Ptr(..) |
         .ExternFn(..) |
         .Infer(..) |
-        .Error => .Copied,
+        .Error => Ok(.Copied),
         // One whose arguments are not all known is asked of again, as a variable is.
-        .Assoc(..) if program.types.facts(ty).holds_infer => .Copied,
+        .Assoc(..) if program.types.facts(ty).holds_infer => Ok(.Copied),
         .Ref(mutability:, ..) => match mutability {
-            .Shared => .Copied,
-            .Mutable => .Moved,
+            .Shared => Ok(.Copied),
+            .Mutable => Ok(.Moved),
         },
         // A closure is written where a `fn` is taken, and moved there.
-        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => .Moved,
-        .Tuple(fields) => .Parts({
-            let found = program.types.tuples[fields]
-                .iter()
-                .map(|field| field.ty)
-                .collect(program.heap)
-            found.move()
-        }),
-        .ArrayTy(elem:, ..) => .Parts(Vec.from(program.heap, [elem])),
-        .Adt(..) | .Param(..) | .Assoc(..) => .Impl,
+        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => Ok(.Moved),
+        .Tuple(fields) => Ok(
+            .Parts({
+                let found = program.types.tuples[fields]
+                    .iter()
+                    .map(|field| field.ty)
+                    .collect(program.heap)?
+                found.move()
+            }),
+        ),
+        .ArrayTy(elem:, ..) => Ok(.Parts(Vec.from(program.heap, [elem])?)),
+        .Adt(..) | .Param(..) | .Assoc(..) => Ok(.Impl),
     }
 }
 
@@ -181,41 +184,46 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
 
 /// Whether the end of a value of the type may do more than give memory back, which is all that a destructor of `core`
 /// does, for whoever moves it to another place.
-pub fn acts_at_end(program: &Program, ty: TyId) -> bool {
+pub fn acts_at_end(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     mut seen = Set<DefId>.new(program.heap)
     acts_with(program, ty, .AsMarked, &mut seen)
 }
 
-fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set<DefId>) -> bool {
+fn acts_with(
+    program: &Program,
+    ty: TyId,
+    params: Params,
+    seen: &mut Set<DefId>,
+) -> Result<bool, OutOfMemory> {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let own = program.adts.destroys().get(&def) == Some(&.Own)
             let is_of_core = program.sources.core == Some(program.package_of(def))
             if own && !is_of_core {
-                return true
+                return Ok(true)
             }
             // What it holds behind a pointer ends with it, as the elements of a `Vec` do.
             let ends_all = program.adts.destroys().contains(&def)
-            if type_args(program, def, args).any(|arg| {
-                (ends_all || arg.is_by_value) && acts_with(program, arg.ty, params, seen)
-            }) {
-                return true
+            if type_args(program, def, args).try_any(|arg| {
+                Ok((ends_all || arg.is_by_value) && acts_with(program, arg.ty, params, seen)?)
+            })? {
+                return Ok(true)
             }
-            if !ends_all || !seen.insert(def) {
-                return false
+            if !ends_all || !seen.insert(def)? {
+                return Ok(false)
             }
-            let fields = adt_fields(program, def) else { return false }
+            let fields = adt_fields(program, def) else { return Ok(false) }
             adt
                 .fields(program, fields)
                 .iter()
-                .any(|field| acts_with(program, field.ty, .Dropped, seen))
+                .try_any(|field| acts_with(program, field.ty, .Dropped, seen))
         },
         .Tuple(fields) => program.types.tuples[fields]
             .iter()
-            .any(|field| acts_with(program, field.ty, params, seen)),
+            .try_any(|field| acts_with(program, field.ty, params, seen)),
         .ArrayTy(elem:, ..) | .Slice(elem) => acts_with(program, elem, params, seen),
         .Closure(..) => acts_with(program, captures(program, ty), params, seen),
-        _ => destroys_with(program, ty, params),
+        _ => Ok(destroys_with(program, ty, params)),
     }
 }
 
@@ -245,7 +253,7 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
 
 /// Finds each struct and enum that holds a must-close value, once every one's fields are
 /// read: one more each round but the last.
-pub fn find_must_close(program: &mut Program) {
+pub fn find_must_close(program: &mut Program) -> Result<(), OutOfMemory> {
     for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
@@ -255,12 +263,12 @@ pub fn find_must_close(program: &mut Program) {
             let fields = adt_fields(program, def) else { continue }
             // A field of a parameter makes the type must-close where its argument is.
             if adt.fields(program, fields).iter().any(|field| closes(program, field.ty, .Dropped)) {
-                program.adts.facts_mut().must_close.insert(def, .Holds)
+                program.adts.facts_mut().must_close.insert(def, .Holds)?
                 is_changed = true
             }
         }
         if !is_changed {
-            return
+            return Ok(())
         }
     }
     panic("each round but the last finds a struct or an enum")
@@ -268,7 +276,7 @@ pub fn find_must_close(program: &mut Program) {
 
 /// Finds each struct and enum that holds a value whose ending may run a destructor, once
 /// every impl of `Destroy` is read: one more each round but the last.
-pub fn find_destroys(program: &mut Program) {
+pub fn find_destroys(program: &mut Program) -> Result<(), OutOfMemory> {
     for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
@@ -281,12 +289,12 @@ pub fn find_destroys(program: &mut Program) {
                 .fields(program, fields)
                 .iter()
                 .any(|field| destroys_with(program, field.ty, .Dropped)) {
-                program.adts.destroys_mut().insert(def, .Holds)
+                program.adts.destroys_mut().insert(def, .Holds)?
                 is_changed = true
             }
         }
         if !is_changed {
-            return
+            return Ok(())
         }
     }
     panic("each round but the last finds a struct or an enum")

@@ -64,14 +64,14 @@ pub enum EffectError {
 }
 
 impl EffectError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .WhenOfDefault(at) => (
                 message: String.from(
                     program.heap,
                     "the default of an effect is there wherever the effect is: its type takes no condition of its own",
-                ),
+                )?,
                 location: at,
             ),
             .EffectForm(why:, at:) => (
@@ -79,23 +79,23 @@ impl EffectError {
                     .Extern => String.from(
                         program.heap,
                         "an external function is passed no implementation, and names its effect alone, as `{Out}`",
-                    ),
+                    )?,
                     .Impl => String.from(
                         program.heap,
                         "an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`",
-                    ),
+                    )?,
                     .Call => String.from(
                         program.heap,
                         "a call names the effect that it uses alone, as `{Fs}`",
-                    ),
+                    )?,
                     .Set => String.from(
                         program.heap,
                         "a set names its effects alone, as `{Clock, Net}`, and stands after `dyn` where it is used",
-                    ),
+                    )?,
                     .FnTy(name) => String.from(
                         program.heap,
                         "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
-                    ),
+                    )?,
                 },
                 location: at,
             ),
@@ -103,25 +103,25 @@ impl EffectError {
                 message: String.from(
                     program.heap,
                     "`${program.name(effect_def)}` is already in the list",
-                ),
+                )?,
                 location: at,
             ),
             .SetExported(at) => (
                 message: String.from(
                     program.heap,
                     "a set of effects is `local` or `pub`, as another package is told each effect itself",
-                ),
+                )?,
                 location: at,
             ),
             .SetOfOne(at) => (
                 message: String.from(
                     program.heap,
                     "a set names two effects or more, as one has a name already",
-                ),
+                )?,
                 location: at,
             ),
             .SetOfSet(at) => (
-                message: String.from(program.heap, "a set holds effects and no other set"),
+                message: String.from(program.heap, "a set holds effects and no other set")?,
                 location: at,
             ),
             .ImplUses(why:, at:) => (
@@ -132,7 +132,7 @@ impl EffectError {
                         "an `impl` block declares no effect: each of its functions says its own",
                     .Default =>
                         "a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask",
-                }),
+                })?,
                 location: at,
             ),
             .OperationForm(why:, at:) => (
@@ -147,7 +147,7 @@ impl EffectError {
                     .Body =>
                         "an operation of an effect has no body: each implementation gives its own",
                     .Uses => "an operation of an effect declares no effect",
-                }),
+                })?,
                 location: at,
             ),
             .EffectBlock(why:, at:) => (
@@ -156,23 +156,23 @@ impl EffectError {
                         "an `impl` block of an effect takes no generic parameters: each of its functions has its own",
                     .SelfName =>
                         "an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares",
-                }),
+                })?,
                 location: at,
             ),
             .DefaultForm(at) => (
                 message: String.from(
                     program.heap,
                     "`@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultTwice(at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "the effect already has a default implementation",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -182,26 +182,26 @@ impl EffectError {
                     .Behind => String.from(
                         program.heap,
                         "`dyn ${effect_def}` stands behind a `&`, as what is in force for an effect is lent",
-                    ),
+                    )?,
                     .Marked => String.from(
                         program.heap,
                         "`dyn ${effect_def}` is `Send` and `Sync` with no mark",
-                    ),
+                    )?,
                 }
                 (message: message.move(), location: at)
             },
             .EffectUndeclared(effect_def:, callee:, user:, at:) => {
-                let callee = callee_phrase(program, callee)
+                let callee = callee_phrase(program, callee)?
                 let effect_def = program.name(effect_def)
                 let message = match user {
                     .Function(user) => String.from(
                         program.heap,
                         "`${item_name(program, user)}` does not declare `${effect_def}`, which ${callee} uses",
-                    ),
+                    )?,
                     .Comptime => String.from(
                         program.heap,
                         "${callee} uses `${effect_def}`, and what is computed as the program is compiled has no effects",
-                    ),
+                    )?,
                 }
                 (message: message.move(), location: at)
             },
@@ -210,27 +210,27 @@ impl EffectError {
                     .Fn => "a value",
                     _ => "another package's function",
                 }
-                let callee = callee_phrase(program, callee)
+                let callee = callee_phrase(program, callee)?
                 mut unnamed = String.new(program.heap)
                 for used in &program.types.effects[effects] {
                     let before = if unnamed.is_empty() { "" } else { ", " }
-                    unnamed.append("${before}${program.name(used.def)}")
+                    unnamed.append("${before}${program.name(used.def)}")?
                 }
                 let message = String.from(
                     program.heap,
                     "${callee} uses `{${unnamed}}`, and a call of ${of} says so before its `(`",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .EffectHidden(effect_def:, def:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${item_name(program, def)}` uses `${program.name(effect_def)}`, which its name alone does not say: a closure that calls it does",
-                ),
+                )?,
                 location: at,
             ),
             .EffectNotPassed(effect_def:, callee:, user:, at:) => {
-                let callee = callee_phrase(program, callee)
+                let callee = callee_phrase(program, callee)?
                 let effect_def = program.name(effect_def)
                 let user = match user {
                     .OfC => "C hands this function none",
@@ -239,35 +239,35 @@ impl EffectError {
                 let message = String.from(
                     program.heap,
                     "${callee} takes the implementation of `${effect_def}` that is in force, and ${user}: a `with` puts one in force, and a call through a reference to one takes none",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .EffectNotHeld(effect_def:, at:) => (
                 message: String.from(
                     program.heap,
                     "no `${program.name(effect_def)}` is in force in a function that C calls, for this closure to hold",
-                ),
+                )?,
                 location: at,
             ),
             .EntryEffect(entry:, effect_def:, at:) => (
                 message: String.from(
                     program.heap,
                     "${entry} uses `${program.name(effect_def)}`, and no impl of `${program.name(effect_def)}` is marked `@default`, which the program would start with",
-                ),
+                )?,
                 location: at,
             ),
             .EntryDyn(entry:, effect_def:, at:) => (
                 message: String.from(
                     program.heap,
                     "${entry} starts with one implementation of `${program.name(effect_def)}`, and uses it as `impl ${program.name(effect_def)}`",
-                ),
+                )?,
                 location: at,
             ),
             .AskedOutside(effect_def:, name:, user:, at:) => {
                 let what = match name {
                     Some(name) =>
-                        String.from(program.heap, "what `${program.symbols[name]}` holds"),
-                    None => String.from(program.heap, "a value of a type parameter"),
+                        String.from(program.heap, "what `${program.symbols[name]}` holds")?,
+                    None => String.from(program.heap, "a value of a type parameter")?,
                 }
                 let effect_name = program.name(effect_def)
                 let is_named = effects_of_impl(program, user)
@@ -277,12 +277,12 @@ impl EffectError {
                     String.from(
                         program.heap,
                         "an implementation asks the `${effect_name}` it keeps, and ${what} may ask its caller's",
-                    )
+                    )?
                 } else {
                     String.from(
                         program.heap,
                         "`${item_name(program, user)}` does not declare `${effect_name}`, and ${what} may ask its caller's, which no `with` replaces",
-                    )
+                    )?
                 }
                 (message: message.move(), location: at)
             },
@@ -290,16 +290,16 @@ impl EffectError {
                 message: String.from(
                     program.heap,
                     "the `fn` type of this closure does not declare `dyn ${program.name(effect_def)}`, and what `${program.symbols[name]}` holds may ask its caller's",
-                ),
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
 /// What `callee` is in an error's text.
-fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
+fn callee_phrase(program: &Program, callee: EffectCallee) -> Result<String, OutOfMemory> {
     match callee {
         .Function(callee) | .Given(def: callee, ..) | .Operation(callee) =>
             String.from(program.heap, "`${item_name(program, callee)}`"),

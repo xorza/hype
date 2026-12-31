@@ -48,7 +48,7 @@ fn area(shape: &Shape) -> f64 {
 }
 
 // What a function asks of the world outside it is part of its type: this one prints. What allocates is handed the heap.
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for n in 0..=10_i64 {
         Out.print("fib ${n} is ${fib(n)}")
     }
@@ -63,11 +63,11 @@ fn main{Out}(heap: Heap) {
 
     // A `Vec` owns what is in it, on the heap. A struct with a name is given away by `.move()`.
     mut shapes = Vec<Shape>.new(heap)
-    shapes.push(.Circle(1.0))
-    shapes.push(.Block(room.move()))
+    shapes.push(.Circle(1.0))?
+    shapes.push(.Block(room.move()))?
     for text in &["5x5", "5by5"] {
         match Rect.parse(*text) {
-            Ok(rect) => shapes.push(.Block(rect.move())),
+            Ok(rect) => shapes.push(.Block(rect.move()))?,
             Err(error) => Out.print("${*text} is no rectangle: ${error}"),
         }
     }
@@ -76,6 +76,7 @@ fn main{Out}(heap: Heap) {
         sum += area(shape)
     }
     Out.print("${shapes.len()} shapes of ${sum} in all")
+    Ok(())
 } // The shapes are freed here.
 
 test "the largest square has no more area than the rectangle" {

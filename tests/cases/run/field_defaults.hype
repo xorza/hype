@@ -117,7 +117,7 @@ fn from_static() -> &[&Str] {
     Options().tags
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     show(&Options())
     let twice: &fn(i32) -> i32 = |n| n + n
     show(&Options(width: 1, on_end: Some(twice), mode: Mode.Plain))
@@ -134,7 +134,7 @@ fn main{Out}(heap: Heap) {
 
     mut numbers: Lists<u16> = lists(1)
     mut list: Vec<u16> = Vec.new(heap)
-    list.push(6)
+    list.push(6)?
     numbers.items = Some(list.move())
     let other: Lists<u64> = lists(2)
     Out.print("${numbers.size} ${other.size} ${numbers.count} ${other.count}")
@@ -153,4 +153,5 @@ fn main{Out}(heap: Heap) {
     defaults<(a: i32)>()
     let asked = Asked<Lists<u16>>(count: 7)
     Out.print(asked.count)
+    Ok(())
 }

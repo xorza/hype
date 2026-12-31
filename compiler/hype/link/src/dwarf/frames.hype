@@ -120,20 +120,20 @@ local fn section(
 ) -> Result<Vec<u8>, LinkError> {
     let frames = Frames.of(arch)
     mut file = File.new(heap)
-    let start = begin(&mut file, SHARED)
-    file.put_u8(VERSION)
+    let start = begin(&mut file, SHARED)?
+    file.put_u8(VERSION)?
     // Nothing past the standard, addresses of 8 bytes, and no segments.
-    file.put_u8(0)
-    file.put_u8(8)
-    file.put_u8(0)
-    file.put_uleb(frames.code_align)
-    file.put_sleb(-i64.from(WORD))
-    file.put_uleb(frames.return_address)
-    file.put_u8(DW_CFA_DEF_CFA)
-    file.put_uleb(frames.stack_pointer)
-    file.put_uleb(frames.call_len)
+    file.put_u8(0)?
+    file.put_u8(8)?
+    file.put_u8(0)?
+    file.put_uleb(frames.code_align)?
+    file.put_sleb(-i64.from(WORD))?
+    file.put_uleb(frames.return_address)?
+    file.put_u8(DW_CFA_DEF_CFA)?
+    file.put_uleb(frames.stack_pointer)?
+    file.put_uleb(frames.call_len)?
     if frames.call_len > 0 {
-        saved_at(&mut file, frames.return_address, frames.call_len)
+        saved_at(&mut file, frames.return_address, frames.call_len)?
     }
     end(&mut file, start)?
     for function in &object.functions {
@@ -142,14 +142,14 @@ local fn section(
             continue
         }
         // It goes on from the first entry of the section.
-        let start = begin(&mut file, 0)
-        file.put_u64(text + function.code.start())
-        file.put_u64(function.code.len())
+        let start = begin(&mut file, 0)?
+        file.put_u64(text + function.code.start())?
+        file.put_u64(function.code.len())?
         if function.caller == .Nobody {
-            file.put_u8(DW_CFA_UNDEFINED)
-            file.put_uleb(frames.return_address)
+            file.put_u8(DW_CFA_UNDEFINED)?
+            file.put_uleb(frames.return_address)?
         } else {
-            of_record(&mut file, object, arch, frames, function)
+            of_record(&mut file, object, arch, frames, function)?
         }
         end(&mut file, start)?
     }
@@ -157,80 +157,88 @@ local fn section(
 }
 
 /// Of a function that starts with a frame record.
-fn of_record(file: &mut File, object: &Object, arch: Arch, frames: Frames, function: &Function) {
-    advance(file, frames, 0, frames.pushed_at)
-    file.put_u8(DW_CFA_DEF_CFA_OFFSET)
-    file.put_uleb(RECORD_LEN)
-    saved_at(file, frames.frame_pointer, RECORD_LEN)
+fn of_record(
+    file: &mut File,
+    object: &Object,
+    arch: Arch,
+    frames: Frames,
+    function: &Function,
+) -> Result<(), OutOfMemory> {
+    advance(file, frames, 0, frames.pushed_at)?
+    file.put_u8(DW_CFA_DEF_CFA_OFFSET)?
+    file.put_uleb(RECORD_LEN)?
+    saved_at(file, frames.frame_pointer, RECORD_LEN)?
     if frames.call_len == 0 {
-        saved_at(file, frames.return_address, RECORD_LEN - WORD)
+        saved_at(file, frames.return_address, RECORD_LEN - WORD)?
     }
-    advance(file, frames, frames.pushed_at, frames.set_at)
-    file.put_u8(DW_CFA_DEF_CFA_REGISTER)
-    file.put_uleb(frames.frame_pointer)
+    advance(file, frames, frames.pushed_at, frames.set_at)?
+    file.put_u8(DW_CFA_DEF_CFA_REGISTER)?
+    file.put_uleb(frames.frame_pointer)?
     mut at = frames.set_at
     for reg in items_of(&object.saved, function.saved) {
-        advance(file, frames, at, reg.at)
-        saved_at(file, number(arch, reg.kind, reg.number), RECORD_LEN + reg.below)
+        advance(file, frames, at, reg.at)?
+        saved_at(file, number(arch, reg.kind, reg.number), RECORD_LEN + reg.below)?
         at = reg.at
     }
     // Where a function returns its frame is gone, and what it held is still there, below the stack.
     for returns in items_of(&object.returns, function.returns) {
-        advance(file, frames, at, *returns)
-        file.put_u8(DW_CFA_REMEMBER_STATE)
-        file.put_u8(DW_CFA_DEF_CFA)
-        file.put_uleb(frames.stack_pointer)
-        file.put_uleb(frames.call_len)
+        advance(file, frames, at, *returns)?
+        file.put_u8(DW_CFA_REMEMBER_STATE)?
+        file.put_u8(DW_CFA_DEF_CFA)?
+        file.put_uleb(frames.stack_pointer)?
+        file.put_uleb(frames.call_len)?
         at = *returns + frames.return_len
-        advance(file, frames, *returns, at)
-        file.put_u8(DW_CFA_RESTORE_STATE)
+        advance(file, frames, *returns, at)?
+        file.put_u8(DW_CFA_RESTORE_STATE)?
     }
+    Ok(())
 }
 
 /// Begins an entry, which goes on from the one at `of`, and says where it starts.
-fn begin(file: &mut File, of: usize) -> usize {
-    let start = file.begin_counted()
-    file.put_u32(of)
-    start
+fn begin(file: &mut File, of: usize) -> Result<usize, OutOfMemory> {
+    let start = file.begin_counted()?
+    file.put_u32(of)?
+    Ok(start)
 }
 
 /// Ends the entry at `start` at a multiple of an address's bytes, and states how long it is.
 fn end(file: &mut File, start: usize) -> Result<(), LinkError> {
     while file.len() % 8 != 0 {
-        file.put_u8(DW_CFA_NOP)
+        file.put_u8(DW_CFA_NOP)?
     }
     file.end_counted(start)
 }
 
 /// What comes next holds from the byte `to` of the function on.
-fn advance(file: &mut File, frames: Frames, from: usize, to: usize) {
+fn advance(file: &mut File, frames: Frames, from: usize, to: usize) -> Result<(), OutOfMemory> {
     assert((to - from) % frames.code_align == 0)
     let steps = (to - from) / frames.code_align
     if steps == 0 {
-        return
+        return Ok(())
     }
     if steps < SMALL {
-        file.put_u8(DW_CFA_ADVANCE_LOC | u8.from(steps))
+        file.put_u8(DW_CFA_ADVANCE_LOC | u8.from(steps))?
     } else if steps < 1 << 8 {
-        file.put_u8(DW_CFA_ADVANCE_LOC1)
-        file.put_u8(u8.from(steps))
+        file.put_u8(DW_CFA_ADVANCE_LOC1)?
+        file.put_u8(u8.from(steps))?
     } else if steps < 1 << 16 {
-        file.put_u8(DW_CFA_ADVANCE_LOC2)
-        file.put_u16(steps)
+        file.put_u8(DW_CFA_ADVANCE_LOC2)?
+        file.put_u16(steps)?
     } else {
-        file.put_u8(DW_CFA_ADVANCE_LOC4)
-        file.put_u32(steps)
+        file.put_u8(DW_CFA_ADVANCE_LOC4)?
+        file.put_u32(steps)?
     }
+    Ok(())
 }
 
 /// The caller's register is `below` bytes under what its stack pointer was at the call.
-fn saved_at(file: &mut File, reg: usize, below: usize) {
+fn saved_at(file: &mut File, reg: usize, below: usize) -> Result<(), OutOfMemory> {
     assert(below % WORD == 0)
     if reg < SMALL {
-        file.put_u8(DW_CFA_OFFSET | u8.from(reg))
+        file.put_u8(DW_CFA_OFFSET | u8.from(reg))?
     } else {
-        file.put_u8(DW_CFA_OFFSET_EXTENDED)
-        file.put_uleb(reg)
+        file.put_u8(DW_CFA_OFFSET_EXTENDED)?
+        file.put_uleb(reg)?
     }
     file.put_uleb(below / WORD)
 }
@@ -244,13 +252,13 @@ test "a function's entry says where its caller's registers are" fn(
     heap: Heap,
 ) -> Result<(), LinkError> {
     mut object = Object.new(heap)
-    add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], .Nobody).drop()
-    add(&mut object, "handled", &[0, 0, 0, 0], .Interrupted).drop()
-    object.add_saved(saved(8, .General, 7, 8))
-    object.add_saved(saved(12, .General, 12, 16))
-    object.add_saved(saved(268, .Float, 8, 32))
-    object.add_return(272)
-    add(&mut object, "last", &[0, 0, 0, 0], .OfRecord).drop()
+    add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], .Nobody)?.drop()
+    add(&mut object, "handled", &[0, 0, 0, 0], .Interrupted)?.drop()
+    object.add_saved(saved(8, .General, 7, 8))?
+    object.add_saved(saved(12, .General, 12, 16))?
+    object.add_saved(saved(268, .Float, 8, 32))?
+    object.add_return(272)?
+    add(&mut object, "last", &[0, 0, 0, 0], .OfRecord)?.drop()
 
     let x64 = section(heap, &object, .X86_64, 0x1000)?
     let expected = [

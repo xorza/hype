@@ -78,13 +78,13 @@ impl Locator {
         )
     }
 
-    pub fn fill(self: &mut Self, known: Known) {
+    pub fn fill(self: &mut Self, known: Known) -> Result<(), OutOfMemory> {
         self.variables.clear()
         self.spans.clear()
         self.named.clear()
         let function = known.function
         if function.variables.len() == 0 {
-            return
+            return Ok(())
         }
         self.by_scope.fill(1 + known.scopes.list.len(), Id.new(0), |give| {
             for variable in function.variables.ids() {
@@ -92,15 +92,15 @@ impl Locator {
                     give(key_of(scope), variable)
                 }
             }
-        })
-        self.cells.find(&known)
-        self.arrivals.find(&known, &self.cells)
-        self.walk.fill(&known, &self.cells, &self.arrivals, &self.by_scope)
+        })?
+        self.cells.find(&known)?
+        self.arrivals.find(&known, &self.cells)?
+        self.walk.fill(&known, &self.cells, &self.arrivals, &self.by_scope)?
         self.gather(&known)
     }
 
     /// Puts what was found in the order that `variables` and `spans` have.
-    fn gather(self: &mut Self, known: &Known) {
+    fn gather(self: &mut Self, known: &Known) -> Result<(), OutOfMemory> {
         let found = &self.walk.found
         let aside = &self.walk.aside.found
         let place = Place.Const(0)
@@ -116,7 +116,7 @@ impl Locator {
                     give(found.cell.index(), *found)
                 }
             },
-        )
+        )?
         let body = known.spots.blocks[ENTRY.index()].body
         for key in 0..self.by_scope.count() {
             let scope: Option<Id<CodeScope>> = (key > 0).then(|| Id.new(key - 1))
@@ -142,18 +142,19 @@ impl Locator {
                         if end > first && start < last {
                             let (place:, name:) = place.in_object()
                             if name is Some(name) {
-                                self.named.push(NamedSpan(span: self.spans.len(), name:))
+                                self.named.push(NamedSpan(span: self.spans.len(), name:))?
                             }
                             let span = shown_span(start, end, bytes, place)
-                            self.spans.push(span)
+                            self.spans.push(span)?
                         }
                     }
                 }
                 self.variables.push(
                     Located(variable: *variable, scope:, spans_end: self.spans.len()),
-                )
+                )?
             }
         }
+        Ok(())
     }
 }
 

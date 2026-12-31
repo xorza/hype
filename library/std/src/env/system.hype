@@ -8,7 +8,7 @@ use core.sync.Atomic
 use env.{ArgsError, Env, VarError}
 use fs.Fs
 use fs.system.{path_of, real_path_of}
-use intrinsics.{heap_alloc, lock, out_of_memory, unlock}
+use intrinsics.{heap_alloc, lock, unlock}
 use platform.{contract, files, program}
 use platform.variables.value_of
 use threads.Threads
@@ -19,27 +19,27 @@ pub struct SystemEnv { }
 impl Env for SystemEnv {
     fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         unsafe {
-            let start = program.start_words()
+            let start = program.start_words()?
             let count = start.read()
             for at in 0..count {
                 if Str.from_bytes(program.arg(at)) is None {
-                    fail ArgsError(index: at)
+                    fail .NotUtf8(at)
                 }
             }
-            Ok(slice.from_parts(kept_list(count), count))
+            Ok(slice.from_parts(kept_list(count)?, count))
         }
     }
 
     fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         unsafe {
-            let texts: *mut *mut Option<*mut u8> = program.start_words().add(program.VARS).cast()
+            let texts: *mut *mut Option<*mut u8> = program.start_words()?.add(program.VARS).cast()
             mut next = texts.read()
             while next.read() is Some(text) {
                 let text = contract.bytes_at(text)
                 if value_of(text, name.as_bytes()) is Some(value) {
                     return match Str.from_bytes(value) {
                         Some(value) => Ok(Some(value)),
-                        None => fail VarError(),
+                        None => fail .NotUtf8,
                     }
                 }
                 next = next.add(1)
@@ -57,34 +57,32 @@ impl Env for SystemEnv {
 
 /// The `count` arguments, which are UTF-8, as the list that the first call makes, which the program never
 /// gives back.
-unsafe fn kept_list(count: usize) -> *mut &Str {
+unsafe fn kept_list(count: usize) -> Result<*mut &Str, OutOfMemory> {
     unsafe {
         let word = program.shared_word(program.LIST)
         let kept: *mut Option<*mut &Str> = word.add(1).cast()
         lock(word)
         defer unlock(word)
         if kept.read() is Some(list) {
-            return list
+            return Ok(list)
         }
-        let list = list_of(count)
+        let list = list_of(count)?
         kept.write(Some(list))
-        list
+        Ok(list)
     }
 }
 
 /// The `count` arguments, as a list of its own.
-unsafe fn list_of(count: usize) -> *mut &Str {
+unsafe fn list_of(count: usize) -> Result<*mut &Str, OutOfMemory> {
     if count == 0 {
-        return ptr.dangling()
+        return Ok(ptr.dangling())
     }
-    let list: *mut &Str = match unsafe { heap_alloc(count * size_of<&Str>(), align_of<&Str>()) } {
-        Some(list) => list.cast(),
-        None => out_of_memory(),
-    }
+    let room = unsafe { heap_alloc(count * size_of<&Str>(), align_of<&Str>()) }
+    let list: *mut &Str = (room else { fail OutOfMemory() }).cast()
     for at in 0..count {
         unsafe { list.add(at).write(Str.from_bytes_unchecked(program.arg(at))) }
     }
-    list
+    Ok(list)
 }
 
 test "every thread is given one list of the arguments" fn{Env, Threads}() {

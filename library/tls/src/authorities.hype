@@ -28,6 +28,8 @@ export enum AddError {
     NoCertificate,
     /// A certificate is none that can be read.
     Certificate(error: CertificateError),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Authorities {
@@ -38,8 +40,7 @@ impl Authorities {
 
     /// Adds the authority of a certificate, given as DER.
     export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
-        self.roots.add(&anchor_of(certificate)?)
-        Ok(())
+        Ok(self.roots.add(&[anchor_of(certificate)?])?)
     }
 
     /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
@@ -47,12 +48,9 @@ impl Authorities {
         let certificates = certificates_of(self.heap, text)?
         mut anchors = Vec<TrustAnchor>.new(self.heap)
         for certificate in &certificates {
-            anchors.push(anchor_of(certificate)?)
+            anchors.push(anchor_of(certificate)?)?
         }
-        for anchor in &anchors {
-            self.roots.add(anchor)
-        }
-        Ok(())
+        Ok(self.roots.add(&anchors)?)
     }
 
     /// How many there are.
@@ -72,20 +70,23 @@ impl Authorities {
 
     /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
     /// request for one.
-    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec<DistinguishedName> {
-        let names = self.roots.subjects(heap)
+    pub fn root_hint_subjects(
+        self: &Self,
+        heap: Heap,
+    ) -> Result<Vec<DistinguishedName>, OutOfMemory> {
+        let names = self.roots.subjects(heap)?
         mut size = 0_usize
         for name in &names {
             size += 2 + name.bytes.len()
         }
-        if size > HINTS_SIZE_MAX { Vec.new(heap) } else { names }
+        Ok(if size > HINTS_SIZE_MAX { Vec.new(heap) } else { names.move() })
     }
 }
 
 /// What is trusted of an authority whose certificate this is, in DER.
 pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
     Ok(anchor_from_trusted_cert(certificate) catch error {
-        fail .Certificate(CertificateError.of(error))
+        fail AddError.from(CertificateError.of(error))
     })
 }
 
@@ -93,9 +94,9 @@ pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
 pub fn certificates_of(heap: Heap, text: &[u8]) -> Result<Vec<Vec<u8>>, AddError> {
     mut certificates = Vec<Vec<u8>>.new(heap)
     for section in SliceIter.new(heap, text) {
-        let section = section.move() catch error { fail .Pem(error) }
+        let section = section.move()?
         if section.kind == .Certificate {
-            certificates.push(section.der.move())
+            certificates.push(section.der.move())?
         }
     }
     if certificates.is_empty() {
@@ -110,12 +111,33 @@ impl Show for AddError {
             .Pem(error) => out.write("${error}"),
             .NoCertificate => out.put("there is no certificate in the text"),
             .Certificate(error) => out.write("${error}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
-test "the names of authorities are said where a request has room for all of them" fn(heap: Heap) {
-    let issuer = Party.new(heap, "issuer", 1)
+impl From<Error> for AddError {
+    fn from(error: Error) -> AddError {
+        if error == .OutOfMemory { AddError.OutOfMemory } else { AddError.Pem(error) }
+    }
+}
+
+impl From<CertificateError> for AddError {
+    fn from(error: CertificateError) -> AddError {
+        if error == .OutOfMemory { AddError.OutOfMemory } else { AddError.Certificate(error) }
+    }
+}
+
+impl From<OutOfMemory> for AddError {
+    fn from(_error: OutOfMemory) -> AddError {
+        AddError.OutOfMemory
+    }
+}
+
+test "the names of authorities are said where a request has room for all of them" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let issuer = Party.new(heap, "issuer", 1)?
     // What stands around a name of so many bytes: two of its length in the list, four in each of the sequence, the set and the attribute
     // of DER around it and of the text itself, and five of the attribute's kind.
     let around = 2 + 4 * 4 + 5_usize
@@ -123,48 +145,52 @@ test "the names of authorities are said where a request has room for all of them
         (len: HINTS_SIZE_MAX - around, count: 1_usize),
         (len: HINTS_SIZE_MAX - around + 1, count: 0),
     ] {
-        let name = Vec.filled(heap, *len, 0x61_u8)
+        let name = Vec.filled(heap, *len, 0x61_u8)?
         let name = some(Str.from_bytes(&name))
         mut authorities = Authorities.new(heap)
-        let long = authority(heap, &Party.new(heap, name, 2), &issuer)
+        let long = authority(heap, &Party.new(heap, name, 2)?, &issuer)?
         assert(authorities.add_der(&long) is Ok(_))
-        assert(authorities.root_hint_subjects(heap).len() == *count)
+        assert(authorities.root_hint_subjects(heap)?.len() == *count)
     }
+    Ok(())
 }
 
 /// A certificate that is none.
 @when(test)
 pub comptime BAD_PEM = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
 
-test "a file of certificates is trusted, or none of it" fn(heap: Heap) {
-    let one = Party.new(heap, "one", 1)
-    let two = Party.new(heap, "two", 2)
-    let text = pem(heap, &authority(heap, &one, &one))
-    let other = pem(heap, &authority(heap, &two, &two))
-    let both = String.from(heap, "${text}between\n${other}")
+test "a file of certificates is trusted, or none of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let one = Party.new(heap, "one", 1)?
+    let two = Party.new(heap, "two", 2)?
+    let text = pem(heap, &authority(heap, &one, &one)?)?
+    let other = pem(heap, &authority(heap, &two, &two)?)?
+    let both = String.from(heap, "${text}between\n${other}")?
 
     mut authorities = Authorities.new(heap)
     assert(authorities.add_pem(both.as_str().as_bytes()) is Ok(_))
     assert(authorities.len() == 2)
-    let names = authorities.root_hint_subjects(heap)
+    let names = authorities.root_hint_subjects(heap)?
 
     let no_certificate = authorities.add_pem("no certificate".as_bytes())
     assert(no_certificate == Err(.NoCertificate))
+    assert(AddError.from(Error.OutOfMemory) == .OutOfMemory)
+    assert(AddError.from(CertificateError.OutOfMemory) == .OutOfMemory)
     let expected = AddError.Certificate(.BadEncoding)
     assert(authorities.add_pem(BAD_PEM.as_bytes()) == Err(expected))
     let cut = &text.as_str().as_bytes()[..text.len() - 10]
     assert(authorities.add_pem(cut) == Err(.Pem(.MissingSectionEnd)))
     // One that is right before the one that is not.
-    let half = String.from(heap, "${text}${BAD_PEM}")
+    let half = String.from(heap, "${text}${BAD_PEM}")?
     assert(authorities.add_pem(half.as_str().as_bytes()) == Err(expected))
     assert(authorities.len() == 2)
 
     // What was taken back is no part of what comes after it.
     assert(authorities.add_pem(text.as_str().as_bytes()) is Ok(_))
-    let after = authorities.root_hint_subjects(heap)
+    let after = authorities.root_hint_subjects(heap)?
     assert(after.len() == 3)
     for nth in 0..2_usize {
         assert(after[nth].bytes == names[nth].bytes)
     }
     assert(after[2].bytes == names[0].bytes)
+    Ok(())
 }

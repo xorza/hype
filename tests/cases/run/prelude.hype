@@ -37,16 +37,16 @@ fn failing(place: Place) -> Result<u8, Failure> {
     Err(place)?
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let one = Place(x: 1, y: 2)
     let other = Place(x: 2, y: 1)
     assert(one != other && one < other)
     mut places: Map<Place, String> = Map.new(heap)
-    places.insert(one, String.from(heap, "one"))
+    places.insert(one, String.from(heap, "one")?)?
     mut seen: Set<Place> = Set.new(heap)
-    let is_new = seen.insert(other)
-    let sizes = Vec.from(heap, [1_u8, 2, 3])
-    let boxed = Box.new(heap, sizes.len())
+    let is_new = seen.insert(other)?
+    let sizes = Vec.from(heap, [1_u8, 2, 3])?
+    let boxed = Box.new(heap, sizes.len())?
     Out.print("${one} ${places.contains(&one)} ${is_new} ${seen.contains(&one)} ${*boxed}")
     let count = Down(left: 4).filter(|left| *left != 2).count()
     Out.print("${count}")
@@ -54,10 +54,11 @@ fn main{Out}(heap: Heap) {
         Ok(_) => unreachable(),
         Err(failure) => Out.print("${failure.place}"),
     }
-    own.go(heap)
+    own.go(heap)?
     if sizes.len() == 4 {
         panic("it has three")
     }
+    Ok(())
 }
 //- src/own.hype
 //! A name that a file declares itself stands for that in it, and in no other.
@@ -81,15 +82,16 @@ fn assert(holds: bool) -> bool {
     !holds
 }
 
-pub fn go{Out}(heap: Heap) {
+pub fn go{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let vec = Vec(len: 3)
-    Out.print("${vec.len} ${vec.hash()} ${assert(false)} ${Set(heap:).len()}")
+    Out.print("${vec.len} ${vec.hash()} ${assert(false)} ${Set(heap:).len()?}")
+    Ok(())
 }
 //- src/own/brought.hype
 pub struct Set { pub heap: Heap }
 
 impl Set {
-    pub fn len(self: &Self) -> usize {
-        Vec.filled(self.heap, 7, 0_u8).len()
+    pub fn len(self: &Self) -> Result<usize, OutOfMemory> {
+        Ok(Vec.filled(self.heap, 7, 0_u8)?.len())
     }
 }

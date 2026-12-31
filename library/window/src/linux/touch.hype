@@ -33,7 +33,7 @@ impl Touch {
         seat: WlSeat,
         windows: &mut [Toplevel],
         inbox: &mut Inbox,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         match *event {
             .Down(serial:, time:, surface:, id:, x:, y:) =>
                 if zone_of(windows, surface) is Some((at:, zone:)) {
@@ -41,10 +41,10 @@ impl Touch {
                     let window = windows[at].id
                     if zone == .Content {
                         inbox.fingers.put_down(id, window, place, &mut inbox.events)
-                        return
+                        return Ok(())
                     }
                     let finger = Finger(number: id, window:, zone:, place:)
-                    self.on_bars.push(finger)
+                    self.on_bars.push(finger)?
                     let press = finger.press(seat, serial, time, true)
                     unsafe { windows[at].press(press, inbox.news_mut(window)) }
                 },
@@ -58,7 +58,7 @@ impl Touch {
             .Up(serial:, time:, id:) => {
                 let at = self.on_bars.iter().position(|it| it.number == id) else {
                     inbox.fingers.lift(id, None, &mut inbox.events)
-                    return
+                    return Ok(())
                 }
                 let finger = self.on_bars.remove(at)
                 if windows.iter_mut().find(|it| it.id == finger.window) is Some(window) {
@@ -72,6 +72,7 @@ impl Touch {
             },
             _ => { },
         }
+        Ok(())
     }
 
     /// The window is closed, and the compositor says nothing more of a finger that is down in it.

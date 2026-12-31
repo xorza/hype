@@ -1,6 +1,6 @@
 //! A growing run of values of one type.
 
-use alloc.{Alloc, free_room}
+use alloc.{Alloc, BYTES_MAX, bytes_of, free_room}
 use cmp.{Ordering, max, min}
 use copy.{copy_values, copy_values_down, copy_values_up}
 use hash.Hasher
@@ -43,16 +43,24 @@ unsafe fn grown<A: Alloc>(
     alloc: &A,
     start: *mut u8,
     held: Held,
-    wanted: usize,
-) -> (start: *mut u8, room: usize) {
-    let room = max(if held.room == 0 { ROOM_MIN } else { held.room * 2 }, wanted)
-    (start: unsafe { moved(alloc, start, held, room) }, room:)
+    more: usize,
+) -> Result<(start: *mut u8, room: usize), OutOfMemory> {
+    if more > BYTES_MAX - held.len {
+        fail OutOfMemory()
+    }
+    let room = max(if held.room == 0 { ROOM_MIN } else { held.room * 2 }, held.len + more)
+    Ok((start: unsafe { moved(alloc, start, held, room)? }, room:))
 }
 
 /// Moves what is held at `start` to memory for `room` values, and gives where that is. It is one function for the lists of all types.
 @cold
-unsafe fn moved<A: Alloc>(alloc: &A, start: *mut u8, held: Held, room: usize) -> *mut u8 {
-    let to = alloc.alloc(room * held.size, held.align)
+unsafe fn moved<A: Alloc>(
+    alloc: &A,
+    start: *mut u8,
+    held: Held,
+    room: usize,
+) -> Result<*mut u8, OutOfMemory> {
+    let to = alloc.alloc(bytes_of(room, held.size)?, held.align)?
     unsafe {
         // The products are no greater than the one that was asked for.
         copy_values(start, to, held.len.wrapping_mul(held.size))
@@ -60,7 +68,7 @@ unsafe fn moved<A: Alloc>(alloc: &A, start: *mut u8, held: Held, room: usize) ->
             alloc.free(start, held.room.wrapping_mul(held.size), held.align)
         }
     }
-    to
+    Ok(to)
 }
 
 // A list owns its values and its allocator alone, as a struct that holds them.
@@ -74,14 +82,14 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
-    export fn from<N: usize>(alloc: A, values: Array<T, N>) -> Vec<T, A> {
+    export fn from<N: usize>(alloc: A, values: Array<T, N>) -> Result<Vec<T, A>, OutOfMemory> {
         mut list = Vec<T, A>.new(alloc.move())
-        list.reserve(N)
+        list.reserve(N)?
         // The array's bytes are its values', one after another.
         let whole: *mut Array<T, N> = list.start.cast()
         unsafe { whole.write(values.move()) }
         list.len = N
-        list.move()
+        Ok(list.move())
     }
 
     export fn len(self: &Self) -> usize {
@@ -101,10 +109,11 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// Puts `value` after the last.
-    export fn push(self: &mut Self, value: T) {
-        self.reserve(1)
+    export fn push(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
+        self.reserve(1)?
         unsafe { self.start.add(self.len).write(value.move()) }
         self.len += 1
+        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.
@@ -118,15 +127,16 @@ impl<T, A: Alloc> Vec<T, A> {
 
     /// Puts `value` at `at`, before the one there, and those from it on each one further. The place
     /// after the last is one too.
-    export fn insert(self: &mut Self, at: usize, value: T) {
+    export fn insert(self: &mut Self, at: usize, value: T) -> Result<(), OutOfMemory> {
         assert(at <= self.len)
-        self.reserve(1)
+        self.reserve(1)?
         unsafe {
             let place = self.start.add(at)
             copy_values_up(place, place.add(1), self.len - at)
             place.write(value.move())
         }
         self.len += 1
+        Ok(())
     }
 
     /// Takes the value at `at` out, and moves those after it each one back.
@@ -208,19 +218,20 @@ impl<T, A: Alloc> Vec<T, A> {
 
     /// Holds room for `more` values past those it has, so as many are pushed with no more
     /// asked for.
-    export fn reserve(self: &mut Self, more: usize) {
-        let wanted = self.len + more
-        if wanted > self.room {
-            self.grow(wanted)
+    export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        if more > self.room - self.len {
+            self.grow(more)?
         }
+        Ok(())
     }
 
-    /// Holds room for `wanted` values, more than there is. Apart, so that a push whose value has room is short.
+    /// Holds room for `more` values, for which there is none. Apart, so that a push whose value has room is short.
     @cold
-    fn grow(self: &mut Self, wanted: usize) {
-        let (start:, room:) = unsafe { grown(&self.alloc, self.start.cast(), self.held(), wanted) }
+    fn grow(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        let (start:, room:) = unsafe { grown(&self.alloc, self.start.cast(), self.held(), more)? }
         self.start = start.cast()
         self.room = room
+        Ok(())
     }
 
     fn held(self: &Self) -> Held {
@@ -228,23 +239,24 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// Moves the values to memory of `room` values, no fewer than there are.
-    fn set_room(self: &mut Self, room: usize) {
-        self.start = unsafe { moved(&self.alloc, self.start.cast(), self.held(), room) }.cast()
+    fn set_room(self: &mut Self, room: usize) -> Result<(), OutOfMemory> {
+        self.start = unsafe { moved(&self.alloc, self.start.cast(), self.held(), room)? }.cast()
         self.room = room
+        Ok(())
     }
 
     /// The values in memory that has room for no more.
-    export fn into_box(self: Self) -> Box<[T], A> {
+    export fn into_box(self: Self) -> Result<Box<[T], A>, OutOfMemory> {
         mut list = self.move()
         if list.room == 0 || list.len < list.room {
-            list.set_room(list.len)
+            list.set_room(list.len)?
         }
         let values: *mut [T] = list.as_mut_slice()
         let alloc: *A = &list.alloc
         // Its memory and its allocator are the box's from here.
         let values = unsafe { Box.from_parts(values, alloc.read()) }
         forget(list.move())
-        values.move()
+        Ok(values.move())
     }
 
     /// The values as an array of as many, and `None` where they are more or fewer, which drops them.
@@ -277,40 +289,41 @@ impl<T: Eq, A: Alloc> Vec<T, A> {
 
 impl<T: Copy, A: Alloc> Vec<T, A> {
     /// `count` values, each `value`.
-    export fn filled(alloc: A, count: usize, value: T) -> Vec<T, A> {
+    export fn filled(alloc: A, count: usize, value: T) -> Result<Vec<T, A>, OutOfMemory> {
         mut list = Vec<T, A>.new(alloc.move())
-        list.resize(count, value)
-        list.move()
+        list.resize(count, value)?
+        Ok(list.move())
     }
 
     /// The values of a slice, copied.
-    export fn from_slice(alloc: A, values: &[T]) -> Vec<T, A> {
+    export fn from_slice(alloc: A, values: &[T]) -> Result<Vec<T, A>, OutOfMemory> {
         mut list = Vec<T, A>.new(alloc.move())
-        list.push_all(values)
-        list.move()
+        list.push_all(values)?
+        Ok(list.move())
     }
 
     /// Puts each of `values` after the last, in turn.
-    export fn push_all(self: &mut Self, values: &[T]) {
-        self.reserve(values.len())
+    export fn push_all(self: &mut Self, values: &[T]) -> Result<(), OutOfMemory> {
+        self.reserve(values.len())?
         unsafe { copy_values(values.as_ptr(), self.start.add(self.len), values.len()) }
         self.len += values.len()
+        Ok(())
     }
 
-    /// Makes it `len` values, each `value`, in the memory it has where that is enough.
-    export fn refill(self: &mut Self, len: usize, value: T) {
+    /// Makes it `len` values, each `value`, in the memory it has where that is enough. Where there is no memory for them it is empty.
+    export fn refill(self: &mut Self, len: usize, value: T) -> Result<(), OutOfMemory> {
         self.clear()
         self.resize(len, value)
     }
 
     /// Makes it `len` values long: more are each `value`, and those past `len` end.
-    export fn resize(self: &mut Self, len: usize, value: T) {
+    export fn resize(self: &mut Self, len: usize, value: T) -> Result<(), OutOfMemory> {
         self.truncate(len)
         let more = len - self.len
         if more == 0 {
-            return
+            return Ok(())
         }
-        self.reserve(more)
+        self.reserve(more)?
         unsafe {
             let first = self.start.add(self.len)
             first.write(value)
@@ -323,6 +336,7 @@ impl<T: Copy, A: Alloc> Vec<T, A> {
             }
         }
         self.len = len
+        Ok(())
     }
 }
 
@@ -495,7 +509,9 @@ impl<T, A: Alloc> Destroy for Drain<T, A> {
     }
 }
 
-test "a list of a slice has room for no more than a push would give" fn(heap: Heap) {
+test "a list of a slice has room for no more than a push would give" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let values = [1_u32, 2, 3, 4, 5]
     for (len:, room:) in &[
         (len: 5_usize, room: 5_usize),
@@ -503,17 +519,20 @@ test "a list of a slice has room for no more than a push would give" fn(heap: He
         (len: 1, room: ROOM_MIN),
         (len: 0, room: 0),
     ] {
-        assert(Vec.from_slice(heap, &values[..*len]).room == *room)
+        assert(Vec.from_slice(heap, &values[..*len])?.room == *room)
     }
     // In what is had already, nothing is asked for.
-    mut list = Vec.filled(heap, 9, 0_u32)
+    mut list = Vec.filled(heap, 9, 0_u32)?
     let room = list.room
     list.clear()
-    list.push_all(&values)
+    list.push_all(&values)?
     assert(list.room == room)
+    Ok(())
 }
 
-test "a list ends what lies in a range and what is not to be kept, and those alone" fn(heap: Heap) {
+test "a list ends what lies in a range and what is not to be kept, and those alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for (start:, end:, left:) in &[
         (start: 0_usize, end: 0_usize, left: "abcde"),
         (start: 5, end: 5, left: "abcde"),
@@ -524,16 +543,18 @@ test "a list ends what lies in a range and what is not to be kept, and those alo
     ] {
         mut letters = Vec<Box<u8>>.new(heap)
         for letter in "abcde".as_bytes() {
-            letters.push(Box.new(heap, *letter))
+            letters.push(Box.new(heap, *letter)?)?
         }
         letters.remove_range(*start..*end)
-        assert(letters.iter().map(|letter| **letter).collect(heap).as_slice() == (*left).as_bytes())
+        assert(
+            letters.iter().map(|letter| **letter).collect(heap)?.as_slice() == (*left).as_bytes(),
+        )
     }
     // Each of the 32 ways to keep some of five: a bit for each.
     for wanted in 0..32_u32 {
         mut numbers = Vec<Box<u32>>.new(heap)
         for number in 0..5_u32 {
-            numbers.push(Box.new(heap, number))
+            numbers.push(Box.new(heap, number)?)?
         }
         mut asked = 0_u32
         numbers.keep(|number| {
@@ -546,26 +567,28 @@ test "a list ends what lies in a range and what is not to be kept, and those alo
         let expected = (0..5_u32)
             .filter(|number| wanted >> *number & 1 == 1)
             .map(|it| it + 10)
-            .collect(heap)
-        assert(numbers.iter().map(|it| **it).collect(heap) == expected)
+            .collect(heap)?
+        assert(numbers.iter().map(|it| **it).collect(heap)? == expected)
     }
+    Ok(())
 }
 
-test "a list is filled anew in the memory it has" fn(heap: Heap) {
-    mut list = Vec.from(heap, [1_u32, 2, 3, 4, 5])
+test "a list is filled anew in the memory it has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut list = Vec.from(heap, [1_u32, 2, 3, 4, 5])?
     assert(list.first() == Some(&1))
     let room = list.room
-    list.refill(2, 0)
+    list.refill(2, 0)?
     assert(list.as_slice() == &[0, 0])
-    list.refill(room, 7)
+    list.refill(room, 7)?
     assert(list.len() == room)
     assert(list.as_slice().iter().all(|x| *x == 7))
     assert(list.room == room)
-    list.refill(room + 1, 8)
+    list.refill(room + 1, 8)?
     assert(list.len() == room + 1)
     assert(list.first() == Some(&8))
     assert(list.last() == Some(&8))
-    list.refill(0, 1)
+    list.refill(0, 1)?
     assert(list.is_empty())
     assert(list.first() is None)
+    Ok(())
 }

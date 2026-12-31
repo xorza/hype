@@ -32,7 +32,7 @@ comptime DW_TAG_VARIABLE: usize = 0x34
 comptime DW_AT_LOCATION: usize = 0x02
 
 /// What the entry of each kind holds.
-local fn put_abbreviations(file: &mut File) {
+local fn put_abbreviations(file: &mut File) -> Result<(), OutOfMemory> {
     let name = (name: DW_AT_NAME, form: DW_FORM_STRING)
     let ty = (name: DW_AT_TYPE, form: DW_FORM_REF_UDATA)
     let stays = (name: DW_AT_LOCATION, form: DW_FORM_EXPRLOC)
@@ -41,10 +41,11 @@ local fn put_abbreviations(file: &mut File) {
         (kind: PARAMETER, tag: DW_TAG_FORMAL_PARAMETER),
         (kind: LOCAL, tag: DW_TAG_VARIABLE),
     ] {
-        abbreviation(file, *kind + STAYS, *tag, 0, &[name, ty, stays])
-        abbreviation(file, *kind + MOVES, *tag, 0, &[name, ty, moves])
-        abbreviation(file, *kind + IS_GONE, *tag, 0, &[name, ty])
+        abbreviation(file, *kind + STAYS, *tag, 0, &[name, ty, stays])?
+        abbreviation(file, *kind + MOVES, *tag, 0, &[name, ty, moves])?
+        abbreviation(file, *kind + IS_GONE, *tag, 0, &[name, ty])?
     }
+    Ok(())
 }
 
 /// What writes them, with its buffers.
@@ -64,11 +65,11 @@ impl Variables {
         variable: Variable,
         scopes: &ScopeTree,
         written: &mut Written,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let object = placed.object
         let size = object.types[variable.ty].size
         let runs = variable.scope.map(|scope| scopes.runs_of(function, scope))
-        self.spans.fill(object, function, variable, runs)
+        self.spans.fill(object, function, variable, runs)?
         let whole = self.spans.whole()
         let kind = match variable.kind {
             .Parameter => PARAMETER,
@@ -81,16 +82,16 @@ impl Variables {
             IS_GONE
         } else {
             MOVES
-        })
-        entries.put_text(object.text(variable.name))
-        entries.put_uleb(types[variable.ty.index()])
+        })?
+        entries.put_text(object.text(variable.name))?
+        entries.put_uleb(types[variable.ty.index()])?
         if whole is Some(pieces) {
             self.scratch.bytes.clear()
-            put(placed, pieces, size, &mut self.scratch)
-            entries.put_uleb(self.scratch.len())
-            entries.put_bytes(&self.scratch.bytes)
+            put(placed, pieces, size, &mut self.scratch)?
+            entries.put_uleb(self.scratch.len())?
+            entries.put_bytes(&self.scratch.bytes)?
         } else if !self.spans.list.is_empty() {
-            written.put_link(.Places)
+            written.put_link(.Places)?
             put_list(
                 placed,
                 &self.spans.list,
@@ -99,7 +100,8 @@ impl Variables {
                 function.code.start(),
                 &mut self.scratch,
                 &mut written.places,
-            )
+            )?
         }
+        Ok(())
     }
 }

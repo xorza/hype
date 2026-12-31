@@ -90,15 +90,15 @@ impl Segment {
         segment
     }
 
-    pub fn write(self: &Self, file: &mut File) {
-        file.put_u32(self.kind)
-        file.put_u32(self.flags)
-        file.put_u64(self.part.offset)
+    pub fn write(self: &Self, file: &mut File) -> Result<(), OutOfMemory> {
+        file.put_u32(self.kind)?
+        file.put_u32(self.flags)?
+        file.put_u64(self.part.offset)?
         // The address in memory, and the physical one, which nothing reads.
-        file.put_u64(self.part.addr)
-        file.put_u64(self.part.addr)
-        file.put_u64(self.part.size)
-        file.put_u64(self.memory_size)
+        file.put_u64(self.part.addr)?
+        file.put_u64(self.part.addr)?
+        file.put_u64(self.part.size)?
+        file.put_u64(self.memory_size)?
         file.put_u64(if self.kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
     }
 }
@@ -130,16 +130,16 @@ impl Section {
         section
     }
 
-    pub fn write(self: &Self, file: &mut File) {
-        file.put_u32(self.name)
-        file.put_u32(self.kind)
-        file.put_u64(self.flags)
-        file.put_u64(self.addr)
-        file.put_u64(self.offset)
-        file.put_u64(self.size)
-        file.put_u32(self.link)
-        file.put_u32(self.info)
-        file.put_u64(self.align)
+    pub fn write(self: &Self, file: &mut File) -> Result<(), OutOfMemory> {
+        file.put_u32(self.name)?
+        file.put_u32(self.kind)?
+        file.put_u64(self.flags)?
+        file.put_u64(self.addr)?
+        file.put_u64(self.offset)?
+        file.put_u64(self.size)?
+        file.put_u32(self.link)?
+        file.put_u32(self.info)?
+        file.put_u64(self.align)?
         file.put_u64(self.entry_len)
     }
 }
@@ -202,39 +202,40 @@ impl Header {
         segment_count: usize,
         sections_offset: usize,
         section_count: usize,
-    ) {
-        file.put_bytes("\x7fELF".as_bytes())
+    ) -> Result<(), OutOfMemory> {
+        file.put_bytes("\x7fELF".as_bytes())?
         // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.
-        file.put_bytes(&[2, 1, 1, 0])
-        file.pad_to(16)
+        file.put_bytes(&[2, 1, 1, 0])?
+        file.pad_to(16)?
         // ET_DYN, the machine, version 1.
-        file.put_u16(3)
-        file.put_u16(machine(self.arch))
-        file.put_u32(1)
-        file.put_u64(self.entry)
-        file.put_u64(HEADER_LEN)
-        file.put_u64(sections_offset)
+        file.put_u16(3)?
+        file.put_u16(machine(self.arch))?
+        file.put_u32(1)?
+        file.put_u64(self.entry)?
+        file.put_u64(HEADER_LEN)?
+        file.put_u64(sections_offset)?
         // No flags.
-        file.put_u32(0)
-        file.put_u16(HEADER_LEN)
-        file.put_u16(PROGRAM_HEADER_LEN)
-        file.put_u16(segment_count)
-        file.put_u16(SECTION_HEADER_LEN)
-        file.put_u16(section_count)
-        file.put_u16(section_count - 1)
+        file.put_u32(0)?
+        file.put_u16(HEADER_LEN)?
+        file.put_u16(PROGRAM_HEADER_LEN)?
+        file.put_u16(segment_count)?
+        file.put_u16(SECTION_HEADER_LEN)?
+        file.put_u16(section_count)?
+        file.put_u16(section_count - 1)?
         assert(file.len() == HEADER_LEN)
+        Ok(())
     }
 }
 
 /// Puts the note of the id, which is zeros until it is made, and says where that is.
-pub fn put_note(file: &mut File) -> usize {
-    file.put_u32(4)
-    file.put_u32(ID_LEN)
-    file.put_u32(NT_GNU_BUILD_ID)
-    file.put_text("GNU")
+pub fn put_note(file: &mut File) -> Result<usize, OutOfMemory> {
+    file.put_u32(4)?
+    file.put_u32(ID_LEN)?
+    file.put_u32(NT_GNU_BUILD_ID)?
+    file.put_text("GNU")?
     let id_at = file.len()
-    file.pad_to(id_at + ID_LEN)
-    id_at
+    file.pad_to(id_at + ID_LEN)?
+    Ok(id_at)
 }
 
 /// The machine a file's header states its code is for.
@@ -247,27 +248,37 @@ fn machine(arch: Arch) -> usize {
 }
 
 /// Adds a text and the zero that ends it to a table of names, and says where it starts there.
-pub fn add_name(names: &mut File, start: &Str, name: &Str) -> usize {
+pub fn add_name(names: &mut File, start: &Str, name: &Str) -> Result<usize, OutOfMemory> {
     let at = names.len()
-    names.put_bytes(start.as_bytes())
-    names.put_text(name)
-    at
+    names.put_bytes(start.as_bytes())?
+    names.put_text(name)?
+    Ok(at)
 }
 
 /// Adds the section of the sections' names, the last, whose bytes start at `offset`, and says where the headers
 /// of all of them go.
-pub fn add_names(sections: &mut Vec<Section>, names: &mut File, offset: usize) -> usize {
+pub fn add_names(
+    sections: &mut Vec<Section>,
+    names: &mut File,
+    offset: usize,
+) -> Result<usize, OutOfMemory> {
     // Its own name is among those it holds, so its size waits for that.
-    let name = add_name(names, "", ".shstrtab")
-    sections.push(Section.of_file(name, SHT_STRTAB, offset, names.len()))
-    next_multiple(offset + names.len(), 8)
+    let name = add_name(names, "", ".shstrtab")?
+    sections.push(Section.of_file(name, SHT_STRTAB, offset, names.len()))?
+    Ok(next_multiple(offset + names.len(), 8))
 }
 
 /// Ends a file with the names of its sections and their headers.
-pub fn put_sections(file: &mut File, sections: &[Section], names: &File, offset: usize) {
-    file.put_bytes(&names.bytes)
-    file.pad_to(offset)
+pub fn put_sections(
+    file: &mut File,
+    sections: &[Section],
+    names: &File,
+    offset: usize,
+) -> Result<(), OutOfMemory> {
+    file.put_bytes(&names.bytes)?
+    file.pad_to(offset)?
     for section in sections {
-        section.write(file)
+        section.write(file)?
     }
+    Ok(())
 }

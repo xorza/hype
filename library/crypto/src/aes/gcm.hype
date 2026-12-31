@@ -379,7 +379,9 @@ test "a text has as many bytes as its counter numbers the blocks of" {
     assert(is_too_long(68_719_476_705))
 }
 
-test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: Heap) {
+test "a text is sealed as Go seals it and opened by its own tag alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for (key:, nonce:, clear:, beside:, sealed:) in VECTORS {
         let key = unhex(heap, *key)
         let cipher = if key.len() == 16 {
@@ -391,20 +393,21 @@ test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: 
         let beside = unhex(heap, *beside)
         mut text = unhex(heap, *clear)
         let tag = cipher.seal(&nonce, &mut text, &beside)
-        mut whole = Vec.from_slice(heap, &text)
-        whole.push_all(&tag)
-        assert(hex(heap, &whole).as_str() == *sealed)
+        mut whole = Vec.from_slice(heap, &text)?
+        whole.push_all(&tag)?
+        assert(hex(heap, &whole)?.as_str() == *sealed)
 
         for at in 0..16_usize {
             mut wrong = tag
             wrong[at] ^= 0x80
-            mut text = Vec.from_slice(heap, &text)
+            mut text = Vec.from_slice(heap, &text)?
             assert(cipher.open(&nonce, &mut text, &wrong, &beside) is Err(_))
-            assert(text == Vec.filled(heap, text.len(), 0_u8))
+            assert(text == Vec.filled(heap, text.len(), 0_u8)?)
         }
         assert(cipher.open(&nonce, &mut text, &tag, &beside) is Ok(_))
-        assert(hex(heap, &text).as_str() == *clear)
+        assert(hex(heap, &text)?.as_str() == *clear)
     }
+    Ok(())
 }
 
 test "eight blocks at once are what eight are one after another" {
@@ -421,14 +424,14 @@ test "eight blocks at once are what eight are one after another" {
     assert(cipher.authenticated(start, &data) == one_by_one)
 }
 
-bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) {
-    mut text = Vec.filled(heap, 16_384, 1_u8)
+bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    mut text = Vec.filled(heap, 16_384, 1_u8)?
     let cipher = AesGcm.from_128(&Array<u8, 16>.filled(1))
     bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))
 }
 
-bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) {
-    mut text = Vec.filled(heap, 64, 1_u8)
+bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    mut text = Vec.filled(heap, 64, 1_u8)?
     let cipher = AesGcm.from_256(&Array<u8, 32>.filled(1))
     bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &Array<u8, 13>.filled(1)))
 }

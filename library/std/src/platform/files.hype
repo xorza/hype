@@ -77,8 +77,8 @@ pub unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
 /// Writes the path of the folder that the system has for what a program makes for a while, where no variable of the program's names one.
 pub unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
     comptime match target.os {
-        .Linux => into.push_all("/tmp".as_bytes()),
-        .Macos => unsafe { macos.temp_folder(into) },
+        .Linux => into.push_all("/tmp".as_bytes())?,
+        .Macos => unsafe { macos.temp_folder(into)? },
         .Windows => return unsafe { windows.temp_folder(into) },
     }
     Ok(())
@@ -87,7 +87,7 @@ pub unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
 /// Writes a path to the file that the program runs from, which may be a link.
 pub unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     comptime match target.os {
-        .Linux => into.push_all("/proc/self/exe".as_bytes()),
+        .Linux => into.push_all("/proc/self/exe".as_bytes())?,
         .Macos => return unsafe { macos.executable(into) },
         .Windows => return unsafe { windows.executable(into) },
     }
@@ -288,6 +288,9 @@ pub unsafe fn set_mask(mask: usize) {
 /// Whether the system gave an error for what it or the program has no more of, as open files or memory, and not for the path it was
 /// asked of.
 pub fn is_shortage(why: IoError) -> bool {
+    if why == .OutOfMemory {
+        return true
+    }
     comptime match target.os {
         // `ENOMEM`, `ENFILE` and `EMFILE`.
         .Linux | .Macos => why is .Other(12 | 23 | 24),

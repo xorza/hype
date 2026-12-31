@@ -60,38 +60,46 @@ export enum UnsafeCode {
 }
 
 impl Written for UnsafeCode {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        let has_unsafe = bool.read(reader, value)?
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let has_unsafe = bool.read(reader, value)? else { return Ok(None) }
         let at = reader.ast.span(reader.text, value)
-        Some(if has_unsafe { UnsafeCode.Allowed(at) } else { UnsafeCode.Refused })
+        Ok(Some(if has_unsafe { UnsafeCode.Allowed(at) } else { UnsafeCode.Refused }))
     }
 
-    fn offer(cursor: Cursor, offers: &mut Offers) {
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         bool.offer(cursor, offers)
     }
 }
 
 impl Written for ExecutableName {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
         reader.read_text(value, .Executable, |text| {
-            PackageName.is_part(text).then(|| ExecutableName(text: String.from(heap, text)))
+            Ok(
+                if PackageName.is_part(text) {
+                    Some(ExecutableName(text: String.from(heap, text)?))
+                } else {
+                    None
+                },
+            )
         })
     }
 }
 
 impl Written for FirstMacos {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         if reader.ast.node(value) == .Int {
             let at = reader.ast.span(reader.text, value)
-            let literal = NumberLiteral.read(&reader.text[at.start()..at.end()])?
+            let literal = NumberLiteral.read(&reader.text[at.start()..at.end()]) else {
+                return Ok(None)
+            }
             let number = if literal.suffix is None { literal.int_value() } else { None }
             if number is Some(number) && number > MACOS_OF_ALL && number <= MACOS_MAX {
-                return Some(FirstMacos(number: u16.from(number)))
+                return Ok(Some(FirstMacos(number: u16.from(number))))
             }
         }
-        reader.expected(.Macos, value)
-        None
+        reader.expected(.Macos, value)?
+        Ok(None)
     }
 }
 
@@ -106,16 +114,16 @@ impl Manifest {
         standing: Standing,
         symbols: &mut StrInterner,
         errors: &mut Vec<ManifestError>,
-    ) -> Option<Self> {
+    ) -> Result<Option<Self>, OutOfMemory> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
-        let root = reader.root()?
+        let root = reader.root() else { return Ok(None) }
         if standing is .Member(..) {
-            Package.leave_to_root(&mut reader, root)
+            Package.leave_to_root(&mut reader, root)?
         }
-        let written = Package.read_fields(&mut reader, root)?
+        let written = Package.read_fields(&mut reader, root)? else { return Ok(None) }
         // What hangs on several fields is looked at where each is right.
         if reader.is_wrong {
-            return None
+            return Ok(None)
         }
         let Package(
             name:,
@@ -133,14 +141,14 @@ impl Manifest {
         ) = written.move()
         mut dependencies = Vec<Dependency>.new(heap)
         for one in asked.move() {
-            if one.move().found(&mut reader, standing) is Some(dependency) {
-                dependencies.push(dependency.move())
+            if one.move().found(&mut reader, standing)? is Some(dependency) {
+                dependencies.push(dependency.move())?
             }
         }
-        each_is_named(&mut reader, &set_options, &dependencies)
+        each_is_named(&mut reader, &set_options, &dependencies)?
         if Library.named(&name.of.text) is Some(_) &&
                 dependencies.as_slice().get(0) is Some(dependency) {
-            reader.error(.DependencyOfLibrary(dependency.at))
+            reader.error(.DependencyOfLibrary(dependency.at))?
         }
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),
@@ -149,19 +157,21 @@ impl Manifest {
             set_options: set_options.move(),
         )
         if reader.is_wrong {
-            return None
+            return Ok(None)
         }
-        Some(
-            Manifest(
-                name: name.move(),
-                version:,
-                executable: executable.move(),
-                unsafe_code:,
-                is_windowed:,
-                macos:,
-                rules: if standing is .Alone { Some(rules.move()) } else { None },
-                dependencies: dependencies.move(),
-                options: options.move(),
+        Ok(
+            Some(
+                Manifest(
+                    name: name.move(),
+                    version:,
+                    executable: executable.move(),
+                    unsafe_code:,
+                    is_windowed:,
+                    macos:,
+                    rules: if standing is .Alone { Some(rules.move()) } else { None },
+                    dependencies: dependencies.move(),
+                    options: options.move(),
+                ),
             ),
         )
     }

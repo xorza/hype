@@ -109,35 +109,41 @@ impl Selected {
     /// Selects a function's. It goes from the last instruction to the first, so what reads a value is
     /// known before what gives it: a value is read after it is given in the blocks' order, but by a
     /// jump back, and what a block takes stays.
-    pub fn select<M: Machine>(self: &mut Self, machine: &M, target: Target, function: &Function) {
+    pub fn select<M: Machine>(
+        self: &mut Self,
+        machine: &M,
+        target: Target,
+        function: &Function,
+    ) -> Result<(), OutOfMemory> {
         let count = function.insts.len()
         self.linkage = target.linkage
-        self.count_before(function)
-        self.needs.refill(count, Needs.any())
-        self.ends.refill(function.blocks.len(), Needs.any())
+        self.count_before(function)?
+        self.needs.refill(count, Needs.any())?
+        self.ends.refill(function.blocks.len(), Needs.any())?
         self.passes.clear()
         self.passed_size = 0
-        self.hints.refill(count, None)
-        self.counts.refill(count, 0)
-        self.take_params(target, function)
+        self.hints.refill(count, None)?
+        self.counts.refill(count, 0)?
+        self.take_params(target, function)?
         for from_last in 1..function.blocks.len() + 1 {
             let block = BlockId.new(function.blocks.len() - from_last)
-            self.end(machine, target, function, block)
+            self.end(machine, target, function, block)?
             let insts = function.blocks[block].insts
             for from_last in 1..insts.len() + 1 {
-                self.inst(machine, target, function, block, ValueId.new(insts.end() - from_last))
+                self.inst(machine, target, function, block, ValueId.new(insts.end() - from_last))?
             }
         }
+        Ok(())
     }
 
-    fn count_before(self: &mut Self, function: &Function) {
+    fn count_before(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let count = function.insts.len()
-        self.counts_before.refill(count, 0)
+        self.counts_before.refill(count, 0)?
         self.insts.clear()
-        self.insts.reserve(count)
+        self.insts.reserve(count)?
         for inst in &function.insts {
             let selected = Instruction.new(inst.op)
-            self.insts.push(selected)
+            self.insts.push(selected)?
             if inst.op.is_said() {
                 continue
             }
@@ -153,9 +159,14 @@ impl Selected {
         for value in &function.values {
             self.counts_before[value.index()] += 1
         }
+        Ok(())
     }
 
-    fn take_params(self: &mut Self, target: Target, function: &Function) {
+    fn take_params(
+        self: &mut Self,
+        target: Target,
+        function: &Function,
+    ) -> Result<(), OutOfMemory> {
         self.incoming.clear()
         let Target(program:, registers:, linkage:) = target
         match linkage {
@@ -164,16 +175,17 @@ impl Selected {
                 for param in function.blocks[ENTRY].params {
                     let class = function.insts[ValueId.new(param)].class
                     let loc = arguments.next(class, class.bytes())
-                    self.incoming.push(loc)
+                    self.incoming.push(loc)?
                 }
             },
             .Extern => {
                 let instance = function.origins[OWN].instance
                 let (params:, ret:) = program.signature_types(instance)
-                self.pass_to_c(target, params, ret).drop()
-                self.incoming.push_all(&self.to_c)
+                self.pass_to_c(target, params, ret)?.drop()
+                self.incoming.push_all(&self.to_c)?
             },
         }
+        Ok(())
     }
 
     fn end<M: Machine>(
@@ -182,7 +194,7 @@ impl Selected {
         target: Target,
         function: &Function,
         block: BlockId,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let end = function.blocks[block].end
         let needs = match end {
             .Branch(test:, ..) => {
@@ -191,19 +203,20 @@ impl Selected {
             },
             .Return(values) => {
                 let start = self.passes.len()
-                self.results(target.registers, function, values)
+                self.results(target.registers, function, values)?
                 self.passed_from(start)
             },
             .Jump(args:, ..) => {
                 for value in function.list(args) {
                     self.counts[value.index()] += 1
                 }
-                return
+                return Ok(())
             },
-            .Stop => return,
+            .Stop => return Ok(()),
         }
         self.ends[block.index()] = needs
         self.read(self.of_end(function, block).own(), needs)
+        Ok(())
     }
 
     /// What passes the values from `start` on of those passed, which it counts.
@@ -240,9 +253,9 @@ impl Selected {
         function: &Function,
         block: BlockId,
         value: ValueId,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         if !self.is_needed(function, value) {
-            return
+            return Ok(())
         }
         let registers = target.registers
         match function.insts[value].op {
@@ -258,16 +271,16 @@ impl Selected {
         }
         let op = self.insts[value.index()].op
         let needs = match op {
-            .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return,
+            .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return Ok(()),
             .Given(call:, nth:) => {
                 mut needs = Needs.any()
                 needs.result = Some(result(registers, function, call, nth))
                 self.needs[value.index()] = needs
-                return
+                return Ok(())
             },
             .Call(callee:, args:) => {
                 let start = self.passes.len()
-                self.arguments(target, function, callee, args)
+                self.arguments(target, function, callee, args)?
                 mut needs = self.passed_from(start)
                 if callee is .Slot(..) | .Pointer(..) {
                     needs.operands[0] = .In(registers.table)
@@ -285,7 +298,7 @@ impl Selected {
                 let args = function.list(args)
                 for nth in 0..args.len() {
                     let to = ArgLoc.Reg(registers.syscall[nth])
-                    self.passes.push(Pass(value: args[nth], to:))
+                    self.passes.push(Pass(value: args[nth], to:))?
                 }
                 mut needs = self.passed_from(start)
                 needs.lost = registers.syscall_lost
@@ -302,6 +315,7 @@ impl Selected {
         let inputs = self.own(self.insts[value.index()].inputs, needs)
         self.insts[value.index()].inputs = inputs
         self.read(inputs.own(), needs)
+        Ok(())
     }
 
     /// Only a load used once in the block can move, and no write may intervene.
@@ -352,7 +366,12 @@ impl Selected {
     }
 
     /// The registers of what a function gives.
-    fn results(self: &mut Self, registers: &Registers, function: &Function, values: Run) {
+    fn results(
+        self: &mut Self,
+        registers: &Registers,
+        function: &Function,
+        values: Run,
+    ) -> Result<(), OutOfMemory> {
         mut words = 0_usize
         mut floats = 0_usize
         for value in function.list(values) {
@@ -366,8 +385,9 @@ impl Selected {
                     registers.float_results[floats - 1]
                 },
             }
-            self.passes.push(Pass(value: *value, to: .Reg(to)))
+            self.passes.push(Pass(value: *value, to: .Reg(to)))?
         }
+        Ok(())
     }
 
     /// Finds where each value travels that a function called as C's are is given, in the order the form has them,
@@ -377,37 +397,43 @@ impl Selected {
         target: Target,
         params: &[TyId],
         ret: TyId,
-    ) -> Arguments from target {
+    ) -> Result<Arguments, OutOfMemory> from target {
         let Target(program:, registers:, ..) = target
         mut arguments = Arguments.of(&registers.external)
         self.to_c.clear()
-        if self.leaves.passed(program, .Extern, .Returned, ret) is .ByAddress {
+        if self.leaves.passed(program, .Extern, .Returned, ret)? is .ByAddress {
             self.to_c.push(match registers.result_address {
                 Some(reg) => .Reg(reg),
                 None => arguments.next(.Word, 8),
-            })
+            })?
         }
         for param in params {
-            match self.leaves.passed(program, .Extern, .Given, *param) {
-                .ByAddress => self.to_c.push(arguments.next(.Word, 8)),
+            match self.leaves.passed(program, .Extern, .Given, *param)? {
+                .ByAddress => self.to_c.push(arguments.next(.Word, 8))?,
                 .Apart(parts) => {
                     let parts = &self.leaves.list[parts.start()..parts.end()]
                     if repr(program, *param) == .Aggregate {
-                        arguments.next_struct(parts, &mut self.to_c)
+                        arguments.next_struct(parts, &mut self.to_c)?
                         continue
                     }
                     for part in parts {
                         let access = part.access
-                        self.to_c.push(arguments.next(access.class(), access.bytes()))
+                        self.to_c.push(arguments.next(access.class(), access.bytes()))?
                     }
                 },
             }
         }
-        arguments
+        Ok(arguments.move())
     }
 
     /// Where the arguments of a call travel.
-    fn arguments(self: &mut Self, target: Target, function: &Function, callee: Callee, args: Run) {
+    fn arguments(
+        self: &mut Self,
+        target: Target,
+        function: &Function,
+        callee: Callee,
+        args: Run,
+    ) -> Result<(), OutOfMemory> {
         let registers = target.registers
         let args = function.list(args)
         mut size = 0_u64
@@ -417,7 +443,7 @@ impl Selected {
                 for value in args {
                     let class = function.insts[*value].class
                     let to = arguments.next(class, class.bytes())
-                    self.passes.push(Pass(value: *value, to:))
+                    self.passes.push(Pass(value: *value, to:))?
                 }
                 size = arguments.stack_size
             },
@@ -428,22 +454,23 @@ impl Selected {
                     .Pointer(ty:, ..) => program.extern_fn_types(ty),
                     _ => panic("the others are called as Hype's are"),
                 }
-                mut arguments = self.pass_to_c(target, params, ret)
+                mut arguments = self.pass_to_c(target, params, ret)?
                 for nth in 0..self.to_c.len() {
-                    self.passes.push(Pass(value: args[nth], to: self.to_c[nth]))
+                    self.passes.push(Pass(value: args[nth], to: self.to_c[nth]))?
                 }
                 for value in &args[self.to_c.len()..] {
                     let class = function.insts[*value].class
                     let (loc:, also:) = arguments.next_variadic(class)
-                    self.passes.push(Pass(value: *value, to: loc))
+                    self.passes.push(Pass(value: *value, to: loc))?
                     if also is Some(also) {
-                        self.passes.push(Pass(value: *value, to: .Reg(also)))
+                        self.passes.push(Pass(value: *value, to: .Reg(also)))?
                     }
                 }
                 size = arguments.stack_size
             },
         }
         self.passed_size = max(self.passed_size, size)
+        Ok(())
     }
 
     /// An address with the sums it is of taken in, as far as the machine reaches: a constant always,

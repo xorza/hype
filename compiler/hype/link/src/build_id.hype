@@ -104,7 +104,9 @@ fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
     fail .Unknown
 }
 
-test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
+test "the id of an executable is read from its start" fn{Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // What a function of a PE file starts with, and more than the first bytes that are asked.
     mut code = Array<u8, 5000>.filled(0xcc)
     code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])
@@ -112,7 +114,7 @@ test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
         let target = Target.from_name(*name) else { panic("it is a target") }
         mut found = [BuildId.Unknown, .Unknown]
         for nth in 0..2_usize {
-            mut object = started(heap, &code[..code.len() - nth], .OfRecord)
+            mut object = started(heap, &code[..code.len() - nth], .OfRecord)?
             let output = Output(target:, name: "a.exe", is_windowed: false, macos: None)
             let linked = link(heap, &object, &output) catch error { panic("${error}") }
             let file = linked.executable.as_slice()
@@ -137,6 +139,7 @@ test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
         }
         assert(found[0] != found[1])
     }
+    Ok(())
 }
 
 test "what no build of this package began has no id" {

@@ -39,8 +39,8 @@ pub struct Search {
 
 impl<A: Alloc + Copy> Matches<A> {
     /// For `len` bytes.
-    pub fn new(alloc: A, len: usize) -> Matches<A> {
-        Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS))
+    pub fn new(alloc: A, len: usize) -> Result<Matches<A>, OutOfMemory> {
+        Ok(Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS)?))
     }
 
     /// Knows each place before `at`.

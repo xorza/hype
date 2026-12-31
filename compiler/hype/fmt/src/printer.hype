@@ -56,7 +56,7 @@ struct Printer {
 }
 
 /// The text of a layout, whose pieces are of `text`.
-pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
+pub fn print(heap: Heap, text: &Str, layout: &Layout) -> Result<String, OutOfMemory> {
     mut printer = Printer(
         text:,
         ops: &layout.ops,
@@ -69,15 +69,15 @@ pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
         modes: Vec.new(heap),
     )
     for at in 0..layout.ops.len() {
-        printer.op(at)
+        printer.op(at)?
     }
     assert(printer.modes.is_empty())
     assert(printer.indent == 0)
     if !printer.out.is_empty() {
-        printer.out.append("\n")
+        printer.out.append("\n")?
     }
     let Printer(out:, ..) = printer.move()
-    out
+    Ok(out.move())
 }
 
 impl Pending {
@@ -92,11 +92,11 @@ impl Pending {
 }
 
 impl Printer {
-    fn op(self: &mut Self, at: usize) {
+    fn op(self: &mut Self, at: usize) -> Result<(), OutOfMemory> {
         match self.ops[at] {
-            .Text(span) => self.write(source(self.text, span)),
-            .Token(kind) => self.write(spelled(kind)),
-            .Derive => self.write(DERIVE),
+            .Text(span) => self.write(source(self.text, span))?,
+            .Token(kind) => self.write(spelled(kind))?,
+            .Derive => self.write(DERIVE)?,
             .Space => self.pend(.Space),
             .Line(is_spaced:, is_blank:) => if self.is_broken() {
                 self.line_end(is_blank)
@@ -109,33 +109,34 @@ impl Printer {
             },
             .Hard(is_blank) => self.line_end(is_blank),
             .TextStart => self.text_indent = Some(self.line_indent + 1),
-            .TextLine => self.text_line(),
+            .TextLine => self.text_line()?,
             .TextEnd => {
-                self.text_line()
+                self.text_line()?
                 let level = self.text_indent else { panic("a text ends after it starts") }
                 self.text_indent = Some(level - 1)
-                self.write("\"")
+                self.write("\"")?
                 self.text_indent = None
             },
             .Comment(span) => {
                 self.pend(.LineEnd)
-                self.write(source(self.text, span))
+                self.write(source(self.text, span))?
                 self.pend(.LineEnd)
             },
             .Trailing(span) => {
                 self.pend(.Space)
-                self.write(source(self.text, span))
+                self.write(source(self.text, span))?
                 self.pend(.LineEnd)
             },
-            .CommaIfBroken => if self.is_broken() { self.write(",") },
+            .CommaIfBroken => if self.is_broken() { self.write(",")? },
             .Open(group) => {
                 let mode = self.choose(at, group)
-                self.modes.push(mode)
+                self.modes.push(mode)?
             },
             .Close => self.modes.pop().drop(),
             .Indent(levels) => if self.is_broken() { self.indent += levels },
             .Dedent(levels) => if self.is_broken() { self.indent -= levels },
         }
+        Ok(())
     }
 
     /// The mode of the innermost group. What is in none is on lines of its own.
@@ -157,28 +158,29 @@ impl Printer {
         self.pend(if is_blank { Pending.BlankLine } else { Pending.LineEnd })
     }
 
-    fn text_line(self: &mut Self) {
+    fn text_line(self: &mut Self) -> Result<(), OutOfMemory> {
         assert(self.pending == .Nothing)
-        self.out.append("\n")
+        self.out.append("\n")?
         self.column = 0
+        Ok(())
     }
 
-    fn write(self: &mut Self, text: &Str) {
+    fn write(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         let pending = self.pending
         self.pending = .Nothing
         if !self.out.is_empty() {
             match pending {
                 .Nothing => { },
                 .Space => {
-                    self.out.append(" ")
+                    self.out.append(" ")?
                     self.column += 1
                 },
                 .LineEnd => {
-                    self.out.append("\n")
+                    self.out.append("\n")?
                     self.column = 0
                 },
                 .BlankLine => {
-                    self.out.append("\n\n")
+                    self.out.append("\n\n")?
                     self.column = 0
                 },
             }
@@ -186,12 +188,13 @@ impl Printer {
         if self.column == 0 {
             self.line_indent = self.text_indent else self.indent
             for _ in 0..self.line_indent {
-                self.out.append("    ")
+                self.out.append("    ")?
             }
             self.column = self.line_indent * LEVEL
         }
-        self.out.append(text)
+        self.out.append(text)?
         self.column += cells_of(text)
+        Ok(())
     }
 
     /// How the group that opens at `at` is written, by the group around it and what fits.

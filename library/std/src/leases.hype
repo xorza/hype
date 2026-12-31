@@ -51,18 +51,16 @@ impl<@must_close T, A: Alloc + Copy> Leases<T, A> {
         Leases(alloc:, count_max:, places: Mutex.new(Places(list: Vec.new(alloc), free_count: 0)))
     }
 
-    /// Keeps `value`, and gives the first lease of it, or `value` back where there are as many as there may be.
+    /// Keeps `value`, and gives the first lease of it, or `value` back where there are as many as there may be,
+    /// or no memory for another.
     export fn put(self: &Self, value: T) -> Result<Lease<T, A>, T> {
-        let place: *mut Place<T> = self.alloc
-            .alloc(size_of<Place<T>>(), align_of<Place<T>>())
-            .cast()
+        let memory = self.alloc.alloc(size_of<Place<T>>(), align_of<Place<T>>()) catch _ {
+            fail value.move()
+        }
+        let place: *mut Place<T> = memory.cast()
         unsafe { place.write(Place(value: value.move(), holders: 1, is_retired: false)) }
         let has_room = self.places.lock(|places| {
-            let has_room = places.list.len() < self.count_max
-            if has_room {
-                places.list.push(place.cast())
-            }
-            has_room
+            places.list.len() < self.count_max && places.list.push(place.cast()) is Ok(_)
         })
         if has_room {
             Ok(unsafe { self.lease(place) })
@@ -190,7 +188,7 @@ struct Door { number: u32, ended: &Mutex<Vec<u32>> }
 impl Door {
     fn end(self: Self) {
         let Door(number:, ended:) = self.move()
-        ended.lock(|ended| ended.push(number))
+        ended.lock(|ended| ended.push(number)) catch _ { panic("no memory for what ended") }
     }
 }
 

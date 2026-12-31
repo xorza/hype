@@ -51,7 +51,7 @@ local unsafe fn start(
     command: &Command,
     streams: Option<Array<i32, 3>>,
 ) -> Result<Started, IoError> {
-    mut line = WideText.line(command)
+    mut line = WideText.line(command)?
     if line.len > LINE_MAX {
         fail .Other(ERROR_FILENAME_EXCED_RANGE)
     }
@@ -75,7 +75,7 @@ fn start_with(
 ) -> Result<Started, IoError> {
     mut program = WidePath.of_program(command.program)?
     mut folder = WidePath.of_child_folder(command.folder else "")?
-    let vars = WideText.vars(command, variable_order)
+    let vars = WideText.vars(command, variable_order)?
     let folder: *u16 = folder.start()
     let folder = if command.folder is Some(_) { Some(folder) } else { None }
     for stream in 0..3_usize {

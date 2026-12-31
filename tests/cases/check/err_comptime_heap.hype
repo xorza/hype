@@ -26,53 +26,53 @@ comptime PRINTS = fn(heap: Heap) -> i32 {
     Log.note(1)
     1
 }
-comptime KEPT = fn(heap: Heap) -> &[i32] {
+comptime KEPT = fn(heap: Heap) -> Result<&[i32], OutOfMemory> {
     mut list = Vec<i32>.new(heap)
-    list.push(1_i32)
-    list.as_slice()
+    list.push(1_i32)?
+    Ok(list.as_slice())
 }
 // What it allocates is no value of the program.
-comptime HELD = fn(heap: Heap) -> Vec<i32> {
+comptime HELD = fn(heap: Heap) -> Result<Vec<i32>, OutOfMemory> {
     mut list = Vec<i32>.new(heap)
-    list.push(1_i32)
-    list.move()
+    list.push(1_i32)?
+    Ok(list.move())
 }
 
-comptime BOXED = fn(heap: Heap) -> Box<i32> { Box.new(heap, 1) }
+comptime BOXED = fn(heap: Heap) -> Result<Box<i32>, OutOfMemory> { Ok(Box.new(heap, 1)?) }
 // Nor is what it leaks and could be changed, or would end: an `Atomic`, a list.
-comptime ATOMIC = fn(heap: Heap) -> &Atomic<i32> { Box.new(heap, Atomic.new(1_i32)).leak() }
-comptime LISTS = fn(heap: Heap) -> &[Vec<i32>] {
+comptime ATOMIC = fn(heap: Heap) -> Result<&Atomic<i32>, OutOfMemory> { Ok(Box.new(heap, Atomic.new(1_i32))?.leak()) }
+comptime LISTS = fn(heap: Heap) -> Result<&[Vec<i32>], OutOfMemory> {
     mut lists = Vec<Vec<i32>>.new(heap)
-    lists.push(Vec.new(heap))
-    lists.move().into_box().leak()
+    lists.push(Vec.new(heap))?
+    Ok(lists.move().into_box()?.leak())
 }
 
 // Nor where the fields that refer to one are made, whichever is the first.
 struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
 struct First { a: Atomic<i32>, b: i32 }
 struct Last { a: i32, b: Atomic<i32> }
-comptime FIRST = fn(heap: Heap) -> Refs<First> {
-    Refs(a: Box.new(heap, Atomic.new(1_i32)).leak(), b: Box.new(heap, 2_i32).leak())
+comptime FIRST = fn(heap: Heap) -> Result<Refs<First>, OutOfMemory> {
+    Ok(Refs(a: Box.new(heap, Atomic.new(1_i32))?.leak(), b: Box.new(heap, 2_i32)?.leak()))
 }
-comptime LAST = fn(heap: Heap) -> Refs<Last> {
-    Refs(a: Box.new(heap, 1_i32).leak(), b: Box.new(heap, Atomic.new(2_i32)).leak())
+comptime LAST = fn(heap: Heap) -> Result<Refs<Last>, OutOfMemory> {
+    Ok(Refs(a: Box.new(heap, 1_i32)?.leak(), b: Box.new(heap, Atomic.new(2_i32))?.leak()))
 }
 
-comptime FREED = fn(heap: Heap) -> u8 {
-    let at = heap.alloc(1, 1)
-    unsafe {
+comptime FREED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+    let at = heap.alloc(1, 1)?
+    Ok(unsafe {
         *at = 1
         heap.free(at, 1, 1)
         *at
-    }
+    })
 }
-comptime UNSET = fn(heap: Heap) -> u8 {
-    let at = heap.alloc(1, 1)
-    unsafe { *at }
+comptime UNSET = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+    let at = heap.alloc(1, 1)?
+    Ok(unsafe { *at })
 }
-comptime FULL = fn(heap: Heap) -> usize {
-    heap.alloc(2_000_000_000, 1).drop()
-    1
+comptime FULL = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+    heap.alloc(2_000_000_000, 1)?.drop()
+    Ok(1)
 }
 // Nor is the address of what a pointer points to, which is a number once the program runs, or a byte
 // that nobody wrote.
@@ -88,13 +88,13 @@ comptime ADDRESSES = fn(heap: Heap) -> Array<usize, 1> {
 }
 @derive(Copy)
 struct Bytes { a: u8, b: u8 }
-comptime HALF_WRITTEN = fn(heap: Heap) -> Bytes {
-    let at = heap.alloc(2, 1)
-    unsafe {
+comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> {
+    let at = heap.alloc(2, 1)?
+    Ok(unsafe {
         *at = 1
         let bytes: *mut Bytes = at.cast()
         *bytes
-    }
+    })
 }
 effect Log {
     fn note(self: &Self, x: i32)

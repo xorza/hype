@@ -31,20 +31,24 @@ local struct Way { local first: Point, local last: Point }
 
 /// What the source names that `region`, one of the signature's, is of, where it reaches the
 /// end of `short`.
-local fn holder_of(borrowck: &Borrowck, region: RegionId, short: RegionId) -> Holder {
+local fn holder_of(
+    borrowck: &Borrowck,
+    region: RegionId,
+    short: RegionId,
+) -> Result<Holder, OutOfMemory> {
     let local = borrowck.solved.regions.local_of(region)
-    let env = borrowck.of.closure_env() else { return Holder(local:, capture: None) }
+    let env = borrowck.of.closure_env() else { return Ok(Holder(local:, capture: None)) }
     if local != Mir.param(0) {
-        return Holder(local:, capture: None)
+        return Ok(Holder(local:, capture: None))
     }
     let regions = borrowck.solved.regions.of_local(local)
     mut next = env.first
     let captured = captured_fields(borrowck, env)
     for nth in 0..captured.len() {
-        let end = next + region_count(borrowck.of.program, captured[nth].ty)
+        let end = next + region_count(borrowck.of.program, captured[nth].ty)?
         for position in next..end {
             if borrowck.solved.regions.nth(regions, position) == region {
-                return Holder(local:, capture: Some(nth))
+                return Ok(Holder(local:, capture: Some(nth)))
             }
         }
         next = end
@@ -56,7 +60,7 @@ local fn holder_of(borrowck: &Borrowck, region: RegionId, short: RegionId) -> Ho
         }
         let capture = capture_of(borrowck, loan.place)
         if capture is Some(_) {
-            return Holder(local:, capture:)
+            return Ok(Holder(local:, capture:))
         }
     }
     panic("a closure names nothing of itself but a capture")
@@ -104,12 +108,17 @@ fn name_of(borrowck: &Borrowck, param: LocalId) -> Symbol {
 
 /// The points on a way of values from a place of `long` to one of `short`: what makes `long`
 /// outlive `short`.
-local fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: RegionId) -> Way {
+local fn blame(
+    borrowck: &Borrowck,
+    heap: Heap,
+    long: RegionId,
+    short: RegionId,
+) -> Result<Way, OutOfMemory> {
     let constraints = &borrowck.solved.constraints
-    mut is_seen = Vec.filled(heap, borrowck.solved.region_count, false)
+    mut is_seen = Vec.filled(heap, borrowck.solved.region_count, false)?
     is_seen[long.index()] = true
     mut queue = Vec<(region: RegionId, way: Option<Way>)>.new(heap)
-    queue.push((region: long, way: None))
+    queue.push((region: long, way: None))?
     mut next = 0_usize
     loop {
         if next == queue.len() {
@@ -125,12 +134,12 @@ local fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: RegionId)
                     None, way => way,
                 }
                 if constraint.short == short {
-                    return way else { panic("what holds of any value is stated") }
+                    return Ok(way else { panic("what holds of any value is stated") })
                 }
                 let slot = constraint.short.index()
                 if !is_seen[slot] {
                     is_seen[slot] = true
-                    queue.push((region: constraint.short, way:))
+                    queue.push((region: constraint.short, way:))?
                 }
             }
         }

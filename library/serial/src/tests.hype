@@ -8,7 +8,7 @@ use decode.Decode
 use encode.Encode
 use hon
 use json
-use json.NotFinite
+use json.WriteError
 use json.json_form.JsonForm
 use json.value.{Json, JsonNumber}
 use layout.Layout
@@ -89,12 +89,12 @@ enum Event {
 @derive(Decode, Encode, Eq, Shaped)
 struct Boxed { @JsonOmit of: Box<Option<u8>> }
 
-pub fn save(heap: Heap) -> Save {
+pub fn save(heap: Heap) -> Result<Save, OutOfMemory> {
     let items = Vec.from(
         heap,
-        [Item.Key, .Potion(20), .Map(of: String.from(heap, "north"), folds: None)],
-    )
-    Save(level: 7, name: String.from(heap, "Ann"), items: items.move(), place: None)
+        [Item.Key, .Potion(20), .Map(of: String.from(heap, "north")?, folds: None)],
+    )?
+    Ok(Save(level: 7, name: String.from(heap, "Ann")?, items: items.move(), place: None))
 }
 
 pub fn error_of<T>(read: Result<T, ReadError>) -> ReadError {
@@ -117,8 +117,8 @@ fn is_json<T: Encode + Decode + Eq>(heap: Heap, value: &T, text: &Str) {
     }
 }
 
-test "a value is JSON on one line and laid out" fn(heap: Heap) {
-    let save = save(heap)
+test "a value is JSON on one line and laid out" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let save = save(heap)?
     is_json(
         heap,
         &save,
@@ -150,9 +150,10 @@ test "a value is JSON on one line and laid out" fn(heap: Heap) {
     if pretty.as_str() != whole {
         panic("${pretty}")
     }
+    Ok(())
 }
 
-test "every type of the library comes back" fn(heap: Heap) {
+test "every type of the library comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
     is_json(heap, &true, "true")
     is_json(heap, &false, "false")
     is_json(heap, &'é', "\"é\"")
@@ -170,25 +171,25 @@ test "every type of the library comes back" fn(heap: Heap) {
     is_json(heap, &0.1_f32, "0.1")
     is_json(heap, &-2.5e-10_f64, "-2.5e-10")
     is_json(heap, &1.7976931348623157e308_f64, "1.7976931348623157e308")
-    is_json(heap, &String.from(heap, "a\"\\\n\r\t\u{1}/é"), "\"a\\\"\\\\\\n\\r\\t\\u0001/é\"")
+    is_json(heap, &String.from(heap, "a\"\\\n\r\t\u{1}/é")?, "\"a\\\"\\\\\\n\\r\\t\\u0001/é\"")
     is_json(heap, &(), "{}")
     is_json(heap, &Nothing(), "{}")
     is_json(heap, &Side.Right, "\"Right\"")
-    is_json(heap, &Box.new(heap, 5_i32), "5")
+    is_json(heap, &Box.new(heap, 5_i32)?, "5")
     is_json(heap, &Some(5_i32), "5")
     let none: Option<i32> = None
     is_json(heap, &none, "null")
-    is_json(heap, &Vec.from(heap, [Some(1_i32), None]), "[1,null]")
+    is_json(heap, &Vec.from(heap, [Some(1_i32), None])?, "[1,null]")
     let empty = Vec<i32>.new(heap)
     is_json(heap, &empty, "[]")
     let numbers: Array<i32, 3> = [1, 2, 3]
     is_json(heap, &numbers, "[1,2,3]")
-    let texts = [String.from(heap, "a"), String.from(heap, "b")]
+    let texts = [String.from(heap, "a")?, String.from(heap, "b")?]
     is_json(heap, &texts, "[\"a\",\"b\"]")
-    let ended: Result<u8, String> = Err(String.from(heap, "late"))
+    let ended: Result<u8, String> = Err(String.from(heap, "late")?)
     is_json(heap, &ended, "{\"Err\":{\"error\":\"late\"}}")
     mut set = Set<u8>.new(heap)
-    set.insert(4).drop()
+    set.insert(4)?.drop()
     let written = json.write(heap, &set, .OneLine) catch _ { panic("it is finite") }
     assert(written.as_str() == "[4]")
     let back: Set<u8> = json.read(heap, "[4]") catch error { panic("${error}") }
@@ -199,16 +200,19 @@ test "every type of the library comes back" fn(heap: Heap) {
     assert(back.last() == Some(&5))
     let written = json.write(heap, &back, .OneLine) catch _ { panic("it is finite") }
     assert(written.as_str() == "[4,5]")
+    Ok(())
 }
 
-test "a map is an object where its keys are texts, whole numbers or names" fn(heap: Heap) {
+test "a map is an object where its keys are texts, whole numbers or names" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut texts = OrderedMap<String, i32>.new(heap)
-    texts.insert(String.from(heap, "b\""), 2)
-    texts.insert(String.from(heap, "a"), 1)
+    texts.insert(String.from(heap, "b\"")?, 2)?
+    texts.insert(String.from(heap, "a")?, 1)?
     is_json(heap, &texts, "{\"a\":1,\"b\\\"\":2}")
     mut numbers = OrderedMap<i8, Vec<u8>>.new(heap)
-    numbers.insert(7, Vec.new(heap))
-    numbers.insert(-7, Vec.from(heap, [1]))
+    numbers.insert(7, Vec.new(heap))?
+    numbers.insert(-7, Vec.from(heap, [1])?)?
     is_json(heap, &numbers, "{\"-7\":[1],\"7\":[]}")
     let back: Map<Side, bool> = json.read(heap, "{\"Right\": true, \"Left\" :false}") catch error {
         panic("${error}")
@@ -216,47 +220,53 @@ test "a map is an object where its keys are texts, whole numbers or names" fn(he
     assert(back.len() == 2)
     assert(back.get(&Side.Left) == Some(&false))
     assert(back.get(&Side.Right) == Some(&true))
+    Ok(())
 }
 
-test "a list of numbers alone stays on its line up to 100 columns" fn(heap: Heap) {
+test "a list of numbers alone stays on its line up to 100 columns" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // The bracket, 33 numbers of one digit with a comma and a space between, and the last bracket: 1 + 33 * 3 - 2 + 1 = 99, which with
     // the comma that may follow is 100.
-    mut list = Vec<u8>.filled(heap, 33, 1)
+    mut list = Vec<u8>.filled(heap, 33, 1)?
     let one = json.write(heap, &list, .Pretty) catch _ { panic("it is finite") }
     assert(one.len() == 99)
     assert(!one.as_str().contains("\n"))
-    list.push(1)
+    list.push(1)?
     let more = json.write(heap, &list, .Pretty) catch _ { panic("it is finite") }
     assert(more.as_str().starts_with("[\n  1,\n  1,\n"))
     assert(more.as_str().ends_with(",\n  1\n]"))
     assert(more.as_str().split("\n").count() == 36)
     // One item that is no number breaks it.
-    let mixed = Vec.from(heap, [Some(1_u8), Some(2), None, Some(3)])
+    let mixed = Vec.from(heap, [Some(1_u8), Some(2), None, Some(3)])?
     let mixed = json.write(heap, &mixed, .Pretty) catch _ { panic("it is finite") }
     assert(mixed.as_str() == "[\n  1,\n  2,\n  null,\n  3\n]")
-    let lists = Vec.from(heap, [Vec.from(heap, [1_u8, 2]), Vec.new(heap)])
+    let lists = Vec.from(heap, [Vec.from(heap, [1_u8, 2])?, Vec.new(heap)])?
     let lists = json.write(heap, &lists, .Pretty) catch _ { panic("it is finite") }
     assert(lists.as_str() == "[\n  [1, 2],\n  []\n]")
+    Ok(())
 }
 
 test "a number that is infinite or none is no JSON" fn(heap: Heap) {
     let huge = 1e38_f32 * 10.0
     for value in &[huge, -huge, huge - huge] {
         let place = Place(x: 0.0, y: *value)
-        assert(json.write(heap, &place, .OneLine) == Err(NotFinite()))
+        assert(json.write(heap, &place, .OneLine) == Err(WriteError.NotFinite))
     }
 }
 
-test "fields come in any order, and one that is not there is its default" fn(heap: Heap) {
+test "fields come in any order, and one that is not there is its default" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let read: Save = json.read(
         heap,
         " { \"place\" : {\"y\": 2, \"x\": -1.5e0, \"z\": [{}, \"]\"]}, \"items\": [\"Key\"], \"name\": \"\\u0041\", \"level\": 1}\n",
     ) catch error { panic("${error}") }
     let expected = Save(
         level: 1,
-        name: String.from(heap, "A"),
+        name: String.from(heap, "A")?,
         lives: 3,
-        items: Vec.from(heap, [Item.Key]),
+        items: Vec.from(heap, [Item.Key])?,
         place: Some(Place(x: -1.5, y: 2.0)),
     )
     assert(read == expected)
@@ -265,10 +275,13 @@ test "fields come in any order, and one that is not there is its default" fn(hea
         heap,
         "[{\"Map\": {\"of\": \"\"}}, {\"Key\": {}}]",
     ) catch error { panic("${error}") }
-    assert(read == Vec.from(heap, [Item.Map(of: String.new(heap), folds: None), .Key]))
+    assert(read == Vec.from(heap, [Item.Map(of: String.new(heap), folds: None), .Key])?)
+    Ok(())
 }
 
-test "what is wrong is told with its field and where it is" fn(heap: Heap) {
+test "what is wrong is told with its field and where it is" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let cases = [
         (
             text: "{\"level\": 4294967296}",
@@ -310,7 +323,7 @@ test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     for (text:, says:) in &cases {
         let read: Result<Save, ReadError> = json.read(heap, *text)
         let error = error_of(read.move())
-        if String.from(heap, &error).as_str() != *says {
+        if String.from(heap, &error)?.as_str() != *says {
             panic("${*text} is told as `${error}`")
         }
     }
@@ -323,43 +336,47 @@ test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     assert(error.kind() == .OtherLen(2))
     let twice: Result<Set<u8>, ReadError> = json.read(heap, "[1,2,1]")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "[2]: it is there twice, at line 1, column 6")
+    assert(String.from(heap, &error)?.as_str() == "[2]: it is there twice, at line 1, column 6")
     let twice: Result<Map<u8, u8>, ReadError> = json.read(heap, "{\"1\":1,\"1\":2}")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "[\"1\"]: it is there twice, at line 1, column 8")
+    assert(String.from(heap, &error)?.as_str() == "[\"1\"]: it is there twice, at line 1, column 8")
     let ruled: Result<Percent, ReadError> = json.read(heap, "{\"of\":101}")
     let error = error_of(ruled.move())
     assert(error.kind() == .OutOfRange)
     let ruled: Percent = json.read(heap, "{\"of\":100}") catch error { panic("${error}") }
     assert(ruled.of == 100)
+    Ok(())
 }
 
-test "a member of no field is passed, and strictly an error" fn(heap: Heap) {
+test "a member of no field is passed, and strictly an error" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let text = "{\"x\":1,\"z\":{\"deep\":[null]},\"y\":2}"
     let read: Place = json.read(heap, text) catch error { panic("${error}") }
     assert(read == Place(x: 1.0, y: 2.0))
     let strict: Result<Place, ReadError> = json.read_strict(heap, text)
     let error = error_of(strict.move())
     assert(
-        String.from(heap, &error).as_str() ==
+        String.from(heap, &error)?.as_str() ==
             "z: no field or variant has this name, at line 1, column 8",
     )
     let strict: Place = json.read_strict(heap, "{\"x\":1,\"y\":2}") catch error {
         panic("${error}")
     }
     assert(strict == read)
+    Ok(())
 }
 
-test "128 values in each other are read, and no more" fn(heap: Heap) {
+test "128 values in each other are read, and no more" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for more in 0_usize..2 {
         mut text = String.new(heap)
         // Each is an object, and the first holds the list that the others are in.
         for _ in 0..127 + more {
-            text.append("{\"value\":1,\"under\":[],\"next\":")
+            text.append("{\"value\":1,\"under\":[],\"next\":")?
         }
-        text.append("null")
+        text.append("null")?
         for _ in 0..127 + more {
-            text.append("}")
+            text.append("}")?
         }
         let read: Result<Tree, ReadError> = json.read(heap, &text)
         match read.move() {
@@ -370,9 +387,12 @@ test "128 values in each other are read, and no more" fn(heap: Heap) {
             },
         }
     }
+    Ok(())
 }
 
-test "any JSON is a value, with every digit of its numbers" fn(heap: Heap) {
+test "any JSON is a value, with every digit of its numbers" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let text =
         "{\"b\":[1,-0.50,123456789012345678901234567890],\"a\":{\"x\":null,\"y\":true},\"c\":\"\"}"
     let value: Json = json.read(heap, text) catch error { panic("${error}") }
@@ -385,11 +405,11 @@ test "any JSON is a value, with every digit of its numbers" fn(heap: Heap) {
     assert(a.get("y") == Some(&.Bool(true)))
     assert(a.get("z") is None)
     assert(value.get("b") is Some(.List(_)))
-    let half = JsonNumber.parse(heap, "-0.50") else { panic("it is a number") }
+    let half = JsonNumber.parse(heap, "-0.50")? else { panic("it is a number") }
     assert(half.to_f64() == -0.5)
     assert(half.as_str() == "-0.50")
     for text in &["", "+1", ".5", "1.", "01", "inf", "1 2", "\"1\""] {
-        assert(JsonNumber.parse(heap, *text) is None)
+        assert(JsonNumber.parse(heap, *text)? is None)
     }
     // One that is past every `f64` is infinite, with its sign, and one that is too near to 0 is that.
     let infinite = 1.0_f64 / 0.0
@@ -400,20 +420,21 @@ test "any JSON is a value, with every digit of its numbers" fn(heap: Heap) {
         (text: "0e99999999999999999999", value: 0.0),
         (text: "1.7976931348623157e308", value: 1.7976931348623157e308),
     ] {
-        let number = JsonNumber.parse(heap, *text) else { panic("it is a number") }
+        let number = JsonNumber.parse(heap, *text)? else { panic("it is a number") }
         assert(number.to_f64() == *value)
     }
     // Where there may be nothing, a value of any shape is `null`.
     let twice: Result<Json, ReadError> = json.read(heap, "{\"a\":{\"b\":1,\"b\":1}}")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "a.b: it is there twice, at line 1, column 13")
+    assert(String.from(heap, &error)?.as_str() == "a.b: it is there twice, at line 1, column 13")
+    Ok(())
 }
 
-test "names are spelled as others have them" fn(heap: Heap) {
-    let parts = Vec.from(heap, [PartKind.PlainText, .HTTPHead, .Bytes])
+test "names are spelled as others have them" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let parts = Vec.from(heap, [PartKind.PlainText, .HTTPHead, .Bytes])?
     let request = Request(
         user_id: 7,
-        link: String.from(heap, "a"),
+        link: String.from(heap, "a")?,
         sent_at: Some(5),
         cause: .Null,
         reply_to: None,
@@ -432,17 +453,18 @@ test "names are spelled as others have them" fn(heap: Heap) {
     assert(old == request)
     let own: Result<Request, ReadError> = json.read_strict(heap, "{\"user_id\":7}")
     assert(
-        String.from(heap, &error_of(own.move())).as_str() ==
+        String.from(heap, &error_of(own.move()))?.as_str() ==
             "user_id: no field or variant has this name, at line 1, column 2",
     )
     let both: Result<Request, ReadError> = json.read(heap, "{\"sentOn\":5,\"sentAt\":5}")
     assert(
-        String.from(heap, &error_of(both.move())).as_str() ==
+        String.from(heap, &error_of(both.move()))?.as_str() ==
             "sentAt: it is there twice, at line 1, column 22",
     )
+    Ok(())
 }
 
-test "a variant is told by a member beside its fields" fn(heap: Heap) {
+test "a variant is told by a member beside its fields" fn(heap: Heap) -> Result<(), OutOfMemory> {
     is_json(
         heap,
         &Event.KeyDown(key_code: 9, times: None),
@@ -450,12 +472,12 @@ test "a variant is told by a member beside its fields" fn(heap: Heap) {
     )
     is_json(heap, &Event.Closed, "{\"type\":\"closed\"}")
     // What is left out is read as `None`, in a box too.
-    is_json(heap, &Boxed(of: Box.new(heap, None)), "{}")
-    is_json(heap, &Boxed(of: Box.new(heap, Some(3))), "{\"of\":3}")
+    is_json(heap, &Boxed(of: Box.new(heap, None)?), "{}")
+    is_json(heap, &Boxed(of: Box.new(heap, Some(3))?), "{\"of\":3}")
     is_json(heap, &Event.Text(from: None, text: .Null), "{\"type\":\"text\",\"text\":null}")
     is_json(
         heap,
-        &Event.Text(from: Some(String.from(heap, "a")), text: .Bool(true)),
+        &Event.Text(from: Some(String.from(heap, "a")?), text: .Bool(true)),
         "{\"type\":\"text\",\"from\":\"a\",\"text\":true}",
     )
     // The member may stand anywhere, and is none of the fields.
@@ -463,7 +485,7 @@ test "a variant is told by a member beside its fields" fn(heap: Heap) {
         heap,
         "[{\"repeat\":2,\"key_code\":9,\"type\":\"key_down\"},{\"type\":\"closed\"}]",
     ) catch error { panic("${error}") }
-    assert(late == Vec.from(heap, [Event.KeyDown(key_code: 9, times: Some(2)), .Closed]))
+    assert(late == Vec.from(heap, [Event.KeyDown(key_code: 9, times: Some(2)), .Closed])?)
     let cases = [
         (text: "{\"key_code\":9}", says: "type: it is not there, at line 1, column 1"),
         (
@@ -481,14 +503,23 @@ test "a variant is told by a member beside its fields" fn(heap: Heap) {
     for (text:, says:) in &cases {
         let read: Result<Event, ReadError> = json.read(heap, *text)
         let error = error_of(read.move())
-        if String.from(heap, &error).as_str() != *says {
+        if String.from(heap, &error)?.as_str() != *says {
             panic("${*text} is told as `${error}`")
         }
     }
+    Ok(())
 }
 
 /// Keeps the lines of a form, each of the first moment of 1970.
 struct Formed { form: JsonForm, lines: Mutex<String> }
+
+struct Formed1970 { form: &JsonForm, record: &Record }
+
+impl Show for Formed1970 {
+    fn show(self: &Self, out: &mut Writer) {
+        self.form.write(Time.from_unix(0, 0), self.record, out)
+    }
+}
 
 impl Log for Formed {
     fn is_on(self: &Self, level: Level) -> bool {
@@ -496,14 +527,8 @@ impl Log for Formed {
     }
 
     fn write(self: &Self, record: &Record) {
-        self.lines.lock(|lines| {
-            self.form.write(
-                Time.from_unix(0, 0),
-                record,
-                &mut Writer.new(|text| lines.append(text)),
-            )
-            lines.append("\n")
-        })
+        let line = Formed1970(form: &self.form, record:)
+        self.lines.lock(|lines| lines.append("${line}\n")) catch _ { panic("no memory for a line") }
     }
 }
 
@@ -524,37 +549,40 @@ test "a record is a line of JSON" fn(heap: Heap) {
     log.lines.lock(|lines| assert(lines.as_str() == expected))
 }
 
-test "a value goes after what is there, and one that is no JSON leaves it" fn(heap: Heap) {
-    mut out = String.from(heap, "é: ")
+test "a value goes after what is there, and one that is no JSON leaves it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut out = String.from(heap, "é: ")?
     let place = Place(x: 1.0, y: 2.0)
     assert(json.write_to(heap, &place, .OneLine, &mut out) == Ok(()))
     assert(out.as_str() == "é: {\"x\":1.0,\"y\":2.0}")
     let infinite = 1.0_f32 / 0.0
     let wrong = json.write_to(heap, &Place(x: 1.0, y: infinite), .Pretty, &mut out)
-    assert(wrong == Err(NotFinite()))
+    assert(wrong == Err(WriteError.NotFinite))
     assert(out.as_str() == "é: {\"x\":1.0,\"y\":2.0}")
     // It is laid out as it is by itself, wherever it starts.
     out.clear()
-    out.append("numbers: ")
-    let list = Vec<u8>.filled(heap, 33, 1)
+    out.append("numbers: ")?
+    let list = Vec<u8>.filled(heap, 33, 1)?
     json.write_to(heap, &list, .Pretty, &mut out) catch _ { panic("it is finite") }
     let alone = json.write(heap, &list, .Pretty) catch _ { panic("it is finite") }
     assert(out.as_str().strip_prefix("numbers: ") == Some(alone.as_str()))
     out.clear()
-    hon.write_to(heap, &Side.Left, .OneLine, &mut out)
-    hon.write_to(heap, &place, .OneLine, &mut out)
+    hon.write_to(heap, &Side.Left, .OneLine, &mut out)?
+    hon.write_to(heap, &place, .OneLine, &mut out)?
     assert(out.as_str() == "LeftPlace(x: 1.0, y: 2.0)")
+    Ok(())
 }
 
 test "a place in a text is a line and a column, and the key of a map is in the path" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let read: Result<Place, ReadError> = json.read(heap, "{\"x\": 1,\n \"é\": 2, \"y\": true}")
     let error = error_of(read.move())
     // The é is 2 bytes and one character: 9 bytes on the first line with its end, then 14 characters and 15 bytes before `true`.
     assert(error.line_column() == Some(LineColumn(line: 2, column: 15)))
     assert(error.at() == 24)
-    assert(String.from(heap, &error).as_str() == "y: expected a number, at line 2, column 15")
+    assert(String.from(heap, &error)?.as_str() == "y: expected a number, at line 2, column 15")
     let read: Result<Place, ReadError> = packed.read(heap, &[], .ByRows)
     assert(error_of(read.move()).line_column() is None)
     for (text:, path:) in &[
@@ -576,4 +604,5 @@ test "a place in a text is a line and a column, and the key of a map is in the p
     // Of bytes nobody reads a key, so it is told by its number.
     let read: Result<Map<u8, bool>, ReadError> = packed.read(heap, &[2, 7, 1, 8, 2], .ByRows)
     assert(error_of(read.move()).path() == "[1]")
+    Ok(())
 }

@@ -60,23 +60,25 @@ impl IdTable {
     }
 
     /// Adds `index`, which must not be in the table.
-    fn insert(self: &mut Self, heap: Heap, hash: u64, index: usize) {
+    fn insert(self: &mut Self, heap: Heap, hash: u64, index: usize) -> Result<(), OutOfMemory> {
         if (self.len + 1) * 4 > self.slots.len() * 3 {
-            self.grow(heap)
+            self.grow(heap)?
         }
         self.place(Slot(hash: kept(hash), index_plus_one: u32.from(index) + 1))
         self.len += 1
+        Ok(())
     }
 
-    fn grow(self: &mut Self, heap: Heap) {
+    fn grow(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
         let count = if self.slots.is_empty() { SLOTS_MIN } else { self.slots.len() * 2 }
         let empty = Slot(hash: 0, index_plus_one: 0)
-        let old = replace(&mut self.slots, Vec.filled(heap, count, empty))
+        let old = replace(&mut self.slots, Vec.filled(heap, count, empty)?)
         for slot in &old {
             if slot.index_plus_one != 0 {
                 self.place(*slot)
             }
         }
+        Ok(())
     }
 
     fn place(self: &mut Self, slot: Slot) {
@@ -128,14 +130,14 @@ impl<T: Hash + Eq> Interner<T> {
         Some(Id.new(index))
     }
 
-    export fn intern(self: &mut Self, value: T) -> Id<T> {
+    export fn intern(self: &mut Self, value: T) -> Result<Id<T>, OutOfMemory> {
         let hash = hash_of(&value)
         if self.find_hashed(hash, &value) is Some(id) {
-            return id
+            return Ok(id)
         }
-        let id = self.rows.push(value.move())
-        self.index.insert(self.heap, hash, id.index())
-        id
+        let id = self.rows.push(value.move())?
+        self.index.insert(self.heap, hash, id.index())?
+        Ok(id)
     }
 }
 
@@ -163,14 +165,14 @@ impl<T: Hash + Eq + Copy> SliceInterner<T> {
         SliceInterner(slices: Slices.new(heap), index: IdTable.new(heap), heap:)
     }
 
-    export fn intern(self: &mut Self, slice: &[T]) -> Id<[T]> {
+    export fn intern(self: &mut Self, slice: &[T]) -> Result<Id<[T]>, OutOfMemory> {
         let hash = hash_of(slice)
         if self.index.find(hash, |index| &self.slices[Id.new(index)] == slice) is Some(index) {
-            return Id.new(index)
+            return Ok(Id.new(index))
         }
-        let id = self.slices.push(slice)
-        self.index.insert(self.heap, hash, id.index())
-        id
+        let id = self.slices.push(slice)?
+        self.index.insert(self.heap, hash, id.index())?
+        Ok(id)
     }
 
     /// The slices, each under its id.
@@ -211,17 +213,17 @@ impl StrInterner {
         Some(Id.new(index))
     }
 
-    export fn intern(self: &mut Self, text: &Str) -> Id<Str> {
+    export fn intern(self: &mut Self, text: &Str) -> Result<Id<Str>, OutOfMemory> {
         let hash = hash_of(text)
         if self.find_hashed(hash, text) is Some(id) {
-            return id
+            return Ok(id)
         }
         let start = self.text.len()
-        self.text.append(text)
+        self.text.append(text)?
         let index = self.runs.len()
-        self.runs.push(Run.new(start, self.text.len()))
-        self.index.insert(self.heap, hash, index)
-        Id.new(index)
+        self.runs.push(Run.new(start, self.text.len()))?
+        self.index.insert(self.heap, hash, index)?
+        Ok(Id.new(index))
     }
 
     fn row(self: &Self, index: usize) -> &Str {
@@ -238,7 +240,9 @@ impl Index<Id<Str>> for StrInterner {
     }
 }
 
-test "a table finds each row where all start at its last slot" fn(heap: Heap) {
+test "a table finds each row where all start at its last slot" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let last = 0xffff_ffff_ffff_ffff_u64
     mut table = IdTable.new(heap)
     assert(table.find(last, |_| true) is None)
@@ -248,7 +252,7 @@ test "a table finds each row where all start at its last slot" fn(heap: Heap) {
         if count == 7 || count == 13 || count == 25 {
             slot_count *= 2
         }
-        table.insert(heap, last, count - 1)
+        table.insert(heap, last, count - 1)?
         assert(table.slots.len() == slot_count)
         for row in 0..count {
             assert(table.find(last, |index| index == row) == Some(row))
@@ -257,6 +261,7 @@ test "a table finds each row where all start at its last slot" fn(heap: Heap) {
         // A row whose hash is another is not compared.
         assert(table.find(last - (1 << 32), |_| panic("another hash")) is None)
     }
+    Ok(())
 }
 
 /// A value that counts how often it is hashed.
@@ -277,7 +282,7 @@ impl Hash for Counted {
     }
 }
 
-test "a value is hashed once each time it is interned" fn(heap: Heap) {
+test "a value is hashed once each time it is interned" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let count = Atomic.new(0_usize)
     mut values = Interner<Counted>.new(heap)
     mut slices = SliceInterner<Counted>.new(heap)
@@ -285,8 +290,8 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) {
         // Those that are there already come between the new ones.
         for value in &[value, value / 2] {
             let one = Counted(value: *value, count: &count)
-            assert(values.intern(one).index() == usize.from(*value))
-            assert(slices.intern(&[one]).index() == usize.from(*value))
+            assert(values.intern(one)?.index() == usize.from(*value))
+            assert(slices.intern(&[one])?.index() == usize.from(*value))
         }
     }
     assert(count.load() == 4000)
@@ -304,18 +309,20 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) {
         assert(slice.len() == 1)
         assert(slice[0].value == value)
     }
+    Ok(())
 }
 
-test "a text has the id of its first time" fn(heap: Heap) {
+test "a text has the id of its first time" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut texts = StrInterner.new(heap)
     for _ in 0_u32..2 {
         for nth in 0_usize..1000 {
-            assert(texts.intern(&String.from(heap, "${nth}")).index() == nth)
+            assert(texts.intern(&String.from(heap, "${nth}")?)?.index() == nth)
         }
     }
     assert(&texts[Id.new(999)] == "999")
     assert(texts.find("0").map(|id| id.index()) == Some(0))
     assert(texts.find("") is None)
-    assert(texts.intern("").index() == 1000)
+    assert(texts.intern("")?.index() == 1000)
     assert(&texts[Id.new(1000)] == "")
+    Ok(())
 }

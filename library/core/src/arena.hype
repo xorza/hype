@@ -1,6 +1,6 @@
 //! Memory given back at once.
 
-use alloc.Alloc
+use alloc.{Alloc, bytes_of}
 use cmp.{max, min}
 use marker.Send
 use mem.{align_of, size_of}
@@ -29,11 +29,11 @@ struct Run { before: Option<*mut Run>, size: usize, align: usize }
 
 impl<A: Alloc> Arena<A> {
     /// An arena that holds no run yet.
-    export fn new(alloc: A) -> Arena<A> {
-        let block = alloc.alloc(size_of<Cursor>(), align_of<Cursor>())
+    export fn new(alloc: A) -> Result<Arena<A>, OutOfMemory> {
+        let block = alloc.alloc(size_of<Cursor>(), align_of<Cursor>())?
         let cursor: *mut Cursor = block.cast()
         unsafe { cursor.write(Cursor(run: None, next: block, left: 0, size_next: RUN_MIN)) }
-        Arena(cursor:, alloc: alloc.move())
+        Ok(Arena(cursor:, alloc: alloc.move()))
     }
 }
 
@@ -41,7 +41,7 @@ impl<A: Alloc> Arena<A> {
 unsafe impl<A: Alloc + Send> Send for Arena<A> { }
 
 unsafe impl<A: Alloc> Alloc for Arena<A> {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         let cursor = unsafe { &mut *self.cursor }
         if cursor.run is Some(run) {
             let run = unsafe { &*run }
@@ -51,16 +51,16 @@ unsafe impl<A: Alloc> Alloc for Arena<A> {
                 let block = unsafe { cursor.next.add(skipped) }
                 cursor.next = unsafe { block.add(size) }
                 cursor.left -= skipped + size
-                return block
+                return Ok(block)
             }
         }
         let run_align = max(align, align_of<Run>())
         let start = up_to(size_of<Run>(), align)
         let size_next = cursor.size_next
+        let run_size = max(size_next, bytes_of(size, 1)? + start)
+        let bytes = self.alloc.alloc(run_size, run_align)?
         // Also after one of its own, so blocks that are all a little larger than a run come to share them.
         cursor.size_next = min(size_next * 2, RUN_MAX)
-        let run_size = max(size_next, start + size)
-        let bytes = self.alloc.alloc(run_size, run_align)
         let run: *mut Run = bytes.cast()
         let block = unsafe { bytes.add(start) }
         match cursor.run {
@@ -76,7 +76,7 @@ unsafe impl<A: Alloc> Alloc for Arena<A> {
                 cursor.left = run_size - start - size
             },
         }
-        block
+        Ok(block)
     }
 
     /// Its bytes go back with the arena's.

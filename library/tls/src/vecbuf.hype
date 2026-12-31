@@ -70,15 +70,15 @@ impl ByteQueue {
     }
 }
 
-test "bytes are read in the order they were added" fn(heap: Heap) {
+test "bytes are read in the order they were added" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut queue = ByteQueue.new(heap, 10)
     assert(queue.is_empty())
-    queue.bytes.push_all("hello".as_bytes())
+    queue.bytes.push_all("hello".as_bytes())?
     mut two = Array<u8, 2>.filled(0)
     assert(queue.read(&mut two) == 2)
     assert(two.as_slice() == "he".as_bytes())
     assert(queue.peek() == "llo".as_bytes())
-    queue.bytes.push_all(" world".as_bytes())
+    queue.bytes.push_all(" world".as_bytes())?
     assert(queue.len() == 9)
     // One more fits.
     assert(queue.apply_limit(0) == 0)
@@ -91,16 +91,20 @@ test "bytes are read in the order they were added" fn(heap: Heap) {
     assert(&ten[..5] == "world".as_bytes())
     assert(queue.is_empty())
     assert(queue.apply_limit(20) == 10)
+    Ok(())
 }
 
-test "a queue that is never empty does not grow by what was taken" fn(heap: Heap) {
+test "a queue that is never empty does not grow by what was taken" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut queue = ByteQueue.new(heap, 100)
-    queue.bytes.push_all(&[1, 2, 3])
+    queue.bytes.push_all(&[1, 2, 3])?
     for at in 4..200_u8 {
-        queue.bytes.push(at)
+        queue.bytes.push(at)?
         queue.consume(1)
         assert(queue.len() == 3)
         assert(queue.bytes.len() <= 6)
         assert(queue.peek() == &[at - 2, at - 1, at])
     }
+    Ok(())
 }

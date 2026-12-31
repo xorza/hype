@@ -19,40 +19,46 @@ export struct Put {
 
 /// That of the `let` that declares the name `token`. `None` where the same things would not happen, as often and in the
 /// same order.
-export fn put(code: &Code, token: TokenId) -> Option<Put> {
+export fn put(code: &Code, token: TokenId) -> Result<Option<Put>, OutOfMemory> {
     let hir = &code.body.hir
-    let binding = bound_at(code, token)?
+    let binding = bound_at(code, token) else { return Ok(None) }
     if hir.tables.bindings[binding].mutability == .Mutable {
-        return None
+        return Ok(None)
     }
     let declared = hir.tables.exprs.ids().find(|one| match hir.tables.exprs[*one] {
         .Let(pat:, ..) => hir.tables.pats[pat] == .Binding(binding),
         _ => false,
-    })?
-    let .Let(value: of, ..) = hir.tables.exprs[declared] else { return None }
+    }) else { return Ok(None) }
+    let .Let(value: of, ..) = hir.tables.exprs[declared] else { return Ok(None) }
     // What it lends ends with the `let`, and would end with the statement that reads it.
-    if is_taken_for_another(hir.tables.exprs[of]) || !code.may_leave(of) {
-        return None
+    if is_taken_for_another(hir.tables.exprs[of]) || !code.may_leave(of)? {
+        return Ok(None)
     }
     let statement = hir.tables.nodes[declared]
-    let .Let(value:, ..) = code.ast().node(statement) else { return None }
-    let Unstated(numbers:, is_placed:) = unstated(code, value)
+    let .Let(value:, ..) = code.ast().node(statement) else { return Ok(None) }
+    let Unstated(numbers:, is_placed:) = unstated(code, value)?
     if is_placed {
-        return None
+        return Ok(None)
     }
-    let read_at = Uses.new(code, binding)
-    let moved = code.motion(of)
-    if read_at.exprs.is_empty() || !read_at.may_be(moved) {
-        return None
+    let read_at = Uses.new(code, binding)?
+    let moved = code.motion(of)?
+    if read_at.exprs.is_empty() || !read_at.may_be(moved)? {
+        return Ok(None)
     }
-    let effects = code.effects_of(of)
+    let effects = code.effects_of(of)?
     let block = code.parents[declared]
-    let is_other = |one: ExprId| code.is_given_another(&effects, one, block) ||
-        !is_reached(code, one, declared, moved)
-    if read_at.exprs.iter().any(|one| is_other(*one)) {
-        return None
+    let is_apart = read_at.exprs
+        .iter()
+        .try_any(
+            |one| Ok(
+                code.is_given_another(&effects, *one, block) ||
+                    !is_reached(code, *one, declared, moved)?,
+            ),
+        )?
+    if is_apart {
+        return Ok(None)
     }
-    Some(Put(statement:, value:, reads: read_at.reads(), numbers: numbers.move()))
+    Ok(Some(Put(statement:, value:, reads: read_at.reads()?, numbers: numbers.move())))
 }
 
 /// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.
@@ -74,38 +80,43 @@ fn bound_at(code: &Code, token: TokenId) -> Option<BindingId> {
 
 /// Whether nothing between the statement `declared` and `expr` tells a value there from one that is evaluated at
 /// `expr`.
-fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> bool {
+fn is_reached(
+    code: &Code,
+    expr: ExprId,
+    declared: ExprId,
+    moved: Motion,
+) -> Result<bool, OutOfMemory> {
     let hir = &code.body.hir
-    let block = code.parents[declared] else { return false }
+    let block = code.parents[declared] else { return Ok(false) }
     mut parts = Vec<Part>.new(code.program.heap)
     mut child = expr
     loop {
         let parent = code.parents[child] else {
             // The body of a closure, which runs when it is called.
             if !moved.is_free() {
-                return false
+                return Ok(false)
             }
-            child = code.closure_of(child) else { return false }
+            child = code.closure_of(child) else { return Ok(false) }
             continue
         }
         parts.clear()
-        parts_of(hir, parent, &mut parts)
+        parts_of(hir, parent, &mut parts)?
         // What is before the `let` is before both.
         mut is_after = parent != block
         for Part(part:, turn:) in &parts {
             if *part == child {
                 if *turn != .Once && !moved.is_free() {
-                    return false
+                    return Ok(false)
                 }
                 break
             }
-            if is_after && !code.passes(moved, *part) {
-                return false
+            if is_after && !code.passes(moved, *part)? {
+                return Ok(false)
             }
             is_after = is_after || *part == declared
         }
         if parent == block {
-            return true
+            return Ok(true)
         }
         child = parent
     }

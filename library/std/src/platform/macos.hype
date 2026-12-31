@@ -180,7 +180,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
 }
 
 /// The folder for what is made for a while, of this user alone.
-local unsafe fn temp_folder(into: &mut Vec<u8>) {
+local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), OutOfMemory> {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     let len = unsafe { c.confstr(CS_DARWIN_USER_TEMP_DIR, start, SIZE) }
@@ -196,7 +196,7 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     if unsafe { c._NSGetExecutablePath(buffer.as_mut_slice().as_mut_ptr(), &mut size) } != 0 {
         fail .InvalidPath
     }
-    into.push_all(posix.text_in(&buffer, 0))
+    into.push_all(posix.text_in(&buffer, 0))?
     Ok(())
 }
 
@@ -276,7 +276,7 @@ local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
     if len == SIZE {
         fail .InvalidPath
     }
-    into.push_all(&buffer.as_slice()[..len])
+    into.push_all(&buffer.as_slice()[..len])?
     Ok(())
 }
 
@@ -333,7 +333,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
     if unsafe { c.realpath(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) } == 0 {
         fail unsafe { error() }
     }
-    into.push_all(posix.text_in(&buffer, 0))
+    into.push_all(posix.text_in(&buffer, 0))?
     Ok(())
 }
 

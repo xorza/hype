@@ -31,7 +31,7 @@ struct Place { file: FileId, start: usize }
 
 impl Standing {
     /// That of `file` with `edits`, in the order of their places, none in another.
-    pub fn new(program: &Program, file: FileId, edits: &[Edit]) -> Standing {
+    pub fn new(program: &Program, file: FileId, edits: &[Edit]) -> Result<Standing, OutOfMemory> {
         let heap = program.heap
         mut standing = Standing(file:, names: Vec.new(heap))
         mut known = Known(program:, sorted: Vec.new(heap))
@@ -41,46 +41,46 @@ impl Standing {
             heap,
             program.sources.ast(file),
             program.sources.files()[file].text(),
-        ) {
+        )? {
             while next < edits.len() && edits[next].at.start() <= *start {
-                standing.write(&mut known, &edits[next])
+                standing.write(&mut known, &edits[next])?
                 done = edits[next].at.end()
                 next += 1
             }
             if *start >= done {
-                standing.keep(&mut known, file, *start)
+                standing.keep(&mut known, file, *start)?
             }
         }
         while next < edits.len() {
-            standing.write(&mut known, &edits[next])
+            standing.write(&mut known, &edits[next])?
             next += 1
         }
-        standing
+        Ok(standing.move())
     }
 
-    fn write(self: &mut Self, known: &mut Known, edit: &Edit) {
+    fn write(self: &mut Self, known: &mut Known, edit: &Edit) -> Result<(), OutOfMemory> {
         let program = known.program
         for piece in &edit.pieces {
             match piece {
                 .Text(text) => {
                     mut errors = Vec<SyntaxError>.new(program.heap)
-                    let tokens = Tokens.lex(program.heap, text, &mut errors)
+                    let tokens = Tokens.lex(program.heap, text, &mut errors)?
                     for token in tokens.ids() {
                         if tokens.kind_at(token.index()) == .Ident {
-                            self.names.push(.Free)
+                            self.names.push(.Free)?
                         }
                     }
                 },
                 .Short(file:, label:, name:) => {
-                    mut declared = known.declared(*file, label.start())
-                    for place in &known.declared(*file, name.start()) {
-                        declared.push(*place)
+                    mut declared = known.declared(*file, label.start())?
+                    for place in &known.declared(*file, name.start())? {
+                        declared.push(*place)?
                     }
                     let from = Place(file: *file, start: name.start())
-                    self.names.push(.Kept(from:, declared: declared.move()))
+                    self.names.push(.Kept(from:, declared: declared.move()))?
                 },
-                .Declares(name) => self.names.push(.Declares(*name)),
-                .Reads(name) => self.names.push(.Reads(*name)),
+                .Declares(name) => self.names.push(.Declares(*name))?,
+                .Reads(name) => self.names.push(.Reads(*name))?,
                 .Kept(file:, at:) => {
                     let tokens = program.sources.ast(*file).tokens()
                     mut nth = tokens.at(at.start()).index()
@@ -91,35 +91,41 @@ impl Standing {
                         }
                         // The first may be before it, where that starts with a space.
                         if start >= at.start() && tokens.kind_at(nth) == .Ident {
-                            self.keep(known, *file, start)
+                            self.keep(known, *file, start)?
                         }
                         nth += 1
                     }
                 },
             }
         }
+        Ok(())
     }
 
-    fn keep(self: &mut Self, known: &mut Known, file: FileId, start: usize) {
-        self.names.push(.Kept(from: Place(file:, start:), declared: known.declared(file, start)))
+    fn keep(
+        self: &mut Self,
+        known: &mut Known,
+        file: FileId,
+        start: usize,
+    ) -> Result<(), OutOfMemory> {
+        self.names.push(.Kept(from: Place(file:, start:), declared: known.declared(file, start)?))
     }
 
     /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
-    pub fn differs_at(self: &Self, after: &Program) -> Option<usize> {
+    pub fn differs_at(self: &Self, after: &Program) -> Result<Option<usize>, OutOfMemory> {
         let heap = after.heap
         let starts = name_starts(
             heap,
             after.sources.ast(self.file),
             after.sources.files()[self.file].text(),
-        )
+        )?
         mut known = Known(program: after, sorted: Vec.new(heap))
         for nth in 0..starts.len() {
             // Another count is of names that the style writes in another way.
-            let expected = self.names.as_slice().get(nth) else { return Some(starts[nth]) }
+            let expected = self.names.as_slice().get(nth) else { return Ok(Some(starts[nth])) }
             let stands = match expected {
                 .Free | .Declares(_) => true,
                 .Reads(name) => {
-                    let declared = known.declared(self.file, starts[nth])
+                    let declared = known.declared(self.file, starts[nth])?
                     let at = self.names.iter().position(|one| match one {
                         .Declares(one) => one == name,
                         _ => false,
@@ -128,7 +134,7 @@ impl Standing {
                     declared.as_slice() == &[Place(file: self.file, start: starts[at])]
                 },
                 .Kept(declared: before, ..) => {
-                    let declared = known.declared(self.file, starts[nth])
+                    let declared = known.declared(self.file, starts[nth])?
                     declared.is_empty() == before.is_empty() &&
                         declared.iter().all(|place| {
                             let place = if place.file == self.file {
@@ -141,24 +147,28 @@ impl Standing {
                 },
             }
             if !stands {
-                return Some(starts[nth])
+                return Ok(Some(starts[nth]))
             }
         }
-        if starts.len() < self.names.len() { Some(0) } else { None }
+        Ok(if starts.len() < self.names.len() { Some(0) } else { None })
     }
 
     /// The first error of `after` whose place, in `file`, names nothing but what an action wrote.
-    pub fn error_in_written(self: &Self, after: &Program, file: FileId) -> Option<String> {
+    pub fn error_in_written(
+        self: &Self,
+        after: &Program,
+        file: FileId,
+    ) -> Result<Option<String>, OutOfMemory> {
         let starts = name_starts(
             after.heap,
             after.sources.ast(file),
             after.sources.files()[file].text(),
-        )
+        )?
         // Another count is of names that the style writes in another way.
         if starts.len() != self.names.len() {
-            return None
+            return Ok(None)
         }
-        for one in diagnostics(after) {
+        for one in diagnostics(after)? {
             let at = match one.place {
                 .Span(at) if at.file == file && one.severity == .Error => at.span,
                 _ => continue,
@@ -166,10 +176,10 @@ impl Standing {
             let first = starts.as_slice().count_before(|start| *start < at.start())
             let end = starts.as_slice().count_before(|start| *start < at.end())
             if first < end && self.names[first..end].iter().all(|name| name is .Free) {
-                return Some(String.from(after.heap, one.message.as_str()))
+                return Ok(Some(String.from(after.heap, one.message.as_str())?))
             }
         }
-        None
+        Ok(None)
     }
 
     /// Where the name that is at `place` of the other form is now. `None` of one that is new.
@@ -191,10 +201,10 @@ struct Known { program: &Program, sorted: Vec<(file: FileId, names: FileNames)> 
 
 impl Known {
     /// Where what the name at `start` stands for is declared.
-    fn declared(self: &mut Self, file: FileId, start: usize) -> Vec<Place> {
+    fn declared(self: &mut Self, file: FileId, start: usize) -> Result<Vec<Place>, OutOfMemory> {
         let program = self.program
         if self.sorted.iter().all(|one| one.file != file) {
-            self.sorted.push((file:, names: FileNames.new(program, file)))
+            self.sorted.push((file:, names: FileNames.new(program, file)?))?
         }
         mut declared = Vec<Place>.new(program.heap)
         for one in &self.sorted {
@@ -203,20 +213,20 @@ impl Known {
             }
             for NameUse(meaning:, ..) in one.names.at(start) {
                 if declared_at(program, *meaning) is Some(at) {
-                    declared.push(Place(file: at.file, start: at.span.start()))
+                    declared.push(Place(file: at.file, start: at.span.start()))?
                 }
             }
         }
-        declared
+        Ok(declared.move())
     }
 }
 
 /// Where each name of a file starts, but for those of its `use` lines, which the style sorts.
-fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Vec<usize> {
+fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Result<Vec<usize>, OutOfMemory> {
     mut lines = Vec<Span>.new(heap)
     for item in ast.items() {
         if ast.node(*item) is .Use(..) {
-            lines.push(ast.span(text, *item))
+            lines.push(ast.span(text, *item))?
         }
     }
     mut starts = Vec<usize>.new(heap)
@@ -228,8 +238,8 @@ fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Vec<usize> {
         }
         let is_used = next < lines.len() && lines[next].start() <= start
         if !is_used && ast.tokens().kind_at(token.index()) == .Ident {
-            starts.push(start)
+            starts.push(start)?
         }
     }
-    starts
+    Ok(starts.move())
 }

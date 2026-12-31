@@ -18,29 +18,29 @@ export struct Listed { export name: PackageName, export at: Span }
 
 /// An array of packages' names, each once.
 impl Written for PackageList {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let ast = reader.ast
         let text = reader.text
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
-                reader.expected(.Packages, value)
-                return None
+                reader.expected(.Packages, value)?
+                return Ok(None)
             },
         }
         mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
         for item in items {
-            let name = PackageName.read(reader, *item) else { continue }
+            let name = PackageName.read(reader, *item)? else { continue }
             let at = ast.span(text, *item)
             if Library.named(&name.text) is Some(_) {
-                reader.error(.LibraryGrant(at))
+                reader.error(.LibraryGrant(at))?
             } else if list.place_of(&name.text) is Some(_) {
-                reader.error(.DuplicatePackage(at))
+                reader.error(.DuplicatePackage(at))?
             } else {
-                list.names.push(Listed(name: name.move(), at:))
+                list.names.push(Listed(name: name.move(), at:))?
             }
         }
-        Some(list.move())
+        Ok(Some(list.move()))
     }
 }
 

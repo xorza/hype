@@ -14,22 +14,31 @@ use watch.{Watch, WatchOptions, Watches}
 use watch.tests.text_of
 
 /// Holds what is told next to `wanted`. All of it was done before, so it is told at once.
-async fn expect{Clock, Tasks, Watches}(heap: Heap, watch: &mut Watch, wanted: &Str) {
+async fn expect{Clock, Tasks, Watches}(
+    heap: Heap,
+    watch: &mut Watch,
+    wanted: &Str,
+) -> Result<(), OutOfMemory> {
     let told = Tasks.timeout(Duration.from_s(10), async || watch.next(heap).await()).await()
     let told = match told.move() {
-        Ok(changes) => text_of(heap, &changes),
-        Err(why) => String.from(heap, why),
+        Ok(changes) => text_of(heap, &changes)?,
+        Err(why) => String.from(heap, why)?,
     }
     assert(told.as_str() == wanted)
+    Ok(())
 }
 
 /// Holds that nothing is told for a while.
-async fn expect_nothing{Clock, Tasks, Watches}(heap: Heap, watch: &mut Watch) {
+async fn expect_nothing{Clock, Tasks, Watches}(
+    heap: Heap,
+    watch: &mut Watch,
+) -> Result<(), OutOfMemory> {
     let told = Tasks.timeout(Duration.from_ms(150), async || watch.next(heap).await()).await()
     match told.move() {
-        Ok(changes) => assert(text_of(heap, &changes).as_str() == ""),
+        Ok(changes) => assert(text_of(heap, &changes)?.as_str() == ""),
         Err(why) => assert(why == .TimedOut),
     }
+    Ok(())
 }
 
 async fn start{Tasks, Watches}(heap: Heap, path: &Str, skip: &[&Str]) -> Watch from Watches {
@@ -48,17 +57,17 @@ test "files are written, moved and taken away" async fn{Clock, Fs, Tasks, Watche
     Fs.write_all("build/watch/files/c", &[])?
     Fs.write_all("build/watch/files/gone", &[])?
     Fs.remove("build/watch/files/gone")?
-    expect(heap, &mut watch, "~build/watch/files/a +build/watch/files/c ").await()
+    expect(heap, &mut watch, "~build/watch/files/a +build/watch/files/c ").await()?
     // As an editor saves.
     Fs.write_all("build/watch/files/new", "123".as_bytes())?
     Fs.rename("build/watch/files/new", "build/watch/files/a")?
     Fs.remove("build/watch/files/b")?
-    expect(heap, &mut watch, "~build/watch/files/a -build/watch/files/b ").await()
+    expect(heap, &mut watch, "~build/watch/files/a -build/watch/files/b ").await()?
     // A disk that tells no such names apart has one file by them.
     Fs.rename("build/watch/files/c", "build/watch/files/C")?
-    expect(heap, &mut watch, "+build/watch/files/C -build/watch/files/c ").await()
+    expect(heap, &mut watch, "+build/watch/files/C -build/watch/files/c ").await()?
     Fs.list(heap, "build/watch/files")?.drop()
-    expect_nothing(heap, &mut watch).await()
+    expect_nothing(heap, &mut watch).await()?
     Ok(())
 }
 
@@ -80,24 +89,24 @@ test "folders are watched as they come, and no more once they are gone" async fn
     Fs.write_all("build/watch/folders/in/a/b/c/d", &[])?
     let wanted =
         "+build/watch/folders/in/a +build/watch/folders/in/a/b +build/watch/folders/in/a/b/c +build/watch/folders/in/a/b/c/d "
-    expect(heap, &mut watch, wanted).await()
+    expect(heap, &mut watch, wanted).await()?
     Fs.write_all("build/watch/folders/in/a/b/c/d", "1".as_bytes())?
-    expect(heap, &mut watch, "~build/watch/folders/in/a/b/c/d ").await()
+    expect(heap, &mut watch, "~build/watch/folders/in/a/b/c/d ").await()?
     // By another name, by which what it holds is told from here on.
     Fs.rename("build/watch/folders/in/a/b", "build/watch/folders/in/e")?
     let wanted =
         "-build/watch/folders/in/a/b -build/watch/folders/in/a/b/c -build/watch/folders/in/a/b/c/d +build/watch/folders/in/e +build/watch/folders/in/e/c +build/watch/folders/in/e/c/d "
-    expect(heap, &mut watch, wanted).await()
+    expect(heap, &mut watch, wanted).await()?
     Fs.write_all("build/watch/folders/in/e/c/d", "12".as_bytes())?
-    expect(heap, &mut watch, "~build/watch/folders/in/e/c/d ").await()
+    expect(heap, &mut watch, "~build/watch/folders/in/e/c/d ").await()?
     Fs.rename("build/watch/folders/in/e", "build/watch/folders/out/e")?
     let wanted =
         "-build/watch/folders/in/e -build/watch/folders/in/e/c -build/watch/folders/in/e/c/d "
-    expect(heap, &mut watch, wanted).await()
+    expect(heap, &mut watch, wanted).await()?
     Fs.write_all("build/watch/folders/out/e/c/d", &[])?
-    expect_nothing(heap, &mut watch).await()
+    expect_nothing(heap, &mut watch).await()?
     Fs.rename("build/watch/folders/out/e/c", "build/watch/folders/in/a/c")?
-    expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()
+    expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()?
     Ok(())
 }
 
@@ -118,13 +127,13 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     mut watch = start(heap, path, &[]).await()
     defer watch.move().close()
     Fs.write_all("build/watch/one/b", "12".as_bytes())?
-    expect_nothing(heap, &mut watch).await()
+    expect_nothing(heap, &mut watch).await()?
     Fs.rename("build/watch/one/b", "build/watch/one/a")?
-    expect(heap, &mut watch, &String.from(heap, "~${path} ")).await()
+    expect(heap, &mut watch, &String.from(heap, "~${path} ")?).await()?
     Fs.remove("build/watch/one/a")?
-    expect(heap, &mut watch, &String.from(heap, "-${path} ")).await()
+    expect(heap, &mut watch, &String.from(heap, "-${path} ")?).await()?
     Fs.write_all("build/watch/one/a", &[])?
-    expect(heap, &mut watch, &String.from(heap, "+${path} ")).await()
+    expect(heap, &mut watch, &String.from(heap, "+${path} ")?).await()?
     Ok(())
 }
 
@@ -143,7 +152,7 @@ test "more than the system keeps is found by looking at all" async fn{Clock, Fs,
         Fs.rename("build/watch/many/b", "build/watch/many/a")?
     }
     Fs.write_all("build/watch/many/c", &[])?
-    expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()
+    expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()?
     Ok(())
 }
 
@@ -155,8 +164,8 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
     mut watch = start(heap, "build/watch/gone", &[]).await()
     defer watch.move().close()
     Fs.remove_all(heap, "build/watch/gone")?
-    expect(heap, &mut watch, "-build/watch/gone/a ").await()
-    expect(heap, &mut watch, "the folder that was watched is gone").await()
+    expect(heap, &mut watch, "-build/watch/gone/a ").await()?
+    expect(heap, &mut watch, "the folder that was watched is gone").await()?
     Ok(())
 }
 
@@ -206,14 +215,14 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
     }
     mut watch = start(heap, "build/watch/shut", &[]).await()
     defer watch.move().close()
-    expect(heap, &mut watch, "!build/watch/shut/in (permission denied) ").await()
+    expect(heap, &mut watch, "!build/watch/shut/in (permission denied) ").await()?
     Fs.write_all("build/watch/shut/b", &[])?
-    expect(heap, &mut watch, "+build/watch/shut/b ").await()
+    expect(heap, &mut watch, "+build/watch/shut/b ").await()?
     shut("build/watch/shut/in", false)?
     let wanted = "~build/watch/shut/in +build/watch/shut/in/a "
-    expect(heap, &mut watch, wanted).await()
+    expect(heap, &mut watch, wanted).await()?
     Fs.write_all("build/watch/shut/in/a", "1".as_bytes())?
-    expect(heap, &mut watch, "~build/watch/shut/in/a ").await()
+    expect(heap, &mut watch, "~build/watch/shut/in/a ").await()?
     Ok(())
 }
 
@@ -232,10 +241,10 @@ test "a name that is no text is told of its folder, and the rest goes on" async 
     unsafe { files.make_odd_name("build/watch/odd") }?
     mut watch = start(heap, "build/watch/odd", &[]).await()
     defer watch.move().close()
-    expect(heap, &mut watch, "!build/watch/odd (not UTF-8) ").await()
+    expect(heap, &mut watch, "!build/watch/odd (not UTF-8) ").await()?
     Fs.write_all("build/watch/odd/a", "1".as_bytes())?
     Fs.make_folder("build/watch/odd/b")?
-    expect(heap, &mut watch, "~build/watch/odd/a +build/watch/odd/b ").await()
+    expect(heap, &mut watch, "~build/watch/odd/a +build/watch/odd/b ").await()?
     Ok(())
 }
 

@@ -16,13 +16,13 @@ use temp.TempFolder
 
 /// Puts a file below it, and a link to a folder that is not in it.
 fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
-    let inner = join(heap, folder, "a/b")
+    let inner = join(heap, folder, "a/b")?
     Fs.make_folders(&inner)?
-    Fs.write_all(&join(heap, &inner, "c"), "1".as_bytes())?
+    Fs.write_all(&join(heap, &inner, "c")?, "1".as_bytes())?
     Fs.make_folder("build/temp/outside")?
     Fs.write_all("build/temp/outside/kept", &[])?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { folders.make_folder_link(&join(heap, folder, "link"), &outside) }
+    unsafe { folders.make_folder_link(&join(heap, folder, "link")?, &outside) }
 }
 
 test "a folder is there until it is closed, with all in it" fn{Fs}(
@@ -73,7 +73,7 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
 fn place{Fs, Random}(heap: Heap, folder: Option<&Str>) -> Result<String, IoError> {
     mut env = GivenEnv.new(heap)
     if folder is Some(folder) {
-        env.set("TMPDIR", folder)
+        env.set("TMPDIR", folder)?
     }
     place_by(heap, &env)
 }
@@ -86,7 +86,7 @@ fn place_by{Fs, Random}(heap: Heap, env: &GivenEnv) -> Result<String, IoError> {
         let name = name(work.path()) else ""
         assert(name.len() == 20)
         assert(name.starts_with("tmp-"))
-        Ok(String.from(heap, &work.path()[..work.path().len() - name.len()]))
+        Ok(String.from(heap, &work.path()[..work.path().len() - name.len()])?)
     }
 }
 
@@ -103,7 +103,7 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
         assert(place(heap, Some(""))? == own)
         assert(place(heap, Some("build"))? == own)
         mut no_text = GivenEnv.new(heap)
-        no_text.set_not_utf8("TMPDIR")
+        no_text.set_not_utf8("TMPDIR")?
         comptime if target.os == .Windows {
             // It has variables of its own, which the system reads.
             assert(place(heap, Some("C:\\"))? == own)

@@ -97,11 +97,13 @@ test "a path loses the mark that keeps a `/` from parting names" {
 }
 
 @when(test)
-fn wide(heap: Heap, text: &Str) -> Vec<u16> {
-    Units.new(text.as_bytes()).collect(heap)
+fn wide(heap: Heap, text: &Str) -> Result<Vec<u16>, OutOfMemory> {
+    Ok(Units.new(text.as_bytes()).collect(heap)?)
 }
 
-test "a path that says where it is goes to the system as it is, but for a long one" fn(heap: Heap) {
+test "a path that says where it is goes to the system as it is, but for a long one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let as_it_is = [
         "",
         "C:\\",
@@ -113,51 +115,58 @@ test "a path that says where it is goes to the system as it is, but for a long o
         "\\??\\C:\\a",
     ]
     for path in &as_it_is {
-        assert(is_given_as_it_is(&wide(heap, *path)))
+        assert(is_given_as_it_is(&wide(heap, *path)?))
     }
     for path in &["a", ".", "C:", "C:a", "\\a", "/a", "\\?\\a", "NUL"] {
-        assert(!is_given_as_it_is(&wide(heap, *path)))
+        assert(!is_given_as_it_is(&wide(heap, *path)?))
     }
     for start in &["C:\\", "\\\\s\\t\\"] {
-        mut path = wide(heap, *start)
+        mut path = wide(heap, *start)?
         while path.len() < 246 {
-            path.push(0x61)
+            path.push(0x61)?
         }
         assert(is_given_as_it_is(&path))
-        path.push(0x61)
+        path.push(0x61)?
         assert(!is_given_as_it_is(&path))
     }
+    Ok(())
 }
 
 /// Checks how a path of 246 units and one of 247 are marked that start with `start`.
 @when(test)
-fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) {
-    mut path = wide(heap, start)
+fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) -> Result<(), OutOfMemory> {
+    mut path = wide(heap, start)?
     while path.len() < 246 {
-        path.push(0x61)
+        path.push(0x61)?
     }
     assert(mark_of(&path).mark.is_empty())
-    path.push(0x61)
+    path.push(0x61)?
     let marked = mark_of(&path)
-    assert(marked.mark == wide(heap, mark).as_slice())
+    assert(marked.mark == wide(heap, mark)?.as_slice())
     assert(marked.replaced == replaced)
+    Ok(())
 }
 
-test "a long path is marked by what it starts with" fn(heap: Heap) {
-    check_mark(heap, "C:\\", "\\\\?\\", 0)
-    check_mark(heap, "\\\\s\\t\\", "\\\\?\\UNC\\", 2)
-    check_mark(heap, "\\\\.\\a\\", "\\\\?\\", 4)
-    check_mark(heap, "\\\\?\\C:\\", "", 0)
-    check_mark(heap, "\\??\\C:\\", "", 0)
+test "a long path is marked by what it starts with" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    check_mark(heap, "C:\\", "\\\\?\\", 0)?
+    check_mark(heap, "\\\\s\\t\\", "\\\\?\\UNC\\", 2)?
+    check_mark(heap, "\\\\.\\a\\", "\\\\?\\", 4)?
+    check_mark(heap, "\\\\?\\C:\\", "", 0)?
+    check_mark(heap, "\\??\\C:\\", "", 0)?
     check_mark(heap, "/a/", "", 0)
 }
 
-test "the names of a marked path start after its root" fn(heap: Heap) {
-    let start = |path: &Str| start_of_names(&wide(heap, path))
-    assert(start("C:\\a") == 0)
-    assert(start("\\\\s\\t\\a") == 0)
-    assert(start("\\\\?\\C:\\a\\b") == 7)
-    assert(start("\\??\\C:\\a") == 7)
-    assert(start("\\\\?\\UNC\\server\\share\\a") == 21)
-    assert(start("\\\\?\\C:") == 6)
+@when(test)
+fn start_of(heap: Heap, path: &Str) -> Result<usize, OutOfMemory> {
+    Ok(start_of_names(&wide(heap, path)?))
+}
+
+test "the names of a marked path start after its root" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(start_of(heap, "C:\\a")? == 0)
+    assert(start_of(heap, "\\\\s\\t\\a")? == 0)
+    assert(start_of(heap, "\\\\?\\C:\\a\\b")? == 7)
+    assert(start_of(heap, "\\??\\C:\\a")? == 7)
+    assert(start_of(heap, "\\\\?\\UNC\\server\\share\\a")? == 21)
+    assert(start_of(heap, "\\\\?\\C:")? == 6)
+    Ok(())
 }

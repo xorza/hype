@@ -18,7 +18,7 @@ struct Item {
     has_option: bool = false,
 }
 
-pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) {
+pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) -> Result<(), OutOfMemory> {
     let ask = &methods.foundation
     let menus = &methods.menu
     unsafe {
@@ -36,9 +36,9 @@ pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) {
             Item(title: "Show All", does: "unhideAllApplications:\0"),
             Item(title: "Quit ", has_name: true, does: "terminate:\0", key: "q"),
         ] {
-            mut title = String.from(heap, item.title)
+            mut title = String.from(heap, item.title)?
             if item.has_name {
-                title.append(name)
+                title.append(name)?
             }
             let title = methods.object.string(&title)
             let key = methods.object.string(item.key)
@@ -62,6 +62,7 @@ pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) {
         objc_release(first)
         objc_release(whole)
     }
+    Ok(())
 }
 
 /// That menu, the first in the bar. What a program shows after it is of `menu_bar`.

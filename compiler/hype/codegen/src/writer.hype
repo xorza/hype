@@ -106,37 +106,44 @@ pub struct Job {
 }
 
 impl<M: Machine> Writer<M> {
-    pub fn new(heap: Heap) -> Self {
-        Writer(
-            heap:,
-            asm: M.new(heap),
-            selected: Selected.new(heap),
-            allocator: Allocator.new(heap),
-            plan: Plan.new(heap),
-            frame: Frame.new(heap),
-            buffers: Buffers.new(heap),
-            scopes_of: Scopes.new(heap),
-            locator: Locator.new(heap),
-            names: Names.new(heap),
-            functions: Vec.new(heap),
-            code: Vec.new(heap),
-            links: Vec.new(heap),
-            lines: Vec.new(heap),
-            scopes: Vec.new(heap),
-            variables: Vec.new(heap),
-            spans: Vec.new(heap),
-            bases: Vec.new(heap),
-            saved: Vec.new(heap),
-            returns: Vec.new(heap),
-            symbols: String.new(heap),
+    pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
+        Ok(
+            Writer(
+                heap:,
+                asm: M.new(heap),
+                selected: Selected.new(heap),
+                allocator: Allocator.new(heap)?,
+                plan: Plan.new(heap),
+                frame: Frame.new(heap),
+                buffers: Buffers.new(heap),
+                scopes_of: Scopes.new(heap),
+                locator: Locator.new(heap),
+                names: Names.new(heap),
+                functions: Vec.new(heap),
+                code: Vec.new(heap),
+                links: Vec.new(heap),
+                lines: Vec.new(heap),
+                scopes: Vec.new(heap),
+                variables: Vec.new(heap),
+                spans: Vec.new(heap),
+                bases: Vec.new(heap),
+                saved: Vec.new(heap),
+                returns: Vec.new(heap),
+                symbols: String.new(heap),
+            ),
         )
     }
 
     /// Writes a function of the program.
-    pub fn write(self: &mut Self, job: Job, instance: InstanceId, function: &Function) {
+    pub fn write(
+        self: &mut Self,
+        job: Job,
+        instance: InstanceId,
+        function: &Function,
+    ) -> Result<(), OutOfMemory> {
         let error = match self.assemble(job, instance, function) {
             Ok(_) => {
-                self.tell(job, instance, function)
+                self.tell(job, instance, function)?
                 None
             },
             Err(error) => Some(error),
@@ -188,13 +195,18 @@ impl<M: Machine> Writer<M> {
     }
 
     /// Takes the function that the assembler holds, whose debug info is told, into the lists.
-    fn keep(self: &mut Self, job: Job, item: Item, error: Option<CodegenError>) {
+    fn keep(
+        self: &mut Self,
+        job: Job,
+        item: Item,
+        error: Option<CodegenError>,
+    ) -> Result<(), OutOfMemory> {
         let code = self.asm.code()
-        self.code.push_all(&code.bytes)
-        self.links.push_all(&code.links)
-        self.saved.push_all(&code.saved)
-        self.returns.push_all(&code.returns)
-        push_symbol(&mut self.symbols, job.program, item)
+        self.code.push_all(&code.bytes)?
+        self.links.push_all(&code.links)?
+        self.saved.push_all(&code.saved)?
+        self.returns.push_all(&code.returns)?
+        push_symbol(&mut self.symbols, job.program, item)?
         let ends = Ends(
             names: self.names.list.len(),
             code: self.code.len(),
@@ -212,14 +224,19 @@ impl<M: Machine> Writer<M> {
     }
 
     /// Adds what debug info tells of the function that the assembler holds.
-    fn tell(self: &mut Self, job: Job, instance: InstanceId, function: &Function) {
+    fn tell(
+        self: &mut Self,
+        job: Job,
+        instance: InstanceId,
+        function: &Function,
+    ) -> Result<(), OutOfMemory> {
         let program = job.program
         let code = self.asm.code()
         let calls = self.buffers.calls.as_slice()
         let size = code.bytes.len()
         self.buffers.spots.fill_up(size)
         let spots = &self.buffers.spots
-        self.scopes_of.fill(program, function, &code.rows, calls, size, spots.blocks_end)
+        self.scopes_of.fill(program, function, &code.rows, calls, size, spots.blocks_end)?
         for scope in &self.scopes_of.list {
             let call = match scope.call {
                 Some(call) => {
@@ -229,12 +246,12 @@ impl<M: Machine> Writer<M> {
                 },
                 None => None,
             }
-            self.scopes.push(ScopeAt(above: scope.above, call:))
+            self.scopes.push(ScopeAt(above: scope.above, call:))?
         }
         for nth in 0..code.rows.list.len() {
             let row = code.rows.list[nth]
             let place = line_place(program, &code.rows, instance, row.place)
-            self.lines.push(CodeLine(at: row.at, place:, scope: self.scopes_of.of_rows[nth]))
+            self.lines.push(CodeLine(at: row.at, place:, scope: self.scopes_of.of_rows[nth]))?
         }
         self.locator.fill(
             Known(
@@ -248,35 +265,39 @@ impl<M: Machine> Writer<M> {
                 checks: &self.buffers.checks.list,
                 size:,
             ),
-        )
+        )?
         let first = self.spans.len()
-        self.spans.push_all(&self.locator.spans)
+        self.spans.push_all(&self.locator.spans)?
         for NamedSpan(span:, name:) in &self.locator.named {
-            self.bases.push(NamedSpan(span: first + *span, name: *name))
+            self.bases.push(NamedSpan(span: first + *span, name: *name))?
         }
         for located in &self.locator.variables {
             let variable = function.variables[located.variable]
             let spans_end = first + located.spans_end
-            self.variables.push(VariableAt(variable:, scope: located.scope, spans_end:))
+            self.variables.push(VariableAt(variable:, scope: located.scope, spans_end:))?
         }
+        Ok(())
     }
 
     /// Names what runs the program.
-    fn main(self: &mut Self, job: Job) -> Main {
+    fn main(self: &mut Self, job: Job) -> Result<Main, OutOfMemory> {
         let program = job.program
-        let function = self.names.function(.Instance(job.entry))
+        let function = self.names.function(.Instance(job.entry))?
         let ret = program.signature_types(job.entry).ret
         let status = if repr(program, ret) == .Scalar(.Unit) {
             Status.Zero
         } else {
             Status.Returned
         }
-        let runtime = program.runtime_start().map(|runtime| self.names.function(.Instance(runtime)))
-        Main(runtime:, function:, status:)
+        let runtime = match program.runtime_start() {
+            Some(runtime) => Some(self.names.function(.Instance(runtime))?),
+            None => None,
+        }
+        Ok(Main(runtime:, function:, status:))
     }
 
     /// Writes a function that no source file holds.
-    pub fn write_runtime(self: &mut Self, job: Job, item: Item) {
+    pub fn write_runtime(self: &mut Self, job: Job, item: Item) -> Result<(), OutOfMemory> {
         let program = job.program
         let system = job.system
         self.asm.clear(.Near)
@@ -284,33 +305,36 @@ impl<M: Machine> Writer<M> {
             .Start => {
                 let is_linked = system == .Linux && job.calls_library
                 let then = if is_linked {
-                    Then.Library(self.names.function(.Main))
+                    Then.Library(self.names.function(.Main)?)
                 } else {
-                    Then.Run(self.main(job))
+                    Then.Run(self.main(job)?)
                 }
-                let words = self.names.data(.StartData)
-                self.asm.write_start(&mut self.names, system, Start(words:, then:))
+                let words = self.names.data(.StartData)?
+                self.asm.write_start(&mut self.names, system, Start(words:, then:))?
             },
             .Main => {
-                let main = self.main(job)
-                write_main(&mut self.asm, main, job.registers.results[0])
+                let main = self.main(job)?
+                write_main(&mut self.asm, main, job.registers.results[0])?
             },
             .Panic => {
-                let lock = program.panic_lock().map(|lock| self.names.function(.Instance(lock)))
-                self.asm.write_panic(&mut self.names, system, lock)
+                let lock = match program.panic_lock() {
+                    Some(lock) => Some(self.names.function(.Instance(lock))?),
+                    None => None,
+                }
+                self.asm.write_panic(&mut self.names, system, lock)?
             },
             .ThreadEntry(runtime) => {
-                let run = self.names.function(.Instance(runtime))
-                self.asm.write_thread_entry(&mut self.names, system, run)
+                let run = self.names.function(.Instance(runtime))?
+                self.asm.write_thread_entry(&mut self.names, system, run)?
             },
             .FaultEntry(runtime) => {
-                let run = self.names.function(.Instance(runtime))
-                self.asm.write_fault_entry(&mut self.names, system, run)
+                let run = self.names.function(.Instance(runtime))?
+                self.asm.write_fault_entry(&mut self.names, system, run)?
             },
-            .SignalReturn => self.asm.write_signal_return(),
+            .SignalReturn => self.asm.write_signal_return()?,
             .Instance(_) => panic("a function of the program that is named is built"),
         }
-        if !self.asm.finish() {
+        if !self.asm.finish()? {
             panic("the runtime is a few instructions")
         }
         assert(self.asm.code().rows.list.is_empty())
@@ -327,8 +351,8 @@ impl<M: Machine> Writer<M> {
         let program = job.program
         let registers = job.registers
         let linkage = program.linkage(program.instances[instance].def)
-        self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
-        self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
+        self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)?
+        self.allocator.allocate(function, &self.selected, registers, &mut self.plan)?
         if job.verify == .Every {
             if verify(self.heap, function, .Finished) is Err(fault) {
                 let path = instance_path(program, program.instances[instance])
@@ -340,7 +364,7 @@ impl<M: Machine> Writer<M> {
                 panic("the registers of `${path}` are wrong: ${fault}")
             }
         }
-        if !self.frame.lay_out(function, &self.selected, &self.plan) {
+        if !self.frame.lay_out(function, &self.selected, &self.plan)? {
             fail .FrameTooLarge(instance)
         }
         mut emitter = Emitter(
@@ -356,8 +380,8 @@ impl<M: Machine> Writer<M> {
         )
         for form in &[BranchForm.Near, .Far] {
             emitter.asm.clear(*form)
-            emitter.emit()
-            if emitter.asm.finish() {
+            emitter.emit()?
+            if emitter.asm.finish()? {
                 self.buffers.spots.move_places(&self.asm.code().shifts)
                 return Ok(())
             }
@@ -387,14 +411,15 @@ fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodeP
 }
 
 /// Appends the name a function has in the executable's symbols.
-fn push_symbol(out: &mut String, program: &Program, item: Item) {
+fn push_symbol(out: &mut String, program: &Program, item: Item) -> Result<(), OutOfMemory> {
     match item {
-        .Start => out.append("_start"),
-        .Main => out.append("run"),
-        .Panic => out.append("panic"),
-        .ThreadEntry(..) => out.append("thread"),
-        .FaultEntry(..) => out.append("fault"),
-        .SignalReturn => out.append("signal_return"),
-        .Instance(value) => out.append(instance_path(program, program.instances[value])),
+        .Start => out.append("_start")?,
+        .Main => out.append("run")?,
+        .Panic => out.append("panic")?,
+        .ThreadEntry(..) => out.append("thread")?,
+        .FaultEntry(..) => out.append("fault")?,
+        .SignalReturn => out.append("signal_return")?,
+        .Instance(value) => out.append(instance_path(program, program.instances[value]))?,
     }
+    Ok(())
 }

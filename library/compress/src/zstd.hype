@@ -15,11 +15,15 @@ export fn unpack<A: Alloc + Copy>(
     bytes_max: usize,
 ) -> Result<Vec<u8, A>, UnpackError> {
     // The window is of what it gives, and takes no more room.
-    Unpacking.new(alloc, Frames.new(alloc, 0xffff_ffff_ffff_ffff)).whole(bytes, 0, bytes_max)
+    Unpacking.new(alloc, Frames.new(alloc, 0xffff_ffff_ffff_ffff)?).whole(bytes, 0, bytes_max)
 }
 
 /// Packs `bytes`, with a checksum and how many they are. Who unpacks piece by piece keeps up to 4 MiB of them.
-export fn pack<A: Alloc + Copy>(alloc: A, bytes: &[u8], effort: Effort) -> Vec<u8, A> {
+export fn pack<A: Alloc + Copy>(
+    alloc: A,
+    bytes: &[u8],
+    effort: Effort,
+) -> Result<Vec<u8, A>, OutOfMemory> {
     pack_frame(alloc, bytes, effort)
 }
 
@@ -29,8 +33,8 @@ export struct Unpacker<A: Alloc = Heap> { unpacking: Unpacking<Frames<A>, A> }
 impl<A: Alloc + Copy> Unpacker<A> {
     /// One of which no more than `window_max` bytes may be asked. 8 MiB are what [every sender may count on](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.1.2), and
     /// files that were packed to be small ask for up to 128. It takes the memory only as it is given what fills it.
-    export fn new(alloc: A, window_max: usize) -> Unpacker<A> {
-        Unpacker(unpacking: Unpacking.new(alloc, Frames.new(alloc, u64.from(window_max))))
+    export fn new(alloc: A, window_max: usize) -> Result<Unpacker<A>, OutOfMemory> {
+        Ok(Unpacker(unpacking: Unpacking.new(alloc, Frames.new(alloc, u64.from(window_max))?)))
     }
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given

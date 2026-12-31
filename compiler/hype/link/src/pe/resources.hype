@@ -18,24 +18,24 @@ local comptime WINDOWED_MANIFEST: &Str =
 
 /// The directory of resources at `addr` with `manifest` alone in it: a table for its kind, its name and its language, each with
 /// one entry, then where its bytes are, and those.
-local fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
+local fn resources(heap: Heap, addr: usize, manifest: &Str) -> Result<File, OutOfMemory> {
     mut file = File.new(heap)
     // The language is none.
     for (at:, item: key) in [MANIFEST_KIND, MANIFEST_NAME, 0].iter().enumerate() {
         // No flags, no time and no version, then how many entries have a text and how many a number.
-        file.put_u32(0)
-        file.put_u32(0)
-        file.put_u32(0)
-        file.put_u16(0)
-        file.put_u16(1)
-        file.put_u32(*key)
+        file.put_u32(0)?
+        file.put_u32(0)?
+        file.put_u32(0)?
+        file.put_u16(0)?
+        file.put_u16(1)?
+        file.put_u32(*key)?
         let next = RESOURCE_TABLE_LEN * (at + 1)
-        file.put_u32(if at < 2 { next | LEADS_TO_TABLE } else { next })
+        file.put_u32(if at < 2 { next | LEADS_TO_TABLE } else { next })?
     }
-    file.put_u32(addr + file.len() + 16)
-    file.put_u32(manifest.len())
-    file.put_u32(0)
-    file.put_u32(0)
-    file.put_bytes(manifest.as_bytes())
-    file
+    file.put_u32(addr + file.len() + 16)?
+    file.put_u32(manifest.len())?
+    file.put_u32(0)?
+    file.put_u32(0)?
+    file.put_bytes(manifest.as_bytes())?
+    Ok(file.move())
 }

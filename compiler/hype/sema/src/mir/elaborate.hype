@@ -79,19 +79,19 @@ struct Added {
 
 impl Elaborator {
     /// The body with every drop decided.
-    pub fn run(program: &mut Program, mir: Mir, flow: &Dataflow) -> Mir {
-        let on = program.types.values.intern(.Bool(true))
-        let off = program.types.values.intern(.Bool(false))
-        let bool_ty = program.types.intern(.Bool)
+    pub fn run(program: &mut Program, mir: Mir, flow: &Dataflow) -> Result<Mir, OutOfMemory> {
+        let on = program.types.values.intern(.Bool(true))?
+        let off = program.types.values.intern(.Bool(false))?
+        let bool_ty = program.types.intern(.Bool)?
         let block_count = mir.blocks.len()
         mut elaborator = Elaborator(
             program:,
             flow:,
             mir: mir.move(),
             steps: Vec.new(program.heap),
-            runs: Vec.filled(program.heap, block_count, Run.new(0, 0)),
-            flagged: BitSet.new(program.heap, flow.paths.len()),
-            flags: Vec.filled(program.heap, flow.paths.len(), None),
+            runs: Vec.filled(program.heap, block_count, Run.new(0, 0))?,
+            flagged: BitSet.new(program.heap, flow.paths.len())?,
+            flags: Vec.filled(program.heap, flow.paths.len(), None)?,
             numbers: Vec.new(program.heap),
             kept_count: 0,
             added: Vec.new(program.heap),
@@ -103,29 +103,29 @@ impl Elaborator {
             on:,
             off:,
         )
-        elaborator.decide(program.heap)
+        elaborator.decide(program.heap)?
         for each in 0..flow.paths.len() {
             let path = MovePathId.new(each)
             if elaborator.flagged.contains(path) {
-                let flag = elaborator.mir.locals.push(Local(ty: bool_ty, name: None, known: None))
+                let flag = elaborator.mir.locals.push(Local(ty: bool_ty, name: None, known: None))?
                 elaborator.flags[path.index()] = Some(flag)
             }
         }
-        elaborator.rewrite(program.heap)
-        elaborator.mir.move()
+        elaborator.rewrite(program.heap)?
+        Ok(elaborator.mir.move())
     }
 
     /// Decides every `Drop`: its steps, and the paths whose flags they read. And numbers the
     /// blocks that stay.
-    fn decide(self: &mut Self, heap: Heap) {
-        mut walk = self.flow.walk(heap, &self.mir)
-        while walk.step(&self.mir) is Some(effect_def) {
+    fn decide(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
+        mut walk = self.flow.walk(heap, &self.mir)?
+        while walk.step(&self.mir)? is Some(effect_def) {
             if effect_def is .Drop(place) {
-                self.decide_drop(walk.at.block, place, &walk.state)
+                self.decide_drop(walk.at.block, place, &walk.state)?
             }
         }
         for block in self.mir.blocks.ids() {
-            self.numbers.push(BlockId.new(self.kept_count))
+            self.numbers.push(BlockId.new(self.kept_count))?
             let is_kept = match self.mir.blocks[block].terminator {
                 .Drop(next:, ..) => {
                     assert(next.index() == block.index() + 1)
@@ -137,42 +137,55 @@ impl Elaborator {
                 self.kept_count += 1
             }
         }
+        Ok(())
     }
 
     /// Decides the `Drop` of `place` that `block` ends in, where `state` holds.
-    fn decide_drop(self: &mut Self, block: BlockId, place: Place, state: &State) {
+    fn decide_drop(
+        self: &mut Self,
+        block: BlockId,
+        place: Place,
+        state: &State,
+    ) -> Result<(), OutOfMemory> {
         let start = self.steps.len()
         let found = self.flow.paths.find(&self.mir, place)
         if found.is_exact {
             let ty = self.mir.place_ty(self.program, place)
-            self.decide_path(found.path, place, ty, state)
+            self.decide_path(found.path, place, ty, state)?
         } else {
             // A field nothing moves, or what a reference refers to, holds its value
             // wherever the place it is in is written to.
-            self.steps.push(Step(place:, flag: None))
+            self.steps.push(Step(place:, flag: None))?
         }
         self.runs[block.index()] = Run.new(start, self.steps.len())
+        Ok(())
     }
 
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
     /// `state` says it may hold. One call inside another for each struct a struct holds,
     /// which is as deep as a type of the program is.
-    fn decide_path(self: &mut Self, path: MovePathId, place: Place, ty: TyId, state: &State) {
+    fn decide_path(
+        self: &mut Self,
+        path: MovePathId,
+        place: Place,
+        ty: TyId,
+        state: &State,
+    ) -> Result<(), OutOfMemory> {
         let flow = self.flow
         let paths = &flow.paths
         if !paths.with_inner(path).any(|inner| may_hold(state, inner)) {
-            return
+            return Ok(())
         }
         if !paths.with_inner(path).any(|inner| may_lack(state, inner)) {
-            self.steps.push(Step(place:, flag: None))
-            return
+            self.steps.push(Step(place:, flag: None))?
+            return Ok(())
         }
         // An enum is ended whole: what a pattern takes out of it, it takes apart before
         // anything ends, so its parts lack their values together.
         if paths.with_inner(path).count() == 1 || is_enum(self.program, ty) {
             self.flagged.insert(path)
-            self.steps.push(Step(place:, flag: Some(path)))
-            return
+            self.steps.push(Step(place:, flag: Some(path)))?
+            return Ok(())
         }
         // Some of its parts may hold a value and some none: each field for itself. One that
         // is no path holds what the path was last given or lost as a whole.
@@ -183,25 +196,26 @@ impl Elaborator {
             if !needs_drop(self.program, field_ty) {
                 continue
             }
-            let place = self.field(place, field)
+            let place = self.field(place, field)?
             if paths.field(path, .Field(field)) is Some(inner) {
-                self.decide_path(inner, place, field_ty, state)
+                self.decide_path(inner, place, field_ty, state)?
             } else if holds {
                 if lacks {
                     self.flagged.insert(path)
                 }
                 let flag = lacks.then(|| path)
-                self.steps.push(Step(place:, flag:))
+                self.steps.push(Step(place:, flag:))?
             }
         }
+        Ok(())
     }
 
     /// A field of a place.
-    fn field(self: &mut Self, of: Place, field: usize) -> Place {
+    fn field(self: &mut Self, of: Place, field: usize) -> Result<Place, OutOfMemory> {
         self.projection.clear()
-        self.projection.push_all(self.mir.projection(of))
-        self.projection.push(.Field(field))
-        Place(local: of.local, projection: self.mir.projections.push(&self.projection))
+        self.projection.push_all(self.mir.projection(of))?
+        self.projection.push(.Field(field))?
+        Ok(Place(local: of.local, projection: self.mir.projections.push(&self.projection)?))
     }
 
     fn flag(self: &Self, path: MovePathId) -> Option<LocalId> {
@@ -209,51 +223,58 @@ impl Elaborator {
     }
 
     /// Writes `value` to the flag of a path and of each path inside it that has one.
-    fn set_flags(self: &mut Self, path: MovePathId, value: bool, node: NodeId) {
+    fn set_flags(
+        self: &mut Self,
+        path: MovePathId,
+        value: bool,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
         let value = if value { self.on } else { self.off }
         for inner in self.flow.paths.with_inner(path) {
             if self.flag(inner) is Some(flag) {
                 let flag = Place.whole(flag)
                 let value = Rvalue.Use(.Const(value))
-                self.statements.push(.Assign(place: flag, value:))
-                self.nodes.push(node)
+                self.statements.push(.Assign(place: flag, value:))?
+                self.nodes.push(node)?
             }
         }
+        Ok(())
     }
 
     /// Writes what an effect does to the flags.
-    fn follow(self: &mut Self, effect_def: Effect, node: NodeId) {
+    fn follow(self: &mut Self, effect_def: Effect, node: NodeId) -> Result<(), OutOfMemory> {
         let paths = &self.flow.paths
         match effect_def {
             .Move(place) | .Deinit(place) => {
                 let moved = paths.find(&self.mir, place).path
-                self.set_flags(moved, false, node)
+                self.set_flags(moved, false, node)?
             },
             .Write(place) => {
                 let found = paths.find(&self.mir, place)
                 if found.is_exact {
-                    self.set_flags(found.path, true, node)
+                    self.set_flags(found.path, true, node)?
                 }
             },
             // A drop's flags are `false` after every step of it.
             .Read(..) | .Drop(..) => { },
         }
+        Ok(())
     }
 
     /// A block the drops add: its number.
-    fn add(self: &mut Self, added: Added) -> BlockId {
+    fn add(self: &mut Self, added: Added) -> Result<BlockId, OutOfMemory> {
         let block = self.kept_count + self.added.len()
-        self.added.push(added)
-        BlockId.new(block)
+        self.added.push(added)?
+        Ok(BlockId.new(block))
     }
 
     /// Writes the body again: each statement, then what it does to the flags, and each
     /// `Drop` as its steps.
-    fn rewrite(self: &mut Self, heap: Heap) {
+    fn rewrite(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
         let block_count = self.mir.blocks.len()
         // The block a call returns to, which is where the call's result is there from. Only
         // the call leads to it.
-        mut results = Vec<Option<Place>>.filled(heap, block_count, None)
+        mut results = Vec<Option<Place>>.filled(heap, block_count, None)?
         for block in &self.mir.blocks {
             match block.terminator {
                 .Call(dest:, next:, ..) => {
@@ -276,30 +297,30 @@ impl Elaborator {
                 for each in 0..self.flow.paths.local_count() {
                     let local = LocalId.new(each)
                     let is_param = Run.new(1, self.mir.param_count + 1).contains(each)
-                    self.set_flags(self.flow.paths.of_local(local), is_param, node)
+                    self.set_flags(self.flow.paths.of_local(local), is_param, node)?
                 }
             }
             if results[slot] is Some(dest) {
-                self.follow(.Write(dest), node)
+                self.follow(.Write(dest), node)?
             }
             for at in self.mir.points_of(id) {
-                effects_at(&self.mir, at, &mut effects)
+                effects_at(&self.mir, at, &mut effects)?
                 if at.statement == run.end() - run.start() {
                     // A call's arguments have left their places when it runs, and its result
                     // is there when it returns.
                     for effect_def in &effects {
                         if *effect_def is .Move(..) {
-                            self.follow(*effect_def, node)
+                            self.follow(*effect_def, node)?
                         }
                     }
                     break
                 }
                 let nth = run.start() + at.statement
                 let node = self.mir.nodes[nth]
-                self.statements.push(self.mir.statements[nth])
-                self.nodes.push(node)
+                self.statements.push(self.mir.statements[nth])?
+                self.nodes.push(node)?
                 for effect_def in &effects {
-                    self.follow(*effect_def, node)
+                    self.follow(*effect_def, node)?
                 }
             }
             let terminator = if terminator is .Drop(place:, next:) {
@@ -309,17 +330,17 @@ impl Elaborator {
                 }
                 let found = self.flow.paths.find(&self.mir, place)
                 let path = found.is_exact.then(|| found.path)
-                self.steps_to(steps, path, self.numbers[next.index()], node)
+                self.steps_to(steps, path, self.numbers[next.index()], node)?
             } else {
                 terminator.renumbered(
                     &self.numbers,
                     &self.mir.cases,
                     &mut self.cases,
                     &mut self.case_list,
-                )
+                )?
             }
             let end = self.statements.len()
-            blocks.push(Block(statements: Run.new(start, end), terminator:, node:)).drop()
+            blocks.push(Block(statements: Run.new(start, end), terminator:, node:))?.drop()
             start = end
         }
         assert(blocks.len() == self.kept_count)
@@ -327,16 +348,17 @@ impl Elaborator {
         for nth in 0..self.added.len() {
             let Added(cleared:, terminator:, node:) = self.added[nth]
             if cleared is Some(path) {
-                self.set_flags(path, false, node)
+                self.set_flags(path, false, node)?
             }
             let end = self.statements.len()
-            blocks.push(Block(statements: Run.new(start, end), terminator:, node:)).drop()
+            blocks.push(Block(statements: Run.new(start, end), terminator:, node:))?.drop()
             start = end
         }
         self.mir.blocks = blocks.move()
         self.mir.statements = replace(&mut self.statements, Vec.new(heap))
         self.mir.nodes = replace(&mut self.nodes, Vec.new(heap))
         self.mir.cases = replace(&mut self.cases, Slices.new(heap))
+        Ok(())
     }
 
     /// The end of a block whose `Drop` became `steps`, on the way to `next`: of the path
@@ -349,14 +371,14 @@ impl Elaborator {
         path: Option<MovePathId>,
         next: BlockId,
         node: NodeId,
-    ) -> Terminator {
+    ) -> Result<Terminator, OutOfMemory> {
         let has_flag = match path {
             Some(path) => self.flow.paths.with_inner(path).any(|inner| self.flag(inner) is Some(_)),
             None => false,
         }
         let cleared = if has_flag { path } else { None }
         mut after = if cleared is Some(_) {
-            self.add(Added(cleared:, terminator: .Goto(next), node:))
+            self.add(Added(cleared:, terminator: .Goto(next), node:))?
         } else {
             next
         }
@@ -369,15 +391,15 @@ impl Elaborator {
                 Some(flag) => {
                     let flag = self.flag(flag)
                     let flag = flag else { panic("a path a step reads the flag of has one") }
-                    let dropped = self.add(Added(cleared: None, terminator: ends, node:))
-                    let cases = self.cases.push(&[Case(value: 0, target: after)])
+                    let dropped = self.add(Added(cleared: None, terminator: ends, node:))?
+                    let cases = self.cases.push(&[Case(value: 0, target: after)])?
                     Terminator.Switch(value: .Copy(Place.whole(flag)), cases:, otherwise: dropped)
                 },
             }
             if nth == steps.start() {
-                return terminator
+                return Ok(terminator)
             }
-            after = self.add(Added(cleared: None, terminator:, node:))
+            after = self.add(Added(cleared: None, terminator:, node:))?
         }
         panic("a `Drop` that stays has a first step")
     }

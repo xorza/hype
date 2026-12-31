@@ -51,17 +51,17 @@ pub fn change(bytes: &mut Vec<u8>, edits: &[u32]) {
 }
 
 /// The start of the line of an entry, up to its time.
-pub fn show(out: &mut String, entry: &Entry) {
+pub fn show(out: &mut String, entry: &Entry) -> Result<(), OutOfMemory> {
     let kind = match entry.kind {
         .File => "F",
         .Folder => "D",
         .Link(_) => "L",
         .SameAs(_) => "S",
     }
-    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")
+    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")?
     match &entry.kind {
-        .Link(to) => out.append(" -> ${*to}"),
-        .SameAs(name) => out.append(" -> ${*name}"),
+        .Link(to) => out.append(" -> ${*to}")?,
+        .SameAs(name) => out.append(" -> ${*name}")?,
         _ => (),
     }
     out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")

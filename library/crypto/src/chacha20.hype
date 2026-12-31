@@ -243,7 +243,9 @@ fn xor_key_stream_blocks(
     }
 }
 
-test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: Heap) {
+test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let clear =
         "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
     let sealed =
@@ -255,15 +257,16 @@ test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: He
     for piece in &[1_usize, 63, 64, 65, 114] {
         mut cipher = Cipher.new(&key, &nonce)
         cipher.set_counter(1)
-        mut text = Vec.from_slice(heap, clear.as_bytes())
+        mut text = Vec.from_slice(heap, clear.as_bytes())?
         mut at = 0_usize
         while at < text.len() {
             let end = min(at + *piece, text.len())
             cipher.xor_key_stream(&mut text[at..end])
             at = end
         }
-        assert(hex(heap, &text).as_str() == sealed)
+        assert(hex(heap, &text)?.as_str() == sealed)
     }
+    Ok(())
 }
 
 /// The block of a counter, computed as RFC 8439, 2.3, writes it: one word after the other.
@@ -312,17 +315,17 @@ fn block_of(
 
 /// Holds the key stream from the block `first` on to that of its blocks one by one, whatever pieces it is asked for in.
 @when(test)
-fn held_to_blocks(heap: Heap, first: u32, blocks: u32) {
-    let key: Array<u8, 32> = array(&pattern(heap, KEY_SIZE))
-    let nonce: Array<u8, 12> = array(&pattern(heap, NONCE_SIZE))
+fn held_to_blocks(heap: Heap, first: u32, blocks: u32) -> Result<(), OutOfMemory> {
+    let key: Array<u8, 32> = array(&pattern(heap, KEY_SIZE)?)
+    let nonce: Array<u8, 12> = array(&pattern(heap, NONCE_SIZE)?)
     mut expected = Vec<u8>.new(heap)
     for block in 0..blocks {
-        expected.push_all(&block_of(&key, &nonce, first + block))
+        expected.push_all(&block_of(&key, &nonce, first + block))?
     }
     for piece in &[1_usize, 64, 65, 511, 512, 513, 5000] {
         mut cipher = Cipher.new(&key, &nonce)
         cipher.set_counter(first)
-        mut stream = Vec.filled(heap, expected.len(), 0_u8)
+        mut stream = Vec.filled(heap, expected.len(), 0_u8)?
         mut at = 0_usize
         while at < stream.len() {
             let end = min(at + *piece, stream.len())
@@ -333,14 +336,17 @@ fn held_to_blocks(heap: Heap, first: u32, blocks: u32) {
         // No block comes after the last there is, as it would be the first again.
         assert(cipher.overflow == (u64.from(first) + u64.from(blocks) == 1 << 32))
     }
+    Ok(())
 }
 
-test "eight blocks at once are each as it is alone, up to the last that there is" fn(heap: Heap) {
-    held_to_blocks(heap, 0, 25)
+test "eight blocks at once are each as it is alone, up to the last that there is" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    held_to_blocks(heap, 0, 25)?
     // The last blocks fill no buffer, or one that starts before them.
-    held_to_blocks(heap, 0xffff_ffff, 1)
-    held_to_blocks(heap, 0xffff_fffd, 3)
-    held_to_blocks(heap, 0xffff_fff8, 8)
+    held_to_blocks(heap, 0xffff_ffff, 1)?
+    held_to_blocks(heap, 0xffff_fffd, 3)?
+    held_to_blocks(heap, 0xffff_fff8, 8)?
     held_to_blocks(heap, 0xffff_fff5, 11)
 }
 

@@ -129,7 +129,7 @@ impl HonSource {
             if self.cursor.at == start {
                 fail self.cursor.broken()
             }
-            self.plain.append(&self.cursor.text[start..self.cursor.at])
+            self.plain.append(&self.cursor.text[start..self.cursor.at])?
             if !self.cursor.eat(0x5f) {
                 return Ok(())
             }
@@ -167,14 +167,14 @@ impl HonSource {
             }
             if self.cursor.eat(0x2e) {
                 is_whole = false
-                self.plain.append(".")
+                self.plain.append(".")?
                 self.digits_of(10)?
             }
             if self.cursor.eat(0x65) {
                 is_whole = false
-                self.plain.append("e")
+                self.plain.append("e")?
                 if self.cursor.eat(0x2d) {
-                    self.plain.append("-")
+                    self.plain.append("-")?
                 }
                 self.digits_of(10)?
             }
@@ -396,15 +396,15 @@ impl Source for HonSource {
             self.cursor.at += len else rest.len()
             let run = &self.cursor.text[start..self.cursor.at]
             if self.plain.is_empty() && self.cursor.peek() == Some(0x22) {
-                let text = String.from(self.cursor.heap, run)
+                let text = String.from(self.cursor.heap, run)?
                 self.cursor.at += 1
                 return Ok(text.move())
             }
-            self.plain.append(run)
+            self.plain.append(run)?
             let c = self.quoted(0x22)? else {
-                return Ok(String.from(self.cursor.heap, self.plain.as_str()))
+                return Ok(String.from(self.cursor.heap, self.plain.as_str())?)
             }
-            self.plain.append(c)
+            self.plain.append(c)?
         }
     }
 
@@ -414,7 +414,7 @@ impl Source for HonSource {
             fail ReadError.new(self.cursor.heap, .Malformed, written.at)
         }
         let sign = if written.is_negative { "-" } else { "" }
-        Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}"))
+        Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}")?)
     }
 
     fn is_some(self: &mut Self) -> Result<bool, ReadError> {
@@ -518,7 +518,7 @@ impl Source for HonSource {
         }
         self.brackets()?
         if count == 1 {
-            self.bare.push(self.cursor.depth)
+            self.bare.push(self.cursor.depth)?
         }
         Ok(true)
     }

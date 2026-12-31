@@ -32,7 +32,7 @@ bench "with cases" fn(bench: Bench) { }
 
 bench "no name of the module" fn(bench: Bench) { missing() }
 
-bench "sees what is built for it" fn(bench: Bench) { bench.move().run(|| word()) }
+bench "sees what is built for it" fn(bench: Bench) { bench.move().run(|| word()).drop() }
 
 test "does not see it" { word().drop() }
 

@@ -111,13 +111,17 @@ impl Net {
         at_most: usize,
         next: &mut async fn() -> Option<T>,
         job: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(T) + Sync,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
-            run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
-                let job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(T) = handed.job()
-                job{Clock, Net, Random, Tasks}(handed.take()).await()
-            }).await()
+            run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| {
+                unsafe {
+                    let job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(T) =
+                        handed.job()
+                    job{Clock, Net, Random, Tasks}(handed.take()).await()
+                }
+            }).await()?
         }
+        Ok(())
     }
 }
 

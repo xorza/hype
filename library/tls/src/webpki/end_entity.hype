@@ -59,7 +59,7 @@ impl EndEntityCert {
     ) -> Result<(), Error> {
         mut intermediates = Vec<Result<Cert, Error>>.new(heap)
         for cert in intermediate_certs {
-            intermediates.push(Cert.from_der(*cert))
+            intermediates.push(Cert.from_der(*cert))?
         }
         ChainOptions(
             eku: usage,

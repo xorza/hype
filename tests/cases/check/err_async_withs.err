@@ -2,7 +2,7 @@ src/main.hype:45:42: error: `locked` does not declare `Fs`, and what `files` hol
     with Fs = Fake() { files.lock(|file| file.size()) }
                                          ^^^^^^^^^^^
 src/main.hype:50:55: error: `boxed` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
-        let size: Box<fn() -> i32> = Box.new(heap, || file.size())
+        let size: Box<fn() -> i32> = Box.new(heap, || file.size())?
                                                       ^^^^^^^^^^^
 src/main.hype:56:40: error: `in_a_thread` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
     with Fs = Fake() { Threads.join(|| file.size(), || 1_i32).left }
@@ -14,5 +14,5 @@ src/main.hype:60:58: error: `waited` does not declare `Fs`, and what `file` hold
     with Fs = Fake() { read(file).await() + run(async || read(file).await()).await() }
                                                          ^^^^^^^^^^
 src/main.hype:69:25: error: `in_a_task` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
-        }, async |file| read(file).await().drop()).await()
+        }, async |file| read(file).await().drop()).await().drop()
                         ^^^^^^^^^^

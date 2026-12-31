@@ -180,77 +180,93 @@ fn escape(c: char, out: &mut Writer) {
 /// Holds the value of a magnitude in the type `name` to how it prints, `None` where the type does
 /// not hold it.
 @when(test)
-fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option<&Str>) {
+fn int_shows(
+    heap: Heap,
+    name: &Str,
+    magnitude: u64,
+    is_negative: bool,
+    expected: Option<&Str>,
+) -> Result<(), OutOfMemory> {
     match int_value(named(name), magnitude, is_negative) {
-        Some(value) => shows(heap, value, false, expected else { panic("the type holds it") }),
+        Some(value) => shows(heap, value, false, expected else { panic("the type holds it") })?,
         None => assert(expected is None),
     }
+    Ok(())
 }
 
 @when(test)
-fn float_shows(heap: Heap, ty: FloatType, decimal: &Str, is_negative: bool, expected: &Str) {
+fn float_shows(
+    heap: Heap,
+    ty: FloatType,
+    decimal: &Str,
+    is_negative: bool,
+    expected: &Str,
+) -> Result<(), OutOfMemory> {
     let value = float_value(ty, decimal, is_negative) else { panic("the type holds it") }
     shows(heap, value, false, expected)
 }
 
 @when(test)
-fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) {
+fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) -> Result<(), OutOfMemory> {
     let texts = StrInterner.new(heap)
-    let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))
+    let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))?
     assert(shown.as_str() == expected)
+    Ok(())
 }
 
-test "an integer fits its width exactly" fn(heap: Heap) {
+test "an integer fits its width exactly" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // 2^0 - 1 = 0 and -2^0 = -1.
-    int_shows(heap, "i1", 0, false, Some("0"))
-    int_shows(heap, "i1", 1, false, None)
-    int_shows(heap, "i1", 1, true, Some("-1"))
-    int_shows(heap, "i1", 2, true, None)
+    int_shows(heap, "i1", 0, false, Some("0"))?
+    int_shows(heap, "i1", 1, false, None)?
+    int_shows(heap, "i1", 1, true, Some("-1"))?
+    int_shows(heap, "i1", 2, true, None)?
     // 2^6 - 1 = 63 and -2^6 = -64.
-    int_shows(heap, "i7", 63, false, Some("63"))
-    int_shows(heap, "i7", 64, false, None)
-    int_shows(heap, "i7", 64, true, Some("-64"))
-    int_shows(heap, "i7", 65, true, None)
-    int_shows(heap, "u7", 127, false, Some("127"))
-    int_shows(heap, "u7", 128, false, None)
-    int_shows(heap, "u7", 0, true, Some("0"))
-    int_shows(heap, "u7", 1, true, None)
-    int_shows(heap, "i64", 1_u64 << 63, true, Some("-9223372036854775808"))
-    int_shows(heap, "i64", 1_u64 << 63, false, None)
-    int_shows(heap, "u64", 0xffff_ffff_ffff_ffff, false, Some("18446744073709551615"))
+    int_shows(heap, "i7", 63, false, Some("63"))?
+    int_shows(heap, "i7", 64, false, None)?
+    int_shows(heap, "i7", 64, true, Some("-64"))?
+    int_shows(heap, "i7", 65, true, None)?
+    int_shows(heap, "u7", 127, false, Some("127"))?
+    int_shows(heap, "u7", 128, false, None)?
+    int_shows(heap, "u7", 0, true, Some("0"))?
+    int_shows(heap, "u7", 1, true, None)?
+    int_shows(heap, "i64", 1_u64 << 63, true, Some("-9223372036854775808"))?
+    int_shows(heap, "i64", 1_u64 << 63, false, None)?
+    int_shows(heap, "u64", 0xffff_ffff_ffff_ffff, false, Some("18446744073709551615"))?
     // -1 in any signed width is all ones, and zero below zero is zero: one value, one id.
     let least = int_value(named("i1"), 1, true)
     assert(least == Some(.Int(ty: named("i1"), bits: 0xffff_ffff_ffff_ffff)))
     assert(int_value(named("i8"), 0, true) == int_value(named("i8"), 0, false))
+    Ok(())
 }
 
-test "a float is the nearest its type holds" fn(heap: Heap) {
-    float_shows(heap, .F64, "0.5", false, "0.5")
-    float_shows(heap, .F64, "2.5e-3", true, "-0.0025")
-    float_shows(heap, .F32, "5", false, "5.0")
+test "a float is the nearest its type holds" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    float_shows(heap, .F64, "0.5", false, "0.5")?
+    float_shows(heap, .F64, "2.5e-3", true, "-0.0025")?
+    float_shows(heap, .F32, "5", false, "5.0")?
     // The largest `f32` is 3.4028235e38, and the largest `f64` 1.7976931348623157e308.
-    float_shows(heap, .F32, "3.4028235e38", false, "3.4028235e38")
+    float_shows(heap, .F32, "3.4028235e38", false, "3.4028235e38")?
     assert(float_value(.F32, "3.5e38", false) is None)
-    float_shows(heap, .F64, "3.5e38", false, "3.5e38")
+    float_shows(heap, .F64, "3.5e38", false, "3.5e38")?
     assert(float_value(.F64, "1.8e308", true) is None)
     // Past the smallest is zero, which the type holds.
-    float_shows(heap, .F64, "1e-999", true, "-0.0")
+    float_shows(heap, .F64, "1e-999", true, "-0.0")?
     // The largest `f16`, 65504, which 65500 reads back as, and the first number that is as near to 65536.
-    float_shows(heap, .F16, "65519.9", true, "-65500.0")
+    float_shows(heap, .F16, "65519.9", true, "-65500.0")?
     assert(float_value(.F16, "65520", false) is None)
-    float_shows(heap, .F16, "0.1", false, "0.1")
-    float_shows(heap, .F16, "5.9e-8", false, "6e-8")
+    float_shows(heap, .F16, "0.1", false, "0.1")?
+    float_shows(heap, .F16, "5.9e-8", false, "6e-8")?
     // 0.1 is not exact, and each width rounds it for itself.
     assert(float_value(.F16, "0.1", false) == Some(.Float(ty: .F16, bits: 0x2e66)))
     let narrow = Some(Value.Float(ty: .F32, bits: u64.from(f32_bits(0.1))))
     assert(float_value(.F32, "0.1", false) == narrow)
     let wide = Some(Value.Float(ty: .F64, bits: f64_bits(0.1)))
     assert(float_value(.F64, "0.1", false) == wide)
+    Ok(())
 }
 
-test "the other values print as written" fn(heap: Heap) {
-    shows(heap, .Bool(true), false, "true")
-    shows(heap, .Unit, true, "()")
+test "the other values print as written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    shows(heap, .Bool(true), false, "true")?
+    shows(heap, .Unit, true, "()")?
     let cases = [
         (value: 'a', written: "'a'"),
         (value: '"', written: "'\"'"),
@@ -260,21 +276,22 @@ test "the other values print as written" fn(heap: Heap) {
         (value: '\u{301}', written: "'\\u{301}'"),
     ]
     for (value:, written:) in &cases {
-        shows(heap, .Char(*value), false, *written)
+        shows(heap, .Char(*value), false, *written)?
     }
     // `\$` before a `{` alone, and no escape for a `'`.
     mut texts = StrInterner.new(heap)
-    let text = Value.Text(texts.intern("a\"b\\ \n\t\0é' $5 \${x}\u{7f}"))
-    let shown = String.from(heap, ValueText(value: text, texts: &texts, is_typed: true))
+    let text = Value.Text(texts.intern("a\"b\\ \n\t\0é' $5 \${x}\u{7f}")?)
+    let shown = String.from(heap, ValueText(value: text, texts: &texts, is_typed: true))?
     assert(shown.as_str() == "\"a\\\"b\\\\ \\n\\t\\0é' $5 \\\${x}\\u{7f}\"")
+    Ok(())
 }
 
-test "a number prints with its type when asked" fn(heap: Heap) {
+test "a number prints with its type when asked" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let minus_three = int_value(named("i7"), 3, true) else { panic("the type holds it") }
-    shows(heap, minus_three, true, "-3_i7")
+    shows(heap, minus_three, true, "-3_i7")?
     let narrow = Value.Float(ty: .F32, bits: u64.from(f32_bits(1.5)))
-    shows(heap, narrow, true, "1.5_f32")
+    shows(heap, narrow, true, "1.5_f32")?
     let wide = Value.Float(ty: .F64, bits: f64_bits(-0.0))
-    shows(heap, wide, true, "-0.0_f64")
+    shows(heap, wide, true, "-0.0_f64")?
     shows(heap, .Bool(true), true, "true")
 }

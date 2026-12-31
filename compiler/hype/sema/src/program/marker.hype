@@ -168,7 +168,12 @@ impl Marked {
 /// Reports each of `attributes`, the markers of a `marked` in `file`, that says nothing of it, and
 /// each that is there already. Two of `@derive` name traits of their own, a second `@lang` is told where
 /// what it names is read, and two of the program's own differ in their types.
-pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, marked: Marked) {
+pub fn check_markers(
+    program: &mut Program,
+    file: FileId,
+    attributes: NodeList,
+    marked: Marked,
+) -> Result<(), OutOfMemory> {
     // One of a kind at most.
     mut firsts = Vec<(kind: MarkerKind, at: Location)>.new(program.heap)
     for nth in 0..attributes.len() {
@@ -182,17 +187,18 @@ pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, 
                         .Test(of) => .TestMarker(kind: of, at:),
                         _ => .Misplaced(kind:, at:),
                     }),
-                )
+                )?
                 .drop()
         } else if !(kind is .Derive | .Lang | .Own) {
             if firsts.iter().find(|first| first.kind == kind) is Some((at: first, ..)) {
                 let error = ResolveError.WrittenTwice(at:, first: *first)
-                program.report(.Resolve(error)).drop()
+                program.report(.Resolve(error))?.drop()
             } else {
-                firsts.push((kind:, at:))
+                firsts.push((kind:, at:))?
             }
         }
     }
+    Ok(())
 }
 
 /// Whether the marker `attribute` is `@layout(c)`: `text` is the file's.

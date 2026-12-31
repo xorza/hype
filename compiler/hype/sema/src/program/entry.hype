@@ -60,14 +60,14 @@ export struct Test {
 pub struct StartError { pub error: TyId, pub shown: TyId }
 
 impl StartError {
-    pub fn of(program: &mut Program, error: TyId) -> StartError {
+    pub fn of(program: &mut Program, error: TyId) -> Result<StartError, OutOfMemory> {
         let show = program.lang.get(.Show) else { panic("an error is shown by it") }
         let shown = program.types.intern(
             .Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
-        )
-        let error = program.types.intern(.Ref(mutability: .Shared, pointee: error))
-        let shown = program.types.intern(.Ref(mutability: .Shared, pointee: shown))
-        StartError(error:, shown:)
+        )?
+        let error = program.types.intern(.Ref(mutability: .Shared, pointee: error))?
+        let shown = program.types.intern(.Ref(mutability: .Shared, pointee: shown))?
+        Ok(StartError(error:, shown:))
     }
 }
 

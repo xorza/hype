@@ -32,6 +32,8 @@ export enum HttpError {
     TooManyRedirects,
     /// A redirect leads to what is no address.
     BadRedirect(error: UrlError),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 /// What of a message was too long.
@@ -125,15 +127,16 @@ impl HttpError {
 
 impl From<NetError> for HttpError {
     fn from(error: NetError) -> HttpError {
-        HttpError.Net(error)
+        if error == .OutOfMemory { HttpError.OutOfMemory } else { HttpError.Net(error) }
     }
 }
 
 impl From<TlsError> for HttpError {
     fn from(error: TlsError) -> HttpError {
         match error {
+            .Tls(.OutOfMemory) | .OutOfMemory => .OutOfMemory,
             .Tls(error) => .Tls(error),
-            .Net(error) => .Net(error),
+            .Net(error) => HttpError.from(error),
             .CutOff => .CutOff,
             // No call here connects by a name.
             _ => unreachable(),
@@ -179,7 +182,14 @@ impl Show for HttpError {
             .Tls(error) => out.write("${error}"),
             .TooManyRedirects => out.put("too many redirects"),
             .BadRedirect(error) => out.write("a redirect to nowhere: ${error}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for HttpError {
+    fn from(_error: OutOfMemory) -> HttpError {
+        HttpError.OutOfMemory
     }
 }
 

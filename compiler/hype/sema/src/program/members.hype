@@ -46,26 +46,40 @@ impl Members {
     }
 
     /// Adds `item`, named `name`, to the trait or the effect `of`, whose others were added just before.
-    pub fn push_item(self: &mut Self, of: DefId, name: Symbol, item: DefId) {
-        self.trait_items.insert(MemberKey(def: of, name:), item)
-        let run = grown(&mut self.items, self.trait_runs.get(&of), item)
+    pub fn push_item(
+        self: &mut Self,
+        of: DefId,
+        name: Symbol,
+        item: DefId,
+    ) -> Result<(), OutOfMemory> {
+        self.trait_items.insert(MemberKey(def: of, name:), item)?
+        let run = grown(&mut self.items, self.trait_runs.get(&of), item)?
         self.trait_runs.insert(of, run)
     }
 
     /// Adds `item`, named `name`, to the impl `block` of a trait, whose others were added just before.
-    pub fn push_impl_item(self: &mut Self, block: ImplId, name: Symbol, item: DefId) {
-        self.impl_items.insert(ImplItemKey(block:, name:), item)
-        let run = grown(&mut self.items, self.impl_runs.get(&block), item)
+    pub fn push_impl_item(
+        self: &mut Self,
+        block: ImplId,
+        name: Symbol,
+        item: DefId,
+    ) -> Result<(), OutOfMemory> {
+        self.impl_items.insert(ImplItemKey(block:, name:), item)?
+        let run = grown(&mut self.items, self.impl_runs.get(&block), item)?
         self.impl_runs.insert(block, run)
     }
 
     /// Adds what a type's block declares. Gives the one of the same name that is there, which stays.
-    pub fn declare(self: &mut Self, name: OwnedName, def: DefId) -> Option<DefId> {
+    pub fn declare(
+        self: &mut Self,
+        name: OwnedName,
+        def: DefId,
+    ) -> Result<Option<DefId>, OutOfMemory> {
         if self.own.get(&name) is Some(first) {
-            return Some(*first)
+            return Ok(Some(*first))
         }
-        self.own.insert(name, def)
-        None
+        self.own.insert(name, def)?
+        Ok(None)
     }
 
     /// The function that a type's `impl` blocks declare under a name.
@@ -122,21 +136,22 @@ impl Members {
     }
 
     /// Lists the functions of the traits by their names, once every item is added.
-    pub fn list_functions(self: &mut Self, defs: &Defs) {
+    pub fn list_functions(self: &mut Self, defs: &Defs) -> Result<(), OutOfMemory> {
         for item in &self.items {
             let Def(kind:, name:, parent:, ..) = defs[*item]
             if kind == .Fn && parent is .Trait(of) {
-                self.trait_functions.push(TraitFunction(name:, of:))
+                self.trait_functions.push(TraitFunction(name:, of:))?
             }
         }
         self.trait_functions.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
             .Equal => a.of.cmp(&b.of),
             order => order,
         })
+        Ok(())
     }
 
     /// The traits that have a function `name`, in their order.
-    pub fn traits_with(self: &Self, heap: Heap, name: Symbol) -> Vec<DefId> {
+    pub fn traits_with(self: &Self, heap: Heap, name: Symbol) -> Result<Vec<DefId>, OutOfMemory> {
         let functions = self.trait_functions.as_slice()
         let first = functions.count_before(|each| each.name < name)
         let end = functions.count_before(|each| each.name <= name)
@@ -145,7 +160,7 @@ impl Members {
 }
 
 /// Adds `item` to `items`, and gives the run of what it is of, which was `run`: the last there is.
-fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Run {
+fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Result<Run, OutOfMemory> {
     let end = items.len()
     let start = match run {
         Some(run) => {
@@ -154,20 +169,22 @@ fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Run {
         },
         None => end,
     }
-    items.push(item)
-    Run.new(start, end + 1)
+    items.push(item)?
+    Ok(Run.new(start, end + 1))
 }
 
-test "the items of a trait and of an impl are in the order written" fn(heap: Heap) {
+test "the items of a trait and of an impl are in the order written" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut members = Members.new(heap)
     let (a:, b:) = (a: Symbol.new(0), b: Symbol.new(1))
     let (first:, second:, third:) = (first: DefId.new(0), second: DefId.new(3), third: DefId.new(9))
-    members.push_item(first, a, DefId.new(1))
-    members.push_item(first, b, DefId.new(2))
-    members.push_item(second, a, DefId.new(4))
+    members.push_item(first, a, DefId.new(1))?
+    members.push_item(first, b, DefId.new(2))?
+    members.push_item(second, a, DefId.new(4))?
     let block = ImplId.new(7)
-    members.push_impl_item(block, b, DefId.new(5))
-    members.push_impl_item(block, a, DefId.new(6))
+    members.push_impl_item(block, b, DefId.new(5))?
+    members.push_impl_item(block, a, DefId.new(6))?
     assert(members.items_of(first) == &[DefId.new(1), DefId.new(2)])
     assert(members.items_of(second) == &[DefId.new(4)])
     assert(members.items_of(third).is_empty())
@@ -178,4 +195,5 @@ test "the items of a trait and of an impl are in the order written" fn(heap: Hea
     assert(members.item(third, a) is None)
     assert(members.impl_item(block, a) == Some(DefId.new(6)))
     assert(members.impl_item(ImplId.new(0), a) is None)
+    Ok(())
 }

@@ -61,7 +61,7 @@ fn floats{Out}() {
 }
 
 /// `abs`, `pow` and `round`, each at the ends of what it takes.
-fn library{Out}(heap: Heap) {
+fn library{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(run(-5_i32).abs() == 5)
     assert(run(5_i32).abs() == 5)
     assert(run(0_i64).abs() == 0)
@@ -96,14 +96,15 @@ fn library{Out}(heap: Heap) {
     let wholes = [0.5_f64, 1.5, 2.5, -0.5, -2.5, largest_below, -0.3, 4503599627370495.5]
     mut rounded = String.new(heap)
     for x in &wholes {
-        rounded.append("${run(*x).round()} ")
+        rounded.append("${run(*x).round()} ")?
     }
     for x in &[0.5_f32, 2.5, -1.5, 0.49999997, 8388607.5, 8388609.0] {
-        rounded.append("${run(*x).round()} ")
+        rounded.append("${run(*x).round()} ")?
     }
     Out.print(rounded.as_str())
     assert(run(9007199254740993.0_f64).round() == 9007199254740993.0)
     assert(run(1.0_f64 / 0.0).round() == 1.0 / 0.0)
+    Ok(())
 }
 
 comptime POWER: i32 = 3_i32.pow(4) - (-1_i32).abs()
@@ -168,11 +169,11 @@ fn bytes{Out}() {
     Out.print("${EARLY.low} ${EARLY.high}")
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     counts()
     floats()
     bytes()
-    library(heap)
+    library(heap)?
     assert(POWER == 80)
     assert(ONES == run(0xf0f0_u16).count_ones())
     assert(f64_bits(ROOT) == f64_bits(run(2.0_f64).sqrt()))
@@ -180,4 +181,5 @@ fn main{Out}(heap: Heap) {
     assert(f32_bits(LESS) == f32_bits(-0.0))
     assert(DIGEST == digest(run(200)))
     Out.print("${DIGEST}")
+    Ok(())
 }

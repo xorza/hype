@@ -74,52 +74,54 @@ pub struct Symbols {
 }
 
 impl Symbols {
-    pub fn new(heap: Heap, system: Os, alike: &Alike) -> Self {
-        Symbols(
-            heap:,
-            object: Object.new(heap),
-            system: system.library(),
-            alike:,
-            functions: Map.new(heap),
-            stands: Vec.filled(heap, alike.count, None),
-            queue: Vec.new(heap),
-            written: 0,
-            lines: Map.new(heap),
-            texts: Map.new(heap),
-            globals: Map.new(heap),
-            tables: Map.new(heap),
-            heap_state: None,
-            start_data: None,
-            imports: Map.new(heap),
-            sources: Map.new(heap),
-            inlinees: Map.new(heap),
-            types: Types.new(heap, system),
-            bases: Vec.new(heap),
-            resolved: Vec.new(heap),
-            names: Map.new(heap),
-            text: String.new(heap),
-            line: Vec.new(heap),
+    pub fn new(heap: Heap, system: Os, alike: &Alike) -> Result<Self, OutOfMemory> {
+        Ok(
+            Symbols(
+                heap:,
+                object: Object.new(heap),
+                system: system.library(),
+                alike:,
+                functions: Map.new(heap),
+                stands: Vec.filled(heap, alike.count, None)?,
+                queue: Vec.new(heap),
+                written: 0,
+                lines: Map.new(heap),
+                texts: Map.new(heap),
+                globals: Map.new(heap),
+                tables: Map.new(heap),
+                heap_state: None,
+                start_data: None,
+                imports: Map.new(heap),
+                sources: Map.new(heap),
+                inlinees: Map.new(heap),
+                types: Types.new(heap, system),
+                bases: Vec.new(heap),
+                resolved: Vec.new(heap),
+                names: Map.new(heap),
+                text: String.new(heap),
+                line: Vec.new(heap),
+            ),
         )
     }
 
     /// Holds room for what functions have that are added.
-    pub fn reserve(self: &mut Self, parts: FunctionParts) {
+    pub fn reserve(self: &mut Self, parts: FunctionParts) -> Result<(), OutOfMemory> {
         self.object.reserve(parts)
     }
 
     /// The id a function has in the object, or will have when it is written: that of the first one named of those that are
     /// the same.
-    pub fn function(self: &mut Self, item: Item) -> FunctionId {
+    pub fn function(self: &mut Self, item: Item) -> Result<FunctionId, OutOfMemory> {
         if self.named(item) is Some(id) {
-            return id
+            return Ok(id)
         }
         let id = FunctionId.new(self.queue.len())
-        self.queue.push(item)
+        self.queue.push(item)?
         match self.alike.set(item) {
             Some(set) => self.stands[set] = Some(id),
-            None => self.functions.insert(item, id),
+            None => self.functions.insert(item, id)?,
         }
-        id
+        Ok(id)
     }
 
     /// The id of a function that is named already.
@@ -132,18 +134,18 @@ impl Symbols {
 
     /// The function or the variable of a library, or of the system's where that is `None`, of the name C
     /// has it under: imported once, however often it is named.
-    fn import(self: &mut Self, name: &Str, library: Option<&Str>) -> ImportId {
+    fn import(self: &mut Self, name: &Str, library: Option<&Str>) -> Result<ImportId, OutOfMemory> {
         let library = library else self.system else {
             panic("a name of no library is refused where the system has none")
         }
         // No name of either has a space in it.
-        let key = String.from(self.heap, "${name} ${library}")
+        let key = String.from(self.heap, "${name} ${library}")?
         if self.imports.get(key.as_str()) is Some(id) {
-            return *id
+            return Ok(*id)
         }
-        let id = self.object.add_import(name, library)
-        self.imports.insert(key.move(), id)
-        id
+        let id = self.object.add_import(name, library)?
+        self.imports.insert(key.move(), id)?
+        Ok(id)
     }
 
     /// The first function named that the object does not hold yet.
@@ -152,90 +154,102 @@ impl Symbols {
     }
 
     /// What a name of a function's code is in the object.
-    fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
-        SymbolRef.Datum(match named {
-            .Function(item) => return .Function(self.function(item)),
-            .Moved => return .Moved,
-            .Import(name:, library:) => {
-                let library = library.map(|library| names.text_of(library))
-                return .Import(self.import(names.text_of(name), library))
-            },
-            .Line(key:, line:) => self.line(key, names.text_of(line)),
-            .Text(text) => self.told(names.text_of(text)),
-            .Data(name) => match name {
-                .Import(..) => panic("what is of a library is no data of the program"),
-                .Text(id) => self.text(program, id),
-                .Global(id) => self.global(program, id),
-                .Table(id) => self.table(program, id),
-                .HeapState(runtime) => self.heap_state(program, runtime),
-                .StartData => self.start_data(),
-                .Function(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn =>
-                    panic("a function is no data"),
-            },
-        })
+    fn resolve(
+        self: &mut Self,
+        program: &Program,
+        names: &Names,
+        named: Named,
+    ) -> Result<SymbolRef, OutOfMemory> {
+        Ok(
+            SymbolRef.Datum(match named {
+                .Function(item) => return Ok(.Function(self.function(item)?)),
+                .Moved => return Ok(.Moved),
+                .Import(name:, library:) => {
+                    let library = library.map(|library| names.text_of(library))
+                    return Ok(.Import(self.import(names.text_of(name), library)?))
+                },
+                .Line(key:, line:) => self.line(key, names.text_of(line))?,
+                .Text(text) => self.told(names.text_of(text))?,
+                .Data(name) => match name {
+                    .Import(..) => panic("what is of a library is no data of the program"),
+                    .Text(id) => self.text(program, id)?,
+                    .Global(id) => self.global(program, id)?,
+                    .Table(id) => self.table(program, id)?,
+                    .HeapState(runtime) => self.heap_state(program, runtime)?,
+                    .StartData => self.start_data()?,
+                    .Function(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn =>
+                        panic("a function is no data"),
+                },
+            }),
+        )
     }
 
     /// Adds the next function named: its code, and where that was written, which a function of no file has none of,
     /// with the calls in it that what they call stands in the place of.
-    pub fn add(self: &mut Self, program: &Program, function: WrittenFunction) {
+    pub fn add(
+        self: &mut Self,
+        program: &Program,
+        function: WrittenFunction,
+    ) -> Result<(), OutOfMemory> {
         self.resolved.clear()
         for named in function.named {
-            let symbol = self.resolve(program, function.names, *named)
-            self.resolved.push(symbol)
+            let symbol = self.resolve(program, function.names, *named)?
+            self.resolved.push(symbol)?
         }
         let start = self.object.code_len()
         assert(start % FUNCTION_ALIGN == 0)
         // The object gives a function what was added before it.
         for reg in function.saved {
-            self.object.add_saved(*reg)
+            self.object.add_saved(*reg)?
         }
         for at in function.returns {
-            self.object.add_return(*at)
+            self.object.add_return(*at)?
         }
         if function.lines.is_empty() {
             let row = Row(offset: start, place: None, scope: None)
-            self.object.add_row(row)
+            self.object.add_row(row)?
         }
         let first = self.object.scopes.len()
         for nth in 0..function.lines.len() {
             let CodeLine(at:, place:, scope:) = function.lines[nth]
             let row = Row(
                 offset: start + at,
-                place: Some(self.place(program, place)),
+                place: Some(self.place(program, place)?),
                 scope: in_object(first, scope),
             )
-            self.object.add_row(row)
+            self.object.add_row(row)?
         }
         for scope in function.scopes {
             let kind = match scope.call {
                 Some(call) => {
-                    let inlinee = self.inlinee(program, call.instance)
-                    let place = self.place(program, call.place)
+                    let inlinee = self.inlinee(program, call.instance)?
+                    let place = self.place(program, call.place)?
                     ScopeKind.Call(InlinedCall(function: inlinee, place:))
                 },
                 None => .Block,
             }
-            self.object.add_scope(Scope(kind:, above: in_object(first, scope.above))).drop()
+            self.object.add_scope(Scope(kind:, above: in_object(first, scope.above)))?.drop()
         }
         // Where the writer's first span of the function is in the object.
         let first_span = self.object.shown_count()
         for variable in function.variables {
             let end = first_span + variable.spans_end - function.first_span
-            self.variable(program, *variable, in_object(first, variable.scope), end)
+            self.variable(program, *variable, in_object(first, variable.scope), end)?
         }
-        self.object.add_shown(function.spans)
+        self.object.add_shown(function.spans)?
         for NamedSpan(span:, name:) in function.bases {
-            self.bases.push(NamedSpan(span: first_span + *span - function.first_span, name: *name))
+            self.bases.push(NamedSpan(span: first_span + *span - function.first_span, name: *name))?
         }
-        let id = self.object.add_function(function.symbol, function.code, function.caller)
+        let id = self.object.add_function(function.symbol, function.code, function.caller)?
         assert(id.index() == self.written)
         self.written += 1
         for link in function.links {
             let target = self.resolved[link.target.index() - function.first_name]
             self.object.add_relocation(
                 Relocation(offset: start + link.at, kind: link.kind, target:),
-            )
+            )?
         }
+        Ok(())
     }
 
     /// Adds a variable of the function added next, whose shown spans end at `end`.
@@ -245,7 +259,7 @@ impl Symbols {
         at: VariableAt,
         scope: Option<Id<Scope>>,
         end: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let variable = at.variable
         let mir = program.mir(variable.instance)
         let (name:, ty:) = match variable.named {
@@ -258,12 +272,12 @@ impl Symbols {
         let name = match self.names.get(&name) {
             Some(name) => *name,
             None => {
-                let text = self.object.add_name(program.text(name))
-                self.names.insert(name, text)
+                let text = self.object.add_name(program.text(name))?
+                self.names.insert(name, text)?
                 text
             },
         }
-        let ty = self.types.of(program, &mut self.object, ty)
+        let ty = self.types.of(program, &mut self.object, ty)?
         let kind = if is_param(program, variable) {
             VariableKind.Parameter
         } else {
@@ -287,94 +301,106 @@ impl Symbols {
     }
 
     /// The object, once every function is in it.
-    pub fn finish(mut self: Self, program: &Program) -> Object {
-        self.types.describe_all(program, &mut self.object)
+    pub fn finish(mut self: Self, program: &Program) -> Result<Object, OutOfMemory> {
+        self.types.describe_all(program, &mut self.object)?
         for NamedSpan(span:, name:) in &self.bases {
             self.object.base_shown(*span, self.base(*name))
         }
-        self.object.move()
+        Ok(self.object.move())
     }
 
-    fn place(self: &mut Self, program: &Program, at: LinePlace) -> SourcePlace {
-        SourcePlace(source: self.source(program, at.file), line: at.line, col: at.col)
+    fn place(
+        self: &mut Self,
+        program: &Program,
+        at: LinePlace,
+    ) -> Result<SourcePlace, OutOfMemory> {
+        Ok(SourcePlace(source: self.source(program, at.file)?, line: at.line, col: at.col))
     }
 
     /// A function that stands in the place of a call: one, however many calls that is.
-    fn inlinee(self: &mut Self, program: &Program, instance: InstanceId) -> Id<Inlinee> {
+    fn inlinee(
+        self: &mut Self,
+        program: &Program,
+        instance: InstanceId,
+    ) -> Result<Id<Inlinee>, OutOfMemory> {
         if self.inlinees.get(&instance) is Some(inlinee) {
-            return *inlinee
+            return Ok(*inlinee)
         }
         let at = program.def_location(program.instances[instance].def)
         let start = program.sources.files()[at.file].line_col(at.span.start())
-        let source = self.source(program, at.file)
+        let source = self.source(program, at.file)?
         let declared = SourcePlace(source:, line: start.line + 1, col: start.col + 1)
         let name = instance_path(program, program.instances[instance])
         self.text.clear()
-        self.text.append(name)
-        let inlinee = self.object.add_inlinee(&self.text, declared)
-        self.inlinees.insert(instance, inlinee)
-        inlinee
+        self.text.append(name)?
+        let inlinee = self.object.add_inlinee(&self.text, declared)?
+        self.inlinees.insert(instance, inlinee)?
+        Ok(inlinee)
     }
 
-    fn source(self: &mut Self, program: &Program, file: FileId) -> Id<Source> {
+    fn source(self: &mut Self, program: &Program, file: FileId) -> Result<Id<Source>, OutOfMemory> {
         if self.sources.get(&file) is Some(source) {
-            return *source
+            return Ok(*source)
         }
         self.text.clear()
-        self.text.append(run_file(program, file))
-        let source = self.object.add_source(&self.text)
-        self.sources.insert(file, source)
-        source
+        self.text.append(run_file(program, file))?
+        let source = self.object.add_source(&self.text)?
+        self.sources.insert(file, source)?
+        Ok(source)
     }
 
     /// The line of a panic: one datum, however many checks print it.
-    fn line(self: &mut Self, key: LineKey, line: &Str) -> DatumId {
+    fn line(self: &mut Self, key: LineKey, line: &Str) -> Result<DatumId, OutOfMemory> {
         if self.lines.get(&key) is Some(datum) {
-            return *datum
+            return Ok(*datum)
         }
-        let datum = self.told(line)
-        self.lines.insert(key, datum)
-        datum
+        let datum = self.told(line)?
+        self.lines.insert(key, datum)?
+        Ok(datum)
     }
 
     /// A line that the runtime prints: how many bytes it has, in [`LINE_LEN_SIZE`] of them, and then these. So the code of a check passes
     /// one address, and holds no length.
-    fn told(self: &mut Self, line: &Str) -> DatumId {
+    fn told(self: &mut Self, line: &Str) -> Result<DatumId, OutOfMemory> {
         self.line.clear()
-        self.line.resize(LINE_LEN_SIZE, 0)
+        self.line.resize(LINE_LEN_SIZE, 0)?
         u32.from(line.len()).put_le(&mut self.line)
-        self.line.push_all(line.as_bytes())
+        self.line.push_all(line.as_bytes())?
         self.object.add_datum(&self.line, 1, .ReadOnly)
     }
 
     /// The text of a string literal: one datum, however many places name it.
-    fn text(self: &mut Self, program: &Program, text: Symbol) -> DatumId {
+    fn text(self: &mut Self, program: &Program, text: Symbol) -> Result<DatumId, OutOfMemory> {
         if self.texts.get(&text) is Some(datum) {
-            return *datum
+            return Ok(*datum)
         }
         let bytes = program.text(text).as_bytes()
-        let datum = self.object.add_datum(bytes, 1, .ReadOnly)
-        self.texts.insert(text, datum)
-        datum
+        let datum = self.object.add_datum(bytes, 1, .ReadOnly)?
+        self.texts.insert(text, datum)?
+        Ok(datum)
     }
 
     /// The program's data `global`: one datum, however many places name it.
-    fn global(self: &mut Self, program: &Program, global: GlobalId) -> DatumId {
+    fn global(
+        self: &mut Self,
+        program: &Program,
+        global: GlobalId,
+    ) -> Result<DatumId, OutOfMemory> {
         mut open = Vec<(datum: DatumId, global: GlobalId)>.new(self.heap)
-        let made = self.datum_of(program, global, &mut open)
+        let made = self.datum_of(program, global, &mut open)?
         while open.pop() is Some((datum:, global:)) {
             for link in program.data.get(global).links {
                 let target = match link.target {
-                    .Text(text) => self.text(program, text),
-                    .Global(global) => self.datum_of(program, global, &mut open),
+                    .Text(text) => self.text(program, text)?,
+                    .Global(global) => self.datum_of(program, global, &mut open)?,
                 }
                 let target = DataTarget.Address(datum: target, offset: usize.from(link.offset))
                 self.object.add_data_relocation(
                     DataRelocation(datum:, offset: usize.from(link.at), target:),
-                )
+                )?
             }
         }
-        made
+        Ok(made)
     }
 
     /// The datum of `global`. One made here is put in `open` where it refers to others.
@@ -383,20 +409,20 @@ impl Symbols {
         program: &Program,
         global: GlobalId,
         open: &mut Vec<(datum: DatumId, global: GlobalId)>,
-    ) -> DatumId {
+    ) -> Result<DatumId, OutOfMemory> {
         if self.globals.get(&global) is Some(datum) {
-            return *datum
+            return Ok(*datum)
         }
         let (ty:, bytes:, links:) = program.data.get(global)
         let layout = layout(program, ty) else { panic("a comptime value's type is no error") }
         let align = usize.from(layout.align)
         let kind = if links.is_empty() { DatumKind.ReadOnly } else { DatumKind.Addresses }
-        let datum = self.object.add_datum(bytes, align, kind)
-        self.globals.insert(global, datum)
+        let datum = self.object.add_datum(bytes, align, kind)?
+        self.globals.insert(global, datum)?
         if !links.is_empty() {
-            open.push((datum:, global:))
+            open.push((datum:, global:))?
         }
-        datum
+        Ok(datum)
     }
 
     /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
@@ -404,69 +430,73 @@ impl Symbols {
     /// calls, which a call adds to the table's address, or to the table of a `dyn` that this one's is
     /// taken as. That of an `async fn` ends with where the room of the closure's run starts. One datum,
     /// however many places make it.
-    fn table(self: &mut Self, program: &Program, table: VTableId) -> DatumId {
+    fn table(self: &mut Self, program: &Program, table: VTableId) -> Result<DatumId, OutOfMemory> {
         if self.tables.get(&table) is Some(datum) {
-            return *datum
+            return Ok(*datum)
         }
         let instances = program.tables.slots(table)
-        let upcasts = vtable_upcasts(program, table)
+        let upcasts = vtable_upcasts(program, table)?
         let layout = layout(program, program.tables[table].ty) else {
             panic("a type a table is of has its layout")
         }
         mut file = File.new(self.heap)
-        file.put_u64(usize.from(layout.size))
-        file.put_u64(usize.from(layout.align))
-        file.pad_to(usize.from(slot_offset(instances.len() + upcasts.len())))
+        file.put_u64(usize.from(layout.size))?
+        file.put_u64(usize.from(layout.align))?
+        file.pad_to(usize.from(slot_offset(instances.len() + upcasts.len())))?
         if program.tables[table].is_async(program) {
             assert(file.bytes.len() <= usize.from(TABLE_ROOM))
-            file.pad_to(usize.from(TABLE_ROOM))
-            file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))
+            file.pad_to(usize.from(TABLE_ROOM))?
+            file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))?
         }
-        let datum = self.object.add_datum(&file.bytes, 8, .ReadOnly)
+        let datum = self.object.add_datum(&file.bytes, 8, .ReadOnly)?
         mut targets = Vec<DataTarget>.new(self.heap)
         for instance in instances {
-            targets.push(.Distance(self.function(.Instance(*instance))))
+            targets.push(.Distance(self.function(.Instance(*instance))?))?
         }
         // Of a trait that this one's builds on, so no table leads back to itself.
         for upcast in &upcasts {
-            targets.push(.DatumDistance(self.table(program, *upcast)))
+            targets.push(.DatumDistance(self.table(program, *upcast)?))?
         }
         for nth in 0..targets.len() {
             let offset = usize.from(slot_offset(nth))
-            self.object.add_data_relocation(DataRelocation(datum:, offset:, target: targets[nth]))
+            self.object.add_data_relocation(DataRelocation(datum:, offset:, target: targets[nth]))?
         }
-        self.tables.insert(table, datum)
-        datum
+        self.tables.insert(table, datum)?
+        Ok(datum)
     }
 
     /// The block of the library's heap, of the type `runtime`, `runtime_alloc` or
     /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
     /// one state the library declares so. One datum, however many calls name it.
-    fn heap_state(self: &mut Self, program: &Program, runtime: InstanceId) -> DatumId {
+    fn heap_state(
+        self: &mut Self,
+        program: &Program,
+        runtime: InstanceId,
+    ) -> Result<DatumId, OutOfMemory> {
         if self.heap_state is Some(datum) {
-            return datum
+            return Ok(datum)
         }
         let state = program.pointee(program.signature_types(runtime).params[0])
         let layout = layout(program, state) else {
             panic("the heap's state is a struct with no error")
         }
-        let datum = self.zeros(usize.from(layout.size), usize.from(layout.align))
+        let datum = self.zeros(usize.from(layout.size), usize.from(layout.align))?
         self.heap_state = Some(datum)
-        datum
+        Ok(datum)
     }
 
     /// The words `start_data` gives, every byte zero as the program starts.
-    fn start_data(self: &mut Self) -> DatumId {
+    fn start_data(self: &mut Self) -> Result<DatumId, OutOfMemory> {
         if self.start_data is Some(datum) {
-            return datum
+            return Ok(datum)
         }
-        let datum = self.zeros(8 * usize.from(START_WORDS), 8)
+        let datum = self.zeros(8 * usize.from(START_WORDS), 8)?
         self.start_data = Some(datum)
-        datum
+        Ok(datum)
     }
 
-    fn zeros(self: &mut Self, size: usize, align: usize) -> DatumId {
-        let zeros = Vec.filled(self.heap, size, 0_u8)
+    fn zeros(self: &mut Self, size: usize, align: usize) -> Result<DatumId, OutOfMemory> {
+        let zeros = Vec.filled(self.heap, size, 0_u8)?
         self.object.add_datum(&zeros, align, .Writable)
     }
 }
@@ -476,10 +506,13 @@ fn in_object(first: usize, scope: Option<Id<CodeScope>>) -> Option<Id<Scope>> {
     Some(Id.new(first + scope?.index()))
 }
 
-test "what names no library is of the system's, also where another names that" fn(heap: Heap) {
-    let alike = Alike.find(heap, &[])
-    mut symbols = Symbols.new(heap, .Windows, &alike)
-    let first = symbols.import("GetLastError", None)
-    assert(symbols.import("GetLastError", Some(KERNEL32)) == first)
-    assert(symbols.import("GetLastError", Some("ntdll.dll")) != first)
+test "what names no library is of the system's, also where another names that" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let alike = Alike.find(heap, &[])?
+    mut symbols = Symbols.new(heap, .Windows, &alike)?
+    let first = symbols.import("GetLastError", None)?
+    assert(symbols.import("GetLastError", Some(KERNEL32))? == first)
+    assert(symbols.import("GetLastError", Some("ntdll.dll"))? != first)
+    Ok(())
 }

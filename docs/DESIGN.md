@@ -228,16 +228,18 @@ with Log = FileLog.new(&file) { run() }             // who writes this has {Fs}
 ### Allocators
 
 ```
-fn main{Fs}(heap: Heap) {                        // the heap comes in as an argument
+fn main{Fs}(heap: Heap) -> Result<(), IoError> { // the heap comes in as an argument
     mut names = Vec<String>.new(heap)            // a container is given its allocator, and keeps it
-    names.push(make_name(heap))                  // so adding needs none
+    names.push(make_name(heap)?)?                // so adding needs none, and tells where there is no more memory
 
-    let arena = Arena.new(heap)
+    let arena = Arena.new(heap)?
     mut tmp = Vec<i32, &Arena>.new(&arena)       // tied to arena
     mut ids = Vec<u32, &Arena>.new(&arena)       // a second container on the same arena
+    Ok(())
 }                                                // tmp and ids are freed before arena
 
-export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> String<A> { ... }    // a library's function
+// a library's function
+export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> Result<String<A>, OutOfMemory> { ... }
 ```
 
 - **There is no global allocator. A function allocates only by an allocator that it is given, or by one that a value it is given holds**, as `names.push(x)` by that of `names`. A container remembers its own, as it is freed at the end of its block, where there is nowhere else to get one from. A program makes no `Heap`: `main`, a test and comptime code are given it. The runtime of `std` alone asks for memory with none, in `unsafe` code, for what the system wants of it.
@@ -247,6 +249,18 @@ export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> String<A> { ... }    // 
 - **The allocator is part of the container's type**: `Vec<T>` is on the heap, `Vec<T, &Arena>` on an arena. So the compiler stops a container from outliving its arena.
 - `Heap` takes zero bytes, so a heap container stores nothing for it. An arena container stores a reference.
 - Memory is allocated through `&arena`, as several containers live on one arena. Allocators are written in unsafe code.
+
+**Where there is no more memory**
+
+- **An allocation that fails is an error like any other, `OutOfMemory`, of every allocator, the heap too.** Whatever asks for memory gives a `Result`, `names.push(x)?`, so a program goes on after any that fails: a server refuses one request and serves the next. As in [Zig](https://ziglang.org/documentation/master/#Heap-Allocation-Failure).
+  - Refused: a panic, by which a library ends the program that uses it; a call that reports beside one that panics, as Rust's [`try_reserve`](https://rust-lang.github.io/rfcs/2116-alloc-me-maybe.html), two ways to do one thing, of which libraries take the shorter; an error that belongs to the allocator, by which code on the heap still panics.
+  - Cost: each function that allocates, or calls one that does, returns a `Result`: a third of those of the compiler and the library.
+- **What asks for nothing says so by its type.** `Vec.new(heap)` gives a `Vec`, as it takes its first memory with its first value. `Arena.new(heap)` gives a `Result`.
+- **What failed changed nothing, and a value that was to be added ends**, as in the [`Vec` of Rust in Linux](https://rust.docs.kernel.org/src/kernel/alloc/kvec.rs.html). Who wants to keep the value calls `reserve` first, after which the adding does not fail. A must-close value is given back.
+- **An error type of a function that allocates has a variant `OutOfMemory`, and a `From` for it**, so `?` converts it. One that holds another's lifts it out of that by its `From`, so it is in one place, and a `match` for it misses none. A function that gives an `Option` and allocates gives a `Result` of one: `None` says that there is no such value.
+- **A text reports once, at its end.** A `Show` writes to a `Writer` and returns nothing. The `String` that is written to takes no more once there is no memory, and `append` tells it.
+- **A destructor and a function that closes ask for no memory**, as they have nobody to tell. What an end needs is asked for as the thing is made. The one exception is a `TempFolder`, which has to list what it takes away: it leaves what there is no memory to list.
+- **Two ends are a panic still**: that of a program out of stack, and of one with no memory to start.
 
 ### Destructors
 
@@ -324,11 +338,11 @@ n = 2
   - Cost: who owns a value is decided first. An index, where it is no such id, may name what took the place of what is gone. Versions of a value that share parts of it end together, are copied, or are counted by `unsafe` code of the program's own.
 
 ```
-let b = Box.new(heap, Circle(r: 2.0))
+let b = Box.new(heap, Circle(r: 2.0))?
 b.area()                                     // used as a reference to what it holds
 let c = b.move().into_value()                // gives the value, and frees the memory
-let s: Box<dyn Shape> = Box.new(heap, c.move())
-let table = primes.move().into_box().leak()  // a &[u32], for as long as the program runs
+let s: Box<dyn Shape> = Box.new(heap, c.move())?
+let table = primes.move().into_box()?.leak() // a &[u32], for as long as the program runs
 ```
 
 - **`Box<T, A>` owns one value in memory of the allocator `A`, and is used as a reference to it**, with nothing written: `b.name`, `b.area()`, `b[i]`, and `*b` for the whole. No other type is reached through so. What it holds is not moved out through it: `b.move().into_value()` gives the value and frees the memory, where the value has a size of its own. A `Box` of a type that implements a trait, of a closure or function, or of an array is taken where a `Box` of the `dyn`, of the `fn` or of the slice is expected, with the same allocator.
@@ -347,7 +361,7 @@ let table = primes.move().into_box().leak()  // a &[u32], for as long as the pro
 
 ```
 let (left:, right:) = Threads.join(|| sum(&a), || sum(&b))    // both borrow, and have ended here
-Threads.each(&mut chunks, |c| step(c))
+Threads.each(&mut chunks, |c| step(heap, c))?                 // each asks for memory of its own
 
 async fn both{Net, Tasks}() -> Result<Pages, NetError> {
     let (left:, right:) = Tasks.join(
@@ -357,7 +371,7 @@ async fn both{Net, Tasks}() -> Result<Pages, NetError> {
     Ok(Pages(a: left?, b: right?))
 }
 
-counts.lock(|c| c.push(x))                                    // a Mutex holds its lock for the closure
+counts.lock(|c| c.push(x))?                                   // a Mutex holds its lock for the closure
 next.add(1)                                                   // an Atomic takes none
 ```
 
@@ -403,7 +417,7 @@ fn start(shape: Box<dyn Shape + Send>)                     // a value that moves
 Tasks.each(heap, 10_000,
     async || next(&listener).await(),
     async |stream| serve(stream.move()).await(),
-).await()
+).await()?
 
 // The task leaves by `?` once its time is up, closing what it must.
 let page = Tasks.timeout(Duration.from_s(5), async || fetch(url).await()).await()?
@@ -426,13 +440,14 @@ let page = Tasks.timeout(Duration.from_s(5), async || fetch(url).await()).await(
 **What a task takes in memory**
 
 ```
-async fn crawl{Net}(heap: Heap, url: &Str, depth: u32) {
-    if depth == 0 { return }
-    let page = fetch(url).await()
+async fn crawl{Net}(heap: Heap, url: &Str, depth: u32) -> Result<(), Error> {
+    if depth == 0 { return Ok(()) }
+    let page = fetch(url).await()?
     for link in page.links() {
-        let next = Box.new(heap, async || crawl(heap, link, depth - 1).await())
-        next().await()
+        let next = Box.new(heap, async || crawl(heap, link, depth - 1).await())?
+        next().await()?
     }
+    Ok(())
 }
 ```
 
@@ -724,7 +739,8 @@ mut n = 0_usize                         // `mut n = 0` is an error, whatever a l
   - A closure's parameter is told by an argument after the closure too, `applied(|a, b| b, 1_u8, name)`, as that is one statement. What needs its type in the closure's body asks for it before that, and is an error.
   - The library writes a type once, on the call that takes its arguments, `Vec<String>.new(heap)`, and on the name where none does, `mut found: Option<i32> = None`.
   - Refused: a type taken from what later lines do, as Rust's, by which a reader looks below for what a name holds, and an error stands far from its cause.
-- **A value of a generic struct or enum takes the arguments that its place states**, and each part of it is given to what it holds there: `let all: Option<&[u8]> = Some(&buf)`, `Ok(Box.new(heap, dog))` where a `Result<Box<dyn Animal>, E>` is returned. So what does not fit is told of itself, and not the whole value.
+- **A value of a generic struct or enum takes the arguments that its place states**, and each part of it is given to what it holds there: `let all: Option<&[u8]> = Some(&buf)`, `Ok(Box.new(heap, dog)?)` where a `Result<Box<dyn Animal>, E>` is returned. So what does not fit is told of itself, and not the whole value.
+  - What stands before a `?`, an `else` or a `catch` holds what its place states: a closure in `let job: Box<fn(i32) -> i32> = Box.new(heap, |n| n + 1)?` takes an `i32`.
   - An operator's first operand takes none, `Scaled(by: x) * 2.0`, as an operator may give a type other than it is given.
 - **A pattern of a `match`, an `is`, a `for` or a closure binds names that do not change**, and a `mut` before one is of that one alone. `let` has no place there.
 - **A binding may take a name that is already visible**: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block.
@@ -830,12 +846,12 @@ mut counter = 0_i32                // error outside a function
 - **A name that a `use` brings in and that nothing in its file reads is a warning**, ``nothing in this file reads `swap` ``, in the package being built: such a line is what an edit leaves behind. rustc [warns of it too](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#unused-imports). What a condition leaves out and a `test` read a name as the rest does, since another target or `hype test` has it, and a trait is read by a call of a method that has the name of one of its own.
   - Refused: an error, as [Go's](https://go.dev/doc/faq#unused_variables_and_imports), which stops a program that is being written.
   - Cost: a name that a field or a binding has too is taken for read.
-- **Without `use`, a file sees what the language names and 17 names of the library**, as with [Rust's prelude](https://doc.rust-lang.org/std/prelude/index.html).
+- **Without `use`, a file sees what the language names and 18 names of the library**, as with [Rust's prelude](https://doc.rust-lang.org/std/prelude/index.html).
   - Of the language: the number types, `bool`, `char`, `Str`, `Fmt`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`.
-  - Of the library: `Vec`, `String`, `Map`, `Set`, `Box`, `Heap`, `Copy`, `Eq`, `Ord`, `Hash`, `Show`, `Writer`, `Iterator`, `From`, `assert`, `panic` and `unreachable`. No package adds to them, no effect is among them, and a `use` of one says nothing and is an error.
+  - Of the library: `Vec`, `String`, `Map`, `Set`, `Box`, `Heap`, `OutOfMemory`, `Copy`, `Eq`, `Ord`, `Hash`, `Show`, `Writer`, `Iterator`, `From`, `assert`, `panic` and `unreachable`. No package adds to them, no effect is among them, and a `use` of one says nothing and is an error.
   - Any other name takes a `use`, `Out` among them, and an error for one that is missing shows the line that brings it.
   - Refused: a `use` for each, 28% of all such lines.
-- **A name the language declares is declared by nothing else**: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`. One of the 17 may be, as a program has a `Map` or a `Box` of its own, and then stands for that in its file.
+- **A name the language declares is declared by nothing else**: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`. One of the 18 may be, as a program has a `Map` or a `Box` of its own, and then stands for that in its file.
 - **A file declares a name once**: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
 
 **Who sees an item**
@@ -1023,9 +1039,9 @@ fn store(p: Player)        // takes ownership
 normalize(&mut a)
 for p in &mut players { p.hp = 100 }
 
-mut v = Vec.from(alloc, [1_i32, 2, 3])
+mut v = Vec.from(alloc, [1_i32, 2, 3])?
 let first = &v[0]
-v.push(4)                  // error: v is borrowed by first
+v.push(4)?                 // error: v is borrowed by first
 Out.print(first)
 ```
 
@@ -1039,11 +1055,11 @@ struct Vec2 { x: f32, y: f32 }
 
 let n = count                    // copy: a number
 let b = a.move()                 // move; a is no longer available
-let c = b.clone()                // copy that allocates; b stays
+let c = b.clone()?               // copy that allocates; b stays
 let r = &b                       // borrow
 let d = b                        // error: Player is not copyable
 
-players.push(c.move())
+players.push(c.move())?
 let app = window.move().open()   // a method that takes its value
 store(make_player())             // a value in no place needs no word
 big_table.drop()                 // free memory before the end of the block
@@ -1547,8 +1563,8 @@ let s: &Str = "hello"
 mut t = String.new(alloc)
 
 Out.print("${p.name}: ${p.hp} hp")                      // straight to output, no memory needed
-let line = String.from(heap, "${p.name}: ${p.hp} hp")   // build a string on the heap
-log.append("${p.name} died at ${pos.x}, ${pos.y}")      // append to an existing string
+let line = String.from(heap, "${p.name}: ${p.hp} hp")?  // build a string on the heap
+log.append("${p.name} died at ${pos.x}, ${pos.y}")?     // append to an existing string
 
 Out.print("${items.len()} ${m.get("x")}")   // any expression on one line, with a text in it too
 Out.print("${price:.2} ${id:x} ${n:5}")     // precision, hex, width
@@ -1668,8 +1684,8 @@ apply(if is_fast { add } else { slow_add })
 struct Rule { check: &fn(&Player) -> bool }             // borrowed: cannot outlive the closure
 struct Button { label: String, on_click: Box<fn{dyn Out}()> }
 
-fn make_adder(heap: Heap, n: i32) -> Box<fn(i32) -> i32> {
-    Box.new(heap, move |x| x + n)
+fn make_adder(heap: Heap, n: i32) -> Result<Box<fn(i32) -> i32>, OutOfMemory> {
+    Ok(Box.new(heap, move |x| x + n)?)
 }
 
 fn press{Out}(b: &Button) {
@@ -1803,10 +1819,10 @@ struct Matrix<T, R: usize, C: usize> { ... }
 **With the heap**
 
 ```
-comptime WORD_COUNT = fn(heap: Heap) -> usize {
+comptime WORD_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
     mut seen = Map<&Str, ()>.new(heap)
-    for word in &WORDS { seen.insert(*word, ()) }
-    seen.len()
+    for word in &WORDS { seen.insert(*word, ())? }
+    Ok(seen.len())
 }
 ```
 
@@ -1815,7 +1831,7 @@ comptime WORD_COUNT = fn(heap: Heap) -> usize {
 - **Where it returns a `Result`, the binding holds the value, and an error is one of the compiler**, by what it shows, as `main` and a test [end by the error they return](#tests-and-benches). So what may fail is written with `?`, as anywhere. A `Result` of an expression that is no such function is a value as any other.
   - Cost: such a function gives its binding no `Result` to hold.
 - **It states its result, and no type stands after the binding's name**, as `comptime A: T = fn(heap: Heap) -> T` would say one thing twice. Nor has it a `from`: what it gives can refer to nothing but the program's data.
-- **What it allocates ends with it**, but for what its result refers to: `found.move().into_box().leak()` is the program's data, each block written there once, however many refer to it. That is what `leak` says as a program runs too, so one function serves both.
+- **What it allocates ends with it**, but for what its result refers to: `found.move().into_box()?.leak()` is the program's data, each block written there once, however many refer to it. That is what `leak` says as a program runs too, so one function serves both.
   - Refused: a function for compile time beside it, as Rust's [`const_make_global`](https://doc.rust-lang.org/std/vec/struct.Vec.html).
 - **A result holds no `Vec`, `Map` or `Box`**, whose destructor would free, as the program runs, what no allocator gave. What it refers to in the heap is of types that are `Copy`, or texts, as [all such data](#data-known-at-compile-time): an `Atomic` there would be changed in memory that is only read.
 - **Any other `comptime` value has no function around it**, so `return`, `fail` and `?` in one are errors, as `break` outside a loop is: one that needs an early way out is written as such a function.
@@ -1916,10 +1932,10 @@ fn show<T>{Out}(x: &T) {
 }
 
 trait Clone {
-    fn clone(self: &Self) -> Self {
+    fn clone(self: &Self) -> Result<Self, OutOfMemory> {
         match self {
             comptime for v in Self.variants {   // an arm for each variant; a struct has one
-                v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>().clone() })
+                v(a) => Ok(v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? }))
             }
         }
     }
@@ -1998,7 +2014,7 @@ impl<T> Columns<T> {
 }
 
 mut cols = Columns<Player>.new(heap)
-cols.hp.push(100)
+cols.hp.push(100)?
 ```
 
 - **A type cannot be changed after it is declared, and an attribute never changes one.** A new type is built from an existing one by a generic struct with `comptime for` and `comptime if` in its body, and an enum has none. Inside such a loop the field name is an expression. Methods of the original type do not carry over.

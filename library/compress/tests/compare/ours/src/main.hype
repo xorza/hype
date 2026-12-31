@@ -18,49 +18,51 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     let input = In.read_text(heap)?
     mut output = String.new(heap)
     for line in input.as_str().lines() {
-        match answer(heap, line) {
-            Some(bytes) if bytes.is_empty() => output.append("-"),
-            Some(bytes) => output.append("${hex.of(&bytes)}"),
-            None => output.append("error"),
+        match answer(heap, line)? {
+            Some(bytes) if bytes.is_empty() => output.append("-")?,
+            Some(bytes) => output.append("${hex.of(&bytes)}")?,
+            None => output.append("error")?,
         }
-        output.append("\n")
+        output.append("\n")?
     }
     Out.write(output.as_str().as_bytes())
 }
 
-fn answer(heap: Heap, line: &Str) -> Option<Vec<u8>> {
+fn answer(heap: Heap, line: &Str) -> Result<Option<Vec<u8>>, OutOfMemory> {
     mut words = line.split(" ")
-    let operation = words.next()?
-    let format = match words.next()? {
+    let operation = words.next() else { return Ok(None) }
+    let format = match (words.next() else { return Ok(None) }) {
         "zstd" => Format.Zstd,
         "raw" => .Deflate(.Raw),
         "zlib" => .Deflate(.Zlib),
         "gzip" => .Deflate(.Gzip),
         _ => panic("no such format"),
     }
-    let effort = match words.next()? {
+    let effort = match (words.next() else { return Ok(None) }) {
         "fast" => Effort.Fast,
         "default" => .Default,
         "best" => .Best,
         _ => panic("no such effort"),
     }
-    let bytes = match words.next()? {
+    let bytes = match (words.next() else { return Ok(None) }) {
         "-" => Vec.new(heap),
         text => hex.read(heap, text) catch _ { panic("bytes were to be there") },
     }
     match operation {
-        "pack" => Some(match format {
-            .Zstd => zstd.pack(heap, &bytes, effort),
-            .Deflate(format) => format.pack(heap, &bytes, effort),
-        }),
+        "pack" => Ok(
+            Some(match format {
+                .Zstd => zstd.pack(heap, &bytes, effort)?,
+                .Deflate(format) => format.pack(heap, &bytes, effort)?,
+            }),
+        ),
         "unpack" => {
             let unpacked = match format {
                 .Zstd => zstd.unpack(heap, &bytes, BYTES_MAX),
                 .Deflate(format) => format.unpack(heap, &bytes, BYTES_MAX),
             }
             match unpacked.move() {
-                Ok(text) => Some(text.move()),
-                Err(_) => None,
+                Ok(text) => Ok(Some(text.move())),
+                Err(_) => Ok(None),
             }
         },
         _ => panic("no such operation"),

@@ -20,7 +20,12 @@ impl Widened {
         }
     }
 
-    fn read(self: &Self, b: &mut Building, nth: usize, value: ValueId) -> ValueId {
+    fn read(
+        self: &Self,
+        b: &mut Building,
+        nth: usize,
+        value: ValueId,
+    ) -> Result<ValueId, OutOfMemory> {
         b.push(.Widened(is_upper: nth == 1, value:), self.class)
     }
 }
@@ -34,10 +39,10 @@ local fn of_two(
     class: Class,
     lhs: ValueId,
     rhs: ValueId,
-) -> ValueId {
+) -> Result<ValueId, OutOfMemory> {
     let by = Widened.of(bytes)
-    let first = by_two(b, op, &by, 0, lhs, rhs)
-    let last = if by.count == 2 { Some(by_two(b, op, &by, 1, lhs, rhs)) } else { None }
+    let first = by_two(b, op, &by, 0, lhs, rhs)?
+    let last = if by.count == 2 { Some(by_two(b, op, &by, 1, lhs, rhs)?) } else { None }
     b.push(.Narrowed(low: first, high: last), class)
 }
 
@@ -48,17 +53,22 @@ fn by_two(
     nth: usize,
     lhs: ValueId,
     rhs: ValueId,
-) -> ValueId {
-    let lhs = by.read(b, nth, lhs)
-    let rhs = by.read(b, nth, rhs)
+) -> Result<ValueId, OutOfMemory> {
+    let lhs = by.read(b, nth, lhs)?
+    let rhs = by.read(b, nth, rhs)?
     b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), by.class)
 }
 
 /// `a * b + c` of the parts of the first `bytes` of vectors of `f16`, rounded once.
-local fn mul_add(b: &mut Building, bytes: u64, class: Class, of: Array<ValueId, 3>) -> ValueId {
+local fn mul_add(
+    b: &mut Building,
+    bytes: u64,
+    class: Class,
+    of: Array<ValueId, 3>,
+) -> Result<ValueId, OutOfMemory> {
     let by = Widened.of(bytes)
-    let first = odd_mul_add(b, &by, 0, of)
-    let last = if by.count == 2 { Some(odd_mul_add(b, &by, 1, of)) } else { None }
+    let first = odd_mul_add(b, &by, 0, of)?
+    let last = if by.count == 2 { Some(odd_mul_add(b, &by, 1, of)?) } else { None }
     b.push(.Narrowed(low: first, high: last), class)
 }
 
@@ -66,48 +76,70 @@ local fn mul_add(b: &mut Building, bytes: u64, class: Class, of: Array<ValueId, 
 /// next to that whose last bit is one, where it is none itself
 /// ([Boldo and Melquiond](https://doi.org/10.1109/TC.2007.70819)). An `f32` has the product exactly, and what the
 /// sum loses is [the sum of two of its own](https://en.wikipedia.org/wiki/2Sum).
-fn odd_mul_add(b: &mut Building, by: &Widened, nth: usize, of: Array<ValueId, 3>) -> ValueId {
+fn odd_mul_add(
+    b: &mut Building,
+    by: &Widened,
+    nth: usize,
+    of: Array<ValueId, 3>,
+) -> Result<ValueId, OutOfMemory> {
     let class = by.class
-    let first = by.read(b, nth, of[0])
-    let second = by.read(b, nth, of[1])
-    let added = by.read(b, nth, of[2])
-    let product = floats(b, .Mul, class, first, second)
-    let sum = floats(b, .Add, class, product, added)
-    let of_added = floats(b, .Sub, class, sum, product)
-    let of_product = floats(b, .Sub, class, sum, of_added)
-    let lost_product = floats(b, .Sub, class, product, of_product)
-    let lost_added = floats(b, .Sub, class, added, of_added)
-    let lost = floats(b, .Add, class, lost_product, lost_added)
+    let first = by.read(b, nth, of[0])?
+    let second = by.read(b, nth, of[1])?
+    let added = by.read(b, nth, of[2])?
+    let product = floats(b, .Mul, class, first, second)?
+    let sum = floats(b, .Add, class, product, added)?
+    let of_added = floats(b, .Sub, class, sum, product)?
+    let of_product = floats(b, .Sub, class, sum, of_added)?
+    let lost_product = floats(b, .Sub, class, product, of_product)?
+    let lost_added = floats(b, .Sub, class, added, of_added)?
+    let lost = floats(b, .Add, class, lost_product, lost_added)?
 
     // Of an infinity and a NaN what is lost is a NaN, which is not above zero.
-    let zero = filled(b, class, 0)
-    let unsigned = filled(b, class, 0x7fff_ffff)
-    let size = bits(b, .And, class, lost, unsigned)
-    let is_lost = floats(b, .Lt, class, zero, size)
+    let zero = filled(b, class, 0)?
+    let unsigned = filled(b, class, 0x7fff_ffff)?
+    let size = bits(b, .And, class, lost, unsigned)?
+    let is_lost = floats(b, .Lt, class, zero, size)?
     // Where the sum is further from zero than the exact number, it is the one before.
-    let differs = bits(b, .Xor, class, lost, sum)
-    let is_past = shifted(b, .I32, class, differs)
-    let is_past = bits(b, .And, class, is_past, is_lost)
-    let nearer = bits(b, .Add, class, sum, is_past)
-    let last = shifted(b, .U32, class, is_lost)
+    let differs = bits(b, .Xor, class, lost, sum)?
+    let is_past = shifted(b, .I32, class, differs)?
+    let is_past = bits(b, .And, class, is_past, is_lost)?
+    let nearer = bits(b, .Add, class, sum, is_past)?
+    let last = shifted(b, .U32, class, is_lost)?
     bits(b, .Or, class, nearer, last)
 }
 
-fn floats(b: &mut Building, op: VectorOp, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
+fn floats(
+    b: &mut Building,
+    op: VectorOp,
+    class: Class,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> Result<ValueId, OutOfMemory> {
     b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), class)
 }
 
-fn bits(b: &mut Building, op: VectorOp, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
+fn bits(
+    b: &mut Building,
+    op: VectorOp,
+    class: Class,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> Result<ValueId, OutOfMemory> {
     b.push(.Vector(op:, lanes: .I32, lhs:, rhs:), class)
 }
 
-fn filled(b: &mut Building, class: Class, number: u64) -> ValueId {
-    let value = b.word(number)
+fn filled(b: &mut Building, class: Class, number: u64) -> Result<ValueId, OutOfMemory> {
+    let value = b.word(number)?
     b.push(.Splat(lanes: .U32, value:), class)
 }
 
 /// The highest bit of each part, as all of its bits or as its lowest one.
-fn shifted(b: &mut Building, lanes: Lanes, class: Class, value: ValueId) -> ValueId {
-    let count = b.word(31)
+fn shifted(
+    b: &mut Building,
+    lanes: Lanes,
+    class: Class,
+    value: ValueId,
+) -> Result<ValueId, OutOfMemory> {
+    let count = b.word(31)?
     b.push(.VectorShift(op: .Shr, lanes:, value:, count:), class)
 }

@@ -23,7 +23,7 @@ impl TempFolder {
                 Ok(Some(folder)) if path.is_absolute(folder) =>
                     return TempFolder.new_in(heap, folder),
                 Ok(_) => { },
-                Err(_) => fail .NotUtf8,
+                Err(why) => fail IoError.from(why),
             }
         }
         TempFolder.new_in(heap, &Fs.temp_folder(heap)?)
@@ -46,7 +46,7 @@ impl TempFolder {
         path.move()
     }
 
-    /// Takes it away with all it holds. What the system does not let go stays there, with no word of it.
+    /// Takes it away with all it holds. What the system does not let go stays there, with no word of it, as does what there is no memory to list.
     export fn close{Fs}(self: Self) {
         let TempFolder(heap:, path:, fs:) = self
         fs.remove_all(heap, &path).drop()

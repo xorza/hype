@@ -20,20 +20,21 @@ pub comptime LINE_LEN_SIZE: usize = 4
 pub comptime NOT_MOVED: &Str = "the system does not let the program write its own addresses\n"
 
 /// Runs the program's `main` and leaves its status in `result`, where a function returns a number.
-pub fn run<M: Machine>(asm: &mut M, main: Main, result: AnyReg) {
+pub fn run<M: Machine>(asm: &mut M, main: Main, result: AnyReg) -> Result<(), OutOfMemory> {
     let Main(runtime:, function:, status:) = main
     if runtime is Some(runtime) {
-        asm.call(runtime)
+        asm.call(runtime)?
     }
-    asm.call(function)
+    asm.call(function)?
     if status == .Zero {
-        asm.constant(result, 0)
+        asm.constant(result, 0)?
     }
+    Ok(())
 }
 
 /// Writes what the C library calls as its `main`, on Linux: the program's, whose status it returns.
-pub fn write_main<M: Machine>(asm: &mut M, main: Main, result: AnyReg) {
-    asm.enter(&[], 0)
-    run(asm, main, result)
+pub fn write_main<M: Machine>(asm: &mut M, main: Main, result: AnyReg) -> Result<(), OutOfMemory> {
+    asm.enter(&[], 0)?
+    run(asm, main, result)?
     asm.leave(&[], 0)
 }

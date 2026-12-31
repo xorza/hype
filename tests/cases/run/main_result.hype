@@ -8,7 +8,7 @@ use core.io_error.IoError
 use std.out.Out
 
 fn main{Out}(heap: Heap) -> Result<u8, IoError> {
-    let kept = Box.new(heap, 3_u8)
+    let kept = Box.new(heap, 3_u8)?
     Out.write("kept\n".as_bytes())?
     Ok(*kept)
 }

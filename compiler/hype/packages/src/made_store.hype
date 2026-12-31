@@ -11,6 +11,7 @@ use core.path.join
 use core.sync.Atomic
 use made_key.{Key, KeyWriter}
 use made_trim.{MadeEntry, leaving}
+use or_absent.or_absent
 use set_clock.clock_at
 use std.clock.Clock
 use std.fs.{File, Fs}
@@ -74,37 +75,47 @@ impl MadeStore {
     }
 
     /// The bytes of the entry, where it is there and whole.
-    export fn take{Clock, Fs}(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>> {
-        let place = self.place(kind, key)
-        mut bytes = Fs.read_all(self.heap, &place) catch _ { return None }
+    export fn take{Clock, Fs}(
+        self: &Self,
+        kind: MadeKind,
+        key: Key,
+    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
+        let place = self.place(kind, key)?
+        mut bytes = or_absent(Fs.read_all(self.heap, &place))? else { return Ok(None) }
         if bytes.len() < END_LEN {
-            return None
+            return Ok(None)
         }
         let len = bytes.len() - END_LEN
-        let end = self.end_of(&bytes[..len], key)
+        let end = self.end_of(&bytes[..len], key)?
         if &bytes[len..] != end.as_slice() {
-            return None
+            return Ok(None)
         }
         // One whose use is not set leaves sooner.
         self.set_used(&place).drop()
         bytes.truncate(len)
-        Some(bytes.move())
+        Ok(Some(bytes.move()))
     }
 
-    export fn keep{Clock, Fs}(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec<u8>) {
+    export fn keep{Clock, Fs}(
+        self: &mut Self,
+        kind: MadeKind,
+        key: Key,
+        bytes: Vec<u8>,
+    ) -> Result<(), OutOfMemory> {
         if self.limit.bytes == 0 {
-            return
+            return Ok(())
         }
         mut bytes = bytes.move()
-        let end = self.end_of(&bytes, key)
-        bytes.push_all(&end)
-        Fs.make_folders(&join(self.heap, &self.folder, kind.folder())) catch _ { return }
-        let place = self.place(kind, key)
+        let end = self.end_of(&bytes, key)?
+        bytes.push_all(&end)?
+        Fs.make_folders(&join(self.heap, &self.folder, kind.folder())?) catch _ { return Ok(()) }
+        let place = self.place(kind, key)?
         let written = whole_file.write(self.heap, &place, &bytes, .Write)
         if written is Err(_) {
-            return
+            return Ok(())
         }
         self.written += ByteSize.on_disk(u64.from(bytes.len())).bytes
+        Ok(())
     }
 
     /// Ends the work of a command, and takes away what was used longest ago where the folder is past its limit.
@@ -116,12 +127,12 @@ impl MadeStore {
     }
 
     fn add_written{Clock, Fs}(self: &Self) -> Result<(), IoError> {
-        let place = join(self.heap, &self.folder, WRITTEN)
+        let place = join(self.heap, &self.folder, WRITTEN)?
         let is_known = Fs.info(&place) is Ok(_)
-        let line = String.from(self.heap, "${self.written}\n")
+        let line = String.from(self.heap, "${self.written}\n")?
         whole_file.create(&place, line.as_str().as_bytes(), .Append)?
         if is_known {
-            let text = Fs.read_text(self.heap, &place) catch _ { String.new(self.heap) }
+            let text = or_absent(Fs.read_text(self.heap, &place))? else String.new(self.heap)
             if sum(&text) is Some(size) && size <= self.limit.bytes {
                 return Ok(())
             }
@@ -131,10 +142,10 @@ impl MadeStore {
 
     /// Looks at the folder, and takes away what was used longest ago where it is past its limit.
     pub fn trim{Clock, Fs}(self: &Self) -> Result<(), IoError> {
-        whole_file.sweep_scratch(self.heap, &self.folder, HOUR_S)
+        whole_file.sweep_scratch(self.heap, &self.folder, HOUR_S)?
         for kind in self.names(&self.folder)? {
-            let folder = join(self.heap, &self.folder, &kind)
-            whole_file.sweep_scratch(self.heap, &folder, HOUR_S)
+            let folder = join(self.heap, &self.folder, &kind)?
+            whole_file.sweep_scratch(self.heap, &folder, HOUR_S)?
         }
         mut entries = self.entries()?
         let count = leaving(&mut entries, self.limit.bytes)
@@ -147,14 +158,11 @@ impl MadeStore {
             }
         }
         Fs.make_folders(&self.folder)?
-        let put = |name: &Str, text: &Str| whole_file.write(
-            self.heap,
-            &join(self.heap, &self.folder, name),
-            text.as_bytes(),
-            .Write,
-        )
-        put(TAG_NAME, TAG)?.drop()
-        put(WRITTEN, &String.from(self.heap, "${size}\n"))?.drop()
+        let written = String.from(self.heap, "${size}\n")?
+        for (name:, text:) in &[(name: TAG_NAME, text: TAG), (name: WRITTEN, text: &written)] {
+            let path = join(self.heap, &self.folder, *name)?
+            whole_file.write(self.heap, &path, text.as_bytes(), .Write)?.drop()
+        }
         Ok(())
     }
 
@@ -178,14 +186,14 @@ impl MadeStore {
     fn entries{Fs}(self: &Self) -> Result<Vec<MadeEntry>, IoError> {
         mut entries = Vec<MadeEntry>.new(self.heap)
         for kind in self.names(&self.folder)? {
-            let folder = join(self.heap, &self.folder, &kind)
+            let folder = join(self.heap, &self.folder, &kind)?
             let info = Fs.info(&folder) catch _ { continue }
             // Another run may write in one that is no kind's.
             if info.kind != .Folder || kind.as_str().starts_with(SCRATCH) {
                 continue
             }
             for name in self.names(&folder)? {
-                let path = join(self.heap, &folder, &name)
+                let path = join(self.heap, &folder, &name)?
                 let info = Fs.info(&path) catch _ { continue }
                 if info.kind != .Folder {
                     entries.push(
@@ -194,7 +202,7 @@ impl MadeStore {
                             size: ByteSize.on_disk(info.size).bytes,
                             used: info.modified,
                         ),
-                    )
+                    )?
                 }
             }
         }
@@ -207,7 +215,7 @@ impl MadeStore {
         match Fs.list(self.heap, folder) {
             Ok(all) => for entry in all.move() {
                 let entry = entry.move() catch _ { continue }
-                names.push(entry.name.move())
+                names.push(entry.name.move())?
             },
             Err(.NotFound) => { },
             Err(cause) => fail cause,
@@ -224,19 +232,19 @@ impl MadeStore {
         file.set_modified{Fs}(Clock.time())
     }
 
-    fn place(self: &Self, kind: MadeKind, key: Key) -> String {
+    fn place(self: &Self, kind: MadeKind, key: Key) -> Result<String, OutOfMemory> {
         String.from(self.heap, "${self.folder}/${kind.folder()}/${key}")
     }
 
-    fn end_of(self: &Self, bytes: &[u8], key: Key) -> Vec<u8> {
+    fn end_of(self: &Self, bytes: &[u8], key: Key) -> Result<Vec<u8>, OutOfMemory> {
         mut hasher = Hasher.new()
         hasher.add_bytes(bytes)
         mut end = Vec<u8>.new(self.heap)
         for nth in 0..CHECKSUM_LEN {
-            end.push(u8.wrapping_from(hasher.finish() >> 8 * u64.from(nth)))
+            end.push(u8.wrapping_from(hasher.finish() >> 8 * u64.from(nth)))?
         }
-        end.push_all(&key.digest)
-        end
+        end.push_all(&key.digest)?
+        Ok(end.move())
     }
 }
 
@@ -260,22 +268,22 @@ fn sum(text: &Str) -> Option<u64> {
 }
 
 @when(test)
-fn key_of(heap: Heap, text: &Str) -> Key {
+fn key_of(heap: Heap, text: &Str) -> Result<Key, OutOfMemory> {
     mut writer = KeyWriter.new(heap)
-    writer.put_text(text)
-    writer.key()
+    writer.put_text(text)?
+    Ok(writer.key())
 }
 
 /// A store in a folder of its own, which holds nothing.
 @when(test)
 fn empty_store{Fs}(heap: Heap, name: &Str, limit: u64) -> Result<MadeStore, IoError> {
-    let folder = String.from(heap, "build/made-store-${name}")
+    let folder = String.from(heap, "build/made-store-${name}")?
     Fs.remove_all(heap, &folder).drop()
     Ok(MadeStore.new(heap, folder.move(), ByteSize(bytes: limit)))
 }
 
 @when(test)
-fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
+fn bytes_of(heap: Heap, text: &Str) -> Result<Vec<u8>, OutOfMemory> {
     Vec.from_slice(heap, text.as_bytes())
 }
 
@@ -284,7 +292,7 @@ fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
 fn listed{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     mut told = String.new(heap)
     for entry in Fs.list(heap, folder)? {
-        told.append("${entry.move()?.name} ")
+        told.append("${entry.move()?.name} ")?
     }
     Ok(told.move())
 }
@@ -293,45 +301,45 @@ test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
     heap: Heap,
 ) -> Result<(), IoError> {
     mut store = empty_store(heap, "whole", 1_000_000)?
-    let key = key_of(heap, "a")
-    let other = key_of(heap, "b")
-    assert(store.take(.Package, key) is None)
-    store.keep(.Package, key, bytes_of(heap, "right"))
-    store.keep(.Package, other, bytes_of(heap, ""))
-    assert(store.take(.Package, key) == Some(bytes_of(heap, "right")))
-    assert(store.take(.Package, other) == Some(bytes_of(heap, "")))
-    assert(store.take(.Program, key) is None)
-    store.keep(.Package, key, bytes_of(heap, "anew"))
-    assert(store.take(.Package, key) == Some(bytes_of(heap, "anew")))
+    let key = key_of(heap, "a")?
+    let other = key_of(heap, "b")?
+    assert(store.take(.Package, key)? is None)
+    store.keep(.Package, key, bytes_of(heap, "right")?)?
+    store.keep(.Package, other, bytes_of(heap, "")?)?
+    assert(store.take(.Package, key)? == Some(bytes_of(heap, "right")?))
+    assert(store.take(.Package, other)? == Some(bytes_of(heap, "")?))
+    assert(store.take(.Program, key)? is None)
+    store.keep(.Package, key, bytes_of(heap, "anew")?)?
+    assert(store.take(.Package, key)? == Some(bytes_of(heap, "anew")?))
 
-    let at = store.place(.Package, key)
+    let at = store.place(.Package, key)?
     let whole = Fs.read_all(heap, &at)?
     assert(whole.len() == 4 + END_LEN)
     // Each byte is asked for, and each length but its own is wrong.
     for nth in 0..whole.len() {
-        mut wrong = Vec.from_slice(heap, &whole)
+        mut wrong = Vec.from_slice(heap, &whole)?
         wrong[nth] ^= 1
         Fs.write_all(&at, &wrong)?
-        assert(store.take(.Package, key) is None)
+        assert(store.take(.Package, key)? is None)
         Fs.write_all(&at, &whole[..nth])?
-        assert(store.take(.Package, key) is None)
+        assert(store.take(.Package, key)? is None)
     }
     // One of another key under this one's name.
-    Fs.rename(&store.place(.Package, other), &at)?
-    assert(store.take(.Package, key) is None)
-    store.keep(.Package, key, bytes_of(heap, "again"))
-    assert(store.take(.Package, key) == Some(bytes_of(heap, "again")))
+    Fs.rename(&store.place(.Package, other)?, &at)?
+    assert(store.take(.Package, key)? is None)
+    store.keep(.Package, key, bytes_of(heap, "again")?)?
+    assert(store.take(.Package, key)? == Some(bytes_of(heap, "again")?))
     store.clear()
 }
 
 /// The time of the use of the entry `a`, after one at `s`.
 @when(test)
 fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError> {
-    let key = key_of(heap, "a")
+    let key = key_of(heap, "a")?
     with Clock = clock_at(s) {
-        assert(store.take(.Program, key) is Some(_))
+        assert(store.take(.Program, key)? is Some(_))
     }
-    Ok(Fs.info(&store.place(.Program, key))?.modified.unix_s())
+    Ok(Fs.info(&store.place(.Program, key)?)?.modified.unix_s())
 }
 
 @when(test)
@@ -343,11 +351,11 @@ fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
 
 test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     mut store = empty_store(heap, "used", 1_000_000)?
-    let key = key_of(heap, "a")
+    let key = key_of(heap, "a")?
     with Clock = clock_at(0) {
-        store.keep(.Program, key, bytes_of(heap, "a"))
+        store.keep(.Program, key, bytes_of(heap, "a")?)?
     }
-    set_modified(&store.place(.Program, key), 1_000_000)?
+    set_modified(&store.place(.Program, key)?, 1_000_000)?
     assert(used_after(heap, &store, 1_000_000 + 3_599)? == 1_000_000)
     assert(used_after(heap, &store, 1_000_000 + 3_600)? == 1_003_600)
     // A clock that is set back, by less than an hour and by one.
@@ -358,14 +366,19 @@ test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Resul
 
 /// Which of five entries are there.
 @when(test)
-fn held{Fs}(heap: Heap, store: &MadeStore) -> String {
+fn held{Fs}(heap: Heap, store: &MadeStore) -> Result<String, OutOfMemory> {
     mut held = String.new(heap)
     for name in &["a", "b", "c", "d", "e"] {
-        if Fs.info(&store.place(.Package, key_of(heap, *name))) is Ok(_) {
-            held.append(*name)
+        if Fs.info(&store.place(.Package, key_of(heap, *name)?)?) is Ok(_) {
+            held.append(*name)?
         }
     }
-    held
+    Ok(held.move())
+}
+
+@when(test)
+fn written{Fs}(store: &MadeStore) -> Result<String, IoError> {
+    Fs.read_text(store.heap, &join(store.heap, &store.folder, WRITTEN)?)
 }
 
 test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
@@ -373,40 +386,42 @@ test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
 ) -> Result<(), IoError> {
     // Each takes a block of 4096, and four of them the limit.
     mut store = empty_store(heap, "limit", 4 * 4096)?
-    let place = |store: &MadeStore, name: &Str| store.place(.Package, key_of(heap, name))
-    let written = |store: &MadeStore| Fs.read_text(heap, &join(heap, &store.folder, WRITTEN))
     store.end()
     // It wrote nothing.
     assert(written(&store) == Err(.NotFound))
-    store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
-    store.keep(.Package, key_of(heap, "b"), bytes_of(heap, "b"))
+    store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
+    store.keep(.Package, key_of(heap, "b")?, bytes_of(heap, "b")?)?
     store.end()
     // The first look finds what is there.
     assert(written(&store)?.as_str() == "8192\n")
     assert(listed(heap, &store.folder)?.as_str() == "CACHEDIR.TAG packages written ")
-    store.keep(.Package, key_of(heap, "c"), bytes_of(heap, "c"))
+    store.keep(.Package, key_of(heap, "c")?, bytes_of(heap, "c")?)?
     store.end()
     store.end()
-    store.keep(.Package, key_of(heap, "d"), bytes_of(heap, "d"))
+    store.keep(.Package, key_of(heap, "d")?, bytes_of(heap, "d")?)?
     store.end()
     assert(written(&store)?.as_str() == "8192\n4096\n4096\n")
-    assert(held(heap, &store).as_str() == "abcd")
-    set_modified(&place(&store, "a"), 30)?
-    set_modified(&place(&store, "b"), 10)?
-    set_modified(&place(&store, "c"), 20)?
-    set_modified(&place(&store, "d"), 40)?
+    assert(held(heap, &store)?.as_str() == "abcd")
+    for (name:, at_s:) in &[
+        (name: "a", at_s: 30_i64),
+        (name: "b", at_s: 10),
+        (name: "c", at_s: 20),
+        (name: "d", at_s: 40),
+    ] {
+        set_modified(&store.place(.Package, key_of(heap, *name)?)?, *at_s)?
+    }
     // 5 blocks of 4: 3 stay, as four fifths are 3.2 of them.
-    store.keep(.Package, key_of(heap, "e"), bytes_of(heap, "e"))
+    store.keep(.Package, key_of(heap, "e")?, bytes_of(heap, "e")?)?
     store.end()
-    assert(held(heap, &store).as_str() == "ade")
+    assert(held(heap, &store)?.as_str() == "ade")
     assert(written(&store)?.as_str() == "12288\n")
     assert(store.size()?.bytes == 12288)
 
     // A line that is none has the folder looked at, as a file that got too long has.
     for wrong in &["12288\nx\n", "12288", "18446744073709551615\n1\n"] {
-        let at = join(heap, &store.folder, WRITTEN)
+        let at = join(heap, &store.folder, WRITTEN)?
         Fs.write_all(&at, wrong.as_bytes())?
-        store.keep(.Package, key_of(heap, "e"), bytes_of(heap, "e"))
+        store.keep(.Package, key_of(heap, "e")?, bytes_of(heap, "e")?)?
         store.end()
         assert(written(&store)?.as_str() == "12288\n")
     }
@@ -418,12 +433,12 @@ test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
 
 test "a limit of 0 keeps nothing" fn{Clock, Fs}(heap: Heap) -> Result<(), IoError> {
     mut store = empty_store(heap, "none", 0)?
-    store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
+    store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     store.end()
     assert(Fs.info(&store.folder) == Err(.NotFound))
     // What an older limit left goes.
     store.limit = ByteSize(bytes: 4096)
-    store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
+    store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     store.limit = ByteSize(bytes: 0)
     store.trim()?
     assert(store.size()?.bytes == 0)
@@ -437,10 +452,10 @@ test "a folder that cannot be written is no error" fn{Clock, Fs}(
     // A file where the folder would be.
     Fs.make_folders("build")?
     Fs.write_all(&store.folder, &[])?
-    store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
+    store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     assert(store.written == 0)
     store.end()
-    assert(store.take(.Package, key_of(heap, "a")) is None)
+    assert(store.take(.Package, key_of(heap, "a")?)? is None)
     assert(Fs.info(&store.folder)?.size == 0)
     store.clear()
 }
@@ -449,10 +464,10 @@ test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}
     heap: Heap,
 ) -> Result<(), IoError> {
     mut store = empty_store(heap, "killed", 1_000_000)?
-    store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
+    store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     for folder in &["build/made-store-killed/.hype-1", "build/made-store-killed/packages/.hype-1"] {
         Fs.make_folder(*folder)?
-        Fs.write_all(&join(heap, *folder, "part"), &[1])?
+        Fs.write_all(&join(heap, *folder, "part")?, &[1])?
     }
     let now_s = Clock.time().unix_s()
     with Clock = clock_at(now_s) {
@@ -471,12 +486,21 @@ test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}
     store.clear()
 }
 
+@when(test)
+fn keep_in{Clock, Fs}(heap: Heap, folder: &Str, nth: usize) -> Result<(), OutOfMemory> {
+    let name = String.from(heap, "${nth}")?
+    mut store = MadeStore.new(heap, String.from(heap, folder)?, ByteSize(bytes: 1_000_000))
+    store.keep(.Package, key_of(heap, &name)?, bytes_of(heap, &name)?)?
+    store.end()
+    Ok(())
+}
+
 test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threads}(
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/made-store-many"
     mut first = empty_store(heap, "many", 1_000_000)?
-    first.keep(.Package, key_of(heap, "first"), bytes_of(heap, "first"))
+    first.keep(.Package, key_of(heap, "first")?, bytes_of(heap, "first")?)?
     first.end()
     let next = Atomic.new(0_usize)
     Threads.run(8, |_| {
@@ -486,10 +510,7 @@ test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threa
                 break
             }
             // Each entry is written by two.
-            let name = String.from(heap, "${nth / 2}")
-            mut store = MadeStore.new(heap, String.from(heap, folder), ByteSize(bytes: 1_000_000))
-            store.keep(.Package, key_of(heap, &name), bytes_of(heap, &name))
-            store.end()
+            assert(keep_in(heap, folder, nth / 2) is Ok(_))
         }
     })
     let text = Fs.read_text(heap, "build/made-store-many/written")?
@@ -497,9 +518,9 @@ test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threa
     assert(sum(&text) == Some(65 * 4096))
     assert(first.size()?.bytes == 33 * 4096)
     for nth in 0_usize..32 {
-        let name = String.from(heap, "${nth}")
-        let taken = first.take(.Package, key_of(heap, &name))
-        assert(taken == Some(bytes_of(heap, &name)))
+        let name = String.from(heap, "${nth}")?
+        let taken = first.take(.Package, key_of(heap, &name)?)?
+        assert(taken == Some(bytes_of(heap, &name)?))
     }
     first.clear()
 }

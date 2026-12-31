@@ -55,7 +55,7 @@ use tls.certified_key.CertifiedKey
 use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
-let config = ServerConfig.new{Clock, Random}(heap, certified.move())
+let config = ServerConfig.new{Clock, Random}(heap, certified.move())?
 
 let tcp = listener.accept{Net}().await()?
 let stream = TlsStream.accept{Clock, Net, Random, Tasks}(

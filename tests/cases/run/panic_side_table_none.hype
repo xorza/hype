@@ -8,12 +8,13 @@ use core.side_table.SideTable
 use core.slot_map.SlotMap
 use std.out.Out
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut map = SlotMap<&Str>.new(heap)
-    let first = map.add("first")
-    let second = map.add("second")
+    let first = map.add("first")?
+    let second = map.add("second")?
     mut table = SideTable<&Str, i32>.new(heap)
-    table.insert(first, 1).drop()
+    table.insert(first, 1)?.drop()
     Out.print(table[first])
     Out.print(table[second])
+    Ok(())
 }

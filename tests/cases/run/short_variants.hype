@@ -45,7 +45,7 @@ fn same<T: Eq>(a: T, b: T) -> bool {
 comptime FIRST: Kind = .Num(7)
 comptime ALL: Array<Kind, 3> = [.Comma, .Num(1), .Span(at: 1, end: 2)]
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let kind = chosen(true)
     Out.print(
         "${name(.Comma)} ${name(.Num(2))} ${name(read(&.Dot))} ${name(chosen(false))} ${kind}",
@@ -57,8 +57,8 @@ fn main{Out}(heap: Heap) {
     let d = Token()
     Out.print("${k} ${t.kind} ${t.next} ${d.kind} ${FIRST} ${ALL[1]}")
     mut all = Vec<Kind>.new(heap)
-    all.push(.Num(4))
-    all.push(.Comma)
+    all.push(.Num(4))?
+    all.push(.Comma)?
     let tree: Tree<u8> = .Two(kind: .Dot, item: 4)
     let leaf: Tree<Kind> = .Of(.Comma)
     let none: Tree<u8> = .Leaf
@@ -78,4 +78,5 @@ fn main{Out}(heap: Heap) {
         Err(.NotFound) => Out.print("lost"),
         Err(.Late(by)) => Out.print("late ${by}"),
     }
+    Ok(())
 }

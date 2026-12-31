@@ -97,14 +97,14 @@ comptime POINTER_LEFT = fn(heap: Heap) -> u8 {
 }
 
 // A block that lies where another was that is freed.
-comptime BLOCK_REUSED = fn(heap: Heap) -> u8 {
-    let first = heap.alloc(8, 8)
+comptime BLOCK_REUSED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+    let first = heap.alloc(8, 8)?
     unsafe { heap.free(first, 8, 8) }
-    let second = heap.alloc(8, 8)
-    unsafe {
+    let second = heap.alloc(8, 8)?
+    Ok(unsafe {
         *second = 1
         *first
-    }
+    })
 }
 
 comptime INVALID = fn(heap: Heap) -> bool {
@@ -114,10 +114,10 @@ comptime INVALID = fn(heap: Heap) -> bool {
     unsafe { *flag }
 }
 
-comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
-    let block = heap.alloc(16, 8)
+comptime FREE_MISMATCH = fn(heap: Heap) -> Result<i32, OutOfMemory> {
+    let block = heap.alloc(16, 8)?
     unsafe { heap.free(block, 8, 8) }
-    1
+    Ok(1)
 }
 
 comptime APART = fn(heap: Heap) -> isize {

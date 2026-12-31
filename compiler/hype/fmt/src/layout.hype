@@ -116,9 +116,9 @@ impl Layout {
         Layout(ops: Vec.new(heap), hard: Vec.new(heap))
     }
 
-    pub fn push(self: &mut Self, op: Op) {
+    pub fn push(self: &mut Self, op: Op) -> Result<(), OutOfMemory> {
         if op.is_hard() {
-            self.hard.push(self.at())
+            self.hard.push(self.at())?
         }
         self.ops.push(op)
     }
@@ -127,17 +127,17 @@ impl Layout {
         self.ops.len()
     }
 
-    pub fn open(self: &mut Self, kind: GroupKind) -> Mark {
+    pub fn open(self: &mut Self, kind: GroupKind) -> Result<Mark, OutOfMemory> {
         let mark = Mark(at: self.at())
         // The rest is known where it closes.
-        self.ops.push(.Open(Group(kind:, len: 0, tail: 0, fit: .Line)))
-        mark
+        self.ops.push(.Open(Group(kind:, len: 0, tail: 0, fit: .Line)))?
+        Ok(mark)
     }
 
     /// Closes the group opened last of those open, whose tail is `tail`.
-    pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
+    pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) -> Result<(), OutOfMemory> {
         let end = self.at()
-        self.ops.push(.Close)
+        self.ops.push(.Close)?
         let hard_count = self.hard_count(mark.at, end)
         let kind = match self.group(mark).kind {
             // It is whole on no line.
@@ -155,6 +155,7 @@ impl Layout {
         }
         let tail = if tail is Some(tail) { tail.at - mark.at } else { 0 }
         self.ops[mark.at] = .Open(Group(kind:, len: end - mark.at, tail:, fit:))
+        Ok(())
     }
 
     /// How many ops from `start` up to `end` end a line always.
@@ -171,13 +172,14 @@ impl Layout {
     }
 
     /// Moves the ops from `start` on out into `into`, in none of which a group is open.
-    pub fn take_from(self: &mut Self, start: usize, into: &mut Vec<Op>) {
+    pub fn take_from(self: &mut Self, start: usize, into: &mut Vec<Op>) -> Result<(), OutOfMemory> {
         for at in start..self.ops.len() {
-            into.push(self.ops[at])
+            into.push(self.ops[at])?
         }
         self.ops.truncate(start)
         let kept = self.hard.as_slice().count_before(|at| *at < start)
         self.hard.truncate(kept)
+        Ok(())
     }
 
     /// Breaks the group `mark`, which is closed, whatever is in it.

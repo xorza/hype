@@ -17,39 +17,43 @@ use target.platform.Target
 use types.ownership.is_unsized
 
 /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
-fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
+fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Result<Place, OutOfMemory> {
     match operand {
-        .Copy(place) | .Move(place) => place,
+        .Copy(place) | .Move(place) => Ok(place),
         .Const(value) => {
             match lowerer.program.types.values[value] {
                 .Text(..) | .Param(ty: .Text, ..) => { },
                 _ => panic("the one constant that is a reference is a text's"),
             }
-            let pointee = lowerer.program.types.intern(.StrTy)
-            let ty = lowerer.lent_ty(pointee)
-            let place = temp(lowerer, ty, node)
-            lowerer.builder.push(place, .Use(operand), node)
-            place
+            let pointee = lowerer.program.types.intern(.StrTy)?
+            let ty = lowerer.lent_ty(pointee)?
+            let place = temp(lowerer, ty, node)?
+            lowerer.builder.push(place, .Use(operand), node)?
+            Ok(place)
         },
     }
 }
 
 /// The place the reference or the pointer an operand reads refers to.
-local fn behind(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
-    let reference = in_place(lowerer, operand, node)
+local fn behind(
+    lowerer: &mut Lowerer,
+    operand: Operand,
+    node: NodeId,
+) -> Result<Place, OutOfMemory> {
+    let reference = in_place(lowerer, operand, node)?
     lowerer.builder.part(reference, .Deref)
 }
 
 /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
 /// `mark`, read where the argument is written.
-fn behind_first(lowerer: &mut Lowerer, mark: usize, call: ExprId) -> Place {
+fn behind_first(lowerer: &mut Lowerer, mark: usize, call: ExprId) -> Result<Place, OutOfMemory> {
     let first = match lowerer.hir.tables.exprs[call] {
         .Call(args:, ..) => lowerer.hir.tables.lists.get(args)[0],
         _ => panic("an intrinsic is called"),
     }
-    let place = behind(lowerer, lowerer.operand_stack[mark], lowerer.hir.tables.nodes[call])
-    lowerer.builder.note_read(place, lowerer.hir.tables.nodes[first])
-    place
+    let place = behind(lowerer, lowerer.operand_stack[mark], lowerer.hir.tables.nodes[call])?
+    lowerer.builder.note_read(place, lowerer.hir.tables.nodes[first])?
+    Ok(place)
 }
 
 /// What a call of `intrinsic` with the generic arguments `generics` makes of its
@@ -60,12 +64,12 @@ local fn lower_intrinsic(
     generics: ArgsId,
     mark: usize,
     call: ExprId,
-) -> Rvalue {
+) -> Result<Rvalue, OutOfMemory> {
     if intrinsic is .TargetOs | .TargetArch {
         return target_of(lowerer, intrinsic, lowerer.ty(call))
     }
     if intrinsic == .LibraryFiles {
-        let files = library_files(lowerer.program)
+        let files = library_files(lowerer.program)?
         let ty = lowerer.ty(call)
         let program = &mut *lowerer.program
         let files = program.data.push_texts(
@@ -74,19 +78,19 @@ local fn lower_intrinsic(
             &mut program.symbols,
             ty,
             &files,
-        )
-        let data = data_place(lowerer, .Lend(files), ty, lowerer.hir.tables.nodes[call])
-        return .Use(.Copy(data))
+        )?
+        let data = data_place(lowerer, .Lend(files), ty, lowerer.hir.tables.nodes[call])?
+        return Ok(.Use(.Copy(data)))
     }
     // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
     // `ptr::read`.
     if intrinsic == .Read {
-        let from = behind_first(lowerer, mark, call)
-        return .Use(.Copy(from))
+        let from = behind_first(lowerer, mark, call)?
+        return Ok(.Use(.Copy(from)))
     }
     if intrinsic == .Len {
-        let of = behind_first(lowerer, mark, call)
-        return .Len(of)
+        let of = behind_first(lowerer, mark, call)?
+        return Ok(.Len(of))
     }
     let args = &lowerer.operand_stack[mark..]
     match intrinsic {
@@ -98,30 +102,32 @@ local fn lower_intrinsic(
             }
             // A value whose type states its size is as large as any other of it.
             if args.len() == 0 || !is_unsized(lowerer.program, ty) {
-                Rvalue.Measure(measure:, ty:)
+                Ok(Rvalue.Measure(measure:, ty:))
             } else {
-                Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
+                Ok(Rvalue.MeasureOf(measure:, pointer: args[0], ty:))
             }
         },
-        .Add | .Sub => .Offset(
-            step: match intrinsic {
-                .Add => .Forward,
-                _ => .Back,
-            },
-            pointer: args[0],
-            count: args[1],
+        .Add | .Sub => Ok(
+            .Offset(
+                step: match intrinsic {
+                    .Add => .Forward,
+                    _ => .Back,
+                },
+                pointer: args[0],
+                count: args[1],
+            ),
         ),
-        .Cast | .CastMut => .Cast(args[0]),
+        .Cast | .CastMut => Ok(.Cast(args[0])),
         .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
             let reference = lowerer.operand_stack[mark]
-            let reference = in_place(lowerer, reference, lowerer.hir.tables.nodes[call])
-            Rvalue.Cast(.Copy(reference))
+            let reference = in_place(lowerer, reference, lowerer.hir.tables.nodes[call])?
+            Ok(Rvalue.Cast(.Copy(reference)))
         },
-        .FromParts | .FromPartsMut => .Parts(pointer: args[0], len: args[1]),
-        .OffsetFrom => .Distance(pointer: args[0], origin: args[1]),
-        .Address => .Address(args[0]),
-        .FromAddress => .FromAddress(args[0]),
-        .Filled => .Repeat(ty: lowerer.ty(call), value: args[0]),
+        .FromParts | .FromPartsMut => Ok(.Parts(pointer: args[0], len: args[1])),
+        .OffsetFrom => Ok(.Distance(pointer: args[0], origin: args[1])),
+        .Address => Ok(.Address(args[0])),
+        .FromAddress => Ok(.FromAddress(args[0])),
+        .Filled => Ok(.Repeat(ty: lowerer.ty(call), value: args[0])),
         .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
         .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
             panic("what may panic ends its block"),
@@ -154,11 +160,11 @@ local fn lower_intrinsic(
 
 /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
 /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
-fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Rvalue {
+fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Result<Rvalue, OutOfMemory> {
     let Target(arch:, os:, ..) = lowerer.program.target
     let is_os = asked == .TargetOs
     let variant = if is_os { os.variant_index() } else { arch.variant_index() }
-    Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[]))
+    Ok(Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[])?))
 }
 
 /// The type an argument is, where it is no value.
@@ -170,29 +176,29 @@ local fn ty_arg(arg: Arg) -> TyId {
 }
 
 /// The files of the library, each one's path from the folder of it before its text, the manifest first of each package.
-fn library_files(program: &Program) -> Vec<String> {
+fn library_files(program: &Program) -> Result<Vec<String>, OutOfMemory> {
     let heap = program.heap
     mut files = Vec<String>.new(heap)
     for library in &[Library.Core, .Std] {
         let package = program.sources.library(*library) else { continue }
         let package = &program.sources.packages[package]
         let folder = library.label()
-        files.push(String.from(heap, "${folder}/${MANIFEST_FILE}"))
-        files.push(String.from(heap, program.sources.files()[package.manifest_file].text()))
+        files.push(String.from(heap, "${folder}/${MANIFEST_FILE}")?)?
+        files.push(String.from(heap, program.sources.files()[package.manifest_file].text())?)?
         for (key: path, value: module) in &package.modules {
             // The options have the file of the manifest.
             if package.options == Some(*module) {
                 continue
             }
-            mut shown = String.from(heap, "${folder}/${FOLDER}")
+            mut shown = String.from(heap, "${folder}/${FOLDER}")?
             for name in &program.paths[*path] {
-                shown.append("/${program.symbols[*name]}")
+                shown.append("/${program.symbols[*name]}")?
             }
-            shown.append(".${EXTENSION}")
-            files.push(shown.move())
+            shown.append(".${EXTENSION}")?
+            files.push(shown.move())?
             let file = program.sources.modules[*module].file
-            files.push(String.from(heap, program.sources.files()[file].text()))
+            files.push(String.from(heap, program.sources.files()[file].text())?)?
         }
     }
-    files
+    Ok(files.move())
 }

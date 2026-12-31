@@ -53,7 +53,7 @@ src/main.hype:89:9: note: here
         *bytes.add(1)
         ^^^^^^^^^^^^^
 src/main.hype:94:10: error: computing `BLOCK_REUSED`: a reference or a pointer is used after what it refers to ended
-comptime BLOCK_REUSED = fn(heap: Heap) -> u8 {
+comptime BLOCK_REUSED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
          ^^^^^^^^^^^^
 src/main.hype:100:9: note: here
         *first
@@ -65,7 +65,7 @@ src/main.hype:108:14: note: here
     unsafe { *flag }
              ^^^^^
 src/main.hype:111:10: error: computing `FREE_MISMATCH`: memory is freed that the heap did not give, or with another size or alignment than it was asked
-comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
+comptime FREE_MISMATCH = fn(heap: Heap) -> Result<i32, OutOfMemory> {
          ^^^^^^^^^^^^^
 hype.core/src/alloc.hype:LL:COL: note: here
         unsafe { heap_free(pointer, size, align) }

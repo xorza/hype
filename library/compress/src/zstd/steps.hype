@@ -22,13 +22,15 @@ pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
 
 impl<A: Alloc + Copy> Steps<A> {
     /// Of `len` bytes in all.
-    pub fn new(alloc: A, len: usize) -> Steps<A> {
-        Steps(
-            literals: Vec.filled(alloc, min(len, BLOCK_MAX) + PAD, 0),
-            literal_count: 0,
-            all: Vec.new(alloc),
-            last: [1, 4, 8],
-            before: [1, 4, 8],
+    pub fn new(alloc: A, len: usize) -> Result<Steps<A>, OutOfMemory> {
+        Ok(
+            Steps(
+                literals: Vec.filled(alloc, min(len, BLOCK_MAX) + PAD, 0)?,
+                literal_count: 0,
+                all: Vec.new(alloc),
+                last: [1, 4, 8],
+                before: [1, 4, 8],
+            ),
         )
     }
 
@@ -40,7 +42,7 @@ impl<A: Alloc + Copy> Steps<A> {
         at: usize,
         distance: usize,
         len: usize,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.push_literals(bytes, from, at)
         // Behind no literal the last distance would be the same copy going on, so the three are the next two and the last less one.
         let last = self.last

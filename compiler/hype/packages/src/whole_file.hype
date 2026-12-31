@@ -4,6 +4,7 @@
 use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.sync.Atomic
+use or_absent.or_absent
 use set_clock.clock_at
 use std.clock.Clock
 use std.fs.{Entry, File, FileInfo, Fs, OpenMode}
@@ -27,7 +28,7 @@ export fn write{Clock, Fs}(
 ) -> Result<FileInfo, IoError> {
     let name = name(path) else { fail .InvalidPath }
     let scratch = make_scratch(heap, parent(path) else "")?
-    let new = join(heap, &scratch, name)
+    let new = join(heap, &scratch, name)?
     let written = put(&new, path, bytes, mode)
     // What stays is no more than room taken, under a name that no package has.
     Fs.remove_all(heap, &scratch).drop()
@@ -38,7 +39,17 @@ export fn write{Clock, Fs}(
 export struct NewFile { export path: String, export bytes: Vec<u8>, export mode: OpenMode }
 
 /// Which file or folder is not written, and why.
-export struct Unwritten { export path: String, export cause: IoError }
+export enum Unwritten {
+    Io(path: String, cause: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Unwritten {
+    fn from(_error: OutOfMemory) -> Unwritten {
+        Unwritten.OutOfMemory
+    }
+}
 
 /// Writes files that belong together, and gives what each is: all of them first beside the first one, and only then is each
 /// moved to its path, in their order. So one that cannot be written leaves each as it was, and one that cannot be moved
@@ -62,28 +73,29 @@ fn put_together{Fs}(
 ) -> Result<Vec<FileInfo>, Unwritten> {
     mut infos = Vec<FileInfo>.new(heap)
     for (at: nth, item: file) in files.iter().enumerate() {
-        let new = aside(heap, scratch, nth)
+        let new = aside(heap, scratch, nth)?
         let path = file.path.as_str()
         of(heap, path, create(&new, &file.bytes, file.mode))?
-        infos.push(of(heap, path, Fs.info(&new))?)
+        infos.push(of(heap, path, Fs.info(&new))?)?
     }
     for (at: nth, item: file) in files.iter().enumerate() {
         let path = file.path.as_str()
         let folder = parent(path) else ""
         of(heap, folder, Fs.make_folders(folder))?
-        of(heap, path, Fs.rename(&aside(heap, scratch, nth), path))?
+        of(heap, path, Fs.rename(&aside(heap, scratch, nth)?, path))?
     }
     Ok(infos.move())
 }
 
-fn aside(heap: Heap, scratch: &Str, nth: usize) -> String {
-    join(heap, scratch, &String.from(heap, "${nth}"))
+fn aside(heap: Heap, scratch: &Str, nth: usize) -> Result<String, OutOfMemory> {
+    join(heap, scratch, &String.from(heap, "${nth}")?)
 }
 
 fn of<T>(heap: Heap, path: &Str, done: Result<T, IoError>) -> Result<T, Unwritten> {
     match done.move() {
         Ok(value) => Ok(value.move()),
-        Err(cause) => fail Unwritten(path: String.from(heap, path), cause:),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(cause) => fail .Io(path: String.from(heap, path)?, cause:),
     }
 }
 
@@ -125,7 +137,7 @@ export fn create{Fs}(at: &Str, bytes: &[u8], mode: OpenMode) -> Result<(), IoErr
 /// that of a folder another run just took away, and Windows refuses it while a program has that one open.
 pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     for _ in 0..NAMES_MAX {
-        let scratch = join(heap, folder, &String.from(heap, "${SCRATCH}${Clock.now().ns}"))
+        let scratch = join(heap, folder, &String.from(heap, "${SCRATCH}${Clock.now().ns}")?)?
         match Fs.make_folder(&scratch) {
             Ok(_) => return Ok(scratch.move()),
             Err(.AlreadyExists) => { },
@@ -137,19 +149,20 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
 
 /// Takes away the folders that runs which were killed left in `folder` as they wrote: those older than `age_s`. One that cannot be
 /// taken away stays, and is no more than room taken.
-pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) {
-    let entries = Fs.list(heap, folder) catch _ { return }
+pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) -> Result<(), OutOfMemory> {
+    let entries = or_absent(Fs.list(heap, folder))? else { return Ok(()) }
     for entry in entries.move() {
         let entry = entry.move() catch _ { continue }
         if entry.kind != .Folder || !entry.name.as_str().starts_with(SCRATCH) {
             continue
         }
-        let path = join(heap, folder, &entry.name)
+        let path = join(heap, folder, &entry.name)?
         let info = Fs.info(&path) catch _ { continue }
         if !is_recent(info.modified, age_s) {
             Fs.remove_all(heap, &path).drop()
         }
     }
+    Ok(())
 }
 
 /// Whether `time` is within `age_s` of now, before it or after: a clock may be set back.
@@ -183,9 +196,25 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs, Random}(
     assert(taken == Err(.AlreadyExists))
     let entries = Fs.list(heap, folder)?
     assert(entries.len() == 2)
-    assert(entries[0] == Ok(Entry(name: String.from(heap, "a"), kind: .File)))
-    assert(entries[1] == Ok(Entry(name: String.from(heap, "c"), kind: .Folder)))
+    assert(entries[0] == Ok(Entry(name: String.from(heap, "a")?, kind: .File)))
+    assert(entries[1] == Ok(Entry(name: String.from(heap, "c")?, kind: .Folder)))
     Fs.remove_all(heap, folder)
+}
+
+/// A file at each path in `folder`, which holds that path.
+@when(test)
+fn files_in(heap: Heap, folder: &Str, paths: &[&Str]) -> Result<Vec<NewFile>, OutOfMemory> {
+    mut files = Vec<NewFile>.new(heap)
+    for path in paths {
+        files.push(
+            NewFile(
+                path: join(heap, folder, *path)?,
+                bytes: Vec.from_slice(heap, path.as_bytes())?,
+                mode: .Write,
+            ),
+        )?
+    }
+    Ok(files.move())
 }
 
 test "files that belong together are written all or none" fn{Clock, Fs}(
@@ -193,20 +222,9 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
 ) -> Result<(), IoError> {
     let folder = "build/whole-together"
     Fs.remove_all(heap, folder).drop()
-    let files = |first: &Str, second: &Str| {
-        mut files = Vec<NewFile>.new(heap)
-        for path in &[first, second] {
-            files.push(
-                NewFile(
-                    path: join(heap, folder, *path),
-                    bytes: Vec.from_slice(heap, path.as_bytes()),
-                    mode: .Write,
-                ),
-            )
-        }
-        files.move()
+    let infos = write_together(heap, &files_in(heap, folder, &["a", "in/bc"])?) catch _ {
+        panic("both are written")
     }
-    let infos = write_together(heap, &files("a", "in/bc")) catch _ { panic("both are written") }
     assert(infos.len() == 2)
     assert(infos[0] == Fs.info("build/whole-together/a")?)
     assert(infos[1] == Fs.info("build/whole-together/in/bc")?)
@@ -214,10 +232,11 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
 
     // The first cannot be moved, so the second is not there, nor is its folder.
     Fs.make_folder("build/whole-together/c")?
-    let failed = write_together(heap, &files("c", "far/d"))
+    let failed = write_together(heap, &files_in(heap, folder, &["c", "far/d"])?)
     match failed.move() {
         Ok(_) => panic("a folder is there"),
-        Err(Unwritten(path:, cause:)) => {
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(.Io(path:, cause:)) => {
             assert(path.as_str() == "build/whole-together/c")
             assert(cause == .AlreadyExists)
         },
@@ -238,6 +257,12 @@ test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) -> Resu
     Fs.remove_all(heap, folder)
 }
 
+@when(test)
+fn write_name{Clock, Fs}(heap: Heap, folder: &Str, nth: usize) -> Result<FileInfo, IoError> {
+    let name = String.from(heap, "${nth}")?
+    write(heap, &join(heap, folder, &name)?, name.as_str().as_bytes(), .Write)
+}
+
 test "a folder that many write to at once has each file whole and nothing else" fn{
     Clock,
     Fs,
@@ -255,17 +280,14 @@ test "a folder that many write to at once has each file whole and nothing else" 
             if nth >= 400 {
                 break
             }
-            let name = String.from(heap, "${nth}")
-            let path = join(heap, folder, &name)
-            let written = write(heap, &path, name.as_str().as_bytes(), .Write)
-            assert(written is Ok(_))
+            assert(write_name(heap, folder, nth) is Ok(_))
         }
     })
     let entries = Fs.list(heap, folder)?
     assert(entries.len() == 400)
     for entry in entries.move() {
         let Entry(name:, ..) = entry.move()?
-        let path = join(heap, folder, &name)
+        let path = join(heap, folder, &name)?
         assert(Fs.read_text(heap, &path)?.as_str() == name.as_str())
     }
     Fs.remove_all(heap, folder)

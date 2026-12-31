@@ -12,41 +12,46 @@ struct Derive { traits: Vec<NodeId>, line: RunLine }
 
 /// The attributes of an item and its condition, as they are written among one another, a line each
 /// but for neighbouring derives, which are one.
-local fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<NodeId>) {
+local fn write_attributes(
+    f: &mut Formatter,
+    attributes: NodeList,
+    when: Option<NodeId>,
+) -> Result<(), OutOfMemory> {
     let attributes = f.ast.list(attributes)
     let heap = f.heap
     mut when = when
     mut run = Vec<Derive>.new(heap)
     for nth in 0..attributes.len() {
         if when is Some(marker) && is_before(f, marker, attributes[nth]) {
-            write_when(f, marker)
+            write_when(f, marker)?
             when = None
         }
         let list = derived(f.ast, f.text, attributes[nth]) else {
-            attribute(f, attributes[nth])
-            f.trailing()
-            f.layout.push(.Hard(false))
+            attribute(f, attributes[nth])?
+            f.trailing()?
+            f.layout.push(.Hard(false))?
             continue
         }
         mut traits = Vec<NodeId>.new(heap)
-        traits.push_all(f.ast.list(list))
+        traits.push_all(f.ast.list(list))?
         // A comment above it is not its own: it stays above the run it starts.
-        f.comments()
+        f.comments()?
         let start = f.layout.at()
-        attribute(f, attributes[nth])
-        run.push(Derive(traits: traits.move(), line: RunLine.take(f, start)))
+        attribute(f, attributes[nth])?
+        run.push(Derive(traits: traits.move(), line: RunLine.take(f, start)?))?
         let is_derive_next = nth + 1 < attributes.len() &&
             derived(f.ast, f.text, attributes[nth + 1]) is Some(_) &&
             !(when is Some(marker) && is_before(f, marker, attributes[nth + 1]))
         if is_derive_next && !f.is_commented() {
             continue
         }
-        derive_run(f, run.move())
+        derive_run(f, run.move())?
         run = Vec.new(heap)
     }
     if when is Some(marker) {
-        write_when(f, marker)
+        write_when(f, marker)?
     }
+    Ok(())
 }
 
 fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
@@ -54,25 +59,25 @@ fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
 }
 
 /// The condition of an item, on a line of its own.
-fn write_when(f: &mut Formatter, marker: NodeId) {
-    when(f, marker)
-    f.trailing()
+fn write_when(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
+    when(f, marker)?
+    f.trailing()?
     f.layout.push(.Hard(false))
 }
 
 /// `@when(condition)`.
-local fn when(f: &mut Formatter, marker: NodeId) {
+local fn when(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
     let .When(condition) = f.node(marker) else { panic("a condition's node is its marker") }
-    f.take(.At)
-    f.take(.Ident)
-    f.take(.LParen)
-    value(f, condition)
+    f.take(.At)?
+    f.take(.Ident)?
+    f.take(.LParen)?
+    value(f, condition)?
     f.take(.RParen)
 }
 
 /// Neighbouring derives: those with no comment are one, where the first of them stands, and the
 /// traits in each are in order.
-fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
+fn derive_run(f: &mut Formatter, run: Vec<Derive>) -> Result<(), OutOfMemory> {
     let heap = f.heap
     let ast = f.ast
     let text = f.text
@@ -81,35 +86,42 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
     for derive in run.move() {
         if !derive.line.is_alone() {
             if joined is Some(at) {
-                lines[at].traits.push_all(&derive.traits)
+                lines[at].traits.push_all(&derive.traits)?
                 continue
             }
             joined = Some(lines.len())
         }
-        lines.push(derive.move())
+        lines.push(derive.move())?
     }
     for each in lines.move() {
         let Derive(traits:, line:) = each.move()
-        mut traits = traits.move()
-        traits
-            .as_mut_slice()
-            .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
-        line.write(f, |f| write_derive(f, &traits))
-        f.layout.push(.Hard(false))
+        mut named = Vec<(name: String, path: NodeId)>.new(heap)
+        for path in &traits {
+            named.push((name: path_text(heap, ast, text, *path)?, path: *path))?
+        }
+        named.as_mut_slice().sort_by(|a, b| a.name.cmp(&b.name))
+        mut traits = Vec<NodeId>.new(heap)
+        for each in &named {
+            traits.push(each.path)?
+        }
+        line.write(f, |f| write_derive(f, &traits))?
+        f.layout.push(.Hard(false))?
     }
+    Ok(())
 }
 
 /// A `@derive(…)` with no comment in it.
-fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
-    f.layout.push(.Derive)
+fn write_derive(f: &mut Formatter, traits: &[NodeId]) -> Result<(), OutOfMemory> {
+    f.layout.push(.Derive)?
     let gap = Op.Line(is_spaced: true, is_blank: false)
     f.made_list(traits.len(), gap, .RParen, |f, nth| {
         let tokens = f.ast.tokens()
         for at in f.ast.first_token(traits[nth]).index()..f.ast.last_token(traits[nth]).index() +
             1 {
             if tokens.kind_at(at) != .Newline {
-                f.layout.push(.Text(tokens.span(f.text, TokenId.new(at))))
+                f.layout.push(.Text(tokens.span(f.text, TokenId.new(at))))?
             }
         }
+        Ok(())
     })
 }

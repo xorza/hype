@@ -27,22 +27,23 @@ impl FrameErrors {
     }
 
     /// Adds the ring that `steps` make, but where it has an instance of one that is there.
-    pub fn add_ring(self: &mut Self, steps: &[RingStep]) {
+    pub fn add_ring(self: &mut Self, steps: &[RingStep]) -> Result<(), OutOfMemory> {
         if steps.iter().any(|step| self.in_ring.contains(&step.instance)) {
-            return
+            return Ok(())
         }
         let start = self.steps.len()
         for step in steps {
-            self.steps.push(*step)
-            self.in_ring.insert(step.instance).drop()
+            self.steps.push(*step)?
+            self.in_ring.insert(step.instance)?.drop()
         }
         self.rings.push(Run.new(start, self.steps.len()))
     }
 
-    pub fn add_too_large(self: &mut Self, at: Location) {
+    pub fn add_too_large(self: &mut Self, at: Location) -> Result<(), OutOfMemory> {
         if !self.too_large.contains(&at) {
-            self.too_large.push(at)
+            self.too_large.push(at)?
         }
+        Ok(())
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -50,13 +51,14 @@ impl FrameErrors {
     }
 
     /// Tells `program` of each.
-    pub fn report(self: &Self, program: &mut Program) {
+    pub fn report(self: &Self, program: &mut Program) -> Result<(), OutOfMemory> {
         for ring in &self.rings {
-            let ring = program.told.keep_ring(items_of(&self.steps, *ring))
-            program.report(.Instance(.AsyncRing(ring))).drop()
+            let ring = program.told.keep_ring(items_of(&self.steps, *ring))?
+            program.report(.Instance(.AsyncRing(ring)))?.drop()
         }
         for at in &self.too_large {
-            program.report(.Instance(.FrameTooLarge(*at))).drop()
+            program.report(.Instance(.FrameTooLarge(*at)))?.drop()
         }
+        Ok(())
     }
 }

@@ -76,10 +76,10 @@ fn reflected<I: Iterator>(from: I) -> Option<I.Item> {
     iter.next()
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut v: Vec<i64> = Vec.new(heap)
     for n in 0..6_i64 {
-        v.push(n * 10)
+        v.push(n * 10)?
     }
     Out.print("${sum(&v[1..3])} ${sum(&v[1..=3])} ${sum(&v[..2])} ${sum(&v[..=2])} ${sum(&v[4..])}")
     // The empty ones, at the start, inside and past the last.
@@ -116,4 +116,5 @@ fn main{Out}(heap: Heap) {
     Out.print(converted(Down(left: 3)) else -1)
     let (one:, two:) = firsts(Down(left: 3))
     Out.print("${one else -1} ${two else -1} ${reflected(Down(left: 3)) else -1}")
+    Ok(())
 }

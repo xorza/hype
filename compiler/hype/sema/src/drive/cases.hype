@@ -4,10 +4,11 @@ use program.Program
 use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.LangUse
+use program.goal.or_unmet
 use program.lang.LangItem
 use program.layouts.NO_BOUNDS
 use program.marker.MarkerKind
-use program.reported.Reported
+use program.reported.Stopped
 use program.ty.TyId
 use resolve.Resolver
 use resolve.types.value_arg
@@ -28,20 +29,20 @@ pub fn cases_ty(program: &Program) -> Option<TyId> {
 }
 
 /// How many cases the test `def` states, where it does. One that states no number from 1 on is reported.
-pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Reported> {
+pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Stopped> {
     let file = program.def_file(def)
     let marker = marker_of(program, def) else { return Ok(None) }
     let wrong = SemaError.Marker(.CasesForm(program.node_location(file, marker)))
     let stated =
         match program.sources.ast(file).marker(program.sources.files()[file].text(), marker).args {
             Some(args) if args.len() == 1 => program.sources.ast(file).list(args)[0],
-            _ => fail program.report(wrong),
+            _ => fail .Reported(program.report(wrong)?),
         }
     let module = program.defs[def].module
     let count = value_arg(&mut Resolver.new(program, module), stated, .Int(U32))?
     match program.types.values[count] {
         .Int(bits:, ..) if bits > 0 => Ok(Some(u32.from(bits))),
-        _ => fail program.report(wrong),
+        _ => fail .Reported(program.report(wrong)?),
     }
 }
 
@@ -59,42 +60,52 @@ fn marker_of(program: &Program, def: DefId) -> Option<NodeId> {
 }
 
 /// Whether what the library makes the cases by is whole. What it lacks is reported for the test `def`.
-pub fn has_cases(program: &mut Program, def: DefId) -> bool {
+pub fn has_cases(program: &mut Program, def: DefId) -> Result<bool, OutOfMemory> {
     for item in &[LangItem.TestCases, .NextCase, .MadeValue] {
         if program.lang.get(*item) is None {
             let at = program.def_location(def)
             let by = LangUse.Cases
-            program.report(.Lang(.LangMissing(item: *item, by:, at:))).drop()
-            return false
+            program.report(.Lang(.LangMissing(item: *item, by:, at:)))?.drop()
+            return Ok(false)
         }
     }
-    true
+    Ok(true)
 }
 
 /// Holds the type of the value that the test `def` takes at `nth` to what the library makes and shows
 /// one by: the bounds of its `made_value`.
-pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
+pub fn value_is_made(
+    program: &mut Program,
+    def: DefId,
+    nth: usize,
+    ty: TyId,
+) -> Result<(), OutOfMemory> {
     let made = program.lang.get(.MadeValue) else { panic("the library has it") }
-    let given = program.types.args.intern(&[.Ty(ty)])
+    let given = program.types.args.intern(&[.Ty(ty)])?
     for nth_bound in program.defs.bounds[made] {
         let asked = asked_by(
             program,
             program.defs.predicates[nth_bound],
             given,
             .InForce(NO_BOUNDS),
-        )
+        )?
         let missing = asked.trait_ref.def
-        if solve_asked(program, asked, NO_BOUNDS) is Err(_) {
+        if or_unmet(solve_asked(program, asked, NO_BOUNDS))? is Err(_) {
             let file = program.def_file(def)
             let at = program.node_location(file, param(program, def, nth))
-            program.report(.Instance(.ValueNotMade(ty:, missing:, at:))).drop()
-            return
+            program.report(.Instance(.ValueNotMade(ty:, missing:, at:)))?.drop()
+            return Ok(())
         }
     }
+    Ok(())
 }
 
 /// The name of each value that the test `def` takes, as it is printed: of the heap too.
-pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec<ValueId> {
+pub fn value_names(
+    program: &mut Program,
+    def: DefId,
+    count: usize,
+) -> Result<Vec<ValueId>, OutOfMemory> {
     let file = program.def_file(def)
     mut names = Vec<ValueId>.new(program.heap)
     for nth in 0..count {
@@ -106,10 +117,10 @@ pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec<Value
             program.sources.files()[file].text(),
             name,
         )
-        let name = Value.Text(program.symbols.intern(text))
-        names.push(program.types.values.intern(name))
+        let name = Value.Text(program.symbols.intern(text)?)
+        names.push(program.types.values.intern(name)?)?
     }
-    names.move()
+    Ok(names.move())
 }
 
 fn param(program: &Program, def: DefId, nth: usize) -> NodeId {

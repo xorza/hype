@@ -11,7 +11,7 @@ use std.out.Out
 
 struct Item { name: &Str, seen: Option<Id<Item>> }
 
-fn run(f: fn()) {
+fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
     f()
 }
 
@@ -19,40 +19,42 @@ fn both<T>(a: &mut T, b: T, f: fn(&mut T, T)) {
     f(a, b.move())
 }
 
-fn captured{Out}(heap: Heap) {
-    let text = String.from(heap, "text")
+fn captured{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let text = String.from(heap, "text")?
     mut kept: Vec<&Str> = Vec.new(heap)
-    run(|| kept.push(text.as_str()))
-    run(|| run(|| kept.push(text.as_str())))
+    run(|| kept.push(text.as_str()))?
+    run(|| run(|| kept.push(text.as_str())))?
     mut add = |count: usize| {
         for _ in 0..count {
-            kept.push(text.as_str())
+            kept.push(text.as_str()) catch _ { return }
         }
     }
     add(2)
     Out.print(kept.len())
+    Ok(())
 }
 
-fn given{Out}(heap: Heap) {
-    let text = String.from(heap, "text")
+fn given{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let text = String.from(heap, "text")?
     mut kept: Vec<&Str> = Vec.new(heap)
     let names: Mutex<Vec<&Str>> = Mutex.new(Vec.new(heap))
-    names.lock(|names| names.push(text.as_str()))
-    names.lock(|names| kept.push(names[0]))
+    names.lock(|names| names.push(text.as_str()))?
+    names.lock(|names| kept.push(names[0]))?
     mut last = "none"
     both(&mut last, kept[0], |into, name| *into = name)
     Out.print(last)
+    Ok(())
 }
 
 fn gives(items: &[Item]) -> Option<&Str> {
     items.first().map(|item| item.name)
 }
 
-fn updated{Out}(heap: Heap) {
-    let text = String.from(heap, "imp")
+fn updated{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let text = String.from(heap, "imp")?
     mut items: SlotMap<Item> = SlotMap.new(heap)
-    let orc = items.add(Item(name: "orc", seen: None))
-    let elf = items.add(Item(name: "elf", seen: None))
+    let orc = items.add(Item(name: "orc", seen: None))?
+    let elf = items.add(Item(name: "elf", seen: None))?
     let imp = items.update(orc, |item, others| {
         item.seen = Some(elf)
         if others.get_mut(elf) is Some(other) {
@@ -64,13 +66,14 @@ fn updated{Out}(heap: Heap) {
         Out.print(items[seen].name)
     }
     if imp is Some(imp) {
-        Out.print(items[imp].name)
+        Out.print(items[imp?].name)
     }
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    captured(heap)
-    given(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    captured(heap)?
+    given(heap)?
     if gives(&[Item(name: "first", seen: None)]) is Some(name) {
         Out.print(name)
     }

@@ -16,42 +16,43 @@ impl Writer {
         Writer(bytes: Vec.new(heap))
     }
 
-    pub fn align(self: &mut Self, to: usize) {
+    pub fn align(self: &mut Self, to: usize) -> Result<(), OutOfMemory> {
         while self.bytes.len() % to != 0 {
-            self.bytes.push(0)
+            self.bytes.push(0)?
         }
+        Ok(())
     }
 
-    pub fn byte(self: &mut Self, value: u8) {
+    pub fn byte(self: &mut Self, value: u8) -> Result<(), OutOfMemory> {
         self.bytes.push(value)
     }
 
-    pub fn number(self: &mut Self, value: u32) {
-        self.align(4)
+    pub fn number(self: &mut Self, value: u32) -> Result<(), OutOfMemory> {
+        self.align(4)?
         mut bytes = Array<u8, 4>.filled(0)
         value.put_le(&mut bytes)
         self.bytes.push_all(&bytes)
     }
 
-    pub fn text(self: &mut Self, value: &Str) {
-        self.number(u32.from(value.len()))
-        self.bytes.push_all(value.as_bytes())
+    pub fn text(self: &mut Self, value: &Str) -> Result<(), OutOfMemory> {
+        self.number(u32.from(value.len()))?
+        self.bytes.push_all(value.as_bytes())?
         self.bytes.push(0)
     }
 
     /// The types of what follows.
-    pub fn signature(self: &mut Self, value: &Str) {
-        self.bytes.push(u8.from(value.len()))
-        self.bytes.push_all(value.as_bytes())
+    pub fn signature(self: &mut Self, value: &Str) -> Result<(), OutOfMemory> {
+        self.bytes.push(u8.from(value.len()))?
+        self.bytes.push_all(value.as_bytes())?
         self.bytes.push(0)
     }
 
     /// Starts a list, whose parts are each at a multiple of `align`.
-    pub fn start(self: &mut Self, align: usize) -> List {
-        self.number(0)
+    pub fn start(self: &mut Self, align: usize) -> Result<List, OutOfMemory> {
+        self.number(0)?
         let len_at = self.bytes.len() - 4
-        self.align(align)
-        List(len_at:, start: self.bytes.len())
+        self.align(align)?
+        Ok(List(len_at:, start: self.bytes.len()))
     }
 
     pub fn end(self: &mut Self, list: List) {
@@ -60,48 +61,49 @@ impl Writer {
     }
 
     /// The name of an entry of an `a{sv}` and the type of its value, which follows.
-    pub fn entry(self: &mut Self, name: &Str, type_: &Str) {
-        self.align(8)
-        self.text(name)
+    pub fn entry(self: &mut Self, name: &Str, type_: &Str) -> Result<(), OutOfMemory> {
+        self.align(8)?
+        self.text(name)?
         self.signature(type_)
     }
 }
 
 /// Bytes as text, and each that is no letter as its number, for a test.
 @when(test)
-pub fn shown(heap: Heap, bytes: &[u8]) -> String {
+pub fn shown(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     mut all = String.new(heap)
     for byte in bytes {
         if *byte >= 0x20 && *byte < 0x7f {
-            all.append(char.from(*byte))
+            all.append(char.from(*byte))?
         } else {
-            all.append("<${*byte}>")
+            all.append("<${*byte}>")?
         }
     }
-    all
+    Ok(all.move())
 }
 
-test "values stand at multiples of their sizes" fn(heap: Heap) {
+test "values stand at multiples of their sizes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut writer = Writer.new(heap)
-    writer.byte(7)
-    writer.number(0x0403_0201)
-    writer.text("ab")
-    let list = writer.start(8)
-    writer.entry("k", "u")
-    writer.number(5)
+    writer.byte(7)?
+    writer.number(0x0403_0201)?
+    writer.text("ab")?
+    let list = writer.start(8)?
+    writer.entry("k", "u")?
+    writer.number(5)?
     writer.end(list)
     // Up to a byte, and an empty list whose part would be at a multiple of 8.
-    let list = writer.start(8)
+    let list = writer.start(8)?
     writer.end(list)
     let parts = [
         "<7><0><0><0><1><2><3><4><2><0><0><0>ab<0><0><16><0><0><0><0><0><0><0>",
         "<1><0><0><0>k<0><1>u<0><0><0><0><5><0><0><0>",
         "<0><0><0><0><0><0><0><0>",
     ]
-    let shown = shown(heap, &writer.bytes)
+    let shown = shown(heap, &writer.bytes)?
     mut left = shown.as_str()
     for part in &parts {
-        left = left.strip_prefix(*part) else { return assert(false) }
+        left = left.strip_prefix(*part) else { return Ok(assert(false)) }
     }
     assert(left == "")
+    Ok(())
 }

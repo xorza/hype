@@ -3,7 +3,7 @@
 @when(test) module
 
 use channel.Channel
-use clock.{Clock, Duration}
+use clock.{Clock, Duration, Instant}
 use core.io_error.IoError
 use core.ordered_map.OrderedMap
 use core.path.join
@@ -70,7 +70,7 @@ impl State {
 
 impl Disk {
     /// One with a folder `top`.
-    fn new(heap: Heap) -> Disk {
+    fn new(heap: Heap) -> Result<Disk, OutOfMemory> {
         let state = State(
             files: OrderedMap.new(heap),
             count: 0,
@@ -81,18 +81,18 @@ impl Disk {
             is_stale: false,
             is_ended: false,
         )
-        let disk = Disk(heap:, state: Mutex.new(state.move()), called: Channel.new(heap, 1))
-        disk.put("top", .Folder, 0)
-        disk.move()
+        let disk = Disk(heap:, state: Mutex.new(state.move()), called: Channel.new(heap, 1)?)
+        disk.put("top", .Folder, 0)?
+        Ok(disk.move())
     }
 
     /// Has something new be at a path.
-    fn put(self: &Self, path: &Str, kind: EntryKind, size: u64) {
+    fn put(self: &Self, path: &Str, kind: EntryKind, size: u64) -> Result<(), OutOfMemory> {
         let info = FileInfo(kind:, size:, modified: Time.from_unix(0, 0))
         self.state.lock(|state| {
             state.count += 1
             let seen = Seen(info:, disk: 1, file: state.count)
-            state.files.insert(String.from(self.heap, path), seen)
+            state.files.insert(String.from(self.heap, path)?, seen)
         })
     }
 
@@ -107,30 +107,32 @@ impl Disk {
     }
 
     /// Gives what is at a path another, by the number that it has.
-    fn move_to(self: &Self, from: &Str, to: &Str) {
+    fn move_to(self: &Self, from: &Str, to: &Str) -> Result<(), OutOfMemory> {
         self.state.lock(|state| {
-            let seen = state.files.remove(from) else { return }
-            state.files.insert(String.from(self.heap, to), seen)
+            let seen = state.files.remove(from) else { return Ok(()) }
+            state.files.insert(String.from(self.heap, to)?, seen)
         })
     }
 
-    fn tell(self: &Self, path: &Str, place: Where) {
-        self.state.lock(|state| {
-            state.told.push(Told(path: String.from(self.heap, path), place:))
-        })
+    fn tell(self: &Self, path: &Str, place: Where) -> Result<(), OutOfMemory> {
+        let told = Told(path: String.from(self.heap, path)?, place:)
+        self.state.lock(move |state| state.told.push(told.move()))?
         self.called.try_send(()).drop()
+        Ok(())
     }
 
     /// The watched folders, each with a space after it.
-    fn watched(self: &Self) -> String {
+    fn watched(self: &Self) -> Result<String, OutOfMemory> {
         mut names = String.new(self.heap)
-        self.state.lock(|state| {
+        let done: Result<(), OutOfMemory> = self.state.lock(|state| {
             for (key: name, ..) in &state.watched {
-                names.append(name)
-                names.append(" ")
+                names.append(name)?
+                names.append(" ")?
             }
+            Ok(())
         })
-        names.move()
+        done?
+        Ok(names.move())
     }
 
     fn looks(self: &Self) -> usize {
@@ -149,7 +151,7 @@ impl Watches for OnDisk {
 
     fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
         assert(number == 7)
-        let below = join(self.disk.heap, "top", folder)
+        let below = join(self.disk.heap, "top", folder)?
         let path = if folder.is_empty() { "top" } else { &below }
         self.disk.state.lock(|state| {
             let seen = state.files.get(path) else { fail .NotFound }
@@ -157,7 +159,7 @@ impl Watches for OnDisk {
                 fail .Io(.NoPermission)
             }
             let file = seen.file
-            state.watched.insert(String.from(self.disk.heap, folder), file)
+            state.watched.insert(String.from(self.disk.heap, folder)?, file)?
             Ok(usize.from(file))
         })
     }
@@ -177,13 +179,18 @@ impl Watches for OnDisk {
         Ok(())
     }
 
-    fn take(self: &Self, number: usize, give: &mut fn(&Str, Where)) {
+    fn take(
+        self: &Self,
+        number: usize,
+        give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         assert(number == 7)
         self.disk.state.lock(|state| {
             for told in &state.told {
-                give(&told.path, told.place)
+                give(&told.path, told.place)?
             }
             state.told.clear()
+            Ok(())
         })
     }
 
@@ -203,8 +210,12 @@ impl Watches for OnDisk {
         })
     }
 
-    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
-        let above = join(self.disk.heap, path, "")
+    fn list(
+        self: &Self,
+        path: &Str,
+        give: &mut fn(&Str, Seen) -> Result<(), OutOfMemory>,
+    ) -> Result<(), IoError> {
+        let above = join(self.disk.heap, path, "")?
         self.disk.state.lock(|state| {
             // The names are given by then, but not what is there.
             state.trouble_of(&above)?
@@ -216,12 +227,12 @@ impl Watches for OnDisk {
                     if state.is_stale {
                         seen.info.size += 1
                     }
-                    files.push((name:, seen:))
+                    files.push((name:, seen:))?
                 }
             }
             // In no order of theirs.
             while files.pop() is Some((name:, seen:)) {
-                give(name, seen)
+                give(name, seen)?
             }
             if state.troubles.get(path) is Some(.OddName) {
                 fail .NotUtf8
@@ -232,23 +243,23 @@ impl Watches for OnDisk {
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         assert(self.disk.state.lock(|state| state.files.contains(path)))
-        Ok(String.from(heap, path))
+        Ok(String.from(heap, path)?)
     }
 }
 
 /// Each change as a sign, a path, why that cannot be read, and a space.
-pub fn text_of(heap: Heap, changes: &Vec<Change>) -> String {
+pub fn text_of(heap: Heap, changes: &Vec<Change>) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
     for change in changes {
         let path = change.path.as_str()
         match change.kind {
-            .Created => text.append("+${path} "),
-            .Changed => text.append("~${path} "),
-            .Removed => text.append("-${path} "),
-            .Unreadable(why) => text.append("!${path} (${why}) "),
+            .Created => text.append("+${path} ")?,
+            .Changed => text.append("~${path} ")?,
+            .Removed => text.append("-${path} ")?,
+            .Unreadable(why) => text.append("!${path} (${why}) ")?,
         }
     }
-    text.move()
+    Ok(text.move())
 }
 
 /// Something that happens on the disk, or is told of it.
@@ -271,25 +282,66 @@ enum Act {
 struct Step { ms: i64, act: Act }
 
 impl Disk {
-    fn act(self: &Self, act: &Act) {
+    fn act(self: &Self, act: &Act) -> Result<(), OutOfMemory> {
         match *act {
-            .File(path:, size:) => self.put(path, .File, size),
-            .Folder(path) => self.put(path, .Folder, 0),
+            .File(path:, size:) => self.put(path, .File, size)?,
+            .Folder(path) => self.put(path, .Folder, 0)?,
             .Write(path:, size:) => self.write(path, size),
             .Remove(path) => self.remove(path),
-            .Move(from:, to:) => self.move_to(from, to),
-            .Trouble(path:, trouble:) => self.state.lock(|state| {
-                state.troubles.remove(path).drop()
-                if trouble is Some(trouble) {
-                    state.troubles.insert(String.from(self.heap, path), trouble)
-                }
-            }),
+            .Move(from:, to:) => self.move_to(from, to)?,
+            .Trouble(path:, trouble:) => {
+                let path = String.from(self.heap, path)?
+                self.state.lock(move |state| {
+                    state.troubles.remove(&path).drop()
+                    match trouble {
+                        Some(trouble) => match state.troubles.insert(path.move(), trouble) {
+                            Ok(_) => Ok(()),
+                            Err(why) => Err(why),
+                        },
+                        None => Ok(()),
+                    }
+                })?
+            },
             .Stale => self.state.lock(|state| state.is_stale = true),
-            .Tell(path) => self.tell(path, .Itself),
-            .TellBelow(path) => self.tell(path, .AllBelow),
-            .TellGone => self.tell("", .Gone),
+            .Tell(path) => self.tell(path, .Itself)?,
+            .TellBelow(path) => self.tell(path, .AllBelow)?,
+            .TellGone => self.tell("", .Gone)?,
         }
+        Ok(())
     }
+}
+
+/// Holds what each `next` gives to `wanted`.
+async fn hear{Clock, Tasks, Watches}(
+    heap: Heap,
+    watch: &mut Watch,
+    start: Instant,
+    wanted: &[&Str],
+) -> Result<(), OutOfMemory> {
+    for text in wanted {
+        let told = match watch.next(heap).await() {
+            Ok(changes) => text_of(heap, &changes)?,
+            Err(why) => String.from(heap, why)?,
+        }
+        let ms = (Clock.now() - start).ns / 1_000_000
+        let told = String.from(heap, "${ms} ${told}")?
+        assert(told.as_str() == *text)
+    }
+    Ok(())
+}
+
+/// Does each step at its time.
+async fn act_at{Clock, Tasks}(
+    disk: &Disk,
+    start: Instant,
+    steps: &[Step],
+) -> Result<(), OutOfMemory> {
+    for step in steps {
+        let until = start + Duration.from_ms(step.ms)
+        Tasks.sleep(until - Clock.now()).await().drop()
+        disk.act(&step.act)?
+    }
+    Ok(())
 }
 
 /// Watches `path` while each step is done at its time, and holds what each `next` gives, after the milliseconds from the start, to
@@ -301,48 +353,37 @@ fn run{Random, Tasks}(
     skip: &[&Str],
     steps: &[Step],
     wanted: &[&Str],
-) {
+) -> Result<(), OutOfMemory> {
     let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
         with Watches = OnDisk(disk:) {
-            world.run(async || {
+            let done: Result<(), OutOfMemory> = world.run(async || {
                 let start = Clock.now()
                 mut watch = Watch.start(heap, path, WatchOptions(skip:)).await() catch _ {
                     panic("there is a folder")
                 }
-                Tasks.join(
-                    async || {
-                        for text in wanted {
-                            let told = match watch.next(heap).await() {
-                                Ok(changes) => text_of(heap, &changes),
-                                Err(why) => String.from(heap, why),
-                            }
-                            let ms = (Clock.now() - start).ns / 1_000_000
-                            let told = String.from(heap, "${ms} ${told}")
-                            assert(told.as_str() == *text)
-                        }
-                    },
-                    async || {
-                        for step in steps {
-                            let until = start + Duration.from_ms(step.ms)
-                            Tasks.sleep(until - Clock.now()).await().drop()
-                            disk.act(&step.act)
-                        }
-                    },
+                let (left: heard, right: acted) = Tasks.join(
+                    async || hear(heap, &mut watch, start, wanted).await(),
+                    async || act_at(disk, start, steps).await(),
                 ).await()
-                    .drop()
                 watch.move().close()
+                heard?
+                acted
             })
+            done?
         }
     }
     assert(disk.state.lock(|state| state.is_ended))
+    Ok(())
 }
 
-test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
-    disk.act(&.File(path: "top/b", size: 1))
-    disk.act(&.File(path: "top/c", size: 1))
-    disk.act(&.File(path: "top/d", size: 1))
+test "each path is told once, by what the disk has" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.File(path: "top/b", size: 1))?
+    disk.act(&.File(path: "top/c", size: 1))?
+    disk.act(&.File(path: "top/d", size: 1))?
     let steps = [
         Step(ms: 100, act: .File(path: "top/a", size: 0)),
         Step(ms: 100, act: .Tell("a")),
@@ -362,30 +403,34 @@ test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap
     run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
-test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
+test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
     mut steps = Vec<Step>.new(heap)
-    steps.push(Step(ms: 10, act: .File(path: "top/a", size: 0)))
-    steps.push(Step(ms: 10, act: .Tell("a")))
-    steps.push(Step(ms: 59, act: .File(path: "top/b", size: 0)))
-    steps.push(Step(ms: 59, act: .Tell("b")))
-    steps.push(Step(ms: 109, act: .File(path: "top/c", size: 0)))
-    steps.push(Step(ms: 109, act: .Tell("c")))
+    steps.push(Step(ms: 10, act: .File(path: "top/a", size: 0)))?
+    steps.push(Step(ms: 10, act: .Tell("a")))?
+    steps.push(Step(ms: 59, act: .File(path: "top/b", size: 0)))?
+    steps.push(Step(ms: 59, act: .Tell("b")))?
+    steps.push(Step(ms: 109, act: .File(path: "top/c", size: 0)))?
+    steps.push(Step(ms: 109, act: .Tell("c")))?
     // From here on something changes each 40 ms.
-    steps.push(Step(ms: 1000, act: .File(path: "top/d", size: 0)))
+    steps.push(Step(ms: 1000, act: .File(path: "top/d", size: 0)))?
     for nth in 0..20_i64 {
-        steps.push(Step(ms: 1000 + 40 * nth, act: .Write(path: "top/d", size: u64.from(nth + 1))))
-        steps.push(Step(ms: 1000 + 40 * nth, act: .Tell("d")))
+        steps.push(Step(ms: 1000 + 40 * nth, act: .Write(path: "top/d", size: u64.from(nth + 1))))?
+        steps.push(Step(ms: 1000 + 40 * nth, act: .Tell("d")))?
     }
     let wanted = ["109 +top/a +top/b ", "159 +top/c ", "1500 +top/d ", "1810 ~top/d "]
     run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
-test "a folder is told with all in it, as it comes and as it goes" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
-    disk.act(&.Folder("top/old"))
-    disk.act(&.File(path: "top/old/a", size: 0))
-    disk.act(&.File(path: "top/old-er", size: 0))
+test "a folder is told with all in it, as it comes and as it goes" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.Folder("top/old"))?
+    disk.act(&.File(path: "top/old/a", size: 0))?
+    disk.act(&.File(path: "top/old-er", size: 0))?
     let steps = [
         // Moved: the folder has the number that it had.
         Step(ms: 100, act: .Move(from: "top/old", to: "top/new")),
@@ -410,15 +455,18 @@ test "a folder is told with all in it, as it comes and as it goes" fn{Random, Ta
         "350 ~top/new -top/new/b ",
         "450 -top/new ",
     ]
-    run(heap, &disk, "top", &[], &steps, &wanted)
+    run(heap, &disk, "top", &[], &steps, &wanted)?
     // The root alone.
-    assert(disk.watched().as_str() == " ")
+    assert(disk.watched()?.as_str() == " ")
+    Ok(())
 }
 
-test "where the system lost what it had to tell, all is looked at" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
-    disk.act(&.Folder("top/a"))
-    disk.act(&.File(path: "top/a/b", size: 0))
+test "where the system lost what it had to tell, all is looked at" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.Folder("top/a"))?
+    disk.act(&.File(path: "top/a/b", size: 0))?
     let steps = [
         Step(ms: 0, act: .Write(path: "top/a/b", size: 1)),
         Step(ms: 0, act: .File(path: "top/a/c", size: 0)),
@@ -438,11 +486,11 @@ test "where the system lost what it had to tell, all is looked at" fn{Random, Ta
 
 test "what is skipped is not looked into, and nobody waits for its quiet" fn{Random, Tasks}(
     heap: Heap,
-) {
-    let disk = Disk.new(heap)
-    disk.act(&.Folder("top/a"))
-    disk.act(&.Folder("top/a/build"))
-    disk.act(&.File(path: "top/a/build/x", size: 0))
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.Folder("top/a"))?
+    disk.act(&.Folder("top/a/build"))?
+    disk.act(&.File(path: "top/a/build/x", size: 0))?
     let steps = [
         Step(ms: 100, act: .File(path: "top/build", size: 0)),
         Step(ms: 100, act: .Tell("build")),
@@ -454,14 +502,15 @@ test "what is skipped is not looked into, and nobody waits for its quiet" fn{Ran
         Step(ms: 200, act: .TellBelow("b")),
     ]
     let wanted = ["150 +top/build ", "250 +top/b +top/b/build "]
-    run(heap, &disk, "top", &["build"], &steps, &wanted)
-    assert(disk.watched().as_str() == " a b ")
+    run(heap, &disk, "top", &["build"], &steps, &wanted)?
+    assert(disk.watched()?.as_str() == " a b ")
+    Ok(())
 }
 
-test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
-    disk.act(&.File(path: "top/a", size: 0))
-    disk.act(&.File(path: "top/b", size: 0))
+test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.File(path: "top/a", size: 0))?
+    disk.act(&.File(path: "top/b", size: 0))?
     let steps = [
         Step(ms: 100, act: .File(path: "top/a", size: 0)),
         Step(ms: 100, act: .TellBelow("a")),
@@ -503,7 +552,7 @@ test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
 
 test "a folder that is gone is told with all in it, and then only that" fn{Random, Tasks}(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let after = [
         "150 -top/a ",
         "150 the folder that was watched is gone",
@@ -516,22 +565,25 @@ test "a folder that is gone is told with all in it, and then only that" fn{Rando
         [Step(ms: 90, act: .File(path: "top/b", size: 0)), Step(ms: 100, act: .TellGone)],
     ]
     for steps in &ways {
-        let disk = Disk.new(heap)
-        disk.act(&.File(path: "top/a", size: 0))
-        run(heap, &disk, "top", &[], steps, &after)
+        let disk = Disk.new(heap)?
+        disk.act(&.File(path: "top/a", size: 0))?
+        run(heap, &disk, "top", &[], steps, &after)?
     }
+    Ok(())
 }
 
-test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
+test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
     for folder in &["top/a", "top/a/in", "top/b", "top/c"] {
-        disk.act(&.Folder(*folder))
+        disk.act(&.Folder(*folder))?
     }
     for path in &["top/a/in/y", "top/a/x", "top/b/z", "top/c/v", "top/c/w"] {
-        disk.act(&.File(path: *path, size: 0))
+        disk.act(&.File(path: *path, size: 0))?
     }
-    disk.act(&.Trouble(path: "top/b", trouble: Some(.Unlisted)))
-    disk.act(&.Trouble(path: "top/c", trouble: Some(.OddName)))
+    disk.act(&.Trouble(path: "top/b", trouble: Some(.Unlisted)))?
+    disk.act(&.Trouble(path: "top/c", trouble: Some(.OddName)))?
     let steps = [
         Step(ms: 100, act: .Trouble(path: "top/a", trouble: Some(.Shut))),
         Step(ms: 100, act: .Remove("top/a/x")),
@@ -579,32 +631,38 @@ test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(
         "850 -top/b -top/b/z ",
         "950 !top/c (permission denied) -top/c/u -top/c/w ",
     ]
-    run(heap, &disk, "top", &[], &steps, &wanted)
-    assert(disk.watched().as_str() == " a a/in ")
+    run(heap, &disk, "top", &[], &steps, &wanted)?
+    assert(disk.watched()?.as_str() == " a a/in ")
+    Ok(())
 }
 
-test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
+test "after an error the same is looked at again" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
     let steps = [
         Step(ms: 100, act: .File(path: "top/a", size: 0)),
         Step(ms: 100, act: .Trouble(path: "top", trouble: Some(.Shortage))),
         Step(ms: 100, act: .Tell("a")),
         Step(ms: 170, act: .Trouble(path: "top", trouble: None)),
     ]
-    let shortage = String.from(heap, "150 system error ${SHORTAGE}")
+    let shortage = String.from(heap, "150 system error ${SHORTAGE}")?
     let wanted = [shortage.as_str(), "200 +top/a "]
     run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
-test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
-    let disk = Disk.new(heap)
+test "a call that is stopped loses nothing" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
     let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
         with Watches = OnDisk(disk: &disk) {
-            world.run(async || {
+            let done: Result<(), OutOfMemory> = world.run(async || {
                 mut watch = Watch.start(heap, "top", WatchOptions()).await() catch _ {
                     panic("there is a folder")
                 }
+                defer watch.move().close()
                 let watch_it = &mut watch
                 // Before there is anything, and while it waits for more.
                 for ms in [30_i64, 40].iter() {
@@ -612,103 +670,112 @@ test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
                         watch_it.next(heap).await()
                     }).await()
                     assert(told is Err(.TimedOut))
-                    disk.act(&.File(path: "top/a", size: 0))
-                    disk.act(&.Tell("a"))
+                    disk.act(&.File(path: "top/a", size: 0))?
+                    disk.act(&.Tell("a"))?
                 }
                 let told = watch_it.next(heap).await() catch _ { panic("nothing ended it") }
-                assert(text_of(heap, &told).as_str() == "+top/a ")
-                watch.move().close()
+                assert(text_of(heap, &told)?.as_str() == "+top/a ")
+                Ok(())
             })
+            done?
         }
     }
+    Ok(())
 }
 
-test "more paths than a watch holds are too many, until there are fewer" fn{Watches}(heap: Heap) {
-    let disk = Disk.new(heap)
-    disk.act(&.File(path: "top/a", size: 0))
+test "more paths than a watch holds are too many, until there are fewer" fn{Watches}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.File(path: "top/a", size: 0))?
     with Watches = OnDisk(disk: &disk) {
         // The root and two more.
-        mut tree = Tree.new(heap, "top", None, &[], 3)
-        tree.ask("", .AllBelow).drop()
+        mut tree = Tree.new(heap, "top", None, &[], 3)?
+        tree.ask("", .AllBelow)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&.File(path: "top/b", size: 0))
-        tree.ask("b", .Itself).drop()
+        disk.act(&.File(path: "top/b", size: 0))?
+        tree.ask("b", .Itself)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&.File(path: "top/c", size: 0))
+        disk.act(&.File(path: "top/c", size: 0))?
         for (path:, place:) in [
             (path: "c", place: Where.Itself),
             (path: "", place: .AllBelow),
         ].iter() {
-            tree.ask(*path, *place).drop()
+            tree.ask(*path, *place)?.drop()
             assert(tree.compare(Watches, 7) == Err(.TooMany))
         }
-        disk.act(&.Remove("top/a"))
-        tree.ask("a", .Itself).drop()
+        disk.act(&.Remove("top/a"))?
+        tree.ask("a", .Itself)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
         mut told = String.new(heap)
-        while tree.next_change() is Some(change) {
-            told.append("${change.path} ${change.kind} ")
+        for change in tree.changes() {
+            told.append("${change.path} ${change.kind} ")?
         }
         assert(told.as_str() == "a Removed b Created c Created ")
         // As many are held where the root does not name all.
-        disk.act(&.Trouble(path: "top", trouble: Some(.OddName)))
-        tree.ask("", .AllBelow).drop()
+        disk.act(&.Trouble(path: "top", trouble: Some(.OddName)))?
+        tree.ask("", .AllBelow)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
     }
+    Ok(())
 }
 
 test "of a root that is gone no trouble is told, and what is told is not looked at again" fn{
     Watches,
 }(
     heap: Heap,
-) {
-    let disk = Disk.new(heap)
-    disk.act(&.File(path: "top/a", size: 0))
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
+    disk.act(&.File(path: "top/a", size: 0))?
     with Watches = OnDisk(disk: &disk) {
-        mut tree = Tree.new(heap, "top", None, &[], 100)
-        tree.ask("", .AllBelow).drop()
+        mut tree = Tree.new(heap, "top", None, &[], 100)?
+        tree.ask("", .AllBelow)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&.Trouble(path: "top", trouble: Some(.Shut)))
+        disk.act(&.Trouble(path: "top", trouble: Some(.Shut)))?
         // The root, `a`, the root to list it, and `a` that it does not name. Then the root and `a` alone.
         for looks in &[4_usize, 2] {
             let before = disk.looks()
-            tree.ask("a", .Itself).drop()
+            tree.ask("a", .Itself)?.drop()
             assert(tree.compare(Watches, 7) == Ok(()))
             assert(disk.looks() - before == *looks)
         }
-        disk.act(&.Remove("top"))
-        tree.ask("", .Itself).drop()
+        disk.act(&.Remove("top"))?
+        tree.ask("", .Itself)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
         mut told = String.new(heap)
-        while tree.next_change() is Some(change) {
-            told.append("${change.path} ${change.kind} ")
+        for change in tree.changes() {
+            told.append("${change.path} ${change.kind} ")?
         }
         assert(told.as_str() == "a Removed ")
     }
+    Ok(())
 }
 
-test "where more places are told than are kept, all is looked at" fn{Watches}(heap: Heap) {
-    let disk = Disk.new(heap)
+test "where more places are told than are kept, all is looked at" fn{Watches}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let disk = Disk.new(heap)?
     with Watches = OnDisk(disk: &disk) {
-        mut tree = Tree.new(heap, "top", None, &[], 100)
-        tree.ask("", .AllBelow).drop()
+        mut tree = Tree.new(heap, "top", None, &[], 100)?
+        tree.ask("", .AllBelow)?.drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&.File(path: "top/a", size: 0))
+        disk.act(&.File(path: "top/a", size: 0))?
         for (count:, looks:) in [
             (count: 4096_u32, looks: 4097_usize),
             (count: 4097, looks: 2),
         ].iter() {
             let before = disk.looks()
             for nth in 0..*count {
-                tree.ask(&String.from(heap, "none${nth}"), .Itself).drop()
+                tree.ask(&String.from(heap, "none${nth}")?, .Itself)?.drop()
             }
             assert(tree.compare(Watches, 7) == Ok(()))
             assert(disk.looks() - before == *looks)
         }
         mut told = String.new(heap)
-        while tree.next_change() is Some(change) {
-            told.append("${change.path} ${change.kind}")
+        for change in tree.changes() {
+            told.append("${change.path} ${change.kind}")?
         }
         assert(told.as_str() == "a Created")
     }
+    Ok(())
 }

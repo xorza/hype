@@ -20,14 +20,15 @@ fn block_count(size: usize) -> usize {
 }
 
 /// The blocks after `last` that hold `size` bytes, none of them of a map, appended to `blocks`.
-fn take(last: &mut usize, size: usize, blocks: &mut Vec<usize>) {
+fn take(last: &mut usize, size: usize, blocks: &mut Vec<usize>) -> Result<(), OutOfMemory> {
     for _ in 0..block_count(size) {
         *last += 1
         if is_free_map(*last) {
             *last += 2
         }
-        blocks.push(*last)
+        blocks.push(*last)?
     }
+    Ok(())
 }
 
 /// Puts bytes over the file's from the start of a block on.
@@ -64,39 +65,39 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
 
     mut last = DIRECTORY_MAP_BLOCK
     mut directory_places = Vec<usize>.new(heap)
-    take(&mut last, directory_len, &mut directory_places)
+    take(&mut last, directory_len, &mut directory_places)?
     mut directory = File.new(heap)
-    directory.put_u32(streams.len())
+    directory.put_u32(streams.len())?
     // The blocks of every stream, one stream's after another's.
     mut places = Vec<usize>.new(heap)
     for stream in streams {
         if stream.len() >> 32 != 0 {
             fail .TooLarge
         }
-        directory.put_u32(stream.len())
-        take(&mut last, stream.len(), &mut places)
+        directory.put_u32(stream.len())?
+        take(&mut last, stream.len(), &mut places)?
     }
     for place in &places {
-        directory.put_u32(*place)
+        directory.put_u32(*place)?
     }
     assert(directory.len() == directory_len)
     // With the two maps of the blocks the last one begins.
     let end = if is_free_map(last + 1) { last + 3 } else { last + 1 }
 
     mut file = File.new(heap)
-    file.put_bytes(MAGIC.as_bytes())
-    file.put_u32(BLOCK_SIZE)
+    file.put_bytes(MAGIC.as_bytes())?
+    file.put_u32(BLOCK_SIZE)?
     // The first of the two maps is the one in use.
-    file.put_u32(1)
-    file.put_u32(end)
-    file.put_u32(directory_len)
-    file.put_u32(0)
-    file.put_u32(DIRECTORY_MAP_BLOCK)
-    file.pad_to(end * BLOCK_SIZE)
+    file.put_u32(1)?
+    file.put_u32(end)?
+    file.put_u32(directory_len)?
+    file.put_u32(0)?
+    file.put_u32(DIRECTORY_MAP_BLOCK)?
+    file.pad_to(end * BLOCK_SIZE)?
 
     // A bit a block, set where it is free, as what is past the file's end is, and every one of
     // the map not in use.
-    let free = Vec.filled(heap, BLOCK_SIZE, 0xff_u8)
+    let free = Vec.filled(heap, BLOCK_SIZE, 0xff_u8)?
     for nth in 0..block_count(end) {
         let first = nth * BLOCK_SIZE
         write_at(&mut file, first + 2, &free)
@@ -104,7 +105,7 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
         // bits its place in the file would need.
         let start = first * 8
         let used = if end > start { min(end - start, BLOCK_SIZE * 8) } else { 0 }
-        mut map = Vec.from_slice(heap, &free)
+        mut map = Vec.from_slice(heap, &free)?
         for block in 0..used {
             map[block / 8] &= !(1_u8 << u8.from(block % 8))
         }
@@ -112,7 +113,7 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
     }
     mut map = File.new(heap)
     for place in &directory_places {
-        map.put_u32(*place)
+        map.put_u32(*place)?
     }
     write_at(&mut file, DIRECTORY_MAP_BLOCK, &map.bytes)
     write_in(&mut file, &directory_places, &directory.bytes)
@@ -120,7 +121,7 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
     mut at = 0_usize
     for stream in streams {
         // One of no bytes is nowhere.
-        starts.push(if stream.is_empty() { 0 } else { places[at] * BLOCK_SIZE })
+        starts.push(if stream.is_empty() { 0 } else { places[at] * BLOCK_SIZE })?
         let count = block_count(stream.len())
         write_in(&mut file, &places[at..at + count], stream)
         at += count
@@ -130,23 +131,24 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
 
 /// Holds a file of one stream of `count` blocks to end before the block `expected`.
 @when(test)
-fn ends_before(heap: Heap, count: usize, expected: usize) {
+fn ends_before(heap: Heap, count: usize, expected: usize) -> Result<(), OutOfMemory> {
     mut streams = Vec<Vec<u8>>.new(heap)
-    streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))
+    streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8)?)?
     let file = write(heap, &streams) catch _ { panic("the streams fit a file") }
     assert(u32.from_le(&file.bytes[40..]) == u32.from(expected))
     assert(file.bytes.len() == expected * BLOCK_SIZE)
     // The header, two maps, the directory's list, and its blocks, each of 1024 numbers.
     let directory = block_count(4 * (2 + count))
     assert(file.starts.as_slice() == &[(4 + directory) * BLOCK_SIZE])
+    Ok(())
 }
 
-test "the maps of the free blocks are stepped over" fn(heap: Heap) {
+test "the maps of the free blocks are stepped over" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The header, two maps, the directory's list, and the directory of 4 words.
-    ends_before(heap, 1, 6)
+    ends_before(heap, 1, 6)?
     // A directory of 4095 words takes four blocks, so 4088 blocks more end at 4096.
-    ends_before(heap, 4088, 4096)
+    ends_before(heap, 4088, 4096)?
     // One more is the block 4096, whose two maps are after it, and the next is past them.
-    ends_before(heap, 4089, 4099)
+    ends_before(heap, 4089, 4099)?
     ends_before(heap, 4090, 4100)
 }

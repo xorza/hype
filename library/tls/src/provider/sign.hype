@@ -99,19 +99,31 @@ impl SigningKey {
         heap: Heap,
         scheme: SignatureScheme,
         message: &[u8],
-    ) -> Option<Vec<u8>> {
+    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
         match self {
             .Rsa(key) => {
                 let signature = match scheme {
-                    .RsaPssSha512 => key.sign_pss{Random}(.Sha512, &sha512.sum512(message))?,
-                    .RsaPssSha384 => key.sign_pss{Random}(.Sha384, &sha512.sum384(message))?,
-                    .RsaPssSha256 => key.sign_pss{Random}(.Sha256, &sha256.sum256(message))?,
-                    .RsaPkcs1Sha512 => key.sign_pkcs1v15(.Sha512, &sha512.sum512(message))?,
-                    .RsaPkcs1Sha384 => key.sign_pkcs1v15(.Sha384, &sha512.sum384(message))?,
-                    .RsaPkcs1Sha256 => key.sign_pkcs1v15(.Sha256, &sha256.sum256(message))?,
+                    .RsaPssSha512 => (key.sign_pss{Random}(.Sha512, &sha512.sum512(message)) else {
+                        return Ok(None)
+                    }),
+                    .RsaPssSha384 => (key.sign_pss{Random}(.Sha384, &sha512.sum384(message)) else {
+                        return Ok(None)
+                    }),
+                    .RsaPssSha256 => (key.sign_pss{Random}(.Sha256, &sha256.sum256(message)) else {
+                        return Ok(None)
+                    }),
+                    .RsaPkcs1Sha512 => (key.sign_pkcs1v15(.Sha512, &sha512.sum512(message)) else {
+                        return Ok(None)
+                    }),
+                    .RsaPkcs1Sha384 => (key.sign_pkcs1v15(.Sha384, &sha512.sum384(message)) else {
+                        return Ok(None)
+                    }),
+                    .RsaPkcs1Sha256 => (key.sign_pkcs1v15(.Sha256, &sha256.sum256(message)) else {
+                        return Ok(None)
+                    }),
                     _ => panic("a key of RSA signs by no other scheme"),
                 }
-                Some(Vec.from_slice(heap, signature.as_slice()))
+                Ok(Some(Vec.from_slice(heap, signature.as_slice())?))
             },
             .Ecdsa(key) => {
                 let signature = match key.public_key().curve() {
@@ -119,9 +131,9 @@ impl SigningKey {
                     .P384 => key.sign{Random}(&sha512.sum384(message)),
                     _ => panic("no scheme is of another curve"),
                 }
-                Some(Vec.from_slice(heap, signature.as_slice()))
+                Ok(Some(Vec.from_slice(heap, signature.as_slice())?))
             },
-            .Ed25519(key) => Some(Vec.from_slice(heap, &key.sign(message))),
+            .Ed25519(key) => Ok(Some(Vec.from_slice(heap, &key.sign(message))?)),
         }
     }
 }
@@ -237,16 +249,42 @@ fn curve_of_oid(oid: &[u8]) -> Option<ecdsa.Curve> {
 
 comptime ID_EC_PUBLIC_KEY_SIZE = 9_usize
 
-test "a key of a curve is read where its two names of that are one" fn(heap: Heap) {
-    let secret = Array<u8, 32>.filled(2)
-    let octets = tagged(heap, der.OCTET_STRING, &[&secret])
-    let of_curve = |curve: &[u8]| {
-        let name = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[curve])
-        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets, &name])
+@when(test)
+fn key_of_curve(heap: Heap, octets: &Vec<u8>, curve: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
+    let name = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[curve])?
+    tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets, &name])
+}
+
+/// A key of Ed25519 whose seed has `seed_len` bytes, with a public key where it is told by which tag.
+@when(test)
+fn ed25519_info(
+    heap: Heap,
+    version: u8,
+    seed_len: usize,
+    public_tag: Option<u8>,
+) -> Result<Option<SigningKey>, OutOfMemory> {
+    let algorithm = tagged(heap, der.SEQUENCE, &[&alg_id.ED25519])?
+    let seed = tagged(heap, der.OCTET_STRING, &[&Vec.filled(heap, seed_len, 1_u8)?])?
+    let octets = tagged(heap, der.OCTET_STRING, &[&seed])?
+    let public = if public_tag is Some(tag) {
+        tagged(heap, tag, &[&[0], &Array<u8, 32>.filled(9)])?
+    } else {
+        Vec.new(heap)
     }
-    let p256 = of_curve(&alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..])
-    let p384 = of_curve(&alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..])
-    let nameless = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets])
+    let first = [der.INTEGER, 1, version]
+    let parts = [first.as_slice(), &algorithm, &octets, &public]
+    Ok(SigningKey.parse(.PrivateKey, &tagged(heap, der.SEQUENCE, &parts)?))
+}
+
+test "a key of a curve is read where its two names of that are one" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let secret = Array<u8, 32>.filled(2)
+    let octets = tagged(heap, der.OCTET_STRING, &[&secret])?
+    let of_curve = |curve: &[u8]| key_of_curve(heap, &octets, curve)
+    let p256 = of_curve(&alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..])?
+    let p384 = of_curve(&alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..])?
+    let nameless = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets])?
     let sec1 = |bytes: &Vec<u8>| SigningKey.parse(.EcPrivateKey, bytes)
     assert(sec1(&p256) is Some(.Ecdsa(_)))
     // A key of 32 bytes is none of P-384.
@@ -255,38 +293,34 @@ test "a key of a curve is read where its two names of that are one" fn(heap: Hea
     assert(ecdsa_key(&nameless, Some(.P256)) is Some(_))
     assert(ecdsa_key(&p256, Some(.P256)) is Some(_))
     assert(ecdsa_key(&p256, Some(.P384)) is None)
+    Ok(())
 }
 
-test "a key of Ed25519 is read with its public key, or with none" fn(heap: Heap) {
-    let algorithm = tagged(heap, der.SEQUENCE, &[&alg_id.ED25519])
+test "a key of Ed25519 is read with its public key, or with none" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let info = |version: u8, seed_len: usize, public_tag: Option<u8>| {
-        let seed = tagged(heap, der.OCTET_STRING, &[&Vec.filled(heap, seed_len, 1_u8)])
-        let octets = tagged(heap, der.OCTET_STRING, &[&seed])
-        let public = if public_tag is Some(tag) {
-            tagged(heap, tag, &[&[0], &Array<u8, 32>.filled(9)])
-        } else {
-            Vec.new(heap)
-        }
-        let first = [der.INTEGER, 1, version]
-        let parts = [first.as_slice(), &algorithm, &octets, &public]
-        let bytes = tagged(heap, der.SEQUENCE, &parts)
-        SigningKey.parse(.PrivateKey, &bytes)
+        ed25519_info(heap, version, seed_len, public_tag)
     }
-    assert(info(0, 32, None) is Some(.Ed25519(_)))
-    assert(info(1, 32, Some(CONTEXT_SPECIFIC_1)) is Some(.Ed25519(_)))
-    assert(info(1, 32, Some(CONTEXT_SPECIFIC_CONSTRUCTED_1)) is Some(.Ed25519(_)))
+    assert(info(0, 32, None)? is Some(.Ed25519(_)))
+    assert(info(1, 32, Some(CONTEXT_SPECIFIC_1))? is Some(.Ed25519(_)))
+    assert(info(1, 32, Some(CONTEXT_SPECIFIC_CONSTRUCTED_1))? is Some(.Ed25519(_)))
     // The first version has no public key, and there is no third.
-    assert(info(0, 32, Some(CONTEXT_SPECIFIC_1)) is None)
-    assert(info(2, 32, None) is None)
-    assert(info(0, 31, None) is None)
+    assert(info(0, 32, Some(CONTEXT_SPECIFIC_1))? is None)
+    assert(info(2, 32, None)? is None)
+    assert(info(0, 31, None)? is None)
+    Ok(())
 }
 
-test "a key signs by the first scheme of its own that is offered" fn(heap: Heap) {
-    let party = Party.new(heap, "server", 2)
-    let certified = party.certified(heap, &[&authority(heap, &party, &party)])
+test "a key signs by the first scheme of its own that is offered" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let party = Party.new(heap, "server", 2)?
+    let certified = party.certified(heap, &[&authority(heap, &party, &party)?])?
     let key = &certified.key
     let p256 = SignatureScheme.EcdsaNistp256Sha256
     assert(key.choose_scheme(&[.Ed25519, p256]) == Some(p256))
     assert(key.choose_scheme(&[.EcdsaNistp384Sha384]) is None)
     assert(key.choose_scheme(&[]) is None)
+    Ok(())
 }

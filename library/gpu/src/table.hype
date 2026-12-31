@@ -18,6 +18,8 @@ pub struct Places {
     samplers: Vec<Sampler>,
 }
 
+comptime NO_ROOM = "a place is given back that was not taken"
+
 struct Sampler { options: SamplerOptions, handle: SamplerHandle }
 
 impl Places {
@@ -37,26 +39,26 @@ impl Places {
         driver: &dyn Driver,
         view: ViewHandle,
         is_written: bool,
-    ) -> Option<u32> {
+    ) -> Result<Option<u32>, OutOfMemory> {
         let place = match self.free.pop() {
             Some(place) => place,
             None => {
                 if self.next == TEXTURES_MAX {
-                    return None
+                    return Ok(None)
                 }
                 // None of those taken is free.
-                self.free.reserve(usize.from(self.next + 1))
+                self.free.reserve(usize.from(self.next + 1))?
                 self.next += 1
                 self.next - 1
             },
         }
         unsafe { driver.show_view(place, view, is_written) }
-        Some(place)
+        Ok(Some(place))
     }
 
     /// Takes back a place whose texture no shader reads any more.
     pub fn give_back(self: &mut Self, place: u32) {
-        self.free.push(place)
+        self.free.push(place) catch _ { panic("${NO_ROOM}") }
     }
 
     pub unsafe fn sampler(
@@ -69,9 +71,10 @@ impl Places {
                 return Ok(u32.from(place))
             }
         }
+        self.samplers.reserve(1)?
         let handle = unsafe { driver.new_sampler(options)? }
         let place = u32.from(self.samplers.len())
-        self.samplers.push(Sampler(options:, handle:))
+        self.samplers.push(Sampler(options:, handle:))?
         unsafe { driver.show_sampler(place, handle) }
         Ok(place)
     }

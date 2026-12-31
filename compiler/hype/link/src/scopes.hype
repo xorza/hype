@@ -57,13 +57,13 @@ impl ScopeTree {
     }
 
     /// Of a function by its rows. A scope with no code left is in none of it.
-    pub fn fill(self: &mut Self, object: &Object, function: &Function) {
+    pub fn fill(self: &mut Self, object: &Object, function: &Function) -> Result<(), OutOfMemory> {
         let rows = object.rows_of(function)
         let count = function.scopes.len()
         let first = function.scopes.start()
         self.runs.clear()
-        self.lasts.refill(count, None)
-        self.is_open.refill(count, false)
+        self.lasts.refill(count, None)?
+        self.is_open.refill(count, false)?
         // What two rows in turn are both in is not gone through, as a function of many `let`s has a scope in the
         // next for each.
         for nth in 0..rows.len() {
@@ -71,12 +71,12 @@ impl ScopeTree {
             mut at = rows[nth].scope
             // A scope is added after the one it is in, so this ends.
             while at is Some(id) && !self.is_open[id.index() - first] {
-                self.entered.push(id.index() - first)
+                self.entered.push(id.index() - first)?
                 at = object.scopes[id].above
             }
             self.leave(at.map(|id| id.index() - first), nth, start)
             while self.entered.pop() is Some(scope) {
-                self.enter(scope, nth, start)
+                self.enter(scope, nth, start)?
             }
         }
         self.leave(None, rows.len(), function.code.end())
@@ -89,24 +89,25 @@ impl ScopeTree {
         self.starts.clear()
         mut run = 0_usize
         for scope in 0..count {
-            self.starts.push(run)
+            self.starts.push(run)?
             while run < self.runs.len() && self.runs[run].scope == scope {
                 run += 1
             }
         }
-        self.starts.push(run)
+        self.starts.push(run)?
         self.walk(object, function)
     }
 
     /// Has the code of a scope, inside the open ones, go on from the row `row` at `start`.
-    fn enter(self: &mut Self, scope: usize, row: usize, start: usize) {
+    fn enter(self: &mut Self, scope: usize, row: usize, start: usize) -> Result<(), OutOfMemory> {
         let goes_on = self.lasts[scope] is Some(last) && self.runs[last].end == start
         if !goes_on {
             self.lasts[scope] = Some(self.runs.len())
-            self.runs.push(ScopeRun(scope:, rows: Run.new(row, row), start:, end: start))
+            self.runs.push(ScopeRun(scope:, rows: Run.new(row, row), start:, end: start))?
         }
-        self.open.push(scope)
+        self.open.push(scope)?
         self.is_open[scope] = true
+        Ok(())
     }
 
     /// Ends the code of the scopes inside `outer` before the row `row` at `end`.
@@ -120,11 +121,11 @@ impl ScopeTree {
         }
     }
 
-    fn walk(self: &mut Self, object: &Object, function: &Function) {
+    fn walk(self: &mut Self, object: &Object, function: &Function) -> Result<(), OutOfMemory> {
         let first = function.scopes.start()
         let count = function.scopes.len()
-        self.inside.refill(count, None)
-        self.next.refill(count, None)
+        self.inside.refill(count, None)?
+        self.next.refill(count, None)?
         mut at: Option<usize> = None
         // From the last on, so each is put before those after it.
         for scope in (0..count).rev() {
@@ -145,16 +146,17 @@ impl ScopeTree {
         // Each scope is opened once and closed once.
         loop {
             if at is Some(scope) {
-                self.steps.push(.Open(Id.new(first + scope)))
-                self.open.push(scope)
+                self.steps.push(.Open(Id.new(first + scope)))?
+                self.open.push(scope)?
                 at = self.inside[scope]
             } else if self.open.pop() is Some(scope) {
-                self.steps.push(.Close(Id.new(first + scope)))
+                self.steps.push(.Close(Id.new(first + scope)))?
                 at = self.next[scope]
             } else {
                 break
             }
         }
+        Ok(())
     }
 
     /// Whether a scope with code is inside this one.
@@ -179,32 +181,32 @@ fn in_call(function: Id<Inlinee>, above: Option<Id<Scope>>, place: SourcePlace) 
     Scope(kind: .Call(InlinedCall(function:, place:)), above:)
 }
 
-test "a call has the code of those inside it" fn(heap: Heap) {
+test "a call has the code of those inside it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
-    let source = object.add_source("src/main.hype")
+    let source = object.add_source("src/main.hype")?
     // A function before it, with a call of its own.
-    let callee = object.add_inlinee("main.callee", at(source, 20))
-    let other = object.add_scope(in_call(callee, None, at(source, 1)))
-    object.add_row(Row(offset: 0, place: Some(at(source, 20)), scope: Some(other)))
-    object.add_function("first", &[0, 0], .OfRecord).drop()
+    let callee = object.add_inlinee("main.callee", at(source, 20))?
+    let other = object.add_scope(in_call(callee, None, at(source, 1)))?
+    object.add_row(Row(offset: 0, place: Some(at(source, 20)), scope: Some(other)))?
+    object.add_function("first", &[0, 0], .OfRecord)?.drop()
 
     // `a` holds `b`, `c` has no code, and `d` is after `a`.
-    let a = object.add_scope(in_call(callee, None, at(source, 3)))
-    let b = object.add_scope(in_call(callee, Some(a), at(source, 21)))
-    let c = object.add_scope(in_call(callee, Some(a), at(source, 22)))
-    let d = object.add_scope(in_call(callee, None, at(source, 4)))
+    let a = object.add_scope(in_call(callee, None, at(source, 3)))?
+    let b = object.add_scope(in_call(callee, Some(a), at(source, 21)))?
+    let c = object.add_scope(in_call(callee, Some(a), at(source, 22)))?
+    let d = object.add_scope(in_call(callee, None, at(source, 4)))?
     let scopes = [None, Some(a), Some(b), Some(a), Some(d), None, Some(b)]
     for nth in 0..scopes.len() {
         let row = Row(offset: 2 + nth * 2, place: Some(at(source, 30 + nth)), scope: scopes[nth])
-        object.add_row(row)
+        object.add_row(row)?
     }
     let code = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    object.add_function("second", &code, .OfRecord).drop()
+    object.add_function("second", &code, .OfRecord)?.drop()
 
     mut tree = ScopeTree.new(heap)
     for function in &object.functions {
         let rows = object.rows_of(function)
-        tree.fill(&object, function)
+        tree.fill(&object, function)?
         if function.code.start() == 0 {
             assert(tree.steps.len() == 2)
             assert(tree.runs_of(function, other).len() == 1)
@@ -230,4 +232,5 @@ test "a call has the code of those inside it" fn(heap: Heap) {
         assert(object.place_in(rows[2], Some(a)) == Some(at(source, 21)))
         assert(object.place_in(rows[2], None) == Some(at(source, 3)))
     }
+    Ok(())
 }

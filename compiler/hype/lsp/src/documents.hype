@@ -37,35 +37,48 @@ impl Documents {
         self.files.get_mut(name)
     }
 
-    pub fn insert(self: &mut Self, name: &Str, document: Document) {
-        self.files.insert(String.from(self.heap, name), document.move())
-        self.last = Some(String.from(self.heap, name))
+    pub fn insert(self: &mut Self, name: &Str, document: Document) -> Result<(), OutOfMemory> {
+        self.files.insert(String.from(self.heap, name)?, document.move())?
+        self.last = Some(String.from(self.heap, name)?)
+        Ok(())
     }
 
     /// Gives the document `name` another text. `None` where it is not open, or the text is too long.
-    pub fn change(self: &mut Self, name: &Str, version: Option<i32>, text: &Str) -> Option<()> {
-        self.files.get_mut(name)?.change(self.heap, version, text)?
-        self.last = Some(String.from(self.heap, name))
-        Some(())
+    pub fn change(
+        self: &mut Self,
+        name: &Str,
+        version: Option<i32>,
+        text: &Str,
+    ) -> Result<Option<()>, OutOfMemory> {
+        ((self.files.get_mut(name) else { return Ok(None) }).change(
+            self.heap,
+            version,
+            text,
+        )? else { return Ok(None) })
+        self.last = Some(String.from(self.heap, name)?)
+        Ok(Some(()))
     }
 
     /// Closes a document. Its file has the text of another that is open, or that of the disk, which is to be
     /// asked for. `None` where it is not open.
-    pub fn close(self: &mut Self, name: &Str) -> Option<()> {
-        let Document(place:, kind:, ..) = self.files.remove(name)?
+    pub fn close(self: &mut Self, name: &Str) -> Result<Option<()>, OutOfMemory> {
+        let Document(place:, kind:, ..) = (self.files.remove(name) else { return Ok(None) })
         if text_of(&self.last) == Some(name) {
             self.last = None
         }
         if place.move() is .Known(uri:, path:, ..) {
-            let other = self.standing_for(&uri).map(|one| String.from(self.heap, one.name))
+            let other = match self.standing_for(&uri) {
+                Some(one) => Some(String.from(self.heap, one.name)?),
+                None => None,
+            }
             if other.move() is Some(other) {
                 let other = self.files.get_mut(other.as_str()) else { panic("it stands for one") }
                 other.is_new = true
             } else {
-                self.closed.push(Closed(uri: uri.move(), path: path.move(), kind:))
+                self.closed.push(Closed(uri: uri.move(), path: path.move(), kind:))?
             }
         }
-        Some(())
+        Ok(Some(()))
     }
 
     /// The file that was opened or changed last, where its document stands for it: its URI.
@@ -89,7 +102,7 @@ impl Documents {
 
     /// The name of a document that the programs are not held to yet, which it counts as held to from here
     /// on. It stands for its file, and is known to have a home or none.
-    pub fn take_new(self: &mut Self) -> Option<String> {
+    pub fn take_new(self: &mut Self) -> Result<Option<String>, OutOfMemory> {
         mut name: Option<String> = None
         for (key: one, value: document) in &self.files {
             if !document.is_new || document.is_unsettled() {
@@ -97,14 +110,14 @@ impl Documents {
             }
             let uri = document.uri() else { continue }
             if self.standing_for(uri) is Some(standing) && standing.name == one.as_str() {
-                name = Some(String.from(self.heap, one.as_str()))
+                name = Some(String.from(self.heap, one.as_str())?)
                 break
             }
         }
-        let name = name.move()?
-        let document = self.files.get_mut(name.as_str())?
+        let name = name.move() else { return Ok(None) }
+        let document = self.files.get_mut(name.as_str()) else { return Ok(None) }
         document.is_new = false
-        Some(name.move())
+        Ok(Some(name.move()))
     }
 
     /// Whether it is known of each document what it is checked in.
@@ -146,30 +159,30 @@ impl Documents {
     }
 
     /// The texts of those that lie on the disk, by the URIs of their real paths.
-    pub fn texts(self: &Self) -> Map<String, String> {
+    pub fn texts(self: &Self) -> Result<Map<String, String>, OutOfMemory> {
         mut texts = Map<String, String>.new(self.heap)
         for (key: name, value: document) in &self.files {
             let uri = document.uri() else { continue }
             if self.standing_for(uri) is Some(standing) && standing.name == name.as_str() {
-                let text = String.from(self.heap, document.source.text())
-                texts.insert(String.from(self.heap, uri), text.move())
+                let text = String.from(self.heap, document.source.text())?
+                texts.insert(String.from(self.heap, uri)?, text.move())?
             }
         }
-        texts
+        Ok(texts.move())
     }
 
     /// The editor's name for a file of a program. `None` of one that lies in no folder, as those of `core`
     /// where there is no cache to write them to.
-    pub fn name_of(self: &Self, file: &SourceFile) -> Option<String> {
-        let uri = uri_of(self.heap, file)?
+    pub fn name_of(self: &Self, file: &SourceFile) -> Result<Option<String>, OutOfMemory> {
+        let uri = uri_of(self.heap, file)? else { return Ok(None) }
         match self.standing_for(&uri) {
-            Some((name:, ..)) => Some(String.from(self.heap, name)),
-            None => Some(uri.move()),
+            Some((name:, ..)) => Ok(Some(String.from(self.heap, name)?)),
+            None => Ok(Some(uri.move())),
         }
     }
 }
 
 /// The URI of a file of a program, by its real path. `None` of one that lies in no folder.
-pub fn uri_of(heap: Heap, file: &SourceFile) -> Option<String> {
-    is_absolute(file.name()).then(|| uri.of_path(heap, file.name()))
+pub fn uri_of(heap: Heap, file: &SourceFile) -> Result<Option<String>, OutOfMemory> {
+    Ok(if is_absolute(file.name()) { Some(uri.of_path(heap, file.name())?) } else { None })
 }

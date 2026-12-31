@@ -8,14 +8,19 @@ use parts.FunctionId
 use row.Row
 
 /// An object of one function, `start`, which no file has.
-pub fn started(heap: Heap, code: &[u8], caller: Caller) -> Object {
+pub fn started(heap: Heap, code: &[u8], caller: Caller) -> Result<Object, OutOfMemory> {
     mut object = Object.new(heap)
-    add(&mut object, "start", code, caller).drop()
-    object
+    add(&mut object, "start", code, caller)?.drop()
+    Ok(object.move())
 }
 
 /// Adds a function that no file has.
-pub fn add(object: &mut Object, name: &Str, code: &[u8], caller: Caller) -> FunctionId {
-    object.add_row(Row(offset: object.code_len(), place: None, scope: None))
+pub fn add(
+    object: &mut Object,
+    name: &Str,
+    code: &[u8],
+    caller: Caller,
+) -> Result<FunctionId, OutOfMemory> {
+    object.add_row(Row(offset: object.code_len(), place: None, scope: None))?
     object.add_function(name, code, caller)
 }

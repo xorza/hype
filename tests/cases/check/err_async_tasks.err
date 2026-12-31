@@ -35,16 +35,16 @@ hype.core/src/arena.hype:LL:COL: note: held by this field
     cursor: *mut Cursor,
     ^^^^^^
 src/main.hype:60:5: error: `*u8` does not implement `Send`
-    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
+    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await().drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 hype.std/src/tasks.hype:LL:COL: note: required by this bound
     export async fn each<@must_close T: Send>{Tasks}(
                                         ^^^^
 src/main.hype:61:46: error: `*mut Cursor` does not implement `Sync`
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:61:46: note: this closure captures `arena`
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
                                              ^^^^^
 hype.core/src/arena.hype:LL:COL: note: held by this field
     cursor: *mut Cursor,

@@ -79,17 +79,17 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
     }
 
     /// Takes `value` in, and gives the id it is found by from here on.
-    export fn add(self: &mut Self, value: T) -> Id<T> {
+    export fn add(self: &mut Self, value: T) -> Result<Id<T>, OutOfMemory> {
         let id = self.next_id()
-        self.fill(id, value.move())
-        id
+        self.fill(id, value.move())?
+        Ok(id)
     }
 
     /// As `add`, of the value that `make` gives for the id it will have.
-    export fn add_with(self: &mut Self, make: fn(Id<T>) -> T) -> Id<T> {
+    export fn add_with(self: &mut Self, make: fn(Id<T>) -> T) -> Result<Id<T>, OutOfMemory> {
         let id = self.next_id()
-        self.fill(id, make(id))
-        id
+        self.fill(id, make(id))?
+        Ok(id)
     }
 
     export fn get(self: &Self, id: Id<T>) -> Option<&T> {
@@ -203,14 +203,14 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
     }
 
     /// Puts `value` in the slot of the `next_id`.
-    fn fill(self: &mut Self, id: Id<T>, value: T) {
+    fn fill(self: &mut Self, id: Id<T>, value: T) -> Result<(), OutOfMemory> {
         let number = usize.from(id.slot)
         let slot = Slot.Taken(version: id.version, value: value.move())
         if number == self.slots.end() {
-            self.slots.push(slot.move())
             if self.taken.len() == number / 64 {
-                self.taken.push(0)
+                self.taken.push(0)?
             }
+            self.slots.push(slot.move())?
         } else {
             match replace(&mut self.slots[number], slot.move()) {
                 .Free(next:, ..) => self.free = next,
@@ -219,6 +219,7 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
         }
         self.mark(number)
         self.len += 1
+        Ok(())
     }
 
     /// The value of `id`, which is there, whose slot is `after` from here on.
@@ -404,22 +405,25 @@ impl<T, A: Alloc + Copy> IndexMut<Id<T>> for SlotMap<T, A> {
     }
 }
 
-test "a slot whose versions have run out is not taken again" fn(heap: Heap) {
+test "a slot whose versions have run out is not taken again" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut map = SlotMap<u8>.new(heap)
-    let first = map.add(1)
+    let first = map.add(1)?
     assert(map.remove(first) == Some(1))
     map.slots[FIRST] = .Free(version: VERSION_MAX - 1, next: 0)
-    let before = map.add(2)
+    let before = map.add(2)?
     assert(before == Id(slot: 16, version: 0xffff_fffe))
     assert(map.remove(before) == Some(2))
-    let last = map.add(3)
+    let last = map.add(3)?
     assert(last == Id(slot: 16, version: 0xffff_ffff))
     assert(map[last] == 3)
     map.clear()
     assert(map.get(last) is None)
-    assert(map.add(4) == Id(slot: 17, version: 0))
+    assert(map.add(4)? == Id(slot: 17, version: 0))
     map.clear()
     // The retired one stays so, and the other comes again.
-    assert(map.add(5) == Id(slot: 17, version: 1))
-    assert(map.add(6) == Id(slot: 18, version: 0))
+    assert(map.add(5)? == Id(slot: 17, version: 1))
+    assert(map.add(6)? == Id(slot: 18, version: 0))
+    Ok(())
 }

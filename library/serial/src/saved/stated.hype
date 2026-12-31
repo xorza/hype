@@ -8,14 +8,19 @@ use shapes.{Shape, Shapes}
 pub struct Sizes { pub nodes: usize, pub members: usize, pub bytes: usize }
 
 impl Sizes {
-    pub fn of(heap: Heap, tell: &fn(&mut Shapes<Heap>) -> Shape) -> Sizes {
+    pub fn of(
+        heap: Heap,
+        tell: &fn(&mut Shapes<Heap>) -> Result<Shape, OutOfMemory>,
+    ) -> Result<Sizes, OutOfMemory> {
         mut shapes = Shapes.new(heap)
-        let root = tell(&mut shapes)
+        let root = tell(&mut shapes)?
         let schema = shapes.schema(root)
-        Sizes(
-            nodes: schema.nodes.len(),
-            members: schema.members.len(),
-            bytes: schema.bytes(heap).len(),
+        Ok(
+            Sizes(
+                nodes: schema.nodes.len(),
+                members: schema.members.len(),
+                bytes: schema.bytes(heap)?.len(),
+            ),
         )
     }
 }
@@ -33,17 +38,20 @@ impl<NODES: usize, MEMBERS: usize, LEN: usize> Copy for Stated<NODES, MEMBERS, L
 
 impl<NODES: usize, MEMBERS: usize, LEN: usize> Stated<NODES, MEMBERS, LEN> {
     /// The schema of the type that `tell` tells, where the sizes are those that `Sizes.of` gives for it.
-    pub fn of(heap: Heap, tell: &fn(&mut Shapes<Heap>) -> Shape) -> Self {
+    pub fn of(
+        heap: Heap,
+        tell: &fn(&mut Shapes<Heap>) -> Result<Shape, OutOfMemory>,
+    ) -> Result<Self, OutOfMemory> {
         mut shapes = Shapes.new(heap)
-        let root = tell(&mut shapes)
+        let root = tell(&mut shapes)?
         let schema = shapes.schema(root)
         mut nodes = Array<Node, NODES>.filled(.Maybe(0))
         mut members = Array<Member, MEMBERS>.filled(Member(name: "", was: "", of: Shape(at: 0)))
         mut bytes = Array<u8, LEN>.filled(0)
         nodes.as_mut_slice().copy_from(&shapes.nodes)
         members.as_mut_slice().copy_from(&shapes.members)
-        bytes.as_mut_slice().copy_from(&schema.bytes(heap))
-        Stated(root: schema.root, nodes:, members:, bytes:)
+        bytes.as_mut_slice().copy_from(&schema.bytes(heap)?)
+        Ok(Stated(root: schema.root, nodes:, members:, bytes:))
     }
 
     pub fn schema(self: &Self) -> Schema {

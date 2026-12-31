@@ -24,11 +24,11 @@ pub fn make_anew<T>{Random}(
     for _ in 0..TRIES_MAX {
         mut bits = Array<u8, 10>.filled(0)
         Random.fill(&mut bits)
-        mut name = String.from(heap, start)
+        mut name = String.from(heap, start)?
         for nth in 0..DIGIT_COUNT {
-            name.append(digit(&bits, nth))
+            name.append(digit(&bits, nth))?
         }
-        let path = join(heap, folder, &name)
+        let path = join(heap, folder, &name)?
         match make(&path) {
             Ok(made) => return Ok((path: path.move(), made: made.move())),
             Err(.AlreadyExists) => { },
@@ -51,7 +51,7 @@ test "a name is 80 bits, and one that is taken is passed over" fn(heap: Heap) {
     with Random = HandedRandom.new(&[0, 0, !0, !0, 0x20, 0]) {
         mut asked = Vec<String>.new(heap)
         let made = make_anew(heap, "a", "b-", |path| {
-            asked.push(String.from(heap, path))
+            asked.push(String.from(heap, path)?)?
             if asked.len() < 3 {
                 fail .AlreadyExists
             }

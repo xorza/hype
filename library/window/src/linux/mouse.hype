@@ -59,7 +59,7 @@ impl Mouse {
         seat: WlSeat,
         windows: &mut [Toplevel],
         inbox: &mut Inbox,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         match *event {
             .Enter(serial:, surface:, surface_x:, surface_y:) =>
                 if zone_of(windows, surface) is Some((at:, zone:)) {
@@ -118,6 +118,7 @@ impl Mouse {
             },
             _ => { },
         }
+        Ok(())
     }
 
     fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], inbox: &mut Inbox) {

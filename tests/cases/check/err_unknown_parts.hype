@@ -27,7 +27,7 @@ fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
 fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
-    v.push(1_u8)
+    v.push(1_u8).drop()
     x
 }
 

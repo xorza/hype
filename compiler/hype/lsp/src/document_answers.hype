@@ -19,17 +19,17 @@ pub fn answer_formatted(
     document: &Document,
     encoding: Encoding,
     out: &mut String,
-) {
+) -> Result<(), OutOfMemory> {
     let text = document.source.text()
-    let ast = document.kind.parse(heap, text)
+    let ast = document.kind.parse(heap, text)?
     // A text with an error has none, and its errors are told already.
     if !document.kind.has_style() || !ast.errors().is_empty() {
-        answer_null(heap, id, out)
-        return
+        answer_null(heap, id, out)?
+        return Ok(())
     }
     mut edits = Vec<Edit>.new(heap)
-    if format(heap, document.source.name(), &ast, text) is Some(found) {
-        edits.push(edit(heap, &document.source, &found, encoding))
+    if format(heap, document.source.name(), &ast, text)? is Some(found) {
+        edits.push(edit(heap, &document.source, &found, encoding)?)?
     }
     answer(heap, id, edits.move(), out)
 }
@@ -41,21 +41,26 @@ pub fn answer_outline(
     document: &Document,
     encoding: Encoding,
     out: &mut String,
-) {
+) -> Result<(), OutOfMemory> {
     let text = document.source.text()
-    let symbols = outline(heap, &document.kind.parse(heap, text), text)
+    let symbols = outline(heap, &document.kind.parse(heap, text)?, text)?
     let (all:, end:) = (all: symbols.as_slice(), end: symbols.len())
-    answer(heap, id, nested(heap, &document.source, all, 0, end, encoding), out)
+    answer(heap, id, nested(heap, &document.source, all, 0, end, encoding)?, out)
 }
 
 /// The lines that may be folded.
-pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String) {
-    let ast = document.kind.parse(heap, document.source.text())
-    let folds = folds(heap, &document.source, ast.tokens())
+pub fn answer_folds(
+    heap: Heap,
+    id: &Json,
+    document: &Document,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
+    let ast = document.kind.parse(heap, document.source.text())?
+    let folds = folds(heap, &document.source, ast.tokens())?
     mut ranges = Vec<FoldingRange>.new(heap)
     for fold in &folds {
         let kind = fold_kind(fold.kind)
-        ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
+        ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))?
     }
     answer(heap, id, ranges.move(), out)
 }
@@ -82,7 +87,7 @@ fn nested(
     start: usize,
     end: usize,
     encoding: Encoding,
-) -> Vec<DocumentSymbol> from symbols {
+) -> Result<Vec<DocumentSymbol>, OutOfMemory> from symbols {
     mut all = Vec<DocumentSymbol>.new(heap)
     mut at = start
     while at < end {
@@ -93,12 +98,14 @@ fn nested(
                 kind: symbol_kind(symbol.kind),
                 range: range(file, symbol.at, encoding),
                 selection_range: range(file, symbol.name_at, encoding),
-                children: (symbol.end > at + 1).then(
-                    || nested(heap, file, symbols, at + 1, symbol.end, encoding),
-                ),
+                children: if symbol.end > at + 1 {
+                    Some(nested(heap, file, symbols, at + 1, symbol.end, encoding)?)
+                } else {
+                    None
+                },
             ),
-        )
+        )?
         at = symbol.end
     }
-    all
+    Ok(all.move())
 }

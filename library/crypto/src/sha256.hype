@@ -139,7 +139,7 @@ export fn sum256(data: &[u8]) -> Array<u8, SIZE> {
     d.check_sum()
 }
 
-test "SHA-224 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-224 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new224(),
@@ -153,7 +153,7 @@ test "SHA-224 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA-256 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-256 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new(),
@@ -167,7 +167,7 @@ test "SHA-256 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-bench "SHA-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
-    let text = Vec.filled(heap, 16_384, 1_u8)
+bench "SHA-256 of 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    let text = Vec.filled(heap, 16_384, 1_u8)?
     bench.move().run(|| sum256(&text))
 }

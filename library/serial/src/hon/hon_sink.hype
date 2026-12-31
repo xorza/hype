@@ -46,12 +46,17 @@ impl<A: Alloc + Copy> HonSink<A> {
         HonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_bare: false)
     }
 
-    pub fn finish(self: Self) -> String<A> {
-        self.move().page.out.move().finish()
+    /// As `Text.finish`.
+    pub fn finish(self: Self, into: &mut String<A>, len: usize) -> Result<(), OutOfMemory> {
+        self.move().page.out.move().finish(into, len)
     }
 }
 
 impl<A: Alloc + Copy> Sink for HonSink<A> {
+    fn lose(self: &mut Self) {
+        self.page.out.lose()
+    }
+
     fn boolean(self: &mut Self, value: bool) {
         self.page.put(value)
     }

@@ -29,11 +29,11 @@ impl Player {
 
     comptime NAME = "player"
 
-    comptime NAMES = fn(heap: Heap) -> &[&Str] {
+    comptime NAMES = fn(heap: Heap) -> Result<&[&Str], OutOfMemory> {
         mut names = Vec<&Str>.new(heap)
-        names.push("a")
-        names.push(Player.NAME)
-        names.move().into_box().leak()
+        names.push("a")?
+        names.push(Player.NAME)?
+        Ok(names.move().into_box()?.leak())
     }
 
     fn full(self: &Self) -> bool {
@@ -91,12 +91,12 @@ impl<T: Copy, N: usize> Grid<T, N> {
 
     comptime LABEL: &Str = if Self.IS_BYTE { "bytes" } else { T.name }
 
-    comptime STEPS = fn(heap: Heap) -> &[usize] {
+    comptime STEPS = fn(heap: Heap) -> Result<&[usize], OutOfMemory> {
         mut steps = Vec<usize>.new(heap)
         for nth in 0..N {
-            steps.push(nth * size_of<T>())
+            steps.push(nth * size_of<T>())?
         }
-        steps.move().into_box().leak()
+        Ok(steps.move().into_box()?.leak())
     }
 
     fn bytes(self: &Self) -> usize {

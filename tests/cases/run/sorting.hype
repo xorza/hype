@@ -10,12 +10,12 @@ use std.out.Out
 @derive(Copy)
 struct Card { rank: u64, came: u64 }
 
-fn is_sorted(heap: Heap, count: u64, ranks: u64) -> bool {
+fn is_sorted(heap: Heap, count: u64, ranks: u64) -> Result<bool, OutOfMemory> {
     mut cards: Vec<Card> = Vec.new(heap)
     mut state = count + 1
     for came in 0..count {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
-        cards.push(Card(rank: (state >> 33) % ranks, came:))
+        cards.push(Card(rank: (state >> 33) % ranks, came:))?
     }
     cards.as_mut_slice().sort_by(|a, b| a.rank.cmp(&b.rank))
     mut sum = 0_u64
@@ -25,15 +25,15 @@ fn is_sorted(heap: Heap, count: u64, ranks: u64) -> bool {
             let a = cards[at - 1]
             let b = cards[at]
             if a.rank > b.rank || a.rank == b.rank && a.came >= b.came {
-                return false
+                return Ok(false)
             }
         }
     }
     // Each is there once.
-    count == 0 || sum == count * (count - 1) / 2
+    Ok(count == 0 || sum == count * (count - 1) / 2)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut words = ["pear", "fig", "apple", "figs", "", "é", "z"]
     words.as_mut_slice().sort()
     for word in &words {
@@ -41,24 +41,24 @@ fn main{Out}(heap: Heap) {
     }
     mut texts: Vec<String> = Vec.new(heap)
     for n in 0..12_i64 {
-        texts.push(String.from(heap, n))
+        texts.push(String.from(heap, n)?)?
     }
     texts.as_mut_slice().sort()
     mut line = String.new(heap)
     for text in &texts {
-        line.append(text)
-        line.append(" ")
+        line.append(text)?
+        line.append(" ")?
     }
     Out.print(line.move())
 
     mut all = true
     for count in 0..70_u64 {
-        all = all && is_sorted(heap, count, 7) && is_sorted(heap, count, 1000)
+        all = all && is_sorted(heap, count, 7)? && is_sorted(heap, count, 1000)?
     }
     Out.print(all)
-    Out.print(is_sorted(heap, 300, 100))
+    Out.print(is_sorted(heap, 300, 100)?)
     // Many merges, of equals nearly alone.
-    Out.print(is_sorted(heap, 5000, 4))
+    Out.print(is_sorted(heap, 5000, 4)?)
 
     mut numbers = [5_i32, 1, 4, 2]
     numbers.as_mut_slice().sort_by(|a, b| b.cmp(a))
@@ -75,4 +75,5 @@ fn main{Out}(heap: Heap) {
         "${below_3} ${to_3} ${steps.count_before(|n| *n < 0)} ${steps.count_before(|_| true)}",
     )
     Out.print("ab".cmp("b") == Ordering.Less && "ab".cmp("a") == Ordering.Greater)
+    Ok(())
 }

@@ -48,13 +48,13 @@ impl SystemExchange {
             let source = readiness.connect_to(&mut raw_of(server), family).await()?
             defer socket.close(source)
             let bytes = question.bytes.as_slice()
-            mut sent = Vec<u8>.from(self.heap, length_of(bytes))
-            sent.push_all(bytes)
+            mut sent = Vec<u8>.from(self.heap, length_of(bytes))?
+            sent.push_all(bytes)?
             readiness.write(source, &sent).await()?
             mut len = [0_u8, 0]
             read_whole(source, &mut len).await()?
             let len = u16.from_be(&len)
-            mut answer = Vec<u8>.filled(self.heap, usize.from(len), 0)
+            mut answer = Vec<u8>.filled(self.heap, usize.from(len), 0)?
             read_whole(source, &mut answer).await()?
             match message.read_answer(&answer, question, into) {
                 // What it had no room for here is nowhere else.
@@ -77,7 +77,7 @@ impl Exchange for SystemExchange {
             let source = socket.open_messages(&mut raw_of(server), family)?
             defer socket.close(source)
             readiness.write(source, &question.bytes).await()?
-            mut room = Vec<u8>.filled(self.heap, usize.from(MESSAGE_MAX), 0)
+            mut room = Vec<u8>.filled(self.heap, usize.from(MESSAGE_MAX), 0)?
             loop {
                 let len = readiness.read(source, &mut room).await()?
                 match message.read_answer(&room.as_slice()[..len], question, into) {
@@ -121,18 +121,18 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
 /// Answers each question over UDP that nothing fits in a message, after an answer with another number.
 @when(test)
 async fn cut_each{Net}(heap: Heap, server: &UdpSocket) -> Result<(), NetError> {
-    mut room = Vec<u8>.filled(heap, 512, 0)
+    mut room = Vec<u8>.filled(heap, 512, 0)?
     loop {
         let got = server.receive(&mut room).await()?
         let asked = &room.as_slice()[..got.count]
         // One whose name is as long as this one's alone has its answer here.
         let is_cut = asked[12] == 1
         let reply = if is_cut {
-            message.answer_of(heap, asked, (high: 0x83, low: 0x80), &[])
+            message.answer_of(heap, asked, (high: 0x83, low: 0x80), &[])?
         } else {
-            message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])
+            message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])?
         }
-        mut other = message.answer_of(heap, asked, (high: 0x81, low: 0x83), &[])
+        mut other = message.answer_of(heap, asked, (high: 0x81, low: 0x83), &[])?
         other[1] ^= 1
         server.send(&other, got.from).await()?
         server.send(&reply, got.from).await()?
@@ -149,11 +149,11 @@ async fn answer_each{Net}(heap: Heap, server: &Listener) -> Result<(), NetError>
     loop {
         let stream = server.accept().await()?
         defer stream.move().close()
-        mut room = Vec<u8>.filled(heap, 512, 0)
+        mut room = Vec<u8>.filled(heap, 512, 0)?
         // What is asked is written at once, and is short.
         let len = stream.read(&mut room).await()?
         let asked = &room.as_slice()[2..len]
-        let reply = message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])
+        let reply = message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])?
         let length = length_of(&reply)
         stream.write(&[length[0], length[1], reply[0]]).await()?
         stream.write(&reply.as_slice()[1..]).await()?
@@ -172,7 +172,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
     // The longest name there is, 253 characters: how long what is asked is takes two bytes.
     mut long = String.new(heap)
     for nth in 1..254_usize {
-        long.append(if nth % 64 == 0 || nth == 2 { "." } else { "c" })
+        long.append(if nth % 64 == 0 || nth == 2 { "." } else { "c" })?
     }
     Tasks.race(
         async || Tasks.join(
@@ -180,27 +180,37 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
             async || answer_each(heap, &whole).await() catch _ { },
         ).await()
             .drop(),
-        async || for name in &["here", "c", &long] {
-            let question = Question.new(heap, 7, *name, .V4, true)
-            mut ips = Addresses.new()
-            let exchange = SystemExchange.new(heap)
-            // On a machine that is busy an answer may take long, but not so long.
-            let given = Tasks.timeout(
-                Duration.from_s(5),
-                async || exchange.ask(server, &question, &mut ips).await(),
-            ).await()
-            assert(given == Ok(.Given))
-            assert(ips.as_slice() == &[.V4([192, 0, 2, 1])])
-        },
-    ).await()
-        .drop()
+        async || ask_for(heap, server, &["here", "c", &long]).await(),
+    ).await().right?
     Ok(())
 }
 
-test "a server that is not there is an error" async fn(heap: Heap) {
+@when(test)
+async fn ask_for{Net, Tasks}(
+    heap: Heap,
+    server: Server,
+    names: &[&Str],
+) -> Result<(), OutOfMemory> {
+    for name in names {
+        let question = Question.new(heap, 7, *name, .V4, true)?
+        mut ips = Addresses.new()
+        let exchange = SystemExchange.new(heap)
+        // On a machine that is busy an answer may take long, but not so long.
+        let given = Tasks.timeout(
+            Duration.from_s(5),
+            async || exchange.ask(server, &question, &mut ips).await(),
+        ).await()
+        assert(given == Ok(.Given))
+        assert(ips.as_slice() == &[.V4([192, 0, 2, 1])])
+    }
+    Ok(())
+}
+
+test "a server that is not there is an error" async fn(heap: Heap) -> Result<(), OutOfMemory> {
     let nobody = Server(address: Address.local(1), scope: 0)
-    let question = Question.new(heap, 7, "a", .V4, true)
+    let question = Question.new(heap, 7, "a", .V4, true)?
     mut ips = Addresses.new()
     let given = SystemExchange.new(heap).ask(nobody, &question, &mut ips).await()
     assert(given == Err(.Refused))
+    Ok(())
 }

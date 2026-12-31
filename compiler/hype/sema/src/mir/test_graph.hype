@@ -11,7 +11,11 @@ use syntax.node.NodeId
 
 /// A body whose blocks each lead to those of `ways` at its position, two at most, after the statements
 /// that `statements` has there, if any. It has a local after the result.
-local fn graph(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Mir {
+local fn graph(
+    heap: Heap,
+    ways: &[&[usize]],
+    statements: &[&[Statement]],
+) -> Result<Mir, OutOfMemory> {
     mut mir = Mir(
         blocks: Table.new(heap),
         statements: Vec.new(heap),
@@ -25,9 +29,9 @@ local fn graph(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Mi
         env: NO_BOUNDS,
     )
     // That of a place that is a whole local.
-    mir.projections.push(&[]).drop()
+    mir.projections.push(&[])?.drop()
     for _ in 0..2_usize {
-        mir.locals.push(Local(ty: TyId.new(0), name: None, known: None)).drop()
+        mir.locals.push(Local(ty: TyId.new(0), name: None, known: None))?.drop()
     }
     for nth in 0..ways.len() {
         let to = ways[nth]
@@ -36,12 +40,12 @@ local fn graph(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Mi
             1 => .Goto(BlockId.new(to[0])),
             _ => .Switch(
                 value: .Copy(Place.whole(RESULT)),
-                cases: mir.cases.push(&[Case(value: 0, target: BlockId.new(to[0]))]),
+                cases: mir.cases.push(&[Case(value: 0, target: BlockId.new(to[0]))])?,
                 otherwise: BlockId.new(to[1]),
             ),
         }
         let of_block = statements.get(nth).map(|found| *found) else &[]
-        mir.push_block(of_block, terminator, NodeId.new(0)).drop()
+        mir.push_block(of_block, terminator, NodeId.new(0))?.drop()
     }
-    mir
+    Ok(mir.move())
 }

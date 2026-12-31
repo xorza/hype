@@ -8,7 +8,7 @@ use program.def.{Def, DefId}
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.ModuleId
-use program.reported.Reported
+use program.reported.Stopped
 use program.running_type.{LazyTy, RunningTy, circle_of, first_declared}
 use program.ty.{ArgsId, TyId}
 use resolve.{Named, Resolver}
@@ -31,8 +31,8 @@ pub enum Head {
 
 /// Tells which `comptime` bindings of the modules name a type, by names alone, so before
 /// anything is computed: one that states no type and starts with a type's name.
-pub fn find_type_names(resolver: &mut Resolver) {
-    mut seen = BitSet<Def>.new(resolver.program.heap, resolver.program.defs.len())
+pub fn find_type_names(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
+    mut seen = BitSet<Def>.new(resolver.program.heap, resolver.program.defs.len())?
     for def in resolver.program.defs.ids() {
         mut on_path = Vec<DefId>.new(resolver.program.heap)
         mut at = def
@@ -40,8 +40,8 @@ pub fn find_type_names(resolver: &mut Resolver) {
         // One seen is a value, or on the path: names in a circle name no type.
         while resolver.program.defs[at].kind == .Comptime && !seen.contains(at) {
             seen.insert(at)
-            on_path.push(at)
-            match binding_head(resolver, at) {
+            on_path.push(at)?
+            match binding_head(resolver, at)? {
                 .Ty => {
                     is_type = true
                     break
@@ -58,87 +58,88 @@ pub fn find_type_names(resolver: &mut Resolver) {
             resolver.program.defs[*named].kind = .TypeName
             if resolver.program.defs[*named].parent != .Module {
                 let at = resolver.program.def_location(*named)
-                let reported = resolver.error(.Resolve(.TypeNamePlace(at)))
+                let reported = resolver.error(.Resolve(.TypeNamePlace(at)))?
                 resolver.program.defs.type_names[*named] = .Done(Err(reported))
             }
         }
     }
+    Ok(())
 }
 
-fn binding_head(resolver: &mut Resolver, def: DefId) -> Head {
-    resolver.scope = Scope.of_def(resolver.program, def)
+fn binding_head(resolver: &mut Resolver, def: DefId) -> Result<Head, OutOfMemory> {
+    resolver.scope = Scope.of_def(resolver.program, def)?
     let node = resolver.program.defs[def].node
     match resolver.node(node) {
         .ComptimeLet(ty: None, value:, ..) => head(resolver, value),
-        _ => .Value,
+        _ => Ok(.Value),
     }
 }
 
 /// Whether what is written at `node` is a type, by the first name in it. What is wrong with
 /// the name is not told here, and one that stands for nothing is a type's: what uses the
 /// binding is then the error's, and is not reported again.
-pub fn head(resolver: &mut Resolver, node: NodeId) -> Head {
+pub fn head(resolver: &mut Resolver, node: NodeId) -> Result<Head, OutOfMemory> {
     mut node = node
     loop {
         node = match resolver.node(node) {
-            .Dyn(..) | .FnType(..) | .ExternFnType(..) => return .Ty,
+            .Dyn(..) | .FnType(..) | .ExternFnType(..) => return Ok(.Ty),
             .Paren(inner) => inner,
             .Unary(op: .Ref | .RefMut | .Deref | .DerefMut, operand:) => operand,
             .Generic(base:, ..) => base,
             .ArrayLiteral(items) if items.len() == 1 => resolver.nth(items, 0),
             .Tuple(fields) => match resolver.node(resolver.nth(fields, 0)) {
                 .Labeled(value:, ..) => value,
-                _ => return .Value,
+                _ => return Ok(.Value),
             },
             .Name => return name_head(resolver, resolver.first_token(node)),
             .Field(base:, name:) => return member_head(resolver, base, name),
-            _ => return .Value,
+            _ => return Ok(.Value),
         }
     }
 }
 
-fn name_head(resolver: &mut Resolver, token: TokenId) -> Head {
-    let name = resolver.symbol(token)
+fn name_head(resolver: &mut Resolver, token: TokenId) -> Result<Head, OutOfMemory> {
+    let name = resolver.symbol(token)?
     match resolver.scope.local(name) {
-        Some(.Reflected(.Ty(_))) => return .Ty,
-        Some(_) => return .Value,
+        Some(.Reflected(.Ty(_))) => return Ok(.Ty),
+        Some(_) => return Ok(.Value),
         None => { },
     }
     if resolver.generic_named(name) is Some((param:, ..)) {
         return match param.kind {
-            .Ty(..) => .Ty,
-            .Value(..) => .Value,
+            .Ty(..) => Ok(.Ty),
+            .Value(..) => Ok(.Value),
         }
     }
     if resolver.program.sources.named(resolver.scope.module, name) is Some(named) {
         return match named {
-            Ok(.Def(def)) => item_head(resolver, def),
-            Ok(.Module(..)) => .Value,
-            Err(_) => .Ty,
+            Ok(.Def(def)) => Ok(item_head(resolver, def)),
+            Ok(.Module(..)) => Ok(.Value),
+            Err(_) => Ok(.Ty),
         }
     }
     match Builtin.from_name(resolver.token_text(token)) {
         Some(.Number(..) | .Bool | .Char | .NeverTy | .StrTy | .ArrayTy | .SelfType | .Lang(..)) =>
-            .Ty,
-        Some(.LangVariant(..)) => .Value,
-        None => .Ty,
+            Ok(.Ty),
+        Some(.LangVariant(..)) => Ok(.Value),
+        None => Ok(.Ty),
     }
 }
 
 /// Of `base.name`, a type where `base` is a module's name and the module's `name` is one.
-fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Head {
+fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Result<Head, OutOfMemory> {
     if !(resolver.node(base) is .Name) {
-        return .Value
+        return Ok(.Value)
     }
-    let before = resolver.symbol(resolver.first_token(base))
+    let before = resolver.symbol(resolver.first_token(base))?
     if resolver.scope.local(before) is Some(_) {
-        return .Value
+        return Ok(.Value)
     }
-    let module = imported_module(resolver, before) else { return .Value }
-    let name = resolver.symbol(name)
+    let module = imported_module(resolver, before) else { return Ok(.Value) }
+    let name = resolver.symbol(name)?
     match resolver.program.sources.modules[module].items.get(&name) {
-        Some(def) => item_head(resolver, *def),
-        None => .Ty,
+        Some(def) => Ok(item_head(resolver, *def)),
+        None => Ok(.Ty),
     }
 }
 
@@ -152,32 +153,36 @@ fn item_head(resolver: &Resolver, def: DefId) -> Head {
 }
 
 /// Reads each name for a type that nothing asked for.
-pub fn type_names(resolver: &mut Resolver) {
+pub fn type_names(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     for def in resolver.program.defs.ids() {
         if resolver.program.defs[def].kind == .TypeName {
-            named_ty(resolver, def).drop()
+            named_ty(resolver, def)?.drop()
         }
     }
+    Ok(())
 }
 
 /// The type that `def` names, read once: one that needs itself is reported, and is the
 /// error. It fails as [`kept_ty`](Resolver.kept_ty).
-local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly> {
+local fn named_ty(
+    resolver: &mut Resolver,
+    def: DefId,
+) -> Result<Result<TyId, TooEarly>, OutOfMemory> {
     match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
             let is_wrong = resolver.program.types[ty] == .Error
             if !resolver.program.has_read(.Structs) ||
                     !(is_wrong || resolver.program.types.facts(ty).names_value) {
-                return Ok(ty)
+                return Ok(Ok(ty))
             }
             // One of the values may be written with the name itself.
-            start_name(resolver.program, def)
+            start_name(resolver.program, def)?
             let within = def_text(resolver.program, def)
             let ty = if is_wrong {
-                compute_within(resolver.program, within)
+                compute_within(resolver.program, within)?
                 ty
             } else {
-                with_values(resolver.program, ty, within)
+                with_values(resolver.program, ty, within)?
             }
             let done = if resolver.program.types[ty] == .Error {
                 // Its values are computed, and not again for each that asks.
@@ -186,16 +191,16 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
                 Ok(ty)
             }
             end_name(resolver.program, def, .Done(done))
-            return Ok(ty)
+            return Ok(Ok(ty))
         },
-        .Done(Err(_)) => return Ok(resolver.intern(.Error)),
-        .Running => return Ok(circle(resolver, .Name(def))),
+        .Done(Err(_)) => return Ok(Ok(resolver.intern(.Error)?)),
+        .Running => return Ok(Ok(circle(resolver, .Name(def))?)),
         .Pending => { },
     }
-    start_name(resolver.program, def)
+    start_name(resolver.program, def)?
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
-    mut scope = Scope.of_def(resolver.program, def)
+    mut scope = Scope.of_def(resolver.program, def)?
     scope.in_header = resolver.scope.in_header
     let ty = resolver.kept_ty(scope.move(), |resolver| {
         let .ComptimeLet(value:, ..) = resolver.node(node) else {
@@ -203,32 +208,32 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
         }
         // One of no size its type states is held to where the name is written.
         ty_behind(resolver, value, audience, .Mark)
-    })
+    })?
     let done = if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending }
     end_name(resolver.program, def, done)
-    ty
+    Ok(ty)
 }
 
 /// Tells that the type of `of`, which is being read, is named by one that it needs, and gives the error. Of those that
 /// need each other the first is told of, wherever one is entered.
-local fn circle(resolver: &mut Resolver, of: LazyTy) -> TyId {
+local fn circle(resolver: &mut Resolver, of: LazyTy) -> Result<TyId, OutOfMemory> {
     let circle = circle_of(&resolver.program.defs.types_running, of)
     let (depth:, first:) = (depth: circle[0].depth, first: first_declared(circle))
     // One that a value it names needs is told of by that value.
     if resolver.program.comptimes.has_begun_after(depth) {
-        resolver.program.cycle_since(depth).drop()
+        resolver.program.cycle_since(depth)?.drop()
     } else {
         let error = match first.of {
             .Name(def) | .Assoc(def) => ResolveError.TypeNameCycle(def:, at: first.at),
             .Default(_) => .DefaultCycle(first.at),
         }
-        resolver.error(.Resolve(error)).drop()
+        resolver.error(.Resolve(error))?.drop()
     }
     resolver.intern(.Error)
 }
 
 /// Starts to read the type of `of`, declared at `at`.
-local fn start_reading(program: &mut Program, of: LazyTy, at: Location) {
+local fn start_reading(program: &mut Program, of: LazyTy, at: Location) -> Result<(), OutOfMemory> {
     let depth = program.comptimes.depth()
     program.defs.types_running.push(RunningTy(of:, at:, depth:))
 }
@@ -238,7 +243,7 @@ local fn end_reading(program: &mut Program, of: LazyTy) {
     assert(last.map(|it| it.of) == Some(of))
 }
 
-fn start_name(program: &mut Program, def: DefId) {
+fn start_name(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
     program.defs.type_names[def] = .Running
     start_reading(program, .Name(def), program.def_location(def))
 }
@@ -249,11 +254,11 @@ fn end_name(program: &mut Program, def: DefId, ty: Lazy<TyId>) {
 }
 
 /// Whether `def` is a name for a type that something is wrong with, which is reported.
-pub fn is_wrong_type_name(resolver: &mut Resolver, def: DefId) -> bool {
+pub fn is_wrong_type_name(resolver: &mut Resolver, def: DefId) -> Result<bool, OutOfMemory> {
     if resolver.program.defs[def].kind != .TypeName {
-        return false
+        return Ok(false)
     }
-    named_ty(resolver, def) == Ok(resolver.intern(.Error))
+    Ok(named_ty(resolver, def)? == Ok(resolver.intern(.Error)?))
 }
 
 /// What the name at `token`, a whole node, stands for, and the generic arguments the name has by
@@ -262,9 +267,9 @@ pub fn name_with_args(
     resolver: &mut Resolver,
     token: TokenId,
     node: NodeId,
-) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
+) -> Result<(named: Named, own: Option<ArgsId>), Stopped> {
     let named = resolver.name(token)?
-    let of_self = resolver.args_of_self(token)
+    let of_self = resolver.args_of_self(token)?
     let (named:, own:) = through_type_name(resolver, named, node)?
     Ok((named:, own: if of_self is Some(_) { of_self } else { own }))
 }
@@ -276,7 +281,7 @@ pub fn member_with_args(
     module: ModuleId,
     token: TokenId,
     node: NodeId,
-) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
+) -> Result<(named: Named, own: Option<ArgsId>), Stopped> {
     let def = resolver.member(module, token)?
     through_type_name(resolver, .Def(def), node)
 }
@@ -287,22 +292,22 @@ fn through_type_name(
     resolver: &mut Resolver,
     named: Named,
     node: NodeId,
-) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
+) -> Result<(named: Named, own: Option<ArgsId>), Stopped> {
     let def = match named {
         .Def(def) if resolver.program.defs[def].kind == .TypeName => def,
         _ => return Ok((named:, own: None)),
     }
-    let ty = named_ty(resolver, def)
-    let ty = resolver.kept_here(ty) catch what {
+    let ty = named_ty(resolver, def)?
+    let ty = resolver.kept_here(ty)? catch what {
         let at = resolver.at(node)
-        resolver.too_early(what, what.error(at)).drop()
-        fail resolver.assert_reported()
+        resolver.too_early(what, what.error(at))?.drop()
+        fail .Reported(resolver.assert_reported())
     }
     let builtin = match resolver.program.types[ty] {
-        .Error => fail resolver.assert_reported(),
+        .Error => fail .Reported(resolver.assert_reported()),
         .Adt(def:, args:) => return Ok((named: .Def(def), own: Some(args))),
         .ArrayTy(elem:, len:) => {
-            let args = resolver.program.types.args.intern(&[.Ty(elem), .Value(len)])
+            let args = resolver.program.types.args.intern(&[.Ty(elem), .Value(len)])?
             return Ok((named: .Builtin(.ArrayTy), own: Some(args)))
         },
         .Int(ty) => Builtin.Number(.Int(ty)),
@@ -312,7 +317,7 @@ fn through_type_name(
         .StrTy => .StrTy,
         _ => {
             let at = resolver.at(node)
-            fail resolver.error(.Resolve(.NamelessType(ty:, at:)))
+            fail .Reported(resolver.error(.Resolve(.NamelessType(ty:, at:)))?)
         },
     }
     Ok((named: .Builtin(builtin), own: None))

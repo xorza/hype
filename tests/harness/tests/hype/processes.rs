@@ -46,7 +46,7 @@ fn print_args{Env, Out}() {
         Ok(args) => for nth in 1..args.len() {
             print(args[nth])
         },
-        Err(error) => print(if error.index == 2 { "the second is not UTF-8" } else { "wrong" }),
+        Err(why) => print(if why == .NotUtf8(2) { "the second is not UTF-8" } else { "wrong" }),
     }
 }
 

@@ -20,14 +20,19 @@ export struct RootRules {
 
 /// Reports each name of `set_options` that is not `std` and that no dependency has. The last of all, as with something wrong before it may be
 /// the dependency that is.
-pub fn each_is_named(reader: &mut Reader, all: &Vec<SetOptions>, dependencies: &[Dependency]) {
+pub fn each_is_named(
+    reader: &mut Reader,
+    all: &Vec<SetOptions>,
+    dependencies: &[Dependency],
+) -> Result<(), OutOfMemory> {
     if reader.is_wrong {
-        return
+        return Ok(())
     }
     for one in all {
         let is_std = Library.labelled(reader.text_at(one.at)) == Some(.Std)
         if !is_std && !dependencies.iter().any(|dependency| dependency.name == one.name) {
-            reader.error(.NoDependency(one.at))
+            reader.error(.NoDependency(one.at))?
         }
     }
+    Ok(())
 }

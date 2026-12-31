@@ -17,7 +17,7 @@ comptime LONGEST = 256_usize
 
 impl<A: Alloc + Copy> MadeCodes<A> {
     /// By how often each of the 256 symbols comes.
-    pub fn new(alloc: A, times: &Array<u64, 256>) -> MadeCodes<A> {
+    pub fn new(alloc: A, times: &Array<u64, 256>) -> Result<MadeCodes<A>, OutOfMemory> {
         let lens = lens_of(times)
         mut counts = Array<usize, 257>.filled(0)
         for len in &lens {
@@ -42,7 +42,7 @@ impl<A: Alloc + Copy> MadeCodes<A> {
         while made.symbols.len() < count - 1 {
             for symbol in 0..NOBODY {
                 if lens[symbol] == len {
-                    made.symbols.push(u8.from(symbol))
+                    made.symbols.push(u8.from(symbol))?
                 }
             }
             len += 1
@@ -58,7 +58,7 @@ impl<A: Alloc + Copy> MadeCodes<A> {
             }
             code <<= 1
         }
-        made.move()
+        Ok(made.move())
     }
 }
 

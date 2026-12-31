@@ -17,7 +17,7 @@ export comptime NO_NODES: NodeList = no_ids()
 /// another, and read back in the same order. Derived for an enum with no data, it is the place of
 /// its variant.
 trait Field {
-    fn write(self: &Self, words: &mut Vec<u32>) {
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(match self {
             comptime for v in Self.variants {
                 v(_) => u32.from(v.index),
@@ -81,7 +81,7 @@ impl Words {
 }
 
 impl Field for TokenId {
-    fn write(self: &Self, words: &mut Vec<u32>) {
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(u32.from(self.index()))
     }
 
@@ -95,7 +95,7 @@ impl Field for TokenId {
 }
 
 impl Field for NodeId {
-    fn write(self: &Self, words: &mut Vec<u32>) {
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(u32.from(self.index()))
     }
 
@@ -109,7 +109,7 @@ impl Field for NodeId {
 }
 
 impl Field for Option<TokenId> {
-    fn write(self: &Self, words: &mut Vec<u32>) {
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
@@ -129,7 +129,7 @@ impl Field for Option<TokenId> {
 }
 
 impl Field for Option<NodeId> {
-    fn write(self: &Self, words: &mut Vec<u32>) {
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
@@ -149,8 +149,8 @@ impl Field for Option<NodeId> {
 }
 
 impl Field for NodeList {
-    fn write(self: &Self, words: &mut Vec<u32>) {
-        words.push(u32.from(self.run().start()))
+    fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
+        words.push(u32.from(self.run().start()))?
         words.push(u32.from(self.run().end()))
     }
 
@@ -662,14 +662,15 @@ impl Node {
         self.is_item() || self is .Let(..) | .Defer(_)
     }
 
-    pub fn write(self: &Self, words: &mut Vec<u32>) {
+    pub fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         match self {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
-                    a.field<f.name>().write(words)
+                    a.field<f.name>().write(words)?
                 },
             }
         }
+        Ok(())
     }
 
     pub fn read(kind: u8, words: &[u32]) -> Node {
@@ -685,33 +686,42 @@ impl Node {
     }
 
     /// Each field with its name, in the order declared.
-    pub fn fields(self: &Self, visit: &mut fn(&Str, Shown)) {
+    pub fn fields(
+        self: &Self,
+        visit: &mut fn(&Str, Shown) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         match self {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
                     comptime name = label(f.name)
-                    visit(name, a.field<f.name>().shown())
+                    visit(name, a.field<f.name>().shown())?
                 },
             }
         }
+        Ok(())
     }
 
     /// Each field beside that of `other`, which is of the same kind, in the order declared.
-    export fn pairs(self: &Self, other: &Node, visit: &mut fn(Shown, Shown)) {
+    export fn pairs(
+        self: &Self,
+        other: &Node,
+        visit: &mut fn(Shown, Shown) -> Result<(), OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         match self {
             comptime for v in Self.variants {
                 v(a) => match other {
                     v(b) => comptime for f in v.fields {
-                        visit(a.field<f.name>().shown(), b.field<f.name>().shown())
+                        visit(a.field<f.name>().shown(), b.field<f.name>().shown())?
                     },
                     _ => panic("the nodes are of one kind"),
                 },
             }
         }
+        Ok(())
     }
 }
 
-test "a node is read back as it was written" fn(heap: Heap) {
+test "a node is read back as it was written" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let token = TokenId.new(4)
     let list = NodeList.of(Run.new(7, 9))
     let cases = [
@@ -747,8 +757,9 @@ test "a node is read back as it was written" fn(heap: Heap) {
     ]
     for (node:, words: count) in &cases {
         mut words = Vec<u32>.new(heap)
-        node.write(&mut words)
+        node.write(&mut words)?
         assert(words.len() == *count)
         assert(Node.read(node.kind(), &words) == *node)
     }
+    Ok(())
 }

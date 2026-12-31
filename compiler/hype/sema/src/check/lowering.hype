@@ -19,6 +19,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.instance.Instance
 use program.record.CheckedBody
+use program.reported.or_reported
 use program.signature.Signature
 use program.traits.is_bound_unread
 use program.ty.TyId
@@ -30,15 +31,21 @@ use types.ownership.is_copy
 
 /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
 /// it has no generic parameters, or of the instance whose body it is.
-pub fn keep_lowered(checker: &mut Checker, def: DefId, mir: Mir, signature: Signature) {
+pub fn keep_lowered(
+    checker: &mut Checker,
+    def: DefId,
+    mir: Mir,
+    signature: Signature,
+) -> Result<(), OutOfMemory> {
     let program = &mut *checker.names.program
     if program.defs.generics[def].is_empty() {
         let instance = program.defs.specialized.get(&def).map(|found| *found)
-        let instance = instance else program.instances.name(Instance(def:, args: NO_ARGS))
-        keep_mir(program, instance, mir.move(), signature)
+        let instance = instance else program.instances.name(Instance(def:, args: NO_ARGS))?
+        keep_mir(program, instance, mir.move(), signature)?
     } else {
-        program.instances.keep_generic(program.heap, def, &mir)
+        program.instances.keep_generic(program.heap, def, &mir)?
     }
+    Ok(())
 }
 
 /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -49,9 +56,9 @@ pub fn lower_body(
     def: DefId,
     root: ExprId,
     signature: Signature,
-) -> Option<Mir> {
+) -> Result<Option<Mir>, OutOfMemory> {
     let start = checker.body.start
-    refuse_dyns(&mut checker.names, start.dyn_count)
+    refuse_dyns(&mut checker.names, start.dyn_count)?
     let tables = replace(&mut checker.body.hir, HirTables.new(checker.heap))
     let param_count = checker.names.program.types.lists[signature.params].len()
     let hir = Hir(tables: tables.move(), param_count:, root:)
@@ -59,9 +66,9 @@ pub fn lower_body(
     // written.
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
-    fill(program, signature.ret, &env)
+    fill(program, signature.ret, &env)?
     for binding in &hir.tables.bindings {
-        fill(program, binding.ty, &env)
+        fill(program, binding.ty, &env)?
     }
     let is_bound_unread = is_bound_unread(program, def)
     let program = &*checker.names.program
@@ -69,29 +76,29 @@ pub fn lower_body(
             is_bound_unread ||
             !hir.is_whole(program, signature.ret, &env) {
         program.assert_reported().drop()
-        return None
+        return Ok(None)
     }
     let program = &mut *checker.names.program
     if program.told.hir_dump is Some(_) && !program.is_brought(def) {
         mut text = String.new(checker.heap)
-        dump(&hir, program, def, signature.ret, &mut text)
+        dump(&hir, program, def, signature.ret, &mut text)?
         if &mut program.told.hir_dump is Some(bodies) {
-            bodies.push(text.move())
+            bodies.push(text.move())?
         }
     }
-    warn_unread_results(checker, def, &hir)
+    warn_unread_results(checker, def, &hir)?
     // A closure before the body it is written in, which answers for it.
     mut closures = Map<DefId, ClosureFacts>.new(checker.heap)
     for nth in 0..hir.tables.closures.len() {
         let closure = &hir.tables.closures[nth]
         let signature = checker.names.program.signature(closure.def)
         let root = Root.Closure(nth)
-        if lower_checked(checker, def, &hir, root, signature, &mut closures) is Some(mir) {
-            keep_lowered(checker, closure.def, mir.move(), signature)
+        if lower_checked(checker, def, &hir, root, signature, &mut closures)? is Some(mir) {
+            keep_lowered(checker, closure.def, mir.move(), signature)?
         }
     }
     let root = Root.Function(signature.ret)
-    let mir = lower_checked(checker, def, &hir, root, signature, &mut closures)
+    let mir = lower_checked(checker, def, &hir, root, signature, &mut closures)?
     if mir is Some(_) &&
             checker.names.program.editor is Some(_) &&
             !checker.names.is_in_instance() {
@@ -99,15 +106,15 @@ pub fn lower_body(
         mut seen = Set<TyId>.new(checker.heap)
         let env = checker.names.scope.env
         for ty in &hir.tables.tys {
-            if seen.insert(*ty) && is_copy(checker.names.program, *ty, env) {
-                copied.insert(*ty).drop()
+            if seen.insert(*ty)? && is_copy(checker.names.program, *ty, env)? {
+                copied.insert(*ty)?.drop()
             }
         }
         if &mut checker.names.program.editor is Some(editor) {
-            editor.record.bodies.insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))
+            editor.record.bodies.insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))?
         }
     }
-    mir
+    Ok(mir.move())
 }
 
 /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
@@ -119,7 +126,7 @@ fn lower_checked(
     root: Root,
     signature: Signature,
     closures: &mut Map<DefId, ClosureFacts>,
-) -> Option<Mir> {
+) -> Result<Option<Mir>, OutOfMemory> {
     mut lowered_mir: Option<Mir> = None
     // Where the body moves a part out of a value with a destructor, and its type.
     mut destroyed_moves = Vec<(node: NodeId, ty: TyId)>.new(checker.heap)
@@ -127,17 +134,20 @@ fn lower_checked(
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     let file = program.def_file(def)
-    let lowered = Lowerer.run(program, file, hir, root, env, .All)
-    if prepare(program, &lowered.mir, def) is Err(_) {
-        return None
+    let lowered = Lowerer.run(program, file, hir, root, env, .All)?
+    if or_reported(prepare(program, &lowered.mir, def))? is Err(_) {
+        return Ok(None)
     }
     // A body that neither moves nor ends a value has nothing to hold it to.
-    let flow = MovePaths.has_ends(program.heap, &lowered.mir)
-        .then(|| Dataflow.run(program.heap, &lowered.mir))
-    mut moves = CheckedMoves.new(checker.heap, lowered.mir.blocks.len())
+    let flow = if MovePaths.has_ends(program.heap, &lowered.mir)? {
+        Some(Dataflow.run(program.heap, &lowered.mir)?)
+    } else {
+        None
+    }
+    mut moves = CheckedMoves.new(checker.heap, lowered.mir.blocks.len())?
     if &flow is Some(flow) {
-        flow.check(program, &lowered, &mut moves)
-        lowered.moves_out_of_destroyed(program, &mut destroyed_moves)
+        flow.check(program, &lowered, &mut moves)?
+        lowered.moves_out_of_destroyed(program, &mut destroyed_moves)?
     }
     let CheckedMoves(moved_uses:, unclosed:, destroying:) = moves.move()
     // Borrows are checked on the body as lowered, as rustc checks them before it
@@ -145,7 +155,7 @@ fn lower_checked(
     // elaboration leaves as it is.
     let errors = &mut borrow_errors
     let body = Body(def:, root:, signature:)
-    Borrowck.run(program, &mut checker.same, body, &lowered, &destroying, closures, errors)
+    Borrowck.run(program, &mut checker.same, body, &lowered, &destroying, closures, errors)?
     // A body with something wrong is not run.
     if moved_uses.is_empty() &&
             unclosed.is_empty() &&
@@ -153,26 +163,29 @@ fn lower_checked(
             borrow_errors.is_empty() {
         let (mir:, flow:) = if lowered.has_unchosen {
             // What no `comptime` chooses has nothing wrong with it, and is left out.
-            let chosen = Lowerer.run(program, file, hir, root, env, .Chosen)
-            let flow = MovePaths.has_ends(program.heap, &chosen.mir)
-                .then(|| Dataflow.run(program.heap, &chosen.mir))
+            let chosen = Lowerer.run(program, file, hir, root, env, .Chosen)?
+            let flow = if MovePaths.has_ends(program.heap, &chosen.mir)? {
+                Some(Dataflow.run(program.heap, &chosen.mir)?)
+            } else {
+                None
+            }
             (mir: chosen.mir.move(), flow: flow.move())
         } else {
             (mir: lowered.mir.move(), flow: flow.move())
         }
         lowered_mir = Some(match &flow {
-            Some(flow) => Elaborator.run(program, mir.move(), flow),
+            Some(flow) => Elaborator.run(program, mir.move(), flow)?,
             None => mir.move(),
         })
     }
     for (node:, ty:) in destroyed_moves.move() {
         let at = checker.names.at(node)
-        checker.names.error(.Place(.MoveOutOfDestroyed(ty:, at:))).drop()
+        checker.names.error(.Place(.MoveOutOfDestroyed(ty:, at:)))?.drop()
     }
     for MovedUse(used:, moved:, is_of_earlier_turn:) in moved_uses.move() {
         let at = checker.names.at(used)
         let moved = checker.names.at(moved)
-        checker.names.error(.Place(.UseAfterMove(at:, moved:, is_of_earlier_turn:))).drop()
+        checker.names.error(.Place(.UseAfterMove(at:, moved:, is_of_earlier_turn:)))?.drop()
     }
     for Unclosed(name:, ended:) in unclosed.move() {
         // A scope ends at its last token, `}`.
@@ -183,10 +196,10 @@ fn lower_checked(
             },
             _ => checker.names.at(ended),
         }
-        checker.names.error(.Place(.NotClosed(name:, at:))).drop()
+        checker.names.error(.Place(.NotClosed(name:, at:)))?.drop()
     }
     for error in borrow_errors.move() {
-        checker.names.error(error).drop()
+        checker.names.error(error)?.drop()
     }
-    lowered_mir
+    Ok(lowered_mir.move())
 }

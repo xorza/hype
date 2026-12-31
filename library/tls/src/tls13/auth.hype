@@ -18,8 +18,8 @@ pub fn emit_certificate(
     flight: &mut HandshakeFlight,
     transcript: &mut HandshakeHash,
     certs: &[CertificateDer],
-) {
-    let payload = CertificatePayloadTls13.new(heap, certs)
+) -> Result<(), OutOfMemory> {
+    let payload = CertificatePayloadTls13.new(heap, certs)?
     flight.add(transcript, &.CertificateTls13(payload.move()))
 }
 
@@ -32,8 +32,8 @@ pub fn emit_certificate_verify{Random}(
     scheme: SignatureScheme,
     message: &VerifyMessage,
 ) -> Result<(), Error> {
-    let sig = key.sign(heap, scheme, message.as_slice()) else { fail .SigningFailed }
+    let sig = key.sign(heap, scheme, message.as_slice())? else { fail .SigningFailed }
     let verify = DigitallySignedStruct.new(scheme, sig.move())
-    flight.add(transcript, &.CertificateVerify(verify.move()))
+    flight.add(transcript, &.CertificateVerify(verify.move()))?
     return Ok(())
 }

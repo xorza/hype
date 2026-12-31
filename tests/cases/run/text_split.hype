@@ -32,19 +32,20 @@ fn words{Out}(text: &Str) {
     }
 }
 
-fn replaced(heap: Heap) {
-    assert("a,b,,c".replace(heap, ',', "; ").as_str() == "a; b; ; c")
-    assert("one two one".replace(heap, "one", "").as_str() == " two ")
-    assert("aaaaa".replace(heap, "aa", "b").as_str() == "bba")
-    assert("été".replace(heap, 'é', "ee").as_str() == "eetee")
-    assert("none".replace(heap, "x", "y").as_str() == "none")
-    assert("".replace(heap, "x", "y").as_str() == "")
+fn replaced(heap: Heap) -> Result<(), OutOfMemory> {
+    assert("a,b,,c".replace(heap, ',', "; ")?.as_str() == "a; b; ; c")
+    assert("one two one".replace(heap, "one", "")?.as_str() == " two ")
+    assert("aaaaa".replace(heap, "aa", "b")?.as_str() == "bba")
+    assert("été".replace(heap, 'é', "ee")?.as_str() == "eetee")
+    assert("none".replace(heap, "x", "y")?.as_str() == "none")
+    assert("".replace(heap, "x", "y")?.as_str() == "")
     // What stands in place of one is not looked through.
-    assert("ab".replace(heap, "a", "aa").as_str() == "aab")
+    assert("ab".replace(heap, "a", "aa")?.as_str() == "aab")
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    replaced(heap)
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    replaced(heap)?
     parts("a,b,c", ',')
     parts("", ',')
     parts(",", ',')
@@ -85,4 +86,5 @@ fn main{Out}(heap: Heap) {
     assert("x".trim() == "x")
     // No space at all, though it has no width, and none that breaks a line.
     assert("\u{200b}x\u{feff}".trim() == "\u{200b}x\u{feff}")
+    Ok(())
 }

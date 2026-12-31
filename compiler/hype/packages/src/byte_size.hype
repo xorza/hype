@@ -49,16 +49,16 @@ impl Show for ByteSize {
 
 impl Value for ByteSize {
     /// `10GB`, or 0.
-    fn read(_heap: Heap, text: &Str) -> Option<ByteSize> {
+    fn read(_heap: Heap, text: &Str) -> Result<Option<ByteSize>, OutOfMemory> {
         if text == "0" {
-            return Some(ByteSize(bytes: 0))
+            return Ok(Some(ByteSize(bytes: 0)))
         }
         for (name:, bytes:) in &UNITS {
             let digits = text.strip_suffix(*name) else { continue }
-            let count = u64.parse(digits) catch _ { return None }
-            return (count <= BYTES_MAX / *bytes).then(|| ByteSize(bytes: count * *bytes))
+            let count = u64.parse(digits) catch _ { return Ok(None) }
+            return Ok((count <= BYTES_MAX / *bytes).then(|| ByteSize(bytes: count * *bytes)))
         }
-        None
+        Ok(None)
     }
 
     fn takes(out: &mut Writer) {
@@ -70,7 +70,7 @@ impl Value for ByteSize {
     }
 }
 
-test "a size is shown to a tenth of its unit" fn(heap: Heap) {
+test "a size is shown to a tenth of its unit" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases: Array<(bytes: u64, shown: &Str), 14> = [
         (bytes: 0, shown: "0 bytes"),
         (bytes: 999, shown: "999 bytes"),
@@ -89,11 +89,12 @@ test "a size is shown to a tenth of its unit" fn(heap: Heap) {
         (bytes: BYTES_MAX, shown: "18446744.1 TB"),
     ]
     for (bytes:, shown:) in &cases {
-        assert(String.from(heap, ByteSize(bytes: *bytes)).as_str() == *shown)
+        assert(String.from(heap, ByteSize(bytes: *bytes))?.as_str() == *shown)
     }
+    Ok(())
 }
 
-test "a size is read by its unit" fn(heap: Heap) {
+test "a size is read by its unit" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases: Array<(text: &Str, bytes: Option<u64>), 16> = [
         (text: "0", bytes: Some(0)),
         (text: "0GB", bytes: Some(0)),
@@ -114,9 +115,10 @@ test "a size is read by its unit" fn(heap: Heap) {
         (text: "", bytes: None),
     ]
     for (text:, bytes:) in &cases {
-        let read = ByteSize.read(heap, *text)
+        let read = ByteSize.read(heap, *text)?
         assert(read == bytes.map(|bytes| ByteSize(bytes:)))
     }
+    Ok(())
 }
 
 test "a file takes whole blocks of a disk" {

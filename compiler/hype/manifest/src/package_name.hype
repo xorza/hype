@@ -17,10 +17,14 @@ comptime PART_BYTES_MAX: usize = 32
 
 impl PackageName {
     /// The name written as `text`, which is one where it is two parts with a dot between.
-    pub fn new(heap: Heap, text: &Str) -> Option<Self> {
-        let (before: owner, after: package) = text.split_once('.')?
-        (PackageName.is_part(owner) && PackageName.is_part(package)).then(
-            || PackageName(text: String.from(heap, text), package_start: owner.len() + 1),
+    pub fn new(heap: Heap, text: &Str) -> Result<Option<Self>, OutOfMemory> {
+        let (before: owner, after: package) = (text.split_once('.') else { return Ok(None) })
+        Ok(
+            if PackageName.is_part(owner) && PackageName.is_part(package) {
+                Some(PackageName(text: String.from(heap, text)?, package_start: owner.len() + 1))
+            } else {
+                None
+            },
         )
     }
 
@@ -36,8 +40,13 @@ impl PackageName {
             text.chars().all(|c| is_lowercase(c) || c.is_ascii_digit() || c == '_')
     }
 
-    pub fn copy(self: &Self, heap: Heap) -> Self {
-        PackageName(text: String.from(heap, self.text.as_str()), package_start: self.package_start)
+    pub fn copy(self: &Self, heap: Heap) -> Result<Self, OutOfMemory> {
+        Ok(
+            PackageName(
+                text: String.from(heap, self.text.as_str())?,
+                package_start: self.package_start,
+            ),
+        )
     }
 
     /// The package's part, which names its executable.
@@ -48,7 +57,7 @@ impl PackageName {
 }
 
 impl Written for PackageName {
-    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
         reader.read_text(value, .Name, |text| PackageName.new(heap, text))
     }
@@ -58,10 +67,10 @@ fn is_lowercase(c: char) -> bool {
     c.is_ascii_letter() && !(c >= 'A' && c <= 'Z')
 }
 
-test "a name is an owner and a package" fn(heap: Heap) {
+test "a name is an owner and a package" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // 32 bytes a part, and no more.
     let longest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    let whole = String.from(heap, "${longest}.${longest}")
+    let whole = String.from(heap, "${longest}.${longest}")?
     let names = [
         (text: "mona.game", package: "game"),
         (text: "hype.std", package: "std"),
@@ -71,11 +80,11 @@ test "a name is an owner and a package" fn(heap: Heap) {
         (text: &whole, package: longest),
     ]
     for (text:, package:) in &names {
-        let name = PackageName.new(heap, *text) else { panic("${*text} is a name") }
+        let name = PackageName.new(heap, *text)? else { panic("${*text} is a name") }
         assert(name.package() == *package)
     }
-    let long_owner = String.from(heap, "${longest}a.game")
-    let long_package = String.from(heap, "mona.${longest}a")
+    let long_owner = String.from(heap, "${longest}a.game")?
+    let long_package = String.from(heap, "mona.${longest}a")?
     let wrong = [
         long_owner.as_str(),
         &long_package,
@@ -106,6 +115,7 @@ test "a name is an owner and a package" fn(heap: Heap) {
         "con.game",
     ]
     for text in &wrong {
-        assert(PackageName.new(heap, *text) is None)
+        assert(PackageName.new(heap, *text)? is None)
     }
+    Ok(())
 }

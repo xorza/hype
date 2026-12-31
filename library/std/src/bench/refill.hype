@@ -4,31 +4,32 @@
 
 use bench.{Bench, hidden}
 
-fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) {
+fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) -> Result<(), OutOfMemory> {
     let count = hidden(count)
-    mut list = Vec.filled(heap, count, value)
-    bench.move().run(|| {
-        list.refill(count, value)
+    mut list = Vec.filled(heap, count, value)?
+    bench.move().run<Result<(), OutOfMemory>>(|| {
+        list.refill(count, value)?
         hidden(list.as_slice()).drop()
+        Ok(())
     })
 }
 
-bench "refill one id" fn(heap: Heap, bench: Bench) {
+bench "refill one id" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     refill(heap, bench.move(), 1, 7_u32)
 }
 
-bench "refill 8 flags" fn(heap: Heap, bench: Bench) {
+bench "refill 8 flags" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     refill(heap, bench.move(), 8, false)
 }
 
-bench "refill 32 ids" fn(heap: Heap, bench: Bench) {
+bench "refill 32 ids" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     refill(heap, bench.move(), 32, 1_u32)
 }
 
-bench "refill 256 records of 24 bytes" fn(heap: Heap, bench: Bench) {
+bench "refill 256 records of 24 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     refill(heap, bench.move(), 256, [1_u64, 0, 2])
 }
 
-bench "refill 4,097 words" fn(heap: Heap, bench: Bench) {
+bench "refill 4,097 words" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     refill(heap, bench.move(), 4_097, 0_u64)
 }

@@ -3,6 +3,7 @@
 use actions.rewrite.Rewrite
 use actions.write_parts.not_implemented
 use names.{FileNames, def_of, past_modules}
+use no_edit.NoEdit
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.member_key.NodeKey
@@ -39,7 +40,7 @@ pub fn write_functions(
     at: Span,
     functions: &[DefId],
     rewrite: &mut Rewrite,
-) -> Result<(), String> {
+) -> Result<(), NoEdit> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -60,24 +61,24 @@ pub fn write_functions(
         package:,
         named: Vec.new(heap),
         params:,
-        names: FileNames.new(program, program.def_file(of)),
+        names: FileNames.new(program, program.def_file(of))?,
         args: Vec.new(heap),
         text: String.new(heap),
     )
     for arg in args {
         let at = ast.span(text, *arg)
-        signature.args.push(&text[at.start()..at.end()])
+        signature.args.push(&text[at.start()..at.end()])?
     }
     for nth in 0..functions.len() {
         if nth > 0 || !items.is_empty() {
-            signature.text.append("\n")
+            signature.text.append("\n")?
         }
         signature.function(functions[nth])?
-        signature.text.append(" { not_implemented() }\n")
+        signature.text.append(" { not_implemented() }\n")?
     }
     let close = ast.tokens().get(ast.last_token(node)).start
     let Signature(text: written, named:, ..) = signature.move()
-    rewrite.put(Span.new(close, close), written.move())
+    rewrite.put(Span.new(close, close), written.move())?
     for def in &named {
         rewrite.name(*def)?
     }
@@ -101,7 +102,7 @@ struct Signature {
 }
 
 impl Signature {
-    fn function(self: &mut Self, def: DefId) -> Result<(), String> {
+    fn function(self: &mut Self, def: DefId) -> Result<(), NoEdit> {
         let file = self.program.def_file(def)
         let ast = self.program.sources.ast(file)
         let node = self.program.defs[def].node
@@ -115,7 +116,7 @@ impl Signature {
     }
 
     /// Writes the tokens from `first` to `last`, each name of the trait's module so that it stands for the same.
-    fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result<(), String> {
+    fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result<(), NoEdit> {
         let program = self.program
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
@@ -141,7 +142,7 @@ impl Signature {
             if nth < last.index() {
                 let after = tokens.get(TokenId.new(nth + 1)).start
                 let between = &text[at.end()..after]
-                self.text.append(if between.contains("//") { "\n" } else { between })
+                self.text.append(if between.contains("//") { "\n" } else { between })?
             }
             nth += 1
         }
@@ -156,7 +157,7 @@ impl Signature {
         token: TokenId,
         meaning: Option<Meaning>,
         form: &Str,
-    ) -> Result<(), String> {
+    ) -> Result<(), NoEdit> {
         let program = self.program
         let ast = program.sources.ast(file)
         let name = token_text(ast.tokens(), program.sources.files()[file].text(), token)
@@ -167,32 +168,33 @@ impl Signature {
                 }
                 let arg = self.args.as_slice().get(nth) else {
                     // The header is wrong, and is told so.
-                    fail String.from(program.heap, "the header does not state `${name}`")
+                    fail .Refused(String.from(program.heap, "the header does not state `${name}`")?)
                 }
-                self.text.append(*arg)
+                self.text.append(*arg)?
                 return Ok(())
             }
             if def_of(program, node) is Some(def) && program.defs[def].parent == .Module {
                 if program.defs[def].kind == .EffectSet && program.package_of(def) != self.package {
-                    self.effects_of(def, form)
+                    self.effects_of(def, form)?
                     return Ok(())
                 }
-                self.named.push(def)
+                self.named.push(def)?
             }
         }
-        self.text.append(name)
+        self.text.append(name)?
         Ok(())
     }
 
     /// Writes each effect of the set `def`, and `form` before each but the first.
-    fn effects_of(self: &mut Self, def: DefId, form: &Str) {
-        let effects = effects_of_set(self.program, def)
+    fn effects_of(self: &mut Self, def: DefId, form: &Str) -> Result<(), OutOfMemory> {
+        let effects = effects_of_set(self.program, def)?
         for nth in 0..effects.len() {
             if nth > 0 {
-                self.text.append(", ${form}")
+                self.text.append(", ${form}")?
             }
-            self.text.append(self.program.name(effects[nth]))
-            self.named.push(effects[nth])
+            self.text.append(self.program.name(effects[nth]))?
+            self.named.push(effects[nth])?
         }
+        Ok(())
     }
 }

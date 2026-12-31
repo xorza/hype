@@ -84,13 +84,18 @@ impl Cursor {
 }
 
 impl Offers {
-    pub fn add(self: &mut Self, name: &Str, form: OfferedForm, about: &Str) {
+    pub fn add(
+        self: &mut Self,
+        name: &Str,
+        form: OfferedForm,
+        about: &Str,
+    ) -> Result<(), OutOfMemory> {
         if form == .Field && self.taken.iter().any(|one| *one == name) {
-            return
+            return Ok(())
         }
         let (name:, about:) = (
-            name: String.from(self.heap, name),
-            about: String.from(self.heap, about),
+            name: String.from(self.heap, name)?,
+            about: String.from(self.heap, about)?,
         )
         self.all.push(Offered(name: name.move(), form:, about: about.move()))
     }
@@ -104,19 +109,26 @@ export fn offered(
     tokens: &Tokens,
     text: &Str,
     word: Span,
-) -> Vec<Offered> {
-    let Around(steps:, fields:) = (around(heap, tokens, text, word) else { return Vec.new(heap) })
+) -> Result<Vec<Offered>, OutOfMemory> {
+    let Around(steps:, fields:) = (around(heap, tokens, text, word)? else {
+        return Ok(Vec.new(heap))
+    })
     mut offers = Offers(heap:, taken: fields.move(), all: Vec.new(heap))
     let cursor = Cursor(steps: &steps)
     match file {
-        .Package => Package.offer_fields(cursor, &mut offers),
-        .Workspace => Workspace.offer_fields(cursor, &mut offers),
+        .Package => Package.offer_fields(cursor, &mut offers)?,
+        .Workspace => Workspace.offer_fields(cursor, &mut offers)?,
     }
-    offers.all.move()
+    Ok(offers.all.move())
 }
 
 /// What `word` stands in. `None` where the file has a text or a comment there, or the start of no value and no field.
-fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around> from text {
+fn around(
+    heap: Heap,
+    tokens: &Tokens,
+    text: &Str,
+    word: Span,
+) -> Result<Option<Around>, OutOfMemory> from text {
     mut steps = Vec<Step>.new(heap)
     mut fields = Vec<&Str>.new(heap)
     let before = last_before(tokens, word.start())
@@ -126,7 +138,7 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
     }
     // A text goes on past the word's start, and between two tokens stand comments alone.
     if end > word.start() {
-        return None
+        return Ok(None)
     }
     let gap = &text[end..word.start()]
     let line = match gap.rfind('\n') {
@@ -134,14 +146,14 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
         None => gap,
     }
     if line.contains("//") {
-        return None
+        return Ok(None)
     }
-    let before = before else { return Some(Around(steps: steps.move(), fields: fields.move())) }
+    let before = before else { return Ok(Some(Around(steps: steps.move(), fields: fields.move()))) }
     mut field: Option<&Str> = None
     match tokens.kind_at(before) {
         .LParen | .Comma => { },
-        .Colon => field = Some(label(tokens, text, before)?),
-        _ => return None,
+        .Colon => field = Some((label(tokens, text, before) else { return Ok(None) })),
+        _ => return Ok(None),
     }
     mut closed_count = 0_usize
     mut at = before + 1
@@ -152,7 +164,7 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
             .LParen | .LBracket if closed_count > 0 => closed_count -= 1,
             .LParen | .LBracket => {
                 if steps.is_empty() && field is None {
-                    fields = fields_from(heap, tokens, text, at + 1, word)
+                    fields = fields_from(heap, tokens, text, at + 1, word)?
                 }
                 let is_named = at > 0 && tokens.kind_at(at - 1) == .Ident
                 let callee = if tokens.kind_at(at) == .LBracket {
@@ -162,12 +174,12 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
                 } else {
                     ""
                 }
-                steps.push(Step(callee:, field:))
+                steps.push(Step(callee:, field:))?
                 let start = if is_named { at - 1 } else { at }
                 // What has no name before it is in no field, and the outermost in none either.
                 field = match last_before(tokens, tokens.get(TokenId.new(start)).start) {
                     Some(colon) if tokens.kind_at(colon) == .Colon =>
-                        Some(label(tokens, text, colon)?),
+                        Some((label(tokens, text, colon) else { return Ok(None) })),
                     _ => Some(""),
                 }
             },
@@ -176,10 +188,10 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
     }
     // A comma or a colon in no bracket.
     if steps.is_empty() {
-        return None
+        return Ok(None)
     }
     steps.as_mut_slice().reverse()
-    Some(Around(steps: steps.move(), fields: fields.move()))
+    Ok(Some(Around(steps: steps.move(), fields: fields.move())))
 }
 
 /// The name before the colon `at`.
@@ -214,7 +226,7 @@ fn fields_from(
     text: &Str,
     start: usize,
     word: Span,
-) -> Vec<&Str> from text {
+) -> Result<Vec<&Str>, OutOfMemory> from text {
     mut names = Vec<&Str>.new(heap)
     mut open_count = 0_usize
     for at in start..tokens.count() {
@@ -225,11 +237,11 @@ fn fields_from(
             .Colon if open_count == 0 => {
                 let name = TokenId.new(at - 1)
                 if tokens.kind_at(at - 1) == .Ident && tokens.get(name).start != word.start() {
-                    names.push(token_text(tokens, text, name))
+                    names.push(token_text(tokens, text, name))?
                 }
             },
             _ => { },
         }
     }
-    names
+    Ok(names.move())
 }

@@ -99,7 +99,7 @@ pub enum ComptimeError {
 }
 
 impl ComptimeError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .ComptimeChanged(at) => {
@@ -108,7 +108,7 @@ impl ComptimeError {
                     message: String.from(
                         program.heap,
                         "`${name}` is known at compile time and never changes: `mut copy = ${name}` makes a value that does",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -116,56 +116,56 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` does not leave a `comptime for`, which is unrolled as the program is compiled",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeFor(at) => (
                 message: String.from(
                     program.heap,
                     "a `comptime for` goes through the `fields` or the `variants` of a type",
-                ),
+                )?,
                 location: at,
             ),
             .TooManyTurns(max:, at:) => (
                 message: String.from(
                     program.heap,
                     "the `comptime for` loops of one body take more than ${max} turns",
-                ),
+                )?,
                 location: at,
             ),
             .PayloadForm(at) => (
                 message: String.from(
                     program.heap,
                     "the pattern of a loop's variant takes one name for all it holds, as `v(a)`",
-                ),
+                )?,
                 location: at,
             ),
             .PayloadInOr(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` stands for all that one variant holds, and the sides of `|` bind the same names",
-                ),
+                )?,
                 location: at,
             ),
             .PayloadAlone(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.field<name>()`",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeFields(at) => (
                 message: String.from(
                     program.heap,
                     "a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own",
-                ),
+                )?,
                 location: at,
             ),
             .FieldsOfEnum(ty:, at:) => (
                 message: String.from(
                     program.heap,
                     "`${ty_name(program, ty)}` is an enum: which fields a value of it has, its variant says",
-                ),
+                )?,
                 location: at,
             ),
             .NoReflection(what:, at:) => {
@@ -188,7 +188,7 @@ impl ComptimeError {
                     message: String.from(
                         program.heap,
                         "${shown} has no `${text_at(program, at)}`: ${has}",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -196,7 +196,7 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "`field` takes a name in `< >` that is known as the program is compiled, as a field's `name`",
-                ),
+                )?,
                 location: at,
             ),
             .KnownInParentheses(name:, of:, at:) => {
@@ -206,7 +206,7 @@ impl ComptimeError {
                     message: String.from(
                         program.heap,
                         "what is known as the program is compiled stands in `< >`: `${name}<${of}>()`",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -214,165 +214,165 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is no comptime value: it is known only as the program runs",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeCycle(def:, at:) => {
-                notes = note(program, "declared here", program.def_location(def))
+                notes = note(program, "declared here", program.def_location(def))?
                 let message = String.from(
                     program.heap,
-                    "${computed_name(program, def)} needs its own value",
-                )
+                    "${computed_name(program, def)?} needs its own value",
+                )?
                 (message: message.move(), location: at)
             },
             .ComptimeTooDeep(max:, at:) => (
                 message: String.from(
                     program.heap,
                     "more than ${max} comptime values wait on this one",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeNestsTooDeep(max:, at:) => (
                 message: String.from(
                     program.heap,
                     "this comptime value and those that wait on it nest deeper than ${max} levels together",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeExternFn(at) => (
                 message: String.from(
                     program.heap,
                     "a comptime value reaches this `extern fn`: a function has an address only in the program",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeAsync(at) => (
                 message: String.from(
                     program.heap,
                     "a comptime value is computed by this function, which holds an `async` closure: the bytes of one are known once every function is checked",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimePanicked(def:, what:, panicked:) => {
-                notes = note(program, "panicked here", panicked)
+                notes = note(program, "panicked here", panicked)?
                 let message = String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} panicked: ${program.symbols[what]}",
-                )
+                    "computing ${computed_name(program, def)?} panicked: ${program.symbols[what]}",
+                )?
                 (message: message.move(), location: program.def_location(def))
             },
             .ComptimeFailed(def:, what:) => (
                 message: String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} failed: ${program.symbols[what]}",
-                ),
+                    "computing ${computed_name(program, def)?} failed: ${program.symbols[what]}",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeErrorHidden(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error a `comptime` value's function returns is printed, and ${ty_phrase(program, ty)} has no impl of `Show`",
-                ),
+                    "the error a `comptime` value's function returns is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
+                )?,
                 location: at,
             ),
             .ComptimeUndefined(def:, what:, inside:) => {
-                notes = note(program, "here", inside)
+                notes = note(program, "here", inside)?
                 let message = String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)}: ${what}",
-                )
+                    "computing ${computed_name(program, def)?}: ${what}",
+                )?
                 (message: message.move(), location: program.def_location(def))
             },
             .ComptimeExtern(def:, callee:) => {
-                notes = note(program, "declared here", program.def_location(callee))
+                notes = note(program, "declared here", program.def_location(callee))?
                 let name = item_name(program, callee)
                 let does = if program.defs[callee].kind == .ExternFn {
-                    String.from(program.heap, "calls `${name}`, an `extern fn`, which runs")
+                    String.from(program.heap, "calls `${name}`, an `extern fn`, which runs")?
                 } else {
                     String.from(
                         program.heap,
                         "reads `${name}`, a variable of a library, which is there",
-                    )
+                    )?
                 }
                 let message = String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} ${does} only in the program",
-                )
+                    "computing ${computed_name(program, def)?} ${does} only in the program",
+                )?
                 (message: message.move(), location: program.def_location(def))
             },
             .ComptimeSyscall(def) => (
                 message: String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} asks the system, which runs only in the program",
-                ),
+                    "computing ${computed_name(program, def)?} asks the system, which runs only in the program",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeHeld(def) => (
                 message: String.from(
                     program.heap,
-                    "${computed_name(program, def)} holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on",
-                ),
+                    "${computed_name(program, def)?} holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeMoved(def:, ty:) => (
                 message: String.from(
                     program.heap,
-                    "${computed_name(program, def)} refers to ${ty_phrase(program, ty)} that comptime code made, which is no data of the program, as it is not `Copy`",
-                ),
+                    "${computed_name(program, def)?} refers to ${ty_phrase(program, ty)?} that comptime code made, which is no data of the program, as it is not `Copy`",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeRefers(def) => (
                 message: String.from(
                     program.heap,
-                    "${computed_name(program, def)} holds a `fn`, a `dyn` or a reference into itself, which no comptime value does",
-                ),
+                    "${computed_name(program, def)?} holds a `fn`, a `dyn` or a reference into itself, which no comptime value does",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeAddress(def) => (
                 message: String.from(
                     program.heap,
-                    "${computed_name(program, def)} holds the address of a pointer, which is known as the program runs",
-                ),
+                    "${computed_name(program, def)?} holds the address of a pointer, which is known as the program runs",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeFnShape(at) => (
                 message: String.from(
                     program.heap,
                     "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
-                ),
+                )?,
                 location: at,
             ),
             .ConstantUnstated(at) => (
                 message: String.from(
                     program.heap,
                     "this asks what a parameter of its `impl` block is, so it states its type: `comptime NAME: usize = …`",
-                ),
+                )?,
                 location: at,
             ),
             .ComptimeOutOfFuel(def:, fuel:) => (
                 message: String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} takes more than ${fuel} steps",
-                ),
+                    "computing ${computed_name(program, def)?} takes more than ${fuel} steps",
+                )?,
                 location: program.def_location(def),
             ),
             .ComptimeTooDeepCalls(def:, at:) => {
-                notes = note(program, "called here", at)
+                notes = note(program, "called here", at)?
                 let message = String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} makes more than ${COMPTIME_CALLS_MAX} calls inside one another, or more than ${STACK_BYTES_MAX / (1024 * 1024)} MiB of their locals",
-                )
+                    "computing ${computed_name(program, def)?} makes more than ${COMPTIME_CALLS_MAX} calls inside one another, or more than ${STACK_BYTES_MAX / (1024 * 1024)} MiB of their locals",
+                )?
                 (message: message.move(), location: program.def_location(def))
             },
             .ComptimeArmBinds(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` would be a new name here, and an arm of a `comptime match` binds none",
-                ),
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
@@ -390,7 +390,7 @@ pub enum Reflecting {
 
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
 /// match` have no name of their own.
-fn computed_name(program: &Program, def: DefId) -> String {
+fn computed_name(program: &Program, def: DefId) -> Result<String, OutOfMemory> {
     let ast = program.sources.ast(program.def_file(def))
     match ast.node(program.defs[def].node) {
         .Comptime(inner) if ast.node(inner) is .Match(..) =>

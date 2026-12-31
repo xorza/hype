@@ -13,26 +13,27 @@ use syntax.token.TokenId
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.
-pub fn with_its_kin(program: &Program, meaning: Meaning) -> Set<Meaning> {
+pub fn with_its_kin(program: &Program, meaning: Meaning) -> Result<Set<Meaning>, OutOfMemory> {
     mut kin = Set<Meaning>.new(program.heap)
-    kin.insert(meaning).drop()
-    let .Declared(node) = meaning else { return kin }
-    let item = trait_item(program, node) else { return kin }
-    push_node(program, item, &mut kin)
+    kin.insert(meaning)?.drop()
+    let .Declared(node) = meaning else { return Ok(kin.move()) }
+    let item = trait_item(program, node) else { return Ok(kin.move()) }
+    push_node(program, item, &mut kin)?
     for def in program.defs.ids() {
         let of = program.defs[def]
         if of.name == program.defs[item].name &&
                 item_trait(program, def) == item_trait(program, item) {
-            push_node(program, def, &mut kin)
+            push_node(program, def, &mut kin)?
         }
     }
-    kin
+    Ok(kin.move())
 }
 
 /// Instances of one function are of one node.
-fn push_node(program: &Program, def: DefId, kin: &mut Set<Meaning>) {
+fn push_node(program: &Program, def: DefId, kin: &mut Set<Meaning>) -> Result<(), OutOfMemory> {
     let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
-    kin.insert(.Declared(node)).drop()
+    kin.insert(.Declared(node))?.drop()
+    Ok(())
 }
 
 /// The item of a trait that a node declares, there or in an impl.
@@ -70,23 +71,45 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
 
 /// The packages whose bodies may name what is named at `offset` and are not checked, as they are
 /// [known to be right](Program.is_taken): each that declares it or depends on one that does.
-export fn unseen(program: &Program, file: FileId, offset: usize) -> Vec<PackageId> {
+export fn unseen(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Vec<PackageId>, OutOfMemory> {
     mut unseen = Vec<PackageId>.new(program.heap)
-    let named = named(program, file, offset) else { return unseen }
+    let named = named(program, file, offset)? else { return Ok(unseen.move()) }
     for meaning in &named.meanings {
-        for one in &with_its_kin(program, *meaning) {
+        for one in &with_its_kin(program, *meaning)? {
             let place = declared_at(program, *one) else { continue }
-            let declares = package_of_file(program, place.file) else { continue }
-            for package in program.sources.packages.ids() {
-                if program.is_taken(package) &&
-                        !unseen.contains(&package) &&
-                        program.sources.knows(program.heap, package, declares) {
-                    unseen.push(package)
-                }
-            }
+            push_unseen(program, place.file, &mut unseen)?
         }
     }
-    unseen
+    Ok(unseen.move())
+}
+
+/// The packages whose bodies may make an instance of what `file` declares and are not checked, as [`unseen`] has them: a
+/// body that reflects is checked in its instances alone, and names nothing before.
+export fn unseen_of_file(program: &Program, file: FileId) -> Result<Vec<PackageId>, OutOfMemory> {
+    mut unseen = Vec<PackageId>.new(program.heap)
+    push_unseen(program, file, &mut unseen)?
+    Ok(unseen.move())
+}
+
+/// Pushes those not there yet of the packages that are not checked and that see what `file` declares.
+fn push_unseen(
+    program: &Program,
+    file: FileId,
+    unseen: &mut Vec<PackageId>,
+) -> Result<(), OutOfMemory> {
+    let declares = package_of_file(program, file) else { return Ok(()) }
+    for package in program.sources.packages.ids() {
+        if program.is_taken(package) &&
+                !unseen.contains(&package) &&
+                program.sources.knows(program.heap, package, declares)? {
+            unseen.push(package)?
+        }
+    }
+    Ok(())
 }
 
 /// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
@@ -96,30 +119,30 @@ export fn references(
     file: FileId,
     offset: usize,
     has_declaration: bool,
-) -> Vec<Location> {
+) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset) else { return places }
+    let named = named(program, file, offset)? else { return Ok(places.move()) }
     mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
-        for one in &with_its_kin(program, *meaning) {
-            meant.insert(*one).drop()
+        for one in &with_its_kin(program, *meaning)? {
+            meant.insert(*one)?.drop()
         }
     }
     mut declared = Vec<Location>.new(program.heap)
     for meaning in &meant {
         if declared_at(program, *meaning) is Some(place) {
-            declared.push(place)
+            declared.push(place)?
         }
     }
     mut tokens = Vec<TokenId>.new(program.heap)
     for in_file in program.sources.files().ids() {
-        places_of(program, in_file, &meant, &mut tokens)
+        places_of(program, in_file, &meant, &mut tokens)?
         for token in &tokens {
             let place = program.token_location(in_file, *token)
             if has_declaration || !declared.contains(&place) {
-                places.push(place)
+                places.push(place)?
             }
         }
     }
-    places
+    Ok(places.move())
 }

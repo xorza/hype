@@ -133,7 +133,9 @@ impl Encode for Told {
 }
 
 impl Shaped for Told {
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape { shape_of<OrderedMap<u8, Vec<u8>>, A>(to) }
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
+        shape_of<OrderedMap<u8, Vec<u8>>, A>(to)
+    }
 }
 
 fn main{Env}(heap: Heap) {
@@ -417,7 +419,9 @@ Package(
 //- src/main.hype
 use std.bench.Bench
 
-bench "a block" fn(heap: Heap, bench: Bench) { bench.move().run(|| Vec.filled(heap, 9, 0_u8)) }
+bench "a block" fn(heap: Heap, bench: Bench) {
+    bench.move().run(|| Vec.filled(heap, 9, 0_u8)).drop()
+}
 
 bench "fails" fn(bench: Bench) -> Result<(), i64> { fail 7 }
 

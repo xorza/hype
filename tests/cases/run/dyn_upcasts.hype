@@ -160,7 +160,7 @@ comptime COMPUTED: i64 = {
     in_steps(&cube) + at_once(&cube)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let cube = Cube(side: 2)
     mut ends = 0_i64
     let ball = Ball(pad: 1, radius: 5, ends: &mut ends)
@@ -179,13 +179,14 @@ fn main{Out}(heap: Heap) {
     change_twice(&mut number)
     Out.print("${number}")
     // 102 and 104.
-    let marked: Box<dyn Marked> = Box.new(heap, Cube(side: 4))
+    let marked: Box<dyn Marked> = Box.new(heap, Cube(side: 4))?
     Out.print("${gains(&cube).id()} ${gains_boxed(marked.move()).id()}")
     // 107 + 107.
     Out.print("${COMPUTED}")
-    let small: Box<dyn Solid> = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))
+    let small: Box<dyn Solid> = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))?
     let base = boxed(small.move())
     Out.print("${base.id()} ${ends}")
     base.drop()
     Out.print("${ends}")
+    Ok(())
 }

@@ -19,6 +19,35 @@ pub enum Source { Impl(block: ImplId, args: ArgsId), Bound, Builtin, Dyn(dyn_ty:
 @derive(Eq)
 pub struct Unmet { pub goal: TraitRef, pub chain: Vec<Step>, pub why: UnmetWhy }
 
+/// Why the solver found no trait.
+@derive(Eq)
+pub enum Unsolved {
+    Unmet(unmet: Unmet),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<Unmet> for Unsolved {
+    fn from(unmet: Unmet) -> Unsolved {
+        Unsolved.Unmet(unmet.move())
+    }
+}
+
+impl From<OutOfMemory> for Unsolved {
+    fn from(_error: OutOfMemory) -> Unsolved {
+        Unsolved.OutOfMemory
+    }
+}
+
+/// `result` where the solver answered, by a trait or by why there is none.
+pub fn or_unmet<T>(result: Result<T, Unsolved>) -> Result<Result<T, Unmet>, OutOfMemory> {
+    match result.move() {
+        Ok(value) => Ok(Ok(value.move())),
+        Err(.Unmet(unmet)) => Ok(Err(unmet.move())),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+    }
+}
+
 /// What asked for a trait on the way from the goal of a search.
 @derive(Copy, Eq)
 pub enum Step {

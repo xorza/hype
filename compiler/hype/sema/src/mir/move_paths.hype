@@ -63,27 +63,27 @@ local enum Effect {
 }
 
 impl MovePaths {
-    local fn new(heap: Heap, mir: &Mir) -> Self {
+    local fn new(heap: Heap, mir: &Mir) -> Result<Self, OutOfMemory> {
         // Every place moved and each place it is inside of, as its local and its steps, in
         // one buffer: sorted, a place stands before what is inside it.
         mut steps = Vec<Projection>.new(heap)
         mut keys = Vec<Key>.new(heap)
         for local in mir.locals.ids() {
-            keys.push(Key(local:, steps: Run.new(0, 0)))
+            keys.push(Key(local:, steps: Run.new(0, 0)))?
         }
-        mut emptied = BitSet<Local>.new(heap, mir.locals.len())
+        mut emptied = BitSet<Local>.new(heap, mir.locals.len())?
         mut effects = Vec<Effect>.new(heap)
         for at in mir.points() {
-            effects_at(mir, at, &mut effects)
+            effects_at(mir, at, &mut effects)?
             for effect_def in &effects {
                 match *effect_def {
                     .Move(place) | .Deinit(place) => {
                         emptied.insert(place.local)
                         let start = steps.len()
                         for step in mir.projection(place) {
-                            steps.push(*step)
+                            steps.push(*step)?
                             let run = Run.new(start, steps.len())
-                            keys.push(Key(local: place.local, steps: run))
+                            keys.push(Key(local: place.local, steps: run))?
                         }
                     },
                     .Drop(place) => emptied.insert(place.local),
@@ -114,24 +114,24 @@ impl MovePaths {
                 open.pop().drop()
             }
             let parent = if open.is_empty() { None } else { Some(open[open.len() - 1].path) }
-            let path = paths.paths.push(MovePath(parent:, end: 0))
+            let path = paths.paths.push(MovePath(parent:, end: 0))?
             match parent {
                 Some(parent) => {
                     let part = Part(of: parent, step: steps[key.steps.end() - 1])
-                    paths.fields.insert(part, path)
+                    paths.fields.insert(part, path)?
                 },
                 None => {
                     assert(paths.locals.len() == key.local.index())
-                    paths.locals.push(path)
+                    paths.locals.push(path)?
                 },
             }
-            open.push((path:, depth: key.steps.len()))
+            open.push((path:, depth: key.steps.len()))?
         }
         let end = paths.paths.len()
         for left in &open {
             paths.paths[left.path].end = end
         }
-        paths
+        Ok(paths.move())
     }
 
     local fn len(self: &Self) -> usize {
@@ -145,17 +145,17 @@ impl MovePaths {
 
     /// Whether the body moves a value out of a place or ends one anywhere: where it does
     /// neither, every place holds its value wherever it is read, and no drop is to decide.
-    pub fn has_ends(heap: Heap, mir: &Mir) -> bool {
+    pub fn has_ends(heap: Heap, mir: &Mir) -> Result<bool, OutOfMemory> {
         mut effects = Vec<Effect>.new(heap)
         for at in mir.points() {
-            effects_at(mir, at, &mut effects)
+            effects_at(mir, at, &mut effects)?
             for effect_def in &effects {
                 if *effect_def is .Move(..) | .Drop(..) | .Deinit(..) {
-                    return true
+                    return Ok(true)
                 }
             }
         }
-        false
+        Ok(false)
     }
 
     /// The path of a local.
@@ -210,38 +210,38 @@ impl MovePaths {
 /// does it, to `effects`, which holds nothing else after: its operands as written, then what it writes,
 /// each after the positions of the indexes it reads. A local's storage begins and ends around every use
 /// of it, and does nothing to what it holds.
-local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) {
+local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) -> Result<(), OutOfMemory> {
     effects.clear()
     let block = &mir.blocks[at.block]
     if at.statement == block.statements.len() {
         match block.terminator {
-            .Switch(value:, ..) | .Assert(cond: value, ..) => add_read(mir, value, effects),
+            .Switch(value:, ..) | .Assert(cond: value, ..) => add_read(mir, value, effects)?,
             .Call(args:, dest:, ..) => {
                 for arg in mir.operands(args) {
-                    add_read(mir, *arg, effects)
+                    add_read(mir, *arg, effects)?
                 }
-                add(mir, .Write(dest), effects)
+                add(mir, .Write(dest), effects)?
             },
-            .Drop(place:, ..) => add(mir, .Drop(place), effects),
+            .Drop(place:, ..) => add(mir, .Drop(place), effects)?,
             .Goto(..) | .Return => { },
         }
-        return
+        return Ok(())
     }
     let (place:, value:) = match mir.statements(at.block)[at.statement] {
         .Assign(place:, value:) => (place:, value:),
         .Deinit(place) => {
-            add(mir, .Deinit(place), effects)
-            return
+            add(mir, .Deinit(place), effects)?
+            return Ok(())
         },
-        .StorageLive(..) | .StorageDead(..) => return,
+        .StorageLive(..) | .StorageDead(..) => return Ok(()),
     }
     for operand in mir.value_operands(value) {
-        add_read(mir, operand, effects)
+        add_read(mir, operand, effects)?
     }
     if value.asked_place() is Some(asked) {
         // The `fn` owns the closure from here, where it stays. One that is the program's data stays that.
         let is_owned = value is .Own(..) && !mir.is_behind(asked)
-        add(mir, if is_owned { Effect.Move(asked) } else { Effect.Read(asked) }, effects)
+        add(mir, if is_owned { Effect.Move(asked) } else { Effect.Read(asked) }, effects)?
     }
     add(mir, .Write(place), effects)
 }
@@ -279,21 +279,22 @@ fn step_order(step: Projection) -> (kind: usize, field: usize) {
 }
 
 /// Adds what is done with a place, after the positions of the indexes it reads.
-fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) {
+fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) -> Result<(), OutOfMemory> {
     let place = match effect_def {
         .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
     }
     for local in mir.index_locals(place) {
-        effects.push(.Read(Place.whole(local)))
+        effects.push(.Read(Place.whole(local)))?
     }
     effects.push(effect_def)
 }
 
 /// Adds what reading an operand does.
-fn add_read(mir: &Mir, operand: Operand, effects: &mut Vec<Effect>) {
+fn add_read(mir: &Mir, operand: Operand, effects: &mut Vec<Effect>) -> Result<(), OutOfMemory> {
     match operand {
-        .Copy(place) => add(mir, .Read(place), effects),
-        .Move(place) => add(mir, .Move(place), effects),
+        .Copy(place) => add(mir, .Read(place), effects)?,
+        .Move(place) => add(mir, .Move(place), effects)?,
         .Const(..) => { },
     }
+    Ok(())
 }

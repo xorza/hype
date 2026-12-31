@@ -28,12 +28,12 @@ impl Live {
         )
     }
 
-    pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
+    pub fn find(self: &mut Self, function: &Function, preds: &Preds) -> Result<(), OutOfMemory> {
         let count = function.insts.len()
-        self.are.refill(count, false)
-        self.blocks.resize(count, ENTRY)
+        self.are.refill(count, false)?
+        self.blocks.resize(count, ENTRY)?
         self.writes.clear()
-        self.writes_of.refill(function.slots.len(), None)
+        self.writes_of.refill(function.slots.len(), None)?
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params {
@@ -47,17 +47,17 @@ impl Live {
                 let value = ValueId.new(nth)
                 let op = function.insts[value].op
                 if written_slot(function, op) is Some(slot) {
-                    self.writes.push((inst: value, next: self.writes_of[slot.index()]))
+                    self.writes.push((inst: value, next: self.writes_of[slot.index()]))?
                     self.writes_of[slot.index()] = Some(self.writes.len() - 1)
                 } else if has_effect(function, op) {
-                    self.mark(value)
+                    self.mark(value)?
                 }
             }
             // What a jump gives a block is needed where its parameter is.
             if !(block.end is .Jump(..)) {
                 let operands = block.end.operands()
-                self.mark_all(operands.own())
-                self.mark_all(function.list(operands.listed))
+                self.mark_all(operands.own())?
+                self.mark_all(function.list(operands.listed))?
             }
         }
         // An instruction is marked once.
@@ -71,7 +71,7 @@ impl Live {
                     // Each write is in one list.
                     while next is Some(nth) {
                         let (inst:, next: after) = self.writes[nth]
-                        self.mark(inst)
+                        self.mark(inst)?
                         next = after
                     }
                 },
@@ -80,17 +80,18 @@ impl Live {
                     let nth = value.index() - function.blocks[block].params.start()
                     for pred in preds.of(block) {
                         if function.blocks[*pred].end is .Jump(args:, ..) {
-                            self.mark(function.list(args)[nth])
+                            self.mark(function.list(args)[nth])?
                         }
                     }
                 },
                 _ => {
                     let operands = op.operands()
-                    self.mark_all(operands.own())
-                    self.mark_all(function.list(operands.listed))
+                    self.mark_all(operands.own())?
+                    self.mark_all(function.list(operands.listed))?
                 },
             }
         }
+        Ok(())
     }
 
     pub fn has(self: &Self, function: &Function, value: ValueId) -> bool {
@@ -105,17 +106,19 @@ impl Live {
         self.are[value.index()] || function.insts[value].op.is_remade()
     }
 
-    fn mark(self: &mut Self, value: ValueId) {
+    fn mark(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
         if !self.are[value.index()] {
             self.are[value.index()] = true
-            self.waiting.push(value)
+            self.waiting.push(value)?
         }
+        Ok(())
     }
 
-    fn mark_all(self: &mut Self, values: &[ValueId]) {
+    fn mark_all(self: &mut Self, values: &[ValueId]) -> Result<(), OutOfMemory> {
         for value in values {
-            self.mark(*value)
+            self.mark(*value)?
         }
+        Ok(())
     }
 }
 

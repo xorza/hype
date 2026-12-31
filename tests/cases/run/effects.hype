@@ -11,7 +11,7 @@ use core.sync.Atomic
 use std.out
 
 effect Out {
-    fn put(self: &Self, x: i64)
+    fn put(self: &Self, x: i64) -> Result<(), OutOfMemory>
     fn sum(self: &Self) -> i64
 }
 
@@ -26,8 +26,9 @@ struct Kept { values: *mut Vec<i64> }
 unsafe impl Sync for Kept { }
 
 impl Out for Kept {
-    fn put(self: &Self, x: i64) {
-        unsafe { (*self.values).push(x) }
+    fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> {
+        unsafe { (*self.values).push(x)? }
+        Ok(())
     }
     fn sum(self: &Self) -> i64 {
         -1
@@ -50,8 +51,9 @@ impl First for Own {
 struct Buffer { total: Atomic<i64> }
 
 impl Out for Buffer {
-    fn put(self: &Self, x: i64) {
+    fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> {
         self.total.add(x).drop()
+        Ok(())
     }
     fn sum(self: &Self) -> i64 {
         self.total.load()
@@ -75,76 +77,79 @@ impl<T: Sync> Clock for Shifted<T> {
     }
 }
 
-fn stamp{dyn Clock, Out}(x: i64) {
+fn stamp{dyn Clock, Out}(x: i64) -> Result<(), OutOfMemory> {
     Out.put(x + Clock.now())
 }
 
 // One of each kind calls the other.
-fn down{Out}(n: i64) {
-    Out.put(n)
+fn down{Out}(n: i64) -> Result<(), OutOfMemory> {
+    Out.put(n)?
     if n > 0 {
-        up(n - 1)
+        up(n - 1)?
     }
+    Ok(())
 }
 
-fn up{dyn Out}(n: i64) {
-    Out.put(n * 100)
+fn up{dyn Out}(n: i64) -> Result<(), OutOfMemory> {
+    Out.put(n * 100)?
     if n > 0 {
-        down(n - 1)
+        down(n - 1)?
     }
+    Ok(())
 }
 
 // A closure and what it is given to use one effect.
-fn around{Out}(f: &fn()) {
-    Out.put(1)
-    f()
+fn around{Out}(f: &fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
+    Out.put(1)?
+    f()?
     Out.put(2)
 }
 
 // The effect `f` uses is this function's to give.
-fn given(f: &fn{dyn Out}(i64)) -> i64 {
+fn given(f: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>) -> Result<i64, OutOfMemory> {
     with Out = Buffer(total: Atomic.new(0)) {
-        f{Out}(30)
-        f{Out}(12)
-        Out.sum()
+        f{Out}(30)?
+        f{Out}(12)?
+        Ok(Out.sum())
     }
 }
 
 // Whatever `f` uses is of where it was written.
-fn inside(f: &fn()) {
+fn inside(f: &fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
     with Out = Buffer(total: Atomic.new(0)) {
-        f()
-        Out.put(1000)
+        f()?
+        Out.put(1000)?
     }
+    Ok(())
 }
 
-fn show{dyn Out}(x: i64) {
+fn show{dyn Out}(x: i64) -> Result<(), OutOfMemory> {
     Out.put(x)
 }
 
-fn double{Out}(x: i64) {
+fn double{Out}(x: i64) -> Result<(), OutOfMemory> {
     Out.put(x * 2)
 }
 
-struct Rule { check: &fn(i64) }
+struct Rule { check: &fn(i64) -> Result<(), OutOfMemory> }
 
-fn apply(rule: Rule) {
+fn apply(rule: Rule) -> Result<(), OutOfMemory> {
     (rule.check)(77)
 }
 
 trait Report {
-    fn report{dyn Out}(self: &Self)
+    fn report{dyn Out}(self: &Self) -> Result<(), OutOfMemory>
 }
 
 struct Point { x: i64 }
 
 impl Report for Point {
-    fn report{dyn Out}(self: &Self) {
+    fn report{dyn Out}(self: &Self) -> Result<(), OutOfMemory> {
         Out.put(self.x)
     }
 }
 
-fn report{Out}(r: &dyn Report) {
+fn report{Out}(r: &dyn Report) -> Result<(), OutOfMemory> {
     r.report()
 }
 
@@ -205,7 +210,7 @@ fn read<T: Stepped>{Clock}(x: &T, ticks: &Ticks) -> i64 {
     ticks.now() + x.step() * 10 + fields * 100 + Clock.now() * 1000
 }
 
-fn main{First, out.Out}(heap: Heap) {
+fn main{First, out.Out}(heap: Heap) -> Result<(), OutOfMemory> {
     with Scale = By(times: 3) {
         out.Out.print(held(5))
     }
@@ -220,35 +225,36 @@ fn main{First, out.Out}(heap: Heap) {
     }
     mut values: Vec<i64> = Vec.new(heap)
     with Out = Kept(values: &mut values) {
-        all()
+        all()?
     }
     for value in &values {
         out.Out.print(*value)
     }
+    Ok(())
 }
 
-fn all{Out}() {
+fn all{Out}() -> Result<(), OutOfMemory> {
     with Clock = Fake(t: Atomic.new(10)) {
-        stamp(1)
-        stamp(1)
+        stamp(1)?
+        stamp(1)?
         with Clock = Shifted(by: 500, tag: true) {
-            stamp(1)
+            stamp(1)?
         }
-        stamp(1)
+        stamp(1)?
     }
-    down(3)
+    down(3)?
     let total = with Out = Buffer(total: Atomic.new(0)) {
-        down(3)
+        down(3)?
         Out.sum()
     }
-    Out.put(total)
-    around(|| Out.put(5))
+    Out.put(total)?
+    around(|| Out.put(5))?
     let k = 8_i64
-    inside(move || Out.put(k))
-    Out.put(given(show))
-    Out.put(given(double))
-    Out.put(given(|x| Out.put(x + 1)))
-    apply(Rule(check: |x| Out.put(x)))
-    apply(Rule(check: show))
+    inside(move || Out.put(k))?
+    Out.put(given(show)?)?
+    Out.put(given(double)?)?
+    Out.put(given(|x| Out.put(x + 1))?)?
+    apply(Rule(check: |x| Out.put(x)))?
+    apply(Rule(check: show))?
     report(&Point(x: 9))
 }

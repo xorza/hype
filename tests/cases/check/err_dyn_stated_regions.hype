@@ -4,39 +4,39 @@ Package(name: "corpus.err_dyn_stated_regions")
 // What a `dyn` states for an associated type keeps the lifetimes that what is behind it has there,
 // each its own.
 
-fn ended(heap: Heap) -> u8 {
+fn ended(heap: Heap) -> Result<u8, OutOfMemory> {
     let kept = {
-        let bytes = Vec.from(heap, [1_u8, 2])
+        let bytes = Vec.from(heap, [1_u8, 2])?
         mut it = bytes.iter()
         let items: &mut dyn Iterator<Item = &u8> = &mut it
         items.next()
     }
-    *(kept else &0_u8)
+    Ok(*(kept else &0_u8))
 }
-fn living(heap: Heap) -> u8 {
-    let bytes = Vec.from(heap, [1_u8, 2])
+fn living(heap: Heap) -> Result<u8, OutOfMemory> {
+    let bytes = Vec.from(heap, [1_u8, 2])?
     let kept = {
         mut it = bytes.iter()
         let items: &mut dyn Iterator<Item = &u8> = &mut it
         items.next()
     }
-    *(kept else &0_u8)
+    Ok(*(kept else &0_u8))
 }
-fn ended_generic(heap: Heap) -> u8 {
+fn ended_generic(heap: Heap) -> Result<u8, OutOfMemory> {
     let kept = {
-        let bytes = Vec.from(heap, [1_u8, 2])
+        let bytes = Vec.from(heap, [1_u8, 2])?
         mut it = bytes.iter()
         first_of(&mut it)
     }
-    *(kept else &0_u8)
+    Ok(*(kept else &0_u8))
 }
-fn living_generic(heap: Heap) -> u8 {
-    let bytes = Vec.from(heap, [1_u8, 2])
+fn living_generic(heap: Heap) -> Result<u8, OutOfMemory> {
+    let bytes = Vec.from(heap, [1_u8, 2])?
     let kept = {
         mut it = bytes.iter()
         first_of(&mut it)
     }
-    *(kept else &0_u8)
+    Ok(*(kept else &0_u8))
 }
 fn first_of<T>(it: &mut dyn Iterator<Item = T>) -> Option<T> { it.next() }
 

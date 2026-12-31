@@ -2,6 +2,7 @@
 @when(test) module
 
 use core.arena.Arena
+use core.failing_alloc.FailingAlloc
 use deflate
 use deflate.Format
 use effort.Effort
@@ -9,27 +10,59 @@ use samples.log_of
 use xz
 use zstd
 
-test "what is packed and unpacked on an arena is what it is on the heap" fn(heap: Heap) {
-    let arena = Arena.new(heap)
-    let bytes = log_of(heap, 500)
+test "what is packed and unpacked on an arena is what it is on the heap" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
+    let bytes = log_of(heap, 500)?
     let len = bytes.len()
     for effort in &[Effort.Fast, .Default, .Best] {
-        let packed: Vec<u8, &Arena> = Format.Gzip.pack(&arena, &bytes, *effort)
-        assert(packed.as_slice() == Format.Gzip.pack(heap, &bytes, *effort).as_slice())
+        let packed: Vec<u8, &Arena> = Format.Gzip.pack(&arena, &bytes, *effort)?
+        assert(packed.as_slice() == Format.Gzip.pack(heap, &bytes, *effort)?.as_slice())
         let whole = Format.Gzip.unpack(&arena, &packed, len) catch _ { panic("it was packed here") }
         assert(whole.as_slice() == bytes.as_slice())
-        mut unpacker = deflate.Unpacker.new(&arena, .Gzip)
+        mut unpacker = deflate.Unpacker.new(&arena, .Gzip)?
         let step = unpacker.step(&packed) catch _ { panic("it was packed here") }
         assert(step.bytes == &bytes.as_slice()[..step.bytes.len()])
 
-        let packed = zstd.pack(&arena, &bytes, *effort)
-        assert(packed.as_slice() == zstd.pack(heap, &bytes, *effort).as_slice())
+        let packed = zstd.pack(&arena, &bytes, *effort)?
+        assert(packed.as_slice() == zstd.pack(heap, &bytes, *effort)?.as_slice())
         let whole = zstd.unpack(&arena, &packed, len) catch _ { panic("it was packed here") }
         assert(whole.as_slice() == bytes.as_slice())
-        mut unpacker = zstd.Unpacker.new(&arena, 1 << 23)
+        mut unpacker = zstd.Unpacker.new(&arena, 1 << 23)?
         let step = unpacker.step(&packed) catch _ { panic("it was packed here") }
         assert(step.bytes == &bytes.as_slice()[..step.bytes.len()])
     }
     assert(xz.unpack(&arena, "no file of xz at all".as_bytes(), 1) is Err(.Malformed(_)))
-    assert(xz.Unpacker.new(&arena, 1).step("no file of xz at all".as_bytes()) is Err(.Malformed(_)))
+    assert(
+        xz.Unpacker.new(&arena, 1)?.step("no file of xz at all".as_bytes()) is Err(.Malformed(_)),
+    )
+    Ok(())
+}
+
+test "what finds no memory to unpack gives that error from there on" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let bytes = log_of(heap, 500)?
+    let packed = Format.Gzip.pack(heap, &bytes, .Fast)?
+    FailingAlloc.each(heap, |alloc| {
+        mut unpacker = deflate.Unpacker.new(alloc, .Gzip)?
+        mut rest = packed.as_slice()
+        mut given = Vec<u8>.new(alloc)
+        loop {
+            let step = unpacker.step(rest) catch why {
+                assert(why == .OutOfMemory)
+                assert(unpacker.step(rest) is Err(.OutOfMemory))
+                fail OutOfMemory()
+            }
+            given.push_all(step.bytes)?
+            rest = &rest[step.read..]
+            if step.is_done && rest.is_empty() {
+                break
+            }
+        }
+        assert(given.as_slice() == bytes.as_slice())
+        Ok(())
+    })
+    Ok(())
 }

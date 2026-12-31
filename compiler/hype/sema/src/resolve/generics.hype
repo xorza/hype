@@ -6,7 +6,7 @@ use program.def.{Def, DefId}
 use program.generic_param.{ExactParam, GenericKind, GenericParam, NOT_HELD, TyDefault}
 use program.impl_block.ImplBlock
 use program.marker.{Marked, MarkerKind, check_markers}
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.trait_ref.{BoundsOf, UnreadBound}
 use program.ty.{Marks, NO_MARKS}
 use resolve.Resolver
@@ -19,7 +19,7 @@ use value.ValueTy
 /// order: an item of a block or of a trait takes the block's or the trait's first, and a
 /// trait's first is `Self`. An impl `@derive` stands for takes its type's. Its types are
 /// read where it is named: a default's when first taken.
-pub fn generics(resolver: &mut Resolver) {
+pub fn generics(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     for block in resolver.program.defs.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         resolver.scope = Scope.of_module(resolver.program, module)
@@ -29,7 +29,7 @@ pub fn generics(resolver: &mut Resolver) {
             let .Impl(generics:, ..) = resolver.node(node) else {
                 panic("a written block's node is its `impl`")
             }
-            generic_list(resolver, generics, start, .Other, .Impl(block))
+            generic_list(resolver, generics, start, .Other, .Impl(block))?
         }
         resolver.program.defs.impl_generics[block] = Run.new(
             start,
@@ -53,13 +53,13 @@ pub fn generics(resolver: &mut Resolver) {
             .Body(..) => panic("a closure has the parameters of its body"),
         }
         for at in before.start()..before.end() {
-            resolver.program.defs.generic_params.push(resolver.program.defs.generic_params[at])
+            resolver.program.defs.generic_params.push(resolver.program.defs.generic_params[at])?
         }
         let (list:, of:) = match resolver.node(node) {
             .Fn(generics:, ..) => (list: generics, of: ParamsOf.Fn),
             .Struct(generics:, ..) | .Enum(generics:, ..) => (list: generics, of: .Adt),
             .Trait(attributes:, generics:, ..) => {
-                let name = resolver.program.symbols.intern("Self")
+                let name = resolver.program.symbols.intern("Self")?
                 let marks = trait_markers(resolver, attributes)
                 resolver.program.defs.generic_params.push(
                     GenericParam(
@@ -69,12 +69,12 @@ pub fn generics(resolver: &mut Resolver) {
                         origin: .Written,
                         held: NOT_HELD,
                     ),
-                )
+                )?
                 (list: generics, of: .Other)
             },
             // The first of an effect is its `Self`, as a trait's.
             .Effect(..) => {
-                let name = resolver.program.symbols.intern("Self")
+                let name = resolver.program.symbols.intern("Self")?
                 resolver.program.defs.generic_params.push(
                     GenericParam(
                         name:,
@@ -83,16 +83,16 @@ pub fn generics(resolver: &mut Resolver) {
                         origin: .Written,
                         held: NOT_HELD,
                     ),
-                )
+                )?
                 (list: NO_NODES, of: .Other)
             },
             .AssocType(attributes:, ..) if parent is .Trait(_) => {
-                assoc_markers(resolver, def, attributes)
+                assoc_markers(resolver, def, attributes)?
                 (list: NO_NODES, of: .Other)
             },
             _ => (list: NO_NODES, of: .Other),
         }
-        generic_list(resolver, list, start, of, .Def(def))
+        generic_list(resolver, list, start, of, .Def(def))?
         resolver.program.defs.generics[def] = Run.new(
             start,
             resolver.program.defs.generic_params.len(),
@@ -106,7 +106,7 @@ pub fn generics(resolver: &mut Resolver) {
                 for at in run.start()..run.end() {
                     resolver.program.defs.generic_params.push(
                         resolver.program.defs.generic_params[at],
-                    )
+                    )?
                 }
                 resolver.program.defs.impl_generics[block] = Run.new(
                     start,
@@ -116,6 +116,7 @@ pub fn generics(resolver: &mut Resolver) {
             _ => { },
         }
     }
+    Ok(())
 }
 
 /// Reads a list of generic parameters, the next of the run that starts at `start`, each
@@ -127,20 +128,20 @@ fn generic_list(
     start: usize,
     of: ParamsOf,
     owner: BoundsOf,
-) {
+) -> Result<(), OutOfMemory> {
     mut first_default: Option<NodeId> = None
     for nth in 0..list.len() {
         let node = resolver.nth(list, nth)
         let (name:, kind:) = match resolver.node(node) {
             // Its bound is read with every definition's, once traits are.
             .TypeParam(attributes:, name:, default:, ..) => {
-                let marks = param_markers(resolver, attributes, of)
+                let marks = param_markers(resolver, attributes, of)?
                 let default = match default {
                     Some(default) => match of {
                         .Adt => Some(TyDefault(node: default, ty: .Pending)),
                         .Fn | .Other => {
                             let at = resolver.at(default)
-                            resolver.error(.Resolve(.DefaultRefused(at))).drop()
+                            resolver.error(.Resolve(.DefaultRefused(at)))?.drop()
                             None
                         },
                     },
@@ -148,7 +149,8 @@ fn generic_list(
                 }
                 (name:, kind: GenericKind.Ty(default:, marks:))
             },
-            .ValueParam(name:, ty:) => (name:, kind: .Value(value_param_ty(resolver, ty, of))),
+            .ValueParam(name:, ty:) =>
+                (name:, kind: .Value(or_reported(value_param_ty(resolver, ty, of))?)),
             _ => panic("a tree with no error holds whole parameters"),
         }
         match kind, first_default {
@@ -157,11 +159,11 @@ fn generic_list(
             _, Some(first) => {
                 let at = resolver.at(node)
                 let default = resolver.at(first)
-                resolver.error(.Resolve(.DefaultNotLast(at:, default:))).drop()
+                resolver.error(.Resolve(.DefaultNotLast(at:, default:)))?.drop()
             },
             _, None => { },
         }
-        let symbol = resolver.symbol(name)
+        let symbol = resolver.symbol(name)?
         mut first: Option<NodeId> = None
         for nth in start..resolver.program.defs.generic_params.len() {
             if resolver.program.defs.generic_params[nth].name == symbol {
@@ -169,7 +171,7 @@ fn generic_list(
                 break
             }
         }
-        if resolver.declarable(name) is Ok(_) {
+        if or_reported(resolver.declarable(name))? is Ok(_) {
             if first is Some(first) {
                 let first = match resolver.node(first) {
                     .TypeParam(name: first, ..) | .ValueParam(name: first, ..) => first,
@@ -177,27 +179,32 @@ fn generic_list(
                 }
                 let at = resolver.at_token(name)
                 let first = resolver.at_token(first)
-                resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
+                resolver.error(.Resolve(.Redeclared(at:, first:)))?.drop()
             }
         } else {
             // Its uses name what the language has, so its bounds and what states it are in doubt.
-            let ty = resolver.intern(.Error)
-            resolver.program.traits.unread_bounds.push(UnreadBound(of: owner, ty:))
+            let ty = resolver.intern(.Error)?
+            resolver.program.traits.unread_bounds.push(UnreadBound(of: owner, ty:))?
         }
-        resolver.note_node(name, node)
+        resolver.note_node(name, node)?
         resolver.program.defs.generic_params.push(
             GenericParam(name: symbol, kind:, node:, origin: .Written, held: NOT_HELD),
-        )
+        )?
     }
+    Ok(())
 }
 
 /// Reads the markers of a type parameter, the next of the program's: `@must_close` and
 /// `@unsized` are those it takes, and `@exact` where it is a struct's or an enum's.
-fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) -> Marks {
+fn param_markers(
+    resolver: &mut Resolver,
+    attributes: NodeList,
+    of: ParamsOf,
+) -> Result<Marks, OutOfMemory> {
     let file = resolver.scope.file
     let is_of_adt = of == .Adt
     let marked = if is_of_adt { Marked.AdtParam } else { Marked.Param }
-    check_markers(resolver.program, file, attributes, marked)
+    check_markers(resolver.program, file, attributes, marked)?
     mut marks = NO_MARKS
     mut exact: Option<Location> = None
     for nth in 0..attributes.len() {
@@ -214,20 +221,25 @@ fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) ->
         let declarations = resolver.declarations.as_mut() else {
             panic("a struct's parameters are read with the declarations")
         }
-        declarations.exact_params.push(ExactParam(param:, at:))
+        declarations.exact_params.push(ExactParam(param:, at:))?
     }
-    marks
+    Ok(marks)
 }
 
 /// Reads the marker of `def`, an associated type of a trait: it takes `@unsized` alone.
-fn assoc_markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) {
+fn assoc_markers(
+    resolver: &mut Resolver,
+    def: DefId,
+    attributes: NodeList,
+) -> Result<(), OutOfMemory> {
     let file = resolver.scope.file
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         if MarkerKind.of(resolver.program, file, attribute) == .Unsized {
-            resolver.program.traits.unsized_assocs.insert(def).drop()
+            resolver.program.traits.unsized_assocs.insert(def)?.drop()
         }
     }
+    Ok(())
 }
 
 /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
@@ -247,11 +259,7 @@ fn trait_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
 }
 
 /// The type of a value parameter, written at `node`: an integer type's name, or `&Str` for a function.
-fn value_param_ty(
-    resolver: &mut Resolver,
-    node: NodeId,
-    of: ParamsOf,
-) -> Result<ValueTy, Reported> {
+fn value_param_ty(resolver: &mut Resolver, node: NodeId, of: ParamsOf) -> Result<ValueTy, Stopped> {
     let at = resolver.at(node)
     let (is_lent:, named:) = match resolver.node(node) {
         .Unary(op: .Ref, operand:) => (is_lent: true, named: operand),
@@ -268,11 +276,11 @@ fn value_param_ty(
             if of == .Fn {
                 return Ok(.Text)
             }
-            fail resolver.error(.Resolve(.TextParam(at)))
+            fail .Reported(resolver.error(.Resolve(.TextParam(at)))?)
         },
         _ => { },
     }
-    fail resolver.error(.Resolve(.ValueParamType(at)))
+    fail .Reported(resolver.error(.Resolve(.ValueParamType(at)))?)
 }
 
 /// What a list of generic parameters is of.

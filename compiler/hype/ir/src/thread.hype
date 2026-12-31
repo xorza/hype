@@ -83,7 +83,7 @@ impl Threader {
     }
 
     /// Does so in a function, which is to be written again after it, and says whether a jump was one.
-    pub fn thread(self: &mut Self, function: &mut Function) -> bool {
+    pub fn thread(self: &mut Self, function: &mut Function) -> Result<bool, OutOfMemory> {
         let count = function.blocks.len()
         let insts = function.insts.len()
         mut prepared = Prepared.Nothing
@@ -99,66 +99,66 @@ impl Threader {
                 continue
             }
             if prepared is .Nothing {
-                self.preds.find(function)
+                self.preds.find(function)?
                 prepared = .Predecessors
             }
             if is_test && self.preds.of(id).len() <= 1 {
                 continue
             }
             if prepared is .Predecessors {
-                self.start(function)
+                self.start(function)?
                 prepared = .Tests
             }
             if is_test {
-                if self.lead_past(function, id) {
+                if self.lead_past(function, id)? {
                     is_led = true
                 }
                 continue
             }
             // Blocks that took new parameters or lead to a new copy wait for the next walk.
             let is_new = block.params.start() >= insts || block.end != self.ends[id.index()]
-            let can_copy = !is_new && self.can_copy(function, id)
+            let can_copy = !is_new && self.can_copy(function, id)?
             let idle = idle(function, id)
             if !can_copy && idle is None {
                 continue
             }
             if prepared is .Tests {
-                self.find_readers(function)
+                self.find_readers(function)?
                 prepared = .Readers
             }
-            if idle is Some(idle) && self.leave_out(function, id, idle) {
+            if idle is Some(idle) && self.leave_out(function, id, idle)? {
                 is_led = true
                 continue
             }
             if can_copy {
-                self.block(function, id)
+                self.block(function, id)?
             }
         }
         if function.blocks.len() != count {
-            self.replace(function)
+            self.replace(function)?
         } else if !is_led {
-            return false
+            return Ok(false)
         }
-        self.order.arrange(function)
-        true
+        self.order.arrange(function)?
+        Ok(true)
     }
 
-    fn start(self: &mut Self, function: &Function) {
-        let is_ordered = self.dominators.find(function)
+    fn start(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
+        let is_ordered = self.dominators.find(function)?
         assert(is_ordered)
         self.ends.clear()
         self.holds.clear()
         self.holds_of.clear()
         for block in &function.blocks {
-            self.ends.push(block.end)
-            self.holds_of.push(self.holds.len())
+            self.ends.push(block.end)?
+            self.holds_of.push(self.holds.len())?
             for nth in block.insts {
                 if function.insts[ValueId.new(nth)].op is .Holds(test) {
-                    self.holds.push(test)
+                    self.holds.push(test)?
                 }
             }
         }
-        self.holds_of.push(self.holds.len())
+        self.holds_of.push(self.holds.len())?
         self.alone.clear()
         // One that dominates another is before it.
         for id in function.blocks.ids() {
@@ -169,21 +169,22 @@ impl Threader {
             } else {
                 self.alone[self.dominators.above(id).index()]
             }
-            self.alone.push(alone)
+            self.alone.push(alone)?
         }
+        Ok(())
     }
 
     /// Until the first possible copy, only targets and marks can have changed.
-    fn find_readers(self: &mut Self, function: &Function) {
+    fn find_readers(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
         let count = function.insts.len()
-        self.homes.resize(count, ENTRY)
+        self.homes.resize(count, ENTRY)?
         for id in function.blocks.ids() {
             let block = &function.blocks[id]
             for nth in block.params.start()..block.insts.end() {
                 self.homes[nth] = id
             }
         }
-        self.readers.refill(count, None)
+        self.readers.refill(count, None)?
         for id in function.blocks.ids() {
             let block = &function.blocks[id]
             for nth in block.insts {
@@ -195,9 +196,10 @@ impl Threader {
             self.reads(id, operands.own())
             self.reads(id, function.list(operands.listed))
         }
-        self.stands.refill(count, None)
-        self.is_copied.refill(function.blocks.len(), false)
+        self.stands.refill(count, None)?
+        self.is_copied.refill(function.blocks.len(), false)?
         self.between.clear()
+        Ok(())
     }
 
     fn reads(self: &mut Self, block: BlockId, values: &[ValueId]) {
@@ -220,26 +222,29 @@ impl Threader {
 
     /// Whether a block can be copied. One that a loop starts at is not: the loop would be entered in
     /// two places.
-    fn can_copy(self: &Self, function: &Function, id: BlockId) -> bool {
+    fn can_copy(self: &Self, function: &Function, id: BlockId) -> Result<bool, OutOfMemory> {
         if self.is_header(id) {
-            return false
+            return Ok(false)
         }
         let block = function.blocks[id]
         let test = match block.end {
-            .Jump(..) => return function.is_silent(block.insts),
+            .Jump(..) => return Ok(function.is_silent(block.insts)),
             .Branch(test:, ..) => test,
-            .Return(..) | .Stop => return false,
+            .Return(..) | .Stop => return Ok(false),
         }
         for nth in block.insts {
             if function.insts[ValueId.new(nth)].op is .Call(..) | .Given(..) | .Syscall(..) {
-                return false
+                return Ok(false)
             }
         }
-        self.preds.of(id).iter().any(|way| self.known(function, block, id, *way, test) is Some(_))
+        self.preds
+            .of(id)
+            .iter()
+            .try_any(|way| Ok(self.known(function, block, id, *way, test)? is Some(_)))
     }
 
     /// Leads each jump to a block that knows where it goes on there.
-    fn block(self: &mut Self, function: &mut Function, id: BlockId) {
+    fn block(self: &mut Self, function: &mut Function, id: BlockId) -> Result<(), OutOfMemory> {
         let block = function.blocks[id]
         let (test:, yes:, no:) = match block.end {
             .Branch(test:, yes:, no:) => (test:, yes:, no:),
@@ -248,46 +253,56 @@ impl Threader {
         }
         // What is read after it is read where one way on leads alone, which takes it from now on.
         self.read.clear()
-        let of_yes = self.reads_of(function, block, yes, no) else { return }
-        self.take(function, id, yes, Run.new(0, of_yes))
-        self.take(function, id, no, Run.new(of_yes, self.read.len()))
+        let of_yes = self.reads_of(function, block, yes, no)? else { return Ok(()) }
+        self.take(function, id, yes, Run.new(0, of_yes))?
+        self.take(function, id, no, Run.new(of_yes, self.read.len()))?
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
-            let holds = self.known(function, block, id, way, test) else { continue }
+            let holds = self.known(function, block, id, way, test)? else { continue }
             let args = function.args_from(way)
             let (to:, of:) = if holds {
                 (to: yes, of: Run.new(0, of_yes))
             } else {
                 (to: no, of: Run.new(of_yes, self.read.len()))
             }
-            let copy = self.copy(function, id, args, to, of)
+            let copy = self.copy(function, id, args, to, of)?
             function.blocks[way].end = .Jump(to: copy, args: NO_RUN)
         }
+        Ok(())
     }
 
     /// Leads each way to a block that does nothing but test past it, where a test on that way says
     /// which way it goes on.
-    fn lead_past(self: &mut Self, function: &mut Function, id: BlockId) -> bool {
+    fn lead_past(
+        self: &mut Self,
+        function: &mut Function,
+        id: BlockId,
+    ) -> Result<bool, OutOfMemory> {
         mut is_any = false
         for nth in 0..self.preds.of(id).len() {
             for arm in &[Arm.First, .Second] {
                 let way = WayTo(from: self.preds.of(id)[nth], arm: *arm)
-                if self.lead_way(function, id, way) {
+                if self.lead_way(function, id, way)? {
                     is_any = true
                 }
             }
         }
-        is_any
+        Ok(is_any)
     }
 
     /// Leads one way past the block it led to as the walk began, and says whether it did.
-    fn lead_way(self: &mut Self, function: &mut Function, id: BlockId, way: WayTo) -> bool {
+    fn lead_way(
+        self: &mut Self,
+        function: &mut Function,
+        id: BlockId,
+        way: WayTo,
+    ) -> Result<bool, OutOfMemory> {
         let end = function.blocks[way.from].end
         // Another arm of the block may lead there since: of that one the walk's tests say nothing.
         let is_way = self.ends[way.from.index()].along(way.arm) == Some(id) &&
             end.along(way.arm) == Some(id)
         if !is_way {
-            return false
+            return Ok(false)
         }
         mut to = id
         self.passed.clear()
@@ -299,30 +314,35 @@ impl Threader {
             }
             let holds = self.decided(function, way, test) else { break }
             let .Branch(yes:, no:, ..) = function.blocks[to].end else { break }
-            self.passed.push(to)
+            self.passed.push(to)?
             to = if holds { yes } else { no }
         }
         if to == id {
-            return false
+            return Ok(false)
         }
         for nth in 0..self.passed.len() {
-            function.forget(to, self.passed[nth])
+            function.forget(to, self.passed[nth])?
         }
         function.blocks[way.from].end = end.led(way.arm, to)
-        true
+        Ok(true)
     }
 
     /// Leads each way to a loop that does nothing to where it goes on, and says whether nothing after it reads how far it came.
-    fn leave_out(self: &mut Self, function: &mut Function, id: BlockId, idle: Idle) -> bool {
+    fn leave_out(
+        self: &mut Self,
+        function: &mut Function,
+        id: BlockId,
+        idle: Idle,
+    ) -> Result<bool, OutOfMemory> {
         // One made since the walk began is for the next time.
         if idle.next.index() >= self.homes.len() || idle.count.index() >= self.homes.len() {
-            return false
+            return Ok(false)
         }
         let is_own = self.preds.of(idle.body).len() == 1 &&
             self.readers[idle.count.index()] == Some(idle.body) &&
             self.readers[idle.next.index()] is None
         if !is_own {
-            return false
+            return Ok(false)
         }
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
@@ -330,9 +350,9 @@ impl Threader {
                 function.blocks[way].end = .Jump(to: idle.to, args: NO_RUN)
             }
         }
-        function.forget(idle.to, id)
-        function.forget(idle.to, idle.body)
-        true
+        function.forget(idle.to, id)?
+        function.forget(idle.to, idle.body)?
+        Ok(true)
     }
 
     /// Whether a test holds on a way, by the tests that lead there.
@@ -371,22 +391,23 @@ impl Threader {
         id: BlockId,
         to: BlockId,
         given: Run,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for nth in block.params {
             if self.readers[nth] is Some(_) {
-                return
+                return Ok(())
             }
         }
         self.read.clear()
         for nth in given {
-            self.read.push(function.values[nth])
+            self.read.push(function.values[nth])?
         }
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
             let args = function.args_from(way)
-            let copy = self.copy(function, id, args, to, Run.new(0, self.read.len()))
+            let copy = self.copy(function, id, args, to, Run.new(0, self.read.len()))?
             function.blocks[way].end = .Jump(to: copy, args: NO_RUN)
         }
+        Ok(())
     }
 
     /// Whether the test a block ends with holds where a way leads to it, or `None` where that is not
@@ -398,25 +419,25 @@ impl Threader {
         id: BlockId,
         way: BlockId,
         test: Test,
-    ) -> Option<bool> {
+    ) -> Result<Option<bool>, OutOfMemory> {
         let args = function.args_from(way)
         let start = block.params.start()
         mut test = test.by(|value| {
             let nth = value.index()
             if start <= nth && nth < block.params.end() {
-                function.list(args)[nth - start]
+                Ok(function.list(args)[nth - start])
             } else {
-                value
+                Ok(value)
             }
-        })
+        })?
         for _ in 0..STEPS_MAX {
             match simplify.test(function, test) {
-                .Always(holds) => return Some(holds),
+                .Always(holds) => return Ok(Some(holds)),
                 .Test(simpler) => test = simpler,
                 .Same | .Of(..) => break,
             }
         }
-        self.decided(function, WayTo(from: way, arm: .First), test)
+        Ok(self.decided(function, WayTo(from: way, arm: .First), test))
     }
 
     /// Lists the values of a block that others read, first those that `yes` leads to, and says how
@@ -427,7 +448,7 @@ impl Threader {
         block: Block,
         yes: BlockId,
         no: BlockId,
-    ) -> Option<usize> {
+    ) -> Result<Option<usize>, OutOfMemory> {
         mut of_yes = 0_usize
         for to in &[yes, no] {
             let to = *to
@@ -440,42 +461,49 @@ impl Threader {
                 }
                 if self.dominators.is_dominated(reader, to) {
                     if !is_alone {
-                        return None
+                        return Ok(None)
                     }
-                    self.read.push(ValueId.new(nth))
+                    self.read.push(ValueId.new(nth))?
                 } else if to == yes && !self.dominators.is_dominated(reader, no) {
-                    return None
+                    return Ok(None)
                 }
             }
             if to == yes {
                 of_yes = self.read.len()
             }
         }
-        Some(of_yes)
+        Ok(Some(of_yes))
     }
 
     /// Has a block take some of what is read as parameters, from a block before it now.
-    fn take(self: &mut Self, function: &mut Function, id: BlockId, to: BlockId, of: Run) {
+    fn take(
+        self: &mut Self,
+        function: &mut Function,
+        id: BlockId,
+        to: BlockId,
+        of: Run,
+    ) -> Result<(), OutOfMemory> {
         if of.is_empty() {
-            return
+            return Ok(())
         }
         let origin = function.blocks[to].origin
         let start = function.insts.len()
         for nth in of {
             let value = self.read[nth]
             let class = function.insts[value].class
-            let param = function.insts.push(Inst(op: .Param, class:, origin:))
+            let param = function.insts.push(Inst(op: .Param, class:, origin:))?
             self.stands[value.index()] = Some(Stand(param:, block: to))
         }
         function.blocks[to].params = Run.new(start, function.insts.len())
-        self.mark_taken(function, id, to)
-        let args = function.push_list(&self.read[of.start()..of.end()])
+        self.mark_taken(function, id, to)?
+        let args = function.push_list(&self.read[of.start()..of.end()])?
         let between = function.blocks.push(
             Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end: .Jump(to:, args:), origin:),
-        )
-        self.between.push(between)
+        )?
+        self.between.push(between)?
         let end = function.blocks[id].end
         function.blocks[id].end = end.to(|now| if now == to { between } else { now })
+        Ok(())
     }
 
     /// Adds what a block does for one way to it, which goes on to `to`.
@@ -486,36 +514,38 @@ impl Threader {
         args: Run,
         to: BlockId,
         of: Run,
-    ) -> BlockId {
+    ) -> Result<BlockId, OutOfMemory> {
         let block = function.blocks[id]
         self.is_copied[id.index()] = true
         let first = block.params.start()
         self.copies.clear()
         for nth in args {
-            self.copies.push(function.values[nth])
+            self.copies.push(function.values[nth])?
         }
         let start = function.insts.len()
         let marks = function.marks.len()
         mut mark = block.marks.start()
         for nth in block.insts {
-            mark = self.copy_marks(function, first, Run.new(mark, block.marks.end()), nth)
+            mark = self.copy_marks(function, first, Run.new(mark, block.marks.end()), nth)?
             mut inst = function.insts[ValueId.new(nth)]
             if inst.op.is_remade() {
-                self.copies.push(ValueId.new(nth))
+                self.copies.push(ValueId.new(nth))?
                 continue
             }
             let copies = &self.copies
-            inst.op = inst.op.by(|value| copy_of(copies, first, value))
-            self.copies.push(function.insts.push(inst))
+            inst.op = inst.op.by(|value| Ok(copy_of(copies, first, value)))?
+            self.copies.push(function.insts.push(inst)?)?
         }
-        self.copy_marks(function, first, Run.new(mark, block.marks.end()), block.insts.end()).drop()
+        self
+            .copy_marks(function, first, Run.new(mark, block.marks.end()), block.insts.end())?
+            .drop()
         let end = function.insts.len()
         self.values.clear()
         for nth in of {
             let value = copy_of(&self.copies, first, self.read[nth])
-            self.values.push(value)
+            self.values.push(value)?
         }
-        let args = function.push_list(&self.values)
+        let args = function.push_list(&self.values)?
         function.blocks.push(
             Block(
                 params: NO_RUN,
@@ -535,23 +565,28 @@ impl Threader {
         first: usize,
         run: Run,
         before: usize,
-    ) -> usize {
+    ) -> Result<usize, OutOfMemory> {
         for nth in run {
             mut mark = function.marks[nth]
             if mark.before > before {
-                return nth
+                return Ok(nth)
             }
             mark.before = function.insts.len()
             if mark.shown is .Value(value) {
                 mark.shown = .Value(copy_of(&self.copies, first, value))
             }
-            function.marks.push(mark)
+            function.marks.push(mark)?
         }
-        run.end()
+        Ok(run.end())
     }
 
     /// Has a block tell of what it takes now from the block `id` as the marks there did.
-    fn mark_taken(self: &Self, function: &mut Function, id: BlockId, to: BlockId) {
+    fn mark_taken(
+        self: &Self,
+        function: &mut Function,
+        id: BlockId,
+        to: BlockId,
+    ) -> Result<(), OutOfMemory> {
         let from = function.blocks[id].marks
         let before = function.blocks[to].insts.start()
         let start = function.marks.len()
@@ -567,17 +602,18 @@ impl Threader {
                     block == to {
                 mark.before = before
                 mark.shown = .Value(param)
-                function.marks.push(mark)
+                function.marks.push(mark)?
             }
         }
         if function.marks.len() == start {
-            return
+            return Ok(())
         }
         for nth in function.blocks[to].marks {
             let mark = function.marks[nth]
-            function.marks.push(mark)
+            function.marks.push(mark)?
         }
         function.blocks[to].marks = Run.new(start, function.marks.len())
+        Ok(())
     }
 
     /// Has the marks tell of no value that a block gives on some ways to them alone.
@@ -602,10 +638,10 @@ impl Threader {
     }
 
     /// Gives what reads a value in another block than its own the one that stands for it.
-    fn replace(self: &Self, function: &mut Function) {
+    fn replace(self: &Self, function: &mut Function) -> Result<(), OutOfMemory> {
         self.replace_marks(function)
         if self.between.is_empty() {
-            return
+            return Ok(())
         }
         mut between = 0_usize
         for id in function.blocks.ids() {
@@ -613,8 +649,9 @@ impl Threader {
                 between += 1
                 continue
             }
-            function.replace_in(id, |value| self.now(id, value))
+            function.replace_in(id, |value| Ok(self.now(id, value)))?
         }
+        Ok(())
     }
 
     /// What a block reads where it read a value.

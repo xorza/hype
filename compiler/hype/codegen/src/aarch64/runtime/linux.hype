@@ -30,94 +30,99 @@ comptime SYS_MPROTECT: u64 = 226
 /// Adds to each address that the data holds how far the system has put the program from where the file has it, by
 /// the table `moved`. They are read-only in the file, and once more after it. Goes to `failed` where the system does not
 /// let it. `x5` is as it was.
-local fn move_addresses(asm: &mut A64Assembler, moved: Id<Named>, failed: Label) {
-    let next = asm.code.label()
-    let marks = asm.code.label()
-    let mark = asm.code.label()
-    let unmarked = asm.code.label()
-    let last = asm.code.label()
-    let told = asm.code.label()
-    let done = asm.code.label()
-    asm.address_of(X9, moved)
-    asm.load(.X, .Zero, X11, Mem(base: X9, offset: 24))
-    asm.branch_when(.Zero(is_zero: true, reg: X11), done)
-    started(asm)
-    find_word(asm, AT_PAGESZ, X14, failed)
+local fn move_addresses(
+    asm: &mut A64Assembler,
+    moved: Id<Named>,
+    failed: Label,
+) -> Result<(), OutOfMemory> {
+    let next = asm.code.label()?
+    let marks = asm.code.label()?
+    let mark = asm.code.label()?
+    let unmarked = asm.code.label()?
+    let last = asm.code.label()?
+    let told = asm.code.label()?
+    let done = asm.code.label()?
+    asm.address_of(X9, moved)?
+    asm.load(.X, .Zero, X11, Mem(base: X9, offset: 24))?
+    asm.branch_when(.Zero(is_zero: true, reg: X11), done)?
+    started(asm)?
+    find_word(asm, AT_PAGESZ, X14, failed)?
     // How far the program was moved.
-    asm.load(.X, .Zero, X10, Mem(base: X9, offset: 0))
-    asm.arith(.Sub, X10, X9, X10)
+    asm.load(.X, .Zero, X10, Mem(base: X9, offset: 0))?
+    asm.arith(.Sub, X10, X9, X10)?
     // From the start of a page, whose size each kernel chooses, in `x19`, and how many bytes in `x20`.
-    asm.load(.X, .Zero, X3, Mem(base: X9, offset: 8))
-    asm.arith(.Add, X3, X3, X10)
-    asm.load(.X, .Zero, X4, Mem(base: X9, offset: 16))
-    asm.arith(.Add, X4, X4, X3)
-    asm.arith(.Sub, X14, ZR, X14)
-    asm.arith(.And, X19, X3, X14)
-    asm.arith(.Sub, X20, X4, X19)
-    protect(asm, PROT_READ | PROT_WRITE, failed)
-    asm.address(X3, Mem(base: X9, offset: 32))
+    asm.load(.X, .Zero, X3, Mem(base: X9, offset: 8))?
+    asm.arith(.Add, X3, X3, X10)?
+    asm.load(.X, .Zero, X4, Mem(base: X9, offset: 16))?
+    asm.arith(.Add, X4, X4, X3)?
+    asm.arith(.Sub, X14, ZR, X14)?
+    asm.arith(.And, X19, X3, X14)?
+    asm.arith(.Sub, X20, X4, X19)?
+    protect(asm, PROT_READ | PROT_WRITE, failed)?
+    asm.address(X3, Mem(base: X9, offset: 32))?
     asm.code.bind(next)
-    asm.load(.X, .Zero, X4, Mem(base: X3, offset: 0))
-    asm.address(X3, Mem(base: X3, offset: 8))
-    is_marked(asm, X4)
-    asm.branch_if(.Ne, marks)
+    asm.load(.X, .Zero, X4, Mem(base: X3, offset: 0))?
+    asm.address(X3, Mem(base: X3, offset: 8))?
+    is_marked(asm, X4)?
+    asm.branch_if(.Ne, marks)?
     // One address, after which the marks start.
-    asm.arith(.Add, X4, X4, X10)
-    add(asm, X4)
-    asm.address(X6, Mem(base: X4, offset: 8))
-    asm.branch(told)
+    asm.arith(.Add, X4, X4, X10)?
+    add(asm, X4)?
+    asm.address(X6, Mem(base: X4, offset: 8))?
+    asm.branch(told)?
     asm.code.bind(marks)
-    asm.push(mov(X8, X6))
+    asm.push(mov(X8, X6))?
     asm.code.bind(mark)
     // A shift to the right by one.
-    asm.push(.Bitfield(extension: .Zero, rd: X4, rn: X4, immr: 1, imms: 63))
-    asm.branch_when(.Zero(is_zero: true, reg: X4), last)
-    is_marked(asm, X4)
-    asm.branch_if(.Eq, unmarked)
-    add(asm, X8)
+    asm.push(.Bitfield(extension: .Zero, rd: X4, rn: X4, immr: 1, imms: 63))?
+    asm.branch_when(.Zero(is_zero: true, reg: X4), last)?
+    is_marked(asm, X4)?
+    asm.branch_if(.Eq, unmarked)?
+    add(asm, X8)?
     asm.code.bind(unmarked)
-    asm.address(X8, Mem(base: X8, offset: 8))
-    asm.branch(mark)
+    asm.address(X8, Mem(base: X8, offset: 8))?
+    asm.branch(mark)?
     asm.code.bind(last)
-    asm.address(X6, Mem(base: X6, offset: 63 * 8))
+    asm.address(X6, Mem(base: X6, offset: 63 * 8))?
     asm.code.bind(told)
-    asm.address(X11, Mem(base: X11, offset: -1))
-    asm.branch_when(.Zero(is_zero: false, reg: X11), next)
-    protect(asm, PROT_READ, failed)
+    asm.address(X11, Mem(base: X11, offset: -1))?
+    asm.branch_when(.Zero(is_zero: false, reg: X11), next)?
+    protect(asm, PROT_READ, failed)?
     asm.code.bind(done)
+    Ok(())
 }
 
 /// Asks that the `x20` bytes at `x19` can be `what`. `x0`, `x1`, `x2` and `x8` are lost.
-fn protect(asm: &mut A64Assembler, what: u64, failed: Label) {
-    asm.push(mov(X0, X19))
-    asm.push(mov(X1, X20))
-    asm.mov_imm(X2, what)
-    asm.mov_imm(X8, SYS_MPROTECT)
-    asm.push(.Svc)
+fn protect(asm: &mut A64Assembler, what: u64, failed: Label) -> Result<(), OutOfMemory> {
+    asm.push(mov(X0, X19))?
+    asm.push(mov(X1, X20))?
+    asm.mov_imm(X2, what)?
+    asm.mov_imm(X8, SYS_MPROTECT)?
+    asm.push(.Svc)?
     asm.branch_when(.Zero(is_zero: false, reg: X0), failed)
 }
 
 /// Sets the flags to whether the lowest bit of `word` is zero.
-fn is_marked(asm: &mut A64Assembler, word: Reg) {
+fn is_marked(asm: &mut A64Assembler, word: Reg) -> Result<(), OutOfMemory> {
     let mask = Mask.new(1) else { panic("one bit is a run of ones") }
     asm.push(.Logical(op: .Ands, rd: ZR, rn: word, mask:))
 }
 
 /// Adds `x10` to the word at `at`. `x14` is lost.
-fn add(asm: &mut A64Assembler, at: Reg) {
-    asm.load(.X, .Zero, X14, Mem(base: at, offset: 0))
-    asm.arith(.Add, X14, X14, X10)
+fn add(asm: &mut A64Assembler, at: Reg) -> Result<(), OutOfMemory> {
+    asm.load(.X, .Zero, X14, Mem(base: at, offset: 0))?
+    asm.arith(.Add, X14, X14, X10)?
     asm.store(.X, X14, Mem(base: at, offset: 0))
 }
 
 /// Leaves in `x0` how many arguments the program has, in `x1` where their pointers are and in
 /// `x2` where the environment's are, as C's `main` takes them. The kernel leaves the count at
 /// the stack pointer, then the arguments' pointers, a null, and the environment's.
-local fn started(asm: &mut A64Assembler) {
-    asm.load(.X, .Zero, X0, Mem(base: SP, offset: 0))
-    asm.address(X1, Mem(base: SP, offset: 8))
-    asm.mov_imm(X2, 8)
-    asm.push(.MulAdd(width: .X, op: .Madd, rd: X2, rn: X0, rm: X2, ra: X1))
+local fn started(asm: &mut A64Assembler) -> Result<(), OutOfMemory> {
+    asm.load(.X, .Zero, X0, Mem(base: SP, offset: 0))?
+    asm.address(X1, Mem(base: SP, offset: 8))?
+    asm.mov_imm(X2, 8)?
+    asm.push(.MulAdd(width: .X, op: .Madd, rd: X2, rn: X0, rm: X2, ra: X1))?
     asm.address(X2, Mem(base: X2, offset: 8))
 }
 
@@ -137,69 +142,78 @@ comptime FLOOR: u64 = 1 << 3 | 1 << 4 | 1 << 8 | 1 << 9 | 1 << 10
 
 /// Goes to `lacking` where the processor lacks what a program needs. `x5` is as it was, and every other register the
 /// system gives is lost.
-local fn check_floor(asm: &mut A64Assembler, lacking: Label) {
-    started(asm)
-    find_word(asm, AT_HWCAP, X11, lacking)
-    asm.mov_imm(X10, FLOOR)
-    asm.arith(.And, X11, X11, X10)
-    asm.push(cmp_imm(X11, FLOOR))
+local fn check_floor(asm: &mut A64Assembler, lacking: Label) -> Result<(), OutOfMemory> {
+    started(asm)?
+    find_word(asm, AT_HWCAP, X11, lacking)?
+    asm.mov_imm(X10, FLOOR)?
+    asm.arith(.And, X11, X11, X10)?
+    asm.push(cmp_imm(X11, FLOOR))?
     asm.branch_if(.Ne, lacking)
 }
 
 /// Leaves in `into` the kernel's word of a number, and goes to `missing` where there is none. `x2` is where the
 /// environment's pointers are: past the null after them the kernel left pairs of a word's number and the word, the
 /// last of number 0. `x2` and `x10` are lost.
-fn find_word(asm: &mut A64Assembler, number: u64, into: Reg, missing: Label) {
-    let variable = asm.code.label()
+fn find_word(
+    asm: &mut A64Assembler,
+    number: u64,
+    into: Reg,
+    missing: Label,
+) -> Result<(), OutOfMemory> {
+    let variable = asm.code.label()?
     asm.code.bind(variable)
-    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))
-    asm.address(X2, Mem(base: X2, offset: 8))
-    asm.branch_when(.Zero(is_zero: false, reg: X10), variable)
-    let word = asm.code.label()
+    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))?
+    asm.address(X2, Mem(base: X2, offset: 8))?
+    asm.branch_when(.Zero(is_zero: false, reg: X10), variable)?
+    let word = asm.code.label()?
     asm.code.bind(word)
-    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))
-    asm.load(.X, .Zero, into, Mem(base: X2, offset: 8))
-    asm.address(X2, Mem(base: X2, offset: 16))
-    asm.branch_when(.Zero(is_zero: true, reg: X10), missing)
-    asm.push(cmp_imm(X10, number))
+    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))?
+    asm.load(.X, .Zero, into, Mem(base: X2, offset: 8))?
+    asm.address(X2, Mem(base: X2, offset: 16))?
+    asm.branch_when(.Zero(is_zero: true, reg: X10), missing)?
+    asm.push(cmp_imm(X10, number))?
     asm.branch_if(.Ne, word)
 }
 
 /// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
 /// which does not return: given `main`, the count in `x0`, the arguments' pointers in `x1`, no function of
 /// the program to run before or after it, in `x5` what the loader has run at the end, and where the stack is.
-local fn start_library(asm: &mut A64Assembler, names: &mut Names, main: Id<Named>) {
-    asm.push(mov(X2, X1))
-    asm.push(mov(X1, X0))
-    asm.mov_imm(X3, 0)
-    asm.mov_imm(X4, 0)
-    asm.address(X6, Mem(base: SP, offset: 0))
-    asm.address_of(X0, main)
-    asm.call_import(names.import("__libc_start_main", Some("libc.so.6")), None)
+local fn start_library(
+    asm: &mut A64Assembler,
+    names: &mut Names,
+    main: Id<Named>,
+) -> Result<(), OutOfMemory> {
+    asm.push(mov(X2, X1))?
+    asm.push(mov(X1, X0))?
+    asm.mov_imm(X3, 0)?
+    asm.mov_imm(X4, 0)?
+    asm.address(X6, Mem(base: SP, offset: 0))?
+    asm.address_of(X0, main)?
+    asm.call_import(names.import("__libc_start_main", Some("libc.so.6"))?, None)
 }
 
 /// `x0` is how many of the `x2` bytes at `x1` the system wrote.
-local fn write(asm: &mut A64Assembler, fd: u64) {
-    asm.mov_imm(X0, fd)
-    asm.mov_imm(X8, SYS_WRITE)
+local fn write(asm: &mut A64Assembler, fd: u64) -> Result<(), OutOfMemory> {
+    asm.mov_imm(X0, fd)?
+    asm.mov_imm(X8, SYS_WRITE)?
     asm.push(.Svc)
 }
 
 /// The status is in `x0`, whose low byte the system takes.
-local fn exit(asm: &mut A64Assembler) {
-    asm.mov_imm(X8, SYS_EXIT_GROUP)
+local fn exit(asm: &mut A64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov_imm(X8, SYS_EXIT_GROUP)?
     asm.push(.Svc)
 }
 
 /// Where a handler of a signal returns to, with the registers above the stack pointer.
-pub fn return_from_signal(asm: &mut A64Assembler) {
-    asm.mov_imm(X8, SYS_RT_SIGRETURN)
+pub fn return_from_signal(asm: &mut A64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov_imm(X8, SYS_RT_SIGRETURN)?
     asm.push(.Svc)
 }
 
 /// Ends this thread alone.
-pub fn exit_thread(asm: &mut A64Assembler) {
-    asm.mov_imm(X0, 0)
-    asm.mov_imm(X8, SYS_EXIT)
+pub fn exit_thread(asm: &mut A64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov_imm(X0, 0)?
+    asm.mov_imm(X8, SYS_EXIT)?
     asm.push(.Svc)
 }

@@ -1,7 +1,26 @@
 //! Memory a program asks for and gives back: what any allocator does, and the program's heap.
 
-use intrinsics.{heap_alloc, heap_free, out_of_memory}
+use intrinsics.{heap_alloc, heap_free}
 use mem.{align_of, size_of}
+
+/// There is no more memory to give.
+@prelude
+@derive(Copy, Eq)
+export struct OutOfMemory { }
+
+impl Show for OutOfMemory {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("there is no more memory")
+    }
+}
+
+/// So that a function with memory of its own to ask for takes one that fails by any error that says so, this one among
+/// them: `fn read<T, E: From<OutOfMemory>>(read: fn() -> Result<T, E>) -> Result<T, E>`.
+impl From<OutOfMemory> for OutOfMemory {
+    fn from(error: OutOfMemory) -> OutOfMemory {
+        error
+    }
+}
 
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type
 /// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
@@ -11,9 +30,8 @@ use mem.{align_of, size_of}
 /// no other that is in use, and stays where it is until `free`, wherever the allocator is moved to:
 /// safe code writes to what `alloc` gives, and nothing checks it.
 export unsafe trait Alloc {
-    /// `size` bytes at a multiple of `align`, a power of two. It panics where there is no
-    /// more memory to give.
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8
+    /// `size` bytes at a multiple of `align`, a power of two.
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory>
 
     /// Gives back what `alloc` gave, of the size and the alignment it was asked: anything
     /// else, or a second free, is undefined.
@@ -30,11 +48,9 @@ export struct Heap { private: () }
 impl Copy for Heap { }
 
 unsafe impl Alloc for Heap {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
-        match unsafe { heap_alloc(size, align) } {
-            Some(pointer) => pointer,
-            None => out_of_memory(),
-        }
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
+        let pointer = unsafe { heap_alloc(size, align) } else { fail OutOfMemory() }
+        Ok(pointer)
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
@@ -43,13 +59,24 @@ unsafe impl Alloc for Heap {
 }
 
 unsafe impl<A: Alloc> Alloc for &A {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         (**self).alloc(size, align)
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
         unsafe { (**self).free(pointer, size, align) }
     }
+}
+
+/// No memory has more than half of what an address may be, so what an allocator adds to a size is no greater than a `usize` either.
+pub comptime BYTES_MAX: usize = !0_usize / 2
+
+/// How many bytes `count` values of `size` bytes take.
+pub fn bytes_of(count: usize, size: usize) -> Result<usize, OutOfMemory> {
+    if size > 0 && count > BYTES_MAX / size {
+        fail OutOfMemory()
+    }
+    Ok(count * size)
 }
 
 /// Gives back the memory at `start` that `alloc` gave for `room` values: where that is 0, none was asked for.

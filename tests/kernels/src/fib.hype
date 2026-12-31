@@ -17,6 +17,6 @@ test "each is the sum of the two before it" {
     }
 }
 
-bench "fib of 25" fn(bench: Bench) {
+bench "fib of 25" fn(bench: Bench) -> Result<(), OutOfMemory> {
     bench.move().run(|| fib(hidden(25)))
 }

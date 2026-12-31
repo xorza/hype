@@ -21,65 +21,78 @@ export enum Unbuilt {
     /// A call of `callee`, an intrinsic the library has a part in, in a program whose library
     /// declares no function of the runtime for it.
     NoRuntime(callee: DefId),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Unbuilt {
+    fn from(_error: OutOfMemory) -> Unbuilt {
+        Unbuilt.OutOfMemory
+    }
 }
 
 impl Unbuilt {
     /// The error as a reader sees it, at the name of the function it is about.
-    export fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    export fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         let heap = program.heap
         let at = |def: DefId| Place.Span(program.def_location(def))
         match *self {
+            .OutOfMemory => fail OutOfMemory(),
             .NoSyscall(caller) => {
                 let system = if program.target.os == .Macos { "macOS" } else { "Windows" }
                 let caller = program.instances[caller]
                 let message = String.from(
                     heap,
                     "`${instance_name(program, caller)}` makes a system call, which an executable for ${system} asks through its library",
-                )
-                Diagnostic.error(heap, at(caller.def), message.move())
+                )?
+                Ok(Diagnostic.error(heap, at(caller.def), message.move()))
             },
             .NoThreadEntry(caller) => {
                 let caller = program.instances[caller]
                 let message = String.from(
                     heap,
                     "`${instance_name(program, caller)}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
-                )
-                Diagnostic.error(heap, at(caller.def), message.move())
+                )?
+                Ok(Diagnostic.error(heap, at(caller.def), message.move()))
             },
             // What it lacks is written nowhere.
-            .NoRuntime(callee) => Diagnostic.error(
-                heap,
-                .Nowhere,
-                String.from(
+            .NoRuntime(callee) => Ok(
+                Diagnostic.error(
                     heap,
-                    "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
+                    .Nowhere,
+                    String.from(
+                        heap,
+                        "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
+                    )?,
                 ),
             ),
-            .NoExtern(callee) => Diagnostic.error(
-                heap,
-                at(callee),
-                String.from(
+            .NoExtern(callee) => Ok(
+                Diagnostic.error(
                     heap,
-                    "an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
+                    at(callee),
+                    String.from(
+                        heap,
+                        "an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
+                    )?,
                 ),
             ),
             .TwoLibraries(callee:, other:) => {
                 let message = String.from(
                     heap,
                     "`${program.name(callee)}` is of `${library(program, callee)}` and of `${library(program, other)}`, and Linux looks a name up in every library, so one would run for both",
-                )
+                )?
                 mut error = Diagnostic.error(heap, at(callee), message.move())
-                error.notes.push(the_other(program, other))
-                error
+                error.notes.push(the_other(program, other)?)?
+                Ok(error.move())
             },
             .OneFile(callee:, other:) => {
                 let message = String.from(
                     heap,
                     "`${program.name(callee)}` is of `${library(program, callee)}` and `${program.name(other)}` of `${library(program, other)}`, and musl loads one library of a file's name",
-                )
+                )?
                 mut error = Diagnostic.error(heap, at(callee), message.move())
-                error.notes.push(the_other(program, other))
-                error
+                error.notes.push(the_other(program, other)?)?
+                Ok(error.move())
             },
         }
     }
@@ -89,9 +102,11 @@ fn library(program: &Program, def: DefId) -> &Str {
     program.library_of(def) else ""
 }
 
-fn the_other(program: &Program, def: DefId) -> Note {
-    Note(
-        message: String.from(program.heap, "the other is here"),
-        location: Some(program.def_location(def)),
+fn the_other(program: &Program, def: DefId) -> Result<Note, OutOfMemory> {
+    Ok(
+        Note(
+            message: String.from(program.heap, "the other is here")?,
+            location: Some(program.def_location(def)),
+        ),
     )
 }

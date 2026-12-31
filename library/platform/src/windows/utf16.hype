@@ -27,9 +27,9 @@ unsafe extern "kernel32.dll" fn WideCharToMultiByte(
 ) -> i32
 
 /// The units of `text`, and a zero after them.
-export fn wide<A: Alloc + Copy>(alloc: A, text: &Str) -> Vec<u16, A> {
+export fn wide<A: Alloc + Copy>(alloc: A, text: &Str) -> Result<Vec<u16, A>, OutOfMemory> {
     // Each unit takes a byte of UTF-8 at least.
-    mut units = Vec.filled(alloc, text.len() + 1, 0_u16)
+    mut units = Vec.filled(alloc, text.len() + 1, 0_u16)?
     if !text.is_empty() {
         let len = unsafe {
             MultiByteToWideChar(
@@ -44,14 +44,14 @@ export fn wide<A: Alloc + Copy>(alloc: A, text: &Str) -> Vec<u16, A> {
         assert(len > 0)
         units.truncate(usize.from(len) + 1)
     }
-    units.move()
+    Ok(units.move())
 }
 
 /// The text of `units`, up to the first zero among them. Half a character is U+FFFD.
-export fn narrow<A: Alloc + Copy>(alloc: A, units: &[u16]) -> String<A> {
+export fn narrow<A: Alloc + Copy>(alloc: A, units: &[u16]) -> Result<String<A>, OutOfMemory> {
     let len = units.iter().position(|it| *it == 0) else units.len()
     // Each unit is 3 bytes of UTF-8 at most.
-    mut bytes = Vec.filled(alloc, len * 3, 0_u8)
+    mut bytes = Vec.filled(alloc, len * 3, 0_u8)?
     if len > 0 {
         let count = unsafe {
             WideCharToMultiByte(
@@ -68,15 +68,18 @@ export fn narrow<A: Alloc + Copy>(alloc: A, units: &[u16]) -> String<A> {
         assert(count > 0)
         bytes.truncate(usize.from(count))
     }
-    String.from_bytes(bytes.move()) else String.new(alloc)
+    Ok(String.from_bytes(bytes.move()) else String.new(alloc))
 }
 
-test "a text goes to UTF-16 and back, and half a character does not" fn(heap: Heap) {
-    assert(wide(heap, "").as_slice() == &[0_u16])
-    let units = wide(heap, "aé😀")
+test "a text goes to UTF-16 and back, and half a character does not" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    assert(wide(heap, "")?.as_slice() == &[0_u16])
+    let units = wide(heap, "aé😀")?
     assert(units.as_slice() == &[0x61_u16, 0xe9, 0xd83d, 0xde00, 0])
-    assert(narrow(heap, &units).as_str() == "aé😀")
-    assert(narrow(heap, &units.as_slice()[..3]).as_str() == "aé\u{fffd}")
-    assert(narrow(heap, &[0x61_u16, 0, 0x62]).as_str() == "a")
-    assert(narrow(heap, &[]).as_str() == "")
+    assert(narrow(heap, &units)?.as_str() == "aé😀")
+    assert(narrow(heap, &units.as_slice()[..3])?.as_str() == "aé\u{fffd}")
+    assert(narrow(heap, &[0x61_u16, 0, 0x62])?.as_str() == "a")
+    assert(narrow(heap, &[])?.as_str() == "")
+    Ok(())
 }

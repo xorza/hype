@@ -14,7 +14,7 @@ use std.time.Time
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let text = Fs.read_text(heap, path)?
-    assert(Fs.read_all(heap, path) == Ok(Vec.from_slice(heap, text.as_str().as_bytes())))
+    assert(Fs.read_all(heap, path) == Ok(Vec.from_slice(heap, text.as_str().as_bytes())?))
     Ok(text.move())
 }
 
@@ -154,9 +154,9 @@ impl Fs for Memory {
     }
 }
 
-fn main{Fs, Out}(heap: Heap) {
+fn main{Fs, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // A file of the case's own.
-    let counted = read(heap, "files/src/counted.hype") catch _ { return }
+    let counted = read(heap, "files/src/counted.hype") catch _ { return Ok(()) }
     Out.print(counted.len())
 
     let path = "files/out.txt"
@@ -170,10 +170,10 @@ fn main{Fs, Out}(heap: Heap) {
     // More than one read's worth.
     mut long = String.new(heap)
     for _ in 0..1000_u32 {
-        long.append("0123456789")
+        long.append("0123456789")?
     }
     save(path, OpenMode.Write, long.as_str()) catch _ { }
-    let back = read(heap, path) catch _ { return }
+    let back = read(heap, path) catch _ { return Ok(()) }
     Out.print(back.len())
     Out.print(usize.from(back.as_str().as_bytes()[9_999]))
 
@@ -195,7 +195,7 @@ fn main{Fs, Out}(heap: Heap) {
     show(heap, "files/\0")
     show(heap, long.as_str())
 
-    let f = File.open{Fs}(path, OpenMode.Write) catch _ { return }
+    let f = File.open{Fs}(path, OpenMode.Write) catch _ { return Ok(()) }
     f.write{Fs}([0x61_u8, 0xff].as_slice()) catch _ { }
     f.move().close{Fs}()
     show(heap, path)
@@ -213,6 +213,7 @@ fn main{Fs, Out}(heap: Heap) {
     }
     // Each of the three opens of the file 7.
     Out.print(closed)
+    Ok(())
 }
 //- src/counted.hype
 // Its bytes are counted.

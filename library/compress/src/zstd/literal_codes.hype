@@ -26,8 +26,8 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
     }
 
     /// The shortest for literals that come so often, two of which have to.
-    pub fn set(self: &mut Self, counts: &Array<u32, 256>) {
-        self.lengths.find(counts, u8.wrapping_from(BITS_MAX), &mut self.lens)
+    pub fn set(self: &mut Self, counts: &Array<u32, 256>) -> Result<(), OutOfMemory> {
+        self.lengths.find(counts, u8.wrapping_from(BITS_MAX), &mut self.lens)?
         // The longest ones stand first, and each length by its literals.
         mut code = 0_u32
         mut len = BITS_MAX
@@ -46,6 +46,7 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
                 self.codes[literal] = 0
             }
         }
+        Ok(())
     }
 
     /// How many bits literals take that come so often. None where one has no code.
@@ -62,7 +63,7 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
     }
 
     /// Writes the weights by which a reader makes the same codes, the shorter of the two ways. False where neither can say them.
-    pub fn put(self: &mut Self, writer: &mut BitWriter<A>) -> bool {
+    pub fn put(self: &mut Self, writer: &mut BitWriter<A>) -> Result<bool, OutOfMemory> {
         mut bits_max = 0_u8
         mut count = 0_usize
         for literal in 0..256_usize {
@@ -83,25 +84,25 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
         }
         let weights = &weights[..count]
         let head = writer.as_slice().len()
-        writer.reserve(8)
+        writer.reserve(8)?
         writer.put(0, 8)
         mut most = 0_u32
         for times in &counts {
             most = max(most, *times)
         }
         if usize.from(most) < count {
-            self.put_packed(writer, weights, &counts)
+            self.put_packed(writer, weights, &counts)?
             let len = writer.as_slice().len() - head - 1
             if len < 128 && (count > 128 || len < (count + 1) / 2) {
                 writer.set_bytes(head, &[u8.wrapping_from(len)])
-                return true
+                return Ok(true)
             }
         }
         if count > 128 {
-            return false
+            return Ok(false)
         }
         writer.cut(head)
-        writer.reserve(8 * u64.from(count) + 16)
+        writer.reserve(8 * u64.from(count) + 16)?
         writer.put(127 + u64.from(count), 8)
         mut at = 0_usize
         while at < count {
@@ -109,7 +110,7 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
             writer.put(u64.from(weights[at]) << 4 | u64.from(second), 8)
             at += 2
         }
-        true
+        Ok(true)
     }
 
     /// By two states in turns, of which the reader takes the first one's first.
@@ -118,11 +119,11 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
         writer: &mut BitWriter<A>,
         weights: &[u8],
         counts: &Array<u32, 12>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         share_out(counts, 6, &mut self.states.shares)
         self.states.set()
-        put_shares(writer, &self.states.shares)
-        writer.reserve(8 * u64.from(weights.len()) + 32)
+        put_shares(writer, &self.states.shares)?
+        writer.reserve(8 * u64.from(weights.len()) + 32)?
         let count = weights.len()
         mut now = [0_u32, 0]
         for back in 1..count + 1 {
@@ -143,11 +144,16 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
         }
         writer.put(1, 1)
         writer.end_byte()
+        Ok(())
     }
 
     /// Writes literals as one stream, from the last to the first, and the bit above it.
-    pub fn put_stream(self: &Self, writer: &mut BitWriter<A>, literals: &[u8]) {
-        writer.reserve(u64.from(BITS_MAX) * u64.from(literals.len()) + 8)
+    pub fn put_stream(
+        self: &Self,
+        writer: &mut BitWriter<A>,
+        literals: &[u8],
+    ) -> Result<(), OutOfMemory> {
+        writer.reserve(u64.from(BITS_MAX) * u64.from(literals.len()) + 8)?
         let codes = &self.codes
         mut left = literals.len()
         while left >= 5 {
@@ -169,5 +175,6 @@ impl<A: Alloc + Copy> LiteralCodes<A> {
         }
         writer.put(1, 1)
         writer.end_byte()
+        Ok(())
     }
 }

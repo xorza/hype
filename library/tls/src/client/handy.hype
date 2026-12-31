@@ -53,22 +53,22 @@ impl Servers {
         None
     }
 
-    fn get_or_insert(self: &mut Self, name: ServerName) -> &mut ServerData {
+    fn get_or_insert(self: &mut Self, name: ServerName) -> Result<&mut ServerData, OutOfMemory> {
         let at = self.position(name) else {
             if self.oldest_first.len() == MAX_SERVERS {
                 self.oldest_first.remove(0).drop()
             }
             self.oldest_first.push(
                 ServerData(
-                    name: OwnedServerName.from(self.heap, name),
+                    name: OwnedServerName.from(self.heap, name)?,
                     kx_hint: None,
                     tls12: None,
                     tls13: Deque.new(self.heap),
                 ),
-            )
+            )?
             self.oldest_first.len() - 1
         }
-        &mut self.oldest_first[at]
+        Ok(&mut self.oldest_first[at])
     }
 }
 
@@ -77,21 +77,33 @@ impl ClientSessionMemoryCache {
         ClientSessionMemoryCache(servers: Mutex.new(Servers(heap:, oldest_first: Vec.new(heap))))
     }
 
-    pub fn set_kx_hint(self: &Self, server_name: ServerName, group: KxGroup) {
-        self.servers.lock(|servers| servers.get_or_insert(server_name).kx_hint = Some(group))
+    pub fn set_kx_hint(
+        self: &Self,
+        server_name: ServerName,
+        group: KxGroup,
+    ) -> Result<(), OutOfMemory> {
+        self.servers.lock(|servers| {
+            servers.get_or_insert(server_name)?.kx_hint = Some(group)
+            Ok(())
+        })
     }
 
     pub fn kx_hint(self: &Self, server_name: ServerName) -> Option<KxGroup> {
         self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
     }
 
-    pub fn set_tls12_session(self: &Self, server_name: ServerName, value: Tls12ClientSessionValue) {
+    pub fn set_tls12_session(
+        self: &Self,
+        server_name: ServerName,
+        value: Tls12ClientSessionValue,
+    ) -> Result<(), OutOfMemory> {
         if value.common.size() > SESSION_SIZE_MAX {
-            return
+            return Ok(())
         }
         mut value = Some(value.move())
         self.servers.lock(|servers| {
-            servers.get_or_insert(server_name).tls12 = replace(&mut value, None)
+            servers.get_or_insert(server_name)?.tls12 = replace(&mut value, None)
+            Ok(())
         })
     }
 
@@ -100,10 +112,12 @@ impl ClientSessionMemoryCache {
         self: &Self,
         heap: Heap,
         server_name: ServerName,
-    ) -> Option<Tls12ClientSessionValue> {
+    ) -> Result<Option<Tls12ClientSessionValue>, OutOfMemory> {
         self.servers.lock(|servers| {
-            let session = servers.find(server_name)?.tls12.as_ref()?
-            Some(session.clone(heap))
+            let session = (servers.find(server_name) else { return Ok(None) }).tls12.as_ref() else {
+                return Ok(None)
+            }
+            Ok(Some(session.clone(heap)?))
         })
     }
 
@@ -119,19 +133,20 @@ impl ClientSessionMemoryCache {
         self: &Self,
         server_name: ServerName,
         value: Tls13ClientSessionValue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         if value.common.size() > SESSION_SIZE_MAX {
-            return
+            return Ok(())
         }
         mut value = Some(value.move())
         self.servers.lock(|servers| {
-            let data = servers.get_or_insert(server_name)
+            let data = servers.get_or_insert(server_name)?
             if data.tls13.len() == MAX_TLS13_TICKETS_PER_SERVER {
                 data.tls13.pop_front().drop()
             }
             if replace(&mut value, None) is Some(value) {
-                data.tls13.push_back(value.move())
+                data.tls13.push_back(value.move())?
             }
+            Ok(())
         })
     }
 
@@ -146,11 +161,11 @@ impl ClientSessionMemoryCache {
 
 test "a server's tickets are taken once each, the newest first, and there are eight at most" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = named("example.com")
     for i in 0..9_u8 {
-        cache.insert_tls13_ticket(name, session(heap, &[i]))
+        cache.insert_tls13_ticket(name, session(heap, &[i])?)?
     }
     assert(cache.take_tls13_ticket(named("example.org")) is None)
     for i in 1..9_u8 {
@@ -159,44 +174,58 @@ test "a server's tickets are taken once each, the newest first, and there are ei
     }
     assert(cache.take_tls13_ticket(name) is None)
 
-    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX + 1, 0_u8)))
+    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX + 1, 0_u8)?)?)?
     assert(cache.take_tls13_ticket(name) is None)
-    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX, 0_u8)))
+    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX, 0_u8)?)?)?
     assert(cache.take_tls13_ticket(name) is Some(_))
+    Ok(())
+}
+
+@when(test)
+fn ticket_of(
+    heap: Heap,
+    cache: &ClientSessionMemoryCache,
+    name: ServerName,
+) -> Result<Vec<u8>, OutOfMemory> {
+    Ok(some(cache.tls12_session(heap, name)?).common.ticket.move())
 }
 
 test "a session of 1.2 is there for each connection until it is removed or another comes" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = named("example.com")
-    let ticket = || Some(some(cache.tls12_session(heap, name)).common.ticket.move())
-    assert(cache.tls12_session(heap, name) is None)
-    cache.set_tls12_session(name, session_of_tls12(heap, &[1]))
-    assert(some(ticket()).as_slice() == &[1])
-    assert(some(ticket()).as_slice() == &[1])
-    cache.set_tls12_session(name, session_of_tls12(heap, &[2]))
-    assert(some(ticket()).as_slice() == &[2])
+    let ticket = || ticket_of(heap, &cache, name)
+    assert(cache.tls12_session(heap, name)? is None)
+    cache.set_tls12_session(name, session_of_tls12(heap, &[1])?)?
+    assert(ticket()?.as_slice() == &[1])
+    assert(ticket()?.as_slice() == &[1])
+    cache.set_tls12_session(name, session_of_tls12(heap, &[2])?)?
+    assert(ticket()?.as_slice() == &[2])
     cache.remove_tls12_session(named("example.org"))
-    assert(some(ticket()).as_slice() == &[2])
+    assert(ticket()?.as_slice() == &[2])
     cache.remove_tls12_session(name)
-    assert(cache.tls12_session(heap, name) is None)
+    assert(cache.tls12_session(heap, name)? is None)
+    Ok(())
 }
 
-test "the server that came first makes room for one more" fn(heap: Heap) {
+test "the server that came first makes room for one more" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = |i: usize| String.from(heap, "server-${i}.example")
     let group = KxGroup.Secp384r1
     for i in 0..MAX_SERVERS {
-        cache.set_kx_hint(named(&name(i)), group)
+        cache.set_kx_hint(named(&name(i)?), group)?
     }
     let first = named("server-0.example")
     let second = named("SERVER-1.example")
     assert(cache.kx_hint(first) == Some(group))
     // One that is known takes no room.
-    cache.set_kx_hint(second, .X25519)
+    cache.set_kx_hint(second, .X25519)?
     assert(cache.kx_hint(first) == Some(group))
-    cache.set_kx_hint(named("another.example"), group)
+    cache.set_kx_hint(named("another.example"), group)?
     assert(cache.kx_hint(first) is None)
     assert(cache.kx_hint(second) == Some(.X25519))
+    Ok(())
 }

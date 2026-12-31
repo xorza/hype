@@ -5,16 +5,16 @@ Package(name: "corpus.err_leak")
 use core.arena.Arena
 use core.mem.forget
 
-fn of_arena(heap: Heap) -> &[i64] {
-    let arena = Arena.new(heap)
-    let list = Vec.from(&arena, [1_i64])
-    list.move().into_box().leak()
+fn of_arena(heap: Heap) -> Result<&[i64], OutOfMemory> {
+    let arena = Arena.new(heap)?
+    let list = Vec.from(&arena, [1_i64])?
+    Ok(list.move().into_box()?.leak())
 }
 
-fn of_local(heap: Heap) -> &[&i64] {
+fn of_local(heap: Heap) -> Result<&[&i64], OutOfMemory> {
     let near = 1_i64
-    let list = Vec.from(heap, [&near])
-    list.move().into_box().leak()
+    let list = Vec.from(heap, [&near])?
+    Ok(list.move().into_box()?.leak())
 }
 
 fn as_static(number: Box<i64, &Arena>) -> &i64 from static { number.move().leak() }
@@ -33,6 +33,7 @@ fn used_after(number: Box<i64>) -> i64 {
 
 fn main() { }
 
-fn invalid_element(heap: Heap) {
-    let items = Vec.from(heap, [&items])
+fn invalid_element(heap: Heap) -> Result<(), OutOfMemory> {
+    let items = Vec.from(heap, [&items])?
+    Ok(())
 }

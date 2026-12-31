@@ -34,16 +34,22 @@ struct Ask { effect_def: DefId, node: NodeId, regions: Vec<RegionId>, of_param: 
 
 impl Ask {
     /// Adds what may ask it in a value of the type `ty`, which has the regions `of_value`.
-    fn add(self: &mut Self, borrowck: &Borrowck, ty: TyId, of_value: PlaceRegions) {
+    fn add(
+        self: &mut Self,
+        borrowck: &Borrowck,
+        ty: TyId,
+        of_value: PlaceRegions,
+    ) -> Result<(), OutOfMemory> {
         for hold in EffectHolds.new(borrowck.of.program, self.effect_def, borrowck.of.body.def)
-            .of(ty) {
+            .of(ty)? {
             match hold.region {
                 None => self.of_param = true,
                 Some(region) => if hold.is_own() {
-                    self.regions.push(borrowck.solved.regions.nth(of_value, region))
+                    self.regions.push(borrowck.solved.regions.nth(of_value, region))?
                 },
             }
         }
+        Ok(())
     }
 
     fn is_none(self: &Self) -> bool {
@@ -72,15 +78,15 @@ local fn check_withs(
     heap: Heap,
     closures: &Map<DefId, ClosureFacts>,
     errors: &mut Vec<SemaError>,
-) -> Vec<Asked> {
-    mut asks = calls_asking(borrowck, heap)
-    closures_asking(borrowck, heap, closures, &mut asks, errors)
-    implementations_asking(borrowck, heap, &mut asks)
+) -> Result<Vec<Asked>, OutOfMemory> {
+    mut asks = calls_asking(borrowck, heap)?
+    closures_asking(borrowck, heap, closures, &mut asks, errors)?
+    implementations_asking(borrowck, heap, &mut asks)?
     if asks.is_empty() {
-        return Vec.new(heap)
+        return Ok(Vec.new(heap))
     }
     let solved = &borrowck.solved
-    let sources = Sources.new(heap, solved.region_count, &solved.constraints)
+    let sources = Sources.new(heap, solved.region_count, &solved.constraints)?
     mut outsides = Vec<Outside>.new(heap)
     mut found = Vec<Asked>.new(heap)
     for ask in &asks {
@@ -89,13 +95,13 @@ local fn check_withs(
         let nth = match known {
             Some(nth) => nth,
             None => {
-                outsides.push(outside(borrowck, heap, *effect_def))
+                outsides.push(outside(borrowck, heap, *effect_def)?)?
                 outsides.len() - 1
             },
         }
         let declares = declares(borrowck, *effect_def)
         let is_kept = asks_what_it_keeps(borrowck, *effect_def)
-        for of in askers(borrowck, heap, &sources, ask, &outsides[nth]) {
+        for of in askers(borrowck, heap, &sources, ask, &outsides[nth])? {
             if declares && of is .Given(..) {
                 continue
             }
@@ -111,7 +117,7 @@ local fn check_withs(
             }
             let asked = Asked(effect_def: *effect_def, of:, node: *node)
             if !found.contains(&asked) {
-                found.push(asked)
+                found.push(asked)?
             }
         }
     }
@@ -122,7 +128,7 @@ local fn check_withs(
             if told.iter().any(|told| told.effect_def == effect_def && told.node == node) {
                 continue
             }
-            told.push((effect_def:, node:))
+            told.push((effect_def:, node:))?
             let name = match of {
                 .Given(name:, ..) => Some(name),
                 .Param => None,
@@ -130,11 +136,11 @@ local fn check_withs(
             }
             let user = borrowck.of.body.def
             let at = borrowck.of.location(node)
-            errors.push(.Effect(.AskedOutside(effect_def:, name:, user:, at:)))
+            errors.push(.Effect(.AskedOutside(effect_def:, name:, user:, at:)))?
         }
-        return Vec.new(heap)
+        return Ok(Vec.new(heap))
     }
-    found
+    Ok(found.move())
 }
 
 /// Whether the body declares the effect: a function by its own, a closure by that of its `fn`
@@ -160,7 +166,7 @@ fn is_free(borrowck: &Borrowck, effect_def: DefId) -> bool {
 }
 
 /// The calls of the body itself that may ask an effect it does not declare.
-fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
+fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Result<Vec<Ask>, OutOfMemory> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut asks = Vec<Ask>.new(heap)
@@ -176,19 +182,19 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
                     continue
                 }
                 // An implementation asks nothing it is given.
-                asked.push(effect_def)
+                asked.push(effect_def)?
                 Run.new(0, 1)
             } else {
                 let signature = program.signature(def)
                 for used in &program.types.effects[signature.effects] {
-                    asked.push(used.def)
+                    asked.push(used.def)?
                 }
-                Run.new(0, written_count(program, signature))
+                Run.new(0, written_count(program, signature)?)
             },
             .Fn(fn_ty) => {
                 for ty in &program.types.lists[fn_ty.params] {
                     if effect_of_pair(program, *ty) is Some(effect_def) {
-                        asked.push(effect_def)
+                        asked.push(effect_def)?
                     }
                 }
                 Run.new(1, 1 + fn_written_count(program, fn_ty.params))
@@ -206,19 +212,23 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
             mut ask = Ask(effect_def: *effect_def, node:, regions: Vec.new(heap), of_param: false)
             for arg in &mir.operands(args)[given.start()..given.end()] {
                 let TypedPlace(ty:, regions:) = (borrowck.operand(*arg) else { continue })
-                ask.add(borrowck, ty, regions)
+                ask.add(borrowck, ty, regions)?
             }
             if !ask.is_none() {
-                asks.push(ask.move())
+                asks.push(ask.move())?
             }
         }
     }
-    asks
+    Ok(asks.move())
 }
 
 /// Adds what each implementation that the body puts in force asks through what it keeps, and what a
 /// reference to one that it puts in force refers to.
-fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) {
+fn implementations_asking(
+    borrowck: &Borrowck,
+    heap: Heap,
+    asks: &mut Vec<Ask>,
+) -> Result<(), OutOfMemory> {
     let program = borrowck.of.program
     for Implementation(effect_def:, local:, node:) in &borrowck.of.lowered.implementations {
         let ty = borrowck.of.mir.locals[*local].ty
@@ -228,12 +238,12 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
         }
         mut asked = Vec<DefId>.new(heap)
         if program.types[implementation] is .Dyn(..) {
-            asked.push(*effect_def)
+            asked.push(*effect_def)?
         } else {
             let of = |ty: TyId| match_impl(program, *effect_def, &[.Ty(ty)])
-            let found = match of(implementation) {
+            let found = match of(implementation)? {
                 Some(found) => Some(found.move()),
-                None => of(ty),
+                None => of(ty)?,
             }
             let effects = match found {
                 Some((block:, ..)) => program.traits.impl_effects.get(&block),
@@ -241,7 +251,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
             }
             if effects is Some(effects) {
                 for used in &program.types.effects[*effects] {
-                    asked.push(used.def)
+                    asked.push(used.def)?
                 }
             }
         }
@@ -250,12 +260,13 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
                 continue
             }
             mut ask = Ask(effect_def:, node: *node, regions: Vec.new(heap), of_param: false)
-            ask.add(borrowck, ty, borrowck.solved.regions.of_local(*local))
+            ask.add(borrowck, ty, borrowck.solved.regions.of_local(*local))?
             if !ask.is_none() {
-                asks.push(ask.move())
+                asks.push(ask.move())?
             }
         }
     }
+    Ok(())
 }
 
 /// Adds what the closures written in the body ask of it, each where it is made and where it is taken
@@ -266,9 +277,9 @@ fn closures_asking(
     closures: &Map<DefId, ClosureFacts>,
     asks: &mut Vec<Ask>,
     errors: &mut Vec<SemaError>,
-) {
+) -> Result<(), OutOfMemory> {
     if closures.is_empty() {
-        return
+        return Ok(())
     }
     let program = borrowck.of.program
     let mir = borrowck.of.mir
@@ -290,10 +301,11 @@ fn closures_asking(
             let facts = closures.get(&def) else { continue }
             let at = Point(block:, statement:)
             for each in &facts.asked {
-                closure_asking(borrowck, heap, *each, closure, at, asks, errors)
+                closure_asking(borrowck, heap, *each, closure, at, asks, errors)?
             }
         }
     }
+    Ok(())
 }
 
 /// Adds what a closure at `at` has the body answer for of what it `asked`.
@@ -305,7 +317,7 @@ fn closure_asking(
     at: Point,
     asks: &mut Vec<Ask>,
     errors: &mut Vec<SemaError>,
-) {
+) -> Result<(), OutOfMemory> {
     let Asked(effect_def:, of:, node:) = asked
     mut regions = Vec<RegionId>.new(heap)
     mut of_param = false
@@ -313,17 +325,17 @@ fn closure_asking(
         .Param, _ => of_param = true,
         .Captured(position), .Made(place) => {
             let TypedPlace(regions: of_closure, ..) = borrowck.place(place)
-            regions.push(borrowck.solved.regions.nth(of_closure, position))
+            regions.push(borrowck.solved.regions.nth(of_closure, position))?
         },
         .Given(position:, name:), .Taken(place) =>
-            match given_to_closure(borrowck, heap, place, position, at) {
+            match given_to_closure(borrowck, heap, place, position, at)? {
                 Some(given) => regions = given.move(),
                 None => {
                     let at = borrowck.of.location(node)
                     let error = SemaError.Effect(.AskedOfCaller(effect_def:, name:, at:))
                     // One closure may be taken as a `fn` twice.
                     if !errors.contains(&error) {
-                        errors.push(error)
+                        errors.push(error)?
                     }
                 },
             },
@@ -331,8 +343,9 @@ fn closure_asking(
         .Given(..), .Made(_) => { },
     }
     if !is_free(borrowck, effect_def) {
-        asks.push(Ask(effect_def:, node:, regions: regions.move(), of_param:))
+        asks.push(Ask(effect_def:, node:, regions: regions.move(), of_param:))?
     }
+    Ok(())
 }
 
 /// The regions of the body that what a closure is given at `position` among the regions of its
@@ -345,7 +358,7 @@ fn given_to_closure(
     place: Place,
     position: usize,
     at: Point,
-) -> Option<Vec<RegionId>> {
+) -> Result<Option<Vec<RegionId>>, OutOfMemory> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut given = Vec<RegionId>.new(heap)
@@ -357,35 +370,39 @@ fn given_to_closure(
             continue
         }
         is_called = true
-        let (nth:, position:) = param_of(program, fn_ty, position)
+        let (nth:, position:) = param_of(program, fn_ty, position)?
         let at = mir.end_of(block)
         if borrowck.operand(args[1 + nth]) is Some(TypedPlace(regions:, ..)) {
-            given.push(borrowck.solved.regions.nth(regions, position))
+            given.push(borrowck.solved.regions.nth(regions, position))?
         }
     }
     if is_called {
-        return Some(given.move())
+        return Ok(Some(given.move()))
     }
-    let (start:, fn_ty:) = (fn_regions(program, mir.place_ty(program, place)) else {
+    let (start:, fn_ty:) = (fn_regions(program, mir.place_ty(program, place))? else {
         panic("a closure is taken as a `fn`")
     })
     let params = &program.types.positions[fn_ty.given_params]
-    let nth = params.iter().position(|given| *given == position)?
+    let nth = params.iter().position(|given| *given == position) else { return Ok(None) }
     let before = program.types.positions[fn_ty.given].len() + nth
     let TypedPlace(regions:, ..) = borrowck.place(place)
-    given.push(borrowck.solved.regions.nth(regions, start + 1 + before))
-    Some(given.move())
+    given.push(borrowck.solved.regions.nth(regions, start + 1 + before))?
+    Ok(Some(given.move()))
 }
 
 /// The parameter of a `fn` that the region at `position` among those of all of them is of, and the
 /// region's position among the parameter's.
-fn param_of(program: &Program, fn_ty: FnTy, position: usize) -> (nth: usize, position: usize) {
+fn param_of(
+    program: &Program,
+    fn_ty: FnTy,
+    position: usize,
+) -> Result<(nth: usize, position: usize), OutOfMemory> {
     let params = &program.types.lists[fn_ty.params]
     mut position = position
     for nth in 0..params.len() {
-        let count = region_count(program, params[nth])
+        let count = region_count(program, params[nth])?
         if position < count {
-            return (nth:, position:)
+            return Ok((nth:, position:))
         }
         position -= count
     }
@@ -399,7 +416,7 @@ fn askers(
     sources: &Sources,
     ask: &Ask,
     outside: &Outside,
-) -> Vec<AskedOf> {
+) -> Result<Vec<AskedOf>, OutOfMemory> {
     mut found = Vec<AskedOf>.new(heap)
     if !ask.regions.is_empty() {
         let regions = &borrowck.solved.regions
@@ -407,22 +424,22 @@ fn askers(
         let is_passed = |region: RegionId| {
             !regions.is_of_local(region) || outside.holders.contains(regions.local_of(region))
         }
-        let sources = sources.of(heap, &ask.regions, &is_passed)
+        let sources = sources.of(heap, &ask.regions, &is_passed)?
         for (region:, of:) in &outside.origins {
             if sources.contains(*region) {
-                found.push(*of)
+                found.push(*of)?
             }
         }
     }
     if ask.of_param {
-        found.push(.Param)
+        found.push(.Param)?
     }
-    found
+    Ok(found.move())
 }
 
 /// What of the body's parameters, of what it captured and of its values of a type parameter's type
 /// may ask the effect.
-fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
+fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Result<Outside, OutOfMemory> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     let holds = EffectHolds.new(program, effect_def, borrowck.of.body.def)
@@ -434,17 +451,17 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
         let param = Mir.param(nth)
         let regions = borrowck.solved.regions.of_local(param)
         if nth == 0 && env is Some(ClosureEnv(ty:, first:)) {
-            for hold in holds.of(ty) {
+            for hold in holds.of(ty)? {
                 let region = hold.region else { continue }
                 let of = match hold.of {
                     Some(of) => AskedOf.Captured(of),
                     None => .Param,
                 }
-                origins.push((region: borrowck.solved.regions.nth(regions, first + region), of:))
+                origins.push((region: borrowck.solved.regions.nth(regions, first + region), of:))?
             }
             continue
         }
-        for hold in holds.of(mir.locals[param].ty) {
+        for hold in holds.of(mir.locals[param].ty)? {
             let region = hold.region else { continue }
             let of = match hold.of {
                 Some(of) => {
@@ -455,36 +472,36 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
                 },
                 None => .Param,
             }
-            origins.push((region: borrowck.solved.regions.nth(regions, region), of:))
+            origins.push((region: borrowck.solved.regions.nth(regions, region), of:))?
         }
         before += regions.len()
     }
     // What a value of a type parameter's type is lent as, gives or is hidden behind.
     for loan in &borrowck.solved.loans {
-        let of_loan = holds.of(mir.place_ty(program, loan.place))
+        let of_loan = holds.of(mir.place_ty(program, loan.place))?
         if of_loan.iter().any(|hold| hold.region is None) {
-            origins.push((region: loan.region, of: .Param))
+            origins.push((region: loan.region, of: .Param))?
         }
     }
     for (region:, ..) in &borrowck.solved.params {
-        origins.push((region: *region, of: .Param))
+        origins.push((region: *region, of: .Param))?
     }
-    for regions in hidden_params(borrowck, heap) {
+    for regions in hidden_params(borrowck, heap)? {
         for region in borrowck.solved.regions.listed(regions) {
-            origins.push((region: *region, of: .Param))
+            origins.push((region: *region, of: .Param))?
         }
     }
-    mut holders = BitSet<Local>.new(heap, mir.locals.len())
+    mut holders = BitSet<Local>.new(heap, mir.locals.len())?
     for local in mir.locals.ids() {
-        if !holds.of(mir.locals[local].ty).is_empty() {
+        if !holds.of(mir.locals[local].ty)?.is_empty() {
             holders.insert(local)
         }
     }
-    Outside(effect_def:, origins: origins.move(), holders: holders.move())
+    Ok(Outside(effect_def:, origins: origins.move(), holders: holders.move()))
 }
 
 /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
-fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
+fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Result<Vec<PlaceRegions>, OutOfMemory> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut hidden = Vec<PlaceRegions>.new(heap)
@@ -498,24 +515,24 @@ fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
                 _ => continue,
             }
             // An implementation made a pair is of a parameter that stands for one alone.
-            if !holds_param(program, erased, borrowck.of.body.def) {
+            if !holds_param(program, erased, borrowck.of.body.def)? {
                 continue
             }
             let TypedPlace(regions:, ..) = borrowck.place(place)
-            hidden.push(regions)
+            hidden.push(regions)?
         }
     }
-    hidden
+    Ok(hidden.move())
 }
 
 /// Whether a value of the type, in the body of `def`, holds one of a type parameter's
 /// type, what a closure captures with it. A parameter that stands for an implementation
 /// is no type a value has.
-fn holds_param(program: &Program, ty: TyId, def: DefId) -> bool {
+fn holds_param(program: &Program, ty: TyId, def: DefId) -> Result<bool, OutOfMemory> {
     let written = written_generic_count(program, def)
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
-        .Param(param) => param.index < written,
-        .Assoc(..) => true,
-        _ => false,
+        .Param(param) => Ok(param.index < written),
+        .Assoc(..) => Ok(true),
+        _ => Ok(false),
     })
 }

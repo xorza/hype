@@ -8,25 +8,28 @@ use sema.code.put.{Put, put}
 use source.span.Span
 
 /// Puts the value of the `let` whose name is selected, there or where it is read.
-pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let Asked(program:, file:, selection:, parents:, ..) = asked
     let (program:, file:) = (program: *program, file: *file)
-    let named = named_whole(program, file, *selection)?
-    let token = match named.meanings.iter().find(|one| one is .Binding(_))? {
-        .Binding(place) if place.file == file => place.token,
-        _ => return None,
-    }
-    let code = asked.code.as_ref()?
-    let Put(statement:, value:, reads:, numbers:, ..) = put(code, token)?
+    let named = named_whole(program, file, *selection)? else { return Ok(None) }
+    let token =
+        match (named.meanings.iter().find(|one| one is .Binding(_)) else { return Ok(None) }) {
+            .Binding(place) if place.file == file => place.token,
+            _ => return Ok(None),
+        }
+    let code = asked.code.as_ref() else { return Ok(None) }
+    let Put(statement:, value:, reads:, numbers:, ..) = (put(code, token)? else { return Ok(None) })
     if !code.is_whole() {
-        return None
+        return Ok(None)
     }
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
     let node = ast.unwrapped(value)
     let value = StandIn(program:, file:, node:, meant: .AsWritten, numbers: &numbers)
     for read in &reads {
-        let Placed(edit:, ..) = value.at(file, parents, read_at(ast, parents, read))?
-        rewrite.write(edit.at, edit.pieces.move())
+        let Placed(edit:, ..) = (value.at(file, parents, read_at(ast, parents, read))? else {
+            return Ok(None)
+        })
+        rewrite.write(edit.at, edit.pieces.move())?
     }
     let at = ast.span(text, statement)
     mut end = at.end()
@@ -34,6 +37,6 @@ pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     while text[end..].starts_with(" ") || text[end..].starts_with("\n") {
         end += 1
     }
-    rewrite.write(Span.new(at.start(), end), Vec.new(program.heap))
-    Some(())
+    rewrite.write(Span.new(at.start(), end), Vec.new(program.heap))?
+    Ok(Some(()))
 }

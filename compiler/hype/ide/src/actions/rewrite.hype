@@ -5,6 +5,7 @@ use actions.selected.comments_in
 use change.Change
 use edit.{Edit, NewName, Piece}
 use fmt.format_tree
+use no_edit.NoEdit
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.builtin.Builtin
@@ -50,20 +51,24 @@ impl Rewrite {
 
     /// A name for what an action declares: `wanted`, or that with the first number from 2 on that no name at the places
     /// `among` is.
-    pub fn new_name(self: &mut Self, wanted: &Str, among: &[Location]) -> NewName {
-        self.names.push(free_name(self.program, wanted, among))
-        NewName(index: self.names.len() - 1)
+    pub fn new_name(
+        self: &mut Self,
+        wanted: &Str,
+        among: &[Location],
+    ) -> Result<NewName, OutOfMemory> {
+        self.names.push(free_name(self.program, wanted, among)?)?
+        Ok(NewName(index: self.names.len() - 1))
     }
 
     pub fn text_of(self: &Self, name: NewName) -> &Str {
         &self.names[name.index]
     }
 
-    pub fn put(self: &mut Self, at: Span, text: String) {
-        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())]))
+    pub fn put(self: &mut Self, at: Span, text: String) -> Result<(), OutOfMemory> {
+        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())])?)
     }
 
-    pub fn write(self: &mut Self, at: Span, pieces: Vec<Piece>) {
+    pub fn write(self: &mut Self, at: Span, pieces: Vec<Piece>) -> Result<(), OutOfMemory> {
         self.edits.push(Edit(at:, pieces: pieces.move()))
     }
 
@@ -76,12 +81,12 @@ impl Rewrite {
     }
 
     /// Whether each comment in what the edits replace is in what they write, and there once.
-    pub fn keeps_comments(self: &Self) -> bool {
+    pub fn keeps_comments(self: &Self) -> Result<bool, OutOfMemory> {
         let program = self.program
         let ast = program.sources.ast(self.file)
         let text = program.sources.files()[self.file].text()
         for Edit(at:, ..) in &self.edits {
-            for comment in &comments_in(program.heap, ast, text, *at) {
+            for comment in &comments_in(program.heap, ast, text, *at)? {
                 mut count = 0_usize
                 for edit in &self.edits {
                     for piece in &edit.pieces {
@@ -94,21 +99,22 @@ impl Rewrite {
                     }
                 }
                 if count != 1 {
-                    return false
+                    return Ok(false)
                 }
             }
         }
-        true
+        Ok(true)
     }
 
-    pub fn bring_in(self: &mut Self, path: &Str) {
+    pub fn bring_in(self: &mut Self, path: &Str) -> Result<(), OutOfMemory> {
         if !self.used.iter().any(|one| one.as_str() == path) {
-            self.used.push(String.from(self.program.heap, path))
+            self.used.push(String.from(self.program.heap, path)?)?
         }
+        Ok(())
     }
 
     /// Has the name of `def` stand for it in the module, or says why it cannot.
-    pub fn name(self: &mut Self, def: DefId) -> Result<(), String> {
+    pub fn name(self: &mut Self, def: DefId) -> Result<(), NoEdit> {
         let program = self.program
         let name = program.name(def)
         let of = program.defs[def]
@@ -116,30 +122,32 @@ impl Rewrite {
             return Ok(())
         }
         if program.sources.modules[self.module].declares(of.name) {
-            fail self.is_taken(name)
+            fail .Refused(self.is_taken(name)?)
         }
         if Builtin.from_name(name) is Some(_) {
             return Ok(())
         }
         if !sees(program, self.module, of.module, of.visibility) {
-            fail String.from(program.heap, "`${name}` is not seen in this module")
+            fail .Refused(String.from(program.heap, "`${name}` is not seen in this module")?)
         }
-        let path = used_path(program, self.module, .Def(def)) else {
-            fail String.from(
-                program.heap,
-                "`${name}` is of a package that this one does not depend on",
+        let path = used_path(program, self.module, .Def(def))? else {
+            fail .Refused(
+                String.from(
+                    program.heap,
+                    "`${name}` is of a package that this one does not depend on",
+                )?,
             )
         }
-        self.bring_in(&path)
+        self.bring_in(&path)?
         Ok(())
     }
 
-    fn is_taken(self: &Self, name: &Str) -> String {
+    fn is_taken(self: &Self, name: &Str) -> Result<String, OutOfMemory> {
         String.from(self.program.heap, "`${name}` stands for another thing in this module")
     }
 
     /// The changes that make it: each item that has one is laid out again, and no other.
-    pub fn finish(mut self: Self) -> Result<Finished, String> {
+    pub fn finish(mut self: Self) -> Result<Finished, NoEdit> {
         let heap = self.program.heap
         let file = self.file
         let name = self.program.sources.files()[file].name()
@@ -147,15 +155,15 @@ impl Rewrite {
         let ast = self.program.sources.ast(file)
         mut changes = Vec<Change>.new(heap)
         if !self.used.is_empty() {
-            let lines = UsedLines.new(heap, name, ast, text, text.len()) else {
-                fail String.from(heap, "the `use` lines are not whole")
+            let lines = UsedLines.new(heap, name, ast, text, text.len())? else {
+                fail .Refused(String.from(heap, "the `use` lines are not whole")?)
             }
-            let TextEdit(at:, text:) = lines.adding(heap, &self.used)
-            changes.push(Change(file:, at:, text: text.move()))
+            let TextEdit(at:, text:) = lines.adding(heap, &self.used)?
+            changes.push(Change(file:, at:, text: text.move()))?
         }
         // Stable, so what is put at one place stays in the order it was.
         self.edits.as_mut_slice().sort_by_key(|it| it.at.start())
-        let standing = Standing.new(self.program, file, &self.edits)
+        let standing = Standing.new(self.program, file, &self.edits)?
         mut next = 0_usize
         for item in ast.items() {
             let at = ast.span(text, *item)
@@ -163,18 +171,18 @@ impl Rewrite {
             mut done = at.start()
             while next < self.edits.len() && self.edits[next].at.end() <= at.end() {
                 let edit = &self.edits[next]
-                written.append(&text[done..edit.at.start()])
+                written.append(&text[done..edit.at.start()])?
                 for piece in &edit.pieces {
                     match piece {
-                        .Text(text) => written.append(text.as_str()),
+                        .Text(text) => written.append(text.as_str())?,
                         .Kept(file:, at:) =>
-                            written.append(self.program.sources.files()[*file].slice(*at)),
+                            written.append(self.program.sources.files()[*file].slice(*at))?,
                         .Short(file:, name:, ..) => {
-                            written.append(self.program.sources.files()[*file].slice(*name))
-                            written.append(":")
+                            written.append(self.program.sources.files()[*file].slice(*name))?
+                            written.append(":")?
                         },
                         .Declares(name) | .Reads(name) =>
-                            written.append(self.names[name.index].as_str()),
+                            written.append(self.names[name.index].as_str())?,
                     }
                 }
                 done = edit.at.end()
@@ -183,18 +191,20 @@ impl Rewrite {
             if written.is_empty() && done == at.start() {
                 continue
             }
-            written.append(&text[done..at.end()])
-            let written = bared(heap, written.move())
-            let tree = Ast.parse(heap, &written)
+            written.append(&text[done..at.end()])?
+            let written = bared(heap, written.move())?
+            let tree = Ast.parse(heap, &written)?
             if !tree.errors().is_empty() {
-                fail String.from(heap, "what is written would not be read as it is meant")
+                fail .Refused(
+                    String.from(heap, "what is written would not be read as it is meant")?,
+                )
             }
-            let laid_out = format_tree.format(heap, name, &tree, &written)
+            let laid_out = format_tree.format(heap, name, &tree, &written)?
             let laid_out = laid_out.as_str().strip_suffix('\n') else &laid_out
-            if difference(heap, &text[at.start()..at.end()], laid_out) is Some(edit) {
+            if difference(heap, &text[at.start()..at.end()], laid_out)? is Some(edit) {
                 let edit = edit.move()
                 let at = Span.new(at.start() + edit.at.start(), at.start() + edit.at.end())
-                changes.push(Change(file:, at:, text: edit.text.move()))
+                changes.push(Change(file:, at:, text: edit.text.move()))?
             }
         }
         assert(next == self.edits.len())
@@ -205,8 +215,8 @@ impl Rewrite {
 }
 
 /// `text` with no braces around what is all that an arm does, as an action may leave one expression of several.
-fn bared(heap: Heap, text: String) -> String {
-    let tree = Ast.parse(heap, &text)
+fn bared(heap: Heap, text: String) -> Result<String, OutOfMemory> {
+    let tree = Ast.parse(heap, &text)?
     let span_of = |token: TokenId| tree.tokens().span(&text, token)
     let written = text.as_str()
     // What goes, and what stands there then.
@@ -215,7 +225,7 @@ fn bared(heap: Heap, text: String) -> String {
         let .Arm(value:, ..) = tree.node(node) else { continue }
         let held = tree.only_expression(value) else { continue }
         let open = span_of(tree.first_token(value))
-        cuts.push((at: open, by: "", kept: Span.new(open.end(), open.end())))
+        cuts.push((at: open, by: "", kept: Span.new(open.end(), open.end())))?
         // A comment after it is one on the arm, whose comma stands before that.
         let close = span_of(tree.last_token(value))
         let end = tree.span(written, held).end()
@@ -225,20 +235,20 @@ fn bared(heap: Heap, text: String) -> String {
         } else {
             close.end()
         }
-        cuts.push((at: Span.new(end, rest), by: ",", kept: Span.new(end, close.start())))
+        cuts.push((at: Span.new(end, rest), by: ",", kept: Span.new(end, close.start())))?
     }
     if cuts.is_empty() {
-        return text.move()
+        return Ok(text.move())
     }
     cuts.as_mut_slice().sort_by_key(|it| it.at.start())
     mut out = String.new(heap)
     mut done = 0_usize
     for cut in &cuts {
-        out.append(&written[done..cut.at.start()])
-        out.append(cut.by)
-        out.append(&written[cut.kept.start()..cut.kept.end()])
+        out.append(&written[done..cut.at.start()])?
+        out.append(cut.by)?
+        out.append(&written[cut.kept.start()..cut.kept.end()])?
         done = cut.at.end()
     }
-    out.append(&written[done..])
-    out
+    out.append(&written[done..])?
+    Ok(out.move())
 }

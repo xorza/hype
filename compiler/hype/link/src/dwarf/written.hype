@@ -31,8 +31,8 @@ impl Written {
     }
 
     /// Puts the offset of the list that is put next.
-    local fn put_link(self: &mut Self, to: List) {
-        self.links.push(ListLink(at: self.entries.len(), to:))
+    local fn put_link(self: &mut Self, to: List) -> Result<(), OutOfMemory> {
+        self.links.push(ListLink(at: self.entries.len(), to:))?
         self.entries.put_u32(match to {
             .Ranges => self.ranges.len(),
             .Places => self.places.len(),

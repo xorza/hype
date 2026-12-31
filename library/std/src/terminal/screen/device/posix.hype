@@ -23,17 +23,18 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
         let has_sequences = with Env = SystemEnv() {
             match Env.var("TERM") {
                 Ok(Some("dumb")) | Ok(Some("")) | Ok(None) => false,
+                Err(.OutOfMemory) => fail .OutOfMemory,
                 _ => true,
             }
         }
         if !has_sequences {
             fail .NoSequences
         }
-        let before = terminal.mode_of(input) catch why { fail .Io(why) }
+        let before = terminal.mode_of(input)?
         let (woken:, wakes:) = match last {
             Some(last) => (woken: last.woken, wakes: last.wakes),
             None => {
-                let pipe = children.new_pipe() catch why { fail .Io(why) }
+                let pipe = children.new_pipe()?
                 (woken: isize.from(pipe.from), wakes: isize.from(pipe.to))
             },
         }

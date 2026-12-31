@@ -43,25 +43,25 @@ local fn fixups(
     segments: &[Loaded],
     data_const: Part,
     filled: &[usize],
-) -> File {
+) -> Result<File, OutOfMemory> {
     let import_count = object.imports.len()
     mut file = File.new(heap)
     // The version, where the starts are, then the imports and their names, which are
     // filled in below, the count of imports, each 4 bytes, and names that are not packed.
-    file.put_u32(0)
-    file.put_u32(FIXUPS_HEADER_LEN)
-    file.put_u32(0)
-    file.put_u32(0)
-    file.put_u32(import_count)
-    file.put_u32(1)
-    file.put_u32(0)
-    file.pad_to(FIXUPS_HEADER_LEN)
+    file.put_u32(0)?
+    file.put_u32(FIXUPS_HEADER_LEN)?
+    file.put_u32(0)?
+    file.put_u32(0)?
+    file.put_u32(import_count)?
+    file.put_u32(1)?
+    file.put_u32(0)?
+    file.pad_to(FIXUPS_HEADER_LEN)?
 
     // For each segment, where its chains are told, from here: nowhere for one with none.
     let starts = file.len()
-    file.put_u32(segments.len())
+    file.put_u32(segments.len())?
     let of_segments = file.len()
-    file.pad_to(next_multiple(of_segments + 4 * segments.len(), 8))
+    file.pad_to(next_multiple(of_segments + 4 * segments.len(), 8))?
     if !filled.is_empty() {
         let segment = segments.iter().position(|loaded| loaded.segment.name == DATA_CONST) else {
             panic("what the loader fills is in a segment")
@@ -72,40 +72,40 @@ local fn fixups(
         // This entry's length, the page, how an address is held, where the segment is in
         // the image, nothing for a 32-bit system, and for each page where its first address
         // is.
-        file.put_u32(22 + 2 * page_count)
-        file.put_u16(PAGE_SIZE)
-        file.put_u16(FIXUP_POINTER_FORMAT)
-        file.put_u64(data_const.offset)
-        file.put_u32(0)
-        file.put_u16(page_count)
+        file.put_u32(22 + 2 * page_count)?
+        file.put_u16(PAGE_SIZE)?
+        file.put_u16(FIXUP_POINTER_FORMAT)?
+        file.put_u64(data_const.offset)?
+        file.put_u32(0)?
+        file.put_u16(page_count)?
         mut nth = 0_usize
         for page in 0..page_count {
             let has_place = nth < filled.len() && filled[nth] / PAGE_SIZE == page
-            file.put_u16(if has_place { filled[nth] % PAGE_SIZE } else { FIXUP_NO_START })
+            file.put_u16(if has_place { filled[nth] % PAGE_SIZE } else { FIXUP_NO_START })?
             while nth < filled.len() && filled[nth] / PAGE_SIZE == page {
                 nth += 1
             }
         }
         let end = next_multiple(file.len(), 4)
-        file.pad_to(end)
+        file.pad_to(end)?
     }
 
     let imports = u32.from(file.len())
     mut names = File.new(heap)
-    names.put_u8(0)
+    names.put_u8(0)?
     for import in &object.imports {
         assert(names.len() < FIXUP_NAMES_LEN_MAX)
         // The number of its library, and the name's place among the names.
-        file.put_u32(libraries.number_of(*import) | names.len() << 9)
-        put_c_name(&mut names, object.text(import.name))
+        file.put_u32(libraries.number_of(*import) | names.len() << 9)?
+        put_c_name(&mut names, object.text(import.name))?
     }
     let symbols = u32.from(file.len())
-    file.put_bytes(&names.bytes)
+    file.put_bytes(&names.bytes)?
     let end = next_multiple(file.len(), 8)
-    file.pad_to(end)
+    file.pad_to(end)?
     imports.put_le(&mut file.bytes[8..])
     symbols.put_le(&mut file.bytes[12..])
-    file
+    Ok(file.move())
 }
 
 /// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
@@ -115,12 +115,12 @@ local fn filled_places(
     import_count: usize,
     addresses: usize,
     places: &[usize],
-) -> Vec<usize> {
-    mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)
+) -> Result<Vec<usize>, OutOfMemory> {
+    mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)?
     for place in places {
-        filled.push(addresses + *place)
+        filled.push(addresses + *place)?
     }
-    filled
+    Ok(filled.move())
 }
 
 /// Appends the bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
@@ -132,14 +132,14 @@ local fn put_data_const(
     addresses: &[u8],
     start: usize,
     filled: &[usize],
-) {
+) -> Result<(), OutOfMemory> {
     let part_start = file.len()
     for nth in 0..import_count {
         assert(nth < 1 << 24)
-        file.put_u64(FIXUP_BIND | nth)
+        file.put_u64(FIXUP_BIND | nth)?
     }
-    file.pad_to(part_start + start)
-    file.put_bytes(addresses)
+    file.pad_to(part_start + start)?
+    file.put_bytes(addresses)?
     let part = &mut file.bytes[part_start..]
     for nth in 0..filled.len() {
         let place = filled[nth]
@@ -149,30 +149,31 @@ local fn put_data_const(
         let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
         (held | distance << FIXUP_NEXT_BIT).put_le(&mut part[place..])
     }
+    Ok(())
 }
 
 /// Three segments with no address before the one of two pages, and one after it.
 @when(test)
-fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> File {
+fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> Result<File, OutOfMemory> {
     let part = Part(offset: 3 * PAGE_SIZE, size: PAGE_SIZE + SLOT_LEN)
     mut segments = Vec<Loaded>.new(heap)
     for name in &["a", "b", "c", DATA_CONST, "d"] {
-        segments.push(Loaded(segment: Segment.of(*name, part, 0, 0), sections: Vec.new(heap)))
+        segments.push(Loaded(segment: Segment.of(*name, part, 0, 0), sections: Vec.new(heap)))?
     }
     let libraries = Libraries.new(heap, object) catch _ { panic("one library is loaded") }
     fixups(heap, object, &libraries, &segments, part, filled)
 }
 
-test "the 2049th import starts a chain of its own" fn(heap: Heap) {
+test "the 2049th import starts a chain of its own" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
     for nth in 0..2049_u32 {
-        let name = String.from(heap, "f${nth}")
-        object.add_import(&name, LIB_SYSTEM).drop()
+        let name = String.from(heap, "f${nth}")?
+        object.add_import(&name, LIB_SYSTEM)?.drop()
     }
     // A page of 16 KiB holds 2048 of 8 bytes.
-    let filled = filled_places(heap, 2049, 2049 * SLOT_LEN, &[])
+    let filled = filled_places(heap, 2049, 2049 * SLOT_LEN, &[])?
     assert(filled.len() == 2049)
-    let file = of_two_pages(heap, &object, &filled)
+    let file = of_two_pages(heap, &object, &filled)?
     let bytes = file.bytes.as_slice()
     // The starts are told from 32 on: their number, five of 4 bytes, the fourth of the one with addresses, which
     // begins at 32 + 24.
@@ -190,27 +191,30 @@ test "the 2049th import starts a chain of its own" fn(heap: Heap) {
     assert(u32.from_le(&bytes[8..]) == 84)
 
     mut slots = File.new(heap)
-    put_data_const(&mut slots, 2049, &[], 2049 * SLOT_LEN, &filled)
+    put_data_const(&mut slots, 2049, &[], 2049 * SLOT_LEN, &filled)?
     let bytes = slots.bytes.as_slice()
     // The next is two units of 4 bytes on, and the last of a page has none.
     assert(usize.from_le(&bytes[2046 * 8..]) == 1 << 63 | 2 << 51 | 2046)
     assert(usize.from_le(&bytes[2047 * 8..]) == 1 << 63 | 2047)
     assert(usize.from_le(&bytes[2048 * 8..]) == 1 << 63 | 2048)
+    Ok(())
 }
 
-test "an address on each side of a page's end is in a chain of its own" fn(heap: Heap) {
+test "an address on each side of a page's end is in a chain of its own" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
-    object.add_import("f", LIB_SYSTEM).drop()
+    object.add_import("f", LIB_SYSTEM)?.drop()
     mut addresses = File.new(heap)
-    addresses.put_u64(BASE + 0x10)
-    addresses.put_u64(BASE + 0x20)
+    addresses.put_u64(BASE + 0x10)?
+    addresses.put_u64(BASE + 0x20)?
     let start = PAGE_SIZE - SLOT_LEN
-    let filled = filled_places(heap, 1, start, &[0, 8])
-    assert(filled == Vec.from(heap, [0, 0x3ff8, 0x4000]))
+    let filled = filled_places(heap, 1, start, &[0, 8])?
+    assert(filled == Vec.from(heap, [0, 0x3ff8, 0x4000])?)
     // The places count from where the part starts in its file.
     mut file = File.new(heap)
-    file.put_u64(1)
-    put_data_const(&mut file, 1, &addresses.bytes, start, &filled)
+    file.put_u64(1)?
+    put_data_const(&mut file, 1, &addresses.bytes, start, &filled)?
     assert(usize.from_le(&file.bytes) == 1)
     let bytes = &file.bytes[8..]
     // The import, and 0x3ff8 bytes on the next: 4094 units of 4.
@@ -219,27 +223,29 @@ test "an address on each side of a page's end is in a chain of its own" fn(heap:
     assert(usize.from_le(&bytes[0x4000..]) == 0x20)
 
     // The first pages start at their first byte, and a page with no address says so.
-    let both = of_two_pages(heap, &object, &filled)
+    let both = of_two_pages(heap, &object, &filled)?
     assert(u32.from_le(&both.bytes[76..]) == 2)
     assert(u32.from_le(&both.bytes[80..]) == 0)
-    let first = of_two_pages(heap, &object, &filled[..2])
+    let first = of_two_pages(heap, &object, &filled[..2])?
     assert(u32.from_le(&first.bytes[80..]) == 0xffff)
     // With no address no segment is told of, and the import follows.
-    let none = of_two_pages(heap, &object, &[])
+    let none = of_two_pages(heap, &object, &[])?
     assert(u32.from_le(&none.bytes[48..]) == 0)
     assert(u32.from_le(&none.bytes[8..]) == 56)
+    Ok(())
 }
 
-test "an import's name is found by 23 bits" fn(heap: Heap) {
+test "an import's name is found by 23 bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
     // Behind a zero, this name's underscore and its end, the next is at 2^23 - 1.
     mut name = String.new(heap)
     for _ in 0..(1_u32 << 23) - 4 {
-        name.append('a')
+        name.append('a')?
     }
-    object.add_import(&name, LIB_SYSTEM).drop()
-    object.add_import("g", LIB_SYSTEM).drop()
-    let file = of_two_pages(heap, &object, &[])
+    object.add_import(&name, LIB_SYSTEM)?.drop()
+    object.add_import("g", LIB_SYSTEM)?.drop()
+    let file = of_two_pages(heap, &object, &[])?
     assert(u32.from_le(&file.bytes[56..]) == 1 | 1 << 9)
     assert(u32.from_le(&file.bytes[60..]) == 1 | 0x7f_ffff << 9)
+    Ok(())
 }

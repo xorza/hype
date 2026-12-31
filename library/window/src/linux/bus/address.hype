@@ -12,22 +12,24 @@ use std.percent
 comptime PATH_AT = 2_u32
 
 /// Connects to the first that answers of those that the environment names, or to where systemd has it where it names none.
-pub fn connect(heap: Heap) -> Option<File> {
-    unsafe {
+pub fn connect(heap: Heap) -> Result<Option<File>, OutOfMemory> {
+    Ok(unsafe {
         if system.getenv("DBUS_SESSION_BUS_ADDRESS\0".as_bytes().as_ptr()) is Some(named) {
             for one in text(named).split(';') {
-                if socket_of(heap, one) is Some((address:, len:)) &&
+                if socket_of(heap, one)? is Some((address:, len:)) &&
                         connect_to(&address, len) is Some(file) {
-                    return Some(file.move())
+                    return Ok(Some(file.move()))
                 }
             }
-            return None
+            return Ok(None)
         }
-        let folder = text(system.getenv("XDG_RUNTIME_DIR\0".as_bytes().as_ptr())?)
-        let path = String.from(heap, "${folder}/bus")
-        let (address:, len:) = address_of(&path, false)?
+        let folder = text(
+            (system.getenv("XDG_RUNTIME_DIR\0".as_bytes().as_ptr()) else { return Ok(None) }),
+        )
+        let path = String.from(heap, "${folder}/bus")?
+        let (address:, len:) = (address_of(&path, false) else { return Ok(None) })
         connect_to(&address, len)
-    }
+    })
 }
 
 unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option<File> {
@@ -46,16 +48,23 @@ unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option<File> {
 }
 
 /// None of one that is no socket of this machine by a name.
-fn socket_of(heap: Heap, one: &Str) -> Option<(address: sockaddr_un, len: u32)> {
-    for part in one.strip_prefix("unix:")?.split(',') {
-        let (before:, after:) = part.split_once('=')?
+fn socket_of(
+    heap: Heap,
+    one: &Str,
+) -> Result<Option<(address: sockaddr_un, len: u32)>, OutOfMemory> {
+    let parts = one.strip_prefix("unix:") else { return Ok(None) }
+    for part in parts.split(',') {
+        let (before:, after:) = (part.split_once('=') else { return Ok(None) })
         let is_abstract = before == "abstract"
         if before == "path" || is_abstract {
-            let path = percent.read(heap, after) catch _ { return None }
-            return address_of(&path, is_abstract)
+            return match percent.read(heap, after) {
+                Ok(path) => Ok(address_of(&path, is_abstract)),
+                Err(.OutOfMemory) => fail OutOfMemory(),
+                Err(_) => Ok(None),
+            }
         }
     }
-    None
+    Ok(None)
 }
 
 /// An abstract name follows a zero and ends where the address does.
@@ -71,13 +80,13 @@ fn address_of(path: &Str, is_abstract: bool) -> Option<(address: sockaddr_un, le
     Some((address:, len: PATH_AT + u32.from(if is_abstract { end } else { end + 1 })))
 }
 
-test "an address names a socket" fn(heap: Heap) {
+test "an address names a socket" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (one:, start:, len:) in &[
         (one: "unix:path=/run/a%20b,guid=01", start: "/run/a b", len: 11_u32),
         (one: "unix:guid=01,path=/r", start: "/r", len: 5),
         (one: "unix:abstract=/tmp/x", start: "\0/tmp/x", len: 9),
     ] {
-        let (address:, len: found) = (socket_of(heap, *one) else { return assert(false) })
+        let (address:, len: found) = (socket_of(heap, *one)? else { return Ok(assert(false)) })
         assert(address.sun_family == 1)
         assert(address.sun_path.as_slice().starts_with(start.as_bytes()))
         assert(address.sun_path[start.len()] == 0)
@@ -92,13 +101,14 @@ test "an address names a socket" fn(heap: Heap) {
         "unix:path=%zz",
         "path=/a",
     ] {
-        assert(socket_of(heap, *one) is None)
+        assert(socket_of(heap, *one)? is None)
     }
-    mut long = String.from(heap, "unix:path=")
+    mut long = String.from(heap, "unix:path=")?
     for _ in 0_i32..107 {
-        long.append("a")
+        long.append("a")?
     }
-    assert(socket_of(heap, &long) is Some((len: 110, ..)))
-    long.append("a")
-    assert(socket_of(heap, &long) is None)
+    assert(socket_of(heap, &long)? is Some((len: 110, ..)))
+    long.append("a")?
+    assert(socket_of(heap, &long)? is None)
+    Ok(())
 }

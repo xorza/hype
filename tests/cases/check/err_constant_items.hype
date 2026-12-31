@@ -62,21 +62,22 @@ fn pick<K: Keep>(keep: &K, item: K.Item) -> K.Item { keep.pick(item) }
 
 fn fill<K: Keep>(keep: &K, slot: &mut K.Item, item: K.Item) { *slot = keep.pick(item) }
 
-fn local(heap: Heap) -> usize {
+fn local(heap: Heap) -> Result<usize, OutOfMemory> {
     mut slot = "none"
     let kept = {
-        let text = String.from(heap, "text")
-        let other = String.from(heap, "other")
+        let text = String.from(heap, "text")?
+        let other = String.from(heap, "other")?
         fill(&Digits(), &mut slot, other.as_str())
         pick(&Digits(), text.as_str())
     }
-    slot.len() + kept.len()
+    Ok(slot.len() + kept.len())
 }
 
-fn changed(heap: Heap) {
-    mut text = String.from(heap, "text")
+fn changed(heap: Heap) -> Result<(), OutOfMemory> {
+    mut text = String.from(heap, "text")?
     pick(&Digits(), text.as_str()).drop()
-    text = String.from(heap, "other")
+    text = String.from(heap, "other")?
+    Ok(())
 }
 
 fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
@@ -107,11 +108,12 @@ fn inside_fits() -> &Str {
     give(|| pick(&Digits(), word))
 }
 
-fn inside(heap: Heap) {
-    let text = String.from(heap, "text")
+fn inside(heap: Heap) -> Result<(), OutOfMemory> {
+    let text = String.from(heap, "text")?
     let word = text.as_str()
     let named = || pick(&Digits(), word).drop()
     named()
+    Ok(())
 }
 
 fn of_param_inside(text: &Str) { run(|| run(|| pick(&Digits(), text).drop())) }

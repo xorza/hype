@@ -16,26 +16,45 @@ export enum CodegenError {
     FrameTooLarge(instance: InstanceId),
     /// A function with more code than its branches reach across.
     FunctionTooLarge(instance: InstanceId),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for CodegenError {
+    fn from(_error: OutOfMemory) -> CodegenError {
+        CodegenError.OutOfMemory
+    }
+}
+
+impl From<Unbuilt> for CodegenError {
+    fn from(cause: Unbuilt) -> CodegenError {
+        if cause == .OutOfMemory { CodegenError.OutOfMemory } else { CodegenError.Unbuilt(cause) }
+    }
 }
 
 impl CodegenError {
     /// The error as a reader sees it, at the name of the function it is about.
-    export fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    export fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         let heap = program.heap
         match *self {
-            .Unsupported(target) => Diagnostic.error(
-                heap,
-                .Nowhere,
-                String.from(heap, "no code is generated for `${target}` yet"),
+            .OutOfMemory => fail OutOfMemory(),
+            .Unsupported(target) => Ok(
+                Diagnostic.error(
+                    heap,
+                    .Nowhere,
+                    String.from(heap, "no code is generated for `${target}` yet")?,
+                ),
             ),
             .Unbuilt(cause) => cause.diagnostic(program),
             .FrameTooLarge(instance) => {
                 let instance = program.instances[instance]
                 let name = instance_name(program, instance)
-                Diagnostic.error(
-                    heap,
-                    .Span(program.def_location(instance.def)),
-                    String.from(heap, "`${name}` holds 16 MiB of locals or more"),
+                Ok(
+                    Diagnostic.error(
+                        heap,
+                        .Span(program.def_location(instance.def)),
+                        String.from(heap, "`${name}` holds 16 MiB of locals or more")?,
+                    ),
                 )
             },
             .FunctionTooLarge(instance) => {
@@ -46,10 +65,12 @@ impl CodegenError {
                     .X86_64 => "2 GiB",
                 }
                 let name = instance_name(program, instance)
-                Diagnostic.error(
-                    heap,
-                    .Span(program.def_location(instance.def)),
-                    String.from(heap, "`${name}` is more than ${most} of code"),
+                Ok(
+                    Diagnostic.error(
+                        heap,
+                        .Span(program.def_location(instance.def)),
+                        String.from(heap, "`${name}` is more than ${most} of code")?,
+                    ),
                 )
             },
         }

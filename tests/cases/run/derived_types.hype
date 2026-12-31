@@ -42,10 +42,11 @@ impl<T> Columns<T> {
     fn new(heap: Heap) -> Self {
         Self(comptime for f in T.fields { f.name: Vec.new(heap) })
     }
-    fn push(self: &mut Self, value: T) {
+    fn push(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
         comptime for f in T.fields {
-            self.field<f.name>().push(value.field<f.name>().move())
+            self.field<f.name>().push(value.field<f.name>().move())?
         }
+        Ok(())
     }
     fn len(self: &Self) -> usize {
         comptime for f in Self.fields {
@@ -96,17 +97,17 @@ struct Two { a: Loud, b: Loud }
 
 struct World { players: Columns<Player>, n: Networked<Player> }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     all(heap, |n| Out.print("end ${n}"))
 }
 
-fn all{Out}(heap: Heap, say: &fn(i32)) {
+fn all{Out}(heap: Heap, say: &fn(i32)) -> Result<(), OutOfMemory> {
     let value = 14_i32
     Out.print(*first(&value))
     mut cols = Columns<Player>.new(heap)
-    cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
-    cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))
-    cols.hp.push(100)
+    cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))?
+    cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))?
+    cols.hp.push(100)?
     Out.print(cols.len())
     Out.print(cols.name[1])
     Out.print(cols.hp[2])
@@ -128,4 +129,5 @@ fn all{Out}(heap: Heap, say: &fn(i32)) {
         Shape.Dot => { },
     }
     Out.print(Vec2.zero().y)
+    Ok(())
 }

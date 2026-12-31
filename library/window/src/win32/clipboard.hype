@@ -32,56 +32,69 @@ impl Clipboard {
         Clipboard(heap:, given: None, is_asked: false, tries: 0)
     }
 
-    pub unsafe fn set(self: &mut Self, window: isize, text: &Str) -> Option<Event> {
-        self.given = Some(String.from(self.heap, text))
+    pub unsafe fn set(
+        self: &mut Self,
+        window: isize,
+        text: &Str,
+    ) -> Result<Option<Event>, OutOfMemory> {
+        self.given = Some(String.from(self.heap, text)?)
         self.tries = 0
-        unsafe { self.go_on(window) }
+        Ok(unsafe { self.go_on(window)? })
     }
 
-    pub unsafe fn ask(self: &mut Self, window: isize) -> Option<Event> {
+    pub unsafe fn ask(self: &mut Self, window: isize) -> Result<Option<Event>, OutOfMemory> {
         self.is_asked = true
         self.tries = 0
-        unsafe { self.go_on(window) }
+        Ok(unsafe { self.go_on(window)? })
     }
 
     /// Does what is asked of it, or has the timer of `window` try it again. It gives what the program is to be told, as Windows may
     /// call a window's function while it asks another program for the text.
-    pub unsafe fn go_on(self: &mut Self, window: isize) -> Option<Event> {
-        unsafe {
+    pub unsafe fn go_on(self: &mut Self, window: isize) -> Result<Option<Event>, OutOfMemory> {
+        Ok(unsafe {
             if self.given is None && !self.is_asked {
                 KillTimer(window, TIMER).drop()
-                return None
+                return Ok(None)
             }
             let is_open = OpenClipboard(window) != 0
             self.tries += 1
             if !is_open && self.tries < TRIES_MAX {
                 SetTimer(window, TIMER, AGAIN_MS, 0).drop()
-                return None
+                return Ok(None)
             }
             KillTimer(window, TIMER).drop()
-            if replace(&mut self.given, None) is Some(text) && is_open {
-                give(self.heap, &text)
+            let text = replace(&mut self.given, None)
+            let is_asked = replace(&mut self.is_asked, false)
+            if !is_open {
+                return Ok(if is_asked { Some(.ClipboardRead(None)) } else { None })
             }
-            mut told: Option<Event> = None
-            if self.is_asked {
-                self.is_asked = false
-                let text = if is_open { read(self.heap) } else { None }
-                told = Some(.ClipboardRead(text.move()))
-            }
-            if is_open {
-                CloseClipboard().drop()
-            }
-            told.move()
+            let told = use_open(self.heap, text.move(), is_asked)
+            CloseClipboard().drop()
+            told.move()?
+        })
+    }
+}
+
+/// Gives `text` to a clipboard that is open, and reads it where it `is_asked` for.
+unsafe fn use_open(
+    heap: Heap,
+    text: Option<String>,
+    is_asked: bool,
+) -> Result<Option<Event>, OutOfMemory> {
+    unsafe {
+        if text.move() is Some(text) {
+            give(heap, &text)?
         }
+        if is_asked { Ok(Some(.ClipboardRead(read(heap)?))) } else { Ok(None) }
     }
 }
 
 /// Of a clipboard that is open.
-unsafe fn give(heap: Heap, text: &Str) {
-    let units = wide(heap, &with_returns(heap, text))
+unsafe fn give(heap: Heap, text: &Str) -> Result<(), OutOfMemory> {
+    let units = wide(heap, &with_returns(heap, text)?)?
     unsafe {
         let memory = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
-        let to = GlobalLock(memory) else { return }
+        let to = GlobalLock(memory) else { return Ok(()) }
         for (at:, item:) in units.iter().enumerate() {
             to.add(at).write(*item)
         }
@@ -92,58 +105,60 @@ unsafe fn give(heap: Heap, text: &Str) {
             GlobalFree(memory).drop()
         }
     }
+    Ok(())
 }
 
-unsafe fn read(heap: Heap) -> Option<String> {
-    unsafe {
+unsafe fn read(heap: Heap) -> Result<Option<String>, OutOfMemory> {
+    Ok(unsafe {
         let memory = GetClipboardData(user32.CF_UNICODETEXT)
         if memory == 0 {
-            return None
+            return Ok(None)
         }
-        let from = GlobalLock(memory)?
+        let from = GlobalLock(memory) else { return Ok(None) }
         let text = narrow(heap, slice.from_parts(from, GlobalSize(memory) / 2))
         GlobalUnlock(memory).drop()
-        Some(without_returns(heap, &text))
-    }
+        Some(without_returns(heap, &text.move()?)?)
+    })
 }
 
 /// Windows' programs end a line in the clipboard by two characters, and those of this library by one, as everywhere.
-fn with_returns(heap: Heap, text: &Str) -> String {
+fn with_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     mut given = String.new(heap)
     mut before = ' '
     for it in text.chars() {
         if it == '\n' && before != '\r' {
-            given.append('\r')
+            given.append('\r')?
         }
-        given.append(it)
+        given.append(it)?
         before = it
     }
-    given.move()
+    Ok(given.move())
 }
 
-fn without_returns(heap: Heap, text: &Str) -> String {
+fn without_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     mut read = String.new(heap)
     mut is_held = false
     for it in text.chars() {
         if is_held && it != '\n' {
-            read.append('\r')
+            read.append('\r')?
         }
         is_held = it == '\r'
         if !is_held {
-            read.append(it)
+            read.append(it)?
         }
     }
     if is_held {
-        read.append('\r')
+        read.append('\r')?
     }
-    read.move()
+    Ok(read.move())
 }
 
 test "a line ends as the system has it in the clipboard, and by one character for the program" fn(
     heap: Heap,
-) {
-    assert(with_returns(heap, "a\nb\r\nc\n\n").as_str() == "a\r\nb\r\nc\r\n\r\n")
-    assert(without_returns(heap, "a\r\nb\nc\r\n\r\n").as_str() == "a\nb\nc\n\n")
+) -> Result<(), OutOfMemory> {
+    assert(with_returns(heap, "a\nb\r\nc\n\n")?.as_str() == "a\r\nb\r\nc\r\n\r\n")
+    assert(without_returns(heap, "a\r\nb\nc\r\n\r\n")?.as_str() == "a\nb\nc\n\n")
     // One alone is no end of a line.
-    assert(without_returns(heap, "a\rb\r\r\n\r").as_str() == "a\rb\r\n\r")
+    assert(without_returns(heap, "a\rb\r\r\n\r")?.as_str() == "a\rb\r\n\r")
+    Ok(())
 }

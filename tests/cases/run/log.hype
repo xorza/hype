@@ -38,13 +38,13 @@ fn serve{Log}(path: &Str, status: u16) {
     Log.debug("nothing kept", ())
 }
 
-fn kept{Out}(heap: Heap) {
+fn kept{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let log = KeptLog.new(heap)
     with Log = &log {
         serve("/a", 200)
         // By their names, whichever is written first.
         Log.error("not saved", (why: "full", at: Time.from_unix(0, 0), by: "é"))
-        Log.warn("texts of ${2_u8} fields", (b: String.from(heap, "a b"), a: ""))
+        Log.warn("texts of ${2_u8} fields", (b: String.from(heap, "a b")?, a: ""))
         // Each of these would be more than a line, or more than a field.
         Log.info("a=1\n2026", (text: "x status=500", next: "a\nb", quote: "\"", esc: "\x1b[2J"))
         Log.info("say \"hi\"", (tab: "a\tb", back: "a\\b", dollar: "\${a}", eq: "="))
@@ -65,16 +65,17 @@ fn kept{Out}(heap: Heap) {
         }
         with Log = NoLog() { Log.error("nobody hears", ()) }
     }
-    Out.print(log.lines())
+    Out.print(log.lines()?)
     Out.print(
         "${log.has(Level.Info, "served")} ${log.has(Level.Debug, "served")} ${log.has(Level.Info, "serve")}",
     )
+    Ok(())
 }
 
 /// Prints what was logged with no times, each of which is held to be of now.
-fn told{Clock, Out}(heap: Heap, text: &Str, from: Time) {
-    let from = String.from(heap, from)
-    let to = String.from(heap, Clock.time())
+fn told{Clock, Out}(heap: Heap, text: &Str, from: Time) -> Result<(), OutOfMemory> {
+    let from = String.from(heap, from)?
+    let to = String.from(heap, Clock.time())?
     for line in text.lines() {
         let (before: time, after: rest) = (line.split_once(' ') else { panic("a line has a time") })
         // To the second: `2026-12-26T10:21:08.114Z`.
@@ -85,6 +86,7 @@ fn told{Clock, Out}(heap: Heap, text: &Str, from: Time) {
         assert(time.ends_with('Z'))
         Out.print(rest)
     }
+    Ok(())
 }
 
 /// A form of the program's own.
@@ -109,7 +111,7 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     // More than goes out at once.
     mut long = String.new(heap)
     for _ in 0..500_u32 {
-        long.append("0123456789")
+        long.append("0123456789")?
     }
     // Empty, whatever a run that was stopped has left there.
     File.open{Fs}(path, OpenMode.Write)?.close{Fs}()
@@ -129,7 +131,7 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     mut others = String.new(heap)
     mut count = 0_u32
     mut last = ""
-    let end = String.from(heap, " info many long=${long}")
+    let end = String.from(heap, " info many long=${long}")?
     for line in text.as_str().lines() {
         // Threads that log at once keep the order of their times too.
         assert(last <= &line[..24])
@@ -138,10 +140,10 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
             assert(line.len() == 24 + end.as_str().len())
             count += 1
         } else {
-            others.append("${line}\n")
+            others.append("${line}\n")?
         }
     }
-    told(heap, others.as_str(), start)
+    told(heap, others.as_str(), start)?
     Out.print("${count} long lines are whole")
     let file = File.open{Fs}(path, OpenMode.Append)?
     defer file.move().close{Fs}()
@@ -156,6 +158,6 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
 }
 
 fn main{Clock, Fs, Log, Out, Threads}(heap: Heap) -> Result<(), IoError> {
-    kept(heap)
+    kept(heap)?
     file(heap)
 }

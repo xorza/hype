@@ -192,7 +192,7 @@ impl Made {
     }
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let both = Both(keep: Small(x: 1), item: 2)
     let other = Both(keep: Small(x: 1), item: 3)
     Out.print("${both == other} ${both == both}")
@@ -205,8 +205,8 @@ fn main{Out}(heap: Heap) {
     let rows: Rows<Point, Small> = Rows<Point, Small>(x: Some(1), y: None, last: Some(5))
     Out.print("${rows.x} ${rows.last}")
     mut texts = Vec<String>.new(heap)
-    texts.push(String.from(heap, "a"))
-    texts.push(String.from(heap, "b"))
+    texts.push(String.from(heap, "a")?)?
+    texts.push(String.from(heap, "b")?)?
     mut names = Names(texts: texts.move())
     let one = names.next() else String.new(heap)
     Out.print("${first(Held.More(first: one.move(), rest: names.move()))}")
@@ -237,4 +237,5 @@ fn main{Out}(heap: Heap) {
     Out.print("${peeks.a.held} ${peeks.b.held}")
     let twice = Made.twice(7_i32)
     Out.print("${Made.from_maker(6_i32).from} ${twice.a.from + twice.b.from}")
+    Ok(())
 }

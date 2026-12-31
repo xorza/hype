@@ -67,12 +67,12 @@ impl Scopes {
     }
 
     /// Has `locals`, whose storage has begun, end with the innermost scope.
-    local fn hold(self: &mut Self, locals: &[LocalId]) {
+    local fn hold(self: &mut Self, locals: &[LocalId]) -> Result<(), OutOfMemory> {
         self.live.push_all(locals)
     }
 
     /// The scope of what is written at `node` begins, its locals from here on.
-    local fn open(self: &mut Self, node: NodeId) {
+    local fn open(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         let live = self.live.len()
         self.scopes.push(Scope(live:, temps: live, defers: self.defers.len(), node:))
     }
@@ -90,7 +90,7 @@ impl Scopes {
     }
 
     /// Has `call` run where the innermost scope is left.
-    local fn put_off(self: &mut Self, call: ExprId) {
+    local fn put_off(self: &mut Self, call: ExprId) -> Result<(), OutOfMemory> {
         self.defers.push(call)
     }
 
@@ -99,7 +99,7 @@ impl Scopes {
         Loop(next:, exit:, live:, scopes: self.scopes.len())
     }
 
-    local fn enter_loop(self: &mut Self, around: Loop) {
+    local fn enter_loop(self: &mut Self, around: Loop) -> Result<(), OutOfMemory> {
         self.loops.push(around)
     }
 
@@ -121,83 +121,102 @@ impl Scopes {
 
 /// A local of its own for a value in between, which lives to the end of the scope the
 /// lowering stands in. `node` is what needs it.
-local fn temp(lowerer: &mut Lowerer, ty: TyId, node: NodeId) -> Place {
-    let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))
-    begin(lowerer, local, node)
-    Place.whole(local)
+local fn temp(lowerer: &mut Lowerer, ty: TyId, node: NodeId) -> Result<Place, OutOfMemory> {
+    let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))?
+    begin(lowerer, local, node)?
+    Ok(Place.whole(local))
 }
 
 /// The storage of a local begins, to end with the scope the lowering stands in.
-local fn begin(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
-    lowerer.builder.begin_storage(local, node)
+local fn begin(lowerer: &mut Lowerer, local: LocalId, node: NodeId) -> Result<(), OutOfMemory> {
+    lowerer.builder.begin_storage(local, node)?
     lowerer.scopes.live.push(local)
 }
 
 /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
-local fn forget(lowerer: &mut Lowerer, ty: TyId, value: Operand, node: NodeId) {
-    let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))
-    lowerer.builder.begin_storage(local, node)
-    lowerer.builder.push(Place.whole(local), .Use(value), node)
+local fn forget(
+    lowerer: &mut Lowerer,
+    ty: TyId,
+    value: Operand,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
+    let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))?
+    lowerer.builder.begin_storage(local, node)?
+    lowerer.builder.push(Place.whole(local), .Use(value), node)?
     lowerer.builder.end_storage(local, node)
 }
 
 /// A local ends: the value it holds, then its storage. `node` is what ends it.
-fn end_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
+fn end_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) -> Result<(), OutOfMemory> {
     assert(lowerer.builder.is_settled())
-    drop_local(lowerer, local, node)
+    drop_local(lowerer, local, node)?
     lowerer.builder.end_storage(local, node)
 }
 
 /// The value a local holds ends, where its type has one that does.
-fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
+fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) -> Result<(), OutOfMemory> {
     if needs_drop(lowerer.program, lowerer.builder.locals[local].ty) {
-        lowerer.builder.drop_place(Place.whole(local), node)
+        lowerer.builder.drop_place(Place.whole(local), node)?
     }
+    Ok(())
 }
 
 /// `value.drop()`, at `node`: the value ends here, and what it was made with ends with the statement.
-local fn lower_drop(lowerer: &mut Lowerer, heap: Heap, value: ExprId, node: NodeId) {
+local fn lower_drop(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    value: ExprId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     let ty = lowerer.ty(value)
     if !needs_drop(lowerer.program, ty) {
-        lowerer.lower(heap, value, .Discard)
-        return
+        lowerer.lower(heap, value, .Discard)?
+        return Ok(())
     }
     let nth = lowerer.scopes.mark()
-    let dropped = temp(lowerer, ty, lowerer.hir.tables.nodes[value])
-    lowerer.lower(heap, value, .Init(dropped))
-    end_local(lowerer, dropped.local, node)
+    let dropped = temp(lowerer, ty, lowerer.hir.tables.nodes[value])?
+    lowerer.lower(heap, value, .Init(dropped))?
+    end_local(lowerer, dropped.local, node)?
     assert(lowerer.scopes.live.remove(nth) == dropped.local)
+    Ok(())
 }
 
 /// Ends the locals that began after the first `mark` did, the last first, on a way out
 /// of their scopes that leaves what is written after it to them.
-local fn end_above(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
+local fn end_above(lowerer: &mut Lowerer, mark: usize, node: NodeId) -> Result<(), OutOfMemory> {
     end_run(lowerer, Run.new(mark, lowerer.scopes.live.len()), node)
 }
 
 /// Ends a run of `live`, the last first.
-fn end_run(lowerer: &mut Lowerer, run: Run, node: NodeId) {
+fn end_run(lowerer: &mut Lowerer, run: Run, node: NodeId) -> Result<(), OutOfMemory> {
     for nth in (run.start()..run.end()).rev() {
-        end_local(lowerer, lowerer.scopes.live[nth], node)
+        end_local(lowerer, lowerer.scopes.live[nth], node)?
     }
+    Ok(())
 }
 
 /// Leaves the scopes from the `depth`th in, and ends the locals from the first `mark`
 /// on, on a way out that leaves what is written after it to them: in each scope, the
 /// innermost first, what its statement is made with, then its deferred calls, the last
 /// first, then its bindings.
-local fn leave_scopes(lowerer: &mut Lowerer, heap: Heap, depth: usize, mark: usize, node: NodeId) {
+local fn leave_scopes(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    depth: usize,
+    mark: usize,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
     for nth in (depth..lowerer.scopes.scopes.len()).rev() {
         let scope = lowerer.scopes.scopes[nth]
         let (live_end:, defers_end:) = match lowerer.scopes.scopes.as_slice().get(nth + 1) {
             Some(inner) => (live_end: inner.live, defers_end: inner.defers),
             None => (live_end: lowerer.scopes.live.len(), defers_end: lowerer.scopes.defers.len()),
         }
-        end_run(lowerer, Run.new(scope.temps, live_end), node)
+        end_run(lowerer, Run.new(scope.temps, live_end), node)?
         for defer_ in (scope.defers..defers_end).rev() {
-            lower_deferred(lowerer, heap, lowerer.scopes.defers[defer_])
+            lower_deferred(lowerer, heap, lowerer.scopes.defers[defer_])?
         }
-        end_run(lowerer, Run.new(scope.live, scope.temps), node)
+        end_run(lowerer, Run.new(scope.live, scope.temps), node)?
     }
     let end = match lowerer.scopes.scopes.as_slice().get(depth) {
         Some(scope) => scope.live,
@@ -207,35 +226,38 @@ local fn leave_scopes(lowerer: &mut Lowerer, heap: Heap, depth: usize, mark: usi
 }
 
 /// A deferred call, run where its block is left.
-fn lower_deferred(lowerer: &mut Lowerer, heap: Heap, call: ExprId) {
+fn lower_deferred(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Result<(), OutOfMemory> {
     let mark = lowerer.scopes.live.len()
-    lowerer.lower(heap, call, .Discard)
+    lowerer.lower(heap, call, .Discard)?
     exit_to(lowerer, mark, lowerer.hir.tables.nodes[call])
 }
 
 /// The innermost scope ends where its last statement did: its deferred calls, then its
 /// bindings.
-local fn close_scope(lowerer: &mut Lowerer, heap: Heap) {
+local fn close_scope(lowerer: &mut Lowerer, heap: Heap) -> Result<(), OutOfMemory> {
     let scope = lowerer.scopes.innermost()
     assert(scope.temps == lowerer.scopes.live.len())
     for defer_ in (scope.defers..lowerer.scopes.defers.len()).rev() {
-        lower_deferred(lowerer, heap, lowerer.scopes.defers[defer_])
+        lower_deferred(lowerer, heap, lowerer.scopes.defers[defer_])?
     }
     lowerer.scopes.defers.truncate(scope.defers)
-    exit_to(lowerer, scope.live, scope.node)
+    exit_to(lowerer, scope.live, scope.node)?
     lowerer.scopes.scopes.pop().drop()
+    Ok(())
 }
 
 /// Ends the scope of the locals that began after the first `mark` did.
-local fn exit_to(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
-    end_above(lowerer, mark, node)
+local fn exit_to(lowerer: &mut Lowerer, mark: usize, node: NodeId) -> Result<(), OutOfMemory> {
+    end_above(lowerer, mark, node)?
     lowerer.scopes.live.truncate(mark)
+    Ok(())
 }
 
 /// The parameters end, the last first, where the function returns: their values, as
 /// their storage is the call's.
-local fn end_params(lowerer: &mut Lowerer, node: NodeId) {
+local fn end_params(lowerer: &mut Lowerer, node: NodeId) -> Result<(), OutOfMemory> {
     for nth in (0..lowerer.param_count).rev() {
-        drop_local(lowerer, Mir.param(nth), node)
+        drop_local(lowerer, Mir.param(nth), node)?
     }
+    Ok(())
 }

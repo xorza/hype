@@ -4,7 +4,7 @@ use clock.Instant
 use core.alloc.Alloc
 use core.io_error.IoError
 use core.path
-use env.{Env, VarError}
+use env.Env
 use fs.Fs
 use log.logged.Logged
 use platform.buffer.new_buffer
@@ -79,7 +79,7 @@ fn read_outputs<A: Alloc>{Processes}(
         if count > bytes_max - into.len() {
             fail .TooLarge
         }
-        into.push_all(&piece.as_slice()[..count])
+        into.push_all(&piece.as_slice()[..count])?
     }
 }
 
@@ -98,6 +98,8 @@ export enum OutputError {
     Io(error: IoError),
     /// It wrote more than it was allowed, and was stopped.
     TooLarge,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for OutputError {
@@ -105,13 +107,20 @@ impl Show for OutputError {
         match *self {
             .Io(error) => error.show(out),
             .TooLarge => out.write("the program writes more than is allowed"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for OutputError {
+    fn from(_error: OutOfMemory) -> OutputError {
+        OutputError.OutOfMemory
     }
 }
 
 impl From<IoError> for OutputError {
     fn from(error: IoError) -> OutputError {
-        OutputError.Io(error)
+        if error == .OutOfMemory { OutputError.OutOfMemory } else { OutputError.Io(error) }
     }
 }
 
@@ -266,12 +275,12 @@ export enum StopError {
 export fn find_program<A: Alloc + Copy>{Env, Fs}(
     alloc: A,
     name: &Str,
-) -> Result<Option<String<A>>, VarError> {
-    let file = String.from(alloc, "${name}${PROGRAM_END}")
+) -> Result<Option<String<A>>, IoError> {
+    let file = String.from(alloc, "${name}${PROGRAM_END}")?
     let list = Env.var("PATH")? else { return Ok(None) }
-    for folder in &folders_of(alloc, list, FOLDERS_PART) {
+    for folder in &folders_of(alloc, list, FOLDERS_PART)? {
         if path.is_absolute(folder) {
-            let whole = path.join(alloc, folder, &file)
+            let whole = path.join(alloc, folder, &file)?
             if Fs.is_program(&whole) == Ok(true) {
                 return Ok(Some(whole.move()))
             }

@@ -154,25 +154,27 @@ impl Terminator {
         from: &Slices<Case>,
         to: &mut Slices<Case>,
         list: &mut Vec<Case>,
-    ) -> Terminator {
+    ) -> Result<Terminator, OutOfMemory> {
         match self {
-            .Goto(target) => .Goto(numbers[target.index()]),
+            .Goto(target) => Ok(.Goto(numbers[target.index()])),
             .Switch(value:, cases:, otherwise:) => {
                 list.clear()
                 for case in &from[cases] {
-                    list.push(Case(value: case.value, target: numbers[case.target.index()]))
+                    list.push(Case(value: case.value, target: numbers[case.target.index()]))?
                 }
-                Terminator.Switch(
-                    value:,
-                    cases: to.push(list),
-                    otherwise: numbers[otherwise.index()],
+                Ok(
+                    Terminator.Switch(
+                        value:,
+                        cases: to.push(list)?,
+                        otherwise: numbers[otherwise.index()],
+                    ),
                 )
             },
             .Call(callee:, args:, dest:, next:) =>
-                .Call(callee:, args:, dest:, next: numbers[next.index()]),
-            .Assert(cond:, kind:, next:) => .Assert(cond:, kind:, next: numbers[next.index()]),
-            .Drop(place:, next:) => .Drop(place:, next: numbers[next.index()]),
-            .Return => .Return,
+                Ok(.Call(callee:, args:, dest:, next: numbers[next.index()])),
+            .Assert(cond:, kind:, next:) => Ok(.Assert(cond:, kind:, next: numbers[next.index()])),
+            .Drop(place:, next:) => Ok(.Drop(place:, next: numbers[next.index()])),
+            .Return => Ok(.Return),
         }
     }
 }
@@ -390,15 +392,20 @@ impl Mir {
     }
 
     /// `place` one step further in.
-    pub fn project(self: &mut Self, heap: Heap, place: Place, step: Projection) -> Place {
-        mut projection = Vec.from_slice(heap, &self.projections[place.projection])
-        projection.push(step)
-        Place(local: place.local, projection: self.projections.push(&projection))
+    pub fn project(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        step: Projection,
+    ) -> Result<Place, OutOfMemory> {
+        mut projection = Vec.from_slice(heap, &self.projections[place.projection])?
+        projection.push(step)?
+        Ok(Place(local: place.local, projection: self.projections.push(&projection)?))
     }
 
     /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
-    pub fn push_local(self: &mut Self, ty: TyId) -> Place {
-        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
+    pub fn push_local(self: &mut Self, ty: TyId) -> Result<Place, OutOfMemory> {
+        Ok(Place.whole(self.locals.push(Local(ty:, name: None, known: None))?))
     }
 
     /// A block of `statements` and `terminator`, all written at `node`, after the body's
@@ -408,10 +415,10 @@ impl Mir {
         statements: &[Statement],
         terminator: Terminator,
         node: NodeId,
-    ) -> BlockId {
+    ) -> Result<BlockId, OutOfMemory> {
         let start = self.statements.len()
-        self.statements.push_all(statements)
-        self.nodes.resize(self.statements.len(), node)
+        self.statements.push_all(statements)?
+        self.nodes.resize(self.statements.len(), node)?
         let end = self.statements.len()
         self.blocks.push(Block(statements: Run.new(start, end), terminator:, node:))
     }
@@ -466,21 +473,21 @@ impl Mir {
     }
 
     /// The blocks that only the end of the one before them leads to, by one way.
-    pub fn continued(self: &Self, heap: Heap) -> BitSet<Block> {
+    pub fn continued(self: &Self, heap: Heap) -> Result<BitSet<Block>, OutOfMemory> {
         // How many ways lead to each block, and one more where one comes from elsewhere.
-        mut counts = Vec.filled(heap, self.blocks.len(), 0_usize)
+        mut counts = Vec.filled(heap, self.blocks.len(), 0_usize)?
         for block in self.blocks.ids() {
             for next in self.successors(block) {
                 counts[next.index()] += if next.index() == block.index() + 1 { 1 } else { 2 }
             }
         }
-        mut continued = BitSet<Block>.new(heap, self.blocks.len())
+        mut continued = BitSet<Block>.new(heap, self.blocks.len())?
         for block in self.blocks.ids() {
             if counts[block.index()] == 1 {
                 continued.insert(block)
             }
         }
-        continued
+        Ok(continued.move())
     }
 
     /// The locals a place reads to find where it is: the positions of its indexes and its
@@ -516,15 +523,15 @@ impl Mir {
     }
 
     /// The reference or the pointer that `place` is what it refers to.
-    pub fn holder(self: &mut Self, heap: Heap, place: Place) -> Place {
+    pub fn holder(self: &mut Self, heap: Heap, place: Place) -> Result<Place, OutOfMemory> {
         let steps = &self.projections[place.projection]
         let last = steps.len() - 1
         assert(steps[last] == .Deref)
         if last == 0 {
-            return Place.whole(place.local)
+            return Ok(Place.whole(place.local))
         }
-        let before = Vec.from_slice(heap, &steps[..last])
-        Place(local: place.local, projection: self.projections.push(&before))
+        let before = Vec.from_slice(heap, &steps[..last])?
+        Ok(Place(local: place.local, projection: self.projections.push(&before)?))
     }
 
     /// The operands of `value`, in the order they are written. One of a place, as
@@ -566,22 +573,24 @@ impl Mir {
     }
 
     /// A body of its own, which may change apart from this one, in lists of its size.
-    pub fn copied(self: &Self, heap: Heap) -> Mir {
+    pub fn copied(self: &Self, heap: Heap) -> Result<Mir, OutOfMemory> {
         mut blocks = Table<Block>.new(heap)
-        blocks.copy_from(&self.blocks)
+        blocks.copy_from(&self.blocks)?
         mut locals = Table<Local>.new(heap)
-        locals.copy_from(&self.locals)
-        Mir(
-            blocks: blocks.move(),
-            statements: Vec.from_slice(heap, &self.statements),
-            nodes: Vec.from_slice(heap, &self.nodes),
-            locals: locals.move(),
-            projections: self.projections.copied(heap),
-            operands: self.operands.copied(heap),
-            cases: self.cases.copied(heap),
-            param_count: self.param_count,
-            captured: Vec.from_slice(heap, &self.captured),
-            env: self.env,
+        locals.copy_from(&self.locals)?
+        Ok(
+            Mir(
+                blocks: blocks.move(),
+                statements: Vec.from_slice(heap, &self.statements)?,
+                nodes: Vec.from_slice(heap, &self.nodes)?,
+                locals: locals.move(),
+                projections: self.projections.copied(heap)?,
+                operands: self.operands.copied(heap)?,
+                cases: self.cases.copied(heap)?,
+                param_count: self.param_count,
+                captured: Vec.from_slice(heap, &self.captured)?,
+                env: self.env,
+            ),
         )
     }
 
@@ -603,10 +612,14 @@ impl Mir {
     /// Puts the arguments `args` of the generic function this is the body of in for its
     /// parameters: in the types of its locals and its values, the constants that are value
     /// parameters, and the arguments of each call.
-    pub fn substitute(self: &mut Self, program: &mut Program, args: ArgsId) {
+    pub fn substitute(
+        self: &mut Self,
+        program: &mut Program,
+        args: ArgsId,
+    ) -> Result<(), OutOfMemory> {
         let bounds = Bounds.InForce(NO_BOUNDS)
         for local in self.locals.ids() {
-            let ty = subst(program, self.locals[local].ty, args, bounds)
+            let ty = subst(program, self.locals[local].ty, args, bounds)?
             self.locals[local].ty = ty
         }
         for operand in self.operands.items_mut() {
@@ -632,16 +645,16 @@ impl Mir {
                 .Convert(conversion:, operand:, to:) =>
                     .Convert(conversion:, operand: constant(program, operand, args), to:),
                 .Aggregate(ty:, fields:) =>
-                    .Aggregate(ty: subst(program, ty, args, bounds), fields:),
+                    .Aggregate(ty: subst(program, ty, args, bounds)?, fields:),
                 .Repeat(ty:, value:) => .Repeat(
-                    ty: subst(program, ty, args, bounds),
+                    ty: subst(program, ty, args, bounds)?,
                     value: constant(program, value, args),
                 ),
                 .Variant(ty:, variant:, fields:) =>
-                    .Variant(ty: subst(program, ty, args, bounds), variant:, fields:),
+                    .Variant(ty: subst(program, ty, args, bounds)?, variant:, fields:),
                 .Unsize(operand) => .Unsize(constant(program, operand, args)),
-                .Erase(operand:, ty:) => .Erase(operand:, ty: subst(program, ty, args, bounds)),
-                .Own(place:, ty:) => .Own(place:, ty: subst(program, ty, args, bounds)),
+                .Erase(operand:, ty:) => .Erase(operand:, ty: subst(program, ty, args, bounds)?),
+                .Own(place:, ty:) => .Own(place:, ty: subst(program, ty, args, bounds)?),
                 .Pointer(operand) => .Pointer(constant(program, operand, args)),
                 .Cast(operand) => .Cast(constant(program, operand, args)),
                 .Offset(step:, pointer:, count:) => .Offset(
@@ -649,9 +662,10 @@ impl Mir {
                     pointer: constant(program, pointer, args),
                     count: constant(program, count, args),
                 ),
-                .Measure(measure:, ty:) => .Measure(measure:, ty: subst(program, ty, args, bounds)),
+                .Measure(measure:, ty:) =>
+                    .Measure(measure:, ty: subst(program, ty, args, bounds)?),
                 .MeasureOf(measure:, pointer:, ty:) => {
-                    let ty = subst(program, ty, args, bounds)
+                    let ty = subst(program, ty, args, bounds)?
                     if is_unsized(program, ty) {
                         Rvalue.MeasureOf(measure:, pointer:, ty:)
                     } else {
@@ -669,7 +683,7 @@ impl Mir {
                 .Address(operand) => .Address(constant(program, operand, args)),
                 .FromAddress(operand) => .FromAddress(constant(program, operand, args)),
                 .LendConstant(def:, args: of) =>
-                    .LendConstant(def:, args: subst_args(program, of, args, bounds)),
+                    .LendConstant(def:, args: subst_args(program, of, args, bounds)?),
                 .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
             self.statements[nth] = .Assign(place: to, value: rvalue)
@@ -680,11 +694,11 @@ impl Mir {
                     *value = constant(program, *value, args),
                 .Call(callee:, ..) => *callee = match *callee {
                     .Item(def:, args: inner) =>
-                        .Item(def:, args: subst_args(program, inner, args, bounds)),
-                    .Fn(fn_ty) => .Fn(subst_fn(program, fn_ty, args, bounds)),
+                        .Item(def:, args: subst_args(program, inner, args, bounds)?),
+                    .Fn(fn_ty) => .Fn(subst_fn(program, fn_ty, args, bounds)?),
                     .Pointer(params:, ret:) => .Pointer(
-                        params: subst_tys(program, params, args, bounds),
-                        ret: subst(program, ret, args, bounds),
+                        params: subst_tys(program, params, args, bounds)?,
+                        ret: subst(program, ret, args, bounds)?,
                     ),
                     .Instance(..) | .Virtual(..) => panic("a generic body's calls are as lowered"),
                 },
@@ -692,14 +706,20 @@ impl Mir {
             }
         }
         self.env = NO_BOUNDS
+        Ok(())
     }
 }
 
 /// Keeps the body of `instance`, whose types are known, with its drops written out, and
 /// its calls of a number's operators. The function is of `signature`.
-pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir, signature: Signature) {
-    Operators.run(program, &mut mir)
-    Destroyer.run(program, &mut mir)
+pub fn keep_mir(
+    program: &mut Program,
+    instance: InstanceId,
+    mut mir: Mir,
+    signature: Signature,
+) -> Result<(), OutOfMemory> {
+    Operators.run(program, &mut mir)?
+    Destroyer.run(program, &mut mir)?
     program.instances.keep(program.heap, instance, &mir, signature)
 }
 
@@ -823,33 +843,35 @@ pub fn virtual_callee(
     params: TysId,
     ret: TyId,
     slot: usize,
-) -> Callee {
-    let unit = program.types.intern(.Unit)
-    let first = program.types.intern(.Ref(mutability: .Shared, pointee: unit))
+) -> Result<Callee, OutOfMemory> {
+    let unit = program.types.intern(.Unit)?
+    let first = program.types.intern(.Ref(mutability: .Shared, pointee: unit))?
     mut all = Vec<TyId>.new(program.heap)
-    all.push(first)
-    all.push_all(&program.types.lists[params])
-    Callee.Virtual(asyncness:, params: program.types.lists.intern(&all), ret:, slot:)
+    all.push(first)?
+    all.push_all(&program.types.lists[params])?
+    Ok(Callee.Virtual(asyncness:, params: program.types.lists.intern(&all)?, ret:, slot:))
 }
 
-test "the operands of a value are given in the order they are written" fn(heap: Heap) {
-    mut builder = BodyBuilder.new(heap)
+test "the operands of a value are given in the order they are written" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut builder = BodyBuilder.new(heap)?
     let ty = TyId.new(0)
     let place = |nth: usize| Place.whole(LocalId.new(nth))
     let one = Operand.Copy(place(1))
     let two = Operand.Move(place(2))
     let three = Operand.Const(ValueId.new(3))
-    let fields = builder.operands.push(&[three, one, two])
-    builder.end(.Return, NodeId.new(0))
-    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
+    let fields = builder.operands.push(&[three, one, two])?
+    builder.end(.Return, NodeId.new(0))?
+    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))?
     let operands = |value: Rvalue| mir.value_operands(value).collect(heap)
     let sum = Rvalue.Binary(op: .Add, lhs: two, rhs: one)
-    assert(operands(sum).as_slice() == &[two, one])
-    assert(operands(.Aggregate(ty:, fields:)).as_slice() == &[three, one, two])
-    assert(operands(.MulAdd([one, three, two])).as_slice() == &[one, three, two])
-    assert(operands(.Use(three)).as_slice() == &[three])
-    assert(operands(.Len(place(1))).is_empty())
-    assert(operands(.Ref(borrow: .Shared, place: place(1))).is_empty())
+    assert(operands(sum)?.as_slice() == &[two, one])
+    assert(operands(.Aggregate(ty:, fields:))?.as_slice() == &[three, one, two])
+    assert(operands(.MulAdd([one, three, two]))?.as_slice() == &[one, three, two])
+    assert(operands(.Use(three))?.as_slice() == &[three])
+    assert(operands(.Len(place(1)))?.is_empty())
+    assert(operands(.Ref(borrow: .Shared, place: place(1)))?.is_empty())
 
     assert(Rvalue.Len(place(1)).asked_place() == Some(place(1)))
     assert(Rvalue.Use(one).asked_place() is None)
@@ -857,4 +879,5 @@ test "the operands of a value are given in the order they are written" fn(heap: 
     assert(one.place() == Some(place(1)))
     assert(two.place() == Some(place(2)))
     assert(three.place() is None)
+    Ok(())
 }

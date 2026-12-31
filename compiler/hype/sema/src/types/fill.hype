@@ -8,7 +8,7 @@ use program.layouts.Lies
 use program.tests.empty_program
 use program.ty.TyId
 use source.source_file.file_of
-use types.closure.fill_closure
+use types.closure.fill_closure_met
 use types.layouts.lay_out
 use types.shape.{held_fields, waits_for_args}
 use types.subst.{is_concrete, subst}
@@ -17,9 +17,10 @@ use types.subst.{is_concrete, subst}
 /// and of each type it holds by value, which a body's places reach: and the layout of each of them that is
 /// concrete. No declaration holds itself by value, but what an impl gives for an associated type may, which
 /// is reported. The bounds `env` hold where `ty` is held.
-pub fn fill(program: &mut Program, ty: TyId, env: &Run) {
+pub fn fill(program: &mut Program, ty: TyId, env: &Run) -> Result<(), OutOfMemory> {
     mut open = Vec<TyId>.new(program.heap)
-    let _ = fill_in(program, ty, env, &mut open)
+    let _ = fill_in(program, ty, env, &mut open)?
+    Ok(())
 }
 
 /// How a walk of what a type holds by value ended.
@@ -32,53 +33,58 @@ enum FillEnd {
 }
 
 /// What [`fill`] does, inside the types `open`, each held by value by the one before it.
-fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> FillEnd {
+fn fill_in(
+    program: &mut Program,
+    ty: TyId,
+    env: &Run,
+    open: &mut Vec<TyId>,
+) -> Result<FillEnd, OutOfMemory> {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => { },
         .ArrayTy(elem:, ..) | .Slice(elem) => return fill_in(program, elem, env, open),
-        _ => return .Filled,
+        _ => return Ok(.Filled),
     }
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
         .Held(fields:, lies:) => {
-            let .Filling(depth:, ..) = lies else { return .Filled }
+            let .Filling(depth:, ..) = lies else { return Ok(.Filled) }
             // A value that a field of it needs, or of what it holds, needs it.
             let is_needed = program.comptimes.has_begun_after(depth)
             if is_needed {
-                program.cycle_since(depth).drop()
+                program.cycle_since(depth)?.drop()
             }
             if is_needed ||
                     open.as_slice().position(&ty) is Some(nth) &&
-                        holds_itself(program, &open.as_slice()[nth..]) {
+                        holds_itself(program, &open.as_slice()[nth..])? {
                 let lies = Lies.Filling(depth:, is_broken: true)
-                program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
+                program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))?
             }
-            return .Filled
+            return Ok(.Filled)
         },
-        .Unknown | .Derived => return .Filled,
+        .Unknown | .Derived => return Ok(.Filled),
     }
     // The body of a generic function hands on a value of one, and each instance has its fields.
     if waits_for_args(program, ty) {
-        program.layouts.set(&program.types, ty, env, .Derived)
-        return .Filled
+        program.layouts.set(&program.types, ty, env, .Derived)?
+        return Ok(.Filled)
     }
-    let fields = field_tys(program, ty, env)
+    let fields = field_tys(program, ty, env)?
     let fields = fields.move() else {
-        program.layouts.set(&program.types, ty, env, .Unknown)
-        return .Filled
+        program.layouts.set(&program.types, ty, env, .Unknown)?
+        return Ok(.Filled)
     }
-    let fields = program.layouts.push_fields(&fields)
+    let fields = program.layouts.push_fields(&fields)?
     let lies = Lies.Filling(depth: program.comptimes.depth(), is_broken: false)
-    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
-    open.push(ty)
+    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))?
+    open.push(ty)?
     mut end = FillEnd.Filled
     mut holds_broken = false
     for nth in fields {
         let field = program.layouts.field_ty(nth)
-        end = if is_deep(program, open) && holds_itself(program, open) {
+        end = if is_deep(program, open) && holds_itself(program, open)? {
             FillEnd.Endless
         } else {
-            fill_in(program, field, env, open)
+            fill_in(program, field, env, open)?
         }
         if end == .Endless ||
                 program.types.facts(field).holds_error ||
@@ -93,63 +99,63 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
     let lies = if holds_broken || is_broken(program, ty, env) {
         Lies.Broken
     } else if is_concrete(program, ty) {
-        lay_out(program, ty, fields)
+        lay_out(program, ty, fields)?
     } else {
         Lies.Open
     }
-    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
-    end
+    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))?
+    Ok(end)
 }
 
 /// The types of the fields of a struct, an enum, a tuple or a closure where the bounds `env` hold, or `None`
 /// where they are not known, for what is reported.
-fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
+fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Result<Option<Vec<TyId>>, OutOfMemory> {
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
         .Closure(..) => {
-            fill_closure(program, ty).drop()
+            fill_closure_met(program, ty)?
             // One that captures nothing holds `()`.
             return match program.types[captures(program, ty)] {
                 .Tuple(_) => field_tys(program, captures(program, ty), env),
-                _ => Some(Vec.new(program.heap)),
+                _ => Ok(Some(Vec.new(program.heap))),
             }
         },
         .Tuple(fields) => {
             mut found = Vec<TyId>.new(program.heap)
             for field in &program.types.tuples[fields] {
-                found.push(field.ty)
+                found.push(field.ty)?
             }
-            return Some(found.move())
+            return Ok(Some(found.move()))
         },
         _ => panic("only a struct, an enum, a tuple and a closure have fields"),
     }
     // One too large is told of where it is written or made.
     if program.types.facts(ty).is_too_large() {
-        return None
+        return Ok(None)
     }
-    let fields = held_fields(program, ty)?
+    let fields = held_fields(program, ty)? else { return Ok(None) }
     // To find one may compute a value, which fills types of its own.
     mut found = Vec<TyId>.new(program.heap)
     let are_concrete = program.types.args_facts(args).is_concrete()
     for field in fields {
         let declared = program.adts.fields[field]
-        let ty_of_field = subst(program, declared.ty, args, .InForce(*env))
+        let ty_of_field = subst(program, declared.ty, args, .InForce(*env))?
         let facts = program.types.facts(ty_of_field)
         if facts.is_too_large() {
             let at = program.field_location(def, &declared)
-            program.report(.Resolve(.TypeTooLarge(at))).drop()
+            program.report(.Resolve(.TypeTooLarge(at)))?.drop()
         }
         // An argument has not the trait, which is reported where the type is named.
         let is_unmet = are_concrete && facts.holds_assoc
         found.push(
             if facts.is_too_large() || is_unmet {
-                program.types.intern(.Error)
+                program.types.intern(.Error)?
             } else {
                 ty_of_field
             },
-        )
+        )?
     }
-    Some(found.move())
+    Ok(Some(found.move()))
 }
 
 /// How many structs and enums may hold one another by value where an impl gives one of them: past it, they
@@ -164,7 +170,7 @@ fn is_deep(program: &Program, open: &[TyId]) -> bool {
 /// Reports the field that makes a type hold itself by value, of the types `open`, each held by the
 /// one before it: the first with an associated type in it, once a field. `false` where none
 /// has one, as then their declarations say where they end.
-fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
+fn holds_itself(program: &mut Program, open: &[TyId]) -> Result<bool, OutOfMemory> {
     for ty in open {
         let ty = *ty
         let def = match program.types[ty] {
@@ -184,12 +190,12 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
                 .iter()
                 .any(|error| *error is .Instance(.HoldsItself(at: other, ..)) && other == at)
             if !is_reported {
-                program.report(.Instance(.HoldsItself(ty:, at:))).drop()
+                program.report(.Instance(.HoldsItself(ty:, at:)))?.drop()
             }
-            return true
+            return Ok(true)
         }
     }
-    false
+    Ok(false)
 }
 
 /// Whether the fields of `ty`, a type [`fill`] has met, or of one it holds by value, are an error where the
@@ -203,7 +209,9 @@ pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
     }
 }
 
-test "a type has its fields and how it lies once a body holds it" fn(heap: Heap) {
+test "a type has its fields and how it lies once a body holds it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let text = "
         struct Pair<T> { a: T, b: u8 }
         enum Maybe<T> { Full(of: T), Empty }
@@ -243,9 +251,9 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
             ],
         ),
     ]
-    (mut program:, let package:) = empty_program(heap)
-    program.add_module(package, &["main"], file_of(heap, "src/main.hype", text)).drop()
-    check(&mut program)
+    (mut program:, let package:) = empty_program(heap)?
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", text)?)?.drop()
+    check(&mut program)?
     for (name:, params:) in cases {
         let def = program.defs.ids().find(|def| program.name(*def) == *name) else {
             panic("the module has it")
@@ -254,14 +262,15 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
         assert(found.len() == params.len())
         let env = program.defs.bounds[def]
         for nth in 0..found.len() {
-            assert(state(&program, found[nth], &env).as_str() == params[nth])
+            assert(state(&program, found[nth], &env)?.as_str() == params[nth])
         }
     }
+    Ok(())
 }
 
 /// What is known of `ty`: its size, its alignment and where its fields start, where it is laid out.
 @when(test)
-fn state(program: &Program, ty: TyId, env: &Run) -> String {
+fn state(program: &Program, ty: TyId, env: &Run) -> Result<String, OutOfMemory> {
     let fields = match program.layouts.get_in(&program.types, ty, env) {
         .Not => return String.from(program.heap, "not"),
         .Unknown => return String.from(program.heap, "unknown"),
@@ -273,9 +282,9 @@ fn state(program: &Program, ty: TyId, env: &Run) -> String {
         .Held(fields:, lies: .At(_)) => fields,
     }
     let laid = program.layouts.laid(ty) else { panic("it is laid out") }
-    mut text = String.from(program.heap, "${laid.layout.size} of ${laid.layout.align}:")
+    mut text = String.from(program.heap, "${laid.layout.size} of ${laid.layout.align}:")?
     for nth in 0..fields.len() {
-        text.append(" ${program.layouts.offset(laid, nth)}")
+        text.append(" ${program.layouts.offset(laid, nth)}")?
     }
-    text.move()
+    Ok(text.move())
 }

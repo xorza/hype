@@ -37,13 +37,15 @@ impl Shake {
     }
 }
 
-test "SHAKE gives the bytes of Go, however they are read" fn(heap: Heap) {
+test "SHAKE gives the bytes of Go, however they are read" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     held_to(
         heap,
         Shake.new128(),
         "5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8",
         "667a2227c5f913945b526b0b308ecf3744c9fdc4ff95fb27ee9cc72c306c579c",
-    )
+    )?
     held_to(
         heap,
         Shake.new256(),
@@ -54,13 +56,13 @@ test "SHAKE gives the bytes of Go, however they are read" fn(heap: Heap) {
 
 /// `sum` is the SHA-256 of 500 bytes after `abc`.
 @when(test)
-fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) {
+fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) -> Result<(), OutOfMemory> {
     mut shake = new.move()
     for piece in &[1_usize, 7, 168, 500] {
         shake.reset()
         shake.write("a".as_bytes())
         shake.write("bc".as_bytes())
-        mut bytes = Vec.filled(heap, 500, 0_u8)
+        mut bytes = Vec.filled(heap, 500, 0_u8)?
         mut at = 0_usize
         while at < 500 {
             let end = if at + *piece < 500 { at + *piece } else { 500 }
@@ -72,7 +74,8 @@ fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) {
             assert(bytes[at] == read)
             at = end
         }
-        assert(hex(heap, &bytes[..32]).as_str() == start)
-        assert(hex(heap, &sum256(&bytes)).as_str() == sum)
+        assert(hex(heap, &bytes[..32])?.as_str() == start)
+        assert(hex(heap, &sum256(&bytes))?.as_str() == sum)
     }
+    Ok(())
 }

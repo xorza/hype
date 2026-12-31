@@ -51,11 +51,7 @@ local async unsafe fn resolve(name: &Str) -> Result<Addresses, NetError> {
     unsafe {
         let size = size_of<Lookup>()
         let align = align_of<Lookup>()
-        let block = Block(
-            at: heap_alloc(size, align) else { panic("no memory is left to ask for a name") },
-            size:,
-            align:,
-        )
+        let block = Block(at: heap_alloc(size, align) else { fail .OutOfMemory }, size:, align:)
         let lookup: *mut Lookup = block.at.cast()
         lookup.write(
             Lookup(

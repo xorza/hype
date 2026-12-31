@@ -63,28 +63,28 @@ impl Alike {
     /// Finds the largest sets there are, so that functions that call themselves or each other are in one too: each starts
     /// out with all that may be the same, and is parted until none names instances of two sets. As lld
     /// [has it](https://github.com/llvm/llvm-project/blob/main/lld/ELF/ICF.cpp).
-    pub fn find(heap: Heap, all: &[WrittenInstance]) -> Self {
+    pub fn find(heap: Heap, all: &[WrittenInstance]) -> Result<Self, OutOfMemory> {
         mut index_of = Map<InstanceId, usize>.new(heap)
-        index_of.reserve(all.len())
+        index_of.reserve(all.len())?
         mut shapes = Map<Shape, usize>.new(heap)
         mut sets = Vec<usize>.new(heap)
         for nth in 0..all.len() {
-            index_of.insert(all[nth].instance, nth)
+            index_of.insert(all[nth].instance, nth)?
             let next = shapes.len()
-            sets.push(*shapes.get_or_make(Shape(of: &all[nth]), || next))
+            sets.push(*shapes.get_or_make(Shape(of: &all[nth]), || next)?)?
         }
         // The instances that each names, in one list, and where those of each start.
         mut callees = Vec<usize>.new(heap)
-        mut starts = Vec.from(heap, [0_usize])
+        mut starts = Vec.from(heap, [0_usize])?
         for WrittenInstance(function:, ..) in all {
             for link in function.links {
                 if named(function, *link) is .Function(.Instance(instance)) {
                     callees.push(
                         *(index_of.get(&instance) else { panic("what is named is written") }),
-                    )
+                    )?
                 }
             }
-            starts.push(callees.len())
+            starts.push(callees.len())?
         }
         mut count = shapes.len()
         mut named = Vec<usize>.new(heap)
@@ -92,13 +92,13 @@ impl Alike {
         loop {
             named.clear()
             for callee in &callees {
-                named.push(sets[*callee])
+                named.push(sets[*callee])?
             }
             mut refined = Map<Refined, usize>.new(heap)
             for nth in 0..all.len() {
                 let key = Refined(set: sets[nth], named: &named[starts[nth]..starts[nth + 1]])
                 let next = refined.len()
-                sets[nth] = *refined.get_or_make(key, || next)
+                sets[nth] = *refined.get_or_make(key, || next)?
             }
             let before = count
             count = refined.len()
@@ -106,17 +106,17 @@ impl Alike {
                 break
             }
         }
-        mut sizes = Vec.filled(heap, count, 0_usize)
+        mut sizes = Vec.filled(heap, count, 0_usize)?
         for set in &sets {
             sizes[*set] += 1
         }
         mut set_of = Map<InstanceId, usize>.new(heap)
         for nth in 0..all.len() {
             if sizes[sets[nth]] > 1 {
-                set_of.insert(all[nth].instance, sets[nth])
+                set_of.insert(all[nth].instance, sets[nth])?
             }
         }
-        Alike(set_of: set_of.move(), count:)
+        Ok(Alike(set_of: set_of.move(), count:))
     }
 
     /// Which set one is in, by a number below the count, or `None` for one that is alone, as each of the runtime's is.
@@ -171,7 +171,9 @@ fn written(
     )
 }
 
-test "instances of one definition are the same where all that they call is" fn(heap: Heap) {
+test "instances of one definition are the same where all that they call is" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // Each by its definition, its code, and the two instances that it calls.
     let functions: &[(def: usize, code: u8, calls: Array<usize, 2>)] = &[
         // Two that call each other, and two others that do. The last calls one that is not the same.
@@ -192,11 +194,11 @@ test "instances of one definition are the same where all that they call is" fn(h
     ]
     mut names = Names.new(heap)
     mut links = Vec<Link>.new(heap)
-    let codes = (0..=5_u8).collect(heap)
+    let codes = (0..=5_u8).collect(heap)?
     for (calls:, ..) in functions {
         for nth in 0..2_usize {
-            let target = names.function(.Instance(Id.new(calls[nth])))
-            links.push(Link(at: 4 * nth, kind: .Rel32, target:))
+            let target = names.function(.Instance(Id.new(calls[nth])))?
+            links.push(Link(at: 4 * nth, kind: .Rel32, target:))?
         }
     }
     let all = (0..functions.len())
@@ -213,8 +215,8 @@ test "instances of one definition are the same where all that they call is" fn(h
                 ),
             )
         })
-        .collect(heap)
-    let alike = Alike.find(heap, &all)
+        .collect(heap)?
+    let alike = Alike.find(heap, &all)?
     let set = |nth: usize| alike.set(.Instance(Id.new(nth)))
     assert(set(0) is Some(_))
     assert(set(0) == set(2))
@@ -227,32 +229,35 @@ test "instances of one definition are the same where all that they call is" fn(h
     assert(set(9) is Some(_))
     assert(set(9) == set(10))
     assert(alike.set(.Start) is None)
+    Ok(())
 }
 
-test "instances are apart where they name another thing of the program" fn(heap: Heap) {
+test "instances are apart where they name another thing of the program" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // Each pair in turn names one thing, or two.
     mut names = Names.new(heap)
     let line = |at: usize| LineKey(kind: .Overflow, file: Id.new(0), at:)
-    names.text("a").drop()
-    names.text("a").drop()
-    names.text("a").drop()
-    names.text("b").drop()
-    names.import("read", None).drop()
-    names.import("read", None).drop()
-    names.import("read", None).drop()
-    names.import("read", Some("c")).drop()
-    names.list.push(.Line(key: line(1), line: Span.new(0, 1)))
-    names.list.push(.Line(key: line(1), line: Span.new(1, 2)))
-    names.list.push(.Line(key: line(1), line: Span.new(0, 1)))
-    names.list.push(.Line(key: line(2), line: Span.new(0, 1)))
-    names.function(.Panic).drop()
-    names.function(.Panic).drop()
-    names.function(.Panic).drop()
-    names.function(.SignalReturn).drop()
+    names.text("a")?.drop()
+    names.text("a")?.drop()
+    names.text("a")?.drop()
+    names.text("b")?.drop()
+    names.import("read", None)?.drop()
+    names.import("read", None)?.drop()
+    names.import("read", None)?.drop()
+    names.import("read", Some("c"))?.drop()
+    names.list.push(.Line(key: line(1), line: Span.new(0, 1)))?
+    names.list.push(.Line(key: line(1), line: Span.new(1, 2)))?
+    names.list.push(.Line(key: line(1), line: Span.new(0, 1)))?
+    names.list.push(.Line(key: line(2), line: Span.new(0, 1)))?
+    names.function(.Panic)?.drop()
+    names.function(.Panic)?.drop()
+    names.function(.Panic)?.drop()
+    names.function(.SignalReturn)?.drop()
     let is_same = [true, false, true, false, true, false, true, false]
     let links = (0..names.list.len())
         .map(|nth| Link(at: 0, kind: .Rel32, target: Id.new(nth)))
-        .collect(heap)
+        .collect(heap)?
     for pair in 0..is_same.len() {
         let all = (2 * pair..2 * pair + 2)
             .map(
@@ -262,15 +267,18 @@ test "instances are apart where they name another thing of the program" fn(heap:
                     function: written(&names, &[0], &links[nth..nth + 1], nth),
                 ),
             )
-            .collect(heap)
-        let alike = Alike.find(heap, &all)
+            .collect(heap)?
+        let alike = Alike.find(heap, &all)?
         assert((alike.set(.Instance(Id.new(2 * pair))) is Some(_)) == is_same[pair])
     }
+    Ok(())
 }
 
-test "instances are apart where a debugger or the link reads other of them" fn(heap: Heap) {
+test "instances are apart where a debugger or the link reads other of them" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut names = Names.new(heap)
-    names.text("a").drop()
+    names.text("a")?.drop()
     let name = Id<Named>.new(0)
     let links = [
         Link(at: 0, kind: .Rel32, target: name),
@@ -279,31 +287,32 @@ test "instances are apart where a debugger or the link reads other of them" fn(h
     ]
     let one = written(&names, &[0], &links[0..1], 0)
     mut functions = Vec<WrittenFunction>.new(heap)
-    functions.push(one)
-    functions.push(written(&names, &[0], &[], 0))
-    functions.push(written(&names, &[0], &links[1..2], 0))
-    functions.push(written(&names, &[0], &links[2..3], 0))
+    functions.push(one)?
+    functions.push(written(&names, &[0], &[], 0))?
+    functions.push(written(&names, &[0], &links[1..2], 0))?
+    functions.push(written(&names, &[0], &links[2..3], 0))?
     mut interrupted = one
     interrupted.caller = .Interrupted
-    functions.push(interrupted)
+    functions.push(interrupted)?
     mut saves = one
     saves.saved = &[SavedReg(at: 0, kind: .General, number: 3, below: 8)]
-    functions.push(saves)
+    functions.push(saves)?
     mut gives_back = one
     gives_back.returns = &[0]
-    functions.push(gives_back)
+    functions.push(gives_back)?
     // Where its lines are is of no weight, nor what it is called.
     mut called = one
     called.symbol = "f"
-    functions.push(called)
+    functions.push(called)?
     let all = (0..functions.len())
         .map(|nth| WrittenInstance(instance: Id.new(nth), def: Id.new(0), function: functions[nth]))
-        .collect(heap)
-    let alike = Alike.find(heap, &all)
+        .collect(heap)?
+    let alike = Alike.find(heap, &all)?
     let first = alike.set(.Instance(Id.new(0)))
     assert(first is Some(_))
     for nth in 1..7_usize {
         assert(alike.set(.Instance(Id.new(nth))) is None)
     }
     assert(alike.set(.Instance(Id.new(7))) == first)
+    Ok(())
 }

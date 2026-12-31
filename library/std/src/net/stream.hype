@@ -247,14 +247,17 @@ test "the record of a socket that is closed after a wait was stopped is free aga
 
 // macOS has room for 128 unless its owner says otherwise.
 @when(target.os != .Macos)
-test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
+test "as many connections wait to be accepted as were made" async fn{Net}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.move().close()
     mut streams = Vec<usize>.new(heap)
     for _ in 0..300_u32 {
-        streams.push(Net.connect_tcp(address_of(&listener)).await() catch why { panic("${why}") })
+        streams.push(Net.connect_tcp(address_of(&listener)).await() catch why { panic("${why}") })?
     }
     for stream in &streams {
         Net.close(*stream)
     }
+    Ok(())
 }

@@ -85,23 +85,23 @@ impl Tables {
         from: DynTy,
         to: TyId,
         function_count: usize,
-    ) -> Vec<TyId> {
+    ) -> Result<Vec<TyId>, OutOfMemory> {
         mut made = Vec<TyId>.new(heap)
         if !self.upcasts.contains(&from) {
             let upcasts = Upcasts(first: function_count, to: Vec.new(heap))
-            self.upcasts.insert(from, upcasts.move())
+            self.upcasts.insert(from, upcasts.move())?
         }
         let upcasts = self.upcasts.get_mut(&from) else { panic("added where it was not") }
         if upcasts.to.contains(&to) {
-            return made.move()
+            return Ok(made.move())
         }
-        upcasts.to.push(to)
+        upcasts.to.push(to)?
         for table in &self.ids {
             if types[table.of] == .Dyn(from) {
-                made.push(table.ty)
+                made.push(table.ty)?
             }
         }
-        made.move()
+        Ok(made.move())
     }
 
     /// What a `of` is taken as, in the order of the slots of its tables.
@@ -125,12 +125,13 @@ impl Tables {
     }
 
     /// Adds `table`, which is not made yet, whose slots call `slots` in their order.
-    pub fn push(self: &mut Self, table: VTable, slots: &[InstanceId]) {
-        let id = self.ids.intern(table)
+    pub fn push(self: &mut Self, table: VTable, slots: &[InstanceId]) -> Result<(), OutOfMemory> {
+        let id = self.ids.intern(table)?
         let start = self.slots.len()
-        self.slots.push_all(slots)
-        let row = self.runs.push(Run.new(start, self.slots.len()))
+        self.slots.push_all(slots)?
+        let row = self.runs.push(Run.new(start, self.slots.len()))?
         assert(row == id)
+        Ok(())
     }
 
     /// The instances a table calls, in the order of its slots.

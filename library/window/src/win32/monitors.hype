@@ -27,16 +27,16 @@ pub fn on(window: isize) -> isize {
     unsafe { MonitorFromWindow(window, user32.MONITOR_DEFAULTTONEAREST) }
 }
 
-pub fn list(heap: Heap) -> Vec<Monitor> {
-    let paths = paths_of(heap)
+pub fn list(heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
+    let paths = paths_of(heap)?
     mut monitors = Vec<Monitor>.new(heap)
-    for handle in &handles(heap) {
+    for handle in &handles(heap)? {
         let info = info_of(*handle) else { continue }
-        let name = narrow(heap, &info.szDevice)
+        let name = narrow(heap, &info.szDevice)?
         let path = paths.iter().find(|it| unsafe { is_of(*it, &info) })
         let (description:, refresh_hz:) = match path {
             Some(path) =>
-                (description: unsafe { friendly_name(heap, path) }, refresh_hz: refresh_of(path)),
+                (description: unsafe { friendly_name(heap, path)? }, refresh_hz: refresh_of(path)),
             None => (description: String.new(heap), refresh_hz: 0.0),
         }
         monitors.push(
@@ -47,19 +47,19 @@ pub fn list(heap: Heap) -> Vec<Monitor> {
                 size: size_of_rect(info.rcMonitor),
                 refresh_hz:,
             ),
-        )
+        )?
     }
-    monitors.move()
+    Ok(monitors.move())
 }
 
 /// None where it is gone.
-pub fn handle_of(heap: Heap, id: MonitorId) -> Option<isize> {
-    for handle in &handles(heap) {
+pub fn handle_of(heap: Heap, id: MonitorId) -> Result<Option<isize>, OutOfMemory> {
+    for handle in &handles(heap)? {
         if id_of(*handle) == id {
-            return Some(*handle)
+            return Ok(Some(*handle))
         }
     }
-    None
+    Ok(None)
 }
 
 pub fn info_of(handle: isize) -> Option<MONITORINFOEXW> {
@@ -71,21 +71,28 @@ fn size_of_rect(rect: RECT) -> Pixels {
     Pixels(width: u32.from(rect.right - rect.left), height: u32.from(rect.bottom - rect.top))
 }
 
-fn handles(heap: Heap) -> Vec<isize> {
-    mut found = Vec<isize>.new(heap)
-    let at: *mut Vec<isize> = &mut found
+fn handles(heap: Heap) -> Result<Vec<isize>, OutOfMemory> {
+    mut found = Found(handles: Vec.new(heap), is_short: false)
+    let at: *mut Found = &mut found
     unsafe { EnumDisplayMonitors(0, 0, take_monitor, at.cast()) }.drop()
-    found.move()
+    if found.is_short {
+        fail OutOfMemory()
+    }
+    let Found(handles:, ..) = found.move()
+    Ok(handles.move())
 }
 
+/// `is_short` is whether there was no memory for one.
+struct Found { handles: Vec<isize>, is_short: bool }
+
 extern fn take_monitor(handle: isize, _context: isize, _rect: *RECT, given: *mut u8) -> i32 {
-    let found: *mut Vec<isize> = given.cast()
-    unsafe { (*found).push(handle) }
+    let found: *mut Found = given.cast()
+    unsafe { (*found).is_short = (*found).handles.push(handle) is Err(_) || (*found).is_short }
     1
 }
 
 /// Which picture goes to which output, or nothing where the system says nothing of it, as of a desktop that is shown elsewhere.
-fn paths_of(heap: Heap) -> Vec<DISPLAYCONFIG_PATH_INFO> {
+fn paths_of(heap: Heap) -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, OutOfMemory> {
     for _ in 0..ATTEMPTS_MAX {
         mut path_count = 0_u32
         mut mode_count = 0_u32
@@ -94,8 +101,8 @@ fn paths_of(heap: Heap) -> Vec<DISPLAYCONFIG_PATH_INFO> {
             if GetDisplayConfigBufferSizes(flags, &mut path_count, &mut mode_count) != 0 {
                 break
             }
-            mut paths = Vec.filled(heap, usize.from(path_count), DISPLAYCONFIG_PATH_INFO())
-            mut modes = Vec.filled(heap, usize.from(mode_count), DISPLAYCONFIG_MODE_INFO())
+            mut paths = Vec.filled(heap, usize.from(path_count), DISPLAYCONFIG_PATH_INFO())?
+            mut modes = Vec.filled(heap, usize.from(mode_count), DISPLAYCONFIG_MODE_INFO())?
             let code = QueryDisplayConfig(
                 flags,
                 &mut path_count,
@@ -106,11 +113,11 @@ fn paths_of(heap: Heap) -> Vec<DISPLAYCONFIG_PATH_INFO> {
             )
             if code == 0 {
                 paths.truncate(usize.from(path_count))
-                return paths.move()
+                return Ok(paths.move())
             }
         }
     }
-    Vec.new(heap)
+    Ok(Vec.new(heap))
 }
 
 unsafe fn is_of(path: &DISPLAYCONFIG_PATH_INFO, info: &MONITORINFOEXW) -> bool {
@@ -127,7 +134,7 @@ unsafe fn is_of(path: &DISPLAYCONFIG_PATH_INFO, info: &MONITORINFOEXW) -> bool {
     is_told && source.viewGdiDeviceName == info.szDevice
 }
 
-unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> String {
+unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> Result<String, OutOfMemory> {
     mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME(
         header: DISPLAYCONFIG_DEVICE_INFO_HEADER(
             type: user32.DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
@@ -138,7 +145,7 @@ unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> String {
     )
     let at: *mut DISPLAYCONFIG_TARGET_DEVICE_NAME = &mut target
     if unsafe { DisplayConfigGetDeviceInfo(at.cast()) } != 0 {
-        return String.new(heap)
+        return Ok(String.new(heap))
     }
     narrow(heap, &target.monitorFriendlyDeviceName)
 }

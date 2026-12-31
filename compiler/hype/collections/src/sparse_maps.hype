@@ -18,13 +18,19 @@ export struct SparseMaps<T, V: Copy + Eq> {
 
 impl<T, V: Copy + Eq> SparseMaps<T, V> {
     /// As many empty maps as `count`, over a table of `row_count` rows.
-    export fn new(heap: Heap, count: usize, row_count: usize) -> SparseMaps<T, V> {
-        SparseMaps(
-            heap:,
-            entries: Vec.new(heap),
-            runs: Vec.filled(heap, count, NO_RUN),
-            live_count: 0,
-            held: SparseMap.new(heap, row_count),
+    export fn new(
+        heap: Heap,
+        count: usize,
+        row_count: usize,
+    ) -> Result<SparseMaps<T, V>, OutOfMemory> {
+        Ok(
+            SparseMaps(
+                heap:,
+                entries: Vec.new(heap),
+                runs: Vec.filled(heap, count, NO_RUN)?,
+                live_count: 0,
+                held: SparseMap.new(heap, row_count)?,
+            ),
         )
     }
 
@@ -34,7 +40,7 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
     }
 
     /// Makes a map hold what `map` does.
-    export fn set(self: &mut Self, nth: usize, map: &SparseMap<T, V>) {
+    export fn set(self: &mut Self, nth: usize, map: &SparseMap<T, V>) -> Result<(), OutOfMemory> {
         let run = self.runs[nth]
         if map.len() <= run.len() {
             let end = run.start() + map.len()
@@ -43,9 +49,10 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
             self.live_count -= run.len() - map.len()
         } else {
             let start = self.entries.len()
-            self.entries.push_all(map.entries())
-            self.put(nth, start)
+            self.entries.push_all(map.entries())?
+            self.put(nth, start)?
         }
+        Ok(())
     }
 
     /// Gives each row that `map` or the map at `nth` has the value `join` says, from the one it has
@@ -55,7 +62,7 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
         nth: usize,
         map: &SparseMap<T, V>,
         join: &fn(Option<V>, Option<V>) -> V,
-    ) -> bool {
+    ) -> Result<bool, OutOfMemory> {
         let run = self.runs[nth]
         mut is_changed = false
         mut shared_count = 0_usize
@@ -72,41 +79,42 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
             }
         }
         if shared_count == map.len() {
-            return is_changed
+            return Ok(is_changed)
         }
         let start = self.entries.len()
         self.held.clear()
         for at in run.start()..run.end() {
             let entry = self.entries[at]
-            self.held.insert(entry.id, ())
-            self.entries.push(entry)
+            self.held.insert(entry.id, ())?
+            self.entries.push(entry)?
         }
         for entry in map.entries() {
             if !self.held.contains(entry.id) {
-                self.entries.push(Entry(id: entry.id, value: join(None, Some(entry.value))))
+                self.entries.push(Entry(id: entry.id, value: join(None, Some(entry.value))))?
             }
         }
-        self.put(nth, start)
-        true
+        self.put(nth, start)?
+        Ok(true)
     }
 
     /// The map at `nth` is what the buffer holds from `start` on, and no more what it was.
-    fn put(self: &mut Self, nth: usize, start: usize) {
+    fn put(self: &mut Self, nth: usize, start: usize) -> Result<(), OutOfMemory> {
         self.live_count += self.entries.len() - start
         self.live_count -= self.runs[nth].len()
         self.runs[nth] = Run.new(start, self.entries.len())
         if self.entries.len() <= 2 * self.live_count {
-            return
+            return Ok(())
         }
         mut entries = Vec<Entry<T, V>>.new(self.heap)
-        entries.reserve(2 * self.live_count)
+        entries.reserve(2 * self.live_count)?
         for run in &mut self.runs {
             let start = entries.len()
-            entries.push_all(&self.entries[run.start()..run.end()])
+            entries.push_all(&self.entries[run.start()..run.end()])?
             *run = Run.new(start, entries.len())
         }
         assert(entries.len() == self.live_count)
         self.entries = entries.move()
+        Ok(())
     }
 }
 
@@ -116,20 +124,25 @@ fn of(row: usize, value: u8) -> Entry<u8, u8> {
 }
 
 @when(test)
-fn map(heap: Heap, rows: &[Entry<u8, u8>]) -> SparseMap<u8, u8> {
-    mut map = SparseMap<u8, u8>.new(heap, 100)
+fn map(heap: Heap, rows: &[Entry<u8, u8>]) -> Result<SparseMap<u8, u8>, OutOfMemory> {
+    mut map = SparseMap<u8, u8>.new(heap, 100)?
     for entry in rows {
-        map.insert(entry.id, entry.value)
+        map.insert(entry.id, entry.value)?
     }
-    map
+    Ok(map.move())
 }
 
 /// Whether the map at `nth` has these rows, which are in their order, and no others.
 @when(test)
-fn holds(heap: Heap, maps: &SparseMaps<u8, u8>, nth: usize, rows: &[Entry<u8, u8>]) -> bool {
-    mut found = Vec.from_slice(heap, maps.entries(nth))
+fn holds(
+    heap: Heap,
+    maps: &SparseMaps<u8, u8>,
+    nth: usize,
+    rows: &[Entry<u8, u8>],
+) -> Result<bool, OutOfMemory> {
+    mut found = Vec.from_slice(heap, maps.entries(nth))?
     found.as_mut_slice().sort_by_key(|it| it.id)
-    found.as_slice() == rows
+    Ok(found.as_slice() == rows)
 }
 
 /// The larger, and 9 where one of the two has none.
@@ -138,38 +151,42 @@ fn larger(a: Option<u8>, b: Option<u8>) -> u8 {
     if a is Some(a) && b is Some(b) { max(a, b) } else { 9 }
 }
 
-test "a map joins what another has" fn(heap: Heap) {
-    mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)
-    maps.set(1, &map(heap, &[of(5, 1), of(7, 2)]))
-    assert(holds(heap, &maps, 1, &[of(5, 1), of(7, 2)]))
+test "a map joins what another has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)?
+    maps.set(1, &map(heap, &[of(5, 1), of(7, 2)])?)?
+    assert(holds(heap, &maps, 1, &[of(5, 1), of(7, 2)])?)
     assert(maps.entries(0).is_empty())
 
     // Nothing new, then a larger value, a row the other lacks, and a row of the other's.
-    assert(!maps.join(1, &map(heap, &[of(7, 2), of(5, 0)]), larger))
-    assert(maps.join(1, &map(heap, &[of(5, 3), of(7, 2)]), larger))
-    assert(holds(heap, &maps, 1, &[of(5, 3), of(7, 2)]))
-    assert(maps.join(1, &map(heap, &[of(5, 3)]), larger))
-    assert(holds(heap, &maps, 1, &[of(5, 3), of(7, 9)]))
-    let more = map(heap, &[of(1, 4), of(5, 3), of(7, 9)])
-    assert(maps.join(1, &more, larger))
-    assert(holds(heap, &maps, 1, &[of(1, 9), of(5, 3), of(7, 9)]))
-    assert(!maps.join(1, &more, larger))
+    assert(!maps.join(1, &map(heap, &[of(7, 2), of(5, 0)])?, larger)?)
+    assert(maps.join(1, &map(heap, &[of(5, 3), of(7, 2)])?, larger)?)
+    assert(holds(heap, &maps, 1, &[of(5, 3), of(7, 2)])?)
+    assert(maps.join(1, &map(heap, &[of(5, 3)])?, larger)?)
+    assert(holds(heap, &maps, 1, &[of(5, 3), of(7, 9)])?)
+    let more = map(heap, &[of(1, 4), of(5, 3), of(7, 9)])?
+    assert(maps.join(1, &more, larger)?)
+    assert(holds(heap, &maps, 1, &[of(1, 9), of(5, 3), of(7, 9)])?)
+    assert(!maps.join(1, &more, larger)?)
 
-    maps.set(1, &map(heap, &[of(2, 2)]))
-    assert(holds(heap, &maps, 1, &[of(2, 2)]))
+    maps.set(1, &map(heap, &[of(2, 2)])?)?
+    assert(holds(heap, &maps, 1, &[of(2, 2)])?)
     assert(maps.live_count == 1)
+    Ok(())
 }
 
-test "what a map had takes no more than what the maps have" fn(heap: Heap) {
-    mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)
-    maps.set(0, &map(heap, &[of(99, 1)]))
-    mut grown = map(heap, &[])
+test "what a map had takes no more than what the maps have" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)?
+    maps.set(0, &map(heap, &[of(99, 1)])?)?
+    mut grown = map(heap, &[])?
     for row in 0_usize..50 {
-        grown.insert(Id.new(row), 0)
-        maps.join(1, &grown, |_, _| 0).drop()
+        grown.insert(Id.new(row), 0)?
+        maps.join(1, &grown, |_, _| 0)?.drop()
         assert(maps.entries.len() <= 2 * maps.live_count)
     }
     assert(maps.live_count == 51)
-    assert(holds(heap, &maps, 0, &[of(99, 1)]))
+    assert(holds(heap, &maps, 0, &[of(99, 1)])?)
     assert(maps.entries(1).len() == 50)
+    Ok(())
 }

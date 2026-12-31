@@ -43,11 +43,11 @@ fn itself() -> (one: Option<*mut &Str>, other: Option<*mut &Str>) {
 // What is given by value is the result's.
 fn more(words: Vec<&Str>) -> Vec<&Str> { words }
 
-fn more_short(heap: Heap, words: Vec<&Str>) {
+fn more_short(heap: Heap, words: Vec<&Str>) -> Result<(), OutOfMemory> {
     mut all = more(words.move())
     {
-        let short = String.from(heap, "a")
-        all.push(short.as_str())
+        let short = String.from(heap, "a")?
+        all.push(short.as_str())?
     }
     all.push("b")
 }

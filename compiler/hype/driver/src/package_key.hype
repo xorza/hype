@@ -63,12 +63,15 @@ impl PackageKeys {
         graph: &PackageGraph,
         texts: &PackageTexts,
         build: BuildOf,
-    ) -> PackageKeys {
-        mut keying = Keying.new(heap, graph, texts, build)
-        let dependencies = keying.dependencies()
-        let roots = graph.roots.iter().map(|root| keying.root(place_of(texts, *root))).collect(heap)
-        let asked = keying.asked()
-        PackageKeys(dependencies: dependencies.move(), roots: roots.move(), asked:)
+    ) -> Result<PackageKeys, OutOfMemory> {
+        mut keying = Keying.new(heap, graph, texts, build)?
+        let dependencies = keying.dependencies()?
+        mut roots = Vec<RootKeys>.new(heap)
+        for root in &graph.roots {
+            roots.push(keying.root(place_of(texts, *root))?)?
+        }
+        let asked = keying.asked()?
+        Ok(PackageKeys(dependencies: dependencies.move(), roots: roots.move(), asked:))
     }
 }
 
@@ -86,23 +89,23 @@ impl Keying {
         graph: &PackageGraph,
         texts: &PackageTexts,
         build: BuildOf,
-    ) -> Keying from (graph, texts) {
+    ) -> Result<Keying, OutOfMemory> from (graph, texts) {
         mut files = Vec<&SourceFile>.new(heap)
         mut starts = Vec<usize>.new(heap)
         mut module = 0_usize
         for package in &texts.packages {
-            starts.push(module)
+            starts.push(module)?
             let modules = &texts.modules[module..module + package.module_count]
             module += package.module_count
             // The one that the compiler holds is known by the compiler.
             if package.node() is Some(_) {
-                files.push(&package.manifest)
+                files.push(&package.manifest)?
                 for module in modules {
-                    files.push(&module.file)
+                    files.push(&module.file)?
                 }
             }
         }
-        hash(heap, &files)
+        hash(heap, &files)?
         mut keying = Keying(
             heap:,
             graph:,
@@ -110,28 +113,28 @@ impl Keying {
             build:,
             starts: starts.move(),
             library: Vec.new(heap),
-            options: set_options(heap, graph, texts),
-            keys: Vec.filled(heap, texts.packages.len(), None),
+            options: set_options(heap, graph, texts)?,
+            keys: Vec.filled(heap, texts.packages.len(), None)?,
         )
         // That of `std` is made of `core`'s.
         for library in &[Library.Core, .Std] {
             let of = texts.packages.iter().position(|one| one.library(graph) == Some(*library))
             if of is Some(place) {
-                let key = keying.key(place)
-                keying.library.push(key)
+                let key = keying.key(place)?
+                keying.library.push(key)?
             }
         }
-        keying
+        Ok(keying.move())
     }
 }
 
 /// Hashes each file that is not yet, by several threads where there is much of them.
-fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
+fn hash{Threads}(heap: Heap, files: &[&SourceFile]) -> Result<(), OutOfMemory> {
     mut waiting = Vec<&SourceFile>.new(heap)
     mut size = 0_usize
     for file in files {
         if !file.is_hashed() {
-            waiting.push(*file)
+            waiting.push(*file)?
             size += file.text().len()
         }
     }
@@ -145,30 +148,44 @@ fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
             len += waiting[end].text().len()
             end += 1
         }
-        parts.push(&waiting[start..end])
+        parts.push(&waiting[start..end])?
         start = end
     }
     Threads.each(&mut parts, |part| {
         for file in *part {
             file.digest().drop()
         }
+        Ok(())
     })
 }
 
 /// An option that a file sets of the package of a name, as it is written there.
 struct SetOption { package: String, written: String }
 
+/// Adds what `set`, written in `text`, sets of the options of `package`.
+fn add_options(
+    heap: Heap,
+    options: &mut Vec<SetOption>,
+    set: &SetOptions,
+    package: Option<&Str>,
+    text: &Str,
+) -> Result<(), OutOfMemory> {
+    for option in &set.options {
+        let package = String.from(heap, package else "")?
+        let written = &text[option.written.start()..option.written.end()]
+        options.push(SetOption(package: package.move(), written: String.from(heap, written)?))?
+    }
+    Ok(())
+}
+
 /// What the files that may do so set of the options of the packages: the manifest of one that is asked for, and the file of
 /// the workspace that lists one.
-fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Vec<SetOption> {
+fn set_options{Fs}(
+    heap: Heap,
+    graph: &PackageGraph,
+    texts: &PackageTexts,
+) -> Result<Vec<SetOption>, OutOfMemory> {
     mut options = Vec<SetOption>.new(heap)
-    mut add = |set: &SetOptions, package: Option<&Str>, text: &Str| {
-        for option in &set.options {
-            let package = String.from(heap, package else "")
-            let written = &text[option.written.start()..option.written.end()]
-            options.push(SetOption(package: package.move(), written: String.from(heap, written)))
-        }
-    }
     mut listed = Vec<usize>.new(heap)
     for package in &texts.packages {
         if !graph.roots.iter().any(|root| Some(*root) == package.node()) {
@@ -179,16 +196,28 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
         if manifest.rules() is Some(rules) {
             for set in &rules.set_options {
                 if graph.is_std(set) {
-                    add(set, Some(Library.Std.name()), package.manifest.text())
+                    add_options(
+                        heap,
+                        &mut options,
+                        set,
+                        Some(Library.Std.name()),
+                        package.manifest.text(),
+                    )?
                     continue
                 }
                 let place = manifest.dependencies().iter().position(|one| one.name == set.name)
                 let nth = place else { panic("a dependency has the name") }
-                add(set, graph.nodes[node.needs[nth]].name(), package.manifest.text())
+                add_options(
+                    heap,
+                    &mut options,
+                    set,
+                    graph.nodes[node.needs[nth]].name(),
+                    package.manifest.text(),
+                )?
             }
         }
         if node.workspace is Some(place) && !listed.contains(&place) {
-            listed.push(place)
+            listed.push(place)?
         }
     }
     for place in &listed {
@@ -196,15 +225,27 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
         let stated = workspace.stated() else { continue }
         for set in &stated.rules().set_options {
             if graph.is_std(set) {
-                add(set, Some(Library.Std.name()), workspace.source.text())
+                add_options(
+                    heap,
+                    &mut options,
+                    set,
+                    Some(Library.Std.name()),
+                    workspace.source.text(),
+                )?
                 continue
             }
             let one = stated.dependencies().iter().find(|one| one.name == set.name)
             let dependency = one else { panic("a dependency has the name") }
-            add(set, graph.shared_name{Fs}(workspace, dependency), workspace.source.text())
+            add_options(
+                heap,
+                &mut options,
+                set,
+                graph.shared_name{Fs}(workspace, dependency)?,
+                workspace.source.text(),
+            )?
         }
     }
-    options
+    Ok(options.move())
 }
 
 /// The keys as they are made.
@@ -223,128 +264,132 @@ struct Keying {
 
 impl Keying {
     /// The key of each package that is not asked for.
-    fn dependencies(self: &mut Self) -> Vec<Option<Key>> {
+    fn dependencies(self: &mut Self) -> Result<Vec<Option<Key>>, OutOfMemory> {
         mut keys = Vec<Option<Key>>.new(self.heap)
         for nth in 0..self.texts.packages.len() {
             let node = self.texts.packages[nth].node()
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == node)
-            keys.push(if is_root { None } else { Some(self.key(nth)) })
+            keys.push(if is_root { None } else { Some(self.key(nth)?) })?
         }
-        keys
+        Ok(keys.move())
     }
 
     /// The key of the `nth` package, after those of what it depends on: these are in no circle, so it is asked for no
     /// deeper than there are packages.
-    fn key(self: &mut Self, nth: usize) -> Key {
+    fn key(self: &mut Self, nth: usize) -> Result<Key, OutOfMemory> {
         if self.keys[nth] is Some(key) {
-            return key
+            return Ok(key)
         }
         let package = &self.texts.packages[nth]
-        mut writer = self.writer("package")
+        mut writer = self.writer("package")?
         for key in &self.library {
-            writer.put(&key.digest)
+            writer.put(&key.digest)?
         }
-        writer.put_text(package.name(self.graph))
-        self.put_options(package.name(self.graph), &mut writer)
+        writer.put_text(package.name(self.graph))?
+        self.put_options(package.name(self.graph), &mut writer)?
         if package.node() is Some(node) {
-            writer.put(package.manifest.digest())
-            writer.put_count(package.module_count)
+            writer.put(package.manifest.digest())?
+            writer.put_count(package.module_count)?
             let start = self.starts[nth]
             for module in &self.texts.modules[start..start + package.module_count] {
-                writer.put_count(module.path.len())
+                writer.put_count(module.path.len())?
                 for name in &module.path {
-                    writer.put_text(name)
+                    writer.put_text(name)?
                 }
-                writer.put(module.file.digest())
+                writer.put(module.file.digest())?
             }
             let graph = self.graph
             let node = &graph.nodes[node]
             // A panic names it, in the bodies that are kept and in what is built.
-            let release = node.origin.as_ref().map(|origin| origin.at.shown(self.heap))
+            let release = match node.origin.as_ref() {
+                Some(origin) => Some(origin.at.shown(self.heap)?),
+                None => None,
+            }
             writer.put_text(match &release {
                 Some(release) => release,
                 None => "",
-            })
-            writer.put_count(node.needs.len())
+            })?
+            writer.put_count(node.needs.len())?
             for need in &node.needs {
-                writer.put(&self.key(place_of(self.texts, *need)).digest)
+                writer.put(&self.key(place_of(self.texts, *need))?.digest)?
             }
         }
         let key = writer.key()
         self.keys[nth] = Some(key)
-        key
+        Ok(key)
     }
 
     /// Adds what is set of the options of the package `name`.
-    fn put_options(self: &Self, name: &Str, writer: &mut KeyWriter) {
+    fn put_options(self: &Self, name: &Str, writer: &mut KeyWriter) -> Result<(), OutOfMemory> {
         let set = self.options
             .iter()
             .filter(|option| option.package.as_str() == name)
-            .collect(self.heap)
-        writer.put_count(set.len())
+            .collect(self.heap)?
+        writer.put_count(set.len())?
         for option in &set {
-            writer.put_text(&option.written)
+            writer.put_text(&option.written)?
         }
+        Ok(())
     }
 
     /// Those of the package at `place`, which is asked for. Beside its files, its workspace says which others are, and one
     /// alone is not named in what is told of it.
-    fn root(self: &mut Self, place: usize) -> RootKeys {
-        let needed = self.key(place)
+    fn root(self: &mut Self, place: usize) -> Result<RootKeys, OutOfMemory> {
+        let needed = self.key(place)?
         let graph = self.graph
         let node = self.texts.packages[place].node() else { panic("it is asked for") }
-        mut writer = self.writer("root")
-        writer.put(&needed.digest)
-        writer.put_text(if graph.roots.len() == 1 { "alone" } else { "" })
+        mut writer = self.writer("root")?
+        writer.put(&needed.digest)?
+        writer.put_text(if graph.roots.len() == 1 { "alone" } else { "" })?
         writer.put_text(match graph.nodes[node].workspace {
             Some(_) => "workspace",
             None => "",
-        })
+        })?
         if graph.nodes[node].workspace is Some(workspace) {
-            writer.put(graph.workspaces[workspace].source.digest())
+            writer.put(graph.workspaces[workspace].source.digest())?
         }
-        RootKeys(place:, needed:, asked: writer.key())
+        Ok(RootKeys(place:, needed:, asked: writer.key()))
     }
 
     /// The key of all that is asked for: beside the packages, what the files that list them say, and how each
     /// package stands, which decides what these are told.
-    fn asked(self: &mut Self) -> Key {
-        mut writer = self.writer("asked")
-        writer.put_count(self.graph.workspaces.len())
+    fn asked(self: &mut Self) -> Result<Key, OutOfMemory> {
+        mut writer = self.writer("asked")?
+        writer.put_count(self.graph.workspaces.len())?
         for workspace in &self.graph.workspaces {
-            writer.put(workspace.source.digest())
+            writer.put(workspace.source.digest())?
         }
-        writer.put_count(self.keys.len())
+        writer.put_count(self.keys.len())?
         let texts = self.texts
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
-            let key = self.key(nth)
-            writer.put(&key.digest)
+            let key = self.key(nth)?
+            writer.put(&key.digest)?
             let node = &self.graph.nodes[package.node() else { continue }]
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == package.node())
-            writer.put_text(if is_root { "root" } else { "" })
+            writer.put_text(if is_root { "root" } else { "" })?
             writer.put_count(match node.workspace {
                 Some(place) => place + 1,
                 None => 0,
-            })
+            })?
             writer.put_text(match node.chooser {
                 .Root => "root",
                 .Others => "others",
-            })
+            })?
         }
-        writer.key()
+        Ok(writer.key())
     }
 
     /// What each key begins with.
-    fn writer(self: &Self, of: &Str) -> KeyWriter {
+    fn writer(self: &Self, of: &Str) -> Result<KeyWriter, OutOfMemory> {
         mut writer = KeyWriter.new(self.heap)
-        writer.put_text(of)
-        writer.put(&self.build.compiler)
-        writer.put_text(&String.from(self.heap, self.build.target))
+        writer.put_text(of)?
+        writer.put(&self.build.compiler)?
+        writer.put_text(&String.from(self.heap, self.build.target)?)?
         writer.put_text(match self.build.tests {
             Some(kind) => kind.word(),
             None => "",
-        })
-        writer
+        })?
+        Ok(writer.move())
     }
 }
 
@@ -389,51 +434,49 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
     old: &Str,
     new: &Str,
     build: BuildOf,
-) -> Map<String, Key> {
-    let texts = files
-        .iter()
-        .map(|file| {
-            let is_changed = file.path == path
-            assert(!is_changed || file.text.contains(old))
-            let text = if is_changed {
-                file.text.replace(heap, old, new)
-            } else {
-                String.from(heap, file.text)
-            }
-            (path: join(heap, folder, file.path), text: text.move())
-        })
-        .collect(heap)
+) -> Result<Map<String, Key>, OutOfMemory> {
+    mut texts = Vec<(path: String, text: String)>.new(heap)
+    for file in files {
+        let is_changed = file.path == path
+        assert(!is_changed || file.text.contains(old))
+        let text = if is_changed {
+            file.text.replace(heap, old, new)?
+        } else {
+            String.from(heap, file.text)?
+        }
+        texts.push((path: join(heap, folder, file.path)?, text: text.move()))?
+    }
     mut listed = Vec<(path: &Str, text: &Str)>.new(heap)
     for (path:, text:) in &texts {
-        listed.push((path:, text:))
+        listed.push((path:, text:))?
     }
-    let files = ListedFs.new(heap, "/", &listed)
+    let files = ListedFs.new(heap, "/", &listed)?
     mut found = Map<String, Key>.new(heap)
     with Fs = &files {
-        mut graph = PackageGraph.asked{Fs}(heap, &join(heap, folder, asked), .Command) catch _ {
+        mut graph = PackageGraph.asked{Fs}(heap, &join(heap, folder, asked)?, .Command) catch _ {
             panic("each is read")
         }
         let texts = PackageTexts.read{Loading}(heap, &mut graph) catch _ { panic("each is read") }
-        let keys = PackageKeys.of(heap, &graph, &texts, build)
+        let keys = PackageKeys.of(heap, &graph, &texts, build)?
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let name = package.name(&graph)
             let key = keys.dependencies[nth]
             let root = graph.roots.iter().position(|root| Some(*root) == package.node())
             if root is Some(root) {
-                mut root_name = String.from(heap, "root:")
-                root_name.append(name)
-                found.insert(root_name.move(), keys.roots[root].asked)
+                mut root_name = String.from(heap, "root:")?
+                root_name.append(name)?
+                found.insert(root_name.move(), keys.roots[root].asked)?
             }
             let key = match key, root {
                 Some(key), None => key,
                 None, Some(root) => keys.roots[root].needed,
                 _, _ => panic("a package is asked for or needed"),
             }
-            found.insert(String.from(heap, name), key)
+            found.insert(String.from(heap, name)?, key)?
         }
-        found.insert(String.from(heap, "asked"), keys.asked)
+        found.insert(String.from(heap, "asked")?, keys.asked)?
     }
-    found
+    Ok(found.move())
 }
 
 test "a key is another where anything that a check of its package reads is" fn{
@@ -444,13 +487,13 @@ test "a key is another where anything that a check of its package reads is" fn{
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let x86 = Target.from_name("x86_64-linux") else { panic("it is one") }
     let arm = Target.from_name("aarch64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target: x86, tests: None)
-    let first = keyed(heap, &FILES, "a", "app", "", "", "", build)
-    let of_tool = keyed(heap, &FILES, "a", "tool", "", "", "", build)
-    let of_all = keyed(heap, &FILES, "a", "", "", "", "", build)
+    let first = keyed(heap, &FILES, "a", "app", "", "", "", build)?
+    let of_tool = keyed(heap, &FILES, "a", "tool", "", "", "", build)?
+    let of_all = keyed(heap, &FILES, "a", "", "", "", "", build)?
     assert(first.len() == 7)
     assert(of_tool.len() == 7)
     assert(of_all.len() == 9)
@@ -530,7 +573,7 @@ test "a key is another where anything that a check of its package reads is" fn{
             "tool" => &of_tool,
             _ => &of_all,
         }
-        let other = keyed(heap, &FILES, "a", *asked, *path, *old, *new, build)
+        let other = keyed(heap, &FILES, "a", *asked, *path, *old, *new, build)?
         for (key: name, value: key) in &other {
             let is_changed = changed.split(" ").any(|one| one == name.as_str())
             assert((before.get(name.as_str()) != Some(key)) == is_changed)
@@ -538,7 +581,7 @@ test "a key is another where anything that a check of its package reads is" fn{
     }
 
     // Two copies of a project are one.
-    let copy = keyed(heap, &FILES, "in/b", "app", "", "", "", build)
+    let copy = keyed(heap, &FILES, "in/b", "app", "", "", "", build)?
     for (key: name, value: key) in &copy {
         assert(first.get(name.as_str()) == Some(key))
     }
@@ -549,10 +592,11 @@ test "a key is another where anything that a check of its package reads is" fn{
         BuildOf(compiler: Array.filled(1), target: x86, tests: Some(.Test)),
         BuildOf(compiler: Array.filled(1), target: x86, tests: Some(.Bench)),
     ] {
-        for (key: name, value: key) in &keyed(heap, &FILES, "a", "app", "", "", "", *other) {
+        for (key: name, value: key) in &keyed(heap, &FILES, "a", "app", "", "", "", *other)? {
             assert(first.get(name.as_str()) != Some(key))
         }
     }
+    Ok(())
 }
 
 test "a key is made of the library that is asked for itself" fn{
@@ -563,7 +607,7 @@ test "a key is made of the library that is asked for itself" fn{
     Threads,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let files = [
         (path: "workspace.hon", text: "Workspace(members: (core: \"core\", std: \"std\"))\n"),
         (path: "core/package.hon", text: "Package(name: \"hype.core\")\n"),
@@ -573,14 +617,15 @@ test "a key is made of the library that is asked for itself" fn{
     ]
     let target = Target.from_name("x86_64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target:, tests: None)
-    let first = keyed(heap, &files, "a", "core", "", "", "", build)
-    let other = keyed(heap, &files, "a", "core", "core/src/one.hype", "One", "Won", build)
+    let first = keyed(heap, &files, "a", "core", "", "", "", build)?
+    let other = keyed(heap, &files, "a", "core", "core/src/one.hype", "One", "Won", build)?
     assert(first.len() == 4)
     for (key: name, value: key) in &other {
         assert(first.get(name.as_str()) != Some(key))
     }
     // `core` is not made of `std`.
-    let other = keyed(heap, &files, "a", "core", "std/src/two.hype", "Two", "Too", build)
+    let other = keyed(heap, &files, "a", "core", "std/src/two.hype", "Two", "Too", build)?
     assert(first.get("hype.core") == other.get("hype.core"))
     assert(first.get("hype.std") != other.get("hype.std"))
+    Ok(())
 }

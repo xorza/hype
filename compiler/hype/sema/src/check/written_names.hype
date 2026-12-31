@@ -9,9 +9,9 @@ use program.record.{Holds, TokenKey}
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no
 /// name in the text declares, as what is passed for an effect, is none here.
-local fn note_bindings(checker: &mut Checker) {
+local fn note_bindings(checker: &mut Checker) -> Result<(), OutOfMemory> {
     if checker.names.program.editor is None {
-        return
+        return Ok(())
     }
     let file = checker.names.scope.file
     for binding in checker.body.hir.bindings.ids() {
@@ -19,9 +19,9 @@ local fn note_bindings(checker: &mut Checker) {
         let token = checker.body.hir.binding_tokens[binding.index()]
         if role == .Named {
             let place = TokenKey(file:, token:)
-            checker.names.note_binding(token, token)
+            checker.names.note_binding(token, token)?
             if &mut checker.names.program.editor is Some(editor) {
-                editor.record.hold(place, Some(Holds(ty:, mutability:)))
+                editor.record.hold(place, Some(Holds(ty:, mutability:)))?
             }
         }
     }
@@ -45,8 +45,9 @@ local fn note_bindings(checker: &mut Checker) {
             let token = checker.names.first_token(node)
             let Binding(role:, ..) = checker.body.hir.bindings[binding]
             if role == .Named {
-                checker.names.note_binding(token, checker.body.hir.binding_tokens[binding.index()])
+                checker.names.note_binding(token, checker.body.hir.binding_tokens[binding.index()])?
             }
         }
     }
+    Ok(())
 }

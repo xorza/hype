@@ -10,17 +10,19 @@ use zstd.xxh64.Xxh64
 
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
 fn by_parts(heap: Heap, bytes: &[u8], len: usize) -> Result<Vec<u8>, UnpackError> {
-    mut unpacker = Unpacker.new(heap, 1 << 23)
-    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)))
+    mut unpacker = Unpacker.new(heap, 1 << 23)?
+    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)?))
 }
 
 fn read_hex(heap: Heap, text: &Str) -> Vec<u8> {
     hex.read(heap, text) catch _ { panic("it is base 16") }
 }
 
-test "what other programs packed is what it was, whole and in parts" fn(heap: Heap) {
+test "what other programs packed is what it was, whole and in parts" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for packed in WHOLE {
-        let bytes = packed.bytes(heap)
+        let bytes = packed.bytes(heap)?
         let bytes = bytes.as_slice()
         let whole = unpack(heap, bytes, packed.len) catch _ { panic("${packed.name}") }
         assert(whole.len() == packed.len)
@@ -34,18 +36,20 @@ test "what other programs packed is what it was, whole and in parts" fn(heap: He
             assert(unpack(heap, bytes, packed.len - 1) is Err(.TooLarge))
         }
     }
+    Ok(())
 }
 
-test "what is cut anywhere is cut short" fn(heap: Heap) {
+test "what is cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for packed in WHOLE {
         if packed.len > 60_000 {
             continue
         }
-        let bytes = packed.bytes(heap)
+        let bytes = packed.bytes(heap)?
         for len in 0..bytes.len() {
             assert(unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
     }
+    Ok(())
 }
 
 @cases(500)
@@ -54,26 +58,26 @@ test "whatever comes in whatever pieces, it is as the whole and an error stays" 
     pick: u8,
     edits: Vec<u32>,
     sizes: Vec<u16>,
-) {
-    let bytes = broken(heap, WHOLE, pick, &edits)
-    mut unpacker = Unpacker.new(heap, !0_usize)
+) -> Result<(), OutOfMemory> {
+    let bytes = broken(heap, WHOLE, pick, &edits)?
+    mut unpacker = Unpacker.new(heap, !0_usize)?
     hold(
         heap,
         &bytes,
         &sizes,
         false,
         |bytes, bytes_max| unpack(heap, bytes, bytes_max),
-        |part, given| Ok(taken(unpacker.step(part)?, given)),
+        |part, given| Ok(taken(unpacker.step(part)?, given)?),
     )
 }
 
-test "no bit that is another one gives another text" fn(heap: Heap) {
+test "no bit that is another one gives another text" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (name:, bits: same) in TURNED {
         for packed in WHOLE {
             if packed.name != *name {
                 continue
             }
-            mut bytes = packed.bytes(heap)
+            mut bytes = packed.bytes(heap)?
             mut taken = Vec<usize>.new(heap)
             for bit in 0..bytes.len() * 8 {
                 let turned = 1_u8 << u8.from(bit % 8)
@@ -86,7 +90,7 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
                         }
                         assert(whole.as_slice() == parts.as_slice())
                         assert(adler_of(&whole) == packed.sum)
-                        taken.push(bit)
+                        taken.push(bit)?
                     },
                     // The whole is put where it stays, so no window is too large for it.
                     Err(.WindowTooLarge(_)) => (),
@@ -97,6 +101,7 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
             assert(taken.as_slice() == *same)
         }
     }
+    Ok(())
 }
 
 test "each part of the format gives what it is to give" fn(heap: Heap) {
@@ -131,7 +136,7 @@ test "why a file is not unpacked is told" fn(heap: Heap) {
     assert(unpack(heap, &followed, 8) is Err(.Malformed(13)))
 }
 
-test "a window is no larger than the program allows" fn(heap: Heap) {
+test "a window is no larger than the program allows" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // Of 8 MiB, of 9 and of the largest there is, and a frame of as many bytes as it states, which is its window.
     for (head:, bytes:) in &[
         (head: "28b52ffd0068", bytes: 1_u64 << 23),
@@ -140,7 +145,7 @@ test "a window is no larger than the program allows" fn(heap: Heap) {
         (head: "28b52ffda001008000", bytes: (1 << 23) + 1),
     ] {
         let head = read_hex(heap, *head)
-        mut unpacker = Unpacker.new(heap, 1 << 23)
+        mut unpacker = Unpacker.new(heap, 1 << 23)?
         match unpacker.step(&head) {
             Ok(step) => {
                 assert(*bytes == 1 << 23)
@@ -155,6 +160,7 @@ test "a window is no larger than the program allows" fn(heap: Heap) {
             Err(_) => panic("a window is what is wrong"),
         }
     }
+    Ok(())
 }
 
 test "the sum is that of XXH64, however the bytes come" {
@@ -188,19 +194,19 @@ test "the sum is that of XXH64, however the bytes come" {
     }
 }
 
-test "a window as large as there is any is no panic" fn(heap: Heap) {
+test "a window as large as there is any is no panic" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A frame that says that it gives 2^64 - 1 bytes, all of which would have to be kept.
-    mut frame = Vec<u8>.from_slice(heap, &[0x28, 0xb5, 0x2f, 0xfd, 0xe0])
+    mut frame = Vec<u8>.from_slice(heap, &[0x28, 0xb5, 0x2f, 0xfd, 0xe0])?
     for _ in 0..8_u32 {
-        frame.push(0xff)
+        frame.push(0xff)?
     }
     // A block of 5 bytes, and one of 100,000 times the same.
-    frame.push_all(&[0x28, 0, 0, 104, 101, 108, 108, 111])
+    frame.push_all(&[0x28, 0, 0, 104, 101, 108, 108, 111])?
     let head = 100_000_u32 << 3 | 1 << 1
     frame.push_all(
         &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16), 7],
-    )
-    mut unpacker = Unpacker.new(heap, !0_usize)
+    )?
+    mut unpacker = Unpacker.new(heap, !0_usize)?
     mut read = 0_usize
     mut count = 0_usize
     loop {
@@ -215,4 +221,5 @@ test "a window as large as there is any is no panic" fn(heap: Heap) {
     assert(read == frame.len())
     assert(count == 100_005)
     assert(unpack(heap, &frame, 1_000) is Err(.TooLarge))
+    Ok(())
 }

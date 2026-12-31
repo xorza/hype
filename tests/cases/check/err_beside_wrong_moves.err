@@ -1,15 +1,15 @@
-src/main.hype:2:55: error: `text` ends while a reference to it is still used
-fn held(vec: &mut Vec<&Str>, text: String) { vec.push(text.move().as_str()) }
-                                                      ^^^^^^^^^^^
-src/main.hype:2:46: note: a value in no place ends with its statement
-fn held(vec: &mut Vec<&Str>, text: String) { vec.push(text.move().as_str()) }
-                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:3:56: error: `text` ends while a reference to it is still used
-fn held2(vec: &mut Vec<&Str>, text: String) { vec.push(text.as_str()) }
-                                                       ^^^^
-src/main.hype:3:71: note: it ends here
-fn held2(vec: &mut Vec<&Str>, text: String) { vec.push(text.as_str()) }
-                                                                      ^
+src/main.hype:2:82: error: `text` ends while a reference to it is still used
+fn held(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.move().as_str()) }
+                                                                                 ^^^^^^^^^^^
+src/main.hype:2:73: note: a value in no place ends with its statement
+fn held(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.move().as_str()) }
+                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:3:83: error: `text` ends while a reference to it is still used
+fn held2(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.as_str()) }
+                                                                                  ^^^^
+src/main.hype:3:98: note: it ends here
+fn held2(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.as_str()) }
+                                                                                                 ^
 src/main.hype:4:34: error: the result refers to `text`, which ends with the call
 fn gives(text: String) -> &Str { text.move().as_str() }
                                  ^^^^^^^^^^^

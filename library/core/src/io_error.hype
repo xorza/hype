@@ -30,6 +30,8 @@ export enum IoError {
     NotUtf8,
     /// A write that took no byte of those it was given.
     NoProgress,
+    /// There is no more memory to give.
+    OutOfMemory,
     /// Any other, by the system's own number.
     Other(code: i32),
 }
@@ -62,6 +64,13 @@ impl Show for IoError {
             .NotUtf8 => out.put("not UTF-8"),
             .NoProgress => out.put("nothing was written"),
             .Other(code) => out.write("system error ${code}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for IoError {
+    fn from(_error: OutOfMemory) -> IoError {
+        IoError.OutOfMemory
     }
 }

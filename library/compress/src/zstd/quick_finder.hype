@@ -21,27 +21,41 @@ comptime ALONE = 256_usize
 
 impl<A: Alloc + Copy> QuickFinder<A> {
     /// Tables of so many places, by a power of two. With 0 there is none of 8 bytes.
-    pub fn new(alloc: A, eight_bits: u32, five_bits: u32, window: usize) -> QuickFinder<A> {
-        QuickFinder(
-            eights: if eight_bits == 0 {
-                Vec.new(alloc)
-            } else {
-                Vec.filled(alloc, 1 << usize.from(eight_bits), 0)
-            },
-            fives: Vec.filled(alloc, 1 << usize.from(five_bits), 0),
-            eight_bits:,
-            five_bits:,
-            window:,
+    pub fn new(
+        alloc: A,
+        eight_bits: u32,
+        five_bits: u32,
+        window: usize,
+    ) -> Result<QuickFinder<A>, OutOfMemory> {
+        Ok(
+            QuickFinder(
+                eights: if eight_bits == 0 {
+                    Vec.new(alloc)
+                } else {
+                    Vec.filled(alloc, 1 << usize.from(eight_bits), 0)?
+                },
+                fives: Vec.filled(alloc, 1 << usize.from(five_bits), 0)?,
+                eight_bits:,
+                five_bits:,
+                window:,
+            ),
         )
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
-    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps<A>) {
+    pub fn find(
+        self: &mut Self,
+        bytes: &[u8],
+        start: usize,
+        end: usize,
+        steps: &mut Steps<A>,
+    ) -> Result<(), OutOfMemory> {
         if self.eights.is_empty() {
-            self.look<1>(bytes, start, end, steps)
+            self.look<1>(bytes, start, end, steps)?
         } else {
-            self.look<2>(bytes, start, end, steps)
+            self.look<2>(bytes, start, end, steps)?
         }
+        Ok(())
     }
 
     fn look<TABLES: usize>(
@@ -50,7 +64,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
         start: usize,
         end: usize,
         steps: &mut Steps<A>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let window = self.window
         // Alone it is of six bytes, as a copy of five has to be near to be worth it.
         let five_past = if TABLES == 2 { 24_u64 } else { 16 }
@@ -123,7 +137,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
                 at -= 1
                 len += 1
             }
-            steps.push(bytes, from, at, distance, len)
+            steps.push(bytes, from, at, distance, len)?
             let was = at
             at += len
             from = at
@@ -157,7 +171,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
                             (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
                         )
                     ] = u32.wrapping_from(at)
-                    steps.push(bytes, at, at, distance, len)
+                    steps.push(bytes, at, at, distance, len)?
                     at += len
                     from = at
                 }
@@ -165,6 +179,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
             last = steps.last[0]
         }
         steps.push_literals(bytes, from, end)
+        Ok(())
     }
 }
 

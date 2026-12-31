@@ -16,20 +16,20 @@ use variable.{Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
 pub struct Given { pub slot: Id<Slot>, pub bytes: Bytes, pub value: ValueId }
 
 /// Adds them, once each local has its memory.
-local fn add(b: &mut Building) {
+local fn add(b: &mut Building) -> Result<(), OutOfMemory> {
     let mir = b.mir
     for id in mir.locals.ids() {
         let local = mir.locals[id]
         if local.known is Some(_) {
             let place = Place.whole(id)
             if reached(b, place) is Some(at) {
-                push(b, .Local(id), at)
+                push(b, .Local(id), at)?
             }
         }
     }
     for nth in 0..mir.captured.len() {
         if reached(b, mir.captured[nth].place) is Some(at) {
-            push(b, .Captured(nth), at)
+            push(b, .Captured(nth), at)?
         }
     }
     let variables = &b.out.variables
@@ -46,12 +46,13 @@ local fn add(b: &mut Building) {
 @derive(Copy)
 struct Reached { home: Home, reach: Reach, ty: TyId }
 
-fn push(b: &mut Building, named: Named, at: Reached) {
+fn push(b: &mut Building, named: Named, at: Reached) -> Result<(), OutOfMemory> {
     let Reached(home:, reach:, ty:) = at
     let size = known_layout(b.program, ty).size
     b.out.variables
-        .push(Variable(instance: b.instance, call: None, named:, size:, reach:, home: Some(home)))
+        .push(Variable(instance: b.instance, call: None, named:, size:, reach:, home: Some(home)))?
         .drop()
+    Ok(())
 }
 
 /// How a place is reached, but for one behind more references than a variable has.
@@ -108,51 +109,61 @@ fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
 }
 
 /// Says from the instruction `before` on what those bytes of a slot are to the variables in it.
-fn mark(b: &mut Building, before: usize, slot: Id<Slot>, bytes: Bytes, shown: Shown) {
+fn mark(
+    b: &mut Building,
+    before: usize,
+    slot: Id<Slot>,
+    bytes: Bytes,
+    shown: Shown,
+) -> Result<(), OutOfMemory> {
     // One added since is of no variable.
     if slot.index() >= b.by.in_slots.count() {
-        return
+        return Ok(())
     }
     for variable in b.by.in_slots.of(slot.index()) {
         let variable = *variable
         if b.out.variables[variable].in_slot(slot, bytes, shown) is Some(Told(bytes:, shown:)) {
-            b.out.marks.push(Mark(before:, variable:, bytes:, shown:))
+            b.out.marks.push(Mark(before:, variable:, bytes:, shown:))?
         }
     }
+    Ok(())
 }
 
 /// What the function is given is in its slots only once the block that stores it there ends.
-local fn mark_given(b: &mut Building) {
+local fn mark_given(b: &mut Building) -> Result<(), OutOfMemory> {
     let start = b.out.blocks[ENTRY].insts.start()
     let end = b.out.insts.len()
     for nth in 0..b.by.given.len() {
         let Given(slot:, bytes:, value:) = b.by.given[nth]
-        mark(b, start, slot, bytes, .Value(value))
+        mark(b, start, slot, bytes, .Value(value))?
     }
     for nth in 0..b.by.given.len() {
         let Given(slot:, bytes:, ..) = b.by.given[nth]
-        mark(b, end, slot, bytes, .Home)
+        mark(b, end, slot, bytes, .Home)?
     }
+    Ok(())
 }
 
 /// Says from the next instruction on what all of a local is, whose memory is at `address`.
-local fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) {
+local fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) -> Result<(), OutOfMemory> {
     if b.out.insts[address].op is .Slot(slot) {
         let bytes = Bytes(offset: 0, size: b.out.slots[slot].size)
-        mark(b, b.out.insts.len(), slot, bytes, shown)
+        mark(b, b.out.insts.len(), slot, bytes, shown)?
     }
+    Ok(())
 }
 
 /// Says from the next instruction on what all of a local is.
-local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) {
+local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) -> Result<(), OutOfMemory> {
     if b.mir.locals[local].known is None {
-        return
+        return Ok(())
     }
     for id in b.out.variables.ids() {
         let variable = b.out.variables[id]
         if variable.named == .Local(local) {
             let bytes = Bytes(offset: 0, size: variable.told())
-            b.out.marks.push(Mark(before: b.out.insts.len(), variable: id, bytes:, shown:))
+            b.out.marks.push(Mark(before: b.out.insts.len(), variable: id, bytes:, shown:))?
         }
     }
+    Ok(())
 }

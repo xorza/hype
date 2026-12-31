@@ -11,7 +11,7 @@ use terminal.screen.shown.Shown
 export effect Screens {
     fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError>
 
-    async fn next(self: &Self, number: usize) -> Result<Event, WaitError>
+    async fn next(self: &Self, number: usize) -> Result<Event, InputError>
 
     fn end(self: &Self, number: usize)
 }
@@ -44,6 +44,45 @@ export enum OpenError {
     /// The program has one open.
     IsOpen,
     Io(error: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+/// Why a `Screen` gives no event.
+@derive(Copy, Eq, Logged)
+@non_exhaustive
+export enum InputError {
+    /// As `tasks.Stopped`.
+    Stopped,
+    /// A `timeout` around it was up.
+    TimedOut,
+    /// There is no memory for what was typed, which is given once there is.
+    OutOfMemory,
+}
+
+impl From<WaitError> for InputError {
+    fn from(error: WaitError) -> InputError {
+        match error {
+            .Stopped => InputError.Stopped,
+            .TimedOut => .TimedOut,
+        }
+    }
+}
+
+impl From<OutOfMemory> for InputError {
+    fn from(_error: OutOfMemory) -> InputError {
+        InputError.OutOfMemory
+    }
+}
+
+impl Show for InputError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Stopped => WaitError.Stopped.show(out),
+            .TimedOut => WaitError.TimedOut.show(out),
+            .OutOfMemory => OutOfMemory().show(out),
+        }
+    }
 }
 
 impl Show for OpenError {
@@ -53,7 +92,20 @@ impl Show for OpenError {
             .NoSequences => out.put("the terminal knows no escape sequences"),
             .IsOpen => out.put("the terminal is open already"),
             .Io(error) => error.show(out),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<IoError> for OpenError {
+    fn from(error: IoError) -> OpenError {
+        if error == .OutOfMemory { OpenError.OutOfMemory } else { OpenError.Io(error) }
+    }
+}
+
+impl From<OutOfMemory> for OpenError {
+    fn from(_error: OutOfMemory) -> OpenError {
+        OpenError.OutOfMemory
     }
 }
 
@@ -65,7 +117,7 @@ export struct Screen { number: usize, screens: &dyn Screens }
 
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
-    export async fn next{Screens}(self: &mut Self) -> Result<Event, WaitError> {
+    export async fn next{Screens}(self: &mut Self) -> Result<Event, InputError> {
         self.screens.next(self.number).await()
     }
 
@@ -85,7 +137,7 @@ impl Screens for SystemScreens {
         Ok(0)
     }
 
-    async fn next(self: &Self, _number: usize) -> Result<Event, WaitError> {
+    async fn next(self: &Self, _number: usize) -> Result<Event, InputError> {
         unsafe { Shown.next().await() }
     }
 

@@ -124,22 +124,24 @@ impl RecordLayer {
         version: ProtocolVersion,
         payload: &[u8],
         out: &mut Vec<u8>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let encrypter = self.message_encrypter.as_ref()
         // The one message that both versions send in the clear, whatever the keys are.
         if encrypter is None || typ == .ChangeCipherSpec {
-            out.push_all(&encode_header(typ, version, payload.len()))
-            out.push_all(payload)
-            return
+            out.reserve(HEADER_SIZE + payload.len())?
+            out.push_all(&encode_header(typ, version, payload.len()))?
+            return out.push_all(payload)
         }
         let encrypter = encrypter else { unreachable() }
         assert(self.pre_encrypt_action(0) != .Refuse)
         let seq = self.write_seq
-        self.write_seq += 1
         match encrypter {
-            .Tls12(cipher) => cipher.encrypt(typ, version, payload, seq, out),
-            .Tls13(cipher) => cipher.encrypt(typ, payload, seq, out),
+            .Tls12(cipher) => cipher.encrypt(typ, version, payload, seq, out)?,
+            .Tls13(cipher) => cipher.encrypt(typ, payload, seq, out)?,
         }
+        // One that there was no memory for was not sent, and the other end counts them.
+        self.write_seq += 1
+        Ok(())
     }
 
     /// Set and start using the given `MessageEncrypter` for future outgoing message encryption.
@@ -215,7 +217,7 @@ test "a key is refreshed as it nears the most it may seal, and refused at the en
 
 test "each record has a number of its own by its key, and what comes before the key is in the clear" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let suite = Tls13CipherSuite.Aes128GcmSha256
     let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
     let iv = Iv(bytes: Array.filled(0))
@@ -225,7 +227,7 @@ test "each record has a number of its own by its key, and what comes before the 
     let typ = ContentType.Handshake
     let version = ProtocolVersion.Tls12
 
-    sender.encrypt_outgoing(typ, version, &[7], &mut out)
+    sender.encrypt_outgoing(typ, version, &[7], &mut out)?
     assert(out.as_slice() == &[22, 3, 3, 0, 1, 7])
     let opened = receiver.decrypt_incoming(typ, version, &mut out[5..]) catch _ { panic("clear") }
     let opened = opened else { panic("clear") }
@@ -237,15 +239,15 @@ test "each record has a number of its own by its key, and what comes before the 
     mut records = Vec<Vec<u8>>.new(heap)
     for _ in 0..2_i32 {
         mut out = Vec<u8>.new(heap)
-        sender.encrypt_outgoing(typ, version, &[7], &mut out)
-        records.push(out.move())
+        sender.encrypt_outgoing(typ, version, &[7], &mut out)?
+        records.push(out.move())?
     }
     assert(records[0].as_slice() != records[1].as_slice())
     // The key has sealed as many as it may.
     assert(sender.pre_encrypt_action(0) == .RefreshOrClose)
     // One that the peer takes for something else, as some boxes on the way want to see it.
     out.clear()
-    sender.encrypt_outgoing(.ChangeCipherSpec, version, &[1], &mut out)
+    sender.encrypt_outgoing(.ChangeCipherSpec, version, &[1], &mut out)?
     assert(out.as_slice() == &[20, 3, 3, 0, 1, 1])
 
     let data = ContentType.ApplicationData
@@ -262,6 +264,7 @@ test "each record has a number of its own by its key, and what comes before the 
     receiver.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     assert(receiver.has_decrypted())
     out.clear()
-    sender.encrypt_outgoing(typ, version, &[7], &mut out)
+    sender.encrypt_outgoing(typ, version, &[7], &mut out)?
     assert(receiver.decrypt_incoming(data, version, &mut out[5..]) is Ok(_))
+    Ok(())
 }

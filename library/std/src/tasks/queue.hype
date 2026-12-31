@@ -156,7 +156,9 @@ test "half of a queue leaves the task of `main`" {
     }
 }
 
-test "what goes to another queue has a bound, and the order stays" fn(heap: Heap) {
+test "what goes to another queue has a bound, and the order stays" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // A half is the larger one, and at the most 128 are moved.
     for (count:, taken: moved) in &[
         (count: 1_usize, taken: 1_usize),
@@ -171,7 +173,7 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
                 let word: *mut Scheduler = from_address(nth + 1) else { panic("from 1 on") }
                 // The second is that of `main`.
                 let group: Option<*mut Group> = if nth == 1 { None } else { Some(dangling()) }
-                tasks.push(Task.new(word, dangling(), Erased.new(""), group, 0))
+                tasks.push(Task.new(word, dangling(), Erased.new(""), group, 0))?
             }
             for nth in 0..=*count {
                 queue.push(&mut tasks[nth])
@@ -188,17 +190,17 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
             // Where more than one was taken that of `main` was met, and went behind the last.
             mut expected = Vec<usize>.new(heap)
             if *moved == 1 {
-                expected.push(1)
+                expected.push(1)?
             }
             for nth in *moved + 1..=*count {
-                expected.push(nth)
+                expected.push(nth)?
             }
             if *moved > 1 {
-                expected.push(1)
+                expected.push(1)?
             }
-            expected.push(0)
+            expected.push(0)?
             for nth in 2..=*moved {
-                expected.push(nth)
+                expected.push(nth)?
             }
             for nth in &expected {
                 let task = queue.pop() else { panic("as many as were put there") }
@@ -207,4 +209,5 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
             assert(queue.is_empty())
         }
     }
+    Ok(())
 }

@@ -23,17 +23,17 @@ pub fn help_of(
     root: &Shape,
     path: &[usize],
     command: &Str,
-) -> String {
+) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
     let shape = root.below(path)
     if path.last() is Some(nth) {
-        text.append("${root.below(&path[..path.len() - 1]).commands[*nth].told.help}\n")
+        text.append("${root.below(&path[..path.len() - 1]).commands[*nth].told.help}\n")?
     } else {
-        text.append("${about.name} ${about.version}\n${about.says}\n")
+        text.append("${about.name} ${about.version}\n${about.says}\n")?
     }
-    text.append("\n${page.paint.of(&"Usage:", TITLE)} ${page.paint.of(&command, TYPED)} [options]")
+    text.append("\n${page.paint.of(&"Usage:", TITLE)} ${page.paint.of(&command, TYPED)} [options]")?
     if !shape.commands.is_empty() {
-        text.append(" <command>")
+        text.append(" <command>")?
     }
     mut places = Vec<Row>.new(heap)
     for kind in &[Kind.Place, .Rest] {
@@ -41,54 +41,54 @@ pub fn help_of(
             if part.told.is_hidden {
                 continue
             }
-            let left = String.from(heap, Usage(part:))
-            text.append(" ${left}")
-            places.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))
+            let left = String.from(heap, Usage(part:))?
+            text.append(" ${left}")?
+            places.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))?
         }
     }
-    text.append("\n")
-    write_rows(heap, &mut text, page, "Arguments", &places)
+    text.append("\n")?
+    write_rows(heap, &mut text, page, "Arguments", &places)?
     mut commands = Vec<Row>.new(heap)
     for command in shape.commands.iter() {
         if !command.told.is_hidden {
-            let left = String.from(heap, command.name.as_str())
-            commands.push(Row(left: left.move(), help: &command.told.help, fallback: None))
+            let left = String.from(heap, command.name.as_str())?
+            commands.push(Row(left: left.move(), help: &command.told.help, fallback: None))?
         }
     }
-    write_rows(heap, &mut text, page, "Commands", &commands)
-    mut own = options(heap, shape)
-    own.push(Row(left: String.from(heap, "-h, --help"), help: "Print this text", fallback: None))
+    write_rows(heap, &mut text, page, "Commands", &commands)?
+    mut own = options(heap, shape)?
+    own.push(Row(left: String.from(heap, "-h, --help")?, help: "Print this text", fallback: None))?
     if path.is_empty() {
-        let left = String.from(heap, "    --version")
-        own.push(Row(left: left.move(), help: "Print the version", fallback: None))
+        let left = String.from(heap, "    --version")?
+        own.push(Row(left: left.move(), help: "Print the version", fallback: None))?
     }
-    write_rows(heap, &mut text, page, "Options", &own)
+    write_rows(heap, &mut text, page, "Options", &own)?
     // Those of what it is a command of stand beside its own.
-    mut names = String.from(heap, about.name)
+    mut names = String.from(heap, about.name)?
     for level in 0..path.len() {
         let above = root.below(&path[..level])
-        let title = String.from(heap, "Options of ${names}")
-        write_rows(heap, &mut text, page, &title, &options(heap, above))
-        names.append(" ${above.commands[path[level]].name}")
+        let title = String.from(heap, "Options of ${names}")?
+        write_rows(heap, &mut text, page, &title, &options(heap, above)?)?
+        names.append(" ${above.commands[path[level]].name}")?
     }
     if path.is_empty() && !about.more.is_empty() {
-        text.append("\n${about.more.trim_end()}\n")
+        text.append("\n${about.more.trim_end()}\n")?
     }
-    text
+    Ok(text.move())
 }
 
 /// Of a table, with what is told of it at its right.
 struct Row { left: String, help: &Str, fallback: Option<&Str> }
 
-fn options(heap: Heap, shape: &Shape) -> Vec<Row> {
+fn options(heap: Heap, shape: &Shape) -> Result<Vec<Row>, OutOfMemory> {
     mut rows = Vec<Row>.new(heap)
     for (at: _, part:) in shape.of_kind(.Named) {
         if !part.told.is_hidden {
-            let left = String.from(heap, Usage(part:))
-            rows.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))
+            let left = String.from(heap, Usage(part:))?
+            rows.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))?
         }
     }
-    rows
+    Ok(rows.move())
 }
 
 /// A part as it is typed: `-j, --jobs <count>`, `<address>`, and in brackets what may be left out.
@@ -121,11 +121,17 @@ impl Show for Usage {
 }
 
 /// Writes a table under `title`, or nothing where it has no row.
-fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Row]) {
+fn write_rows(
+    heap: Heap,
+    text: &mut String,
+    page: Page,
+    title: &Str,
+    rows: &[Row],
+) -> Result<(), OutOfMemory> {
     if rows.is_empty() {
-        return
+        return Ok(())
     }
-    text.append("\n${page.paint.of(&"${title}:", TITLE)}\n")
+    text.append("\n${page.paint.of(&"${title}:", TITLE)}\n")?
     mut width = 0_usize
     for row in rows {
         let len = cells(&row.left)
@@ -136,27 +142,28 @@ fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Ro
     let start = INDENT + width + GAP
     for row in rows {
         for _ in 0..INDENT {
-            text.append(" ")
+            text.append(" ")?
         }
-        text.append("${page.paint.of(&row.left, TYPED)}")
+        text.append("${page.paint.of(&row.left, TYPED)}")?
         mut at = INDENT + cells(&row.left)
         if cells(&row.left) > width {
-            text.append("\n")
+            text.append("\n")?
             at = 0
         }
         // The first word stands where the table says, and each other where it still fits.
         mut is_first = true
         for word in row.help.split_whitespace() {
-            put_word(text, page, &mut at, start, word, is_first)
+            put_word(text, page, &mut at, start, word, is_first)?
             is_first = false
         }
         if row.fallback is Some(fallback) {
             // In one piece, as it is typed so.
-            let told = String.from(heap, "[default: ${fallback}]")
-            put_word(text, page, &mut at, start, &told, is_first)
+            let told = String.from(heap, "[default: ${fallback}]")?
+            put_word(text, page, &mut at, start, &told, is_first)?
         }
-        text.append("\n")
+        text.append("\n")?
     }
+    Ok(())
 }
 
 /// Puts a word at the column `at`, after a space or on a new line that starts at the column `start`.
@@ -167,20 +174,21 @@ fn put_word(
     start: usize,
     word: &Str,
     is_first: bool,
-) {
+) -> Result<(), OutOfMemory> {
     let len = cells(word)
     if !is_first && *at + 1 + len <= page.columns {
-        text.append(" ${word}")
+        text.append(" ${word}")?
         *at += 1 + len
-        return
+        return Ok(())
     }
     if !is_first {
-        text.append("\n")
+        text.append("\n")?
         *at = 0
     }
     for _ in *at..start {
-        text.append(" ")
+        text.append(" ")?
     }
-    text.append(word)
+    text.append(word)?
     *at = start + len
+    Ok(())
 }

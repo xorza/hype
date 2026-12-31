@@ -112,14 +112,14 @@ impl Lowerer {
         root: Root,
         env: Run,
         branches: Branches,
-    ) -> Lowered {
+    ) -> Result<Lowered, OutOfMemory> {
         let heap = program.heap
         mut lowerer = Lowerer(
             program:,
             file:,
             hir:,
             env:,
-            builder: BodyBuilder.new(heap),
+            builder: BodyBuilder.new(heap)?,
             scopes: Scopes.new(heap),
             binding_locals: Vec.new(heap),
             first_binding: match root {
@@ -143,25 +143,25 @@ impl Lowerer {
         )
         let body = match root {
             .Function(ret) => {
-                lowerer.builder.locals.push(Local(ty: ret, name: None, known: None)).drop()
+                lowerer.builder.locals.push(Local(ty: ret, name: None, known: None))?.drop()
                 let known = span_of(&lowerer, hir.tables.nodes[hir.root])
                 lowerer.param_count = hir.param_count
                 for binding in hir.tables.bindings.ids().take(hir.param_count) {
-                    declare(&mut lowerer, binding, known).drop()
+                    declare(&mut lowerer, binding, known)?.drop()
                 }
                 hir.root
             },
-            .Closure(nth) => closure_params(&mut lowerer, &hir.tables.closures[nth]),
+            .Closure(nth) => closure_params(&mut lowerer, &hir.tables.closures[nth])?,
         }
         assert(lowerer.builder.locals.len() == lowerer.param_count + 1)
         let result = Place.whole(RESULT)
         let node = hir.tables.nodes[body]
-        lowerer.lower(heap, body, .Init(result))
+        lowerer.lower(heap, body, .Init(result))?
         // A function's body is a block, which ends its own; a comptime value's expression
         // ends the temporaries it is made with here.
-        exit_to(&mut lowerer, 0, node)
-        end_params(&mut lowerer, node)
-        lowerer.builder.end(.Return, node)
+        exit_to(&mut lowerer, 0, node)?
+        end_params(&mut lowerer, node)?
+        lowerer.builder.end(.Return, node)?
         lowerer.scopes.assert_closed()
         assert(lowerer.operand_stack.is_empty())
         assert(lowerer.positions.is_empty())
@@ -178,33 +178,36 @@ impl Lowerer {
             has_unchosen:,
             ..,
         ) = lowerer.move()
-        let (mir:, reads:) = builder.move().finish(heap, param_count, captured.move(), env)
-        Lowered(
-            mir: mir.move(),
-            reads: reads.move(),
-            given: given.move(),
-            implementations: implementations.move(),
-            by_name: by_name.move(),
-            uncopied: uncopied.move(),
-            has_unchosen:,
+        let (mir:, reads:) = builder.move().finish(heap, param_count, captured.move(), env)?
+        Ok(
+            Lowered(
+                mir: mir.move(),
+                reads: reads.move(),
+                given: given.move(),
+                implementations: implementations.move(),
+                by_name: by_name.move(),
+                uncopied: uncopied.move(),
+                has_unchosen:,
+            ),
         )
     }
 
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
     /// value that is discarded and still has to be made.
-    local fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
+    local fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Result<Place, OutOfMemory> {
         match dest.place() {
-            Some(place) => place,
+            Some(place) => Ok(place),
             None => temp(self, self.ty(expr), self.hir.tables.nodes[expr]),
         }
     }
 
     /// Leaves the block after `expr`, where it is a call that does not come back or a place of
     /// `Never`: what is written after it is reached no other way.
-    local fn stop_after_never(self: &mut Self, expr: ExprId) {
+    local fn stop_after_never(self: &mut Self, expr: ExprId) -> Result<(), OutOfMemory> {
         if self.program.types[self.ty(expr)] == .NeverTy {
-            self.builder.stop(self.hir.tables.nodes[expr])
+            self.builder.stop(self.hir.tables.nodes[expr])?
         }
+        Ok(())
     }
 
     local fn ty(self: &Self, expr: ExprId) -> TyId {
@@ -213,64 +216,70 @@ impl Lowerer {
 
     /// Writes the `()` of an expression that gives it by no statement of its own, so that a local
     /// has its value on each way to where it is read. The result is read by nothing in the body.
-    local fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
+    local fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) -> Result<(), OutOfMemory> {
         if dest.place() is Some(place) &&
                 place.local != RESULT &&
                 self.program.types[self.ty(expr)] == .Unit {
-            let unit = Operand.Const(self.program.types.values.intern(.Unit))
-            self.builder.push(place, .Use(unit), self.hir.tables.nodes[expr])
+            let unit = Operand.Const(self.program.types.values.intern(.Unit)?)
+            self.builder.push(place, .Use(unit), self.hir.tables.nodes[expr])?
         }
+        Ok(())
     }
 
     /// Lowers an expression, its value going to `dest`.
-    local fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
+    local fn lower(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        dest: Dest,
+    ) -> Result<(), OutOfMemory> {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         match hir.tables.exprs[expr] {
             .Literal(value) => if self.program.types[self.ty(expr)] == .Unit {
-                self.write_unit(dest, expr)
+                self.write_unit(dest, expr)?
             } else if dest.place() is Some(place) {
-                self.builder.push(place, .Use(.Const(value)), node)
+                self.builder.push(place, .Use(.Const(value)), node)?
             },
             .Global(..) | .Constant(..) => if dest.place() is Some(place) {
-                let data = named_data(self, expr)
-                self.builder.push(place, .Use(.Copy(data)), node)
+                let data = named_data(self, expr)?
+                self.builder.push(place, .Use(.Copy(data)), node)?
             },
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
             .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => {
-                let value = read_named(self, heap, expr)
+                let value = read_named(self, heap, expr)?
                 assert(
                     dest.place() is Some(_) ||
                         hir.tables.exprs[expr] is .Move(..) ||
                         value is .Copy(..),
                 )
-                let dest = self.place_of(dest, expr)
-                self.builder.push(dest, .Use(value), node)
+                let dest = self.place_of(dest, expr)?
+                self.builder.push(dest, .Use(value), node)?
             },
             .Let(..) | .LetElse(..) | .Defer(..) =>
                 panic("a `let` and a `defer` are statements of a block"),
             .Match(scrutinees:, arms:) => {
                 let scrutinees = hir.tables.lists.get(scrutinees)
                 let arms = items_of(&hir.tables.arms, arms)
-                lower_match(self, heap, scrutinees, arms, dest, node)
+                lower_match(self, heap, scrutinees, arms, dest, node)?
             },
             .Call(callee:, generics:, args:) =>
-                lower_call(self, heap, expr, callee, generics, hir.tables.lists.get(args), dest),
+                lower_call(self, heap, expr, callee, generics, hir.tables.lists.get(args), dest)?,
             .CallFn(callee:, args:) =>
-                lower_call_fn(self, heap, expr, callee, hir.tables.lists.get(args), dest),
+                lower_call_fn(self, heap, expr, callee, hir.tables.lists.get(args), dest)?,
             .Function(def) => {
-                let dest = self.place_of(dest, expr)
-                self.builder.push(dest, .Function(def), node)
+                let dest = self.place_of(dest, expr)?
+                self.builder.push(dest, .Function(def), node)?
             },
             .Struct(inits) | .Variant(inits:, ..) =>
-                lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest),
-            .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest),
+                lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest)?,
+            .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest)?,
             .Slice(..) => panic("a slice is borrowed or indexed, and never read"),
-            .Unsize(of) => lower_unsize(self, heap, expr, of, dest),
+            .Unsize(of) => lower_unsize(self, heap, expr, of, dest)?,
             // The closure is made in a local of its own, which the `fn` keeps, or is the program's
             // data where it holds nothing.
-            .Own(closure) => lower_own(self, heap, expr, closure, dest),
+            .Own(closure) => lower_own(self, heap, expr, closure, dest)?,
             .Unmark(..) |
             .Implementation(..) |
             .Pointer(..) |
@@ -278,54 +287,56 @@ impl Lowerer {
             .Unary(..) |
             .MulAdd(..) |
             .Convert(..) |
-            .Binary(..) => lower_operation(self, heap, expr, dest),
-            .Is(..) => lower_condition(self, heap, expr, dest),
+            .Binary(..) => lower_operation(self, heap, expr, dest)?,
+            .Is(..) => lower_condition(self, heap, expr, dest)?,
             .Logic(op:, lhs:, rhs:) => if tests_pattern(self, expr) {
-                lower_condition(self, heap, expr, dest)
+                lower_condition(self, heap, expr, dest)?
             } else {
-                let value = self.place_of(dest, expr)
-                lower_logic(self, heap, op, lhs, rhs, value, node)
+                let value = self.place_of(dest, expr)?
+                lower_logic(self, heap, op, lhs, rhs, value, node)?
             },
             .Assign(op: None, place: target, value:) =>
-                lower_assign(self, heap, expr, target, value, dest),
+                lower_assign(self, heap, expr, target, value, dest)?,
             .Assign(op: Some(op), place:, value:) =>
-                lower_compound_assign(self, heap, expr, op, place, value, dest),
-            .Ref(borrow:, place: of) => lower_ref(self, heap, expr, borrow, of, dest),
+                lower_compound_assign(self, heap, expr, op, place, value, dest)?,
+            .Ref(borrow:, place: of) => lower_ref(self, heap, expr, borrow, of, dest)?,
             .Drop(value) => {
-                lower_drop(self, heap, value, node)
-                self.write_unit(dest, expr)
+                lower_drop(self, heap, value, node)?
+                self.write_unit(dest, expr)?
             },
             .Block(stmts:, tail:) =>
-                self.lower_block(heap, expr, hir.tables.lists.get(stmts), tail, dest),
-            .If(cond:, then:, otherwise:) => self.lower_if(heap, expr, cond, then, otherwise, dest),
+                self.lower_block(heap, expr, hir.tables.lists.get(stmts), tail, dest)?,
+            .If(cond:, then:, otherwise:) =>
+                self.lower_if(heap, expr, cond, then, otherwise, dest)?,
             .Chosen(branches:, nth:) =>
-                lower_chosen(self, heap, hir.tables.lists.get(branches), nth, dest, node),
-            .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest),
-            .Loop(body) => self.lower_loop(heap, expr, body, dest),
-            .Break | .Continue | .Return(..) => self.lower_jump(heap, expr),
+                lower_chosen(self, heap, hir.tables.lists.get(branches), nth, dest, node)?,
+            .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest)?,
+            .Loop(body) => self.lower_loop(heap, expr, body, dest)?,
+            .Break | .Continue | .Return(..) => self.lower_jump(heap, expr)?,
             .Error => panic("a body with an error is not lowered"),
         }
+        Ok(())
     }
 
     /// A `break`, a `continue` or a `return`: what it leaves ends, and it goes where it says.
-    fn lower_jump(self: &mut Self, heap: Heap, expr: ExprId) {
+    fn lower_jump(self: &mut Self, heap: Heap, expr: ExprId) -> Result<(), OutOfMemory> {
         let node = self.hir.tables.nodes[expr]
         let to = match self.hir.tables.exprs[expr] {
             .Break => self.scopes.innermost_loop().exit,
             .Continue => self.scopes.innermost_loop().next,
             .Return(value) => {
                 if value is Some(value) {
-                    self.lower(heap, value, .Init(Place.whole(RESULT)))
+                    self.lower(heap, value, .Init(Place.whole(RESULT)))?
                 }
-                leave_scopes(self, heap, 0, 0, node)
-                end_params(self, node)
-                self.builder.leave(.Return, node)
-                return
+                leave_scopes(self, heap, 0, 0, node)?
+                end_params(self, node)?
+                self.builder.leave(.Return, node)?
+                return Ok(())
             },
             _ => panic("another expression goes on to what is written after it"),
         }
         let around = self.scopes.innermost_loop()
-        leave_scopes(self, heap, around.scopes, around.live, node)
+        leave_scopes(self, heap, around.scopes, around.live, node)?
         self.builder.leave(.Goto(to), node)
     }
 
@@ -337,36 +348,37 @@ impl Lowerer {
         stmts: &[ExprId],
         tail: Option<ExprId>,
         dest: Dest,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
-        self.scopes.open(node)
+        self.scopes.open(node)?
         for statement in stmts {
             let node = hir.tables.nodes[*statement]
             // A binding lives to the block's end, and what its value is made with
             // to the statement's.
             match hir.tables.exprs[*statement] {
-                .Let(pat:, value:) => lower_let(self, heap, pat, value, node),
+                .Let(pat:, value:) => lower_let(self, heap, pat, value, node)?,
                 .LetElse(pat:, value:, otherwise:, rest:) =>
-                    lower_let_else(self, heap, pat, value, otherwise, rest, node),
-                .Defer(call) => self.scopes.put_off(call),
+                    lower_let_else(self, heap, pat, value, otherwise, rest, node)?,
+                .Defer(call) => self.scopes.put_off(call)?,
                 _ => {
                     let mark = self.scopes.start_statement()
-                    self.lower(heap, *statement, .Discard)
-                    exit_to(self, mark, node)
+                    self.lower(heap, *statement, .Discard)?
+                    exit_to(self, mark, node)?
                 },
             }
         }
         // What the last expression is made with ends before the block's bindings.
         if tail is Some(tail) {
             let mark = self.scopes.start_statement()
-            self.lower(heap, tail, dest)
-            exit_to(self, mark, hir.tables.nodes[tail])
+            self.lower(heap, tail, dest)?
+            exit_to(self, mark, hir.tables.nodes[tail])?
         }
-        close_scope(self, heap)
+        close_scope(self, heap)?
         if tail is None {
-            self.write_unit(dest, expr)
+            self.write_unit(dest, expr)?
         }
+        Ok(())
     }
 
     /// An `if`, whose value is that of the branch that runs.
@@ -378,28 +390,29 @@ impl Lowerer {
         then: ExprId,
         otherwise: Option<ExprId>,
         dest: Dest,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         let mark = self.scopes.mark()
-        let join = self.builder.block()
-        let else_block = (otherwise is Some(_)).then(|| self.builder.block())
+        let join = self.builder.block()?
+        let else_block = if otherwise is Some(_) { Some(self.builder.block()?) } else { None }
         let end = span_of(self, hir.tables.nodes[then]).end()
-        condition(self, heap, cond, mark, else_block else join, end)
+        condition(self, heap, cond, mark, else_block else join, end)?
         // With no `else` the block gives no value.
-        self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
-        exit_to(self, mark, node)
-        self.builder.end(.Goto(join), node)
+        self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })?
+        exit_to(self, mark, node)?
+        self.builder.end(.Goto(join), node)?
         if else_block is Some(else_block) && otherwise is Some(otherwise) {
-            self.builder.enter(else_block)
-            self.lower(heap, otherwise, dest)
-            exit_to(self, mark, node)
-            self.builder.end(.Goto(join), node)
+            self.builder.enter(else_block)?
+            self.lower(heap, otherwise, dest)?
+            exit_to(self, mark, node)?
+            self.builder.end(.Goto(join), node)?
         }
-        self.builder.enter(join)
+        self.builder.enter(join)?
         if otherwise is None {
-            self.write_unit(dest, expr)
+            self.write_unit(dest, expr)?
         }
+        Ok(())
     }
 
     /// A loop that tests `cond` before each turn.
@@ -410,55 +423,77 @@ impl Lowerer {
         cond: ExprId,
         body: ExprId,
         dest: Dest,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
-        let head = self.builder.block()
-        let exit = self.builder.block()
-        self.builder.end(.Goto(head), node)
-        self.builder.enter(head)
+        let head = self.builder.block()?
+        let exit = self.builder.block()?
+        self.builder.end(.Goto(head), node)?
+        self.builder.enter(head)?
         let live = self.scopes.mark()
         // Outside the loop: a `break` in the condition leaves the loop around this one.
-        condition(self, heap, cond, live, exit, span_of(self, hir.tables.nodes[body]).end())
-        self.lower_loop_body(heap, body, self.scopes.around(head, exit, live), node)
+        condition(self, heap, cond, live, exit, span_of(self, hir.tables.nodes[body]).end())?
+        self.lower_loop_body(heap, body, self.scopes.around(head, exit, live), node)?
         self.write_unit(dest, expr)
     }
 
     /// A loop that a `break` alone leaves.
-    fn lower_loop(self: &mut Self, heap: Heap, expr: ExprId, body: ExprId, dest: Dest) {
+    fn lower_loop(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        body: ExprId,
+        dest: Dest,
+    ) -> Result<(), OutOfMemory> {
         let node = self.hir.tables.nodes[expr]
-        let body_block = self.builder.block()
-        let exit = self.builder.block()
-        self.builder.end(.Goto(body_block), node)
-        self.builder.enter(body_block)
+        let body_block = self.builder.block()?
+        let exit = self.builder.block()?
+        self.builder.end(.Goto(body_block), node)?
+        self.builder.enter(body_block)?
         let around = self.scopes.around(body_block, exit, self.scopes.mark())
-        self.lower_loop_body(heap, body, around, node)
+        self.lower_loop_body(heap, body, around, node)?
         self.write_unit(dest, expr)
     }
 
     /// The body of a loop, in the block entered: it runs, then goes to `around.next`, and
     /// what follows the loop goes to `around.exit`.
-    fn lower_loop_body(self: &mut Self, heap: Heap, body: ExprId, around: Loop, node: NodeId) {
-        self.scopes.enter_loop(around)
-        self.lower(heap, body, .Discard)
+    fn lower_loop_body(
+        self: &mut Self,
+        heap: Heap,
+        body: ExprId,
+        around: Loop,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        self.scopes.enter_loop(around)?
+        self.lower(heap, body, .Discard)?
         self.scopes.leave_loop()
-        exit_to(self, around.live, node)
-        self.builder.end(.Goto(around.next), node)
+        exit_to(self, around.live, node)?
+        self.builder.end(.Goto(around.next), node)?
         self.builder.enter(around.exit)
     }
 
     /// `&pointee`.
-    local fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
+    local fn lent_ty(self: &mut Self, pointee: TyId) -> Result<TyId, OutOfMemory> {
         self.reference_ty(pointee, .Shared)
     }
 
-    local fn reference_ty(self: &mut Self, pointee: TyId, mutability: Mutability) -> TyId {
+    local fn reference_ty(
+        self: &mut Self,
+        pointee: TyId,
+        mutability: Mutability,
+    ) -> Result<TyId, OutOfMemory> {
         self.program.types.intern(.Ref(mutability:, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
-    local fn lend_to(self: &mut Self, lent: Place, place: Place, read_node: NodeId, node: NodeId) {
-        self.builder.note_read(place, read_node)
+    local fn lend_to(
+        self: &mut Self,
+        lent: Place,
+        place: Place,
+        read_node: NodeId,
+        node: NodeId,
+    ) -> Result<(), OutOfMemory> {
+        self.builder.note_read(place, read_node)?
         self.builder.push(lent, .Ref(borrow: .Shared, place:), node)
     }
 }

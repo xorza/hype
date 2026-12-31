@@ -21,12 +21,16 @@ pub struct CertificateResult {
 
 /// The certificates of the first of `files` that is there, and those of each of `dirs` that say they are an authority's. A section that
 /// is no certificate, or that cannot be read, is passed over.
-pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> CertificateResult {
+pub fn load_native_certs{Fs}(
+    heap: Heap,
+    files: &[&Str],
+    dirs: &[&Str],
+) -> Result<CertificateResult, OutOfMemory> {
     mut out = CertificateResult(certs: Vec.new(heap), error: None)
     for file in files {
         if exists(*file) {
-            for cert in load_pem_certs(heap, *file, &mut out) {
-                out.certs.push(cert.move())
+            for cert in load_pem_certs(heap, *file, &mut out)? {
+                out.certs.push(cert.move())?
             }
             break
         }
@@ -34,7 +38,7 @@ pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> Certi
 
     for dir in dirs {
         if exists(*dir) {
-            load_pem_certs_from_dir(heap, *dir, &mut out)
+            load_pem_certs_from_dir(heap, *dir, &mut out)?
         }
     }
 
@@ -42,10 +46,10 @@ pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> Certi
     mut certs = Vec<Vec<u8>>.new(heap)
     for cert in out.certs.move() {
         if !(certs.last() is Some(last) && last.as_slice() == cert.as_slice()) {
-            certs.push(cert.move())
+            certs.push(cert.move())?
         }
     }
-    CertificateResult(certs: certs.move(), error: out.error)
+    Ok(CertificateResult(certs: certs.move(), error: out.error))
 }
 
 fn exists{Fs}(path: &Str) -> bool {
@@ -53,24 +57,28 @@ fn exists{Fs}(path: &Str) -> bool {
 }
 
 /// Load certificate from certificate directory (what OpenSSL calls CAdir)
-fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResult) {
+fn load_pem_certs_from_dir{Fs}(
+    heap: Heap,
+    dir: &Str,
+    out: &mut CertificateResult,
+) -> Result<(), OutOfMemory> {
     let entries = Fs.list(heap, dir) catch error {
-        out.failed(error)
-        return
+        out.failed(error)?
+        return Ok(())
     }
     for entry in entries.move() {
         let entry = entry.move() catch _ {
-            out.failed(.NotUtf8)
+            out.failed(.NotUtf8)?
             continue
         }
-        let path = join(heap, dir, &entry.name)
+        let path = join(heap, dir, &entry.name)?
         mut kind = entry.kind
         // `openssl rehash` used to create this directory uses symlinks.
         if kind == .Link {
             let info = Fs.info(&path) catch error {
                 // A dangling symlink is no error.
                 if error != .NotFound {
-                    out.failed(error)
+                    out.failed(error)?
                 }
                 continue
             }
@@ -79,35 +87,47 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
         if kind != .File {
             continue
         }
-        for cert in load_pem_certs(heap, &path, out) {
+        for cert in load_pem_certs(heap, &path, out)? {
             // A folder has certificates of this machine too, as that which `ssl-cert` of Debian makes for a server.
             if is_authority(&cert) {
-                out.certs.push(cert.move())
+                out.certs.push(cert.move())?
             }
         }
     }
+    Ok(())
 }
 
 /// The certificates of a file.
-fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Vec<Vec<u8>> {
+fn load_pem_certs{Fs}(
+    heap: Heap,
+    path: &Str,
+    out: &mut CertificateResult,
+) -> Result<Vec<Vec<u8>>, OutOfMemory> {
     mut certs = Vec<Vec<u8>>.new(heap)
     let text = Fs.read_all(heap, path) catch error {
-        out.failed(error)
-        return certs
+        out.failed(error)?
+        return Ok(certs.move())
     }
     for section in SliceIter.new(heap, &text) {
-        if section.move() is Ok(section) && section.kind == .Certificate {
-            certs.push(section.der.move())
+        match section.move() {
+            Ok(section) if section.kind == .Certificate => certs.push(section.der.move())?,
+            Err(.OutOfMemory) => fail OutOfMemory(),
+            Ok(_) | Err(_) => { },
         }
     }
-    certs
+    Ok(certs.move())
 }
 
 impl CertificateResult {
-    fn failed(self: &mut Self, error: IoError) {
+    /// Keeps why a file or a folder is not read, but for a lack of memory, which is of them all.
+    fn failed(self: &mut Self, error: IoError) -> Result<(), OutOfMemory> {
+        if error == .OutOfMemory {
+            fail OutOfMemory()
+        }
         if self.error is None {
             self.error = Some(error)
         }
+        Ok(())
     }
 }
 
@@ -133,28 +153,28 @@ pub comptime CERTIFICATE_FILE_NAMES: Array<&Str, 8> = [
 test "each certificate of a file and of folders is found once" fn{Fs}(
     heap: Heap,
 ) -> Result<(), IoError> {
-    let one = Party.new(heap, "one", 1)
-    let two = Party.new(heap, "two", 2)
-    let one = authority(heap, &one, &one)
-    let two = authority(heap, &two, &two)
+    let one = Party.new(heap, "one", 1)?
+    let two = Party.new(heap, "two", 2)?
+    let one = authority(heap, &one, &one)?
+    let two = authority(heap, &two, &two)?
     // One that says nothing of being an authority, and one that says it is none: `cA` is false where it is left out.
-    let someone = Party.new(heap, "someone", 3)
-    let silent = certificate(heap, &someone, &someone, Params.new(&[]))
-    let is_none = extension(heap, 19, &[])
-    let no_authority = certificate(heap, &someone, &someone, Params.new(&[&is_none]))
+    let someone = Party.new(heap, "someone", 3)?
+    let silent = certificate(heap, &someone, &someone, Params.new(&[]))?
+    let is_none = extension(heap, 19, &[])?
+    let no_authority = certificate(heap, &someone, &someone, Params.new(&[&is_none]))?
 
     let _ = Fs.remove_all(heap, "build/tls-native-certs")
     Fs.make_folders("build/tls-native-certs/dir/inner")?
     let bundle = "build/tls-native-certs/bundle.crt"
-    write(bundle, &[&pem(heap, &one), "text", &pem(heap, &two)])?
-    write("build/tls-native-certs/dir/71f3bb26.0", &[&pem(heap, &two)])?
+    write(bundle, &[&pem(heap, &one)?, "text", &pem(heap, &two)?])?
+    write("build/tls-native-certs/dir/71f3bb26.0", &[&pem(heap, &two)?])?
     write(
         "build/tls-native-certs/dir/broken.pem",
         &["-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n"],
     )?
     write(
         "build/tls-native-certs/dir/ssl-cert-snakeoil.pem",
-        &[&pem(heap, &silent), &pem(heap, &no_authority)],
+        &[&pem(heap, &silent)?, &pem(heap, &no_authority)?],
     )?
     let none = "build/tls-native-certs/none"
     let dir = "build/tls-native-certs/dir"
@@ -163,29 +183,33 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
         heap,
         &[none, bundle, "build/tls-native-certs/dir/71f3bb26.0"],
         &[none, dir],
-    )
+    )?
     assert(both.error is None)
     assert(both.certs.len() == 2)
     assert(both.certs.contains(&one))
     assert(both.certs.contains(&two))
 
     // The first file that is there is the one that counts.
-    let first = load_native_certs(heap, &["build/tls-native-certs/dir/71f3bb26.0", bundle], &[])
+    let first = load_native_certs(heap, &["build/tls-native-certs/dir/71f3bb26.0", bundle], &[])?
     assert(first.certs.len() == 1)
     assert(first.certs[0] == two)
-    let folder = load_native_certs(heap, &[none], &[dir])
+    let folder = load_native_certs(heap, &[none], &[dir])?
     assert(folder.certs.len() == 1)
     assert(folder.certs[0] == two)
 
     // Whoever made the one file of a system chose what is in it.
-    let chosen = load_native_certs(heap, &["build/tls-native-certs/dir/ssl-cert-snakeoil.pem"], &[])
+    let chosen = load_native_certs(
+        heap,
+        &["build/tls-native-certs/dir/ssl-cert-snakeoil.pem"],
+        &[],
+    )?
     assert(chosen.certs.len() == 2)
 
-    let nothing = load_native_certs(heap, &[none], &[none])
+    let nothing = load_native_certs(heap, &[none], &[none])?
     assert(nothing.certs.is_empty())
     assert(nothing.error is None)
     // A folder is there, and no file to read.
-    let unread = load_native_certs(heap, &[dir], &[])
+    let unread = load_native_certs(heap, &[dir], &[])?
     assert(unread.certs.is_empty())
     assert(unread.error == Some(.IsAFolder))
     Fs.remove_all(heap, "build/tls-native-certs")

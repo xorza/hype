@@ -20,7 +20,7 @@ pub enum Next { Yes, No }
 pub trait Machine {
     fn new(heap: Heap) -> Self
 
-    fn registers(heap: Heap, system: Os) -> Registers
+    fn registers(heap: Heap, system: Os) -> Result<Registers, OutOfMemory>
 
     /// Whether a load or a store takes an address of a base, a word multiplied by `scale` where there
     /// is one, and an offset.
@@ -47,94 +47,124 @@ pub trait Machine {
 
     /// Writes instructions that do nothing, where the next one begins a loop and is best where the
     /// processor begins to read.
-    fn align_loop(self: &mut Self)
+    fn align_loop(self: &mut Self) -> Result<(), OutOfMemory>
 
     /// Writes what waited for each label to have its place: whether every branch reaches it.
-    fn finish(self: &mut Self) -> bool
+    fn finish(self: &mut Self) -> Result<bool, OutOfMemory>
 
     /// Saves the caller's frame pointer, sets this frame's, saves the registers `saved`, and moves the
     /// stack pointer down by `size`, with a write to every page on the way where that is more than
     /// one: the write that leaves the stack is in the pages that guard its end, and ends the program,
     /// where a step over them would write to another mapping.
-    fn enter(self: &mut Self, saved: &[AnyReg], size: u64)
+    fn enter(self: &mut Self, saved: &[AnyReg], size: u64) -> Result<(), OutOfMemory>
 
     /// Gives the caller its registers and its frame back and returns to it, from a frame of `size`, which
     /// `enter` made.
-    fn leave(self: &mut Self, saved: &[AnyReg], size: u64)
+    fn leave(self: &mut Self, saved: &[AnyReg], size: u64) -> Result<(), OutOfMemory>
 
     /// Writes an instruction whose result goes to `result`, and which reads each value of its own
     /// where `places` says. An address may be any distance from its base: one that the instruction
     /// does not reach is made in a register the machine keeps.
-    fn write(self: &mut Self, step: Step, site: Site)
+    fn write(self: &mut Self, step: Step, site: Site) -> Result<(), OutOfMemory>
 
     /// Goes on at `yes` where a test holds and at `no` where not, one of which is what is written
     /// next: that which `next` names.
-    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, next: Next)
+    fn branch_by(
+        self: &mut Self,
+        step: BranchStep,
+        yes: Label,
+        no: Label,
+        next: Next,
+    ) -> Result<(), OutOfMemory>
 
-    fn branch(self: &mut Self, to: Label)
+    fn branch(self: &mut Self, to: Label) -> Result<(), OutOfMemory>
 
     /// A value of a class from one register to another, of either kind; a vector's are both of floats.
-    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class)
+    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) -> Result<(), OutOfMemory>
 
     /// The 8 bytes this many above the stack pointer, or the 16 or 32 of a vector, to a register of either
     /// kind.
-    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64)
+    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) -> Result<(), OutOfMemory>
 
     /// The low `bytes` of a register of either kind, to this many bytes above the stack pointer.
-    fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64)
+    fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) -> Result<(), OutOfMemory>
 
     /// The bits of a number, to a register of either kind, with zeros above them.
-    fn constant(self: &mut Self, to: AnyReg, bits: u64)
+    fn constant(self: &mut Self, to: AnyReg, bits: u64) -> Result<(), OutOfMemory>
 
     /// The address this many bytes above the stack pointer.
-    fn frame_address(self: &mut Self, to: Reg, offset: u64)
+    fn frame_address(self: &mut Self, to: Reg, offset: u64) -> Result<(), OutOfMemory>
 
     /// The address of something of the program.
-    fn address_of(self: &mut Self, to: Reg, target: Id<Named>)
+    fn address_of(self: &mut Self, to: Reg, target: Id<Named>) -> Result<(), OutOfMemory>
 
     /// The address of a variable of a library, out of the eight bytes the loader wrote it to.
-    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>)
+    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) -> Result<(), OutOfMemory>
 
     /// A call of a function of the program.
-    fn call(self: &mut Self, target: Id<Named>)
+    fn call(self: &mut Self, target: Id<Named>) -> Result<(), OutOfMemory>
 
     /// A call of a function of a library, through the eight bytes the loader wrote its address to.
     /// `variadic_floats` is how many registers of floats pass its arguments, of a function that takes
     /// more of them than its parameters.
-    fn call_import(self: &mut Self, import: Id<Named>, variadic_floats: Option<usize>)
+    fn call_import(
+        self: &mut Self,
+        import: Id<Named>,
+        variadic_floats: Option<usize>,
+    ) -> Result<(), OutOfMemory>
 
     /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
-    fn call_slot(self: &mut Self, table: Reg, offset: u64)
+    fn call_slot(self: &mut Self, table: Reg, offset: u64) -> Result<(), OutOfMemory>
 
     /// A call of the function at an address, called as C's are.
-    fn call_pointer(self: &mut Self, function: Reg)
+    fn call_pointer(self: &mut Self, function: Reg) -> Result<(), OutOfMemory>
 
     /// Leaves the registers as code of C may have them, which runs next: it returns to it, or calls it.
-    fn hand_to_c(self: &mut Self)
+    fn hand_to_c(self: &mut Self) -> Result<(), OutOfMemory>
 
-    fn syscall(self: &mut Self)
+    fn syscall(self: &mut Self) -> Result<(), OutOfMemory>
 
     /// What follows a system call of Linux that started a thread: where it gave 0, the new thread runs
     /// `run`, given the word at its stack pointer, and ends.
-    fn run_thread(self: &mut Self, run: Id<Named>)
+    fn run_thread(self: &mut Self, run: Id<Named>) -> Result<(), OutOfMemory>
 
     /// Where the system starts the program, with the stack it made.
-    fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start)
+    fn write_start(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        start: Start,
+    ) -> Result<(), OutOfMemory>
 
     /// What a failed check runs: prints the text whose address and length are the first two arguments
     /// to the standard error, and ends the program. It calls `lock` first, where there is one, which
     /// does not return where another thread panics.
-    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option<Id<Named>>)
+    fn write_panic(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        lock: Option<Id<Named>>,
+    ) -> Result<(), OutOfMemory>
 
     /// Where a library of `system` starts a thread, with a word by its own convention: runs `run`, given the word, and ends the thread.
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>)
+    fn write_thread_entry(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        run: Id<Named>,
+    ) -> Result<(), OutOfMemory>
 
     /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
     /// the registers are, and has the program go on from there if that returns.
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>)
+    fn write_fault_entry(
+        self: &mut Self,
+        names: &mut Names,
+        system: Os,
+        run: Id<Named>,
+    ) -> Result<(), OutOfMemory>
 
     /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
-    fn write_signal_return(self: &mut Self)
+    fn write_signal_return(self: &mut Self) -> Result<(), OutOfMemory>
 }
 
 /// How far the branches of a function reach.

@@ -1,19 +1,26 @@
 //! A type that the check knows, as a file writes it.
 
 use actions.rewrite.Rewrite
+use no_edit.is_made
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.names.{push_named, ty_source}
 use sema.program.ty.TyId
 
 /// The text of a type, whose names stand for what they do once `rewrite` is made. `None` where none can be written there.
-pub fn type_text(program: &Program, ty: TyId, rewrite: &mut Rewrite) -> Option<String> {
+pub fn type_text(
+    program: &Program,
+    ty: TyId,
+    rewrite: &mut Rewrite,
+) -> Result<Option<String>, OutOfMemory> {
     mut named = Vec<DefId>.new(program.heap)
-    if !push_named(program, ty, &mut named) {
-        return None
+    if !push_named(program, ty, &mut named)? {
+        return Ok(None)
     }
     for def in &named {
-        rewrite.name(*def) catch _ { return None }
+        if !is_made(rewrite.name(*def))? {
+            return Ok(None)
+        }
     }
-    Some(String.from(program.heap, "${ty_source(program, ty)}"))
+    Ok(Some(String.from(program.heap, "${ty_source(program, ty)}")?))
 }

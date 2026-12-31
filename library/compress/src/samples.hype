@@ -11,17 +11,17 @@ impl Noise {
     }
 }
 
-pub fn noise_of(heap: Heap, count: usize) -> Vec<u8> {
+pub fn noise_of(heap: Heap, count: usize) -> Result<Vec<u8>, OutOfMemory> {
     mut noise = Noise(seed: 1)
     mut bytes = Vec<u8>.new(heap)
     for _ in 0..count {
-        bytes.push(noise.next())
+        bytes.push(noise.next())?
     }
-    bytes.move()
+    Ok(bytes.move())
 }
 
 /// Lines of a server's log.
-pub fn log_of(heap: Heap, count: u32) -> Vec<u8> {
+pub fn log_of(heap: Heap, count: u32) -> Result<Vec<u8>, OutOfMemory> {
     let pages = ["index.html", "style.css", "about/team.html", "images/logo.png", "feed"]
     mut noise = Noise(seed: 7)
     mut bytes = Vec<u8>.new(heap)
@@ -29,14 +29,14 @@ pub fn log_of(heap: Heap, count: u32) -> Vec<u8> {
         let at = u32.from(noise.next())
         let status = if at % 9 > 0 { 200_u32 } else { 404 }
         let page = pages[usize.from(at % 5)]
-        let line = String.from(heap, "10.0.${at % 4}.${at} GET /${page} ${status} ${nth * at}\n")
-        bytes.push_all(line.as_str().as_bytes())
+        let line = String.from(heap, "10.0.${at % 4}.${at} GET /${page} ${status} ${nth * at}\n")?
+        bytes.push_all(line.as_str().as_bytes())?
     }
-    bytes.move()
+    Ok(bytes.move())
 }
 
 /// Small numbers around zero, as a filter leaves them of a picture.
-pub fn grain_of(heap: Heap, count: usize) -> Vec<u8> {
+pub fn grain_of(heap: Heap, count: usize) -> Result<Vec<u8>, OutOfMemory> {
     mut noise = Noise(seed: 9)
     mut bytes = Vec<u8>.new(heap)
     for _ in 0..count {
@@ -44,7 +44,7 @@ pub fn grain_of(heap: Heap, count: usize) -> Vec<u8> {
         for _ in 0_u32..4 {
             sum += u32.from(noise.next())
         }
-        bytes.push(u8.wrapping_from((sum / 64).wrapping_sub(8)))
+        bytes.push(u8.wrapping_from((sum / 64).wrapping_sub(8)))?
     }
-    bytes.move()
+    Ok(bytes.move())
 }

@@ -103,20 +103,20 @@ impl Pools {
     }
 
     /// Room for `size` bytes in a block that is there. None where one has to be added.
-    pub fn find(self: &mut Self, kind: Kind, size: u64) -> Option<Place> {
+    pub fn find(self: &mut Self, kind: Kind, size: u64) -> Result<Option<Place>, OutOfMemory> {
         let units = units_of(size)
-        let at = self.pools.iter().position(|it| it.kind == kind)?
+        let at = self.pools.iter().position(|it| it.kind == kind) else { return Ok(None) }
         let blocks = &mut self.pools[at].blocks
         for block in 0..blocks.len() {
             let range = match &mut blocks[block] {
-                Some(Block(ranges: Some(ranges), ..)) => ranges.take(units),
+                Some(Block(ranges: Some(ranges), ..)) => ranges.take(units)?,
                 _ => None,
             }
             if range is Some(_) {
-                return Some(Place(pool: at, block:, range:))
+                return Ok(Some(Place(pool: at, block:, range:)))
             }
         }
-        None
+        Ok(None)
     }
 
     /// Has the driver's new block, which has room for `size` bytes, and gives its first part.
@@ -126,11 +126,11 @@ impl Pools {
         block_size: BlockSize,
         handles: BlockHandles,
         size: u64,
-    ) -> Place {
+    ) -> Result<Place, OutOfMemory> {
         let at = match self.pools.iter().position(|it| it.kind == kind) {
             Some(at) => at,
             None => {
-                self.pools.push(Pool(kind:, blocks: Vec.new(self.heap)))
+                self.pools.push(Pool(kind:, blocks: Vec.new(self.heap)))?
                 self.pools.len() - 1
             },
         }
@@ -138,8 +138,8 @@ impl Pools {
         let range = match block_size {
             .Alone(_) => None,
             .Shared(bytes) => {
-                mut ranges = Ranges.new(self.heap, units_of(bytes))
-                let range = ranges.take(units_of(size))
+                mut ranges = Ranges.new(self.heap, units_of(bytes))?
+                let range = ranges.take(units_of(size))?
                 assert(range is Some(_))
                 block.ranges = Some(ranges.move())
                 range
@@ -152,11 +152,11 @@ impl Pools {
                 place
             },
             None => {
-                blocks.push(Some(block.move()))
+                blocks.push(Some(block.move()))?
                 blocks.len() - 1
             },
         }
-        Place(pool: at, block: place, range:)
+        Ok(Place(pool: at, block: place, range:))
     }
 
     /// Takes back what the GPU is done with, and gives the block that is to be ended for it.
@@ -273,41 +273,49 @@ fn units_of(size: u64) -> u32 {
 
 comptime MIB = 1_048_576_u64
 
-test "a block is asked for in smaller sizes, and then as large as what is needed" fn(heap: Heap) {
-    let sizes = |size: u64| {
-        mut sizes = Vec<BlockSize>.new(heap)
-        mut last: Option<BlockSize> = None
-        while BlockSize.next(size, last) is Some(next) {
-            sizes.push(next)
-            last = Some(next)
-        }
-        sizes.move()
+/// Those that are asked for, for a thing of `size`.
+@when(test)
+fn sizes(heap: Heap, size: u64) -> Result<Vec<BlockSize>, OutOfMemory> {
+    mut sizes = Vec<BlockSize>.new(heap)
+    mut last: Option<BlockSize> = None
+    while BlockSize.next(size, last) is Some(next) {
+        sizes.push(next)?
+        last = Some(next)
     }
-    let shared = |mib: u64| BlockSize.Shared(mib * MIB)
-    assert(sizes(1).as_slice() == &[shared(64), shared(32), shared(16), shared(8), .Alone(256)])
-    // Of 16 MiB and a byte there is no room in 16.
-    assert(sizes(16 * MIB + 1).as_slice() == &[shared(64), shared(32), .Alone(16 * MIB + 256)])
-    assert(sizes(32 * MIB).as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
-    assert(sizes(32 * MIB + 1).as_slice() == &[.Alone(32 * MIB + 256)])
+    Ok(sizes.move())
 }
 
-test "one empty block is kept, until there is no memory" fn(heap: Heap) {
+test "a block is asked for in smaller sizes, and then as large as what is needed" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let shared = |mib: u64| BlockSize.Shared(mib * MIB)
+    let small = sizes(heap, 1)?
+    assert(small.as_slice() == &[shared(64), shared(32), shared(16), shared(8), .Alone(256)])
+    // Of 16 MiB and a byte there is no room in 16.
+    let over_16 = sizes(heap, 16 * MIB + 1)?
+    assert(over_16.as_slice() == &[shared(64), shared(32), .Alone(16 * MIB + 256)])
+    assert(sizes(heap, 32 * MIB)?.as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
+    assert(sizes(heap, 32 * MIB + 1)?.as_slice() == &[.Alone(32 * MIB + 256)])
+    Ok(())
+}
+
+test "one empty block is kept, until there is no memory" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let kind = Kind.Buffers(.Gpu)
     let block = |number: u64| BlockHandles(memory: MemoryHandle(number:))
     let number_of = |handles: Option<BlockHandles>| handles.map(|handles| handles.memory.number)
     mut pools = Pools.new(heap)
-    assert(pools.find(kind, 1) is None)
-    let first = pools.add(kind, .Shared(8 * MIB), block(1), 6 * MIB)
+    assert(pools.find(kind, 1)? is None)
+    let first = pools.add(kind, .Shared(8 * MIB), block(1), 6 * MIB)?
     assert(first.offset() == 0)
     // 2 MiB are left there, and none of another kind.
-    assert(pools.find(kind, 3 * MIB) is None)
-    assert(pools.find(.Buffers(.Upload), 1) is None)
-    let beside = pools.find(kind, 300) else { panic("there is room") }
+    assert(pools.find(kind, 3 * MIB)? is None)
+    assert(pools.find(.Buffers(.Upload), 1)? is None)
+    let beside = pools.find(kind, 300)? else { panic("there is room") }
     assert(beside.offset() == 6 * MIB)
     assert(beside.offset_aligned(4 * MIB) == 8 * MIB)
     assert(pools.handles(beside).memory.number == 1)
-    let second = pools.add(kind, .Shared(16 * MIB), block(2), 3 * MIB)
-    let alone = pools.add(kind, .Alone(40 * MIB), block(3), 40 * MIB)
+    let second = pools.add(kind, .Shared(16 * MIB), block(2), 3 * MIB)?
+    let alone = pools.add(kind, .Alone(40 * MIB), block(3), 40 * MIB)?
     assert(pools.take_unused() is None)
 
     assert(number_of(pools.give_back(alone)) == Some(3))
@@ -317,4 +325,5 @@ test "one empty block is kept, until there is no memory" fn(heap: Heap) {
     assert(number_of(pools.take_unused()) == Some(1))
     assert(pools.take_unused() is None)
     assert(pools.take_any() is None)
+    Ok(())
 }

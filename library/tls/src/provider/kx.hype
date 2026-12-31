@@ -74,23 +74,25 @@ impl KxGroup {
         }
         let key = ecdh.PrivateKey.generate{Random}(curve)
         let secret = agree(&key, peer_pub_key)?
-        Ok((pub_key: Vec.from_slice(heap, key.public_key().as_bytes()), secret: secret.move()))
+        Ok((pub_key: Vec.from_slice(heap, key.public_key().as_bytes())?, secret: secret.move()))
     }
 
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
     /// key. The key exchange can be completed by calling `ActiveKeyExchange.complete()` or discarded.
-    pub fn start{Random}(self: Self, heap: Heap) -> ActiveKeyExchange {
+    pub fn start{Random}(self: Self, heap: Heap) -> Result<ActiveKeyExchange, OutOfMemory> {
         let generate = |curve: Curve| ActiveKeyExchange.Ecdh(
             ecdh.PrivateKey.generate{Random}(curve),
         )
         match self {
-            .X25519MlKem768 => .Hybrid(
-                post_quantum: Box.new(heap, DecapsulationKey.generate{Random}()),
-                classical: ecdh.PrivateKey.generate{Random}(.X25519),
+            .X25519MlKem768 => Ok(
+                .Hybrid(
+                    post_quantum: Box.new(heap, DecapsulationKey.generate{Random}())?,
+                    classical: ecdh.PrivateKey.generate{Random}(.X25519),
+                ),
             ),
-            .X25519 => generate(.X25519),
-            .Secp256r1 => generate(.P256),
-            .Secp384r1 => generate(.P384),
+            .X25519 => Ok(generate(.X25519)),
+            .Secp256r1 => Ok(generate(.P256)),
+            .Secp384r1 => Ok(generate(.P384)),
         }
     }
 }
@@ -104,13 +106,13 @@ pub enum ActiveKeyExchange {
 
 impl ActiveKeyExchange {
     /// The public key being used: what the other side is sent.
-    pub fn pub_key(self: &Self, heap: Heap) -> Vec<u8> {
+    pub fn pub_key(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         match self {
             .Ecdh(key) => Vec.from_slice(heap, key.public_key().as_bytes()),
             .Hybrid(post_quantum:, classical:) => {
-                mut share = Vec.from_slice(heap, &post_quantum.encapsulation_key().bytes())
-                share.push_all(classical.public_key().as_bytes())
-                share
+                mut share = Vec.from_slice(heap, &post_quantum.encapsulation_key().bytes())?
+                share.push_all(classical.public_key().as_bytes())?
+                Ok(share.move())
             },
         }
     }
@@ -185,8 +187,8 @@ fn start_and_complete_hybrid{Random}(
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
     let (shared_key:, ciphertext:) = post_quantum.encapsulate{Random}()
     let secret = joined(&shared_key, &agreed)
-    mut pub_key = Vec.from_slice(heap, &ciphertext)
-    pub_key.push_all(classical.public_key().as_bytes())
+    mut pub_key = Vec.from_slice(heap, &ciphertext)?
+    pub_key.push_all(classical.public_key().as_bytes())?
     Ok((pub_key: pub_key.move(), secret: secret.move()))
 }
 
@@ -213,36 +215,40 @@ test "both sides of each group have one secret, and a share that is not of the g
     Random,
 }(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     for group in &KX_GROUPS {
-        let ours = group.start(heap)
+        let ours = group.start(heap)?
         assert(ours.group() == *group)
         assert(KxGroup.of(group.name()) == Some(*group))
-        let share = ours.pub_key(heap)
-        let theirs = theirs_of(*group, &share, heap)
+        let share = ours.pub_key(heap)?
+        let theirs = theirs_of(*group, &share, heap)?
         let secret = ours.complete(&theirs.share) catch _ { panic("it is right") }
         assert(secret.as_slice() == theirs.secret.as_slice())
 
         mut long = theirs.share.move()
-        long.push(0)
+        long.push(0)?
         for wrong in &[long.as_slice(), &long[..long.len() - 2], &[]] {
             assert(ours.complete(*wrong) is Err(.PeerMisbehaved(.InvalidKeyShare)))
         }
         // The point of X25519 that gives a secret of zeros, and no point of the others.
-        let zeros = Vec.filled(heap, long.len() - 1, 0_u8)
+        let zeros = Vec.filled(heap, long.len() - 1, 0_u8)?
         assert(ours.complete(&zeros) is Err(.PeerMisbehaved(.InvalidKeyShare)))
     }
+    Ok(())
 }
 
-test "the classical half of a hybrid share is one by itself" fn{Random}(heap: Heap) {
-    let ours = KxGroup.X25519MlKem768.start(heap)
+test "the classical half of a hybrid share is one by itself" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let ours = KxGroup.X25519MlKem768.start(heap)?
     let half = ours.hybrid_component() else { panic("it has none") }
     assert(half.group == .X25519)
-    assert(half.pub_key == &ours.pub_key(heap)[mlkem.ENCAPSULATION_KEY_SIZE..])
-    let theirs = theirs_of(half.group, half.pub_key, heap)
+    assert(half.pub_key == &ours.pub_key(heap)?[mlkem.ENCAPSULATION_KEY_SIZE..])
+    let theirs = theirs_of(half.group, half.pub_key, heap)?
     let secret = ours.complete_hybrid_component(&theirs.share) catch _ { panic("it is right") }
     assert(secret.as_slice() == theirs.secret.as_slice())
-    assert(KxGroup.X25519.start(heap).hybrid_component() is None)
+    assert(KxGroup.X25519.start(heap)?.hybrid_component() is None)
+    Ok(())
 }
 
 /// What the other side sends for `share`, and the secret it has, worked out by the primitives alone.
@@ -251,7 +257,7 @@ fn theirs_of{Random}(
     group: KxGroup,
     share: &[u8],
     heap: Heap,
-) -> (share: Vec<u8>, secret: Vec<u8>) {
+) -> Result<(share: Vec<u8>, secret: Vec<u8>), OutOfMemory> {
     let curve = match group {
         .X25519MlKem768 | .X25519 => Curve.X25519,
         .Secp256r1 => .P256,
@@ -265,14 +271,14 @@ fn theirs_of{Random}(
         bytes.as_mut_slice().copy_from(&share[..mlkem.ENCAPSULATION_KEY_SIZE])
         let key = mlkem.EncapsulationKey.from_bytes(&bytes) else { panic("it is no key") }
         let (shared_key:, ciphertext:) = key.encapsulate{Random}()
-        sent.push_all(&ciphertext)
-        secret.push_all(shared_key.as_bytes())
+        sent.push_all(&ciphertext)?
+        secret.push_all(shared_key.as_bytes())?
         classical = &share[mlkem.ENCAPSULATION_KEY_SIZE..]
     }
     let key = ecdh.PrivateKey.generate{Random}(curve)
     let peer = ecdh.PublicKey.from_bytes(curve, classical) else { panic("it is no point") }
-    sent.push_all(key.public_key().as_bytes())
+    sent.push_all(key.public_key().as_bytes())?
     let agreed = key.ecdh(&peer) else { panic("it gives no secret") }
-    secret.push_all(agreed.as_bytes())
-    (share: sent.move(), secret: secret.move())
+    secret.push_all(agreed.as_bytes())?
+    Ok((share: sent.move(), secret: secret.move()))
 }

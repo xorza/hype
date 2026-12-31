@@ -27,26 +27,26 @@ comptime KEY = "
 /// Where a server of https is asked for.
 pub comptime AT: Address = Address(ip: HOME, port: 443)
 
-pub fn certificate(heap: Heap) -> CertifiedKey {
-    let certificate = bytes_of(heap, CERTIFICATE)
-    let key = bytes_of(heap, KEY)
-    CertifiedKey.from_der(heap, &[&certificate], &key) catch why { panic("${why}") }
+pub fn certificate(heap: Heap) -> Result<CertifiedKey, OutOfMemory> {
+    let certificate = bytes_of(heap, CERTIFICATE)?
+    let key = bytes_of(heap, KEY)?
+    Ok(CertifiedKey.from_der(heap, &[&certificate], &key) catch why { panic("${why}") })
 }
 
 /// Those by whose word the certificate is right.
-pub fn its_authorities(heap: Heap) -> Authorities {
+pub fn its_authorities(heap: Heap) -> Result<Authorities, OutOfMemory> {
     mut authorities = Authorities.new(heap)
-    authorities.add_der(&bytes_of(heap, CERTIFICATE)) catch why { panic("${why}") }
-    authorities
+    authorities.add_der(&bytes_of(heap, CERTIFICATE)?) catch why { panic("${why}") }
+    Ok(authorities.move())
 }
 
 /// Trusts who has the certificate.
-pub fn trust_in_it(heap: Heap) -> Trust {
-    Trust.of(its_authorities(heap))
+pub fn trust_in_it(heap: Heap) -> Result<Trust, OutOfMemory> {
+    Ok(Trust.of(its_authorities(heap)?))
 }
 
 /// The bytes that a text of hexadecimal digits is.
-pub fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
+pub fn bytes_of(heap: Heap, text: &Str) -> Result<Vec<u8>, OutOfMemory> {
     mut bytes = Vec<u8>.new(heap)
     mut half: Option<u8> = None
     for byte in text.as_bytes() {
@@ -54,11 +54,11 @@ pub fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
         let digit = u8.wrapping_from(digit)
         half = match half {
             Some(high) => {
-                bytes.push(high * 16 + digit)
+                bytes.push(high * 16 + digit)?
                 None
             },
             None => Some(digit),
         }
     }
-    bytes
+    Ok(bytes.move())
 }

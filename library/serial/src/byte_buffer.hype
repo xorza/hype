@@ -16,6 +16,8 @@ pub struct ByteBuffer<A: Alloc = Heap> {
     /// Those that are written, and room after them.
     bytes: Vec<u8, A>,
     len: usize,
+    /// Whether some of them are missing, as there was no memory for them: `finish` says so.
+    is_short: bool,
 }
 
 impl<A: Alloc + Copy> ByteBuffer<A> {
@@ -26,14 +28,24 @@ impl<A: Alloc + Copy> ByteBuffer<A> {
     /// Writes after what is in `bytes`, in the room that has.
     pub fn after(bytes: Vec<u8, A>) -> ByteBuffer<A> {
         let len = bytes.len()
-        ByteBuffer(bytes: bytes.move(), len:)
+        ByteBuffer(bytes: bytes.move(), len:, is_short: false)
     }
 
-    pub fn finish(self: Self) -> Vec<u8, A> {
-        let ByteBuffer(bytes: all, len:) = self.move()
-        mut bytes = all.move()
-        bytes.truncate(len)
-        bytes.move()
+    /// Puts all of them in `into`, or where some are missing the first `len`.
+    pub fn finish(self: Self, into: &mut Vec<u8, A>, len: usize) -> Result<(), OutOfMemory> {
+        let ByteBuffer(bytes:, len: written, is_short:) = self.move()
+        *into = bytes.move()
+        if is_short {
+            into.truncate(len)
+            fail OutOfMemory()
+        }
+        into.truncate(written)
+        Ok(())
+    }
+
+    /// Says of what is to be written here that some of it is missing.
+    pub fn lose(self: &mut Self) {
+        self.is_short = true
     }
 
     pub fn len(self: &Self) -> usize {
@@ -50,19 +62,25 @@ impl<A: Alloc + Copy> ByteBuffer<A> {
     }
 
     /// Has room for `more`, and at least twice as much as there was, so what is made ahead is made once for each byte.
-    fn grow(self: &mut Self, more: usize) {
-        self.bytes.resize(max(self.len + more, self.bytes.len() * 2), 0)
+    /// Gives whether there is.
+    fn grow(self: &mut Self, more: usize) -> bool {
+        if !self.is_short {
+            let len = max(self.len + more, self.bytes.len() * 2)
+            self.is_short = self.bytes.resize(len, 0) is Err(_)
+        }
+        !self.is_short
     }
 
-    fn reserve(self: &mut Self, more: usize) {
-        if self.bytes.len() - self.len < more {
-            self.grow(more)
-        }
+    /// Whether there is room for `more`. What there is none for is left out.
+    fn has_room(self: &mut Self, more: usize) -> bool {
+        self.bytes.len() - self.len >= more || self.grow(more)
     }
 
     /// Writes the lowest `len` bytes of `value`, the lowest first.
     fn put(self: &mut Self, value: u64, len: usize) {
-        self.reserve(WIDTH)
+        if !self.has_room(WIDTH) {
+            return
+        }
         // All of them and what is no number of its own after, which the next ones go over.
         let two = Simd<u8, WIDTH>.from_bits(Simd<u64, 2>.filled(value))
         two.store(&mut self.bytes.as_mut_slice()[self.len..])
@@ -70,15 +88,17 @@ impl<A: Alloc + Copy> ByteBuffer<A> {
     }
 
     pub fn push(self: &mut Self, byte: u8) {
-        self.reserve(1)
-        self.bytes[self.len] = byte
-        self.len += 1
+        if self.has_room(1) {
+            self.bytes[self.len] = byte
+            self.len += 1
+        }
     }
 
     pub fn push_all(self: &mut Self, bytes: &[u8]) {
-        self.reserve(bytes.len())
-        self.bytes.as_mut_slice()[self.len..self.len + bytes.len()].copy_from(bytes)
-        self.len += bytes.len()
+        if self.has_room(bytes.len()) {
+            self.bytes.as_mut_slice()[self.len..self.len + bytes.len()].copy_from(bytes)
+            self.len += bytes.len()
+        }
     }
 
     pub fn float32(self: &mut Self, value: f32) {
@@ -89,8 +109,16 @@ impl<A: Alloc + Copy> ByteBuffer<A> {
         self.put(f64_bits(value), 8)
     }
 
+    /// Writes the bytes of `part`, and is as short as that.
+    pub fn push_part(self: &mut Self, part: &ByteBuffer<A>) {
+        self.is_short = self.is_short || part.is_short
+        self.push_all(part.as_slice())
+    }
+
     pub fn floats32(self: &mut Self, values: &[f32]) {
-        self.reserve(values.len() * 4)
+        if !self.has_room(values.len() * 4) {
+            return
+        }
         let whole = values.len() - values.len() % LANES
         mut at = 0_usize
         while at < whole {

@@ -72,8 +72,9 @@ impl Recorder {
     }
 
     fn add_room(self: &mut Self, device: &Device, size: u64) -> Result<(), GpuError> {
+        self.rooms.reserve(1)?
         let place = device.take_buffer(size, .Upload)?
-        self.rooms.push(Room(place:, size:))
+        self.rooms.push(Room(place:, size:))?
         Ok(())
     }
 }

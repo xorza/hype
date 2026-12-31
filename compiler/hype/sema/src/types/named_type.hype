@@ -8,24 +8,25 @@ use value.ValueId
 
 /// Holds the types named before one of the values their arguments name could be computed, each
 /// of whose are now among `known`, to the bounds they state.
-pub fn hold_named(program: &mut Program, known: &[ValueId]) {
+pub fn hold_named(program: &mut Program, known: &[ValueId]) -> Result<(), OutOfMemory> {
     mut held = Vec<NamedType>.new(program.heap)
     mut kept = Vec<NamedType>.new(program.heap)
     for named in replace(&mut program.named_values.types, Vec.new(program.heap)) {
         mut values = Vec<ValueId>.new(program.heap)
         for arg in &program.types.args[named.args] {
-            program.types.values_named(*arg, &mut values)
+            program.types.values_named(*arg, &mut values)?
         }
         if values.iter().all(|value| known.contains(value)) {
-            held.push(named)
+            held.push(named)?
         } else {
-            kept.push(named)
+            kept.push(named)?
         }
     }
     program.named_values.types = kept.move()
     for NamedType(def:, args:, of:, at:) in held.move() {
-        let args = args_with_values(program, args)
+        let args = args_with_values(program, args)?
         let module = program.defs[def].module
-        hold_elsewhere(&mut Resolver.new(program, module), NamedType(def:, args:, of:, at:))
+        hold_elsewhere(&mut Resolver.new(program, module), NamedType(def:, args:, of:, at:))?
     }
+    Ok(())
 }

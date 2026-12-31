@@ -31,6 +31,8 @@ export enum ZipAddError {
     LinkTooLong,
     /// It is the same as an earlier one, which a zip cannot say: the bytes of that one are to be put in again.
     SameAs,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for ZipAddError {
@@ -40,7 +42,14 @@ impl Show for ZipAddError {
             .NameTooLong => "the name is longer than a zip has room for",
             .LinkTooLong => "the link leads to a longer path than any is",
             .SameAs => "a zip has no entry that is the same as another",
+            .OutOfMemory => "there is no more memory",
         })
+    }
+}
+
+impl From<OutOfMemory> for ZipAddError {
+    fn from(_error: OutOfMemory) -> ZipAddError {
+        ZipAddError.OutOfMemory
     }
 }
 
@@ -93,21 +102,21 @@ impl<A: Alloc + Copy> ZipWriter<A> {
             },
             .SameAs(_) => fail .SameAs,
         }
-        mut whole_name = String.from(self.alloc, stem)
+        mut whole_name = String.from(self.alloc, stem)?
         if entry.kind is .Folder && stem != "/" {
-            whole_name.append("/")
+            whole_name.append("/")?
         }
         if whole_name.len() > 0xffff {
             fail .NameTooLong
         }
-        if !self.names.insert(String.from(self.alloc, stem)) {
+        if self.names.contains(stem) {
             fail .NameTaken
         }
         let packed = match self.method {
             .Stored => None,
             .Deflate(effort) =>
-                Some((method: 8_u64, bytes: Format.Raw.pack(self.alloc, held, effort))),
-            .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.alloc, held, effort))),
+                Some((method: 8_u64, bytes: Format.Raw.pack(self.alloc, held, effort)?)),
+            .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.alloc, held, effort)?)),
         }
         mut (method:, data:) = (method: 0_u64, data: held)
         if packed.as_ref() is Some(packed) && packed.bytes.len() < held.len() {
@@ -126,18 +135,29 @@ impl<A: Alloc + Copy> ZipWriter<A> {
             modified: entry.modified,
             from: u64.from(self.out.len()),
         )
-        written.write_head(&mut self.out)
-        self.out.push_all(data)
-        written.write_listed(&mut self.directory)
+        let (len:, listed:) = (len: self.out.len(), listed: self.directory.len())
+        self.put(&written, data, stem) catch why {
+            self.out.truncate(len)
+            self.directory.truncate(listed)
+            fail ZipAddError.from(why)
+        }
+        Ok(())
+    }
+
+    fn put(self: &mut Self, written: &Written, data: &[u8], stem: &Str) -> Result<(), OutOfMemory> {
+        written.write_head(&mut self.out)?
+        self.out.push_all(data)?
+        written.write_listed(&mut self.directory)?
+        self.names.insert(String.from(self.alloc, stem)?)?.drop()
         Ok(())
     }
 
     /// The whole, with its directory.
-    export fn finish(self: Self) -> Vec<u8, A> {
+    export fn finish(self: Self) -> Result<Vec<u8, A>, OutOfMemory> {
         mut out = self.out.move()
         let from = u64.from(out.len())
-        out.push_all(&self.directory)
-        write_end(&mut out, from, u64.from(self.names.len()))
-        out.move()
+        out.push_all(&self.directory)?
+        write_end(&mut out, from, u64.from(self.names.len()))?
+        Ok(out.move())
     }
 }

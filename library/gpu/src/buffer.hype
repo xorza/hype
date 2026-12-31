@@ -39,7 +39,11 @@ impl<T: GpuData> Buffer<T> {
         if len > BUFFER_SIZE_MAX / item {
             panic("the buffer `${label}` is larger than ${BUFFER_SIZE_MAX} bytes")
         }
-        let place = device.take_buffer(u64.from(len * item), memory)?
+        device.expect()?
+        let place = device.take_buffer(u64.from(len * item), memory) catch error {
+            device.forget()
+            fail error
+        }
         Ok(Buffer(device:, place:, memory:, label:, len:))
     }
 

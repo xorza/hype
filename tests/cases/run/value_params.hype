@@ -23,7 +23,7 @@ fn number<N: usize>() -> usize {
 }
 
 // What is read of a parameter is read of its value.
-fn read_of<T: &Str, N: u8>(heap: Heap) -> String {
+fn read_of<T: &Str, N: u8>(heap: Heap) -> Result<String, OutOfMemory> {
     comptime LEN = T.len()
     String.from(heap, "${T} ${T.len()} ${LEN} ${T.as_bytes()[0]} ${N.count_ones()} ${said<T>()}")
 }
@@ -68,11 +68,11 @@ impl Tells for Player {
     }
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "${said<"a\n\u{e9}">()} ${said<NAME>()} ${said<PART>()} [${said<EMPTY>()}${said<"">()}]",
     )
-    Out.print(read_of<"xyz", 7>(heap))
+    Out.print(read_of<"xyz", 7>(heap)?)
     Out.print("${is_b<"b">()} ${is_b<"B">()} ${is_b<PART>()}")
     let player = Player(hp: 1, mp: 2)
     fields(&player)
@@ -81,4 +81,5 @@ fn main{Out}(heap: Heap) {
     Out.print(down<"cd">(3))
     comptime COMPUTED = said<"computed">()
     Out.print(COMPUTED)
+    Ok(())
 }

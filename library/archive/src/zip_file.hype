@@ -35,22 +35,24 @@ impl<A: Alloc + Copy> ZipFile<A> {
         packed: &[u8],
         data: usize,
         window_max: usize,
-    ) -> ZipFile<A> from packed {
+    ) -> Result<ZipFile<A>, OutOfMemory> from packed {
         let unpacker = match listed.packing {
             .Stored => Unpacker<A>.Stored,
-            .Deflate => .Deflate(deflate.Unpacker.new(alloc, .Raw)),
-            .Zstd => .Zstd(zstd.Unpacker.new(alloc, window_max)),
+            .Deflate => .Deflate(deflate.Unpacker.new(alloc, .Raw)?),
+            .Zstd => .Zstd(zstd.Unpacker.new(alloc, window_max)?),
         }
-        ZipFile(
-            is_done: unpacker is .Stored,
-            unpacker: unpacker.move(),
-            packed:,
-            data: u64.from(data),
-            read: 0,
-            left: listed.len,
-            sum: Crc32.new(),
-            listed_sum: listed.sum,
-            failed: None,
+        Ok(
+            ZipFile(
+                is_done: unpacker is .Stored,
+                unpacker: unpacker.move(),
+                packed:,
+                data: u64.from(data),
+                read: 0,
+                left: listed.len,
+                sum: Crc32.new(),
+                listed_sum: listed.sum,
+                failed: None,
+            ),
         )
     }
 
@@ -108,6 +110,7 @@ pub fn error_of(why: UnpackError, data: u64) -> ArchiveError {
         // It ends before its bytes do, or gives more than was said.
         .CutShort | .TooLarge => .Malformed(data),
         .WindowTooLarge(_) => .TooLarge,
+        .OutOfMemory => .OutOfMemory,
         _ => .Unsupported(.Method),
     }
 }

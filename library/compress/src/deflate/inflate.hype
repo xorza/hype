@@ -103,22 +103,24 @@ comptime INPUT_MIN = 24_usize
 pub comptime ROOM_MIN = 288_usize
 
 impl<A: Alloc + Copy> Inflate<A> {
-    pub fn new(alloc: A) -> Inflate<A> {
-        Inflate(
-            bits: Bits.new(),
-            phase: .Block,
-            is_last: false,
-            tables: Box.new(
-                alloc,
-                Tables(
-                    symbols: Array.filled(0),
-                    distances: Array.filled(0),
-                    lens_code: Array.filled(0),
-                    lens: Array.filled(0),
-                    symbol_count: 0,
-                    distance_count: 0,
-                    is_fixed: false,
-                ),
+    pub fn new(alloc: A) -> Result<Inflate<A>, OutOfMemory> {
+        Ok(
+            Inflate(
+                bits: Bits.new(),
+                phase: .Block,
+                is_last: false,
+                tables: Box.new(
+                    alloc,
+                    Tables(
+                        symbols: Array.filled(0),
+                        distances: Array.filled(0),
+                        lens_code: Array.filled(0),
+                        lens: Array.filled(0),
+                        symbol_count: 0,
+                        distance_count: 0,
+                        is_fixed: false,
+                    ),
+                )?,
             ),
         )
     }

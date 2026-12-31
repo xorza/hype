@@ -9,10 +9,9 @@ use std.env.Env
 use std.fs.{File, Fs}
 use std.out.Out
 use std.signals.Signals
-use std.tasks.{Tasks, WaitError}
+use std.tasks.Tasks
 use std.terminal.{StandardStream, Terminal}
-use std.terminal.event.Event
-use std.terminal.screen.{Screen, ScreenOptions, Screens}
+use std.terminal.screen.{ScreenOptions, Screens}
 
 @derive(Args)
 struct Asked {
@@ -31,7 +30,7 @@ comptime WHILE: Duration = Duration(ns: 100_000_000)
 
 async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let file = File.open{Fs}(&asked.file, .Append)?
     defer file.move().close{Fs}()
@@ -78,7 +77,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
                 say(heap, &file, &"open")
             },
             .Pressed(key: .Char('t'), held: _) =>
-                match Tasks.timeout(WHILE, async || late(&mut screen).await()).await() {
+                match Tasks.timeout(WHILE, async || screen.next{Screens}().await()).await() {
                     Ok(event) => say(heap, &file, &event),
                     Err(_) => say(heap, &file, &"nothing for a while"),
                 },
@@ -89,12 +88,8 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     Ok(0)
 }
 
-async fn late{Screens}(screen: &mut Screen) -> Result<Event, WaitError> {
-    Ok(screen.next{Screens}().await()?)
-}
-
 /// At once, as the program may end at any time.
 fn say{Fs}(heap: Heap, file: &File, what: &dyn Show) {
-    let line = String.from(heap, "${what}\n")
+    let line = String.from(heap, "${what}\n") catch why { panic("${why}") }
     file.write{Fs}(line.as_str().as_bytes()) catch why { panic("${why}") }
 }

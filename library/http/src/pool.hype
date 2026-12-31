@@ -1,8 +1,6 @@
 //! The connections that a client keeps open.
 
 use error.HttpError
-use h1.connection.Connection
-use h2.mux.Mux
 use limits.ClientLimits
 use std.clock.Clock
 use std.leases.{Lease, Leases}
@@ -107,10 +105,14 @@ impl Pool {
         mut waited: Option<u64> = None
         loop {
             self.close_stale()
-            let turn = self.state.wait(
-                |state| self.turn(state, origin, choice, &mut waited),
+            let turn: Result<Turn, OutOfMemory> = self.state.wait(
+                |state| match self.turn(state, origin, choice, &mut waited) {
+                    Ok(Some(turn)) => Some(Ok(turn.move())),
+                    Ok(None) => None,
+                    Err(error) => Some(Err(error)),
+                },
             ).await()?
-            match turn.move() {
+            match turn.move()? {
                 .Use(lease:, place:) => {
                     let held = Held(lease: lease.move(), state: &self.state, place:, is_worn: true)
                     let is_open = held.way().is_open().await() catch error {
@@ -152,17 +154,18 @@ impl Pool {
         }
     }
 
-    /// How a request to `origin` goes on, or `None` where it is to wait. `waited` is the trial that it waited for before.
+    /// How a request to `origin` goes on, or `None` where it is to wait. `waited` is the trial that it waited for before. Where there
+    /// is no memory for that nothing has changed.
     fn turn(
         self: &Self,
         state: &mut PoolState,
         origin: &Origin,
         choice: Choice,
         waited: &mut Option<u64>,
-    ) -> Option<Turn> {
+    ) -> Result<Option<Turn>, OutOfMemory> {
         // Each answer has all that wait ask again, so one that finds nothing does so at once.
         if state.free_count == 0 && state.two_count == 0 && self.kept.free_count() == 0 {
-            return None
+            return Ok(None)
         }
         mut has_one = false
         mut has_two = false
@@ -181,16 +184,19 @@ impl Pool {
                     },
                     .Two(http) => {
                         has_two = true
-                        place = http.reserve()
+                        // One that has no memory for another request has no room for it.
+                        place = http.reserve() catch _ { return false }
                         place is Some(_) || !http.is_settled()
                     },
                 }
             })
             if found.move() is Some(lease) {
-                return Some(match place {
-                    Some(place) => .Use(lease: lease.move(), place:),
-                    None => .Settle(lease.move()),
-                })
+                return Ok(
+                    Some(match place {
+                        Some(place) => .Use(lease: lease.move(), place:),
+                        None => .Settle(lease.move()),
+                    }),
+                )
             }
         }
         // One of HTTP/1.1 is for a request alone, so nobody waits to see what others lead to.
@@ -200,24 +206,29 @@ impl Pool {
         let is_alone = running is Some(id) && *waited is Some(before) && before != id && !has_two
         if running is Some(id) && !is_alone {
             *waited = Some(id)
-            return None
+            return Ok(None)
+        }
+        let trial = if is_tried && running is None {
+            Some(state.begin_trial(origin.copied(self.heap)?)?)
+        } else {
+            None
         }
         let idle = if state.free_count > 0 {
             state.free_count -= 1
             None
         } else {
-            let kept = self.kept.take(|kept| Some(kept.http.heard_at()))?
+            let kept = self.kept.take(|kept| Some(kept.http.heard_at())) else {
+                if trial is Some(id) {
+                    state.end_trial(id)
+                }
+                return Ok(None)
+            }
             if kept.is_of_two() {
                 state.two_count -= 1
             }
             Some(kept.move())
         }
-        let trial = if is_tried && running is None {
-            Some(state.begin_trial(origin.copied(self.heap)))
-        } else {
-            None
-        }
-        Some(.Connect(idle: idle.move(), trial:))
+        Ok(Some(.Connect(idle: idle.move(), trial:)))
     }
 
     pub fn close{Net}(self: Self) {
@@ -227,23 +238,21 @@ impl Pool {
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
     async fn connect{Web}(self: &Self, origin: &Origin) -> Result<Lease<Kept>, HttpError> {
+        let of = origin.copied(self.heap)?
         let transport = self.transport(origin).await()?
-        let http = if transport.is_of_two(self.heap) {
-            let http = Mux.new(
-                self.heap,
-                transport.move(),
-                .Client(self.limits.message),
-                Clock.now(),
-            )
-            assert(http.reserve() == Some(0))
-            Http.Two(http.move())
-        } else {
-            Http.One(Connection.new(self.heap, transport.move(), .Client(self.limits.message)))
+        let http = Http.new(self.heap, transport.move(), .Client(self.limits.message))?
+        let kept = Kept(origin: of.move(), http: http.move())
+        if (&kept.http) is .Two(http) {
+            let place = http.reserve() catch _ {
+                kept.move().close()
+                fail .OutOfMemory
+            }
+            assert(place == Some(0))
         }
-        let kept = Kept(origin: origin.copied(self.heap), http: http.move())
+        // There is a place for each connection, so what may lack is memory.
         Ok(self.kept.put(kept.move()) catch kept {
             kept.move().close()
-            panic("each connection has a place")
+            fail .OutOfMemory
         })
     }
 
@@ -301,10 +310,10 @@ impl PoolState {
         None
     }
 
-    fn begin_trial(self: &mut Self, origin: Origin) -> u64 {
+    fn begin_trial(self: &mut Self, origin: Origin) -> Result<u64, OutOfMemory> {
         self.trial_count += 1
-        self.trials.push(Trial(origin: origin.move(), id: self.trial_count))
-        self.trial_count
+        self.trials.push(Trial(origin: origin.move(), id: self.trial_count))?
+        Ok(self.trial_count)
     }
 
     fn end_trial(self: &mut Self, id: u64) {

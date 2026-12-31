@@ -406,117 +406,117 @@ fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second:
 impl Inst {
     /// Appends the bytes of the instruction. A distance the linker or a label fills in is its
     /// last four.
-    local fn encode(self: Self, bytes: &mut Vec<u8>) {
+    local fn encode(self: Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         mut out = Encoding.of(bytes)
         match self {
             .MovImm(rd:, imm:) => if imm == 0 {
-                out.reg(false, 0x31, rd.number, rd.number)
+                out.reg(false, 0x31, rd.number, rd.number)?
             } else if imm >> 32 == 0 {
                 // The upper half of the register is zeros.
-                out.rex(false, 0, rd.number, false)
-                out.byte(0xb8 + (rd.number & 7))
-                out.imm32(i64.from(imm))
+                out.rex(false, 0, rd.number, false)?
+                out.byte(0xb8 + (rd.number & 7))?
+                out.imm32(i64.from(imm))?
             } else if is_imm32(i64.wrapping_from(imm)) {
-                out.reg(true, 0xc7, 0, rd.number)
-                out.imm32(i64.wrapping_from(imm))
+                out.reg(true, 0xc7, 0, rd.number)?
+                out.imm32(i64.wrapping_from(imm))?
             } else {
-                out.rex(true, 0, rd.number, false)
-                out.byte(0xb8 + (rd.number & 7))
-                out.imm64(imm)
+                out.rex(true, 0, rd.number, false)?
+                out.byte(0xb8 + (rd.number & 7))?
+                out.imm64(imm)?
             },
-            .Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
+            .Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number)?,
             .Load(width:, extension:, rd:, from:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
-                out.rex_at(is_wide, rd.number, from, false)
+                out.rex_at(is_wide, rd.number, from, false)?
                 if is_second {
-                    out.opcode2(opcode)
+                    out.opcode2(opcode)?
                 } else {
-                    out.byte(opcode)
+                    out.byte(opcode)?
                 }
-                out.indirect(rd.number, from)
+                out.indirect(rd.number, from)?
             },
             .Extend(width:, extension:, rd:, rn:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
-                out.rex(is_wide, rd.number, rn.number, width == .B)
+                out.rex(is_wide, rd.number, rn.number, width == .B)?
                 if is_second {
-                    out.opcode2(opcode)
+                    out.opcode2(opcode)?
                 } else {
-                    out.byte(opcode)
+                    out.byte(opcode)?
                 }
-                out.direct(rd.number, rn.number)
+                out.direct(rd.number, rn.number)?
             },
-            .Store(width:, rn:, to:) => out.sized_mem(width, 0x88, rn, to),
+            .Store(width:, rn:, to:) => out.sized_mem(width, 0x88, rn, to)?,
             .StoreImm(width:, imm:, to:) => {
                 if width == .H {
-                    out.byte(0x66)
+                    out.byte(0x66)?
                 }
-                out.rex_at(width == .X, 0, to, false)
-                out.byte(if width == .B { 0xc6 } else { 0xc7 })
-                out.indirect(0, to)
+                out.rex_at(width == .X, 0, to, false)?
+                out.byte(if width == .B { 0xc6 } else { 0xc7 })?
+                out.indirect(0, to)?
                 match width {
-                    .B => out.byte(u8.wrapping_from(imm)),
-                    .H => out.imm16(imm),
-                    .W => out.imm32(imm),
+                    .B => out.byte(u8.wrapping_from(imm))?,
+                    .H => out.imm16(imm)?,
+                    .W => out.imm32(imm)?,
                     .X => {
                         assert(is_imm32(imm))
-                        out.imm32(imm)
+                        out.imm32(imm)?
                     },
                 }
             },
-            .CmpAt(width:, rn:, at:) => out.sized_mem(width, 0x38, rn, at),
+            .CmpAt(width:, rn:, at:) => out.sized_mem(width, 0x38, rn, at)?,
             .CmpImmAt(width:, at:, imm:) => {
                 let imm = match width {
                     .H => {
-                        out.byte(0x66)
+                        out.byte(0x66)?
                         i64.from(i16.wrapping_from(imm))
                     },
                     .W => i64.from(i32.wrapping_from(imm)),
                     _ => imm,
                 }
                 let number = BinaryOp.Cmp.number()
-                out.rex_at(width == .X, number, at, false)
+                out.rex_at(width == .X, number, at, false)?
                 let is_byte = width == .B || is_short(imm)
-                out.byte(if width == .B { 0x80 } else if is_byte { 0x83 } else { 0x81 })
-                out.indirect(number, at)
+                out.byte(if width == .B { 0x80 } else if is_byte { 0x83 } else { 0x81 })?
+                out.indirect(number, at)?
                 if is_byte {
-                    out.byte(u8.wrapping_from(imm))
+                    out.byte(u8.wrapping_from(imm))?
                 } else if width == .H {
-                    out.imm16(imm)
+                    out.imm16(imm)?
                 } else {
                     assert(is_imm32(imm))
-                    out.imm32(imm)
+                    out.imm32(imm)?
                 }
             },
-            .Lea(width:, rd:, of:) => out.mem(is_long(width), 0x8d, rd.number, of),
-            .LeaRip(rd) => out.past_next(0x8d, rd),
-            .LoadRip(rd) => out.past_next(0x8b, rd),
+            .Lea(width:, rd:, of:) => out.mem(is_long(width), 0x8d, rd.number, of)?,
+            .LeaRip(rd) => out.past_next(0x8d, rd)?,
+            .LoadRip(rd) => out.past_next(0x8b, rd)?,
             .Binary(op:, width:, rd:, rn:) =>
-                out.reg(is_long(width), 8 * op.number() + 1, rn.number, rd.number),
-            .BinaryAt(op:, width:, rd:, at:) => out.sized_mem(width, 8 * op.number() + 2, rd, at),
+                out.reg(is_long(width), 8 * op.number() + 1, rn.number, rd.number)?,
+            .BinaryAt(op:, width:, rd:, at:) => out.sized_mem(width, 8 * op.number() + 2, rd, at)?,
             .Imm(op:, width:, rd:, imm:) => if is_short(imm) {
-                out.reg(is_long(width), 0x83, op.number(), rd.number)
-                out.byte(u8.wrapping_from(imm))
+                out.reg(is_long(width), 0x83, op.number(), rd.number)?
+                out.byte(u8.wrapping_from(imm))?
             } else {
                 assert(is_imm32(imm))
-                out.reg(is_long(width), 0x81, op.number(), rd.number)
-                out.imm32(imm)
+                out.reg(is_long(width), 0x81, op.number(), rd.number)?
+                out.imm32(imm)?
             },
-            .Test(rd:, rn:) => out.reg(true, 0x85, rn.number, rd.number),
-            .Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
+            .Test(rd:, rn:) => out.reg(true, 0x85, rn.number, rd.number)?,
+            .Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number)?,
             .ImulImm(rd:, rn:, imm:) => if is_short(imm) {
-                out.reg(true, 0x6b, rd.number, rn.number)
-                out.byte(u8.wrapping_from(imm))
+                out.reg(true, 0x6b, rd.number, rn.number)?
+                out.byte(u8.wrapping_from(imm))?
             } else {
                 assert(is_imm32(imm))
-                out.reg(true, 0x69, rd.number, rn.number)
-                out.imm32(imm)
+                out.reg(true, 0x69, rd.number, rn.number)?
+                out.imm32(imm)?
             },
-            .Unary(op:, width:, rd:) => out.reg(is_long(width), 0xf7, op.number(), rd.number),
+            .Unary(op:, width:, rd:) => out.reg(is_long(width), 0xf7, op.number(), rd.number)?,
             .SpreadSign(width) => {
                 if is_long(width) {
-                    out.byte(0x48)
+                    out.byte(0x48)?
                 }
-                out.byte(0x99)
+                out.byte(0x99)?
             },
             .Shift(op:, rd:, rn:, by:) => {
                 let prefix = match op {
@@ -525,153 +525,155 @@ impl Inst {
                     .Sar => .XF3,
                 }
                 let of = Vex(table: .X0f38, prefix:, opcode: 0xf7)
-                out.vex(of, .Wide, rd.number, by.number, rn.number)
+                out.vex(of, .Wide, rd.number, by.number, rn.number)?
             },
             .ShiftImm(op:, rd:, by:) => {
                 assert(by < 64)
-                out.reg(true, 0xc1, op.number(), rd.number)
-                out.byte(u8.from(by))
+                out.reg(true, 0xc1, op.number(), rd.number)?
+                out.byte(u8.from(by))?
             },
             .RotateRight(size:, rd:, rn:, by:) => {
                 assert(by < 64)
                 let of = Vex(table: .X0f3a, prefix: .XF2, opcode: 0xf0)
-                out.vex(of, size, rd.number, 0, rn.number)
-                out.byte(u8.from(by))
+                out.vex(of, size, rd.number, 0, rn.number)?
+                out.byte(u8.from(by))?
             },
             .SwapBytes(size:, rd:) => {
-                out.rex(size == .Wide, 0, rd.number, false)
-                out.opcode2(0xc8 + (rd.number & 7))
+                out.rex(size == .Wide, 0, rd.number, false)?
+                out.opcode2(0xc8 + (rd.number & 7))?
             },
             .Set(cond:, rd:) => {
-                out.rex(false, 0, rd.number, true)
-                out.opcode2(0x90 + cond.number())
-                out.direct(0, rd.number)
+                out.rex(false, 0, rd.number, true)?
+                out.opcode2(0x90 + cond.number())?
+                out.direct(0, rd.number)?
             },
             .Push(rn) => {
-                out.rex(false, 0, rn.number, false)
-                out.byte(0x50 + (rn.number & 7))
+                out.rex(false, 0, rn.number, false)?
+                out.byte(0x50 + (rn.number & 7))?
             },
             .Pop(rd) => {
-                out.rex(false, 0, rd.number, false)
-                out.byte(0x58 + (rd.number & 7))
+                out.rex(false, 0, rd.number, false)?
+                out.byte(0x58 + (rd.number & 7))?
             },
             .Jmp => {
-                out.byte(0xe9)
-                out.imm32(0)
+                out.byte(0xe9)?
+                out.imm32(0)?
             },
             .Jcc(cond) => {
-                out.opcode2(0x80 + cond.number())
-                out.imm32(0)
+                out.opcode2(0x80 + cond.number())?
+                out.imm32(0)?
             },
             .JmpShort(distance) => {
-                out.byte(0xeb)
-                out.byte(u8.wrapping_from(distance))
+                out.byte(0xeb)?
+                out.byte(u8.wrapping_from(distance))?
             },
             .JccShort(cond:, distance:) => {
-                out.byte(0x70 + cond.number())
-                out.byte(u8.wrapping_from(distance))
+                out.byte(0x70 + cond.number())?
+                out.byte(u8.wrapping_from(distance))?
             },
             .Call => {
-                out.byte(0xe8)
-                out.imm32(0)
+                out.byte(0xe8)?
+                out.imm32(0)?
             },
-            .CallReg(rn) => out.reg(false, 0xff, 2, rn.number),
+            .CallReg(rn) => out.reg(false, 0xff, 2, rn.number)?,
             .CallRip => {
-                out.byte(0xff)
-                out.byte(0x15)
-                out.imm32(0)
+                out.byte(0xff)?
+                out.byte(0x15)?
+                out.imm32(0)?
             },
-            .Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at),
+            .Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at)?,
             .LockCmpxchg(rn:, at:) => {
-                out.byte(0xf0)
-                out.rex_at(true, rn.number, at, false)
-                out.opcode2(0xb1)
-                out.indirect(rn.number, at)
+                out.byte(0xf0)?
+                out.rex_at(true, rn.number, at, false)?
+                out.opcode2(0xb1)?
+                out.indirect(rn.number, at)?
             },
             .Count(op:, rd:, rn:) => {
-                out.byte(0xf3)
-                out.reg2(true, op.opcode(), rd.number, rn.number)
+                out.byte(0xf3)?
+                out.reg2(true, op.opcode(), rd.number, rn.number)?
             },
-            .Ret => out.byte(0xc3),
+            .Ret => out.byte(0xc3)?,
             .Nop(len) => for byte in &NOPS[len - 1][..len] {
-                out.byte(*byte)
+                out.byte(*byte)?
             },
-            .Int3 => out.byte(0xcc),
-            .Syscall => out.opcode2(0x05),
-            .Cpuid => out.opcode2(0xa2),
+            .Int3 => out.byte(0xcc)?,
+            .Syscall => out.opcode2(0x05)?,
+            .Cpuid => out.opcode2(0xa2)?,
             .Xgetbv => {
-                out.opcode2(0x01)
-                out.byte(0xd0)
+                out.opcode2(0x01)?
+                out.byte(0xd0)?
             },
             .MovToFp(size:, rd:, rn:) => {
                 let of = Vex(table: .X0f, prefix: .X66, opcode: 0x6e)
-                out.vex(of, size_bit(size), rd.number, 0, rn.number)
+                out.vex(of, size_bit(size), rd.number, 0, rn.number)?
             },
             .MovFromFp(size:, rd:, rn:) => {
                 let of = Vex(table: .X0f, prefix: .X66, opcode: 0x7e)
-                out.vex(of, size_bit(size), rn.number, 0, rd.number)
+                out.vex(of, size_bit(size), rn.number, 0, rd.number)?
             },
             .Float(op:, size:, rd:, rn:, rm:) =>
-                out.vex(scalar(size, float_opcode(op)), .Least, rd.number, rn.number, rm.number),
+                out.vex(scalar(size, float_opcode(op)), .Least, rd.number, rn.number, rm.number)?,
             .Sqrt(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x51), .Least, rd.number, rn.number, rn.number),
+                out.vex(scalar(size, 0x51), .Least, rd.number, rn.number, rn.number)?,
             .Round(mode:, size:, rd:, rn:) => {
                 let opcode: u8 = if is_wide(size) { 0x0b } else { 0x0a }
                 let of = Vex(table: .X0f3a, prefix: .X66, opcode:)
-                out.vex(of, .Least, rd.number, rn.number, rn.number)
-                out.byte(mode.number())
+                out.vex(of, .Least, rd.number, rn.number, rn.number)?
+                out.byte(mode.number())?
             },
             .Ucomi(size:, rn:, rm:) => {
                 let prefix = if is_wide(size) { Prefix.X66 } else { Prefix.Nothing }
                 let of = Vex(table: .X0f, prefix:, opcode: 0x2e)
-                out.vex(of, .Least, rn.number, 0, rm.number)
+                out.vex(of, .Least, rn.number, 0, rm.number)?
             },
             .IntToFloat(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x2a), .Wide, rd.number, rd.number, rn.number),
+                out.vex(scalar(size, 0x2a), .Wide, rd.number, rd.number, rn.number)?,
             .FloatToInt(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x2c), .Wide, rd.number, 0, rn.number),
+                out.vex(scalar(size, 0x2c), .Wide, rd.number, 0, rn.number)?,
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
                 let from = if is_wide(to) { FloatSize.S } else { FloatSize.D }
-                out.vex(scalar(from, 0x5a), .Least, rd.number, rn.number, rn.number)
+                out.vex(scalar(from, 0x5a), .Least, rd.number, rn.number, rn.number)?
             },
             // As a store, `rn` is where a prefix of two bytes holds its high bit.
             .MovFp(block:, rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
-                out.vex(packed(0x29), block.size(), rn.number, 0, rd.number)
+                out.vex(packed(0x29), block.size(), rn.number, 0, rd.number)?
             } else {
-                out.vex(packed(0x28), block.size(), rd.number, 0, rn.number)
+                out.vex(packed(0x28), block.size(), rd.number, 0, rn.number)?
             },
             .LoadPair(rd:, from:) => {
                 let of = Vex(table: .X0f38, prefix: .X66, opcode: 0x79)
-                out.vex_at(of, .Least, rd.number, from)
+                out.vex_at(of, .Least, rd.number, from)?
             },
             .StorePair(rn:, to:) => {
                 let of = Vex(table: .X0f3a, prefix: .X66, opcode: 0x15)
-                out.vex_at(of, .Least, rn.number, to)
-                out.byte(0)
+                out.vex_at(of, .Least, rn.number, to)?
+                out.byte(0)?
             },
             .Packed(of:, size:, rd:, rn:, rm:) =>
-                out.vex(of, size, rd.number, rn.number, rm.number),
+                out.vex(of, size, rd.number, rn.number, rm.number)?,
             .PackedBy(of:, size:, rd:, rn:, rm:, by:) => {
-                out.vex(of, size, rd.number, rn.number, rm.number)
-                out.byte(by)
+                out.vex(of, size, rd.number, rn.number, rm.number)?
+                out.byte(by)?
             },
             .PackedShift(of:, nth:, block:, rd:, rn:, by:) => {
-                out.vex(of, block.size(), nth, rd.number, rn.number)
-                out.byte(by)
+                out.vex(of, block.size(), nth, rd.number, rn.number)?
+                out.byte(by)?
             },
-            .MaskBits(of:, size:, rd:, rn:) => out.vex(of, size, rd.number, 0, rn.number),
-            .LoadFp(size:, rd:, from:) => out.vex_at(scalar(size, 0x10), .Least, rd.number, from),
-            .StoreFp(size:, rn:, to:) => out.vex_at(scalar(size, 0x11), .Least, rn.number, to),
+            .MaskBits(of:, size:, rd:, rn:) => out.vex(of, size, rd.number, 0, rn.number)?,
+            .LoadFp(size:, rd:, from:) => out.vex_at(scalar(size, 0x10), .Least, rd.number, from)?,
+            .StoreFp(size:, rn:, to:) => out.vex_at(scalar(size, 0x11), .Least, rn.number, to)?,
             .LoadBlock(block:, rd:, from:) =>
-                out.vex_at(packed(0x10), block.size(), rd.number, from),
-            .StoreBlock(block:, rn:, to:) => out.vex_at(packed(0x11), block.size(), rn.number, to),
+                out.vex_at(packed(0x10), block.size(), rd.number, from)?,
+            .StoreBlock(block:, rn:, to:) => out.vex_at(packed(0x11), block.size(), rn.number, to)?,
             .ZeroUpper => {
-                out.byte(0xc5)
-                out.byte(0xf8)
-                out.byte(0x77)
+                out.byte(0xc5)?
+                out.byte(0xf8)?
+                out.byte(0x77)?
             },
-            .XorFp(rd:, rn:, rm:) => out.vex(packed(0x57), .Least, rd.number, rn.number, rm.number),
+            .XorFp(rd:, rn:, rm:) =>
+                out.vex(packed(0x57), .Least, rd.number, rn.number, rm.number)?,
         }
+        Ok(())
     }
 }

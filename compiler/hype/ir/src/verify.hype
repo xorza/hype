@@ -46,6 +46,14 @@ export enum Fault {
     WrongReturn(block: BlockId),
     /// A call passes something other than what its function takes, or not that.
     WrongArgument(call: ValueId, nth: usize),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Fault {
+    fn from(_error: OutOfMemory) -> Fault {
+        Fault.OutOfMemory
+    }
 }
 
 /// Whether each function is held to be well formed, and what is read of each register to be what was
@@ -66,7 +74,7 @@ export enum Stage {
 /// What is wrong with a function first, or nothing.
 export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fault> {
     mut dominators = Dominators.new(heap)
-    if !dominators.find(function) {
+    if !dominators.find(function)? {
         for block in function.blocks.ids() {
             if dominators.is_unreached(block) {
                 fail .OutOfOrder(block)
@@ -91,7 +99,7 @@ export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fa
 /// after the last one's.
 fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result<Vec<Option<BlockId>>, Fault> {
     let count = function.insts.len()
-    mut blocks = Vec<Option<BlockId>>.filled(heap, count, None)
+    mut blocks = Vec<Option<BlockId>>.filled(heap, count, None)?
     mut end = 0_usize
     for id in function.blocks.ids() {
         let block = function.blocks[id]
@@ -405,33 +413,33 @@ fn b(nth: usize) -> BlockId {
 ///     return v4
 /// ```
 @when(test)
-fn a_loop(heap: Heap) -> Function {
+fn a_loop(heap: Heap) -> Result<Function, OutOfMemory> {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
-    )
-    function.start_block(&[.Word], origin).drop()
-    function.insts.push(Inst(op: .Const(1), class: .Word, origin:)).drop()
-    function.insts.push(Inst(op: .Const(0), class: .F64, origin:)).drop()
-    let args = function.push_list(&[v(1)])
+    )?
+    function.start_block(&[.Word], origin)?.drop()
+    function.insts.push(Inst(op: .Const(1), class: .Word, origin:))?.drop()
+    function.insts.push(Inst(op: .Const(0), class: .F64, origin:))?.drop()
+    let args = function.push_list(&[v(1)])?
     function.end_block(.Jump(to: b(1), args:), origin)
 
-    function.start_block(&[.Word], origin).drop()
+    function.start_block(&[.Word], origin)?.drop()
     let add = Op.Int(op: .Add, ty: .Usize, lhs: v(3), rhs: v(0))
-    function.insts.push(Inst(op: add, class: .Word, origin:)).drop()
+    function.insts.push(Inst(op: add, class: .Word, origin:))?.drop()
     let test = Test(cond: .Lt, lhs: v(4), rhs: v(0))
     function.end_block(.Branch(test:, yes: b(2), no: b(3)), origin)
 
-    function.start_block(&[], origin).drop()
+    function.start_block(&[], origin)?.drop()
     let extend = Op.Extend(ty: U8, value: v(4))
-    function.insts.push(Inst(op: extend, class: .Word, origin:)).drop()
-    let args = function.push_list(&[v(5)])
+    function.insts.push(Inst(op: extend, class: .Word, origin:))?.drop()
+    let args = function.push_list(&[v(5)])?
     function.end_block(.Jump(to: b(1), args:), origin)
 
-    function.start_block(&[], origin).drop()
-    let values = function.push_list(&[v(4)])
+    function.start_block(&[], origin)?.drop()
+    let values = function.push_list(&[v(4)])?
     function.end_block(.Return(values), origin)
-    function
+    Ok(function.move())
 }
 
 @when(test)
@@ -458,8 +466,8 @@ fn refused(heap: Heap, function: &Function, fault: Fault) {
     }
 }
 
-test "a function that is not well formed is refused" fn(heap: Heap) {
-    assert(verify(heap, &a_loop(heap), .Finished) is Ok(_))
+test "a function that is not well formed is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(verify(heap, &a_loop(heap)?, .Finished) is Ok(_))
 
     let below = Test(cond: .Below, lhs: v(2), rhs: v(2))
     let ops = [
@@ -495,7 +503,7 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         (op: store(scaled(0)), fault: .WrongNumber(v(4))),
     ]
     for (op:, fault:) in &ops {
-        mut function = a_loop(heap)
+        mut function = a_loop(heap)?
         function.insts[v(4)].op = *op
         refused(heap, &function, *fault)
     }
@@ -507,13 +515,13 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         turned(.W64, 63),
         .Load(access: .Word, from: scaled(8)),
     ] {
-        mut function = a_loop(heap)
+        mut function = a_loop(heap)?
         function.insts[v(4)].op = *op
         assert(verify(heap, &function, .Finished) is Ok(_))
     }
 
     // Vectors have no order, nor are they equal.
-    mut function = a_loop(heap)
+    mut function = a_loop(heap)?
     function.insts[v(2)] = Inst(op: .Undefined, class: .V128, origin: OWN)
     let alike = Test(cond: .Eq, lhs: v(2), rhs: v(2))
     function.blocks[b(1)].end = .Branch(test: alike, yes: b(2), no: b(3))
@@ -521,11 +529,11 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
 
     // A call that stands in its own place, or in that of one after it.
     for inlined_at in 1..=2_usize {
-        mut function = a_loop(heap)
+        mut function = a_loop(heap)?
         for nth in 1..=2_usize {
             mut origin = function.origins[OWN]
             origin.inlined_at = Some(Id.new(if nth == 1 { inlined_at } else { 0 }))
-            function.origins.push(origin).drop()
+            function.origins.push(origin)?.drop()
         }
         refused(heap, &function, .WrongOrigin(Id.new(1)))
     }
@@ -541,17 +549,17 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         (at: 2_usize, end: jump(0, given), fault: .WrongWay(from: b(2), to: b(0))),
     ]
     for (at:, end:, fault:) in &ends {
-        mut function = a_loop(heap)
+        mut function = a_loop(heap)?
         function.blocks[b(*at)].end = *end
         refused(heap, &function, *fault)
     }
 
     // What is made again where it is read may stand anywhere, but at the end.
-    mut function = a_loop(heap)
+    mut function = a_loop(heap)?
     let origin = function.insts[v(1)].origin
     function.blocks[b(3)].insts = Run.new(6, 7)
-    function.insts.push(Inst(op: .Const(7), class: .Word, origin:)).drop()
-    function.insts.push(Inst(op: .Const(8), class: .Word, origin:)).drop()
+    function.insts.push(Inst(op: .Const(7), class: .Word, origin:))?.drop()
+    function.insts.push(Inst(op: .Const(8), class: .Word, origin:))?.drop()
     function.values[2] = v(7)
     let fault = Fault.UseBeforeValue(block: b(3), value: v(7))
     refused(heap, &function, fault)
@@ -561,15 +569,16 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
     assert(verify(heap, &function, .Between) == Err(fault))
 
     // The last block returns a value that no way to it has.
-    mut function = a_loop(heap)
+    mut function = a_loop(heap)?
     function.values[2] = v(5)
     let fault = Fault.UseBeforeValue(block: b(3), value: v(5))
     refused(heap, &function, fault)
 
     // The instructions of a block are no row.
-    mut function = a_loop(heap)
+    mut function = a_loop(heap)?
     function.blocks[b(2)].insts = Run.new(6, 6)
     refused(heap, &function, .WrongRow(b(2)))
+    Ok(())
 }
 
 @when(test)
@@ -597,26 +606,30 @@ fn store(to: Address) -> Op {
     Op.Store(access: .Word, to:, value: v(3))
 }
 
-test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {
+@when(test)
+fn marked(heap: Heap, home: Option<Home>, marks: &[Mark]) -> Result<Function, OutOfMemory> {
+    mut builder = Builder.new(heap)?
+    builder.function.variables.push(word_variable(0))?.drop()
+    mut other = word_variable(1)
+    other.home = home
+    builder.function.variables.push(other)?.drop()
+    builder.function.slots.push(Slot(size: 8, align: 8))?.drop()
+    let first = builder.start(1)?
+    let one = builder.constant(1)?
+    builder.jump(1, &[one])?
+    builder.start(1)?.drop()
+    let sum = builder.past(first, 8)?
+    builder.function.marks.push_all(marks)?
+    builder.give(sum)?
+    Ok(builder.function.move())
+}
+
+test "a mark tells of what is there, in the order it stands" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let own = Id<Variable>.new(0)
     let home = Some(Home(base: .Value(v(0)), offset: 0))
     // A word and one with a home, of which a block reads its parameter 2 and gives 3 and 4.
-    let function = |marks: &[Mark]| {
-        mut builder = Builder.new(heap)
-        builder.function.variables.push(word_variable(0)).drop()
-        mut other = word_variable(1)
-        other.home = home
-        builder.function.variables.push(other).drop()
-        builder.function.slots.push(Slot(size: 8, align: 8)).drop()
-        let first = builder.start(1)
-        let one = builder.constant(1)
-        builder.jump(1, &[one])
-        builder.start(1).drop()
-        let sum = builder.past(first, 8)
-        builder.function.marks.push_all(marks)
-        builder.give(sum)
-        builder.function.move()
-    }
     let word = Bytes(offset: 0, size: 8)
     let mark = |before: usize, shown: Shown| Mark(before:, variable: own, bytes: word, shown:)
     let right = mark(5, .Value(v(4)))
@@ -628,7 +641,7 @@ test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {
         right,
         mark(5, .Nowhere),
     ]
-    assert(verify(heap, &function(&all), .Finished) is Ok(_))
+    assert(verify(heap, &marked(heap, home, &all)?, .Finished) is Ok(_))
     let wrong = [
         // Not given yet, and in a block that need not have run.
         mark(4, .Value(v(4))),
@@ -641,9 +654,10 @@ test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {
         mark(6, .Nowhere),
     ]
     for mark in &wrong {
-        refused(heap, &function(&[*mark]), .WrongMark(block: b(1), nth: 0))
+        refused(heap, &marked(heap, home, &[*mark])?, .WrongMark(block: b(1), nth: 0))
     }
     // The second stands before the first.
     let turned = [mark(4, .Nowhere), mark(3, .Nowhere)]
-    refused(heap, &function(&turned), .WrongMark(block: b(1), nth: 1))
+    refused(heap, &marked(heap, home, &turned)?, .WrongMark(block: b(1), nth: 1))
+    Ok(())
 }

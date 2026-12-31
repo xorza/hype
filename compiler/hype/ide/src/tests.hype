@@ -13,20 +13,25 @@ use source.location.Location
 use source.page.Page
 use source.span.Span
 
-fn append_places(program: &Program, places: &[Location], out: &mut String) {
+fn append_places(
+    program: &Program,
+    places: &[Location],
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     for place in places {
         let source = &program.sources.files()[place.file]
         let at = source.line_col(place.span.start())
-        out.append(" ")
+        out.append(" ")?
         if place.file == SHAPES {
-            out.append("shapes ")
+            out.append("shapes ")?
         }
-        out.append("${at.line + 1}:${at.col + 1}")
+        out.append("${at.line + 1}:${at.col + 1}")?
     }
+    Ok(())
 }
 
 /// The names of `main`, a line for each line of the text that has one, each with where it is declared.
-fn declared(program: &Program) -> String {
+fn declared(program: &Program) -> Result<String, OutOfMemory> {
     let source = &program.sources.files()[MAIN]
     let tokens = program.sources.ast(MAIN).tokens()
     mut out = String.new(program.heap)
@@ -39,22 +44,22 @@ fn declared(program: &Program) -> String {
         if source.line_of(at.start()) + 1 != line {
             line = source.line_of(at.start()) + 1
             if !out.is_empty() {
-                out.append("\n")
+                out.append("\n")?
             }
-            out.append("${line}:")
+            out.append("${line}:")?
         }
-        out.append(" ${source.slice(at)}")
-        let places = definitions(program, MAIN, at.start())
+        out.append(" ${source.slice(at)}")?
+        let places = definitions(program, MAIN, at.start())?
         if places.is_empty() {
-            out.append(" -")
+            out.append(" -")?
         }
-        append_places(program, &places, &mut out)
-        out.append(",")
+        append_places(program, &places, &mut out)?
+        out.append(",")?
     }
-    out
+    Ok(out.move())
 }
 
-test "each name is declared at one place" fn(heap: Heap) {
+test "each name is declared at one place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         pub struct Point { pub x: u8, pub y: u8 }
         impl Point {
@@ -101,14 +106,14 @@ test "each name is declared at one place" fn(heap: Heap) {
         impl Log { fn twice{Log}(by: u8) { Log.add(by) } }
         fn logged{Log}() { Log.twice(2) }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     mut errors = String.new(heap)
-    for diagnostic in &diagnostics(&program) {
-        diagnostic.render(program.sources.files(), Page(), &mut errors)
+    for diagnostic in &diagnostics(&program)? {
+        diagnostic.render(program.sources.files(), Page(), &mut errors)?
     }
     let missing = "/w/src/main.hype:25:22: error: `missing` is not declared"
     assert(errors.as_str().lines().next() == Some(missing))
-    let declared = declared(&program)
+    let declared = declared(&program)?
     // `x` of `Point(x:)` is the field and the parameter. A tuple's names and the language's declare nothing.
     let expected = "
         1: shapes shapes 1:1,
@@ -142,6 +147,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         33: logged 33:4, Log 5:8, Log 5:8, twice 32:15,
     "
     assert(declared.as_str() == expected)
+    Ok(())
 }
 
 /// The offset in `text` of `name`, `after` bytes past the start of `part`.
@@ -149,7 +155,7 @@ fn offset_of(text: &Str, part: &Str, after: usize) -> usize {
     (text.find(part) else { panic("it is there") }) + after
 }
 
-test "a hover shows what is declared" fn(heap: Heap) {
+test "a hover shows what is declared" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         //! Shapes.
         /// A place.
@@ -179,7 +185,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
             Point(x:)
         }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     let point = "
         ```hype
         pub struct Point {
@@ -228,7 +234,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         "),
     ]
     for one in &cases {
-        let hover = hover(&program, MAIN, offset_of(main, one.part, one.after)) else {
+        let hover = hover(&program, MAIN, offset_of(main, one.part, one.after))? else {
             panic("${one.part} is a name")
         }
         assert(hover.text.as_str() == one.shown)
@@ -240,11 +246,14 @@ test "a hover shows what is declared" fn(heap: Heap) {
         (part: "1)", after: 0),
         (part: "u8>", after: 0),
     ] {
-        assert(hover(&program, MAIN, offset_of(main, *part, *after)) is None)
+        assert(hover(&program, MAIN, offset_of(main, *part, *after))? is None)
     }
+    Ok(())
 }
 
-test "what the compiler names itself is no name of the text" fn(heap: Heap) {
+test "what the compiler names itself is no name of the text" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let main = "
         fn width(width: i32) -> i32 { width }
         fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
@@ -256,45 +265,49 @@ test "what the compiler names itself is no name of the text" fn(heap: Heap) {
             once(closure.move()).drop()
         }
     "
-    let program = TestProgram(main:).checked(heap)
+    let program = TestProgram(main:).checked(heap)?
     let cases = [
         (part: "width).", shown: "```hype\nfn width(width: i32) -> i32\n```", places: " 1:4"),
         (part: "closure.", shown: "```hype\nclosure: main.main.{closure#1}\n```", places: " 7:9"),
     ]
     for one in &cases {
         let at = offset_of(main, one.part, 0)
-        let hover = hover(&program, MAIN, at) else { panic("${one.part} is a name") }
+        let hover = hover(&program, MAIN, at)? else { panic("${one.part} is a name") }
         assert(hover.text.as_str() == one.shown)
         mut places = String.new(heap)
-        append_places(&program, &definitions(&program, MAIN, at), &mut places)
+        append_places(&program, &definitions(&program, MAIN, at)?, &mut places)?
         assert(places.as_str() == one.places)
     }
     // One for each `let`, and none where the compiler's own bindings stand.
     let hints = "6     let kept: u8\n7     let closure: main.main.{closure#1}\n"
-    assert(hinted(&program, Span.new(0, main.len())).as_str() == hints)
+    assert(hinted(&program, Span.new(0, main.len()))?.as_str() == hints)
+    Ok(())
 }
 
-test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
+test "a hover takes only spaces and tabs for the depth of a line" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"
-    let program = TestProgram(main: wide).checked(heap)
-    let shown = hover(&program, MAIN, offset_of(wide, "go", 0)) else { panic("`go` is a name") }
+    let program = TestProgram(main: wide).checked(heap)?
+    let shown = hover(&program, MAIN, offset_of(wide, "go", 0))? else { panic("`go` is a name") }
     assert(shown.text.as_str() == "```hype\nfn go(\n\u{3000}\u{3000}self: u8,\n)\n```")
+    Ok(())
 }
 
-test "a long value is not shown" fn(heap: Heap) {
+test "a long value is not shown" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // `"…"`, of 120 characters with its quotes, and of 121, the last of which is several bytes.
     mut whole = String.new(heap)
     for _ in 0_u8..118 {
-        whole.append("a")
+        whole.append("a")?
     }
-    let long = String.from(heap, "${whole}é")
+    let long = String.from(heap, "${whole}é")?
     let text = String.from(
         heap,
         "comptime WHOLE: &Str = \"${whole}\"\ncomptime LONG: &Str = \"${long}\"\ncomptime LINES = 1_u8 +\n    1\ncomptime MADE = fn(heap: Heap) -> u8 {\n    1\n}\nstruct Point { x: u8 = 1 +\n    1, y: u8 = 1 }\n",
-    )
-    let program = TestProgram(main: &text).checked(heap)
-    let shown = String.from(heap, "comptime WHOLE: &Str = \"${whole}\"")
+    )?
+    let program = TestProgram(main: &text).checked(heap)?
+    let shown = String.from(heap, "comptime WHOLE: &Str = \"${whole}\"")?
     for (part:, shown:) in &[
         (part: "WHOLE", shown: shown.as_str()),
         (part: "LONG", shown: "comptime LONG: &Str = …"),
@@ -304,12 +317,13 @@ test "a long value is not shown" fn(heap: Heap) {
         (part: "y:", shown: "y: u8 = 1"),
     ] {
         let at = offset_of(&text, *part, 0)
-        let hover = hover(&program, MAIN, at) else { panic("${*part} is a name") }
-        assert(hover.text.as_str() == String.from(heap, "```hype\n${*shown}\n```").as_str())
+        let hover = hover(&program, MAIN, at)? else { panic("${*part} is a name") }
+        assert(hover.text.as_str() == String.from(heap, "```hype\n${*shown}\n```")?.as_str())
     }
+    Ok(())
 }
 
-test "a type is found behind a value" fn(heap: Heap) {
+test "a type is found behind a value" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes =
         "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n@layout(c) pub struct Of { x: u8 }\npub unsafe extern \"c\" let held: Of\n"
     let main = "
@@ -322,7 +336,7 @@ test "a type is found behind a value" fn(heap: Heap) {
             unsafe { held }.drop()
         }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     let cases = [
         (part: "held }", places: " shapes 3:23"),
         (part: "at:", places: " shapes 1:12"),
@@ -335,13 +349,14 @@ test "a type is found behind a value" fn(heap: Heap) {
     ]
     for one in &cases {
         mut places = String.new(heap)
-        let found = type_definitions(&program, MAIN, offset_of(main, one.part, 0))
-        append_places(&program, &found, &mut places)
+        let found = type_definitions(&program, MAIN, offset_of(main, one.part, 0))?
+        append_places(&program, &found, &mut places)?
         assert(places.as_str() == one.places)
     }
+    Ok(())
 }
 
-test "the uses in a file are those of one thing" fn(heap: Heap) {
+test "the uses in a file are those of one thing" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
     let main = "
         use shapes.Point
@@ -353,7 +368,7 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
             Point(x:, y: 1)
         }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     let cases = [
         (part: "Point", places: " 1:12 2:23 3:19 5:13 7:5"),
         // A body checked for each instance and each turn has its names once.
@@ -368,15 +383,16 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
     ]
     for one in &cases {
         mut places = String.new(heap)
-        for at in &uses_in_file(&program, MAIN, offset_of(main, one.part, 0)) {
+        for at in &uses_in_file(&program, MAIN, offset_of(main, one.part, 0))? {
             let place = Location(file: MAIN, span: *at)
-            append_places(&program, &[place], &mut places)
+            append_places(&program, &[place], &mut places)?
         }
         assert(places.as_str() == one.places)
     }
+    Ok(())
 }
 
-test "each name is shown as what it is" fn(heap: Heap) {
+test "each name is shown as what it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         pub struct Point { pub x: u8, @deprecated("no") pub y: u8 }
         pub enum Shape { Dot, Line(to: u8) }
@@ -417,19 +433,19 @@ test "each name is shown as what it is" fn(heap: Heap) {
         effect Two = {Log, shapes.Time}
         fn two{Two}() { }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     let source = &program.sources.files()[MAIN]
     mut lines = String.new(heap)
     mut line = 0_usize
-    for color in &colors(&program, MAIN) {
+    for color in &colors(&program, MAIN)? {
         let at = source.line_col(color.at.start())
         if at.line + 1 != line {
             line = at.line + 1
-            lines.append("\n${line}:")
+            lines.append("\n${line}:")?
         }
         let is_declaration = if color.is_declaration { "+" } else { "" }
         let is_deprecated = if color.is_deprecated { "-" } else { "" }
-        lines.append(" ${source.slice(color.at)}=${color.kind}${is_declaration}${is_deprecated}")
+        lines.append(" ${source.slice(color.at)}=${color.kind}${is_declaration}${is_deprecated}")?
     }
     let expected = "
 
@@ -458,9 +474,10 @@ test "each name is shown as what it is" fn(heap: Heap) {
         26: two=Function+ Two=Interface
     "
     assert(lines.as_str() == expected)
+    Ok(())
 }
 
-test "a binding with no type has a hint" fn(heap: Heap) {
+test "a binding with no type has a hint" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let shapes = "
         @derive(Copy)
         pub struct Point { pub x: u8 }
@@ -493,7 +510,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         } }
         fn main() { each(&Pair(a: 1_u8, b: true)) }
     "
-    let program = TestProgram(main:, shapes:).checked(heap)
+    let program = TestProgram(main:, shapes:).checked(heap)?
     let whole = Span.new(0, main.len())
     // None of `right:`, which is short for a field, and of `v`, which is of another type at each turn.
     let all = "
@@ -509,24 +526,25 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         19     let w: u8
 
     "
-    assert(hinted(&program, whole).as_str() == all)
+    assert(hinted(&program, whole)?.as_str() == all)
     // From a name's first letter up to another's.
     let part = Span.new(offset_of(main, "c = ", 0), offset_of(main, "e, right", 0))
-    assert(hinted(&program, part).as_str() == "5     mut c: &Point\n7     let Point(x: d: u8\n")
+    assert(hinted(&program, part)?.as_str() == "5     mut c: &Point\n7     let Point(x: d: u8\n")
+    Ok(())
 }
 
 /// The lines of the module `main` that have a hint in `within`, each up to the hint.
-fn hinted(program: &Program, within: Span) -> String {
+fn hinted(program: &Program, within: Span) -> Result<String, OutOfMemory> {
     let source = &program.sources.files()[MAIN]
     mut lines = String.new(program.heap)
-    for hint in &hints(program, MAIN, within) {
+    for hint in &hints(program, MAIN, within)? {
         let line = source.line_of(hint.at)
         let before = source.line_span(line).start()
-        lines.append("${line + 1} ${&source.text()[before..hint.at]}${hint.text}")
+        lines.append("${line + 1} ${&source.text()[before..hint.at]}${hint.text}")?
         if &hint.ty is Some(ty) {
-            lines.append(" = ${ty}")
+            lines.append(" = ${ty}")?
         }
-        lines.append("\n")
+        lines.append("\n")?
     }
-    lines
+    Ok(lines.move())
 }

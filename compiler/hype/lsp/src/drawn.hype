@@ -65,23 +65,23 @@ pub fn drawn_colors(
     source: &SourceFile,
     colors: &[NameColor],
     encoding: Encoding,
-) -> SemanticTokens {
+) -> Result<SemanticTokens, OutOfMemory> {
     mut data = Vec<usize>.new(heap)
-    data.reserve(colors.len() * 5)
+    data.reserve(colors.len() * 5)?
     mut last = Position(line: 0, character: 0)
     for color in colors {
         let at = position(source, color.at.start(), encoding)
         if at.line != last.line {
             last.character = 0
         }
-        data.push(at.line - last.line)
-        data.push(at.character - last.character)
+        data.push(at.line - last.line)?
+        data.push(at.character - last.character)?
         last = at
-        data.push(units(source.slice(color.at), encoding))
+        data.push(units(source.slice(color.at), encoding))?
         let name = token_type(color.kind)
         data.push(TOKEN_TYPES.iter().position(|one| *one == name) else {
             panic("a type the server gives is told of")
-        })
+        })?
         mut modifiers = 0_usize
         if color.is_declaration {
             modifiers += 1
@@ -92,9 +92,9 @@ pub fn drawn_colors(
         if color.is_deprecated {
             modifiers += 4
         }
-        data.push(modifiers)
+        data.push(modifiers)?
     }
-    SemanticTokens(data: data.move())
+    Ok(SemanticTokens(data: data.move()))
 }
 
 @derive(Encode)
@@ -105,7 +105,7 @@ pub fn drawn_hints(
     source: &SourceFile,
     hints: &[Hint],
     encoding: Encoding,
-) -> Vec<InlayHint> from hints {
+) -> Result<Vec<InlayHint>, OutOfMemory> from hints {
     mut drawn = Vec<InlayHint>.new(heap)
     for hint in hints {
         drawn.push(
@@ -116,7 +116,7 @@ pub fn drawn_hints(
                 kind: 1,
                 tooltip: text_of(&hint.ty),
             ),
-        )
+        )?
     }
-    drawn
+    Ok(drawn.move())
 }

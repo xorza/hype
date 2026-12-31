@@ -353,7 +353,7 @@ test "a number halfway between two floats is the even one" {
 
 test "of a text of many digits those after the first 19 are asked where they matter" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let of = |text: &Str| read(text, 0, &F64)
     // 2^53 + 1 is halfway between two, and a digit far after it says which.
     assert(of("9007199254740993") == Ok(0x4340_0000_0000_0000))
@@ -371,6 +371,7 @@ test "of a text of many digits those after the first 19 are asked where they mat
     assert(of(half) == Err(.OutOfRange))
     // One less ends in 497791 and not in 497792.
     let start = &half[..303]
-    let below = String.from(heap, "${start}497791")
+    let below = String.from(heap, "${start}497791")?
     assert(of(&below) == Ok(0x7fef_ffff_ffff_ffff))
+    Ok(())
 }

@@ -9,12 +9,13 @@ use release_error.ReleaseError
 use source.hidden_char.Untrusted
 use source.page.Page
 use source.report.Report
-use source.source_file.{SourceError, SourceFile}
+use source.source_file.SourceFile
 use syntax.ast.Ast
 
 export enum LoadError {
     Io(path: String, cause: IoError),
-    Source(path: String, cause: SourceError),
+    /// A file of 4 GiB or more.
+    TooLarge(path: String),
     /// A file or a folder under `src` whose name is no text, as it is shown.
     Name(path: String),
     /// Folders under `src` nested past the bound.
@@ -57,48 +58,73 @@ export enum LoadError {
     NoFiles(path: String),
     /// The file of the cache's limit, which holds none.
     CacheLimit(path: String),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for LoadError {
+    fn from(_error: OutOfMemory) -> LoadError {
+        LoadError.OutOfMemory
+    }
 }
 
 impl LoadError {
+    /// What the system has against the file or the folder `path`.
+    pub fn of_io(path: String, cause: IoError) -> LoadError {
+        if cause == .OutOfMemory {
+            LoadError.OutOfMemory
+        } else {
+            LoadError.Io(path: path.move(), cause:)
+        }
+    }
+
     /// The error as a reader sees it. A path or a name may hold a character that drives the terminal, or that
     /// ends the line, so each is [`Untrusted`].
-    export fn report(self: Self, heap: Heap) -> Report {
+    /// `OutOfMemory` where it is that, which has no place, or where there is none for what tells of it.
+    export fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
         match self.move() {
-            .Manifest(report) => report.move(),
-            .Io(path:, cause:) => Report.of_path(heap, path.move(), String.from(heap, "${cause}")),
-            .Source(path:, ..) =>
-                Report.of_path(heap, path.move(), String.from(heap, "the file is 4 GiB or larger")),
+            .OutOfMemory => fail OutOfMemory(),
+            .Manifest(report) => Ok(report.move()),
+            .Io(path:, cause:) => Report.of_path(heap, path.move(), String.from(heap, "${cause}")?),
+            .TooLarge(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "the file is 4 GiB or larger")?,
+            ),
             .OldName(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(
                     heap,
                     "a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`",
-                ),
+                )?,
             ),
             .Name(path) =>
-                Report.of_path(heap, path.move(), String.from(heap, "the name is not UTF-8")),
-            .TooDeep(path) =>
-                Report.of_path(heap, path.move(), String.from(heap, "folders are nested too deep")),
+                Report.of_path(heap, path.move(), String.from(heap, "the name is not UTF-8")?),
+            .TooDeep(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "folders are nested too deep")?,
+            ),
             .Link(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(
                     heap,
                     "this is a link, and a module has one path: what two packages share is a package of its own",
-                ),
+                )?,
             ),
             .Cycle(manifest:, folders:) => {
-                mut message = String.from(heap, "the package depends on itself: ")
+                mut message = String.from(heap, "the package depends on itself: ")?
                 for nth in 0..folders.len() {
                     if nth > 0 {
-                        message.append(" -> ")
+                        message.append(" -> ")?
                     }
                     // The current folder is the empty path.
                     let folder = folders[nth].as_str()
                     message.append(
                         "${Untrusted(text: if folder.is_empty() { "." } else { folder })}",
-                    )
+                    )?
                 }
                 Report.of_path(heap, manifest.move(), message.move())
             },
@@ -106,73 +132,73 @@ impl LoadError {
                 let message = String.from(
                     heap,
                     "the member `${Untrusted.of(&member)}` is behind a link, or in a workspace of its own",
-                )
+                )?
                 Report.of_path(heap, workspace.move(), message.move())
             },
             .NoProgram(workspace) => Report.of_path(
                 heap,
                 workspace.move(),
-                String.from(heap, "no member has a `src/main.hype`"),
+                String.from(heap, "no member has a `src/main.hype`")?,
             ),
             .SeveralPrograms(workspace:, programs:) => {
-                mut message = String.from(heap, "several members have a program: ")
-                list(&programs, &mut message)
-                message.append(": the command takes the folder of one")
+                mut message = String.from(heap, "several members have a program: ")?
+                list(&programs, &mut message)?
+                message.append(": the command takes the folder of one")?
                 Report.of_path(heap, workspace.move(), message.move())
             },
             .SameExecutable(workspace:, name:, first:, second:) => {
                 let message = String.from(
                     heap,
                     "the executables of `${Untrusted.of(&first)}` and `${Untrusted.of(&second)}` are both `${Untrusted.of(&name)}`: an `executable` in the manifest of one names it another way",
-                )
+                )?
                 Report.of_path(heap, workspace.move(), message.move())
             },
             .Conflict(root:, conflict:) =>
-                Report.of_path(heap, root.move(), String.from(heap, "${conflict}")),
+                Report.of_path(heap, root.move(), String.from(heap, "${conflict}")?),
             .Changed(path:, folder:) => {
                 let message = String.from(
                     heap,
                     "this is not what was fetched: without the folder `${Untrusted.of(&folder)}` it is fetched again",
-                )
+                )?
                 Report.of_path(heap, path.move(), message.move())
             },
             .WrittenSince(path) => Report.of_path(
                 heap,
                 path.move(),
-                String.from(heap, "another program wrote the file, which is left as it is"),
+                String.from(heap, "another program wrote the file, which is left as it is")?,
             ),
             .Release(by:, repository:, at:, cause:) => {
-                mut message = String.from(heap, "`${Untrusted.of(&repository)}` ")
+                mut message = String.from(heap, "`${Untrusted.of(&repository)}` ")?
                 if at is Some(at) {
-                    message.append("at ${at} ")
+                    message.append("at ${at} ")?
                 }
-                message.append("${cause}")
-                mut report = Report.of_path(heap, by.move(), message.move())
-                cause.remark(heap, &mut report)
-                report
+                message.append("${cause}")?
+                mut report = Report.of_path(heap, by.move(), message.move())?
+                cause.remark(heap, &mut report)?
+                Ok(report.move())
             },
             .Edit(path:, cause:) => {
-                mut report = Report.of_path(heap, path.move(), String.from(heap, "${cause}"))
-                cause.remark(heap, &mut report)
-                report
+                mut report = Report.of_path(heap, path.move(), String.from(heap, "${cause}")?)?
+                cause.remark(heap, &mut report)?
+                Ok(report.move())
             },
             .NoGit => Report.nowhere(
                 heap,
                 String.from(
                     heap,
                     "no `git` in the folders of `PATH`: a package of a repository is fetched by it",
-                ),
+                )?,
             ),
             .NoCache(error) => Report.nowhere(
                 heap,
                 String.from(
                     heap,
                     "`HYPE_CACHE` is not set and ${error}, so the cache has no place",
-                ),
+                )?,
             ),
             .Variable(name) => Report.nowhere(
                 heap,
-                String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8"),
+                String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8")?,
             ),
             .NoFiles(path) => Report.of_path(
                 heap,
@@ -180,108 +206,125 @@ impl LoadError {
                 String.from(
                     heap,
                     "a line `//- ` with a path in the current folder is to start each file",
-                ),
+                )?,
             ),
             .CacheLimit(path) => Report.of_path(
                 heap,
                 path.move(),
-                String.from(heap, "this holds no limit: `hype cache --limit 5GB` writes it anew"),
+                String.from(heap, "this holds no limit: `hype cache --limit 5GB` writes it anew")?,
             ),
         }
     }
 }
 
 /// Appends each of `names`, a comma between them.
-fn list(names: &[String], message: &mut String) {
+fn list(names: &[String], message: &mut String) -> Result<(), OutOfMemory> {
     for nth in 0..names.len() {
-        message.append(if nth == 0 { "" } else { ", " })
-        message.append("`${Untrusted.of(&names[nth])}`")
+        message.append(if nth == 0 { "" } else { ", " })?
+        message.append("`${Untrusted.of(&names[nth])}`")?
     }
+    Ok(())
 }
 
 /// Everything wrong in a manifest or a workspace's file.
-pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError]) -> Report {
+pub fn broken(
+    heap: Heap,
+    source: SourceFile,
+    ast: &Ast,
+    errors: &[ManifestError],
+) -> Result<Report, OutOfMemory> {
     mut report = Report.new(heap)
-    let file = report.file(source.move())
+    let file = report.file(source.move())?
     for error in ast.errors() {
-        report.add(error.diagnostic(heap, file))
+        report.add(error.diagnostic(heap, file)?)?
     }
     for error in errors {
-        report.add(error.diagnostic(heap, file))
+        report.add(error.diagnostic(heap, file)?)?
     }
-    report
+    Ok(report.move())
 }
 
 /// What was asked of the file or the folder `path`, with the path where it was not done.
 export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Result<T, LoadError> {
     match answer.move() {
         Ok(value) => Ok(value.move()),
-        Err(cause) => fail .Io(path: String.from(heap, path), cause:),
+        Err(cause) => fail LoadError.of_io(String.from(heap, path)?, cause),
     }
 }
 
-test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
+@when(test)
+fn texts(heap: Heap, all: &[&Str]) -> Result<Vec<String>, OutOfMemory> {
+    mut texts = Vec<String>.new(heap)
+    for one in all {
+        texts.push(String.from(heap, *one)?)?
+    }
+    Ok(texts.move())
+}
+
+test "each error prints as a line, and below it what it leaves out" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    assert(LoadError.of_io(String.from(heap, "p")?, .OutOfMemory) is .OutOfMemory)
     let text = |text: &Str| String.from(heap, text)
-    let folders = |all: &[&Str]| all.iter().map(|one| text(*one)).collect(heap)
     let cases = Vec<(error: LoadError, shown: &Str)>.from(
         heap,
         [
             (
-                error: .Io(path: text("p"), cause: .NotFound),
+                error: .Io(path: text("p")?, cause: .NotFound),
                 shown: "p: error: no such file or folder\n",
             ),
             (
-                error: .OldName(text("package.hype")),
+                error: .OldName(text("package.hype")?),
                 shown:
                     "package.hype: error: a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`\n",
             ),
-            (error: .TooDeep(text("p")), shown: "p: error: folders are nested too deep\n"),
+            (error: .TooDeep(text("p")?), shown: "p: error: folders are nested too deep\n"),
             (
-                error: .Cycle(manifest: text("p"), folders: folders(&["", "a", ""])),
+                error: .Cycle(manifest: text("p")?, folders: texts(heap, &["", "a", ""])?),
                 shown: "p: error: the package depends on itself: . -> a -> .\n",
             ),
             (
-                error: .StrayMember(workspace: text("w"), member: text("m")),
+                error: .StrayMember(workspace: text("w")?, member: text("m")?),
                 shown: "w: error: the member `m` is behind a link, or in a workspace of its own\n",
             ),
-            (error: .NoProgram(text("w")), shown: "w: error: no member has a `src/main.hype`\n"),
+            (error: .NoProgram(text("w")?), shown: "w: error: no member has a `src/main.hype`\n"),
             (
-                error: .SeveralPrograms(workspace: text("w"), programs: folders(&["a", "b"])),
+                error: .SeveralPrograms(workspace: text("w")?, programs: texts(heap, &["a", "b"])?),
                 shown:
                     "w: error: several members have a program: `a`, `b`: the command takes the folder of one\n",
             ),
             (
                 error: .SameExecutable(
-                    workspace: text("w"),
-                    name: text("n"),
-                    first: text("a"),
-                    second: text("b"),
+                    workspace: text("w")?,
+                    name: text("n")?,
+                    first: text("a")?,
+                    second: text("b")?,
                 ),
                 shown:
                     "w: error: the executables of `a` and `b` are both `n`: an `executable` in the manifest of one names it another way\n",
             ),
             (
-                error: .Changed(path: text("p"), folder: text("f")),
+                error: .Changed(path: text("p")?, folder: text("f")?),
                 shown:
                     "p: error: this is not what was fetched: without the folder `f` it is fetched again\n",
             ),
             (
-                error: .WrittenSince(text("p")),
+                error: .WrittenSince(text("p")?),
                 shown: "p: error: another program wrote the file, which is left as it is\n",
             ),
             (
                 error: .Release(
-                    by: text("p"),
-                    repository: text("r"),
+                    by: text("p")?,
+                    repository: text("r")?,
                     at: None,
-                    cause: .Git(text("a\nb")),
+                    cause: .Git(text("a\nb")?),
                 ),
                 shown: "p: error: `r` is not fetched\nnote: a\nnote: b\n",
             ),
             (
                 error: .Edit(
-                    path: text("p"),
-                    cause: .Several(repository: text("r"), folders: folders(&["a", "b/c"])),
+                    path: text("p")?,
+                    cause: .Several(repository: text("r")?, folders: texts(heap, &["a", "b/c"])?),
                 ),
                 shown:
                     "p: error: `r` has several packages, and the command takes the folder of one\nnote: one is in `a`\nnote: one is in `b/c`\n",
@@ -292,34 +335,35 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
                     "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it\n",
             ),
             (
-                error: .NoCache(text("the variable `HOME` holds no path from the root")),
+                error: .NoCache(text("the variable `HOME` holds no path from the root")?),
                 shown:
                     "error: `HYPE_CACHE` is not set and the variable `HOME` holds no path from the root, so the cache has no place\n",
             ),
-            (error: .Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
+            (error: .Variable(text("V")?), shown: "error: the variable `V` is not UTF-8\n"),
             (
-                error: .NoFiles(text("p")),
+                error: .NoFiles(text("p")?),
                 shown:
                     "p: error: a line `//- ` with a path in the current folder is to start each file\n",
             ),
             (
-                error: .CacheLimit(text("p")),
+                error: .CacheLimit(text("p")?),
                 shown: "p: error: this holds no limit: `hype cache --limit 5GB` writes it anew\n",
             ),
             // A path in it moves no cursor and ends no line.
             (
-                error: .Io(path: text("a\x1b]0;x\x07\n"), cause: .NotFound),
+                error: .Io(path: text("a\x1b]0;x\x07\n")?, cause: .NotFound),
                 shown: "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder\n",
             ),
             (
-                error: .Cycle(manifest: text("p"), folders: folders(&["\n"])),
+                error: .Cycle(manifest: text("p")?, folders: texts(heap, &["\n"])?),
                 shown: "p: error: the package depends on itself: \\u{000A}\n",
             ),
         ],
-    )
+    )?
     for (error:, shown:) in cases.move() {
         mut out = String.new(heap)
-        error.move().report(heap).render(Page(), &mut out)
+        error.move().report(heap)?.render(Page(), &mut out)?
         assert(out.as_str() == shown)
     }
+    Ok(())
 }

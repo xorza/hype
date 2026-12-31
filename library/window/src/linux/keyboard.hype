@@ -40,7 +40,7 @@ impl Keyboard {
         event: &WlKeyboardEvent,
         windows: &[Toplevel],
         inbox: &mut Inbox,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         match *event {
             .Keymap(format:, fd:, size:) => unsafe { self.read_layout(format, fd, size) },
             .Enter(surface:, ..) => if window_of(windows, surface) is Some(window) {
@@ -64,7 +64,7 @@ impl Keyboard {
                 } else if &self.layout is Some(layout) && layout.repeats(key) {
                     self.repeat.press(key, system.monotonic_ns())
                 }
-                self.tell(key, if is_down { KeyState.Pressed } else { KeyState.Released }, inbox)
+                self.tell(key, if is_down { KeyState.Pressed } else { KeyState.Released }, inbox)?
             },
             .Modifiers(mods_depressed:, mods_latched:, mods_locked:, group:, ..) =>
                 if &mut self.layout is Some(layout) {
@@ -74,6 +74,7 @@ impl Keyboard {
                 },
             .RepeatInfo(rate:, delay:) => self.repeat.set_pace(rate, delay),
         }
+        Ok(())
     }
 
     /// Takes the file, whether or not it holds a layout.
@@ -95,27 +96,33 @@ impl Keyboard {
     }
 
     /// Tells again of a key that is held long enough.
-    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) {
+    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) -> Result<(), OutOfMemory> {
         // The window may have been closed with the key held.
         if inbox.focused() is None {
             self.repeat.stop()
         }
         if self.repeat.take(now_ns) is Some(key) {
-            self.tell(key, .Repeated, inbox)
+            self.tell(key, .Repeated, inbox)?
         }
+        Ok(())
     }
 
     pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
         self.repeat.left_ns(now_ns)
     }
 
-    fn tell(self: &mut Self, number: u32, key_state: KeyState, inbox: &mut Inbox) {
-        let told = inbox.take_key(number, key_state) else { return }
+    fn tell(
+        self: &mut Self,
+        number: u32,
+        key_state: KeyState,
+        inbox: &mut Inbox,
+    ) -> Result<(), OutOfMemory> {
+        let told = inbox.take_key(number, key_state) else { return Ok(()) }
         let ToldKey(window:, state: key_state) = told
         let events = &mut inbox.events
         match &mut self.layout {
             Some(layout) => {
-                let Typed(press:, text:) = layout.key(number, key_state)
+                let Typed(press:, text:) = layout.key(number, key_state)?
                 events.push(.Key(window:, press:))
                 if !text.is_empty() {
                     events.push(.Text(window:, text: text.move()))
@@ -132,5 +139,6 @@ impl Keyboard {
                 events.push(.Key(window:, press:))
             },
         }
+        Ok(())
     }
 }

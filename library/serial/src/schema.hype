@@ -48,7 +48,7 @@ pub struct Schema { pub nodes: &[Node], pub members: &[Member], pub root: usize 
 
 impl Schema {
     /// The bytes that stand for it, as the documentation of `saved` has them.
-    pub fn bytes(self: &Self, heap: Heap) -> Vec<u8> {
+    pub fn bytes(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         mut out = ByteBuffer.new(heap)
         out.number(u64.from(self.nodes.len()))
         for node in self.nodes {
@@ -83,7 +83,9 @@ impl Schema {
             }
         }
         out.number(u64.from(self.root))
-        out.move().finish()
+        mut bytes = Vec<u8>.new(heap)
+        out.move().finish(&mut bytes, 0)?
+        Ok(bytes.move())
     }
 
     fn add_members(self: &Self, start: usize, len: usize, out: &mut ByteBuffer) {

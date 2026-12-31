@@ -57,14 +57,14 @@ local fn parse(
                 let word = words.next() else { continue }
                 let server = server_of(word, link_of)? else { continue }
                 if servers.servers.len() < SERVERS_MAX {
-                    servers.servers.push(server)
+                    servers.servers.push(server)?
                 }
             },
             // The last of them holds.
             "search" | "domain" => {
                 servers.search.clear()
                 for word in words.move() {
-                    servers.search.push(String.from(heap, word))
+                    servers.search.push(String.from(heap, word)?)?
                 }
             },
             "options" => for word in words.move() {
@@ -81,7 +81,7 @@ local fn parse(
         }
     }
     if servers.servers.is_empty() {
-        servers.servers.push(Server(address: Address.local(PORT), scope: 0))
+        servers.servers.push(Server(address: Address.local(PORT), scope: 0))?
     }
     Ok(servers.move())
 }

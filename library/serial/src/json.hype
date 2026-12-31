@@ -11,14 +11,30 @@ use json.json_sink.JsonSink
 use json.json_source.{Extra, JsonSource}
 use layout.Layout
 use read_error.ReadError
+use std.log.logged.Logged
 
-/// Why a value is no JSON: a number in it is infinite or none, and JSON has neither.
-@derive(Copy, Eq)
-export struct NotFinite { }
+/// Why a value is not written.
+@derive(Copy, Eq, Logged)
+@non_exhaustive
+export enum WriteError {
+    /// A number in it is infinite or none, and JSON has neither.
+    NotFinite,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
 
-impl Show for NotFinite {
+impl Show for WriteError {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("JSON has no number that is infinite or none")
+        match *self {
+            .NotFinite => out.write("JSON has no number that is infinite or none"),
+            .OutOfMemory => OutOfMemory().show(out),
+        }
+    }
+}
+
+impl From<OutOfMemory> for WriteError {
+    fn from(_error: OutOfMemory) -> WriteError {
+        WriteError.OutOfMemory
     }
 }
 
@@ -26,7 +42,7 @@ export fn write<T: Encode, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     layout: Layout,
-) -> Result<String<A>, NotFinite> {
+) -> Result<String<A>, WriteError> {
     mut out = String.new(alloc)
     write_to(alloc, value, layout, &mut out)?
     Ok(out.move())
@@ -38,17 +54,11 @@ export fn write_to<T: Encode, A: Alloc + Copy>(
     value: &T,
     layout: Layout,
     out: &mut String<A>,
-) -> Result<(), NotFinite> {
+) -> Result<(), WriteError> {
     let start = out.len()
     mut to = JsonSink.new(alloc, replace(out, String.new(alloc)), layout)
     value.encode(&mut to)
-    let written = to.move().finish()
-    *out = written.out.move()
-    if !written.is_finite {
-        out.truncate(start)
-        fail NotFinite()
-    }
-    Ok(())
+    to.move().finish(out, start)
 }
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.

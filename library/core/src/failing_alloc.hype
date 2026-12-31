@@ -1,0 +1,88 @@
+//! An allocator for tests, which has no memory when it is told so.
+
+use alloc.Alloc
+use sync.Atomic
+
+/// Gives what the heap does, but for the block that is asked for as the `nth`, counted from 0, or for that one and each after it.
+export struct FailingAlloc {
+    heap: Heap,
+    nth: usize,
+    is_lasting: bool,
+    asked_count: Atomic<usize>,
+    held_bytes: Atomic<usize>,
+}
+
+impl FailingAlloc {
+    fn new(heap: Heap, nth: usize, is_lasting: bool) -> FailingAlloc {
+        FailingAlloc(
+            heap:,
+            nth:,
+            is_lasting:,
+            asked_count: Atomic.new(0),
+            held_bytes: Atomic.new(0),
+        )
+    }
+
+    /// Runs `job` once for each block that it asks for, in which it is given none, and once for each in which it is given none from
+    /// there on, until it asks for all it needs and gets it. It is to give the error each time but the last, and to have given back
+    /// what it took. What it asks for is to be the same each time.
+    export fn each(heap: Heap, job: &mut fn(&FailingAlloc) -> Result<(), OutOfMemory>) {
+        for is_lasting in &[false, true] {
+            let is_lasting = *is_lasting
+            mut nth = 0_usize
+            loop {
+                let alloc = FailingAlloc.new(heap, nth, is_lasting)
+                let is_done = job(&alloc) is Ok(_)
+                let has_failed = alloc.asked_count.load() > nth
+                assert(is_done != has_failed)
+                assert(alloc.held_bytes.load() == 0)
+                if is_done {
+                    break
+                }
+                nth += 1
+            }
+        }
+    }
+}
+
+unsafe impl Alloc for FailingAlloc {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
+        let nth = self.asked_count.add(1)
+        if nth == self.nth || self.is_lasting && nth > self.nth {
+            fail OutOfMemory()
+        }
+        let block = self.heap.alloc(size, align)?
+        self.held_bytes.add(size).drop()
+        Ok(block)
+    }
+
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
+        self.held_bytes.sub(size).drop()
+        unsafe { self.heap.free(pointer, size, align) }
+    }
+}
+
+test "each block that is asked for is refused once alone and once with those after it" fn(
+    heap: Heap,
+) {
+    mut seen = String.new(heap)
+    FailingAlloc.each(heap, |alloc| {
+        let first = alloc.alloc(8, 8)
+        let second = alloc.alloc(8, 8)
+        let third = alloc.alloc(8, 8)
+        mut is_whole = true
+        for block in &[first, second, third] {
+            let is_there = block is Ok(_)
+            seen.append(if is_there { "1" } else { "0" }) catch _ { panic("the test has memory") }
+            is_whole = is_whole && is_there
+            if *block is Ok(block) {
+                unsafe { alloc.free(block, 8, 8) }
+            }
+        }
+        if !is_whole {
+            fail OutOfMemory()
+        }
+        Ok(())
+    })
+    assert(seen.as_str() == "011101110111000100110111")
+}

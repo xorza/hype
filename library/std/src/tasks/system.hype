@@ -72,8 +72,8 @@ impl Tasks for SystemTasks {
         self: &Self,
         heap: Heap,
         at_most: usize,
-        next: &mut async fn(usize) -> Option<Job>,
-    ) {
+        next: &mut async fn(usize) -> Result<Option<Job>, OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         assert(at_most > 0)
         let parent = this_task().await()
         unsafe {
@@ -81,15 +81,28 @@ impl Tasks for SystemTasks {
             mut group = Group.new(parent, None, false)
             let at: *mut Group = &mut group
             scheduler.waits.lock(|_| unsafe { Group.open(at) })
-            // Each in memory of its own, so none moves as the list grows.
-            mut tasks = Vec<Box<Task>>.new(heap)
+            // Each in memory of its own, so none moves as the list grows, and there before its job is.
+            mut tasks = Vec<Box<Option<Task>>>.new(heap)
+            // Whether there was no memory for another place, so one of those there are is waited for.
+            mut is_short = false
             loop {
-                let ended = ended_of(at, at_most, tasks.len()).await()
+                let count = tasks.len()
+                let ended = ended_of(at, if is_short { count } else { at_most }, count).await()
                 let nth = match ended {
                     Some(task) => (*task).nth,
-                    None => tasks.len(),
+                    None => count,
                 }
-                let job = next(nth).await() else { break }
+                let found = job_at(heap, &mut tasks, nth, next).await() catch _ {
+                    assert(nth == count)
+                    tasks.truncate(count)
+                    is_short = true
+                    if count == 0 {
+                        break
+                    }
+                    continue
+                }
+                is_short = false
+                let job = found else { break }
                 let made = Task.new(
                     (*parent).scheduler,
                     (*parent).worker,
@@ -97,16 +110,13 @@ impl Tasks for SystemTasks {
                     Some(at),
                     nth,
                 )
-                if nth < tasks.len() {
-                    *tasks[nth] = made.move()
-                } else {
-                    tasks.push(Box.new(heap, made.move()))
-                }
-                let task: *mut Task = &mut *tasks[nth]
+                *tasks[nth] = Some(made.move())
+                let task: *mut Task = tasks[nth].as_mut() else { unreachable() }
                 scheduler.waits.lock(|waits| unsafe { Task.settle(task, waits) })
                 scheduler.put_new(task)
             }
             end_group(at).await()
+            if is_short { fail OutOfMemory() } else { Ok(()) }
         }
     }
 
@@ -181,6 +191,19 @@ impl Tasks for SystemTasks {
             }
         }
     }
+}
+
+/// What `next` gives for the place `nth` of a `repeat`, which has room once this asks: a new one stands behind the others.
+async fn job_at(
+    heap: Heap,
+    tasks: &mut Vec<Box<Option<Task>>>,
+    nth: usize,
+    next: &mut async fn(usize) -> Result<Option<Job>, OutOfMemory>,
+) -> Result<Option<Job>, OutOfMemory> {
+    if nth == tasks.len() {
+        tasks.push(Box.new(heap, None)?)?
+    }
+    next(nth).await()
 }
 
 /// Waits until each task of a group has ended, and closes it.
@@ -258,9 +281,11 @@ test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}
     assert(shortest < Duration.from_ms(8))
 }
 
-test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap: Heap) {
+test "items that come one at a time are run at once" async fn{Clock, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     if unsafe { threads.processors() } == 1 {
-        return
+        return Ok(())
     }
     let running = Atomic<u32>.new(0)
     mut left = 2_u32
@@ -283,8 +308,9 @@ test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap
                 assert(Clock.now() - start < Duration.from_s(10))
             }
         },
-    ).await()
+    ).await()?
     assert(running.load() == 2)
+    Ok(())
 }
 
 test "the task of `main` is told from every other" async fn{Tasks}() {

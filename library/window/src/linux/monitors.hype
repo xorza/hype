@@ -35,7 +35,7 @@ impl Monitors {
     }
 
     /// Takes an output that the registry names by `name`.
-    pub fn add(self: &mut Self, object: WlOutput, name: u32) {
+    pub fn add(self: &mut Self, object: WlOutput, name: u32) -> Result<(), OutOfMemory> {
         let none = Pixels(width: 0, height: 0)
         let monitor = Monitor(
             id: MonitorId(number: name),
@@ -63,10 +63,14 @@ impl Monitors {
     }
 
     /// Whether a monitor is known now that was not, or is another than it was.
-    pub unsafe fn take(self: &mut Self, object: WlOutput, event: &WlOutputEvent) -> bool {
+    pub unsafe fn take(
+        self: &mut Self,
+        object: WlOutput,
+        event: &WlOutputEvent,
+    ) -> Result<bool, OutOfMemory> {
         let heap = self.heap
         let output = self.outputs.iter_mut().find(|it| it.object.is_same(object)) else {
-            return false
+            return Ok(false)
         }
         match *event {
             // A quarter of a turn and three of them, mirrored or not, are the odd ones.
@@ -75,8 +79,9 @@ impl Monitors {
                 output.mode = Pixels(width: u32.from(width), height: u32.from(height))
                 output.monitor.refresh_hz = f64.from(refresh) / 1000.0
             },
-            .Name(name) => output.monitor.name = String.from(heap, unsafe { text(name) }),
-            .Description(it) => output.monitor.description = String.from(heap, unsafe { text(it) }),
+            .Name(name) => output.monitor.name = String.from(heap, unsafe { text(name) })?,
+            .Description(it) =>
+                output.monitor.description = String.from(heap, unsafe { text(it) })?,
             .Done => {
                 let Pixels(width:, height:, ..) = output.mode
                 output.monitor.size = if output.is_on_side {
@@ -85,14 +90,14 @@ impl Monitors {
                     output.mode
                 }
                 output.is_known = true
-                return true
+                return Ok(true)
             },
             .Scale(_) => { },
         }
-        false
+        Ok(false)
     }
 
-    pub fn list(self: &Self, heap: Heap) -> Vec<Monitor> {
+    pub fn list(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         mut monitors = Vec<Monitor>.new(heap)
         for output in &self.outputs {
             if output.is_known {
@@ -100,15 +105,15 @@ impl Monitors {
                 monitors.push(
                     Monitor(
                         id: of.id,
-                        name: String.from(heap, of.name.as_str()),
-                        description: String.from(heap, of.description.as_str()),
+                        name: String.from(heap, of.name.as_str())?,
+                        description: String.from(heap, of.description.as_str())?,
                         size: of.size,
                         refresh_hz: of.refresh_hz,
                     ),
-                )
+                )?
             }
         }
-        monitors.move()
+        Ok(monitors.move())
     }
 
     pub fn id_of(self: &Self, object: WlOutput) -> Option<MonitorId> {

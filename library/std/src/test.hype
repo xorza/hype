@@ -2,6 +2,7 @@
 //! benches prints their names where it has none.
 
 use core.text_buffer.show_buffered
+use intrinsics.out_of_memory
 use platform.{program, terminal}
 
 /// What begins a line that `hype bench` reads, a zero byte, as a bench may print too.
@@ -39,7 +40,7 @@ fn no_test() -> u8 {
 }
 
 fn is_asked() -> bool {
-    unsafe { program.start_words().read() > 1 }
+    unsafe { (program.start_words() catch _ { out_of_memory() }).read() > 1 }
 }
 
 /// The argument after the program's name, which there is. Those after it are for the cases of the test.

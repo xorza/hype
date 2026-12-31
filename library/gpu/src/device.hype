@@ -117,12 +117,7 @@ impl Device {
                 self.give_up(ticket)
                 self.put_back(recorder.move())
             }
-            self.tickets.lock(|tickets| {
-                tickets.advance(TIMELINE_MAX)
-                while tickets.take_free() is Some(garbage) {
-                    self.free(garbage.move())
-                }
-            })
+            self.free_all(TIMELINE_MAX)
             while self.recorders.lock(|recorders| recorders.pop()) is Some(recorder) {
                 self.end_recorder(recorder.move())
             }
@@ -135,6 +130,16 @@ impl Device {
         let Device(..) = self
     }
 
+    /// Makes room for one more thing, which is given to `retire` once it was made, or else to `forget`.
+    pub fn expect(self: &Self) -> Result<(), OutOfMemory> {
+        self.tickets.lock(|tickets| tickets.expect())
+    }
+
+    /// Of a thing that was not made.
+    pub fn forget(self: &Self) {
+        self.tickets.lock(|tickets| tickets.forget())
+    }
+
     /// Has `thing` ended once no commands that were begun before now are left.
     pub fn retire(self: &Self, thing: Garbage) {
         self.tickets.lock(move |tickets| tickets.retire(thing.move()))
@@ -143,20 +148,23 @@ impl Device {
     /// Ends what the GPU is done with.
     fn collect(self: &Self) -> Result<(), GpuError> {
         let now = self.driver.done()?
-        self.tickets.lock(|tickets| {
-            tickets.advance(now)
-            while tickets.take_free() is Some(garbage) {
-                unsafe { self.free(garbage.move()) }
-            }
-        })
+        unsafe { self.free_all(now) }
         Ok(())
+    }
+
+    /// Ends what nothing names any more once the GPU's timeline is at `now`.
+    unsafe fn free_all(self: &Self, now: u64) {
+        self.tickets.lock(|tickets| tickets.advance(now))
+        while self.tickets.lock(|tickets| tickets.take_free()) is Some(garbage) {
+            unsafe { self.free(garbage.move()) }
+        }
     }
 
     unsafe fn free(self: &Self, garbage: Garbage) {
         unsafe {
             match garbage.move() {
                 .Pipeline(handle) => self.driver.end_pipeline(handle),
-                .Recorder(recorder) => self.put_back(recorder.move()),
+                .Recorder(recorder) => self.keep_recorder(recorder.move()),
                 .Buffer(place) => self.free_memory(place),
                 .View(handle) => self.driver.end_view(handle),
                 .Rays(handle:, place:) => {
@@ -239,14 +247,19 @@ impl Device {
     ) -> Result<(place: Place, block: BlockHandles), GpuError> {
         let driver = self.driver
         self.memory.lock(|pools| {
-            if pools.find(kind, size) is Some(place) {
+            if pools.find(kind, size)? is Some(place) {
                 return Ok((place:, block: pools.handles(place)))
             }
             mut refused: Option<BlockSize> = None
             while BlockSize.next(size, refused) is Some(block_size) {
                 match unsafe { driver.new_block(kind, block_size.bytes()) } {
-                    Ok(block) =>
-                        return Ok((place: pools.add(kind, block_size, block, size), block:)),
+                    Ok(block) => {
+                        let place = pools.add(kind, block_size, block, size) catch _ {
+                            unsafe { driver.end_block(&block) }
+                            fail .OutOfMemory
+                        }
+                        return Ok((place:, block:))
+                    },
                     Err(.OutOfMemory) => refused = Some(block_size),
                     Err(error) => fail error,
                 }
@@ -283,16 +296,16 @@ impl Device {
         label: &Str,
     ) -> Result<u32, GpuError> {
         let driver = self.driver
-        let add = || self.places.lock(|places| unsafe { places.add(driver, view, is_written) })
-        for wait in &[Wait.No, .ForAll] {
-            if add() is Some(place) {
+        for wait in &[Some(Wait.No), Some(.ForAll), None] {
+            let place = self.places.lock(|places| unsafe { places.add(driver, view, is_written) })?
+            if place is Some(place) {
                 return Ok(place)
             }
-            self.make_room(*wait)?
+            if *wait is Some(wait) {
+                self.make_room(wait)?
+            }
         }
-        Ok(add() else {
-            panic("there are ${TEXTURES_MAX} textures, and no more fit: `${label}` is one too many")
-        })
+        panic("there are ${TEXTURES_MAX} textures, and no more fit: `${label}` is one too many")
     }
 
     pub fn sampler(self: &Self, options: SamplerOptions) -> Result<u32, GpuError> {
@@ -314,12 +327,17 @@ impl Device {
     }
 
     fn new_prelude(self: &Self) -> Result<Prelude, GpuError> {
-        let recorder = self.take_recorder()?
-        if unsafe { self.driver.begin(recorder.handles.whole) } is Err(error) {
-            unsafe { self.put_back(recorder.move()) }
+        let ticket = self.begin()?
+        let recorder = self.take_recorder() catch error {
+            self.give_up(ticket)
             fail error
         }
-        Ok(Prelude(recorder: recorder.move(), ticket: self.begin()))
+        if unsafe { self.driver.begin(recorder.handles.whole) } is Err(error) {
+            unsafe { self.put_back(recorder.move()) }
+            self.give_up(ticket)
+            fail error
+        }
+        Ok(Prelude(recorder: recorder.move(), ticket:))
     }
 
     pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
@@ -401,7 +419,7 @@ impl Device {
     }
 
     /// The ticket of commands that are recorded from now on, by which nothing that they may name ends before they are done.
-    pub fn begin(self: &Self) -> u64 {
+    pub fn begin(self: &Self) -> Result<u64, OutOfMemory> {
         self.tickets.lock(|tickets| tickets.begin())
     }
 
@@ -410,16 +428,30 @@ impl Device {
         self.tickets.lock(|tickets| tickets.cancel(ticket))
     }
 
+    /// To be given to `retire`, or to `put_back` where its commands do not run.
     pub fn take_recorder(self: &Self) -> Result<Recorder, GpuError> {
+        self.expect()?
         let kept = self.recorders.lock(|recorders| recorders.pop())
         match kept.move() {
             Some(recorder) => Ok(recorder.move()),
-            None => Ok(Recorder.new(self, self.driver.new_recorder()?)),
+            None => match self.driver.new_recorder() {
+                Ok(handles) => Ok(Recorder.new(self, handles)),
+                Err(error) => {
+                    self.forget()
+                    fail error
+                },
+            },
         }
     }
 
-    /// Of commands that no longer run. A pool that the driver does not empty is not used again.
+    /// Takes back a recorder whose commands did not run.
     pub unsafe fn put_back(self: &Self, recorder: Recorder) {
+        self.forget()
+        unsafe { self.keep_recorder(recorder.move()) }
+    }
+
+    /// Keeps a recorder whose commands no longer run. One that the driver does not empty, or for which there is no memory, ends.
+    unsafe fn keep_recorder(self: &Self, recorder: Recorder) {
         mut recorder = recorder.move()
         unsafe {
             if !self.driver.reset_recorder(&recorder.handles) {
@@ -430,7 +462,16 @@ impl Device {
                 self.free_memory(room.place)
             }
         }
-        self.recorders.lock(move |recorders| recorders.push(recorder.move()))
+        let left = self.recorders.lock(move |recorders| {
+            if recorders.reserve(1) is Err(_) {
+                return Some(recorder.move())
+            }
+            recorders.push(recorder.move()) catch _ { unreachable() }
+            None
+        })
+        if left.move() is Some(recorder) {
+            unsafe { self.end_recorder(recorder.move()) }
+        }
     }
 
     unsafe fn end_recorder(self: &Self, recorder: Recorder) {

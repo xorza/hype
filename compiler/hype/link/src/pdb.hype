@@ -42,46 +42,46 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
     mut names = object.sources
         .iter()
         .map(|source| object.text(source.name).as_bytes())
-        .collect(heap)
+        .collect(heap)?
     // That of the rules is after those of the sources.
-    names.push("hype.natvis".as_bytes())
-    let strings = Strings.new(heap, &names)
-    let types = Types.new(heap, object)
+    names.push("hype.natvis".as_bytes())?
+    let strings = Strings.new(heap, &names)?
+    let types = Types.new(heap, object)?
     let module = Module.new(heap, object, &types.numbers, &strings.offsets)?
-    let symbols = SymbolStreams.new(heap, object, &module.functions)
+    let symbols = SymbolStreams.new(heap, object, &module.functions)?
     let source_count = object.sources.len()
-    let program = program_stream(heap, object, &module, &names[..source_count], sections)
+    let program = program_stream(heap, object, &module, &names[..source_count], sections)?
     let symbols_len = module.symbols.len()
     mut module_stream = module.symbols.move()
-    module_stream.put_bytes(&module.lines.bytes)
+    module_stream.put_bytes(&module.lines.bytes)?
     // No references to global symbols.
-    module_stream.put_u32(0)
+    module_stream.put_u32(0)?
     mut streams = Vec<Vec<u8>>.new(heap)
     // The directory of the file before this one, of which there is none.
-    streams.push(Vec.new(heap))
-    streams.push(info_stream(heap).bytes.move())
-    streams.push(types.records.stream(heap, TYPE_HASHES))
-    streams.push(program.bytes.move())
-    let ids = function_ids(heap, object)
+    streams.push(Vec.new(heap))?
+    streams.push(info_stream(heap)?.bytes.move())?
+    streams.push(types.records.stream(heap, TYPE_HASHES)?)?
+    streams.push(program.bytes.move())?
+    let ids = function_ids(heap, object)?
     mut section_headers = File.new(heap)
     for section in sections {
-        section.put_header(&mut section_headers)
+        section.put_header(&mut section_headers)?
     }
-    streams.push(ids.stream(heap, ID_HASHES))
+    streams.push(ids.stream(heap, ID_HASHES)?)?
     // `/LinkInfo`, which every linker leaves empty.
-    streams.push(Vec.new(heap))
-    streams.push(symbols.globals.bytes.move())
-    streams.push(symbols.publics.bytes.move())
-    streams.push(symbols.records.bytes.move())
-    streams.push(section_headers.bytes.move())
-    streams.push(module_stream.bytes.move())
-    let rules = rules(heap, object)
+    streams.push(Vec.new(heap))?
+    streams.push(symbols.globals.bytes.move())?
+    streams.push(symbols.publics.bytes.move())?
+    streams.push(symbols.records.bytes.move())?
+    streams.push(section_headers.bytes.move())?
+    streams.push(module_stream.bytes.move())?
+    let rules = rules(heap, object)?
     let rules_name = strings.offsets[source_count]
-    streams.push(strings.file.bytes.move())
-    streams.push(ids.move().hash_stream())
-    streams.push(types.records.move().hash_stream())
-    streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name).bytes.move())
-    streams.push(Vec.from_slice(heap, rules.as_str().as_bytes()))
+    streams.push(strings.file.bytes.move())?
+    streams.push(ids.move().hash_stream()?)?
+    streams.push(types.records.move().hash_stream()?)?
+    streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name)?.bytes.move())?
+    streams.push(Vec.from_slice(heap, rules.as_str().as_bytes())?)?
     mut size = 0_usize
     for stream in &streams {
         size += stream.len()
@@ -92,17 +92,17 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
 }
 
 /// An id for each function that stands in the place of a call, by its name.
-fn function_ids(heap: Heap, object: &Object) -> Records {
+fn function_ids(heap: Heap, object: &Object) -> Result<Records, OutOfMemory> {
     mut ids = Records.new(heap)
     for inlinee in &object.inlinees {
-        ids.begin(LF_FUNC_ID)
+        ids.begin(LF_FUNC_ID)?
         // In no scope, as its name is the whole path, and of no type.
-        ids.file.put_u32(0)
-        ids.file.put_u32(0)
-        ids.put_name(object.text(inlinee.name).as_bytes())
-        ids.end().drop()
+        ids.file.put_u32(0)?
+        ids.file.put_u32(0)?
+        ids.put_name(object.text(inlinee.name).as_bytes())?
+        ids.end()?.drop()
     }
-    ids
+    Ok(ids.move())
 }
 
 /// The most bytes that the streams have together, but for the module's symbols, where the calls and the variables are:

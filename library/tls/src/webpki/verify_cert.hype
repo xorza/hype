@@ -496,15 +496,28 @@ fn found(
     )
     mut read = Vec<Result<Cert, Error>>.new(heap)
     for cert in intermediates {
-        read.push(Cert.from_der(cert))
+        read.push(Cert.from_der(cert))?
     }
     let end_entity = Cert.from_der(end_entity)?
     mut path = PartialPath.new(&end_entity, &read)
     options.build_chain_inner(&mut path, NOW, 0, &mut budget)?
-    Ok(Vec.from_slice(heap, &path.places[..path.used]))
+    Ok(Vec.from_slice(heap, &path.places[..path.used])?)
 }
 
 /// The error of what `found` gives.
+/// The way where the key of `party` is distrusted.
+@when(test)
+fn found_without(
+    heap: Heap,
+    end_entity: &Vec<u8>,
+    intermediates: &[Vec<u8>],
+    trust_anchor: &Vec<u8>,
+    party: &Party,
+) -> Result<Vec<usize>, Error> {
+    let spki = party.spki(heap)?
+    found(heap, end_entity, intermediates, trust_anchor, &[&spki], Budget.new())
+}
+
 @when(test)
 fn error_of<T>(result: Result<T, Error>) -> Error {
     match result.move() {
@@ -521,34 +534,34 @@ fn chain(
     root: &Party,
     count: u8,
     is_same: bool,
-) -> (authorities: Vec<Vec<u8>>, server: Vec<u8>) {
+) -> Result<(authorities: Vec<Vec<u8>>, server: Vec<u8>), OutOfMemory> {
     mut authorities = Vec<Vec<u8>>.new(heap)
-    mut issuer = Party.new(heap, root.name.as_str(), 1)
+    mut issuer = Party.new(heap, root.name.as_str(), 1)?
     for i in 0..count {
         let subject = if is_same {
-            Party.new(heap, root.name.as_str(), i + 10)
+            Party.new(heap, root.name.as_str(), i + 10)?
         } else {
-            Party.new(heap, i, i + 10)
+            Party.new(heap, i, i + 10)?
         }
-        authorities.push(authority(heap, &subject, &issuer))
+        authorities.push(authority(heap, &subject, &issuer)?)?
         issuer = subject.move()
     }
-    let server = Party.new(heap, "server", 2)
-    let san = dns_name(heap, "example.com")
-    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))
-    (authorities: authorities.move(), server: server.move())
+    let server = Party.new(heap, "server", 2)?
+    let san = dns_name(heap, "example.com")?
+    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))?
+    Ok((authorities: authorities.move(), server: server.move()))
 }
 
 test "a certificate is valid from the start of its first second through the end of its last" fn(
     heap: Heap,
-) {
-    let party = Party.new(heap, "server", 1)
+) -> Result<(), OutOfMemory> {
+    let party = Party.new(heap, "server", 1)?
     let params = Params(
         extensions: &[],
         not_before: "20250101000000Z",
         not_after: "20260101000000Z",
     )
-    let der = certificate(heap, &party, &party, params.move())
+    let der = certificate(heap, &party, &party, params.move())?
     let cert = Cert.from_der(&der) catch _ { panic("it is one") }
     let start_s = 1_735_689_600_i64
     let end_s = 1_767_225_600_i64
@@ -558,34 +571,38 @@ test "a certificate is valid from the start of its first second through the end 
     assert(at(end_s, 0) is Ok(_))
     assert(at(end_s, 999_999_999) is Ok(_))
     assert(at(end_s + 1, 0) is Err(.CertExpired(..)))
+    Ok(())
 }
 
-test "work without end is refused" fn(heap: Heap) {
-    let root = Party.new(heap, "Bogus Subject", 1)
-    let trusted = authority(heap, &root, &root)
+test "work without end is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "Bogus Subject", 1)?
+    let trusted = authority(heap, &root, &root)?
 
     // Five of one name are tried in each order, each time with all signatures.
-    let (authorities:, server:) = chain(heap, &root, 5, true)
-    let other = Party.new(heap, "Bogus Subject", 9)
-    let untrusted = authority(heap, &other, &other)
+    let (authorities:, server:) = chain(heap, &root, 5, true)?
+    let other = Party.new(heap, "Bogus Subject", 9)?
+    let untrusted = authority(heap, &other, &other)?
     let error = error_of(found(heap, &server, &authorities, &untrusted, &[], Budget.new()))
     assert(error == .MaximumSignatureChecksExceeded)
 
     // Where no authority has the name, no signature is asked for, and the calls are what ends it.
-    (mut authorities:, let server:) = chain(heap, &root, 10, true)
-    authorities.push(trusted.move())
-    let other = Party.new(heap, "Bogus Trust Anchor", 9)
-    let untrusted = authority(heap, &other, &other)
+    (mut authorities:, let server:) = chain(heap, &root, 10, true)?
+    authorities.push(trusted.move())?
+    let other = Party.new(heap, "Bogus Trust Anchor", 9)?
+    let untrusted = authority(heap, &other, &other)?
     let budget = Budget(signatures: 100, build_chain_calls: 2000, name_constraint_comparisons: 0)
     let error = error_of(found(heap, &server, &authorities, &untrusted, &[], budget.move()))
     assert(error == .MaximumPathBuildCallsExceeded)
+    Ok(())
 }
 
-test "a path has six authorities at most between the one trusted and a server" fn(heap: Heap) {
-    let root = Party.new(heap, "Root", 1)
-    let trusted = authority(heap, &root, &root)
+test "a path has six authorities at most between the one trusted and a server" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "Root", 1)?
+    let trusted = authority(heap, &root, &root)?
     for count in 0..=6_u8 {
-        let (authorities:, server:) = chain(heap, &root, count, false)
+        let (authorities:, server:) = chain(heap, &root, count, false)?
         let path = found(heap, &server, &authorities, &trusted, &[], Budget.new()) catch _ {
             panic("a path of ${count} is refused")
         }
@@ -594,25 +611,28 @@ test "a path has six authorities at most between the one trusted and a server" f
             assert(path[i] == path.len() - 1 - i)
         }
     }
-    let (authorities:, server:) = chain(heap, &root, 7, false)
+    let (authorities:, server:) = chain(heap, &root, 7, false)?
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], Budget.new()))
     assert(error == .MaximumPathDepthExceeded)
+    Ok(())
 }
 
-test "a comparison of names counts for the certificates of the path alone" fn(heap: Heap) {
-    let root = Party.new(heap, "Constrained Root", 1)
-    let com = tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x82, &[".com".as_bytes()])])
-    let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[&com])
-    let constraints = extension(heap, 30, &[&permitted])
-    let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, &constraints]))
+test "a comparison of names counts for the certificates of the path alone" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "Constrained Root", 1)?
+    let com = tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x82, &[".com".as_bytes()])?])?
+    let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[&com])?
+    let constraints = extension(heap, 30, &[&permitted])?
+    let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, &constraints]))?
     mut authorities = Vec<Vec<u8>>.new(heap)
     for i in 0..5_u8 {
-        authorities.push(authority(heap, &Party.new(heap, "Intermediate ${i}", 10 + i), &root))
+        authorities.push(authority(heap, &Party.new(heap, "Intermediate ${i}", 10 + i)?, &root)?)?
     }
-    let issuer = Party.new(heap, "Intermediate 4", 14)
-    let san = dns_name(heap, "example.com")
-    let server = Party.new(heap, "server", 2)
-    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))
+    let issuer = Party.new(heap, "Intermediate 4", 14)?
+    let san = dns_name(heap, "example.com")?
+    let server = Party.new(heap, "server", 2)?
+    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))?
 
     // The names of the authority and of the server, and the server's subjectAltName.
     let budget = |count: usize| Budget(
@@ -626,27 +646,30 @@ test "a comparison of names counts for the certificates of the path alone" fn(he
     assert(path.as_slice() == &[4])
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], budget(2)))
     assert(error == .MaximumNameConstraintComparisonsExceeded)
+    Ok(())
 }
 
-test "a key that is distrusted ends each path through it" fn(heap: Heap) {
-    let root = Party.new(heap, "Root", 1)
-    let issuing = Party.new(heap, "Issuing Intermediate", 2)
-    let intermediate = Party.new(heap, "Intermediate", 3)
-    let unrelated = Party.new(heap, "Intermediate", 4)
-    let server = Party.new(heap, "server", 5)
-    let trusted = authority(heap, &root, &root)
-    let san = dns_name(heap, "example.com")
-    let leaf = certificate(heap, &server, &intermediate, Params.new(&[&san]))
+test "a key that is distrusted ends each path through it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let root = Party.new(heap, "Root", 1)?
+    let issuing = Party.new(heap, "Issuing Intermediate", 2)?
+    let intermediate = Party.new(heap, "Intermediate", 3)?
+    let unrelated = Party.new(heap, "Intermediate", 4)?
+    let server = Party.new(heap, "server", 5)?
+    let trusted = authority(heap, &root, &root)?
+    let san = dns_name(heap, "example.com")?
+    let leaf = certificate(heap, &server, &intermediate, Params.new(&[&san]))?
     let authorities = Vec.from(
         heap,
         [
-            authority(heap, &unrelated, &root),
-            authority(heap, &intermediate, &issuing),
-            authority(heap, &issuing, &root),
+            authority(heap, &unrelated, &root)?,
+            authority(heap, &intermediate, &issuing)?,
+            authority(heap, &issuing, &root)?,
         ],
-    )
+    )?
     let path_without = |key: &Party, authorities: &[Vec<u8>]| {
-        found(heap, &leaf, authorities, &trusted, &[&key.spki(heap)], Budget.new())
+        found_without(heap, &leaf, authorities, &trusted, key)
     }
 
     // One that is in no path, though it has the name of one that is.
@@ -659,11 +682,12 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
     let crossed = Vec.from(
         heap,
         [
-            authority(heap, &intermediate, &issuing),
-            authority(heap, &issuing, &root),
-            authority(heap, &intermediate, &root),
+            authority(heap, &intermediate, &issuing)?,
+            authority(heap, &issuing, &root)?,
+            authority(heap, &intermediate, &root)?,
         ],
-    )
+    )?
     assert(path_without(&issuing, &crossed) is Ok(path) && path.as_slice() == &[2])
     assert(error_of(path_without(&intermediate, &crossed)) == .CertDistrusted)
+    Ok(())
 }

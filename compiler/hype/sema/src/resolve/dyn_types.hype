@@ -13,36 +13,40 @@ use types.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 
 /// Reports each `dyn` written since there were `start` of them whose trait has none, or asks more of
 /// a type that it states.
-pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
+pub fn refuse_dyns(resolver: &mut Resolver, start: usize) -> Result<(), OutOfMemory> {
     loop {
         let written = &mut resolver.program.traits.dyns_written
         if written.len() <= start {
-            return
+            return Ok(())
         }
-        let DynWritten(ty:, of:, at:, stated_at:) = (written.pop() else { return })
-        if dyn_refusal(resolver.program, ty) is Some(why) {
-            resolver.error(.Trait(.NoDyn(dyn_def: ty.def, why:, at:))).drop()
+        let DynWritten(ty:, of:, at:, stated_at:) = (written.pop() else { return Ok(()) })
+        if dyn_refusal(resolver.program, ty)? is Some(why) {
+            resolver.error(.Trait(.NoDyn(dyn_def: ty.def, why:, at:)))?.drop()
             continue
         }
         match of {
             Some(of) => {
-                let scope = Scope.of_bounds(resolver.program, of)
-                resolver.away(scope.move(), |resolver| hold_stated(resolver, ty, &stated_at))
+                let scope = Scope.of_bounds(resolver.program, of)?
+                resolver.away(scope.move(), |resolver| hold_stated(resolver, ty, &stated_at))?
             },
-            None => hold_stated(resolver, ty, &stated_at),
+            None => hold_stated(resolver, ty, &stated_at)?,
         }
     }
 }
 
 /// Holds each type that `dyn_ty` states, at `places` in their order, to what the trait says of its
 /// associated type, as one that an impl gives is.
-fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
+fn hold_stated(
+    resolver: &mut Resolver,
+    dyn_ty: DynTy,
+    places: &[Location],
+) -> Result<(), OutOfMemory> {
     if places.is_empty() {
-        return
+        return Ok(())
     }
-    let ty = resolver.intern(.Dyn(dyn_ty))
-    let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)
-    for held in dyn_traits(resolver.program, dyn_ty) {
+    let ty = resolver.intern(.Dyn(dyn_ty))?
+    let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)?
+    for held in dyn_traits(resolver.program, dyn_ty)? {
         for nth in 0..places.len() {
             let item = resolver.program.types.items[dyn_ty.stated][nth]
             if resolver.program.defs[item].parent == .Trait(held.def) &&
@@ -50,20 +54,21 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
                 let of = Vec.from(
                     resolver.program.heap,
                     [StatedBound(trait_ref:, stated: NO_STATED)],
-                )
+                )?
                 let assoc = AssocTy(item:, args: held.args)
-                if stated_of(resolver.program, of.move(), assoc) is Some(_) {
+                if stated_of(resolver.program, of.move(), assoc)? is Some(_) {
                     let error = TraitError.StatedByTrait(
                         trait_def: dyn_ty.def,
                         item:,
                         at: places[nth],
                     )
-                    resolver.error(.Trait(error)).drop()
+                    resolver.error(.Trait(error))?.drop()
                     continue
                 }
-                dropped_assoc(resolver, ty, places[nth])
-                hold_assoc(resolver, item, held, ty, places[nth])
+                dropped_assoc(resolver, ty, places[nth])?
+                hold_assoc(resolver, item, held, ty, places[nth])?
             }
         }
     }
+    Ok(())
 }

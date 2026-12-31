@@ -16,14 +16,14 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
     }
 
     /// Holds room for `more` values past those it has, so as many are put in with none of them moved.
-    export fn reserve(self: &mut Self, more: usize) {
+    export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
         self.values.reserve(more)
     }
 
     /// Puts `value` in, and says whether it is new. One already there is kept, with its place in the
     /// order.
-    export fn insert(self: &mut Self, value: T) -> bool {
-        self.values.replace(value.move(), ()) is None
+    export fn insert(self: &mut Self, value: T) -> Result<bool, OutOfMemory> {
+        Ok(self.values.replace(value.move(), ())? is None)
     }
 
     export fn contains<@unsized Q: KeyOf<T>>(self: &Self, value: &Q) -> bool {

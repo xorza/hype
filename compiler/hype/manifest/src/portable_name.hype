@@ -49,14 +49,14 @@ impl PortableNames {
 
     /// Adds a path, a `/` between its names. False where one of them is no name on some system, or
     /// differs from another's by its capitals alone, and where the path is too long.
-    export fn add(self: &mut Self, path: &Str) -> bool {
+    export fn add(self: &mut Self, path: &Str) -> Result<bool, OutOfMemory> {
         let heap = self.heap
         if path.len() > PATH_LEN_MAX {
-            return false
+            return Ok(false)
         }
         for name in path.split('/') {
             if !is_portable(name) {
-                return false
+                return Ok(false)
             }
         }
         let bytes = path.as_bytes()
@@ -65,16 +65,16 @@ impl PortableNames {
                 continue
             }
             let whole = &path[..end]
-            let folded = whole.to_ascii_lower(heap)
+            let folded = whole.to_ascii_lower(heap)?
             if self.known.get(&folded) is Some(known) {
                 if known.as_str() != whole {
-                    return false
+                    return Ok(false)
                 }
             } else {
-                self.known.insert(folded.move(), String.from(heap, whole))
+                self.known.insert(folded.move(), String.from(heap, whole)?)?
             }
         }
-        true
+        Ok(true)
     }
 }
 
@@ -100,7 +100,7 @@ pub fn is_device(stem: &Str) -> bool {
     DEVICES.iter().any(|device| stem.eq_ignoring_ascii_case(*device))
 }
 
-test "a path is one file on every system" fn(heap: Heap) {
+test "a path is one file on every system" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paths = [
         (path: "src/main.hype", is_well: true),
         (path: "src/parse.hype", is_well: true),
@@ -125,23 +125,27 @@ test "a path is one file on every system" fn(heap: Heap) {
     ]
     mut names = PortableNames.new(heap)
     for one in &paths {
-        assert(names.add(one.path) == one.is_well)
+        assert(names.add(one.path)? == one.is_well)
     }
+    Ok(())
 }
 
-test "a name and a path have so many bytes and no more" fn(heap: Heap) {
-    let repeated = |text: &Str, count: usize| {
-        mut all = String.new(heap)
-        for _ in 0..count {
-            all.append(text)
-        }
-        all
+@when(test)
+fn repeated(heap: Heap, text: &Str, count: usize) -> Result<String, OutOfMemory> {
+    mut all = String.new(heap)
+    for _ in 0..count {
+        all.append(text)?
     }
-    let name = repeated("n", 255)
+    Ok(all.move())
+}
+
+test "a name and a path have so many bytes and no more" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let name = repeated(heap, "n", 255)?
     assert(is_portable(&name))
-    assert(!is_portable(&String.from(heap, "${name}n")))
-    let path = String.from(heap, "${repeated("ab/", 341)}c")
+    assert(!is_portable(&String.from(heap, "${name}n")?))
+    let path = String.from(heap, "${repeated(heap, "ab/", 341)?}c")?
     assert(path.len() == 1024)
-    assert(PortableNames.new(heap).add(&path))
-    assert(!PortableNames.new(heap).add(&String.from(heap, "${path}c")))
+    assert(PortableNames.new(heap).add(&path)?)
+    assert(!PortableNames.new(heap).add(&String.from(heap, "${path}c")?)?)
+    Ok(())
 }

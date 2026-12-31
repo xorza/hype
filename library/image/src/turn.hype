@@ -81,9 +81,9 @@ impl Turn {
         width: u32,
         height: u32,
         count: usize,
-    ) -> Vec<T, A> {
+    ) -> Result<Vec<T, A>, OutOfMemory> {
         if self == UPRIGHT {
-            return samples.move()
+            return Ok(samples.move())
         }
         let samples = samples.as_slice()
         match count {
@@ -104,7 +104,7 @@ impl Turn {
         samples: &[T],
         width: u32,
         height: u32,
-    ) -> Vec<T, A> {
+    ) -> Result<Vec<T, A>, OutOfMemory> {
         let (width: across, height: down) = self.size_of(width, height)
         let across = usize.from(across)
         let down = usize.from(down)
@@ -120,7 +120,7 @@ impl Turn {
         } else {
             (behind: of_x, below: of_y)
         }
-        mut upright = Vec.filled(alloc, samples.len(), samples[0])
+        mut upright = Vec.filled(alloc, samples.len(), samples[0])?
         let into = upright.as_mut_slice()
         for top in 0..(down + SIDE - 1) / SIDE {
             for left in 0..(across + SIDE - 1) / SIDE {
@@ -143,11 +143,13 @@ impl Turn {
                 }
             }
         }
-        upright.move()
+        Ok(upright.move())
     }
 }
 
-test "each orientation of Exif brings the picture upright" fn(heap: Heap) {
+test "each orientation of Exif brings the picture upright" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // What each stands for is the F of the common picture of them, cut down to 2 by 3: it is 1 2 / 3 4 / 5 6 as it should be seen.
     for (orientation:, width:, samples:) in &[
         (orientation: 1_u8, width: 2_u32, samples: [1_u8, 2, 3, 4, 5, 6]),
@@ -215,27 +217,30 @@ test "each orientation of Exif brings the picture upright" fn(heap: Heap) {
             assert(Turn.of_exif(&low_first[..len]) == UPRIGHT)
         }
         let height = 6 / *width
-        let upright = turn.back(heap, Vec.from_slice(heap, samples), *width, height, 1)
+        let upright = turn.back(heap, Vec.from_slice(heap, samples)?, *width, height, 1)?
         assert(upright.as_slice() == &[1, 2, 3, 4, 5, 6])
         let size = turn.size_of(*width, height)
         assert(size.width == 2)
         assert(size.height == 3)
     }
+    Ok(())
 }
 
-test "a picture of more than a block is turned, whatever a pixel has" fn(heap: Heap) {
+test "a picture of more than a block is turned, whatever a pixel has" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let width = SIDE + 1
     let height = SIDE * 2 + 3
     for count in 1..5_usize {
         mut samples = Vec<u16>.new(heap)
         for nth in 0..width * height * count {
-            samples.push(u16.from(nth))
+            samples.push(u16.from(nth))?
         }
         for orientation in 1..9_u16 {
             let turn = Turn.of(orientation)
             let size = turn.size_of(u32.from(width), u32.from(height))
-            let copy = Vec.from_slice(heap, &samples)
-            let upright = turn.back(heap, copy.move(), u32.from(width), u32.from(height), count)
+            let copy = Vec.from_slice(heap, &samples)?
+            let upright = turn.back(heap, copy.move(), u32.from(width), u32.from(height), count)?
             assert(upright.len() == samples.len())
             for y in 0..usize.from(size.height) {
                 for x in 0..usize.from(size.width) {
@@ -252,4 +257,5 @@ test "a picture of more than a block is turned, whatever a pixel has" fn(heap: H
             }
         }
     }
+    Ok(())
 }

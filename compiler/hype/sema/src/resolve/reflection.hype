@@ -9,7 +9,7 @@ use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
 use program.local.Local
 use program.reflected.{FieldsIn, Reflected, is_of_type, name_symbol, reflected_symbol}
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.ty.TyId
 use resolve.Resolver
 use resolve.adts.{enum_variants, struct_fields}
@@ -33,64 +33,72 @@ pub struct Turns {
 /// What the name or the names with dots between them at `node` read of a type, where they
 /// do: a type parameter, `Self`, or a name a `comptime for` or a `comptime` binding gives one
 /// of these.
-pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option<Result<Reflected, Reported>> {
+pub fn reflected(
+    resolver: &mut Resolver,
+    node: NodeId,
+) -> Result<Option<Result<Reflected, Reported>>, OutOfMemory> {
     match resolver.node(node) {
         .Paren(inner) => reflected(resolver, inner),
         .Name => {
             let token = resolver.first_token(node)
-            let symbol = resolver.symbol(token)
+            let symbol = resolver.symbol(token)?
             match resolver.scope.local(symbol) {
                 Some(.Reflected(.Ty(ty))) if resolver.program.types[ty] == .Error =>
-                    return Some(Err(resolver.assert_reported())),
-                Some(.Reflected(reflected)) => return Some(Ok(reflected)),
-                Some(_) => return None,
+                    return Ok(Some(Err(resolver.assert_reported()))),
+                Some(.Reflected(reflected)) => return Ok(Some(Ok(reflected))),
+                Some(_) => return Ok(None),
                 None => { },
             }
             let ty = if resolver.generic_named(symbol) is Some((nth:, param:)) {
                 match param.kind {
                     .Ty(..) => { },
-                    _ => return None,
+                    _ => return Ok(None),
                 }
-                let ty = match resolver.param_arg(nth) {
+                let ty = match or_reported(resolver.param_arg(nth))? {
                     Ok(.Ty(ty)) => ty,
                     _ => panic("a type parameter's argument is a type"),
                 }
-                resolver.note_node(token, param.node)
+                resolver.note_node(token, param.node)?
                 ty
             } else {
                 match resolver.scope.self_of {
-                    Some(Ok(of)) if resolver.is_self_name(token) => resolver.self_of_ty(of),
-                    _ => return None,
+                    Some(Ok(of)) if resolver.is_self_name(token) => resolver.self_of_ty(of)?,
+                    _ => return Ok(None),
                 }
             }
-            Some(Ok(.Ty(resolver.in_instance(ty))))
+            Ok(Some(Ok(.Ty(resolver.in_instance(ty)?))))
         },
         // What a block of the type declares, or a variant.
-        .Field(base:, name:) if is_known_self(resolver, base) &&
-                !is_of_type(resolver.token_text(name)) => None,
-        .Field(base:, name:) => Some(match reflected(resolver, base)? {
-            Ok(of) => read_of(resolver, of, name),
-            Err(reported) => Err(reported),
-        }),
-        _ => None,
+        .Field(base:, name:) if is_known_self(resolver, base)? &&
+                !is_of_type(resolver.token_text(name)) => Ok(None),
+        .Field(base:, name:) => Ok(
+            Some(match (reflected(resolver, base)? else { return Ok(None) }) {
+                Ok(of) => or_reported(read_of(resolver, of, name))?,
+                Err(reported) => Err(reported),
+            }),
+        ),
+        _ => Ok(None),
     }
 }
 
 /// Whether `node` is the `Self` of an `impl` block for a type that has blocks of its own.
-fn is_known_self(resolver: &mut Resolver, node: NodeId) -> bool {
+fn is_known_self(resolver: &mut Resolver, node: NodeId) -> Result<bool, OutOfMemory> {
     if resolver.node(node) != .Name || !resolver.is_self_name(resolver.first_token(node)) {
-        return false
+        return Ok(false)
     }
     match resolver.scope.self_of {
-        Some(Ok(.Ty(_))) => true,
-        Some(Ok(.Impl(ty))) => OwnerRef.of(ty, &mut resolver.program.types) is Some(_),
-        Some(Ok(.Trait) | Err(_)) | None => false,
+        Some(Ok(.Ty(_))) => Ok(true),
+        Some(Ok(.Impl(ty))) => Ok(OwnerRef.of(ty, &mut resolver.program.types)? is Some(_)),
+        Some(Ok(.Trait) | Err(_)) | None => Ok(false),
     }
 }
 
 /// The type a name of a `comptime for` or a `comptime` binding, or its `type`, stands for at
 /// `node`, where a type is written.
-local fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option<Result<TyId, Reported>> {
+local fn reflected_ty(
+    resolver: &mut Resolver,
+    node: NodeId,
+) -> Result<Option<Result<TyId, Reported>>, OutOfMemory> {
     mut root = node
     loop {
         match resolver.node(root) {
@@ -98,39 +106,41 @@ local fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option<Result<Ty
             _ => break,
         }
     }
-    let symbol = resolver.symbol(resolver.first_token(root))
+    let symbol = resolver.symbol(resolver.first_token(root))?
     if resolver.node(root) != .Name || !(resolver.scope.local(symbol) is Some(.Reflected(..))) {
-        return None
+        return Ok(None)
     }
-    Some(match reflected(resolver, node)? {
-        Ok(.Ty(ty)) => Ok(ty),
-        Ok(_) => {
-            not_a_type(resolver, node).drop()
-            Err(resolver.assert_reported())
-        },
-        Err(reported) => Err(reported),
-    })
+    Ok(
+        Some(match (reflected(resolver, node)? else { return Ok(None) }) {
+            Ok(.Ty(ty)) => Ok(ty),
+            Ok(_) => {
+                not_a_type(resolver, node)?.drop()
+                Err(resolver.assert_reported())
+            },
+            Err(reported) => Err(reported),
+        }),
+    )
 }
 
 /// What is read at `name` of `of`.
-fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Reflected, Reported> {
+fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Reflected, Stopped> {
     let at = resolver.at_token(name)
     let read = resolver.token_text(name)
     let (what:, found:) = match of {
         .Ty(ty) => {
             if resolver.program.types[ty] == .Error {
-                fail resolver.assert_reported()
+                fail .Reported(resolver.assert_reported())
             }
             let kind = resolver.program.types[ty]
             let found = match read {
-                "name" => Some(Reflected.Text(name_symbol(resolver.program, ty))),
+                "name" => Some(Reflected.Text(name_symbol(resolver.program, ty)?)),
                 "fields" => if is_enum(resolver.program, ty) {
-                    fail resolver.error(.Comptime(.FieldsOfEnum(ty:, at:)))
+                    fail .Reported(resolver.error(.Comptime(.FieldsOfEnum(ty:, at:)))?)
                 } else {
                     Some(.Fields(.Ty(ty)))
                 },
                 "variants" => Some(.Variants(ty)),
-                "is_copy" => Some(.Bool(is_copy(resolver.program, ty, resolver.scope.env))),
+                "is_copy" => Some(.Bool(is_copy(resolver.program, ty, resolver.scope.env)?)),
                 "is_enum" => Some(.Bool(is_enum(resolver.program, ty))),
                 "is_number" => Some(.Bool(kind is .Int(..) | .Float(..))),
                 "id" => Some(.Id(ty)),
@@ -146,7 +156,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
         .Field(of:, nth:) => {
             let found = match read {
                 "name" => Some(Reflected.Text(name_of_field(resolver.program, of, nth))),
-                "type" => Some(.Ty(field_type(resolver, of, nth))),
+                "type" => Some(.Ty(field_type(resolver, of, nth)?)),
                 "default" if resolver.program.types[of.ty()] is .Param(..) => Some(.OfParam),
                 "default" => Some(.Default(of:, nth:)),
                 _ => None,
@@ -158,7 +168,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
                 "name" => Some(
                     Reflected.Text(match resolver.program.types[of.ty()] {
                         .Param(param) => param.name,
-                        _ => of.variant_symbol(resolver.program),
+                        _ => of.variant_symbol(resolver.program)?,
                     }),
                 ),
                 "fields" => Some(.Fields(of)),
@@ -173,10 +183,10 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
     }
     match found {
         Some(found) => {
-            resolver.note_undeclared(name)
+            resolver.note_undeclared(name)?
             Ok(found)
         },
-        None => fail resolver.error(.Comptime(.NoReflection(what:, at:))),
+        None => fail .Reported(resolver.error(.Comptime(.NoReflection(what:, at:)))?),
     }
 }
 
@@ -192,18 +202,18 @@ fn name_of_field(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
 /// The type of the field at the position `nth` of `of`. A parameter's, in the members of a
 /// derived struct as they are declared, stands as the parameter: a field holds nothing that a
 /// value of the type does not.
-pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> TyId {
+pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> Result<TyId, OutOfMemory> {
     let ty = of.ty()
     match resolver.program.types[ty] {
-        .Param(..) => return ty,
+        .Param(..) => return Ok(ty),
         _ => { },
     }
     let env = resolver.scope.env
-    fill(resolver.program, ty, &env)
+    fill(resolver.program, ty, &env)?
     match of {
-        .Ty(ty) => field_ty_in(resolver.program, ty, nth, &env),
+        .Ty(ty) => Ok(field_ty_in(resolver.program, ty, nth, &env)),
         .Variant(of:, nth: variant) =>
-            variant_field_ty_in(resolver.program, of, variant, nth, &env),
+            Ok(variant_field_ty_in(resolver.program, of, variant, nth, &env)),
     }
 }
 
@@ -215,8 +225,8 @@ pub fn turns(
     pattern: NodeId,
     iterable: NodeId,
     turn_count: &mut usize,
-) -> Result<Turns, Reported> {
-    let (first:, count:) = match reflected(resolver, iterable) {
+) -> Result<Turns, Stopped> {
+    let (first:, count:) = match reflected(resolver, iterable)? {
         Some(Ok(.Fields(of))) => {
             let count = reflected_field_count(resolver, of)?
             (first: Reflected.Field(of:, nth: 0), count:)
@@ -225,14 +235,14 @@ pub fn turns(
             let count = reflected_variant_count(resolver, of)?
             (first: .Variant(FieldsIn.first_variant(resolver.program, of)), count:)
         },
-        Some(Err(reported)) => fail reported,
+        Some(Err(reported)) => fail .Reported(reported),
         Some(Ok(_)) | None => {
             let at = resolver.at(iterable)
-            fail resolver.error(.Comptime(.ComptimeFor(at)))
+            fail .Reported(resolver.error(.Comptime(.ComptimeFor(at)))?)
         },
     }
     if resolver.node(pattern) != .Name {
-        fail resolver.expected(.Name, pattern)
+        fail .Reported(resolver.expected(.Name, pattern)?)
     }
     let name = resolver.first_token(pattern)
     resolver.declarable(name)?
@@ -240,18 +250,21 @@ pub fn turns(
     *turn_count += count
     if *turn_count > max {
         let at = resolver.at(iterable)
-        fail resolver.error(.Comptime(.TooManyTurns(max:, at:)))
+        fail .Reported(resolver.error(.Comptime(.TooManyTurns(max:, at:)))?)
     }
-    let name = resolver.symbol(name)
+    let name = resolver.symbol(name)?
     Ok(Turns(name:, first:, count:))
 }
 
 /// How many the list `of` holds, the fields or the variants of a type.
-pub fn reflected_len(resolver: &mut Resolver, of: Reflected) -> Option<Result<usize, Reported>> {
+pub fn reflected_len(
+    resolver: &mut Resolver,
+    of: Reflected,
+) -> Result<Option<Result<usize, Reported>>, OutOfMemory> {
     match of {
-        .Fields(of) => Some(reflected_field_count(resolver, of)),
-        .Variants(of) => Some(reflected_variant_count(resolver, of)),
-        _ => None,
+        .Fields(of) => Ok(Some(or_reported(reflected_field_count(resolver, of))?)),
+        .Variants(of) => Ok(Some(or_reported(reflected_variant_count(resolver, of))?)),
+        _ => Ok(None),
     }
 }
 
@@ -262,7 +275,7 @@ pub fn holds(
     def: DefId,
     condition: NodeId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result<bool, Reported> {
+) -> Result<bool, Stopped> {
     let at = resolver.at(condition)
     let .Value(value) = comptime_of(resolver.program, def, at, scope)?.value else {
         panic("a `bool` is a value")
@@ -282,26 +295,27 @@ pub fn found_names(
     node: NodeId,
     scope: &[(name: Symbol, local: Local)],
     names: &mut Vec<(name: Symbol, local: Local)>,
-) {
+) -> Result<(), OutOfMemory> {
     for nth in resolver.program.found.bound_by(condition) {
         let def = resolver.program.push_comptime(
             owner,
             resolver.program.defs[condition].name,
             node,
             resolver.scope.known,
-        )
-        let token = resolver.program.found.stand_for(def, nth)
-        let name = resolver.symbol(token)
+        )?
+        let token = resolver.program.found.stand_for(def, nth)?
+        let name = resolver.symbol(token)?
         resolver.program.defs[def].name = name
         let at = resolver.at_token(token)
         // What is wrong with it is reported, and the name stands for it all the same.
-        let _ = comptime_of(resolver.program, def, at, scope)
-        names.push((name:, local: .Comptime(def)))
+        let _ = or_reported(comptime_of(resolver.program, def, at, scope))?
+        names.push((name:, local: .Comptime(def)))?
     }
+    Ok(())
 }
 
 /// How many fields `of` has: a variant, a struct and a tuple have some.
-fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize, Reported> {
+fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize, Stopped> {
     let ty = of.ty()
     match resolver.program.types[ty] {
         .Adt(def:, ..) => {
@@ -322,7 +336,7 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize,
 }
 
 /// How many variants `ty` has: a struct and a tuple have one, and what is no enum either has none.
-local fn reflected_variant_count(resolver: &mut Resolver, ty: TyId) -> Result<usize, Reported> {
+local fn reflected_variant_count(resolver: &mut Resolver, ty: TyId) -> Result<usize, Stopped> {
     match resolver.program.types[ty] {
         .Adt(def:, ..) if resolver.program.defs[def].kind == .Enum => {
             let variants = enum_variants(resolver, def)?

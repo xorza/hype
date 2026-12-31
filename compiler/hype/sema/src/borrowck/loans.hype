@@ -59,16 +59,16 @@ fn join(a: Option<Phase>, b: Option<Phase>) -> Phase {
 }
 
 /// The loans that may be in use where each block starts.
-fn flow(borrowck: &Borrowck, heap: Heap) -> EntryStates<Loan, Phase> {
+fn flow(borrowck: &Borrowck, heap: Heap) -> Result<EntryStates<Loan, Phase>, OutOfMemory> {
     let loan_count = borrowck.solved.loans.len()
-    mut state: LoanState = SparseMap.new(heap, loan_count)
+    mut state: LoanState = SparseMap.new(heap, loan_count)?
     EntryStates.run(
         heap,
         borrowck.of.mir,
         loan_count,
         &mut state,
         join,
-        |block, state| pass(borrowck, block, state, |_, _, _| { }),
+        |block, state| pass(borrowck, block, state, |_, _, _| { Ok(()) }),
     )
 }
 
@@ -78,12 +78,12 @@ fn pass(
     borrowck: &Borrowck,
     block: BlockId,
     state: &mut LoanState,
-    mut each: &mut fn(Point, Use, &LoanState),
-) {
+    mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     let mir = borrowck.of.mir
     // A loan is used no more where its region does not reach.
     let first = borrowck.solved.points.element(Point(block:, statement: 0))
-    state.retain(|loan| borrowck.solved.is_used_at(loan, first))
+    state.retain(|loan| Ok(borrowck.solved.is_used_at(loan, first)))?
     mut ended = borrowck.solved.loan_ends
         .as_slice()
         .count_before(|end| end.element.index() <= first.index())
@@ -94,35 +94,36 @@ fn pass(
             ended += 1
         }
         if at.statement < mir.statements(block).len() {
-            pass_statement(borrowck, at, mir.statements(block)[at.statement], state, each)
+            pass_statement(borrowck, at, mir.statements(block)[at.statement], state, each)?
             continue
         }
         match mir.blocks[block].terminator {
             .Switch(value:, ..) | .Assert(cond: value, ..) =>
-                used(borrowck, at, read(value), state, each),
+                used(borrowck, at, read(value), state, each)?,
             .Call(args:, dest:, ..) => {
                 let args = mir.operands(args)
                 for arg in args {
-                    used(borrowck, at, read(*arg), state, each)
+                    used(borrowck, at, read(*arg), state, each)?
                 }
                 for arg in args {
-                    activate(borrowck, at, *arg, state, each)
+                    activate(borrowck, at, *arg, state, each)?
                 }
-                used(borrowck, at, shallow(dest, .Assign), state, each)
-                kill(borrowck, dest, state)
+                used(borrowck, at, shallow(dest, .Assign), state, each)?
+                kill(borrowck, dest, state)?
             },
             // The parameters end with the call; every other local ended before.
             .Return => for nth in 0..mir.param_count {
                 let place = Place.whole(Mir.param(nth))
-                used(borrowck, at, shallow(place, .End), state, each)
+                used(borrowck, at, shallow(place, .End), state, each)?
             },
             .Drop(place:, ..) => if borrowck.of.destroying.contains(block) {
                 let ended = Use(place:, depth: .Drop, kind: .Destroy)
-                used(borrowck, at, Some(ended), state, each)
+                used(borrowck, at, Some(ended), state, each)?
             },
             .Goto(..) => { },
         }
     }
+    Ok(())
 }
 
 fn pass_statement(
@@ -130,37 +131,37 @@ fn pass_statement(
     at: Point,
     statement: Statement,
     state: &mut LoanState,
-    mut each: &mut fn(Point, Use, &LoanState),
-) {
+    mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     let (place:, value:) = match statement {
         .Assign(place:, value:) => (place:, value:),
         .StorageDead(local) => {
             let place = Place.whole(local)
-            used(borrowck, at, shallow(place, .End), state, each)
-            kill(borrowck, place, state)
-            return
+            used(borrowck, at, shallow(place, .End), state, each)?
+            kill(borrowck, place, state)?
+            return Ok(())
         },
         // What is taken apart is moved out of, its parts each by itself.
         .Deinit(place) => {
-            used(borrowck, at, deep(place, .Move), state, each)
-            kill(borrowck, place, state)
-            return
+            used(borrowck, at, deep(place, .Move), state, each)?
+            kill(borrowck, place, state)?
+            return Ok(())
         },
-        .StorageLive(..) => return,
+        .StorageLive(..) => return Ok(()),
     }
     for operand in borrowck.of.mir.value_operands(value) {
-        used(borrowck, at, read(operand), state, each)
+        used(borrowck, at, read(operand), state, each)?
     }
     for operand in borrowck.of.mir.value_operands(value) {
-        activate(borrowck, at, operand, state, each)
+        activate(borrowck, at, operand, state, each)?
     }
     match value {
-        .Discriminant(place) | .Len(place) => used(borrowck, at, deep(place, .Read), state, each),
+        .Discriminant(place) | .Len(place) => used(borrowck, at, deep(place, .Read), state, each)?,
         // The closure is moved where it is, and stays there lent.
         .Own(place: lent, ..) => {
             let kind = UseKind.Lend(.Mutable)
-            used(borrowck, at, deep(lent, kind), state, each)
-            used(borrowck, at, deep(lent, .Move), state, each)
+            used(borrowck, at, deep(lent, kind), state, each)?
+            used(borrowck, at, deep(lent, .Move), state, each)?
         },
         .Ref(borrow:, place: lent) => {
             let kind = match borrow {
@@ -168,12 +169,12 @@ fn pass_statement(
                 .Mutable => .Lend(.Mutable),
                 .TwoPhase => .Reserve,
             }
-            used(borrowck, at, deep(lent, kind), state, each)
+            used(borrowck, at, deep(lent, kind), state, each)?
         },
         _ => { },
     }
-    used(borrowck, at, shallow(place, .Assign), state, each)
-    kill(borrowck, place, state)
+    used(borrowck, at, shallow(place, .Assign), state, each)?
+    kill(borrowck, place, state)?
     // A place behind a pointer is lent with no loan.
     match value {
         .Ref(..) | .Own(..) =>
@@ -181,13 +182,14 @@ fn pass_statement(
                 // One whose reference nothing reads ends as it is made.
                 let next = Point(block: at.block, statement: at.statement + 1)
                 if borrowck.solved.is_used_at(*loan, borrowck.solved.points.element(next)) {
-                    state.insert(*loan, .Made)
+                    state.insert(*loan, .Made)?
                 } else {
                     state.remove(*loan).drop()
                 }
             },
         _ => { },
     }
+    Ok(())
 }
 
 /// Has the loan that `operand` holds, where it is one in two phases, be a `&mut` from here on: from the first
@@ -198,16 +200,17 @@ fn activate(
     at: Point,
     operand: Operand,
     state: &mut LoanState,
-    mut each: &mut fn(Point, Use, &LoanState),
-) {
-    let holder = read(operand) else { return }
-    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { return }
+    mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
+    let holder = read(operand) else { return Ok(()) }
+    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { return Ok(()) }
     assert(borrowck.of.mir.projection(holder.place).is_empty())
     let lent = borrowck.solved.loans[*loan].place
-    used(borrowck, at, deep(lent, .Activate(*loan)), state, each)
+    used(borrowck, at, deep(lent, .Activate(*loan)), state, each)?
     if state.contains(*loan) {
-        state.insert(*loan, .Activated)
+        state.insert(*loan, .Activated)?
     }
+    Ok(())
 }
 
 /// Hands `each` a use of a place, where it is one, after the positions of the indexes the
@@ -217,19 +220,19 @@ fn used(
     at: Point,
     of: Option<Use>,
     state: &LoanState,
-    mut each: &mut fn(Point, Use, &LoanState),
-) {
-    let of = of else { return }
+    mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
+    let of = of else { return Ok(()) }
     for local in borrowck.of.mir.index_locals(of.place) {
         let index = Use(place: Place.whole(local), depth: .Deep, kind: .Read)
-        each(at, index, state)
+        each(at, index, state)?
     }
     each(at, of, state)
 }
 
 /// The loans of what an assignment or an end leaves no longer reached through `place`:
 /// a reference that refers to it refers to what it held before.
-fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) {
+fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) -> Result<(), OutOfMemory> {
     let lent = borrowck.solved.loans_of(place.local)
     // The fewer of the two are asked: most locals are never lent.
     if lent.len() <= state.len() {
@@ -239,8 +242,9 @@ fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) {
             }
         }
     } else {
-        state.retain(|loan| !overwrites(borrowck, place, loan))
+        state.retain(|loan| Ok(!overwrites(borrowck, place, loan)))?
     }
+    Ok(())
 }
 
 /// The steps that lead to what a loan is of.
@@ -361,29 +365,33 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
 
 /// Reports each use of a place that a loan that may be in use forbids: the first loan
 /// for each use, and the end of a place once for each loan.
-local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
-    mut is_end_reported = BitSet<Loan>.new(heap, borrowck.solved.loans.len())
+local fn check_loans(
+    borrowck: &Borrowck,
+    heap: Heap,
+    errors: &mut Vec<SemaError>,
+) -> Result<(), OutOfMemory> {
+    mut is_end_reported = BitSet<Loan>.new(heap, borrowck.solved.loans.len())?
     // A receiver lent in two phases is checked where it is lent and at its call, which
     // are one place in the source: what both find is reported once.
     mut reported = Vec<(node: NodeId, loan: LoanId)>.new(heap)
-    mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())
-    let starts = flow(borrowck, heap)
+    mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())?
+    let starts = flow(borrowck, heap)?
     for block in borrowck.of.mir.blocks.ids() {
-        starts.enter(block, &mut state)
+        starts.enter(block, &mut state)?
         pass(borrowck, block, &mut state, |at, used, state| {
-            let loan = forbidding(borrowck, used, state) else { return }
+            let loan = forbidding(borrowck, used, state) else { return Ok(()) }
             if used.kind == .End {
                 if !is_end_reported.contains(loan) {
                     is_end_reported.insert(loan)
-                    errors.push(ended_while_lent(borrowck, at, used.place, loan))
+                    errors.push(ended_while_lent(borrowck, at, used.place, loan))?
                 }
-                return
+                return Ok(())
             }
             let node = node_of_use(borrowck, at, used)
             if reported.iter().any(|one| one.node == node && one.loan == loan) {
-                return
+                return Ok(())
             }
-            reported.push((node:, loan:))
+            reported.push((node:, loan:))?
             let is_end = used.kind == .Destroy
             errors.push(
                 .Borrow(
@@ -398,8 +406,9 @@ local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError
                     ),
                 ),
             )
-        })
+        })?
     }
+    Ok(())
 }
 
 /// The step from the `nth` on that leads into a value: a range that another position follows is

@@ -30,12 +30,12 @@ pub struct Held {
 
 impl Held {
     /// Of a body that runs. The types of what is awaited are laid out.
-    pub fn find(program: &Program, mir: &Mir) -> Held {
+    pub fn find(program: &Program, mir: &Mir) -> Result<Held, OutOfMemory> {
         let heap = program.heap
         let count = mir.locals.len()
-        let by_address = by_address(program, mir)
+        let by_address = by_address(program, mir)?
         mut flow = Flow(heap:, mir:, by_address: &by_address, effects: Vec.new(heap))
-        mut lent = BitSet<Local>.new(heap, count)
+        mut lent = BitSet<Local>.new(heap, count)?
         for statement in &mir.statements {
             match *statement {
                 .Assign(value: .Ref(place:, ..) | .Own(place:, ..), ..) =>
@@ -43,10 +43,10 @@ impl Held {
                 _ => { },
             }
         }
-        let written = flow.written_at_starts()
-        let live = flow.live_at_starts()
+        let written = flow.written_at_starts()?
+        let live = flow.live_at_starts()?
         mut waits = Vec<HeldAt>.new(heap)
-        mut now = BitSet<Local>.new(heap, count)
+        mut now = BitSet<Local>.new(heap, count)?
         for block in mir.blocks.ids() {
             let (callee:, args:, dest:, next:) = match mir.blocks[block].terminator {
                 .Call(callee:, args:, dest:, next:) =>
@@ -58,15 +58,15 @@ impl Held {
             }
             now.set(&written[block.index()])
             for at in mir.points_of(block) {
-                flow.step(at, &mut now, .No)
+                flow.step(at, &mut now, .No)?
             }
-            mut after = BitSet<Local>.new(heap, count)
+            mut after = BitSet<Local>.new(heap, count)?
             after.set(&live[next.index()])
             flow.unwrite(dest, &mut after)
             for local in mir.index_locals(dest) {
                 after.insert(local)
             }
-            mut locals = BitSet<Local>.new(heap, count)
+            mut locals = BitSet<Local>.new(heap, count)?
             let params = callee_types(program, callee).params
             for nth in 0..args.len() {
                 if nth < params.len() && is_lent(program, params[nth]) {
@@ -85,15 +85,17 @@ impl Held {
                 }
             }
             waits.push(
-                HeldAt(block:, locals: locals.move(), named: named_at_end(program, mir, block)),
-            )
+                HeldAt(block:, locals: locals.move(), named: named_at_end(program, mir, block)?),
+            )?
         }
         flow.drop()
-        Held(
-            waits: waits.move(),
-            lent: lent.move(),
-            written: written.move(),
-            by_address: by_address.move(),
+        Ok(
+            Held(
+                waits: waits.move(),
+                lent: lent.move(),
+                written: written.move(),
+                by_address: by_address.move(),
+            ),
         )
     }
 
@@ -105,18 +107,18 @@ impl Held {
         program: &Program,
         mir: &Mir,
         among: &BitSet<Local>,
-    ) -> Vec<BitSet<Local>> {
+    ) -> Result<Vec<BitSet<Local>>, OutOfMemory> {
         let heap = program.heap
         mut flow = Flow(heap:, mir:, by_address: &self.by_address, effects: Vec.new(heap))
         let count = mir.locals.len()
-        mut found: Vec<BitSet<Local>> = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
-        mut before = BitSet<Local>.new(heap, count)
-        mut now = BitSet<Local>.new(heap, count)
+        mut found = BitSet<Local>.several(heap, count, count)?
+        mut before = BitSet<Local>.new(heap, count)?
+        mut now = BitSet<Local>.new(heap, count)?
         for block in mir.blocks.ids() {
             now.set(&self.written[block.index()])
             for at in mir.points_of(block) {
                 before.set(&now)
-                flow.step(at, &mut now, .Yes)
+                flow.step(at, &mut now, .Yes)?
                 let place = written_place(mir, at) else { continue }
                 if flow.is_elsewhere(place) || !among.contains(place.local) {
                     continue
@@ -130,23 +132,27 @@ impl Held {
                 }
             }
         }
-        found
+        Ok(found.move())
     }
 }
 
 /// The locals that the end of a block reads or writes.
-fn named_at_end(program: &Program, mir: &Mir, block: BlockId) -> BitSet<Local> {
-    mut named = BitSet<Local>.new(program.heap, mir.locals.len())
+fn named_at_end(
+    program: &Program,
+    mir: &Mir,
+    block: BlockId,
+) -> Result<BitSet<Local>, OutOfMemory> {
+    mut named = BitSet<Local>.new(program.heap, mir.locals.len())?
     let at = Point(block:, statement: mir.blocks[block].statements.len())
     mut effects = Vec<Effect>.new(program.heap)
-    effects_at(mir, at, &mut effects)
+    effects_at(mir, at, &mut effects)?
     for effect_def in &effects {
         match *effect_def {
             .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) =>
                 named.insert(place.local),
         }
     }
-    named
+    Ok(named.move())
 }
 
 /// Whether a call's result counts as written after its step.
@@ -154,15 +160,15 @@ enum WithResult { Yes, No }
 
 /// The parameters that are lent. Each lies with the caller, and its local is its address, which is
 /// there from the start and which a write reads.
-fn by_address(program: &Program, mir: &Mir) -> BitSet<Local> {
-    mut found = BitSet<Local>.new(program.heap, mir.locals.len())
+fn by_address(program: &Program, mir: &Mir) -> Result<BitSet<Local>, OutOfMemory> {
+    mut found = BitSet<Local>.new(program.heap, mir.locals.len())?
     for nth in 0..mir.param_count {
         let local = Mir.param(nth)
         if is_lent(program, mir.locals[local].ty) {
             found.insert(local)
         }
     }
-    found
+    Ok(found.move())
 }
 
 /// What the statements of a body do to its locals.
@@ -185,19 +191,19 @@ impl Flow {
     }
 
     /// The locals that may hold a value where each block starts, by its index.
-    fn written_at_starts(self: &mut Self) -> Vec<BitSet<Local>> {
-        mut found = self.nothing_at_starts()
+    fn written_at_starts(self: &mut Self) -> Result<Vec<BitSet<Local>>, OutOfMemory> {
+        mut found = self.nothing_at_starts()?
         for nth in 0..self.mir.param_count {
             found[ENTRY.index()].insert(Mir.param(nth))
         }
-        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())
+        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())?
         // Each round but the last adds a local to a block, so it ends.
         loop {
             mut is_grown = false
             for block in self.mir.blocks.ids() {
                 now.set(&found[block.index()])
                 for at in self.mir.points_of(block) {
-                    self.step(at, &mut now, .Yes)
+                    self.step(at, &mut now, .Yes)?
                 }
                 for next in self.mir.successors(block) {
                     if found[next.index()].union(&now) {
@@ -206,15 +212,15 @@ impl Flow {
                 }
             }
             if !is_grown {
-                return found
+                return Ok(found.move())
             }
         }
     }
 
     /// The locals something reads after each block starts, before they are written, by its index.
-    fn live_at_starts(self: &mut Self) -> Vec<BitSet<Local>> {
-        mut found = self.nothing_at_starts()
-        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())
+    fn live_at_starts(self: &mut Self) -> Result<Vec<BitSet<Local>>, OutOfMemory> {
+        mut found = self.nothing_at_starts()?
+        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())?
         let block_count = self.mir.blocks.len()
         // As above.
         loop {
@@ -228,43 +234,45 @@ impl Flow {
                 let statement_count = self.mir.blocks[block].statements.len()
                 for back in 0..=statement_count {
                     let at = Point(block:, statement: statement_count - back)
-                    self.unstep(at, &mut now)
+                    self.unstep(at, &mut now)?
                 }
                 if found[block.index()].union(&now) {
                     is_grown = true
                 }
             }
             if !is_grown {
-                return found
+                return Ok(found.move())
             }
         }
     }
 
-    fn nothing_at_starts(self: &Self) -> Vec<BitSet<Local>> {
-        let found: Vec<BitSet<Local>> = (0..self.mir.blocks.len())
-            .map(|_| BitSet.new(self.heap, self.mir.locals.len()))
-            .collect(self.heap)
-        found
+    fn nothing_at_starts(self: &Self) -> Result<Vec<BitSet<Local>>, OutOfMemory> {
+        BitSet.several(self.heap, self.mir.blocks.len(), self.mir.locals.len())
     }
 
     /// What the statement or the block's end at a point does to which locals may hold a value.
-    fn step(self: &mut Self, at: Point, now: &mut BitSet<Local>, result: WithResult) {
+    fn step(
+        self: &mut Self,
+        at: Point,
+        now: &mut BitSet<Local>,
+        result: WithResult,
+    ) -> Result<(), OutOfMemory> {
         let is_end = at.statement == self.mir.blocks[at.block].statements.len()
         if !is_end {
             match self.mir.statements(at.block)[at.statement] {
                 .StorageLive(local) | .StorageDead(local) => {
                     now.remove(local)
-                    return
+                    return Ok(())
                 },
                 // The closure stays where it is, and the `fn` leads there.
                 .Assign(place:, value: .Own(..)) => {
                     self.write(place, now)
-                    return
+                    return Ok(())
                 },
                 _ => { },
             }
         }
-        effects_at(self.mir, at, &mut self.effects)
+        effects_at(self.mir, at, &mut self.effects)?
         for effect_def in &self.effects {
             match *effect_def {
                 .Move(place) | .Deinit(place) => if self.is_whole_local(place) {
@@ -274,25 +282,26 @@ impl Flow {
                 .Read(..) | .Drop(..) => { },
             }
         }
+        Ok(())
     }
 
     /// What was read after a point, as what is read after the one before it.
-    fn unstep(self: &mut Self, at: Point, now: &mut BitSet<Local>) {
+    fn unstep(self: &mut Self, at: Point, now: &mut BitSet<Local>) -> Result<(), OutOfMemory> {
         if at.statement == self.mir.blocks[at.block].statements.len() {
             if self.mir.blocks[at.block].terminator is .Return {
                 now.insert(RESULT)
-                return
+                return Ok(())
             }
         } else {
             match self.mir.statements(at.block)[at.statement] {
                 .StorageLive(local) | .StorageDead(local) => {
                     now.remove(local)
-                    return
+                    return Ok(())
                 },
                 _ => { },
             }
         }
-        effects_at(self.mir, at, &mut self.effects)
+        effects_at(self.mir, at, &mut self.effects)?
         for back in (0..self.effects.len()).rev() {
             match self.effects[back] {
                 .Read(place) | .Move(place) => now.insert(place.local),
@@ -301,6 +310,7 @@ impl Flow {
                 .Drop(..) | .Deinit(..) => { },
             }
         }
+        Ok(())
     }
 
     fn write(self: &Self, place: Place, now: &mut BitSet<Local>) {

@@ -94,27 +94,28 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
     }
 
     /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept.
-    export fn insert(self: &mut Self, key: K, value: V) {
-        self.replace(key.move(), value.move()).drop()
+    export fn insert(self: &mut Self, key: K, value: V) -> Result<(), OutOfMemory> {
+        self.replace(key.move(), value.move())?.drop()
+        Ok(())
     }
 
     /// As `insert`, and gives the value that was there.
-    export fn replace(self: &mut Self, key: K, value: V) -> Option<V> {
+    export fn replace(self: &mut Self, key: K, value: V) -> Result<Option<V>, OutOfMemory> {
         let at = self.search(|there| key.cmp(there))
         if at is Some((place:, is_there: true)) {
-            return Some(replace(unsafe { &mut *value_at(place) }, value.move()))
+            return Ok(Some(replace(unsafe { &mut *value_at(place) }, value.move())))
         }
-        self.add(at.map(|at| at.place), key.move(), value.move()).drop()
-        None
+        self.add(at.map(|at| at.place), key.move(), value.move())?.drop()
+        Ok(None)
     }
 
     /// The value under `key`, which `make` makes where there is none.
-    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> &mut V {
+    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> Result<&mut V, OutOfMemory> {
         let place = match self.search(|there| key.cmp(there)) {
             Some((place:, is_there: true)) => place,
-            at => self.add(at.map(|at| at.place), key.move(), make()),
+            at => self.add(at.map(|at| at.place), key.move(), make())?,
         }
-        unsafe { &mut *value_at(place) }
+        Ok(unsafe { &mut *value_at(place) })
     }
 
     export fn get<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> Option<&V> {
@@ -250,16 +251,16 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
     }
 
     /// A node of no key.
-    fn new_node(self: &mut Self, is_leaf: bool) -> *mut Node<K, V> {
+    fn new_node(self: &mut Self, is_leaf: bool) -> Result<*mut Node<K, V>, OutOfMemory> {
         let size = Self.node_size(is_leaf)
-        let node: *mut Node<K, V> = self.alloc.alloc(size, align_of<Node<K, V>>()).cast()
+        let node: *mut Node<K, V> = self.alloc.alloc(size, align_of<Node<K, V>>())?.cast()
         unsafe {
             (*node).parent = None
             (*node).nth = 0
             (*node).len = 0
             (*node).is_leaf = is_leaf
         }
-        node
+        Ok(node)
     }
 
     unsafe fn free_node(self: &mut Self, node: *mut Node<K, V>) {
@@ -289,31 +290,41 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
     }
 
     /// Puts a key that is not there where a search for it ended, `None` in a map of no node, and gives where it is then.
-    fn add(self: &mut Self, at: Option<Place<K, V>>, key: K, value: V) -> Place<K, V> {
+    fn add(
+        self: &mut Self,
+        at: Option<Place<K, V>>,
+        key: K,
+        value: V,
+    ) -> Result<Place<K, V>, OutOfMemory> {
         let place = unsafe {
             if at is Some(place) {
-                self.insert_at(place, key.move(), value.move())
+                self.insert_at(place, key.move(), value.move())?
             } else {
-                let root = self.new_node(true)
+                let root = self.new_node(true)?
                 put(root, 0, key.move(), value.move())
                 self.root = Some(root)
                 Place(node: root, nth: 0)
             }
         }
         self.len += 1
-        place
+        Ok(place)
     }
 
     /// Puts a key at a place of a leaf that has none equal to it, and gives where it is then. A node that is full is parted
     /// around its middle key, which goes to the node above in the same way.
-    unsafe fn insert_at(self: &mut Self, at: Place<K, V>, key: K, value: V) -> Place<K, V> {
-        unsafe {
+    unsafe fn insert_at(
+        self: &mut Self,
+        at: Place<K, V>,
+        key: K,
+        value: V,
+    ) -> Result<Place<K, V>, OutOfMemory> {
+        Ok(unsafe {
             let Place(node:, nth:) = at
             if (*node).len < KEYS_MAX {
                 put(node, nth, key.move(), value.move())
-                return at
+                return Ok(at)
             }
-            mut spare = self.nodes_to_part(node)
+            mut spare = self.nodes_to_part(node)?
             mut parted = part(node, take_spare(&mut spare))
             let at = if nth <= KEYS_MIN {
                 at
@@ -330,12 +341,12 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                     put(root, 0, key.move(), value.move())
                     set_child(root, 1, right)
                     self.root = Some(root)
-                    return at
+                    return Ok(at)
                 }
                 let nth = (*left).nth
                 if (*parent).len < KEYS_MAX {
                     put_with_child(parent, nth, key.move(), value.move(), right)
-                    return at
+                    return Ok(at)
                 }
                 parted = part(parent, take_spare(&mut spare))
                 if nth <= KEYS_MIN {
@@ -346,12 +357,15 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                 }
                 left = parent
             }
-        }
+        })
     }
 
     /// The nodes that a key more in a leaf that is full takes, all of them before any is changed: one for each that is
     /// parted, and one for the root where that is. They are in the order they are taken in, each the parent of the one before.
-    unsafe fn nodes_to_part(self: &mut Self, leaf: *mut Node<K, V>) -> Option<*mut Node<K, V>> {
+    unsafe fn nodes_to_part(
+        self: &mut Self,
+        leaf: *mut Node<K, V>,
+    ) -> Result<Option<*mut Node<K, V>>, OutOfMemory> {
         // Those above the leaf: a new root is one too.
         mut count = 0_usize
         mut above = unsafe { (*leaf).parent }
@@ -368,11 +382,16 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
         }
         mut first: Option<*mut Node<K, V>> = None
         for nth in 0..=count {
-            let node = self.new_node(nth == count)
+            let node = self.new_node(nth == count) catch error {
+                while first is Some(_) {
+                    unsafe { self.free_node(take_spare(&mut first)) }
+                }
+                fail error
+            }
             unsafe { (*node).parent = first }
             first = Some(node)
         }
-        first
+        Ok(first)
     }
 
     /// Takes a key and its value out.
@@ -881,7 +900,7 @@ fn check<K: Ord, V>(map: &OrderedMap<K, V>) {
 }
 
 /// Keys come and go as in a sorted list, and the tree is one after each.
-test "an ordered map is what a sorted list is" fn(heap: Heap) {
+test "an ordered map is what a sorted list is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut state = 1_u64
     // Many keys, so the tree is three nodes high, and few, so most are met again.
     for key_count in &[2000_u64, 60] {
@@ -896,12 +915,12 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) {
             assert(map.get(&key) == if is_there { Some(&values[at]) } else { None })
             // More come than go at first, and more go than come at last.
             if (state >> 50) % 6000 > step {
-                assert(map.replace(key, step) == if is_there { Some(values[at]) } else { None })
+                assert(map.replace(key, step)? == if is_there { Some(values[at]) } else { None })
                 if is_there {
                     values[at] = step
                 } else {
-                    keys.insert(at, key)
-                    values.insert(at, step)
+                    keys.insert(at, key)?
+                    values.insert(at, step)?
                 }
             } else if is_there {
                 keys.remove(at).drop()
@@ -911,11 +930,11 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) {
             }
             if step % 16 == 0 {
                 check(&map)
-                assert(map.iter().map(|entry| *entry.key).collect(heap) == keys)
-                mut back = map.iter().rev().map(|entry| *entry.value).collect(heap)
+                assert(map.iter().map(|entry| *entry.key).collect(heap)? == keys)
+                mut back = map.iter().rev().map(|entry| *entry.value).collect(heap)?
                 back.as_mut_slice().reverse()
                 assert(back == values)
-                let from = map.iter_from(&key).map(|entry| *entry.key).collect(heap)
+                let from = map.iter_from(&key).map(|entry| *entry.key).collect(heap)?
                 let start = keys.as_slice().count_before(|there| *there < key)
                 assert(from.as_slice() == &keys[start..])
             }
@@ -927,4 +946,5 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) {
         }
         assert(keys.is_empty())
     }
+    Ok(())
 }

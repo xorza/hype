@@ -34,20 +34,24 @@ struct Written {
 }
 
 /// What the innermost call around `offset` takes.
-export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<Parameters> {
+export fn parameters(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Option<Parameters>, OutOfMemory> {
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
-    let written = written_around(ast, offset)?
+    let written = written_around(ast, offset) else { return Ok(None) }
     let at = tokens.get(written.name).start
-    let node = match named(program, file, at)?.meanings.as_slice()[0] {
+    let node = match (named(program, file, at)? else { return Ok(None) }).meanings.as_slice()[0] {
         .Declared(node) => node,
-        .Binding(_) | .Module(_) | .Undeclared => return None,
+        .Binding(_) | .Module(_) | .Undeclared => return Ok(None),
     }
     // Where it is declared, nothing calls it.
-    let place = definitions(program, file, at)[0]
+    let place = definitions(program, file, at)?[0]
     if place.file == file && place.span.start() == at {
-        return None
+        return Ok(None)
     }
     let of = program.sources.ast(node.file)
     let source = &program.sources.files()[node.file]
@@ -58,16 +62,16 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
             (params: members, ret: None, from: NO_NODES, used_effects: NO_NODES),
         .Variant(fields:, ..) =>
             (params: fields, ret: None, from: NO_NODES, used_effects: NO_NODES),
-        _ => return None,
+        _ => return Ok(None),
     }
     let heap = program.heap
-    mut head = String.from(heap, token_text(tokens, text, written.name))
+    mut head = String.from(heap, token_text(tokens, text, written.name))?
     let used_effects = of.list(used_effects)
     for nth in 0..used_effects.len() {
-        head.append(if nth == 0 { "{" } else { ", " })
-        in_one_line(source.slice(of.span(of_text, used_effects[nth])), &mut head)
+        head.append(if nth == 0 { "{" } else { ", " })?
+        in_one_line(source.slice(of.span(of_text, used_effects[nth])), &mut head)?
     }
-    head.append(if used_effects.is_empty() { "(" } else { "}(" })
+    head.append(if used_effects.is_empty() { "(" } else { "}(" })?
     mut all = Vec<Span>.new(heap)
     mut active: Option<usize> = None
     let after = written.part.index() + 1
@@ -78,24 +82,24 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
         let (name:, said:) = match of.node(*param) {
             .Param(name:, ..) => {
                 let name = token_text(of.tokens(), of_text, name)
-                if name == "self" && !is_named_through_type(program, file, written.name) {
+                if name == "self" && !is_named_through_type(program, file, written.name)? {
                     // It stands before the dot, so the cursor is never at it.
-                    in_one_line(source.slice(of.span(of_text, *param)), &mut head)
+                    in_one_line(source.slice(of.span(of_text, *param)), &mut head)?
                     continue
                 }
-                (name:, said: String.from(heap, source.slice(of.span(of_text, *param))))
+                (name:, said: String.from(heap, source.slice(of.span(of_text, *param)))?)
             },
             // Without its docs, its markers and who sees it.
             .FieldDecl(name:, ..) => {
                 let name = of.span(of_text, name)
                 let said = Span.new(name.start(), of.span(of_text, *param).end())
-                (name: source.slice(name), said: String.from(heap, source.slice(said)))
+                (name: source.slice(name), said: String.from(heap, source.slice(said))?)
             },
             // One that a `comptime` block writes has no name yet.
             _ => continue,
         }
         if !head.as_str().ends_with("(") {
-            head.append(", ")
+            head.append(", ")?
         }
         let is_active = match label {
             Some(label) => name == label,
@@ -105,23 +109,23 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
             active = Some(all.len())
         }
         let start = head.len()
-        in_one_line(&said, &mut head)
-        all.push(Span.new(start, head.len()))
+        in_one_line(&said, &mut head)?
+        all.push(Span.new(start, head.len()))?
     }
-    head.append(")")
+    head.append(")")?
     if ret is Some(ret) {
-        head.append(" -> ")
-        in_one_line(source.slice(of.span(of_text, ret)), &mut head)
+        head.append(" -> ")?
+        in_one_line(source.slice(of.span(of_text, ret)), &mut head)?
     }
     if of.list(from).last() is Some(last) {
         let start = of.span(of_text, of.list(from)[0]).start()
         let is_one = of.list(from).len() == 1
-        head.append(if is_one { " from " } else { " from (" })
-        in_one_line(source.slice(Span.new(start, of.span(of_text, *last).end())), &mut head)
-        head.append(if is_one { "" } else { ")" })
+        head.append(if is_one { " from " } else { " from (" })?
+        in_one_line(source.slice(Span.new(start, of.span(of_text, *last).end())), &mut head)?
+        head.append(if is_one { "" } else { ")" })?
     }
-    let docs = docs_text(program, node.file, docs_of(of.node(node.node)))
-    Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))
+    let docs = docs_text(program, node.file, docs_of(of.node(node.node)))?
+    Ok(Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move())))
 }
 
 fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
@@ -219,25 +223,29 @@ fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
 
 /// Whether the function at `name` is written after a type, `Point.sum`, and so takes its `self` in the
 /// parentheses.
-fn is_named_through_type(program: &Program, file: FileId, name: TokenId) -> bool {
+fn is_named_through_type(
+    program: &Program,
+    file: FileId,
+    name: TokenId,
+) -> Result<bool, OutOfMemory> {
     let ast = program.sources.ast(file)
     let tokens = ast.tokens()
     if name.index() == 0 || tokens.kind_at(name.index() - 1) != .Dot {
-        return false
+        return Ok(false)
     }
-    let base = name_before(ast, name.index() - 1) else { return false }
-    let named = named(program, file, tokens.get(base).start) else {
+    let base = name_before(ast, name.index() - 1) else { return Ok(false) }
+    let named = named(program, file, tokens.get(base).start)? else {
         let text = token_text(tokens, program.sources.files()[file].text(), base)
-        return Builtin.from_name(text) is Some(_)
+        return Ok(Builtin.from_name(text) is Some(_))
     }
     match named.meanings.as_slice()[0] {
-        .Binding(_) | .Module(_) | .Undeclared => false,
+        .Binding(_) | .Module(_) | .Undeclared => Ok(false),
         .Declared(node) => match program.sources.ast(node.file).node(node.node) {
-            .TypeParam(..) => true,
+            .TypeParam(..) => Ok(true),
             _ => match def_of(program, node) {
                 Some(def) =>
-                    program.defs[def].kind is .Struct | .Enum | .Trait | .TypeName | .AssocType,
-                None => false,
+                    Ok(program.defs[def].kind is .Struct | .Enum | .Trait | .TypeName | .AssocType),
+                None => Ok(false),
             },
         },
     }

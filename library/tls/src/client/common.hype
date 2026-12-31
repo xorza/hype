@@ -36,7 +36,7 @@ impl AwaitedVerdict {
         let chain = &self.server_cert.cert_chain
         mut intermediates = Vec<&[u8]>.new(heap)
         for certificate in &chain[1..] {
-            intermediates.push(&certificate.bytes)
+            intermediates.push(&certificate.bytes)?
         }
         self.config.trust.verify_server_within(
             heap,
@@ -54,11 +54,13 @@ impl AwaitedVerdict {
 pub struct Sessions { pub config: &ClientConfig, pub server_name: OwnedServerName }
 
 impl Sessions {
-    /// Keeps those of the tickets that came, for other connections by the same settings.
+    /// Keeps those of the tickets that came, for other connections by the same settings. One that there is no memory for is lost, which
+    /// costs a later connection a whole handshake, and this one nothing.
     pub fn keep(self: &Self, traffic: &mut Traffic) {
         if traffic is .Tls13(traffic) && traffic.tickets.as_mut() is Some(tickets) {
             while tickets.take() is Some(session) {
-                self.config.sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move())
+                let sessions = &self.config.sessions
+                sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move()).drop()
             }
         }
     }
@@ -73,18 +75,18 @@ impl ClientHelloDetails {
         heap: Heap,
         received_exts: &ServerExtensions,
         allowed_unsolicited: &[ExtensionType],
-    ) -> bool {
-        mut extensions = received_exts.collect_used(heap)
+    ) -> Result<bool, OutOfMemory> {
+        mut extensions = received_exts.collect_used(heap)?
         for number in &received_exts.unknown_extensions {
-            extensions.push(ExtensionType.of(*number))
+            extensions.push(ExtensionType.of(*number))?
         }
         for ext_type in &extensions {
             if !self.sent_extensions.as_slice().contains(ext_type) &&
                     !allowed_unsolicited.contains(ext_type) {
-                return true
+                return Ok(true)
             }
         }
-        false
+        Ok(false)
     }
 }
 

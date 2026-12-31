@@ -8,6 +8,7 @@ use actions.stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use actions.type_text.type_text
 use edit.{Edit, NewName, Piece, splice}
 use names.{FileNames, Named, binding_word, def_of, named_whole, past_modules}
+use no_edit.is_made
 use references.trait_of
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program
@@ -40,7 +41,7 @@ struct PutBody {
 }
 
 /// Puts the body of a function where the call is whose function's name is selected.
-pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let (program:, file:, parents:) = (
         program: asked.program,
         file: asked.file,
@@ -48,22 +49,22 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     )
     let heap = program.heap
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
-    let Named(at:, ..) = named_whole(program, file, asked.selection)?
-    let code = asked.code.as_ref()?
-    let call = call_of(ast, at.start())?
-    let called = called(code, call)?
+    let Named(at:, ..) = (named_whole(program, file, asked.selection)? else { return Ok(None) })
+    let code = asked.code.as_ref() else { return Ok(None) }
+    let call = call_of(ast, at.start()) else { return Ok(None) }
+    let called = called(code, call)? else { return Ok(None) }
     // It takes a call alone.
     if parents.of(call) is Some(above) && ast.node(above) is .Defer(_) {
-        return None
+        return Ok(None)
     }
     // One among the arguments would be lost, or stand where it says nothing.
     if has_comment(ast, text, ast.first_token(call), ast.last_token(call)) {
-        return None
+        return Ok(None)
     }
     let of = program.def_file(called.def)
     let .Fn(body: Some(body), ..) = program.sources
         .ast(of)
-        .node(program.defs[called.def].node) else { return None }
+        .node(program.defs[called.def].node) else { return Ok(None) }
     let among = [
         Location(file:, span: rewrite.item_around(ast.span(text, call))),
         Location(
@@ -71,7 +72,7 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
             span: program.sources.ast(of).span(program.sources.files()[of].text(), body),
         ),
     ]
-    let this = rewrite.new_name("this", &among)
+    let this = rewrite.new_name("this", &among)?
     mut put = PutBody(
         program:,
         file:,
@@ -82,17 +83,17 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         body:,
         placed: Vec.new(heap),
         this:,
-        this_text: String.from(heap, rewrite.text_of(this)),
+        this_text: String.from(heap, rewrite.text_of(this))?,
     )
-    put.place()?
+    (put.place()? else { return Ok(None) })
     mut changes = Vec<Edit>.new(heap)
-    put.rename(program.defs[code.def].module, &mut changes, rewrite)?
+    (put.rename(program.defs[code.def].module, &mut changes, rewrite)? else { return Ok(None) })
     let pieces = match put.expression() {
-        Some(one) => put.in_expression(one, changes.move())?,
-        None => put.in_block(changes.move(), rewrite)?,
+        Some(one) => (put.in_expression(one, changes.move())? else { return Ok(None) }),
+        None => (put.in_block(changes.move(), rewrite)? else { return Ok(None) }),
     }
-    rewrite.write(ast.span(text, call), pieces.move())
-    Some(())
+    rewrite.write(ast.span(text, call), pieces.move())?
+    Ok(Some(()))
 }
 
 /// The call whose function's name starts at `start`.
@@ -108,9 +109,9 @@ fn call_of(ast: &Ast, start: usize) -> Option<NodeId> {
 
 impl PutBody {
     /// Finds which arguments stand where their parameters are read. `None` where a `let` would hide what a later one names.
-    fn place(self: &mut Self) -> Option<()> {
+    fn place(self: &mut Self) -> Result<Option<()>, OutOfMemory> {
         for arg in &self.called.args {
-            self.placed.push(arg.is_free)
+            self.placed.push(arg.is_free)?
         }
         // Each turn makes one more a `let`, or is the last.
         loop {
@@ -127,11 +128,11 @@ impl PutBody {
             for before in 0..nth {
                 if !self.placed[before] &&
                         self.names_in(nth, self.written_name(self.called.bound[before])) {
-                    return None
+                    return Ok(None)
                 }
             }
         }
-        Some(())
+        Ok(Some(()))
     }
 
     /// Whether an argument names what the body has another meaning for.
@@ -172,8 +173,8 @@ impl PutBody {
         if name == "self" { &self.this_text } else { name }
     }
 
-    fn word(self: &Self, text: &Str) -> Piece {
-        Piece.Text(String.from(self.program.heap, text))
+    fn word(self: &Self, text: &Str) -> Result<Piece, OutOfMemory> {
+        Ok(Piece.Text(String.from(self.program.heap, text)?))
     }
 
     /// What the body is alone, where that may stand for the call with no block around it.
@@ -201,11 +202,11 @@ impl PutBody {
         self: &Self,
         one: Option<NodeId>,
         changes: &mut Vec<Edit>,
-    ) -> Option<Option<Node>> {
+    ) -> Result<Option<Option<Node>>, OutOfMemory> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
-        let other = (self.of != self.file).then(|| Parents.new(heap, ast))
+        let other = if self.of != self.file { Some(Parents.new(heap, ast)?) } else { None }
         let parents = other.as_ref() else self.parents
         mut written: Option<Node> = None
         for nth in 0..self.placed.len() {
@@ -220,15 +221,17 @@ impl PutBody {
             for read in &arg.reads {
                 if self.placed[nth] {
                     let place = read_at(ast, parents, read)
-                    let Placed(edit:, node:) = value.at(self.of, parents, place)?
+                    let Placed(edit:, node:) = (value.at(self.of, parents, place)? else {
+                        return Ok(None)
+                    })
                     if one is Some(one) && edit.at == ast.span(text, one) {
                         written = Some(node)
                     }
-                    changes.push(edit.move())
+                    changes.push(edit.move())?
                 } else if self.name_of(arg.token) == "self" {
                     mut pieces = Vec<Piece>.new(heap)
-                    pieces.push(.Reads(self.this))
-                    changes.push(Edit(at: ast.span(text, read.node), pieces: pieces.move()))
+                    pieces.push(.Reads(self.this))?
+                    changes.push(Edit(at: ast.span(text, read.node), pieces: pieces.move()))?
                 }
             }
         }
@@ -240,55 +243,63 @@ impl PutBody {
             if !is_placed && moved_at(ast, parents, *node) is None {
                 let end = ast.span(text, *node).end()
                 mut pieces = Vec<Piece>.new(heap)
-                pieces.push(self.word(".move()"))
-                changes.push(Edit(at: Span.new(end, end), pieces: pieces.move()))
+                pieces.push(self.word(".move()")?)?
+                changes.push(Edit(at: Span.new(end, end), pieces: pieces.move()))?
             }
         }
-        for number in typed(self.program, self.of, &self.called.numbers) {
-            changes.push(number.move())
+        for number in typed(self.program, self.of, &self.called.numbers)? {
+            changes.push(number.move())?
         }
         changes.as_mut_slice().sort_by_key(|it| it.at.start())
-        Some(written)
+        Ok(Some(written))
     }
 
     /// The call as `one`, the expression that the body is.
-    fn in_expression(self: &Self, one: NodeId, mut changes: Vec<Edit>) -> Option<Vec<Piece>> {
+    fn in_expression(
+        self: &Self,
+        one: NodeId,
+        mut changes: Vec<Edit>,
+    ) -> Result<Option<Vec<Piece>>, OutOfMemory> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(self.file)
         let of = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
         let at = of.span(text, one)
         if self.parents.is_in_text(ast, self.call) && text[at.start()..at.end()].contains("\n") {
-            return None
+            return Ok(None)
         }
-        let written = self.place_reads(Some(one), &mut changes)?
+        let written = self.place_reads(Some(one), &mut changes)? else { return Ok(None) }
         mut out = Vec<Piece>.new(heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(written else of.node(one))
         if is_apart {
-            out.push(self.word("("))
+            out.push(self.word("(")?)?
         }
-        splice(self.of, at, changes.move(), &mut out)
+        splice(self.of, at, changes.move(), &mut out)?
         if is_apart {
-            out.push(self.word(")"))
+            out.push(self.word(")")?)?
         }
-        Some(out.move())
+        Ok(Some(out.move()))
     }
 
     /// The call as a block of the body, after a `let` for each argument that is one.
-    fn in_block(self: &Self, mut changes: Vec<Edit>, rewrite: &mut Rewrite) -> Option<Vec<Piece>> {
+    fn in_block(
+        self: &Self,
+        mut changes: Vec<Edit>,
+        rewrite: &mut Rewrite,
+    ) -> Result<Option<Vec<Piece>>, OutOfMemory> {
         let ast = self.program.sources.ast(self.file)
         let of = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
         if self.parents.is_in_text(ast, self.call) {
-            return None
+            return Ok(None)
         }
-        self.place_reads(None, &mut changes)?.drop()
+        (self.place_reads(None, &mut changes)? else { return Ok(None) }).drop()
         mut out = Vec<Piece>.new(self.program.heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(of.node(self.body))
-        out.push(self.word(if is_apart { "({\n" } else { "{\n" }))
+        out.push(self.word(if is_apart { "({\n" } else { "{\n" })?)?
         for nth in 0..self.placed.len() {
             if !self.placed[nth] {
-                self.bind(&self.called.args[nth], rewrite, &mut out)?
+                (self.bind(&self.called.args[nth], rewrite, &mut out)? else { return Ok(None) })
             }
         }
         let whole = of.span(text, self.body)
@@ -297,10 +308,10 @@ impl PutBody {
         let end = whole.start() + 1 + inner.trim_end().len()
         // One of nothing but spaces has no end after its start.
         if start < end {
-            splice(self.of, Span.new(start, end), changes.move(), &mut out)
+            splice(self.of, Span.new(start, end), changes.move(), &mut out)?
         }
-        out.push(self.word(if is_apart { "\n})" } else { "\n}" }))
-        Some(out.move())
+        out.push(self.word(if is_apart { "\n})" } else { "\n}" })?)?
+        Ok(Some(out.move()))
     }
 
     /// Writes an argument as a `let` of its parameter's name.
@@ -309,29 +320,29 @@ impl PutBody {
         arg: &Argument,
         rewrite: &mut Rewrite,
         out: &mut Vec<Piece>,
-    ) -> Option<()> {
+    ) -> Result<Option<()>, OutOfMemory> {
         let program = self.program
         let heap = program.heap
-        out.push(self.word(binding_word(arg.mutability)))
+        out.push(self.word(binding_word(arg.mutability))?)?
         if self.name_of(arg.token) == "self" {
-            out.push(.Declares(self.this))
+            out.push(.Declares(self.this))?
         } else {
             let at = program.sources
                 .ast(self.of)
                 .tokens()
                 .span(program.sources.files()[self.of].text(), arg.token)
-            out.push(.Kept(file: self.of, at:))
+            out.push(.Kept(file: self.of, at:))?
         }
         if arg.is_taken_for_another || !arg.numbers.is_empty() {
-            let ty = type_text(program, arg.ty, rewrite)?
-            out.push(.Text(String.from(heap, ": ${ty.as_str()}")))
+            let ty = type_text(program, arg.ty, rewrite)? else { return Ok(None) }
+            out.push(.Text(String.from(heap, ": ${ty.as_str()}")?))?
         }
-        out.push(self.word(" = "))
+        out.push(self.word(" = ")?)?
         StandIn(program:, file: self.file, node: arg.node, meant: arg.meant, numbers: &[]).whole(
             out,
-        )
-        out.push(self.word("\n"))
-        Some(())
+        )?
+        out.push(self.word("\n")?)?
+        Ok(Some(()))
     }
 
     /// Has the names of the body stand for what they do where the call is, in `module`.
@@ -340,53 +351,61 @@ impl PutBody {
         module: ModuleId,
         changes: &mut Vec<Edit>,
         rewrite: &mut Rewrite,
-    ) -> Option<()> {
+    ) -> Result<Option<()>, OutOfMemory> {
         let program = self.program
         let ast = program.sources.ast(self.of)
         let text = program.sources.files()[self.of].text()
         let tokens = ast.tokens()
         let whole = ast.span(text, self.body)
         let is_here = program.defs[self.called.def].module == module
-        let names = FileNames.new(program, self.of)
+        let names = FileNames.new(program, self.of)?
         for NameUse(start:, meaning:, ..) in names.within(whole) {
             let nth = tokens.at(*start).index()
             let is_member = tokens.kind_at(nth - 1) == .Dot
             let word = token_text(tokens, text, TokenId.new(nth))
             match meaning {
-                .Declared(_) if word == "Self" => if !self.called.is_of_one_type { return None },
+                .Declared(_) if word == "Self" => if !self.called.is_of_one_type {
+                    return Ok(None)
+                },
                 .Declared(node) => {
                     // What it stands for is stated by the call alone.
                     if program.sources.ast(node.file).node(node.node) is
                             .TypeParam(..) | .ValueParam(..) {
-                        return None
+                        return Ok(None)
                     }
                     if is_here {
                         continue
                     }
                     if !self.is_seen(*node, module) {
-                        return None
+                        return Ok(None)
                     }
                     let def = def_of(program, *node) else { continue }
                     let def = match program.defs[def].parent {
                         .Module if !is_member => def,
                         parent => trait_of(program, parent) else { continue },
                     }
-                    rewrite.name(def) catch _ { return None }
+                    if !is_made(rewrite.name(def))? {
+                        return Ok(None)
+                    }
                 },
                 .Module(_) if !is_here && !is_member => {
                     let past = TokenId.new(past_modules(ast, &names, nth))
                     let end = tokens.get(past).start
-                    changes.push(Edit(at: Span.new(*start, end), pieces: Vec.new(program.heap)))
-                    match names.at(end).first()?.meaning {
-                        .Declared(node) =>
-                            rewrite.name(def_of(program, node)?) catch _ { return None },
-                        _ => return None,
+                    changes.push(Edit(at: Span.new(*start, end), pieces: Vec.new(program.heap)))?
+                    match (names.at(end).first() else { return Ok(None) }).meaning {
+                        .Declared(node) => {
+                            let def = def_of(program, node) else { return Ok(None) }
+                            if !is_made(rewrite.name(def))? {
+                                return Ok(None)
+                            }
+                        },
+                        _ => return Ok(None),
                     }
                 },
                 _ => { },
             }
         }
-        Some(())
+        Ok(Some(()))
     }
 
     /// Whether code of `module` may name what `node` declares.

@@ -46,7 +46,7 @@ impl<T: Small> Told for Held<T> {
     }
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut none: Option<u8> = None
     with Turn = Held(value: none) {
         Out.print("${Turn.turn()}")
@@ -57,7 +57,8 @@ fn main{Out}(heap: Heap) {
     }
 
     let wide: Option<u16> = None
-    let told: Box<dyn Told> = Box.new(heap, Held(value: wide))
+    let told: Box<dyn Told> = Box.new(heap, Held(value: wide))?
     let _: Option<u16> = wide
     Out.print("${told.told()}")
+    Ok(())
 }

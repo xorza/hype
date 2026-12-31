@@ -6,9 +6,13 @@ use std.log.logged.Logged
 /// How many characters of a key an error tells, as each map around it has one, and a key may be the whole text.
 comptime KEY_MAX: usize = 40
 
-/// It is one pointer, as each value that is read comes back beside one, as serde_json's.
+/// It is one pointer, as each value that is read comes back beside one, as serde_json's. One that there is no memory to tell of is
+/// `OutOfMemory` itself.
 @derive(Eq, Logged)
-export struct ReadError { told: Box<Told> }
+export struct ReadError {
+    /// `None` where there is no more memory.
+    told: Option<Box<Told>>,
+}
 
 @derive(Eq)
 struct Told {
@@ -54,6 +58,8 @@ export enum ReadErrorKind {
     MoreAfter,
     /// It does not begin as the format does.
     OtherFormat,
+    /// There is no more memory to give, for the value or for what is wrong with it.
+    OutOfMemory,
 }
 
 @derive(Copy, Eq)
@@ -96,84 +102,105 @@ impl Show for ReadErrorKind {
             .Malformed => out.write("it is not written by the rules"),
             .MoreAfter => out.write("something follows the value"),
             .OtherFormat => out.write("it is of another format"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
 impl Show for ReadError {
     fn show(self: &Self, out: &mut Writer) {
-        if !self.path().is_empty() {
-            self.path().show(out)
-            out.write(": ")
+        let told = self.told.as_ref() else { return OutOfMemory().show(out) }
+        if !told.path.is_empty() {
+            out.write("${told.path}: ")
         }
-        self.kind().show(out)
-        if !self.told.expected.is_empty() {
-            out.write(", `${self.told.expected}`")
+        told.kind.show(out)
+        if !told.expected.is_empty() {
+            out.write(", `${told.expected}`")
         }
-        match self.line_column() {
+        match told.line_column {
             Some(place) => out.write(", at line ${place.line}, column ${place.column}"),
-            None => out.write(", at ${self.at()}"),
+            None => out.write(", at ${told.at}"),
         }
+    }
+}
+
+impl From<OutOfMemory> for ReadError {
+    fn from(_error: OutOfMemory) -> ReadError {
+        ReadError(told: None)
     }
 }
 
 impl ReadError {
     export fn new(heap: Heap, kind: ReadErrorKind, at: usize) -> ReadError {
-        ReadError(
-            told: Box.new(
-                heap,
-                Told(
-                    kind:,
-                    at:,
-                    line_column: None,
-                    path: String.new(heap),
-                    expected: String.new(heap),
-                ),
-            ),
+        if kind == .OutOfMemory {
+            return ReadError(told: None)
+        }
+        let told = Told(
+            kind:,
+            at:,
+            line_column: None,
+            path: String.new(heap),
+            expected: String.new(heap),
         )
+        let told = Box.new(heap, told.move()) catch _ { return ReadError(told: None) }
+        ReadError(told: Some(told.move()))
     }
 
     export fn kind(self: &Self) -> ReadErrorKind {
-        self.told.kind
+        match &self.told {
+            Some(told) => told.kind,
+            None => .OutOfMemory,
+        }
     }
 
-    /// How many bytes stand before what is wrong.
+    /// How many bytes stand before what is wrong, and 0 where it is a lack of memory.
     export fn at(self: &Self) -> usize {
-        self.told.at
+        match &self.told {
+            Some(told) => told.at,
+            None => 0,
+        }
     }
 
     /// The same as a line and a column, of what is read from a text.
     export fn line_column(self: &Self) -> Option<LineColumn> {
-        self.told.line_column
+        match &self.told {
+            Some(told) => told.line_column,
+            None => None,
+        }
     }
 
     /// The field it is in, `items[3].heals` or `scores["Bo"]`, and empty where that is the value itself.
     export fn path(self: &Self) -> &Str {
-        &self.told.path
+        match &self.told {
+            Some(told) => &told.path,
+            None => "",
+        }
     }
 
     /// The same error, of what was read from `text`.
     pub fn in_text(self: Self, text: &Str) -> ReadError {
-        mut error = self.move()
-        let before = &text[..error.at()]
+        let ReadError(told: Some(told)) = self.move() else { return ReadError(told: None) }
+        mut told = told.move()
+        let before = &text[..told.at]
         let line_start = match before.rfind("\n") {
             Some(at) => at + 1,
             None => 0,
         }
-        error.told.line_column = Some(
+        told.line_column = Some(
             LineColumn(
                 line: before.split("\n").count(),
                 column: before[line_start..].chars().count() + 1,
             ),
         )
-        error.move()
+        ReadError(told: Some(told.move()))
     }
 
     /// The same, where only `name` would be right.
     pub fn expecting(self: Self, heap: Heap, name: &Str) -> ReadError {
-        mut error = self.move()
-        error.told.expected = String.from(heap, name)
-        error.move()
+        let ReadError(told: Some(told)) = self.move() else { return ReadError(told: None) }
+        mut told = told.move()
+        told.expected = String.from(heap, name) catch _ { return ReadError(told: None) }
+        ReadError(told: Some(told.move()))
     }
 
     /// The error of a value that holds the one it is of, in its field `name`.
@@ -198,11 +225,14 @@ impl ReadError {
     }
 
     fn under(self: Self, heap: Heap, place: Fmt) -> ReadError {
-        mut error = self.move()
-        let path = error.path()
+        let ReadError(told: Some(told)) = self.move() else { return ReadError(told: None) }
+        mut told = told.move()
+        let path = told.path.as_str()
         let between = if path.is_empty() || path.starts_with("[") { "" } else { "." }
-        let path = String.from(heap, "${place}${between}${path}")
-        error.told.path = path.move()
-        error.move()
+        let path = String.from(heap, "${place}${between}${path}") catch _ {
+            return ReadError(told: None)
+        }
+        told.path = path.move()
+        ReadError(told: Some(told.move()))
     }
 }

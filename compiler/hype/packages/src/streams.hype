@@ -28,10 +28,11 @@ export fn page{Terminal}() -> Page {
 }
 
 /// Tells what is wrong as it prints.
-export fn tell_report{Out, Terminal}(heap: Heap, report: &Report) {
+export fn tell_report{Out, Terminal}(heap: Heap, report: &Report) -> Result<(), OutOfMemory> {
     mut told = String.new(heap)
-    report.render(page(), &mut told)
+    report.render(page(), &mut told)?
     tell(&told)
+    Ok(())
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
@@ -49,7 +50,7 @@ impl Printed {
         Printed(text: Mutex.new(String.new(heap)))
     }
 
-    fn keep(self: &Self, bytes: &[u8]) {
+    fn keep(self: &Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         let text = Str.from_bytes(bytes) else { panic("the compiler prints texts alone") }
         self.text.lock(|all| all.append(text))
     }
@@ -57,11 +58,11 @@ impl Printed {
 
 impl Out for &Printed {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(self.keep(bytes))
+        Ok(self.keep(bytes)?)
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(self.keep(bytes))
+        Ok(self.keep(bytes)?)
     }
 }
 

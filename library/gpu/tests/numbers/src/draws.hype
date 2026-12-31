@@ -278,12 +278,12 @@ fn draws_the_longest_list{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 [left, bottom, 1.0, 1.0],
                 [f32.from(column) / 255.0, f32.from(row) / 255.0, 0.0, 1.0],
             ),
-        )
-        want.push(BLACK + nth)
+        )?
+        want.push(BLACK + nth)?
     }
-    want.push(BLACK)
+    want.push(BLACK)?
     let point = DrawArguments(vertices: 1, instances: 1, first_vertex: 0, first_instance: 0)
-    let given = Vec.filled(bench.heap, count, point)
+    let given = Vec.filled(bench.heap, count, point)?
     let draws: Buffer<DrawArguments> = bench.buffer(count, .Gpu)?
     let counts: Buffer<u32> = bench.buffer(1, .Gpu)?
     bench.run(|commands| {
@@ -646,7 +646,7 @@ fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Resul
     })?
     mut want = Vec<u32>.new(bench.heap)
     for at in 0_u32..64 {
-        want.push(BLACK + at)
+        want.push(BLACK + at)?
     }
     same("parts", &bench.pixels(&texture, &Region(), 64, 0_u32)?, &want)
     let corner = Region(left: 7, top: 7)
@@ -717,7 +717,7 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     )
     // More groups than a task may start, of which the last alone is seen.
     let nowhere = red([2.0, 2.0, 3.0, 3.0])
-    mut rects = Vec.filled(bench.heap, 5000, nowhere)
+    mut rects = Vec.filled(bench.heap, 5000, nowhere)?
     rects[4999] = green(ALL)
     bench.run(|commands| {
         let target = on_black(&texture)

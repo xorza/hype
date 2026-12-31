@@ -27,7 +27,7 @@ Values to text and bytes, and back. The language server goes by its JSON.
 - **`@JsonNames` and `@JsonName` are for JSON alone**: its names are given by others, and those of the other formats are ours. A name is spelled as the program is compiled. A word starts after a `_` and at a capital, and capitals in a row are one, `HTTPServer` as `httpServer`, as in [Heck](https://docs.rs/heck/latest/heck/).
 - **A number is written with all its digits**, a `u64` past 2^53 too, and read exactly.
   - Cost: JavaScript rounds it, so an id for a browser is a text.
-- **A NaN or an infinity is the error `NotFinite`**, as in Go.
+- **A NaN or an infinity is the error `WriteError.NotFinite`**, as in Go.
 - **`Pretty` breaks at each member by two spaces, and a list of numbers alone stays on its line** up to 100 columns.
 - **A map is an object where its key is a text, a whole number or a variant with no field**, and any other key is an error as the program is compiled. A `Map` has no order, so for equal bytes of equal values take an `OrderedMap`.
 - **`Json` is an enum of what JSON has, with the digits of its numbers kept**, and its members in the order of their names. It is for what has no type of its own, and reading to a struct makes none.

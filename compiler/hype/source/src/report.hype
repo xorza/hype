@@ -17,33 +17,34 @@ impl Report {
     }
 
     /// The one error `message` about the file at `path`, whose text is not known.
-    export fn of_path(heap: Heap, path: String, message: String) -> Report {
+    export fn of_path(heap: Heap, path: String, message: String) -> Result<Report, OutOfMemory> {
         mut report = Report.new(heap)
-        let place = Place.File(report.file(SourceFile.of_name(heap, path.move())))
-        report.add(Diagnostic.error(heap, place, message.move()))
-        report
+        let place = Place.File(report.file(SourceFile.of_name(heap, path.move())?)?)
+        report.add(Diagnostic.error(heap, place, message.move()))?
+        Ok(report.move())
     }
 
     /// The one error `message` about no file.
-    export fn nowhere(heap: Heap, message: String) -> Report {
+    export fn nowhere(heap: Heap, message: String) -> Result<Report, OutOfMemory> {
         mut report = Report.new(heap)
-        report.add(Diagnostic.error(heap, .Nowhere, message.move()))
-        report
+        report.add(Diagnostic.error(heap, .Nowhere, message.move()))?
+        Ok(report.move())
     }
 
     /// Adds a remark with no place to each of its errors.
-    export fn remark(self: &mut Self, heap: Heap, message: &Str) {
+    export fn remark(self: &mut Self, heap: Heap, message: &Str) -> Result<(), OutOfMemory> {
         for error in &mut self.errors {
-            error.notes.push(Note(message: String.from(heap, message), location: None))
+            error.notes.push(Note(message: String.from(heap, message)?, location: None))?
         }
+        Ok(())
     }
 
     /// Its errors as those of the file at `path`, for a reader who is shown no other: the name of the file
     /// that one is about starts its message.
-    export fn told_of(self: Self, heap: Heap, path: String) -> Report {
+    export fn told_of(self: Self, heap: Heap, path: String) -> Result<Report, OutOfMemory> {
         let Report(files:, errors:) = self.move()
         mut report = Report.new(heap)
-        let to = report.file(SourceFile.of_name(heap, path.move()))
+        let to = report.file(SourceFile.of_name(heap, path.move())?)?
         for error in errors.move() {
             let Diagnostic(severity:, message:, lines:, place: of, notes:) = error.move()
             let about = match of {
@@ -55,10 +56,10 @@ impl Report {
             if about is Some(file) {
                 let name = files[file].name()
                 if name != report.files[to].name() {
-                    told.append("${Untrusted(text: name)}: ")
+                    told.append("${Untrusted(text: name)}: ")?
                 }
             }
-            told.append(message.as_str())
+            told.append(message.as_str())?
             report.add(
                 Diagnostic(
                     severity:,
@@ -67,18 +68,18 @@ impl Report {
                     place: .File(to),
                     notes: notes.move(),
                 ),
-            )
+            )?
         }
-        report
+        Ok(report.move())
     }
 
     /// Takes a file, to tell of what is wrong in it.
-    export fn file(self: &mut Self, source: SourceFile) -> FileId {
+    export fn file(self: &mut Self, source: SourceFile) -> Result<FileId, OutOfMemory> {
         self.files.push(source.move())
     }
 
     /// Adds an error in one of its files, in the [order](Diagnostic.order) they are told in.
-    export fn add(self: &mut Self, error: Diagnostic) {
+    export fn add(self: &mut Self, error: Diagnostic) -> Result<(), OutOfMemory> {
         mut at = self.errors.len()
         while at > 0 && self.errors[at - 1].order(&error) == .Greater {
             at -= 1
@@ -95,17 +96,18 @@ impl Report {
         &self.errors
     }
 
-    export fn render(self: &Self, page: Page, out: &mut String) {
+    export fn render(self: &Self, page: Page, out: &mut String) -> Result<(), OutOfMemory> {
         for error in &self.errors {
-            error.render(&self.files, page, out)
+            error.render(&self.files, page, out)?
         }
+        Ok(())
     }
 }
 
-test "errors are in the order of their places" fn(heap: Heap) {
+test "errors are in the order of their places" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut report = Report.new(heap)
-    let first = report.file(file_of(heap, "a", "xyz"))
-    let second = report.file(file_of(heap, "b", "xyz"))
+    let first = report.file(file_of(heap, "a", "xyz")?)?
+    let second = report.file(file_of(heap, "b", "xyz")?)?
     let at = |file: FileId, start: usize| Place.Span(
         Location(file:, span: Span.new(start, start + 1)),
     )
@@ -118,40 +120,51 @@ test "errors are in the order of their places" fn(heap: Heap) {
         (message: "-", place: .Nowhere),
         (message: "2", place: at(first, 1)),
     ] {
-        report.add(Diagnostic.error(heap, *place, String.from(heap, *message)))
+        report.add(Diagnostic.error(heap, *place, String.from(heap, *message)?))?
     }
     mut order = String.new(heap)
     for error in report.errors() {
-        order.append(error.message.as_str())
+        order.append(error.message.as_str())?
     }
     assert(order.as_str() == "-012345")
+    Ok(())
 }
 
-test "a file of which the name alone is known prints with its message" fn(heap: Heap) {
-    let report = Report.of_path(heap, String.from(heap, "a/b"), String.from(heap, "it is gone"))
+test "a file of which the name alone is known prints with its message" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let report = Report.of_path(heap, String.from(heap, "a/b")?, String.from(heap, "it is gone")?)?
     mut out = String.new(heap)
-    report.render(Page(), &mut out)
+    report.render(Page(), &mut out)?
     assert(out.as_str() == "a/b: error: it is gone\n")
+    Ok(())
 }
 
-test "an error about no file, or about another, is told of the file it is shown in" fn(heap: Heap) {
+@when(test)
+fn shown(heap: Heap, report: Report) -> Result<String, OutOfMemory> {
+    mut out = String.new(heap)
+    report.render(Page(), &mut out)?
+    Ok(out.move())
+}
+
+test "an error about no file, or about another, is told of the file it is shown in" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let text = |text: &Str| String.from(heap, text)
-    let shown = |report: Report| {
-        mut out = String.new(heap)
-        report.render(Page(), &mut out)
-        out
-    }
-    mut nowhere = Report.nowhere(heap, text("no `git`"))
-    nowhere.remark(heap, "it fetches")
-    assert(shown(nowhere.move()).as_str() == "error: no `git`\nnote: it fetches\n")
-    mut nowhere = Report.nowhere(heap, text("no `git`"))
-    nowhere.remark(heap, "it fetches")
+    mut nowhere = Report.nowhere(heap, text("no `git`")?)?
+    nowhere.remark(heap, "it fetches")?
+    assert(shown(heap, nowhere.move())?.as_str() == "error: no `git`\nnote: it fetches\n")
+    mut nowhere = Report.nowhere(heap, text("no `git`")?)?
+    nowhere.remark(heap, "it fetches")?
     assert(
-        shown(nowhere.move().told_of(heap, text("p"))).as_str() ==
+        shown(heap, nowhere.move().told_of(heap, text("p")?)?)?.as_str() ==
             "p: error: no `git`\nnote: it fetches\n",
     )
-    let of_it = Report.of_path(heap, text("p"), text("gone"))
-    assert(shown(of_it.move().told_of(heap, text("p"))).as_str() == "p: error: gone\n")
-    let of_other = Report.of_path(heap, text("q"), text("gone"))
-    assert(shown(of_other.move().told_of(heap, text("p"))).as_str() == "p: error: q: gone\n")
+    let of_it = Report.of_path(heap, text("p")?, text("gone")?)?
+    assert(shown(heap, of_it.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: gone\n")
+    let of_other = Report.of_path(heap, text("q")?, text("gone")?)?
+    assert(
+        shown(heap, of_other.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: q: gone\n",
+    )
+    Ok(())
 }

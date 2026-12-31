@@ -32,7 +32,7 @@ enum Rest {
     Chunks,
     /// A body whose end is the connection's.
     ToEnd,
-    /// Nothing, as some of it went out and some did not, for this reason.
+    /// Nothing, as the message is not whole, for this reason.
     Failed(error: HttpError),
 }
 
@@ -49,22 +49,22 @@ impl Writer {
         first: &[u8],
     ) -> Result<(), HttpError> {
         self.out.clear()
-        put_text(&mut self.out, head.method.as_str())
-        put_text(&mut self.out, " ")
-        put_text(&mut self.out, head.target)
-        put_text(&mut self.out, " HTTP/1.1\r\n")
-        put_header(&mut self.out, "host", head.host)
-        put_headers(&mut self.out, head.headers)
+        put_text(&mut self.out, head.method.as_str())?
+        put_text(&mut self.out, " ")?
+        put_text(&mut self.out, head.target)?
+        put_text(&mut self.out, " HTTP/1.1\r\n")?
+        put_header(&mut self.out, "host", head.host)?
+        put_headers(&mut self.out, head.headers)?
         if head.takes_packed {
-            put_header(&mut self.out, "accept-encoding", PACKINGS)
+            put_header(&mut self.out, "accept-encoding", PACKINGS)?
         }
         if head.headers.get("te") is Some(_) {
-            put_header(&mut self.out, "connection", "te")
+            put_header(&mut self.out, "connection", "te")?
         }
         if head.says_length() {
-            self.put_length(head.length)
+            self.put_length(head.length)?
         }
-        put_text(&mut self.out, "\r\n")
+        put_text(&mut self.out, "\r\n")?
         self.rest = match head.length {
             .Known(count) => .Length(count),
             .Unknown => .Chunks,
@@ -90,7 +90,7 @@ impl Writer {
         transport: &Transport,
     ) -> Result<(), HttpError> {
         self.out.clear()
-        put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")
+        put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")?
         self.flush(transport).await()
     }
 
@@ -109,11 +109,11 @@ impl Writer {
             _ => panic("a request is answered once"),
         }
         self.out.clear()
-        put_shown(&mut self.out, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
-        put_headers(&mut self.out, head.headers)
+        put_shown(&mut self.out, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")?
+        put_headers(&mut self.out, head.headers)?
         let shape = head.shape(method == .Head)
         if &shape.date is Some(date) {
-            put_shown(&mut self.out, "date: ${date}\r\n")
+            put_shown(&mut self.out, "date: ${date}\r\n")?
         }
         self.is_silent = shape.is_silent
         self.rest = match shape.length {
@@ -123,12 +123,12 @@ impl Writer {
             .Unknown => .Chunks,
         }
         if shape.says_length && !(self.rest is .ToEnd) {
-            self.put_length(shape.length)
+            self.put_length(shape.length)?
         }
         if is_last {
-            put_header(&mut self.out, "connection", "close")
+            put_header(&mut self.out, "connection", "close")?
         }
-        put_text(&mut self.out, "\r\n")
+        put_text(&mut self.out, "\r\n")?
         self.put(first)?
         self.flush(transport).await()
     }
@@ -153,9 +153,7 @@ impl Writer {
         if self.is_silent {
             return Ok(())
         }
-        let result = transport.write_all(bytes, &mut 0, &self.pace).await()
-        self.fail_by(result)
-        result
+        transport.write_all(bytes, &mut 0, &self.pace).await()
     }
 
     /// Writes the end of the message.
@@ -174,11 +172,11 @@ impl Writer {
             .Answer(..) => panic("an answer starts before it ends"),
             .Failed(error) => fail error,
             .Chunks if !self.is_silent => {
-                put_text(&mut self.out, "0\r\n")
+                put_text(&mut self.out, "0\r\n")?
                 if trailers is Some(trailers) {
-                    put_headers(&mut self.out, trailers)
+                    put_headers(&mut self.out, trailers)?
                 }
-                put_text(&mut self.out, "\r\n")
+                put_text(&mut self.out, "\r\n")?
                 self.flush(transport).await()?
             },
             .Chunks | .ToEnd => (),
@@ -188,11 +186,12 @@ impl Writer {
         Ok(())
     }
 
-    fn put_length(self: &mut Self, length: Length) {
+    fn put_length(self: &mut Self, length: Length) -> Result<(), OutOfMemory> {
         match length {
-            .Known(count) => put_shown(&mut self.out, "content-length: ${count}\r\n"),
-            .Unknown => put_header(&mut self.out, "transfer-encoding", "chunked"),
+            .Known(count) => put_shown(&mut self.out, "content-length: ${count}\r\n")?,
+            .Unknown => put_header(&mut self.out, "transfer-encoding", "chunked")?,
         }
+        Ok(())
     }
 
     /// Puts some of the body to what goes out next.
@@ -201,14 +200,14 @@ impl Writer {
             return Ok(())
         }
         if self.rest is .Chunks && !self.is_silent {
-            put_shown(&mut self.out, "${bytes.len():x}\r\n")
-            self.out.push_all(bytes)
-            put_text(&mut self.out, "\r\n")
+            put_shown(&mut self.out, "${bytes.len():x}\r\n")?
+            self.out.push_all(bytes)?
+            put_text(&mut self.out, "\r\n")?
             return Ok(())
         }
         self.count(bytes.len())?
         if !self.is_silent {
-            self.out.push_all(bytes)
+            self.out.push_all(bytes)?
         }
         Ok(())
     }
@@ -236,18 +235,15 @@ impl Writer {
     ) -> Result<(), HttpError> {
         let result = transport.write_all(&self.out, &mut 0, &self.pace).await()
         self.out.clear()
-        self.fail_by(result)
         result
     }
 
-    /// Lets nothing go out behind what went out in part.
-    fn fail_by(self: &mut Self, result: Result<(), HttpError>) {
-        if result is .Err(error) {
-            self.rest = .Failed(error)
-        }
+    /// Lets nothing go out behind a message that is not whole.
+    pub fn give_up(self: &mut Self, error: HttpError) {
+        self.rest = .Failed(error)
     }
 }
 
-fn put_text(out: &mut Vec<u8>, text: &Str) {
+fn put_text(out: &mut Vec<u8>, text: &Str) -> Result<(), OutOfMemory> {
     out.push_all(text.as_bytes())
 }

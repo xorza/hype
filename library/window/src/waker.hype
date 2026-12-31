@@ -17,8 +17,8 @@ unsafe impl Send for Waker { }
 unsafe impl Sync for Waker { }
 
 impl Waker {
-    pub fn new(heap: Heap, alarm: Alarm) -> Waker {
-        Waker(shared: place(heap, Shared(holders: Atomic.new(1), alarm: alarm.move())), heap:)
+    pub fn new(heap: Heap, alarm: Alarm) -> Result<Waker, OutOfMemory> {
+        Ok(Waker(shared: place(heap, Shared(holders: Atomic.new(1), alarm: alarm.move()))?, heap:))
     }
 
     export fn wake(self: &Self) {

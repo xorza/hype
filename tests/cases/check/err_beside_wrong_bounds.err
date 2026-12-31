@@ -1,21 +1,21 @@
-src/main.hype:5:13: error: `put` is not declared
-fn wrong<T: put>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+src/main.hype:6:13: error: `put` is not declared
+fn wrong<T: put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
             ^^^
-src/main.hype:6:20: error: `put` is not declared
-fn half<T: Shape + put>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+src/main.hype:8:20: error: `put` is not declared
+fn half<T: Shape + put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
                    ^^^
-src/main.hype:11:30: error: `short` ends while a reference to it is still used
+src/main.hype:14:30: error: `short` ends while a reference to it is still used
     good(shelf, Side(length: &short))
                              ^^^^^^
-src/main.hype:12:1: note: it ends here
+src/main.hype:15:1: note: it ends here
 }
 ^
-src/main.hype:21:32: error: `Missing` is not declared
-fn d(shelf: &mut Shelf, other: Missing) {
+src/main.hype:24:32: error: `Missing` is not declared
+fn d(shelf: &mut Shelf, other: Missing) -> Result<(), OutOfMemory> {
                                ^^^^^^^
-src/main.hype:26:9: error: `P` is not declared
+src/main.hype:30:9: error: `P` is not declared
 impl<T: P> Put<T> for Shelf {
         ^
-src/main.hype:30:13: error: `put` is not declared
-fn later<T: put>(shelf: &mut Shelf, x: T) { run(move || shelf.kept = Box.new(shelf.heap, x.move())) }
+src/main.hype:35:13: error: `put` is not declared
+fn later<T: put>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { run(move || { shelf.kept = Box.new(shelf.heap, x.move())?
             ^^^

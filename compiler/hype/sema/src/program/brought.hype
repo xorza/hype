@@ -35,63 +35,67 @@ impl Brought {
         }
     }
 
-    export fn entities(self: &Self, heap: Heap) -> Vec<Entity> {
+    export fn entities(self: &Self, heap: Heap) -> Result<Vec<Entity>, OutOfMemory> {
         mut all = Vec<Entity>.new(heap)
         for one in &self.of {
             if *one is Some(one) {
-                all.push(one)
+                all.push(one)?
             }
         }
-        all
+        Ok(all.move())
     }
 
     /// The remark that a `use` of one of them brings it into the file of `from`, where there are any.
-    pub fn note(self: &Self, program: &Program, from: ModuleId) -> Option<Note> {
-        let all = self.entities(program.heap)
+    pub fn note(
+        self: &Self,
+        program: &Program,
+        from: ModuleId,
+    ) -> Result<Option<Note>, OutOfMemory> {
+        let all = self.entities(program.heap)?
         if all.is_empty() {
-            return None
+            return Ok(None)
         }
         mut message = String.new(program.heap)
         for nth in 0..all.len() {
             let before = if nth == 0 { "" } else if nth + 1 < all.len() { ", " } else { " or " }
-            let path = used_path(program, from, all[nth]) else { panic("the package names it") }
-            message.append("${before}`use ${path}`")
+            let path = used_path(program, from, all[nth])? else { panic("the package names it") }
+            message.append("${before}`use ${path}`")?
         }
-        message.append(" brings it")
-        Some(Note(message: message.move(), location: None))
+        message.append(" brings it")?
+        Ok(Some(Note(message: message.move(), location: None)))
     }
 }
 
 /// The modules that `from` may name something of, itself aside: those of its package, of the library, and of what its
 /// manifest states, in this order.
-fn modules_named(program: &Program, from: ModuleId) -> Vec<ModuleId> {
+fn modules_named(program: &Program, from: ModuleId) -> Result<Vec<ModuleId>, OutOfMemory> {
     let own = program.sources.modules[from].package
-    mut packages = Vec.from(program.heap, [own])
-    for (package:, ..) in &packages_named(program, own) {
+    mut packages = Vec.from(program.heap, [own])?
+    for (package:, ..) in &packages_named(program, own)? {
         // A manifest may name one package twice.
         if !packages.as_slice().contains(package) {
-            packages.push(*package)
+            packages.push(*package)?
         }
     }
     mut modules = Vec<ModuleId>.new(program.heap)
     for package in &packages {
         for (value: module, ..) in &program.sources.packages[*package].modules {
             if *module != from {
-                modules.push(*module)
+                modules.push(*module)?
             }
         }
     }
-    modules
+    Ok(modules.move())
 }
 
 /// What has the name at `at`, which nothing declares there: items, and modules where a dot stands after it.
-pub fn named(program: &Program, at: Location) -> Brought {
+pub fn named(program: &Program, at: Location) -> Result<Brought, OutOfMemory> {
     mut found = Brought.new()
-    let from = program.sources.module_of(at.file) else { return found }
+    let from = program.sources.module_of(at.file) else { return Ok(found) }
     let file = &program.sources.files()[at.file]
-    let name = program.symbols.find(file.slice(at.span)) else { return found }
+    let name = program.symbols.find(file.slice(at.span)) else { return Ok(found) }
     let is_before_dot = file.text()[at.span.end()..].trim_start().starts_with('.')
-    for module in &modules_named(program, from) {
+    for module in &modules_named(program, from)? {
         let Module(path:, items:, ..) = &program.sources.modules[*module]
         if is_before_dot && program.paths[*path].last() == Some(&name) {
             found.add(.Module(*module))
@@ -100,13 +104,17 @@ pub fn named(program: &Program, at: Location) -> Brought {
             found.add(.Def(*def))
         }
     }
-    found
+    Ok(found)
 }
 
 /// The traits with a function `name` that the file of `from` does not name, and may.
-pub fn traits_with(program: &Program, from: ModuleId, name: Symbol) -> Vec<DefId> {
+pub fn traits_with(
+    program: &Program,
+    from: ModuleId,
+    name: Symbol,
+) -> Result<Vec<DefId>, OutOfMemory> {
     mut found = Vec<DefId>.new(program.heap)
-    for module in &modules_named(program, from) {
+    for module in &modules_named(program, from)? {
         for (key: of, value: def) in &program.sources.modules[*module].items {
             if program.defs[*def].kind == .Trait &&
                     program.members.item(*def, name) is Some(item) &&
@@ -114,11 +122,11 @@ pub fn traits_with(program: &Program, from: ModuleId, name: Symbol) -> Vec<DefId
                     is_seen(program, from, *def) &&
                     !program.sources.modules[from].declares(*of) &&
                     program.sources.prelude.get(of) != Some(def) {
-                found.push(*def)
+                found.push(*def)?
             }
         }
     }
-    found
+    Ok(found.move())
 }
 
 fn is_seen(program: &Program, from: ModuleId, def: DefId) -> bool {

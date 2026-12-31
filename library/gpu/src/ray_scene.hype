@@ -59,7 +59,11 @@ impl RayScene {
         if instances_max > RAY_INSTANCES_MAX {
             panic("the scene `${label}` has more than ${RAY_INSTANCES_MAX} meshes")
         }
-        let (handle:, place:) = device.take_rays(&.Scene(instances_max))?
+        device.expect()?
+        let (handle:, place:) = device.take_rays(&.Scene(instances_max)) catch error {
+            device.forget()
+            fail error
+        }
         Ok(RayScene(device:, handle:, place:, options:))
     }
 

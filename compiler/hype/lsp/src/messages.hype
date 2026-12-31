@@ -5,23 +5,23 @@
 use serial.json
 
 /// The first message of an editor, of which `abilities` are the members.
-pub fn start(heap: Heap, abilities: &Str) -> String {
+pub fn start(heap: Heap, abilities: &Str) -> Result<String, OutOfMemory> {
     String.from(
         heap,
         "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{${abilities}}}}",
     )
 }
 
-pub fn open(heap: Heap, name: &Str, version: usize, text: &Str) -> String {
-    let (name:, text:) = (name: uri_of(heap, name), text: written(heap, text))
+pub fn open(heap: Heap, name: &Str, version: usize, text: &Str) -> Result<String, OutOfMemory> {
+    let (name:, text:) = (name: uri_of(heap, name)?, text: written(heap, text)?)
     String.from(
         heap,
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${name}\",\"version\":${version},\"text\":${text}}}}",
     )
 }
 
-pub fn change(heap: Heap, name: &Str, version: usize, text: &Str) -> String {
-    let (name:, text:) = (name: uri_of(heap, name), text: written(heap, text))
+pub fn change(heap: Heap, name: &Str, version: usize, text: &Str) -> Result<String, OutOfMemory> {
+    let (name:, text:) = (name: uri_of(heap, name)?, text: written(heap, text)?)
     String.from(
         heap,
         "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"${name}\",\"version\":${version}},\"contentChanges\":[{\"text\":${text}}]}}",
@@ -29,8 +29,8 @@ pub fn change(heap: Heap, name: &Str, version: usize, text: &Str) -> String {
 }
 
 /// Tells `method`, as `didClose`, of the document `name` and no more.
-pub fn tell(heap: Heap, method: &Str, name: &Str) -> String {
-    let name = uri_of(heap, name)
+pub fn tell(heap: Heap, method: &Str, name: &Str) -> Result<String, OutOfMemory> {
+    let name = uri_of(heap, name)?
     String.from(
         heap,
         "{\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"${name}\"}}}",
@@ -38,7 +38,7 @@ pub fn tell(heap: Heap, method: &Str, name: &Str) -> String {
 }
 
 /// The request 7, `method` of the document `name`, with the members `more` beside it, which start with a comma.
-pub fn ask(heap: Heap, method: &Str, name: &Str, more: &Str) -> String {
+pub fn ask(heap: Heap, method: &Str, name: &Str, more: &Str) -> Result<String, OutOfMemory> {
     ask_as(heap, 7, method, name, more)
 }
 
@@ -50,16 +50,22 @@ pub fn ask_at(
     line: usize,
     character: usize,
     more: &Str,
-) -> String {
+) -> Result<String, OutOfMemory> {
     let more = String.from(
         heap,
         ",\"position\":{\"line\":${line},\"character\":${character}}${more}",
-    )
+    )?
     ask(heap, method, name, &more)
 }
 
-pub fn ask_as(heap: Heap, id: usize, method: &Str, name: &Str, more: &Str) -> String {
-    let name = uri_of(heap, name)
+pub fn ask_as(
+    heap: Heap,
+    id: usize,
+    method: &Str,
+    name: &Str,
+    more: &Str,
+) -> Result<String, OutOfMemory> {
+    let name = uri_of(heap, name)?
     String.from(
         heap,
         "{\"id\":${id},\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"${name}\"}${more}}}",
@@ -67,7 +73,7 @@ pub fn ask_as(heap: Heap, id: usize, method: &Str, name: &Str, more: &Str) -> St
 }
 
 /// Asks for what the workspaces declare by the name `query`.
-pub fn search(heap: Heap, query: &Str) -> String {
+pub fn search(heap: Heap, query: &Str) -> Result<String, OutOfMemory> {
     String.from(
         heap,
         "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"${query}\"}}",
@@ -75,16 +81,20 @@ pub fn search(heap: Heap, query: &Str) -> String {
 }
 
 /// The answer to the request 7.
-pub fn result(heap: Heap, result: &Str) -> String {
+pub fn result(heap: Heap, result: &Str) -> Result<String, OutOfMemory> {
     String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${result}}")
 }
 
-fn uri_of(heap: Heap, name: &Str) -> String {
+fn uri_of(heap: Heap, name: &Str) -> Result<String, OutOfMemory> {
     let scheme = if name.starts_with('/') { "file://" } else { "" }
     String.from(heap, "${scheme}${name}")
 }
 
 /// A text as JSON has it.
-fn written(heap: Heap, text: &Str) -> String {
-    json.write(heap, &text, .OneLine) catch _ { panic("a text is no float") }
+fn written(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
+    match json.write(heap, &text, .OneLine) {
+        Ok(text) => Ok(text.move()),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => panic("a text is no float"),
+    }
 }

@@ -97,12 +97,12 @@ test "a line after one that was torn stands on its own" fn(heap: Heap) {
             writes += 1
             let whole = Str.from_bytes(bytes) else { fail .NotUtf8 }
             if whole.len() > room {
-                disk.append(&whole[..room])
+                disk.append(&whole[..room])?
                 room = 0
                 fail .NoSpace
             }
             room -= whole.len()
-            disk.append(whole)
+            disk.append(whole)?
             Ok(())
         })
     }
@@ -110,10 +110,10 @@ test "a line after one that was torn stands on its own" fn(heap: Heap) {
     assert(writes == 6)
 }
 
-test "nothing follows a piece that could not be written" fn(heap: Heap) {
+test "nothing follows a piece that could not be written" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut long = String.new(heap)
     for _ in 0..LINE_LEN {
-        long.append("abc")
+        long.append("abc")?
     }
     let none = Named(of: &())
     let record = Record(level: .Info, text: &long, fields: &none)
@@ -124,4 +124,5 @@ test "nothing follows a piece that could not be written" fn(heap: Heap) {
     })
     assert(told == Err(.NoSpace))
     assert(writes == 1)
+    Ok(())
 }

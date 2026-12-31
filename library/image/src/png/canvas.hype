@@ -31,18 +31,23 @@ pub struct Canvas<T, A: Alloc = Heap> {
 pub trait Sample: Copy {
     fn zero() -> Self
     /// Puts the samples of a row with these bytes at the end of `into`.
-    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<Self, A>)
+    fn put_row<A: Alloc>(
+        layout: &Layout,
+        row: &[u8],
+        width: usize,
+        into: &mut Vec<Self, A>,
+    ) -> Result<(), OutOfMemory>
 }
 
 impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
-    pub fn new(alloc: A, layout: &Layout) -> Canvas<T, A> {
+    pub fn new(alloc: A, layout: &Layout) -> Result<Canvas<T, A>, OutOfMemory> {
         let header = layout.header
         let count = usize.from(header.width) * usize.from(header.height) * layout.channels().count()
         mut samples = Vec<T>.new(alloc)
         if header.is_interlaced {
-            samples.resize(count, T.zero())
+            samples.resize(count, T.zero())?
         } else {
-            samples.reserve(count)
+            samples.reserve(count)?
         }
         let row_len = header.row_len(header.width) + SPARE
         mut canvas = Canvas(
@@ -50,17 +55,17 @@ impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
             layout:,
             samples: samples.move(),
             pass_row: Vec.new(alloc),
-            bytes: Vec.filled(alloc, 1 + row_len, 0),
-            row: Vec.filled(alloc, row_len, 0),
-            above: Vec.filled(alloc, row_len, 0),
+            bytes: Vec.filled(alloc, 1 + row_len, 0)?,
+            row: Vec.filled(alloc, row_len, 0)?,
+            above: Vec.filled(alloc, row_len, 0)?,
             filled: 0,
             pass: 0,
             width: 0,
             height: 0,
             y: 0,
         )
-        canvas.start_pass()
-        canvas.move()
+        canvas.start_pass()?
+        Ok(canvas.move())
     }
 
     pub fn into_samples(self: Self) -> Vec<T, A> {
@@ -73,7 +78,7 @@ impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
     }
 
     /// Goes on to the next pass that has a pixel, from the one that this is.
-    fn start_pass(self: &mut Self) {
+    fn start_pass(self: &mut Self) -> Result<(), OutOfMemory> {
         let header = self.layout.header
         for (at:, item: pass) in header.passes().iter().enumerate() {
             let (width:, height:) = pass.size_in(header)
@@ -83,15 +88,16 @@ impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
                 self.height = height
                 self.y = 0
                 self.above.clear()
-                self.above.resize(self.row.len(), 0)
-                return
+                self.above.resize(self.row.len(), 0)?
+                return Ok(())
             }
         }
         self.pass = header.passes().len()
+        Ok(())
     }
 
     /// Takes the next bytes that were packed. What follows the last row is passed over, as libpng does. Whether each row has a filter that there is.
-    pub fn take(self: &mut Self, bytes: &[u8]) -> bool {
+    pub fn take(self: &mut Self, bytes: &[u8]) -> Result<bool, OutOfMemory> {
         mut at = 0_usize
         while at < bytes.len() && !self.is_done() {
             let row_len = 1 + self.layout.header.row_len(self.width)
@@ -102,31 +108,31 @@ impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
             at += len
             self.filled += len
             if self.filled == row_len {
-                if !self.end_row(row_len - 1) {
-                    return false
+                if !self.end_row(row_len - 1)? {
+                    return Ok(false)
                 }
             }
         }
-        true
+        Ok(true)
     }
 
-    fn end_row(self: &mut Self, row_len: usize) -> bool {
+    fn end_row(self: &mut Self, row_len: usize) -> Result<bool, OutOfMemory> {
         let header = self.layout.header
         let pixel_len = (header.pixel_bits() + 7) / 8
         let len = row_len + SPARE
         let row = &mut self.row.as_mut_slice()[..len]
         let bytes = &self.bytes.as_slice()[1..1 + len]
         if !filter.undo(self.bytes[0], bytes, &self.above.as_slice()[..len], row, pixel_len) {
-            return false
+            return Ok(false)
         }
         let row = &self.row.as_slice()[..row_len]
         let width = usize.from(self.width)
         if header.is_interlaced {
             self.pass_row.clear()
-            T.put_row(self.layout, row, width, &mut self.pass_row)
+            T.put_row(self.layout, row, width, &mut self.pass_row)?
             self.spread()
         } else {
-            T.put_row(self.layout, row, width, &mut self.samples)
+            T.put_row(self.layout, row, width, &mut self.samples)?
         }
         let row = replace(&mut self.row, Vec.new(self.alloc))
         self.row = replace(&mut self.above, row.move())
@@ -134,9 +140,9 @@ impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
         self.y += 1
         if self.y == self.height {
             self.pass += 1
-            self.start_pass()
+            self.start_pass()?
         }
-        true
+        Ok(true)
     }
 
     /// Puts the pixels of a row of a pass where they belong.
@@ -158,32 +164,38 @@ impl Sample for u8 {
         0
     }
 
-    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8, A>) {
+    fn put_row<A: Alloc>(
+        layout: &Layout,
+        row: &[u8],
+        width: usize,
+        into: &mut Vec<u8, A>,
+    ) -> Result<(), OutOfMemory> {
         let depth = usize.from(layout.header.depth)
         match layout.header.kind {
-            .Palette if layout.palette.has_alpha => put_colors<4>(layout, row, width, into),
-            .Palette => put_colors<3>(layout, row, width, into),
+            .Palette if layout.palette.has_alpha => put_colors<4>(layout, row, width, into)?,
+            .Palette => put_colors<3>(layout, row, width, into)?,
             .Gray if depth < 8 || layout.clear is Some(_) => {
                 // What the highest number is multiplied by to give 255.
                 let scale = 255 / u8.wrapping_from((1_u32 << u32.from(depth)) - 1)
                 for x in 0..width {
                     let gray = narrow(row, x, depth)
-                    into.push(gray * scale)
+                    into.push(gray * scale)?
                     if layout.clear is Some(clear) {
-                        into.push(if u16.from(gray) == clear[0] { 0 } else { 255 })
+                        into.push(if u16.from(gray) == clear[0] { 0 } else { 255 })?
                     }
                 }
             },
             .Rgb if layout.clear is Some(clear) => for x in 0..width {
                 let pixel = &row[x * 3..x * 3 + 3]
-                into.push_all(pixel)
+                into.push_all(pixel)?
                 let is_clear = u16.from(pixel[0]) == clear[0] &&
                     u16.from(pixel[1]) == clear[1] &&
                     u16.from(pixel[2]) == clear[2]
-                into.push(if is_clear { 0 } else { 255 })
+                into.push(if is_clear { 0 } else { 255 })?
             },
-            _ => into.push_all(row),
+            _ => into.push_all(row)?,
         }
+        Ok(())
     }
 }
 
@@ -192,10 +204,10 @@ fn put_colors<COUNT: usize, A: Alloc>(
     row: &[u8],
     width: usize,
     into: &mut Vec<u8, A>,
-) {
+) -> Result<(), OutOfMemory> {
     let depth = usize.from(layout.header.depth)
     let start = into.len()
-    into.resize(start + width * COUNT, 0)
+    into.resize(start + width * COUNT, 0)?
     let to = &mut into.as_mut_slice()[start..]
     for x in 0..width {
         let number = if depth == 8 { row[x] } else { narrow(row, x, depth) }
@@ -204,6 +216,7 @@ fn put_colors<COUNT: usize, A: Alloc>(
             to[x * COUNT + nth] = color[nth]
         }
     }
+    Ok(())
 }
 
 /// The number at `x` of a row of so many bits each, 8 at the most, the first one in the highest bits.
@@ -218,21 +231,27 @@ impl Sample for u16 {
         0
     }
 
-    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u16, A>) {
+    fn put_row<A: Alloc>(
+        layout: &Layout,
+        row: &[u8],
+        width: usize,
+        into: &mut Vec<u16, A>,
+    ) -> Result<(), OutOfMemory> {
         let clear = layout.clear else {
-            put_wide(row, into)
-            return
+            put_wide(row, into)?
+            return Ok(())
         }
         let count = row.len() / 2 / width
         for x in 0..width {
             mut is_clear = true
             for nth in 0..count {
                 let sample = wide(row, x * count + nth)
-                into.push(sample)
+                into.push(sample)?
                 is_clear = is_clear && clear[nth] == sample
             }
-            into.push(if is_clear { 0 } else { 65_535 })
+            into.push(if is_clear { 0 } else { 65_535 })?
         }
+        Ok(())
     }
 }
 
@@ -243,10 +262,10 @@ fn wide(row: &[u8], nth: usize) -> u16 {
 /// Which byte goes where for the lower one of each number to be the first.
 comptime LOW_FIRST: Array<u8, 16> = [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14]
 
-fn put_wide<A: Alloc>(row: &[u8], into: &mut Vec<u16, A>) {
+fn put_wide<A: Alloc>(row: &[u8], into: &mut Vec<u16, A>) -> Result<(), OutOfMemory> {
     let count = row.len() / 2
     let start = into.len()
-    into.resize(start + count, 0)
+    into.resize(start + count, 0)?
     let to = &mut into.as_mut_slice()[start..]
     mut at = 0_usize
     while count - at >= 8 {
@@ -258,4 +277,5 @@ fn put_wide<A: Alloc>(row: &[u8], into: &mut Vec<u16, A>) {
         to[at] = wide(row, at)
         at += 1
     }
+    Ok(())
 }

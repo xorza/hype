@@ -37,11 +37,15 @@ pub struct Solved {
 impl Solved {
     /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
-    local fn solve(heap: Heap, of: CheckedBody, constraints: Constraints) -> Self {
+    local fn solve(
+        heap: Heap,
+        of: CheckedBody,
+        constraints: Constraints,
+    ) -> Result<Self, OutOfMemory> {
         let Constraints(regions:, region_count:, all:, loans:, params:, parts:, ..) =
             constraints.move()
         let mir = of.mir
-        let points = Points.new(heap, mir)
+        let points = Points.new(heap, mir)?
 
         // Those of one local stay in the order of what makes them.
         mut ordered = loans.move().into_rows()
@@ -52,41 +56,42 @@ impl Solved {
             }
         })
         mut loan_starts = Vec<usize>.new(heap)
-        loan_starts.reserve(mir.locals.len() + 1)
+        loan_starts.reserve(mir.locals.len() + 1)?
         mut next = 0_usize
         for local in mir.locals.ids() {
-            loan_starts.push(next)
+            loan_starts.push(next)?
             while next < ordered.len() && ordered[next].place.local == local {
                 next += 1
             }
         }
-        loan_starts.push(next)
+        loan_starts.push(next)?
         mut loans = Table<Loan>.new(heap)
         mut loan_at = Map<usize, LoanId>.new(heap)
         mut two_phase = Map<LocalId, LoanId>.new(heap)
         for loan in ordered.move() {
-            let id = loans.push(loan)
-            loan_at.insert(points.index(loan.at), id)
+            let id = loans.push(loan)?
+            loan_at.insert(points.index(loan.at), id)?
             if loan.borrow == .TwoPhase {
-                two_phase.insert(loan.holder, id)
+                two_phase.insert(loan.holder, id)?
             }
         }
 
-        let live = live_runs(heap, mir, of.destroying, &points, &regions)
+        let live = live_runs(heap, mir, of.destroying, &points, &regions)?
         let values = RegionValues.solve(heap, region_count, &all, |region, runs| {
             if region.index() < regions.universal_count() {
                 let end = points.end(region).index()
-                runs.push(Run.new(0, points.count()))
-                runs.push(Run.new(end, end + 1))
+                runs.push(Run.new(0, points.count()))?
+                runs.push(Run.new(end, end + 1))?
             } else if regions.is_of_local(region) {
-                runs.push_all(live.of(regions.local_of(region)))
+                runs.push_all(live.of(regions.local_of(region)))?
             }
-        })
+            Ok(())
+        })?
 
         mut loan_ends = Vec<(element: Id<Element>, loan: LoanId)>.new(heap)
         for loan in loans.ids() {
             for run in values.runs(loans[loan].region) {
-                loan_ends.push((element: Id.new(run.end()), loan:))
+                loan_ends.push((element: Id.new(run.end()), loan:))?
             }
         }
         loan_ends.as_mut_slice().sort_by(|a, b| {
@@ -95,19 +100,21 @@ impl Solved {
                 order => order,
             }
         })
-        Solved(
-            points: points.move(),
-            regions: regions.move(),
-            region_count:,
-            values: values.move(),
-            constraints: all.move(),
-            loans: loans.move(),
-            loan_starts: loan_starts.move(),
-            loan_ends: loan_ends.move(),
-            loan_at: loan_at.move(),
-            two_phase: two_phase.move(),
-            params: params.move(),
-            parts: parts.move(),
+        Ok(
+            Solved(
+                points: points.move(),
+                regions: regions.move(),
+                region_count:,
+                values: values.move(),
+                constraints: all.move(),
+                loans: loans.move(),
+                loan_starts: loan_starts.move(),
+                loan_ends: loan_ends.move(),
+                loan_at: loan_at.move(),
+                two_phase: two_phase.move(),
+                params: params.move(),
+                parts: parts.move(),
+            ),
         )
     }
 

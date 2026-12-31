@@ -5,10 +5,11 @@ bb0:
     _0 = (*_1).t
     return
 main.<Quiet as Out>.put
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: &Quiet self
     _2: i64 x
 bb0:
+    _0 = Result<(), OutOfMemory>.Ok(value: ())
     return
 main.Clock.STEP
     _0: i64
@@ -38,44 +39,106 @@ bb1:
     StorageDead(_2)
     return
 main.both
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: i64 x
     _2: &impl Clock Clock
     _3: &dyn Out Out
-    _4: ()
-    _5: i64 t
+    _4: Result<(), OutOfMemory>
+    _5: () ?
+    _6: u8
+    _7: ()
+    _8: OutOfMemory ?
+    _9: i64 t
 bb0:
     StorageLive(_4)
     _4 = call main.Out.put<dyn main.Out>(_3, _1) -> bb1
 bb1:
-    StorageDead(_4)
-    StorageLive(_5)
-    _5 = call main.Clock.tick<impl Clock>(_2) -> bb2
+    _6 = discriminant(_4)
+    switch _6 [0: bb2, else: bb4]
 bb2:
+    StorageLive(_5)
+    _5 = move (_4 as Ok).value
+    Deinit(_4)
+    goto bb3
+bb3:
+    StorageLive(_7)
+    _7 = _5
+    StorageDead(_7)
     StorageDead(_5)
+    goto bb7
+bb4:
+    StorageLive(_8)
+    _8 = move (_4 as Err).error
+    Deinit(_4)
+    goto bb5
+bb5:
+    _0 = Result<(), OutOfMemory>.Err(error: _8)
+    drop _8 -> bb6
+bb6:
+    StorageDead(_8)
+    StorageDead(_4)
+    return
+bb7:
+    StorageDead(_4)
+    StorageLive(_9)
+    _9 = call main.Clock.tick<impl Clock>(_2) -> bb8
+bb8:
+    _0 = Result<(), OutOfMemory>.Ok(value: ())
+    StorageDead(_9)
     return
 main.both<main.Fake>
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: i64 x
     _2: &Fake Clock
     _3: &dyn Out Out
-    _4: ()
-    _5: i64 t
+    _4: Result<(), OutOfMemory>
+    _5: () ?
+    _6: u8
+    _7: ()
+    _8: OutOfMemory ?
+    _9: i64 t
 bb0:
     StorageLive(_4)
     _4 = call slot 1 of _3(_1) -> bb1
 bb1:
-    StorageDead(_4)
-    StorageLive(_5)
-    _5 = call main.Clock.tick<main.Fake>(_2) -> bb2
+    _6 = discriminant(_4)
+    switch _6 [0: bb2, else: bb4]
 bb2:
+    StorageLive(_5)
+    _5 = move (_4 as Ok).value
+    Deinit(_4)
+    goto bb3
+bb3:
+    StorageLive(_7)
+    _7 = _5
+    StorageDead(_7)
     StorageDead(_5)
+    goto bb7
+bb4:
+    StorageLive(_8)
+    _8 = move (_4 as Err).error
+    Deinit(_4)
+    goto bb5
+bb5:
+    _0 = Result<(), OutOfMemory>.Err(error: _8)
+    drop _8 -> bb6
+bb6:
+    StorageDead(_8)
+    StorageDead(_4)
+    return
+bb7:
+    StorageDead(_4)
+    StorageLive(_9)
+    _9 = call main.Clock.tick<main.Fake>(_2) -> bb8
+bb8:
+    _0 = Result<(), OutOfMemory>.Ok(value: ())
+    StorageDead(_9)
     return
 main.call
-    _0: ()
-    _1: &fn{dyn Out}(i64) f
+    _0: Result<(), OutOfMemory>
+    _1: &fn{dyn Out}(i64) -> Result<(), OutOfMemory> f
     _2: &impl Out Out
-    _3: &fn{dyn Out}(i64)
+    _3: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>
     _4: &dyn Out
 bb0:
     StorageLive(_3)
@@ -88,10 +151,10 @@ bb1:
     StorageDead(_3)
     return
 main.call<main.Quiet>
-    _0: ()
-    _1: &fn{dyn Out}(i64) f
+    _0: Result<(), OutOfMemory>
+    _1: &fn{dyn Out}(i64) -> Result<(), OutOfMemory> f
     _2: &Quiet Out
-    _3: &fn{dyn Out}(i64)
+    _3: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>
     _4: &dyn Out
 bb0:
     StorageLive(_3)
@@ -149,18 +212,27 @@ bb1:
     StorageDead(_2)
     return
 main.start
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: Quiet
     _2: Quiet Out
     _3: &Quiet Out
     _4: Fake
     _5: Fake Clock
     _6: &Fake Clock
-    _7: &Fake
-    _8: &dyn Out
-    _9: ()
-    _10: &fn{dyn Out}(i64)
-    _11: &main.start.{closure#0}
+    _7: Result<(), OutOfMemory>
+    _8: &Fake
+    _9: &dyn Out
+    _10: () ?
+    _11: u8
+    _12: ()
+    _13: OutOfMemory ?
+    _14: Result<(), OutOfMemory>
+    _15: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>
+    _16: &main.start.{closure#0}
+    _17: () ?
+    _18: u8
+    _19: ()
+    _20: OutOfMemory ?
 bb0:
     StorageLive(_1)
     _1 = Quiet()
@@ -179,40 +251,114 @@ bb2:
     StorageLive(_6)
     _6 = &_5
     StorageLive(_7)
-    _7 = _6
     StorageLive(_8)
-    _8 = Erase(_3 as dyn Out)
+    _8 = _6
     StorageLive(_9)
-    _9 = call main.both<main.Fake>(2_i64, _7, _8) -> bb3
+    _9 = Erase(_3 as dyn Out)
+    _7 = call main.both<main.Fake>(2_i64, _8, _9) -> bb3
 bb3:
+    _11 = discriminant(_7)
+    switch _11 [0: bb4, else: bb6]
+bb4:
+    StorageLive(_10)
+    _10 = move (_7 as Ok).value
+    Deinit(_7)
+    goto bb5
+bb5:
+    StorageLive(_12)
+    _12 = _10
+    StorageDead(_12)
+    StorageDead(_10)
+    goto bb11
+bb6:
+    StorageLive(_13)
+    _13 = move (_7 as Err).error
+    Deinit(_7)
+    goto bb7
+bb7:
+    _0 = Result<(), OutOfMemory>.Err(error: _13)
+    drop _13 -> bb8
+bb8:
+    StorageDead(_13)
     StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
     StorageDead(_6)
-    drop _5 -> bb4
-bb4:
+    drop _5 -> bb9
+bb9:
     StorageDead(_5)
-    goto bb5
-bb5:
     StorageDead(_4)
-    StorageLive(_10)
-    StorageLive(_11)
-    _11 = &const () ""
-    _10 = Erase(_11 as fn{dyn Out}(i64))
-    _0 = call main.call<main.Quiet>(_10, _3) -> bb6
-bb6:
-    StorageDead(_11)
-    StorageDead(_10)
     StorageDead(_3)
-    drop _2 -> bb7
-bb7:
+    drop _2 -> bb10
+bb10:
     StorageDead(_2)
-    goto bb8
-bb8:
     StorageDead(_1)
     return
+bb11:
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    drop _5 -> bb12
+bb12:
+    StorageDead(_5)
+    goto bb13
+bb13:
+    StorageDead(_4)
+    StorageLive(_14)
+    StorageLive(_15)
+    StorageLive(_16)
+    _16 = &const () ""
+    _15 = Erase(_16 as fn{dyn Out}(i64) -> Result<(), OutOfMemory>)
+    _14 = call main.call<main.Quiet>(_15, _3) -> bb14
+bb14:
+    _18 = discriminant(_14)
+    switch _18 [0: bb15, else: bb17]
+bb15:
+    StorageLive(_17)
+    _17 = move (_14 as Ok).value
+    Deinit(_14)
+    goto bb16
+bb16:
+    StorageLive(_19)
+    _19 = _17
+    StorageDead(_19)
+    StorageDead(_17)
+    goto bb21
+bb17:
+    StorageLive(_20)
+    _20 = move (_14 as Err).error
+    Deinit(_14)
+    goto bb18
+bb18:
+    _0 = Result<(), OutOfMemory>.Err(error: _20)
+    drop _20 -> bb19
+bb19:
+    StorageDead(_20)
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_3)
+    drop _2 -> bb20
+bb20:
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+bb21:
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_3)
+    drop _2 -> bb22
+bb22:
+    StorageDead(_2)
+    goto bb23
+bb23:
+    StorageDead(_1)
+    _0 = Result<(), OutOfMemory>.Ok(value: ())
+    return
 main.start.{closure#0}
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: &main.start.{closure#0} captures
     _2: i64 x
     _3: &dyn Out Out

@@ -25,7 +25,7 @@ comptime RUNS_MAX = 1_000_usize
 impl Bench {
     /// Times the calls of `job`. What it gives counts as used, so the work stays, and ends in the time
     /// as well.
-    export fn run<T>(self: Self, job: &mut fn() -> T) {
+    export fn run<T>(self: Self, job: &mut fn() -> T) -> Result<(), OutOfMemory> {
         let job = hidden(job)
         with Clock = SystemClock() {
             turn(self.heap, CALLS_MAX, |calls| {
@@ -33,20 +33,25 @@ impl Bench {
                 for _ in 0..calls {
                     hidden(job()).drop()
                 }
-                start.past()
-            }).tell()
+                Ok(start.past())
+            })?.tell()
         }
+        Ok(())
     }
 
     /// Times the calls of `job`, each with an input that `make` made for it. Neither the making nor the end
     /// of an input is in the time.
-    export fn run_on<I, T>(self: Self, make: &mut fn() -> I, job: &mut fn(&mut I) -> T) {
+    export fn run_on<I, T>(
+        self: Self,
+        make: &mut fn() -> Result<I, OutOfMemory>,
+        job: &mut fn(&mut I) -> T,
+    ) -> Result<(), OutOfMemory> {
         let job = hidden(job)
         mut inputs = Vec<I>.new(self.heap)
         with Clock = SystemClock() {
             turn(self.heap, INPUTS_MAX, |calls| {
                 for _ in 0..calls {
-                    inputs.push(make())
+                    inputs.push(make()?)?
                 }
                 let start = Reading.new()
                 for input in &mut inputs {
@@ -54,9 +59,10 @@ impl Bench {
                 }
                 let ran = start.past()
                 inputs.clear()
-                ran
-            }).tell()
+                Ok(ran)
+            })?.tell()
         }
+        Ok(())
     }
 }
 
@@ -121,11 +127,15 @@ impl Turn {
 
 /// Runs for a while as a processor grows warm and the calls of a run are counted out, and then for as long in runs
 /// that count.
-fn turn{Clock}(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn {
+fn turn{Clock}(
+    heap: Heap,
+    calls_max: u64,
+    run: &mut fn(u64) -> Result<Ran, OutOfMemory>,
+) -> Result<Turn, OutOfMemory> {
     let is_warm = Clock.now() + TURN
     mut calls = 1_u64
     loop {
-        calls = next_calls(calls, run(calls).ns, calls_max)
+        calls = next_calls(calls, run(calls)?.ns, calls_max)
         if Clock.now() >= is_warm {
             break
         }
@@ -134,8 +144,8 @@ fn turn{Clock}(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn {
     mut runs_ns = Vec<u64>.new(heap)
     mut allocations = 0_u64
     loop {
-        let ran = run(calls)
-        runs_ns.push(ran.ns)
+        let ran = run(calls)?
+        runs_ns.push(ran.ns)?
         allocations += ran.allocations
         if runs_ns.len() == RUNS_MAX || Clock.now() >= end {
             break
@@ -144,10 +154,12 @@ fn turn{Clock}(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn {
     runs_ns.as_mut_slice().sort()
     let count = runs_ns.len()
     let middle = runs_ns[(count - 1) / 2] + runs_ns[count / 2]
-    Turn(
-        call_ns: f64.from(middle) / 2.0 / f64.from(calls),
-        allocations:,
-        calls: calls * u64.from(count),
+    Ok(
+        Turn(
+            call_ns: f64.from(middle) / 2.0 / f64.from(calls),
+            allocations:,
+            calls: calls * u64.from(count),
+        ),
     )
 }
 
@@ -181,7 +193,7 @@ test "a run has as many calls as take a millisecond" {
     }
 }
 
-test "a turn gives the median of its runs" fn(heap: Heap) {
+test "a turn gives the median of its runs" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let clock = SetClock.at(Time.from_unix(0, 0))
     mut nth = 0_u64
     mut counts = Vec<u64>.new(heap)
@@ -189,12 +201,12 @@ test "a turn gives the median of its runs" fn(heap: Heap) {
     let found = with Clock = &clock {
         turn(heap, CALLS_MAX, |calls| {
             nth += 1
-            counts.push(calls)
+            counts.push(calls)?
             let is_slow = Clock.now().ns >= TURN.ns && nth % 2 == 0
             let took = calls * (if is_slow { 6_000 } else { 2_000 })
             clock.advance(Duration(ns: i64.from(took)))
-            Ran(ns: took, allocations: calls * 3)
-        })
+            Ok(Ran(ns: took, allocations: calls * 3))
+        })?
     }
     assert(&counts.as_slice()[..5] == &[1_u64, 10, 100, 500, 500])
     // 0.222 ms and 100 runs of 1 ms before it counts, and then 25 of 3 ms and 25 of 1 ms.
@@ -202,25 +214,27 @@ test "a turn gives the median of its runs" fn(heap: Heap) {
     assert(found.call_ns == 4_000.0)
     assert(found.calls == 25_000)
     assert(found.allocations == 75_000)
+    Ok(())
 }
 
-test "what is hidden is itself" fn(heap: Heap) {
+test "what is hidden is itself" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(hidden(7_u8) == 7)
-    let text = String.from(heap, "a text")
+    let text = String.from(heap, "a text")?
     assert(hidden(text.as_str()) == "a text")
     assert(hidden(text.move()).as_str() == "a text")
     hidden(())
+    Ok(())
 }
 
-bench "a call of nothing" fn(bench: Bench) {
+bench "a call of nothing" fn(bench: Bench) -> Result<(), OutOfMemory> {
     bench.move().run(|| { })
 }
 
-bench "a block of the heap" fn(heap: Heap, bench: Bench) {
+bench "a block of the heap" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     bench.move().run(|| Vec.filled(heap, 16, 0_u8))
 }
 
-bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) {
+bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     bench
         .move()
         .run_on(

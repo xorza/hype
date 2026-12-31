@@ -17,57 +17,57 @@ comptime ON_ITS_SIDE: Array<u8, 22> = [
 ]
 
 /// Slopes with some grain, as of a sky and what is before it.
-fn photo(heap: Heap) -> Image {
+fn photo(heap: Heap) -> Result<Image, OutOfMemory> {
     mut samples = Vec<u8>.new(heap)
-    samples.reserve(WIDTH * HEIGHT * 3)
+    samples.reserve(WIDTH * HEIGHT * 3)?
     mut seed = 1_u32
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345)
             let grain = usize.from(seed >> 28)
             for color in 0..3_usize {
-                samples.push(u8.wrapping_from((x + y * color) / 16 + grain))
+                samples.push(u8.wrapping_from((x + y * color) / 16 + grain))?
             }
         }
     }
-    Image.new(u32.from(WIDTH), u32.from(HEIGHT), .Rgb, .Bits8(samples.move()))
+    Ok(Image.new(u32.from(WIDTH), u32.from(HEIGHT), .Rgb, .Bits8(samples.move())))
 }
 
-fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) {
-    let file = jpeg.write(heap, &photo(heap), 85) catch _ { panic("a JPEG has it") }
-    mut turned = Vec<u8>.from_slice(heap, &file.as_slice()[..2])
+fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) -> Result<(), OutOfMemory> {
+    let file = jpeg.write(heap, &photo(heap)?, 85) catch _ { panic("a JPEG has it") }
+    mut turned = Vec<u8>.from_slice(heap, &file.as_slice()[..2])?
     if is_on_its_side {
-        turned.push_all(&[0xff, 0xe1, 0, 2 + 6 + 22])
-        turned.push_all("Exif\0\0".as_bytes())
-        turned.push_all(&ON_ITS_SIDE)
+        turned.push_all(&[0xff, 0xe1, 0, 2 + 6 + 22])?
+        turned.push_all("Exif\0\0".as_bytes())?
+        turned.push_all(&ON_ITS_SIDE)?
     }
-    turned.push_all(&file.as_slice()[2..])
+    turned.push_all(&file.as_slice()[2..])?
     bench.move().run(|| jpeg.read(heap, &turned, ReadLimits()) catch _ { panic("it was written") })
 }
 
-bench "a JPEG is read" fn(heap: Heap, bench: Bench) {
+bench "a JPEG is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     read_jpeg(heap, bench.move(), false)
 }
 
-bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) {
+bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     read_jpeg(heap, bench.move(), true)
 }
 
-fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) {
-    mut file = png.write(heap, &photo(heap), .Fast)
+fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) -> Result<(), OutOfMemory> {
+    mut file = png.write(heap, &photo(heap)?, .Fast)?
     if is_on_its_side {
         // Before the end, of 12 bytes.
         file.truncate(file.len() - 12)
-        put_chunk(&mut file, "eXIf", &ON_ITS_SIDE)
-        put_chunk(&mut file, "IEND", &[])
+        put_chunk(&mut file, "eXIf", &ON_ITS_SIDE)?
+        put_chunk(&mut file, "IEND", &[])?
     }
     bench.move().run(|| png.read(heap, &file, ReadLimits()) catch _ { panic("it was written") })
 }
 
-bench "a PNG is read" fn(heap: Heap, bench: Bench) {
+bench "a PNG is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     read_png(heap, bench.move(), false)
 }
 
-bench "a PNG on its side is read" fn(heap: Heap, bench: Bench) {
+bench "a PNG on its side is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     read_png(heap, bench.move(), true)
 }

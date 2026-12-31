@@ -90,17 +90,18 @@ fn variants() {
 }
 
 // What an impl gives with no reference is constant data.
-fn kept(heap: Heap) {
+fn kept(heap: Heap) -> Result<(), OutOfMemory> {
     mut peek = Peek.new(Digits())
     {
-        let text = String.from(heap, "text")
+        let text = String.from(heap, "text")?
         peek.held = Some(text.as_str())
     }
     peek.held = Some("text")
     let made = {
-        let text = String.from(heap, "text")
+        let text = String.from(heap, "text")?
         Peek(iter: Digits(), held: Some(text.as_str()))
     }
+    Ok(())
 }
 
 struct Refs<T> { value: T }

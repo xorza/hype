@@ -2,6 +2,7 @@
 
 use link.build_id.build_id
 use link.identity.ID_LEN
+use packages.or_absent.or_absent
 use std.env.Env
 use std.fs.{File, Fs}
 
@@ -9,32 +10,36 @@ use std.fs.{File, Fs}
 comptime PIECE_LEN: usize = 64 << 10
 
 /// The id that the linker gave this executable, or `None` where it cannot be read.
-pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Option<Array<u8, ID_LEN>> {
-    let path = Env.executable(heap) catch _ { return None }
+pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Result<Option<Array<u8, ID_LEN>>, OutOfMemory> {
+    let path = or_absent(Env.executable(heap))? else { return Ok(None) }
     of_executable(heap, &path)
 }
 
-fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
-    let file = File.open{Fs}(path, .Read) catch _ { return None }
+fn of_executable{Fs}(heap: Heap, path: &Str) -> Result<Option<Array<u8, ID_LEN>>, OutOfMemory> {
+    let file = match File.open{Fs}(path, .Read) {
+        Ok(file) => file.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => return Ok(None),
+    }
     defer file.move().close{Fs}()
     mut start = Vec<u8>.new(heap)
-    mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)
+    mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)?
     mut needed = PIECE_LEN
     loop {
         while start.len() < needed {
-            let len = file.read{Fs}(&mut piece) catch _ { return None }
+            let len = or_absent(file.read{Fs}(&mut piece))? else { return Ok(None) }
             if len == 0 {
                 break
             }
-            start.push_all(&piece[..len])
+            start.push_all(&piece[..len])?
         }
         match build_id(&start) {
-            .Known(id) => return Some(id),
-            .Unknown => return None,
+            .Known(id) => return Ok(Some(id)),
+            .Unknown => return Ok(None),
             .Past(len) => {
                 assert(len > start.len())
                 if start.len() < needed {
-                    return None
+                    return Ok(None)
                 }
                 needed = len
             },
@@ -42,10 +47,13 @@ fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
     }
 }
 
-test "an executable of this compiler tells its id" fn{Env, Fs}(heap: Heap) {
+test "an executable of this compiler tells its id" fn{Env, Fs}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // This test's own.
-    assert(of_this_compiler(heap) is Some(_))
-    assert(of_executable(heap, "package.hon") is None)
-    assert(of_executable(heap, "src") is None)
-    assert(of_executable(heap, "none") is None)
+    assert(of_this_compiler(heap)? is Some(_))
+    assert(of_executable(heap, "package.hon")? is None)
+    assert(of_executable(heap, "src")? is None)
+    assert(of_executable(heap, "none")? is None)
+    Ok(())
 }

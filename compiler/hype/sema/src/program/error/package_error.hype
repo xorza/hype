@@ -47,30 +47,30 @@ pub enum PackageError {
 }
 
 impl PackageError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, place:) = match *self {
             .Manifest(file:, error:) => return error.diagnostic(program.heap, file),
             .PackageTwice(package:, first:) => {
                 let (name:, at:) = named(program, package)
-                notes = note(program, "the first is here", named(program, first).at)
+                notes = note(program, "the first is here", named(program, first).at)?
                 (
                     message: String.from(
                         program.heap,
                         "another package of this build has the name `${name}`",
-                    ),
+                    )?,
                     place: Place.Span(at),
                 )
             },
             .GrantsMissing(file) => return missing_grants(program, file),
             .GrantOfOthers(package:, file:, taken:) => {
-                notes = note(program, "it is taken here", taken)
+                notes = note(program, "it is taken here", taken)?
                 let name = named(program, package).name
                 (
                     message: String.from(
                         program.heap,
                         "`${name}` is allowed what it does by its name, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
-                    ),
+                    )?,
                     place: .File(file),
                 )
             },
@@ -78,51 +78,51 @@ impl PackageError {
                 let message = String.from(
                     program.heap,
                     "`${program.symbols[part]}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
-                )
+                )?
                 (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .OptionsModule(module) => {
                 let message = String.from(
                     program.heap,
                     "the module `options` is the options that `package.hon` declares, so no file is it too",
-                )
+                )?
                 (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .UnsafeOfNothing(at) => (
                 message: String.from(
                     program.heap,
                     "this package has no `unsafe` code, so nobody need allow it any",
-                ),
+                )?,
                 place: .Span(at),
             ),
             .LibraryName(package) => {
                 let message = String.from(
                     program.heap,
                     "the library has this name, and every package has it already: only a member of the workspace of what is built takes its place",
-                )
+                )?
                 (message: message.move(), place: .Span(named(program, package).at))
             },
             .LibraryModule(module) => {
                 let message = String.from(
                     program.heap,
                     "`core` and `std` start a path in the packages that every other one has, so no module of a package's own is named so",
-                )
+                )?
                 (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .OptionUnknown(at:, package:) => (
                 message: String.from(
                     program.heap,
                     "`${named(program, package).name}` has no option `${text_at(program, at)}`",
-                ),
+                )?,
                 place: .Span(at),
             ),
             .OptionTwice(at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "the option `${text_at(program, at)}` is set twice",
-                    ),
+                    )?,
                     place: .Span(at),
                 )
             },
@@ -130,7 +130,7 @@ impl PackageError {
                 message: String.from(
                     program.heap,
                     "the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are",
-                ),
+                )?,
                 place: .Span(at),
             ),
             .DependencyNamesModule(at:, module:) => {
@@ -138,7 +138,7 @@ impl PackageError {
                 let message = String.from(
                     program.heap,
                     "the dependency `${text_at(program, at)}` has the name the module in `${file}` starts with",
-                )
+                )?
                 (message: message.move(), place: .Span(at))
             },
             .SharesModuleName(at:, module:) => {
@@ -147,12 +147,12 @@ impl PackageError {
                     message: String.from(
                         program.heap,
                         "`${text_at(program, at)}` is also the module in `${file}`",
-                    ),
+                    )?,
                     place: .Span(at),
                 )
             },
         }
-        Diagnostic(severity: .Error, message: message.move(), place:, notes: notes.move())
+        Ok(Diagnostic(severity: .Error, message: message.move(), place:, notes: notes.move()))
     }
 }
 

@@ -35,7 +35,7 @@ export fn write<A: Alloc + Copy, B: Alloc + Copy>(
     alloc: A,
     image: &Image<B>,
     effort: Effort,
-) -> Vec<u8, A> {
+) -> Result<Vec<u8, A>, OutOfMemory> {
     write_file(alloc, image, effort)
 }
 
@@ -45,14 +45,19 @@ fn samples_of<T: Sample, A: Alloc + Copy>(
 ) -> Result<Vec<T, A>, ImageError> {
     let header = parts.layout.header
     let count = parts.layout.channels().count()
-    mut canvas = Canvas<T>.new(alloc, &parts.layout)
-    mut unpacker = Unpacker.new(alloc, .Zlib)
+    mut canvas = Canvas<T>.new(alloc, &parts.layout)?
+    mut unpacker = Unpacker.new(alloc, .Zlib)?
     for chunk in &parts.data {
         mut read = 0_usize
         loop {
-            let step = unpacker.step(&chunk.data[read..]) catch _ { fail .Malformed(chunk.at) }
+            let step = unpacker.step(&chunk.data[read..]) catch why {
+                fail match why {
+                    .OutOfMemory => .OutOfMemory,
+                    _ => .Malformed(chunk.at),
+                }
+            }
             read += step.read
-            if !canvas.take(step.bytes) || step.is_done && !canvas.is_done() {
+            if !canvas.take(step.bytes)? || step.is_done && !canvas.is_done() {
                 fail .Malformed(chunk.at)
             }
             if step.is_done {
@@ -63,7 +68,7 @@ fn samples_of<T: Sample, A: Alloc + Copy>(
                         header.width,
                         header.height,
                         count,
-                    ),
+                    )?,
                 )
             }
             if step.bytes.is_empty() {

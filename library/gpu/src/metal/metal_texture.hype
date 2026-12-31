@@ -40,7 +40,9 @@ pub unsafe fn new_image(
         usage |= metal.MTLTextureUsageShaderWrite
     }
     unsafe {
+        let number = metal_handles.new(driver.heap, Image(options: Id(), texture: Id()))?
         let info = driver.methods.object.of(class("MTLTextureDescriptor\0"))
+        metal_handles.value_at<Image>(number).options = info
         (set.setTextureType_.call)(info, set.setTextureType_.name, kind)
         (set.setPixelFormat_.call)(info, set.setPixelFormat_.name, number_of(options.format))
         (set.setWidth_.call)(info, set.setWidth_.name, usize.from(options.size.width))
@@ -60,7 +62,7 @@ pub unsafe fn new_image(
             metal.MTLHazardTrackingModeUntracked,
         )
         (set.setUsage_.call)(info, set.setUsage_.name, usage)
-        Ok(ImageHandle(number: metal_handles.new(driver.heap, Image(options: info, texture: Id()))))
+        Ok(ImageHandle(number:))
     }
 }
 

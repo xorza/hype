@@ -19,6 +19,7 @@ use program.names.instance_path
 use program.package.PackageId
 use program.package_proof.{PackageProof, prove}
 use program.progress.{Checking, Progress}
+use program.reported.or_reported
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
@@ -31,7 +32,7 @@ use source.source_file.{FileId, file_of}
 /// A program with a syntax error is not checked: a tree with a part missing is not what
 /// was written, and an error found in it could be an error of the tree alone. As Go's
 /// compiler stops after the parser where a file does not parse.
-export fn check(program: &mut Program) {
+export fn check(program: &mut Program) -> Result<(), OutOfMemory> {
     check_into(program, RUN)
 }
 
@@ -44,71 +45,81 @@ export fn keep_hir(program: &mut Program) {
 }
 
 /// Appends the bodies of a checked program for which [`keep_hir`] was asked.
-export fn append_hir(program: &mut Program, out: &mut String) {
+export fn append_hir(program: &mut Program, out: &mut String) -> Result<(), OutOfMemory> {
     append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), out)
 }
 
 /// As [`check`], to other limits: a test lowers one to reach it.
-pub fn check_into(program: &mut Program, limits: Limits) {
-    read_program(program, limits)
-    assert(check_more(program, || false))
+pub fn check_into(program: &mut Program, limits: Limits) -> Result<(), OutOfMemory> {
+    read_program(program, limits)?
+    assert(check_more(program, || false)?)
+    Ok(())
 }
 
 /// Checks the bodies in a file of `program` that are not checked yet, and its imports, once the declarations are read,
 /// until `pause` says to stop, asked before each body. Gives whether it is through.
-export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
-    let module = program.sources.module_of(file) else { return true }
+export fn check_file(
+    program: &mut Program,
+    file: FileId,
+    pause: &mut fn() -> bool,
+) -> Result<bool, OutOfMemory> {
+    let module = program.sources.module_of(file) else { return Ok(true) }
     let package = program.sources.modules[module].package
     let end = match &program.progress {
         .Checking(checking) => checking.end,
         // Where the check is through they were checked with the rest, but for those of a package that it left at being right.
         .Done(checking) if program.is_taken(package) => checking.end,
-        _ => return true,
+        _ => return Ok(true),
     }
     {
-        mut checker = Checker.new(program, module)
+        mut checker = Checker.new(program, module)?
         for index in 0..end {
             let def = DefId.new(index)
             if checker.names.program.defs[def].module != module {
                 continue
             }
             if pause() {
-                return false
+                return Ok(false)
             }
-            definition(&mut checker, def)
+            definition(&mut checker, def)?
         }
     }
     if &mut program.progress is .Checking(checking) && !checking.import_checked.contains(module) {
         checking.import_checked.insert(module)
-        warn_unread_imports(program, module)
+        warn_unread_imports(program, module)?
     }
-    true
+    Ok(true)
 }
 
 /// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
-export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
+export fn check_cursor(
+    program: &mut Program,
+    file: FileId,
+    offset: usize,
+) -> Result<(), OutOfMemory> {
     // A library that is not what the compiler asks for has no body to check.
     let end = match &program.progress {
         .Checking(checking) => checking.end,
-        _ => return,
+        _ => return Ok(()),
     }
-    let module = program.sources.module_of(file) else { return }
-    mut checker = Checker.new(program, module)
+    let module = program.sources.module_of(file) else { return Ok(()) }
+    mut checker = Checker.new(program, module)?
     for index in 0..end {
         let def = checker.names.program.defs[DefId.new(index)]
         if def.module == module {
             let at = checker.names.program.node_location(file, def.node).span
             if at.start() <= offset && offset < at.end() {
-                definition(&mut checker, DefId.new(index))
+                definition(&mut checker, DefId.new(index))?
             }
         }
     }
+    Ok(())
 }
 
 /// Goes on with the check, in the order of its [parts](Checking) and in each in that the program is written in,
 /// until all is checked or `pause` says to stop, asked before each body, each default, the imports of each
 /// module, and each instance. Gives whether it is through.
-export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
+export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> Result<bool, OutOfMemory> {
     // It is set again where the check is left, so nothing is worked on twice.
     mut checking = match replace(&mut program.progress, .Working) {
         .Unread | .Reading(..) => panic("the declarations are read first"),
@@ -116,78 +127,83 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
         .Checking(checking) => checking.move(),
         through => {
             program.progress = through.move()
-            return true
+            return Ok(true)
         },
     }
     loop {
-        if !check_part(program, &mut checking, pause) {
+        if !check_part(program, &mut checking, pause)? {
             program.progress = .Checking(checking.move())
-            return false
+            return Ok(false)
         }
         if !checking.go_on(program) {
             break
         }
     }
     if !checking.is_held {
-        hold_to_grants(program)
+        hold_to_grants(program)?
         checking.is_held = true
     }
     program.told.assert_paid()
     program.progress = .Done(checking.move())
-    true
+    Ok(true)
 }
 
 /// Has those of `packages` that are [proven](program.package.BodiesKnown) checked as the others are, by [`check_more`]: an editor may ask
 /// for each place that names a thing, and some may be in a body that nothing reaches.
-export fn check_proven(program: &mut Program, packages: &[PackageId]) {
+export fn check_proven(program: &mut Program, packages: &[PackageId]) -> Result<(), OutOfMemory> {
     mut added = Set<PackageId>.new(program.heap)
     for package in packages {
         if &mut program.sources.packages[*package].bodies is .Proven(proven) &&
                 !proven.is_checked_too {
             proven.is_checked_too = true
-            added.insert(*package).drop()
+            added.insert(*package)?.drop()
         }
     }
     if added.is_empty() {
-        return
+        return Ok(())
     }
     program.progress = match replace(&mut program.progress, .Working) {
         .Checking(mut checking) => {
             checking.left = in_order(program, |package| {
                 added.contains(&package) || checking.left.contains(&package)
-            })
+            })?
             Progress.Checking(checking.move())
         },
         .Done(mut checking) => {
-            checking.left = in_order(program, |package| added.contains(&package))
+            checking.left = in_order(program, |package| added.contains(&package))?
             assert(checking.go_on(program))
             Progress.Checking(checking.move())
         },
         // Nothing says yet what is left, or nothing is checked.
         before => before.move(),
     }
+    Ok(())
 }
 
 /// Goes on with the check of one part. Gives whether it is through.
-fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -> bool) -> bool {
+fn check_part(
+    program: &mut Program,
+    checking: &mut Checking,
+    pause: &mut fn() -> bool,
+) -> Result<bool, OutOfMemory> {
     let first = program.sources.modules.ids().next() else { unreachable() }
     let part = checking.part
     if checking.step is .Bodies(next) {
-        if check_definitions(Checker.new(program, first), part, next, checking.end, pause) is
+        if check_definitions(Checker.new(program, first)?, part, next, checking.end, pause)? is
                 Some(next) {
             checking.step = .Bodies(next)
-            return false
+            return Ok(false)
         }
         checking.step = .Defaults(0)
     }
     if checking.step is .Defaults(next) {
-        if check_defaults(program, part, next, pause) is Some(next) {
+        if check_defaults(program, part, next, pause)? is Some(next) {
             checking.step = .Defaults(next)
-            return false
+            return Ok(false)
         }
-        entries(program, part)
-        refuse_dyns(&mut Resolver.new(program, first), 0)
-        checking.reach.begin(program, part)
+        entries(program, part)?
+        refuse_dyns(&mut Resolver.new(program, first), 0)?
+        checking.reach.begin(program, part)?
         checking.step = .Imports(0)
     }
     if checking.step is .Imports(next) {
@@ -201,23 +217,23 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
             }
             if pause() {
                 checking.step = .Imports(index)
-                return false
+                return Ok(false)
             }
             checking.import_checked.insert(module)
-            warn_unread_imports(program, module)
+            warn_unread_imports(program, module)?
         }
         checking.step = .Instances
     }
-    let reached = checking.reach.run(program, pause) else { return false }
+    let reached = checking.reach.run(program, pause)? else { return Ok(false) }
     // One with an error is reported, so what is not reached is not asked for.
     if reached is Err(_) {
         program.assert_reported().drop()
     }
     let is_laid = if reached is Err(_) || part is .Built && program.has_error() {
-        leave_out_frames(program)
+        leave_out_frames(program)?
         false
     } else {
-        lay_out_frames(program, part) is Ok(_)
+        or_reported(lay_out_frames(program, part))? is Ok(_)
     }
     match part {
         .Built => program.layouts.end_program(),
@@ -230,13 +246,13 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
             }
         },
     }
-    true
+    Ok(true)
 }
 
 /// A program of two modules, each with an error, an import that nothing reads, an instance and a comptime value.
 @when(test)
-fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
-    (mut program:, let package:) = empty_program(heap)
+fn two_modules(heap: Heap) -> Result<(program: Program, b: FileId), OutOfMemory> {
+    (mut program:, let package:) = empty_program(heap)?
     let main = "
         use b.{same, SIZE, Spare}
         pub comptime TWICE = SIZE + SIZE
@@ -252,34 +268,40 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
         pub fn same<T>(x: T) -> T { x }
         fn wrong() -> u8 { true }
     "
-    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
-    let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b))
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?.drop()
+    let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b)?)?
     let b = program.sources.modules[b].file
-    (program: program.move(), b:)
+    Ok((program: program.move(), b:))
 }
 
-test "a program with no module has nothing to check" fn(heap: Heap) {
-    (mut program:, ..) = empty_program(heap)
-    read_program(&mut program, RUN)
-    assert(check_more(&mut program, || panic("nothing is checked")))
-    assert(diagnostics(&program).is_empty())
+test "a program with no module has nothing to check" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    (mut program:, ..) = empty_program(heap)?
+    read_program(&mut program, RUN)?
+    assert(check_more(&mut program, || panic("nothing is checked"))?)
+    assert(diagnostics(&program)?.is_empty())
+    Ok(())
 }
 
-test "a program with a syntax error is checked no further" fn(heap: Heap) {
-    (mut program:, let package:) = empty_program(heap)
+test "a program with a syntax error is checked no further" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    (mut program:, let package:) = empty_program(heap)?
     let main = "fn main() { let a: bool = 1_u8 }\nfn"
-    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
-    read_program(&mut program, RUN)
+    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?
+    read_program(&mut program, RUN)?
     assert(program.progress is .Stopped)
     let main = program.sources.modules[main].file
-    assert(check_file(&mut program, main, || panic("nothing is checked")))
-    assert(check_more(&mut program, || panic("nothing is checked")))
+    assert(check_file(&mut program, main, || panic("nothing is checked"))?)
+    assert(check_more(&mut program, || panic("nothing is checked"))?)
     assert(program.progress is .Stopped)
     assert(!program.is_sound())
+    Ok(())
 }
 
-test "a file is checked once, however often it is asked for" fn(heap: Heap) {
-    (mut program:, let package:) = empty_program(heap)
+test "a file is checked once, however often it is asked for" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    (mut program:, let package:) = empty_program(heap)?
     // The bound asks any reference of what the impl gives, which has one alone.
     let main = "
         trait Put<T> { fn put(self: &mut Self, value: T) }
@@ -290,25 +312,26 @@ test "a file is checked once, however often it is asked for" fn(heap: Heap) {
         impl Kept for A { type Kept = Slot<&i64> }
         fn main() { let a: bool = 1_u8 }
     "
-    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
+    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?
     let main = program.sources.modules[main].file
-    read_program(&mut program, RUN)
+    read_program(&mut program, RUN)?
     for _ in 0..2_usize {
-        assert(check_file(&mut program, main, || false))
+        assert(check_file(&mut program, main, || false)?)
         assert(program.told.errors().len() == 2)
     }
+    Ok(())
 }
 
-test "a check in steps finds what one at once does" fn(heap: Heap) {
-    mut (program: whole, ..) = two_modules(heap)
-    check(&mut whole)
+test "a check in steps finds what one at once does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut (program: whole, ..) = two_modules(heap)?
+    check(&mut whole)?
 
-    (program: mut stepped, let b:) = two_modules(heap)
-    read_program(&mut stepped, RUN)
+    (program: mut stepped, let b:) = two_modules(heap)?
+    read_program(&mut stepped, RUN)?
     // One that is told to stop at once checks nothing.
-    assert(!check_file(&mut stepped, b, || true))
-    assert(rendered(&stepped).is_empty())
-    assert(check_file(&mut stepped, b, || false))
+    assert(!check_file(&mut stepped, b, || true)?)
+    assert(rendered(&stepped)?.is_empty())
+    assert(check_file(&mut stepped, b, || false)?)
     // What is told of one file is of that file alone.
     let told = "
         src/b.hype:1:10: warning: nothing in this file reads `TWICE`
@@ -319,9 +342,9 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
                            ^^^^
 
     "
-    assert(rendered(&stepped).as_str() == told)
-    assert(check_file(&mut stepped, b, || false))
-    assert(rendered(&stepped).as_str() == told)
+    assert(rendered(&stepped)?.as_str() == told)
+    assert(check_file(&mut stepped, b, || false)?)
+    assert(rendered(&stepped)?.as_str() == told)
 
     // It is asked before each step: every other time it says to stop.
     mut step_count = 0_usize
@@ -329,14 +352,15 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     while !check_more(&mut stepped, || {
         is_over = !is_over
         is_over
-    }) {
+    })? {
         step_count += 1
     }
     // One before each of the six definitions, the imports of the module that is not looked at yet, and the bodies of the
     // two comptime values, which are walked last, as nothing else with a body has no error.
     assert(step_count == 9)
-    assert(rendered(&stepped) == rendered(&whole))
-    assert(check_more(&mut stepped, || true))
+    assert(rendered(&stepped)? == rendered(&whole)?)
+    assert(check_more(&mut stepped, || true)?)
+    Ok(())
 }
 
 /// When what is proven is asked to be checked too.
@@ -344,7 +368,9 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
 @derive(Copy, Eq)
 enum Asked { Not, Before, Amid, After }
 
-test "a dependency is checked after what the program reaches, unless it is proven" fn(heap: Heap) {
+test "a dependency is checked after what the program reaches, unless it is proven" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let main = "
         use lib.lib.reached
         fn main() { reached(1_i32).drop() }
@@ -371,41 +397,42 @@ test "a dependency is checked after what the program reaches, unless it is prove
         (is_proven: true, asked: .After, error:, made: all),
     ]
     for (is_proven:, asked:, error:, made:) in &cases {
-        (mut program:, let package:) = dependent_program(heap, main, lib)
+        (mut program:, let package:) = dependent_program(heap, main, lib)?
         if *is_proven {
             let proof = PackageProof(package:, effects: Vec.new(heap), bodies: Vec.new(heap))
-            prove(&mut program, proof.move())
+            prove(&mut program, proof.move())?
         }
         if *asked == .Before {
-            check_proven(&mut program, &[package])
+            check_proven(&mut program, &[package])?
         }
-        read_program(&mut program, RUN)
+        read_program(&mut program, RUN)?
         if *asked == .Amid {
             mut count = 0_usize
             assert(
                 !check_more(&mut program, || {
                     count += 1
                     count == 2
-                }),
+                })?,
             )
-            check_proven(&mut program, &[package])
+            check_proven(&mut program, &[package])?
         }
-        assert(check_more(&mut program, || false))
+        assert(check_more(&mut program, || false)?)
         if *asked == .After {
             assert(program.is_sound())
-            check_proven(&mut program, &[package])
+            check_proven(&mut program, &[package])?
             assert(!program.is_sound())
-            assert(check_more(&mut program, || false))
+            assert(check_more(&mut program, || false)?)
         }
-        assert(rendered(&program).as_str() == *error)
+        assert(rendered(&program)?.as_str() == *error)
         mut names = String.new(heap)
         for MadeInstance(instance:, ..) in program.instances.made() {
             let instance = program.instances[*instance]
             let is_generic = !program.types.args[instance.args].is_empty()
             if is_generic && program.package_of(instance.def) == package {
-                names.append("${instance_path(&program, instance)}\n")
+                names.append("${instance_path(&program, instance)}\n")?
             }
         }
         assert(names.as_str() == *made)
     }
+    Ok(())
 }

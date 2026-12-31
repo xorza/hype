@@ -30,10 +30,14 @@ impl Body {
         Body(of: of.move(), unpacking: None)
     }
 
-    /// The same, unpacked as it is read.
-    pub fn unpacked(self: Self, heap: Heap, by: PackedBy) -> Body {
+    /// The same, unpacked as it is read. It is closed where there is no memory for that.
+    pub fn unpacked{Net}(self: Self, heap: Heap, by: PackedBy) -> Result<Body, OutOfMemory> {
+        let unpacking = Unpacking.new(heap, by) catch error {
+            self.move().close()
+            fail error
+        }
         let Body(of:, ..) = self.move()
-        Body(of: of.move(), unpacking: Some(Unpacking.new(heap, by)))
+        Ok(Body(of: of.move(), unpacking: Some(unpacking.move())))
     }
 
     pub fn way(self: &Self) -> Way {
@@ -76,9 +80,9 @@ impl Body {
             if room > bytes.len() {
                 // So what came moves seldom. Who announces more than there is memory for has to send some of it first.
                 if left is Some(_) && length >= TRUSTED_FROM {
-                    bytes.reserve(min(length * TRUSTED_TIMES - 1, most) + 1 - bytes.len())
+                    bytes.reserve(min(length * TRUSTED_TIMES - 1, most) + 1 - bytes.len())?
                 }
-                bytes.resize(room, 0_u8)
+                bytes.resize(room, 0_u8)?
             }
             let count = self.read(&mut bytes[length..]).await()?
             if count == 0 {

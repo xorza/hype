@@ -37,6 +37,32 @@ export trait Iterator {
         }
     }
 
+    /// As `any`, by a `holds` that needs memory.
+    fn try_any(
+        self: &mut Self,
+        mut holds: &mut fn(Self.Item) -> Result<bool, OutOfMemory>,
+    ) -> Result<bool, OutOfMemory> {
+        loop {
+            let item = self.next() else { return Ok(false) }
+            if holds(item.move())? {
+                return Ok(true)
+            }
+        }
+    }
+
+    /// As `all`, by a `holds` that needs memory.
+    fn try_all(
+        self: &mut Self,
+        mut holds: &mut fn(Self.Item) -> Result<bool, OutOfMemory>,
+    ) -> Result<bool, OutOfMemory> {
+        loop {
+            let item = self.next() else { return Ok(true) }
+            if !holds(item.move())? {
+                return Ok(false)
+            }
+        }
+    }
+
     /// The first that `holds` is true of.
     fn find(self: &mut Self, mut holds: &mut fn(&Self.Item) -> bool) -> Option<Self.Item> {
         loop {
@@ -100,14 +126,14 @@ export trait Iterator {
     }
 
     /// A list of those that are left.
-    fn collect<A: Alloc>(self: Self, alloc: A) -> Vec<Self.Item, A> {
+    fn collect<A: Alloc>(self: Self, alloc: A) -> Result<Vec<Self.Item, A>, OutOfMemory> {
         mut iter = self.move()
         mut list = Vec<Self.Item, A>.new(alloc.move())
-        list.reserve(iter.left_min())
+        list.reserve(iter.left_min())?
         while iter.next() is Some(item) {
-            list.push(item.move())
+            list.push(item.move())?
         }
-        list.move()
+        Ok(list.move())
     }
 }
 

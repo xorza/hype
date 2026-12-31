@@ -24,43 +24,45 @@ impl GivenEnv {
     }
 
     /// Sets the variable `name`, in place of what it was. Whether two names are one is as the system has it.
-    export fn set(self: &mut Self, name: &Str, value: &Str) {
+    export fn set(self: &mut Self, name: &Str, value: &Str) -> Result<(), OutOfMemory> {
         self.put(name, Some(value))
     }
 
     /// Sets the variable `name` to what is not UTF-8, so that to ask for it is an error.
-    export fn set_not_utf8(self: &mut Self, name: &Str) {
+    export fn set_not_utf8(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
         self.put(name, None)
     }
 
     /// The arguments, the program's name the first.
-    export fn set_args(self: &mut Self, args: &[&Str]) {
+    export fn set_args(self: &mut Self, args: &[&Str]) -> Result<(), OutOfMemory> {
         mut list = Vec<&Str>.new(self.heap)
         for arg in args {
-            list.push(kept(self.heap, *arg))
+            list.push(kept(self.heap, *arg)?)?
         }
-        self.args = list.move().into_box().leak()
+        self.args = list.move().into_box()?.leak()
+        Ok(())
     }
 
-    export fn set_executable(self: &mut Self, path: &Str) {
-        self.executable = Some(kept(self.heap, path))
+    export fn set_executable(self: &mut Self, path: &Str) -> Result<(), OutOfMemory> {
+        self.executable = Some(kept(self.heap, path)?)
+        Ok(())
     }
 
     /// None is empty or holds an `=`, as no system has such a name.
-    fn put(self: &mut Self, name: &Str, value: Option<&Str>) {
+    fn put(self: &mut Self, name: &Str, value: Option<&Str>) -> Result<(), OutOfMemory> {
         assert(!name.is_empty())
         assert(!name.contains('='))
         let value: Result<&Str, VarError> = match value {
-            Some(text) => Ok(kept(self.heap, text)),
-            None => Err(VarError()),
+            Some(text) => Ok(kept(self.heap, text)?),
+            None => Err(.NotUtf8),
         }
         for nth in 0..self.vars.len() {
             if program.is_same_variable(self.vars[nth].name.as_bytes(), name.as_bytes()) {
                 self.vars[nth].value = value
-                return
+                return Ok(())
             }
         }
-        self.vars.push(Var(name: kept(self.heap, name), value:))
+        self.vars.push(Var(name: kept(self.heap, name)?, value:))
     }
 }
 
@@ -80,15 +82,15 @@ impl Env for GivenEnv {
     }
 
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
-        Ok(String.from(heap, self.executable else { fail .NotFound }))
+        Ok(String.from(heap, self.executable else { fail .NotFound })?)
     }
 }
 
-fn kept(heap: Heap, text: &Str) -> &Str from static {
-    String.from(heap, text).into_box().leak()
+fn kept(heap: Heap, text: &Str) -> Result<&Str, OutOfMemory> from static {
+    Ok(String.from(heap, text)?.into_box()?.leak())
 }
 
-test "it has what it is given, and at first nothing" fn(heap: Heap) {
+test "it has what it is given, and at first nothing" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut env = GivenEnv.new(heap)
     with Env = &env {
         assert(Env.args() == Ok(&[]))
@@ -96,23 +98,24 @@ test "it has what it is given, and at first nothing" fn(heap: Heap) {
         assert(Env.var("") == Ok(None))
         assert(Env.executable(heap) == Err(.NotFound))
     }
-    let home = String.from(heap, "/home/a")
-    env.set("HOME", &home)
+    let home = String.from(heap, "/home/a")?
+    env.set("HOME", &home)?
     home.drop()
-    env.set("EMPTY", "")
-    env.set("TWICE", "a")
-    env.set("TWICE", "b")
-    env.set_not_utf8("WRONG")
-    env.set_args(&["tool", "a"])
-    env.set_executable("/bin/tool")
+    env.set("EMPTY", "")?
+    env.set("TWICE", "a")?
+    env.set("TWICE", "b")?
+    env.set_not_utf8("WRONG")?
+    env.set_args(&["tool", "a"])?
+    env.set_executable("/bin/tool")?
     with Env = &env {
         assert(Env.var("HOME") == Ok(Some("/home/a")))
         assert(Env.var("EMPTY") == Ok(Some("")))
         assert(Env.var("TWICE") == Ok(Some("b")))
-        assert(Env.var("WRONG") == Err(VarError()))
+        assert(Env.var("WRONG") == Err(.NotUtf8))
         assert(Env.var("PATH") == Ok(None))
         assert(Env.var("home") == Ok(if target.os == .Windows { Some("/home/a") } else { None }))
         assert(Env.args() == Ok(&["tool", "a"]))
-        assert(Env.executable(heap) == Ok(String.from(heap, "/bin/tool")))
+        assert(Env.executable(heap) == Ok(String.from(heap, "/bin/tool")?))
     }
+    Ok(())
 }

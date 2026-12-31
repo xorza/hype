@@ -9,47 +9,53 @@ use mir.lower.late_places.{put_off, reach_last}
 use mir.lower.operands.{is_inert, is_read, named_data}
 use mir.lower.scopes.temp
 
-fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
+fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Result<Place, OutOfMemory> {
     match lowerer.hir.tables.exprs[expr] {
-        .Binding(binding) => binding_place(lowerer, binding),
+        .Binding(binding) => Ok(binding_place(lowerer, binding)),
         .Field(base:, field:) => {
-            let base = place_here(lowerer, heap, base)
+            let base = place_here(lowerer, heap, base)?
             lowerer.builder.part(base, .Field(field))
         },
         .Deref(reference) => {
-            let reference = place_here(lowerer, heap, reference)
+            let reference = place_here(lowerer, heap, reference)?
             lowerer.builder.part(reference, .Deref)
         },
         .Index(base:, index:) => {
-            let base = place_here(lowerer, heap, base)
+            let base = place_here(lowerer, heap, base)?
             let node = lowerer.hir.tables.nodes[expr]
-            let step = Projection.Index(lower_position(lowerer, heap, index))
+            let step = Projection.Index(lower_position(lowerer, heap, index)?)
             if !is_inert(lowerer, index) {
-                check_again(lowerer, base, node)
+                check_again(lowerer, base, node)?
             }
-            check_step(lowerer, base, step, node)
+            check_step(lowerer, base, step, node)?
             lowerer.builder.part(base, step)
         },
         .Slice(base:, start:, end:, limits:) => {
-            let base = place_here(lowerer, heap, base)
+            let base = place_here(lowerer, heap, base)?
             let node = lowerer.hir.tables.nodes[expr]
-            let first = start.map(|start| lower_position(lowerer, heap, start))
-            let last = end.map(|end| lower_position(lowerer, heap, end))
+            let first = match start {
+                Some(start) => Some(lower_position(lowerer, heap, start)?),
+                None => None,
+            }
+            let last = match end {
+                Some(end) => Some(lower_position(lowerer, heap, end)?),
+                None => None,
+            }
             if start is Some(start) && !is_inert(lowerer, start) ||
                     end is Some(end) && !is_inert(lowerer, end) {
-                check_again(lowerer, base, node)
+                check_again(lowerer, base, node)?
             }
-            let step = range_of(lowerer, base, first, last, limits, node)
+            let step = range_of(lowerer, base, first, last, limits, node)?
             lowerer.builder.part(base, step)
         },
         _ => {
             if lowerer.hir.tables.exprs[expr] is .Global(..) | .Constant(..) &&
-                    is_read(lowerer, expr) {
+                    is_read(lowerer, expr)? {
                 return named_data(lowerer, expr)
             }
-            let value = temp(lowerer, lowerer.ty(expr), lowerer.hir.tables.nodes[expr])
-            lowerer.lower(heap, expr, .Init(value))
-            value
+            let value = temp(lowerer, lowerer.ty(expr), lowerer.hir.tables.nodes[expr])?
+            lowerer.lower(heap, expr, .Init(value))?
+            Ok(value)
         },
     }
 }
@@ -57,24 +63,32 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
 /// Where the value of an expression is: a binding's local, a field of a place, what a
 /// reference in a place refers to, or a local of its own the expression is evaluated
 /// into. Nothing comes past where one of `Never` is read.
-local fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
-    if put_off(lowerer, heap, expr) is Some(late) {
+local fn lower_place(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+) -> Result<Place, OutOfMemory> {
+    if put_off(lowerer, heap, expr)? is Some(late) {
         return reach_last(lowerer, late, .Nothing)
     }
     place_here(lowerer, heap, expr)
 }
 
 /// [`lower_place`] of what no call lends that is put off.
-local fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
-    let place = place_named(lowerer, heap, expr)
-    lowerer.stop_after_never(expr)
-    place
+local fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Result<Place, OutOfMemory> {
+    let place = place_named(lowerer, heap, expr)?
+    lowerer.stop_after_never(expr)?
+    Ok(place)
 }
 
 /// A local of its own that holds the value of a position: what an index reads, which nothing
 /// assigns to after it.
-local fn lower_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId) -> LocalId {
-    let place = temp(lowerer, lowerer.ty(position), lowerer.hir.tables.nodes[position])
-    lowerer.lower(heap, position, .Init(place))
-    place.local
+local fn lower_position(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    position: ExprId,
+) -> Result<LocalId, OutOfMemory> {
+    let place = temp(lowerer, lowerer.ty(position), lowerer.hir.tables.nodes[position])?
+    lowerer.lower(heap, position, .Init(place))?
+    Ok(place.local)
 }

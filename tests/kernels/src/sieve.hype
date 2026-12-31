@@ -3,8 +3,8 @@
 use std.bench.{Bench, hidden}
 
 /// How many primes there are below `end`.
-pub fn primes_below(heap: Heap, end: usize) -> usize {
-    mut is_prime = Vec.filled(heap, end, true)
+pub fn primes_below(heap: Heap, end: usize) -> Result<usize, OutOfMemory> {
+    mut is_prime = Vec.filled(heap, end, true)?
     mut count = 0_usize
     for n in 2..end {
         if !is_prime[n] {
@@ -17,10 +17,10 @@ pub fn primes_below(heap: Heap, end: usize) -> usize {
             multiple += n
         }
     }
-    count
+    Ok(count)
 }
 
-test "the primes below a number are counted" fn(heap: Heap) {
+test "the primes below a number are counted" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // 2, 3, 5 and 7 are below 10. The two others are known: <https://oeis.org/A006880>.
     for (end:, count:) in &[
         (end: 0_usize, count: 0_usize),
@@ -30,10 +30,11 @@ test "the primes below a number are counted" fn(heap: Heap) {
         (end: 1000, count: 168),
         (end: 100_000, count: 9592),
     ] {
-        assert(primes_below(heap, *end) == *count)
+        assert(primes_below(heap, *end)? == *count)
     }
+    Ok(())
 }
 
-bench "the primes below 500,000" fn(heap: Heap, bench: Bench) {
+bench "the primes below 500,000" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     bench.move().run(|| primes_below(heap, hidden(500_000)))
 }

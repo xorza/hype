@@ -20,27 +20,28 @@ fn asked(heap: Heap, args: &[&Str]) -> Command {
 }
 
 /// Holds a command line that is none to what is said of it.
-fn refused(heap: Heap, args: &[&Str], command: &Str, expected: &Str) {
+fn refused(heap: Heap, args: &[&Str], command: &Str, expected: &Str) -> Result<(), OutOfMemory> {
     let given = Command.parse(heap, &about(), args) catch stop {
         match &stop {
             .Wrong(error:, command: told) => {
-                assert(String.from(heap, "${error}").as_str() == expected)
+                assert(String.from(heap, "${error}")?.as_str() == expected)
                 assert(told.as_str() == command)
             },
             _ => panic("no help is asked for"),
         }
-        return
+        return Ok(())
     }
     match &given {
         .Format(format) => match format.formatted(heap) {
             Err(.Wrong(error:, command: told)) => {
-                assert(String.from(heap, "${error}").as_str() == expected)
+                assert(String.from(heap, "${error}")?.as_str() == expected)
                 assert(told.as_str() == command)
             },
             _ => panic("`${args[0]}` is a command"),
         },
         _ => panic("`${args[0]}` is a command"),
     }
+    Ok(())
 }
 
 test "a check is of a package for a target" fn(heap: Heap) {
@@ -100,7 +101,7 @@ test "a build is written where it is told" fn(heap: Heap) {
     }
 }
 
-test "what follows two dashes is the program's" fn(heap: Heap) {
+test "what follows two dashes is the program's" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in &[
         (args: ["run"].as_slice(), package: ".", rest: 1_usize),
         (args: &["run", "games/pong"], package: "games/pong", rest: 2),
@@ -111,12 +112,13 @@ test "what follows two dashes is the program's" fn(heap: Heap) {
         match asked(heap, case.args) {
             .Run(run) => {
                 assert(folder(&run.package) == case.package)
-                let rest = run.args.iter().map(|text| text.as_str()).collect(heap)
+                let rest = run.args.iter().map(|text| text.as_str()).collect(heap)?
                 assert(rest.as_slice() == &case.args[case.rest..])
             },
             _ => panic("a run is asked for"),
         }
     }
+    Ok(())
 }
 
 test "a run of tests names them, how many at once and their numbers" fn(heap: Heap) {
@@ -207,11 +209,11 @@ test "a package is formatted or held to be, or a text of the input" fn(heap: Hea
 
 comptime ADDRESS: &Str = "https://example.org/mona/json"
 
-fn address(heap: Heap) -> Repository {
-    Repository.new(heap, ADDRESS) else { panic("an address") }
+fn address(heap: Heap) -> Result<Repository, OutOfMemory> {
+    Ok(Repository.new(heap, ADDRESS)? else { panic("an address") })
 }
 
-test "a package is added from an address" fn(heap: Heap) {
+test "a package is added from an address" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let digits = "0123456789abcdef0123456789abcdef01234567"
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(digits) else { panic("a commit") }
@@ -219,12 +221,12 @@ test "a package is added from an address" fn(heap: Heap) {
     for case in &[
         (
             args: ["add", ADDRESS].as_slice(),
-            asks: Wanted(repository: address(heap), folder: None, label: None, at: None),
+            asks: Wanted(repository: address(heap)?, folder: None, label: None, at: None),
         ),
         (
             args: &["add", "--as", "j", ADDRESS, "--at", "v1.4.0", "library/json"],
             asks: Wanted(
-                repository: address(heap),
+                repository: address(heap)?,
                 folder: Some("library/json"),
                 label: Some("j"),
                 at: Some(.Tag(version)),
@@ -233,7 +235,7 @@ test "a package is added from an address" fn(heap: Heap) {
         (
             args: &of_commit,
             asks: Wanted(
-                repository: address(heap),
+                repository: address(heap)?,
                 folder: None,
                 label: None,
                 at: Some(.Commit(commit)),
@@ -241,26 +243,28 @@ test "a package is added from an address" fn(heap: Heap) {
         ),
     ] {
         match asked(heap, case.args) {
-            .Add(add) => assert(add.wanted(heap) == case.asks),
+            .Add(add) => assert(add.wanted(heap)? == case.asks),
             _ => panic("an addition is asked for"),
         }
     }
+    Ok(())
 }
 
-test "an update names what moves" fn(heap: Heap) {
+test "an update names what moves" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let args = ["update", "json", "std"]
     for count in &[0_usize, 2] {
         match asked(heap, &args[..*count + 1]) {
             .Update(update) => {
-                let labels = update.labels.iter().map(|text| text.as_str()).collect(heap)
+                let labels = update.labels.iter().map(|text| text.as_str()).collect(heap)?
                 assert(labels.as_slice() == &args[1..*count + 1])
             },
             _ => panic("an update is asked for"),
         }
     }
+    Ok(())
 }
 
-test "a command line that is no command says why" fn(heap: Heap) {
+test "a command line that is no command says why" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in &[
         (
             args: ["check", "a", "b"].as_slice(),
@@ -317,14 +321,15 @@ test "a command line that is no command says why" fn(heap: Heap) {
             says: "`--seed` takes a whole number from 0 to 18446744073709551615, not `-1`",
         ),
     ] {
-        refused(heap, case.args, case.command, case.says)
+        refused(heap, case.args, case.command, case.says)?
     }
-    refused(heap, &[], "hype", "no command")
+    refused(heap, &[], "hype", "no command")?
     for at in &["1.4.0", "v1.4", "main", "0a1b2c3"] {
         let expected = String.from(
             heap,
             "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${*at}`",
-        )
-        refused(heap, &["add", ADDRESS, "--at", *at], "hype add", &expected)
+        )?
+        refused(heap, &["add", ADDRESS, "--at", *at], "hype add", &expected)?
     }
+    Ok(())
 }

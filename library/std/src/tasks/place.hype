@@ -46,15 +46,15 @@ impl Original {
 }
 
 impl Copied {
-    unsafe fn new(heap: Heap, original: Original) -> Copied {
-        unsafe {
+    unsafe fn new(heap: Heap, original: Original) -> Result<Copied, OutOfMemory> {
+        Ok(unsafe {
             // Its size is asked alike by any type.
             let at: *mut async fn() = original.closure.get()
             let size = at.size_of_value()
-            let copy = heap.alloc(size, at.align_of_value())
+            let copy = heap.alloc(size, at.align_of_value())?
             from_parts_mut(copy, size).copy_from(from_parts(original.closure.at(), size))
             Copied(closure: original.closure.moved(copy), heap:)
-        }
+        })
     }
 }
 
@@ -82,23 +82,21 @@ impl<@must_close T> Begun<T> {
 
 impl<@must_close T: Send> Place<T> {
     /// One for runs of `job`, which `call` calls, an `&async fn(Handed<T>) + Sync`: it knows the type of `job`.
-    pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Place<T> {
-        unsafe {
-            let job = Copied.new(heap, job)
-            let call = Copied.new(heap, call)
-            let item: *mut T = heap.alloc(size_of<T>(), align_of<T>()).cast()
+    pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Result<Place<T>, OutOfMemory> {
+        Ok(unsafe {
+            let job = Copied.new(heap, job)?
+            let call = Copied.new(heap, call)?
+            let item: *mut T = heap.alloc(size_of<T>(), align_of<T>())?.cast()
             let begun = Begun(item:, job: job.closure, call: call.closure)
-            Place(
-                item:,
-                run: Box.new(heap, async move || {
-                    let call = begun.call()
-                    call(begun.handed()).await()
-                }),
-                job: job.move(),
-                call: call.move(),
-                heap:,
-            )
-        }
+            let run: Box<async fn() + Send> = Box.new(heap, async move || {
+                let call = begun.call()
+                call(begun.handed()).await()
+            }) catch why {
+                heap.free(item.cast(), size_of<T>(), align_of<T>())
+                fail why
+            }
+            Place(item:, run: run.move(), job: job.move(), call: call.move(), heap:)
+        })
     }
 
     /// The closure that runs the job with `item`, an `&mut async fn()`.

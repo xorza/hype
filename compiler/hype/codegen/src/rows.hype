@@ -50,18 +50,19 @@ impl Rows {
     }
 
     /// Has each row be where its code is now. One whose code is gone gives its place to the next one.
-    pub fn move_places(self: &mut Self, shifts: &Shifts) {
+    pub fn move_places(self: &mut Self, shifts: &Shifts) -> Result<(), OutOfMemory> {
         self.written.clear()
-        self.written.push_all(&self.list)
+        self.written.push_all(&self.list)?
         self.list.clear()
         for nth in 0..self.written.len() {
             let row = self.written[nth]
-            self.push(shifts.now(row.at), row.place)
+            self.push(shifts.now(row.at), row.place)?
         }
+        Ok(())
     }
 
     /// The code from `at` on, up to the next row, was written at `place`.
-    pub fn push(self: &mut Self, at: usize, place: CodePlace) {
+    pub fn push(self: &mut Self, at: usize, place: CodePlace) -> Result<(), OutOfMemory> {
         // A step with no code gives its place to the next one.
         if self.list.last() is Some(last) && last.at == at {
             self.list.pop().drop()
@@ -69,8 +70,9 @@ impl Rows {
         let goes_on = self.list.last() is Some(last) && last.place == place
         // The body begins a row of its own, wherever it is written.
         if self.list.len() < 2 || !goes_on {
-            self.list.push(CodeRow(at:, place:))
+            self.list.push(CodeRow(at:, place:))?
         }
+        Ok(())
     }
 }
 
@@ -79,7 +81,7 @@ fn row(at: usize, source: usize) -> CodeRow {
     CodeRow(at:, place: CodePlace(call: None, source:))
 }
 
-test "a row begins where the place changes" fn(heap: Heap) {
+test "a row begins where the place changes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut rows = Rows.new(heap)
     // The function at 5, its body at 5 too; a step at 9 with no code before one at 7; one
     // at 7 again; a step at 9 with no code before another at 7; and one at 7 of a call's file.
@@ -95,8 +97,9 @@ test "a row begins where the place changes" fn(heap: Heap) {
         of_call,
     ]
     for row in &pushed {
-        rows.push(row.at, row.place)
+        rows.push(row.at, row.place)?
     }
     let list = [row(0, 5), row(8, 5), row(12, 7), of_call]
     assert(rows.list.as_slice() == list.as_slice())
+    Ok(())
 }

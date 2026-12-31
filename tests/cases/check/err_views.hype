@@ -72,10 +72,11 @@ fn kept(heap: Heap) -> &Str {
     let s = String.new(heap)
     &s
 }
-fn grown(mut v: Vec<u8>) {
+fn grown(mut v: Vec<u8>) -> Result<(), OutOfMemory> {
     let seen: &[u8] = &v
-    v.push(1)
+    v.push(1)?
     bytes(seen)
+    Ok(())
 }
 
 fn main() { }

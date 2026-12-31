@@ -29,7 +29,7 @@ comptime FACT_COUNT_MAX = 256_usize
 
 /// Reads the condition of every file, every `impl` block and every definition: the ones in
 /// their scope are known, and no type is read yet.
-pub fn conditions(resolver: &mut Resolver) {
+pub fn conditions(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     for module in resolver.program.sources.modules.ids() {
         resolver.scope = Scope.of_module(resolver.program, module)
         let when = match resolver.node(resolver.program.sources.ast(resolver.scope.file).root()) {
@@ -38,8 +38,8 @@ pub fn conditions(resolver: &mut Resolver) {
             _ => None,
         }
         if when is Some(when) {
-            let condition = stated(resolver, when, .Module)
-            resolver.program.conditions.set_module(module, condition)
+            let condition = stated(resolver, when, .Module)?
+            resolver.program.conditions.set_module(module, condition)?
         }
     }
     for block in resolver.program.defs.impls.ids() {
@@ -49,26 +49,27 @@ pub fn conditions(resolver: &mut Resolver) {
         if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
-                resolver.error(.Resolve(.WhenOfPart(at))).drop()
+                resolver.error(.Resolve(.WhenOfPart(at)))?.drop()
                 continue
             }
-            let stated = stated(resolver, when, .Block)
-            let condition = resolver.program.conditions.both(resolver.scope.known, stated)
-            resolver.program.conditions.set_impl(block, condition)
+            let stated = stated(resolver, when, .Block)?
+            let condition = resolver.program.conditions.both(resolver.scope.known, stated)?
+            resolver.program.conditions.set_impl(block, condition)?
         }
     }
     for def in resolver.program.defs.ids() {
-        def_condition(resolver, def)
+        def_condition(resolver, def)?
     }
     for nth in 0..LangItem.COUNT {
         let item = resolver.program.lang_shapes.item(nth)
         if resolver.program.lang.get(item) is Some(def) {
-            always(resolver, def)
+            always(resolver, def)?
         }
     }
+    Ok(())
 }
 
-fn def_condition(resolver: &mut Resolver, def: DefId) {
+fn def_condition(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
     let Def(module:, node:, parent:, kind:, ..) = resolver.program.defs[def]
     resolver.scope = Scope.of_module(resolver.program, module)
     let when = match resolver.node(node) {
@@ -97,36 +98,38 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     if when is Some(when) {
         if is_part {
             let at = resolver.at(when)
-            resolver.error(.Resolve(.WhenOfPart(at))).drop()
-            return
+            resolver.error(.Resolve(.WhenOfPart(at)))?.drop()
+            return Ok(())
         }
-        let stated = stated(resolver, when, .Def(def))
-        condition = resolver.program.conditions.both(condition, stated)
+        let stated = stated(resolver, when, .Def(def))?
+        condition = resolver.program.conditions.both(condition, stated)?
     }
     if kind == .Fn && resolver.node(node) is .Test(kind:, ..) {
-        let tested = resolver.program.conditions.fact(.Built(kind), true)
-        condition = resolver.program.conditions.both(condition, tested)
+        let tested = resolver.program.conditions.fact(.Built(kind), true)?
+        condition = resolver.program.conditions.both(condition, tested)?
     }
     if condition != resolver.scope.known {
-        resolver.program.conditions.set_def(def, condition)
+        resolver.program.conditions.set_def(def, condition)?
     }
+    Ok(())
 }
 
 /// Reports `def`, which every build has, where it stands under a condition.
-fn always(resolver: &mut Resolver, def: DefId) {
-    if condition_of(resolver.program, def) != ALWAYS {
+fn always(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
+    if condition_of(resolver.program, def)? != ALWAYS {
         let at = resolver.program.def_location(def)
-        resolver.error(.Resolve(.WhenOfLanguage(at))).drop()
+        resolver.error(.Resolve(.WhenOfLanguage(at)))?.drop()
     }
+    Ok(())
 }
 
 /// The condition that `@when` states at `node`, whose expression is computed later.
-fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
+fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> Result<ConditionId, OutOfMemory> {
     let .When(condition) = resolver.node(node) else { panic("a condition's node is its marker") }
     let module = resolver.scope.module
     let known = resolver.scope.known
-    resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))
-    implied(resolver, condition, .Word, 0).holds
+    resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))?
+    Ok(implied(resolver, condition, .Word, 0)?.holds)
 }
 
 /// What `test` and `bench` are where something is asked.
@@ -140,13 +143,18 @@ enum TestIs {
 
 /// What is known where the condition at `node` holds and where it does not, where `depth` bindings
 /// lead to it. A part that names what a body declares says nothing.
-fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> ConditionSplit {
+fn implied(
+    resolver: &mut Resolver,
+    node: NodeId,
+    test: TestIs,
+    depth: u32,
+) -> Result<ConditionSplit, OutOfMemory> {
     match resolver.node(node) {
         .Paren(inner) => implied(resolver, inner, test, depth),
-        .Unary(op: .Not, operand:) => implied(resolver, operand, test, depth).negated(),
+        .Unary(op: .Not, operand:) => Ok(implied(resolver, operand, test, depth)?.negated()),
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
-            let lhs = implied(resolver, lhs, test, depth)
-            let rhs = implied(resolver, rhs, test, depth)
+            let lhs = implied(resolver, lhs, test, depth)?
+            let rhs = implied(resolver, rhs, test, depth)?
             if op == .And {
                 resolver.program.conditions.split_both(lhs, rhs)
             } else {
@@ -156,8 +164,8 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
         .Name if test == .Word && built_word(resolver, node) is Some(kind) =>
             split(resolver, Some(.Built(kind))),
         .Name | .Field(..) => {
-            if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
-                return told
+            if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth)? is Some(told) {
+                return Ok(told)
             }
             expression_split(resolver, node)
         },
@@ -166,16 +174,18 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
             if fact is None {
                 return expression_split(resolver, node)
             }
-            let told = split(resolver, fact)
-            if op == .Eq { told } else { told.negated() }
+            let told = split(resolver, fact)?
+            Ok(if op == .Eq { told } else { told.negated() })
         },
         .Is(value:, pattern:) => {
             mut matched = Matched.new(value, depth)
-            let told = implied_by_pattern(resolver, &mut matched, pattern)
-            let itself = expression_split(resolver, node)
-            ConditionSplit(
-                holds: if told.holds != ALWAYS { told.holds } else { itself.holds },
-                fails: if told.fails != ALWAYS { told.fails } else { itself.fails },
+            let told = implied_by_pattern(resolver, &mut matched, pattern)?
+            let itself = expression_split(resolver, node)?
+            Ok(
+                ConditionSplit(
+                    holds: if told.holds != ALWAYS { told.holds } else { itself.holds },
+                    fails: if told.fails != ALWAYS { told.fails } else { itself.fails },
+                ),
             )
         },
         _ => expression_split(resolver, node),
@@ -183,31 +193,35 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
 }
 
 /// What is known where `fact` is so and where it is not: nothing of none.
-fn split(resolver: &mut Resolver, fact: Option<Fact>) -> ConditionSplit {
-    let fact = fact else { return ConditionSplit(holds: ALWAYS, fails: ALWAYS) }
+fn split(resolver: &mut Resolver, fact: Option<Fact>) -> Result<ConditionSplit, OutOfMemory> {
+    let fact = fact else { return Ok(ConditionSplit(holds: ALWAYS, fails: ALWAYS)) }
     let conditions = &mut resolver.program.conditions
-    ConditionSplit(holds: conditions.fact(fact, true), fails: conditions.fact(fact, false))
+    Ok(ConditionSplit(holds: conditions.fact(fact, true)?, fails: conditions.fact(fact, false)?))
 }
 
-fn expression_split(resolver: &mut Resolver, node: NodeId) -> ConditionSplit {
-    let fact = expression_asked(resolver, node)
+fn expression_split(resolver: &mut Resolver, node: NodeId) -> Result<ConditionSplit, OutOfMemory> {
+    let fact = expression_asked(resolver, node)?
     split(resolver, fact)
 }
 
 /// What the binding that `node` names tells, where it names one and that is not too long.
-fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<ConditionSplit> {
-    let (def:, value:) = binding_at(resolver, node)?
+fn told_by_binding(
+    resolver: &mut Resolver,
+    node: NodeId,
+    depth: u32,
+) -> Result<Option<ConditionSplit>, OutOfMemory> {
+    let (def:, value:) = (binding_at(resolver, node) else { return Ok(None) })
     let followed = Followed(def:, depth:)
     if resolver.program.conditions.followed.get(&followed) is Some(told) {
-        return *told
+        return Ok(*told)
     }
     let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-    let split = resolver.away(scope.move(), |resolver| implied(resolver, value, .Name, depth + 1))
+    let split = resolver.away(scope.move(), |resolver| implied(resolver, value, .Name, depth + 1))?
     let conditions = &mut resolver.program.conditions
     let fact_count = max(conditions.fact_count(split.holds), conditions.fact_count(split.fails))
     let told = (fact_count <= FACT_COUNT_MAX).then(|| split)
-    conditions.followed.insert(followed, told)
-    told
+    conditions.followed.insert(followed, told)?
+    Ok(told)
 }
 
 fn built_word(resolver: &Resolver, node: NodeId) -> Option<TestKind> {
@@ -226,56 +240,62 @@ fn binding_at(resolver: &Resolver, node: NodeId) -> Option<(def: DefId, value: N
 
 /// The expression at `node` as what a condition asks: none where it names what a body declares
 /// or a generic parameter, which is another thing elsewhere.
-fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option<Fact> {
+fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Result<Option<Fact>, OutOfMemory> {
     let heap = resolver.program.heap
     mut key = String.new(heap)
-    if !push_key(resolver, node, &mut key) {
-        return None
+    if !push_key(resolver, node, &mut key)? {
+        return Ok(None)
     }
     let at = resolver.at(node)
     mut written = String.new(heap)
     for word in resolver.program.sources.files()[at.file].slice(at.span).split_whitespace() {
         if !written.is_empty() {
-            written.append(' ')
+            written.append(' ')?
         }
-        written.append(word)
+        written.append(word)?
     }
-    Some(resolver.program.conditions.ask(&key, written.move()))
+    Ok(Some(resolver.program.conditions.ask(&key, written.move())?))
 }
 
 /// Appends the tokens of `node` to `key`, each item as its definition, or stops at a name that
 /// is another thing elsewhere.
-fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
+fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> Result<bool, OutOfMemory> {
     if declared_at(resolver, node) is Some(def) {
-        key.append("#${def.index()} ")
-        return true
+        key.append("#${def.index()} ")?
+        return Ok(true)
     }
     let ast = resolver.program.sources.ast(resolver.scope.file)
     let first = ast.first_token(node)
     if ast.node(node) is .Name && is_of_body(resolver, first) {
-        return false
+        return Ok(false)
     }
     mut children = Vec<NodeId>.new(resolver.program.heap)
-    ast.children(node, &mut children)
+    ast.children(node, &mut children)?
     mut next = first.index()
     for child in &children {
-        push_tokens(resolver, next, ast.first_token(*child).index(), key)
-        if !push_key(resolver, *child, key) {
-            return false
+        push_tokens(resolver, next, ast.first_token(*child).index(), key)?
+        if !push_key(resolver, *child, key)? {
+            return Ok(false)
         }
         next = ast.last_token(*child).index() + 1
     }
-    push_tokens(resolver, next, ast.last_token(node).index() + 1, key)
-    true
+    push_tokens(resolver, next, ast.last_token(node).index() + 1, key)?
+    Ok(true)
 }
 
-fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) {
+fn push_tokens(
+    resolver: &Resolver,
+    start: usize,
+    end: usize,
+    key: &mut String,
+) -> Result<(), OutOfMemory> {
     let tokens = resolver.program.sources.ast(resolver.scope.file).tokens()
     for index in start..end {
         if tokens.kind_at(index) != .Newline {
-            key.append("${resolver.token_text(TokenId.new(index))} ")
+            key.append("${resolver.token_text(TokenId.new(index))} ")?
         }
     }
+    Ok(())
 }
 
 /// Whether the name at `token` is what a body declares, or a generic parameter.
@@ -292,8 +312,12 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option<Symbol> {
 }
 
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
-pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
-    let split = implied(resolver, node, .Word, 0)
+pub fn known_where(
+    resolver: &mut Resolver,
+    node: NodeId,
+    holds: bool,
+) -> Result<ConditionId, OutOfMemory> {
+    let split = implied(resolver, node, .Word, 0)?
     let implied = if holds { split.holds } else { split.fails }
     resolver.program.conditions.both(resolver.scope.known, implied)
 }
@@ -304,7 +328,7 @@ pub fn known_in_arms(
     resolver: &mut Resolver,
     scrutinees: NodeList,
     arms: NodeList,
-) -> Vec<ConditionId> {
+) -> Result<Vec<ConditionId>, OutOfMemory> {
     mut before = resolver.scope.known
     mut known = Vec<ConditionId>.new(resolver.program.heap)
     for nth in 0..arms.len() {
@@ -324,19 +348,19 @@ pub fn known_in_arms(
                 continue
             }
             mut matched = Matched.new(asked, 0)
-            let split = implied_by_pattern(resolver, &mut matched, pattern)
-            taken = resolver.program.conditions.both(taken, split.holds)
+            let split = implied_by_pattern(resolver, &mut matched, pattern)?
+            taken = resolver.program.conditions.both(taken, split.holds)?
             passed = Some(match passed {
-                Some(passed) => resolver.program.conditions.either(passed, split.fails),
+                Some(passed) => resolver.program.conditions.either(passed, split.fails)?,
                 None => split.fails,
             })
         }
-        known.push(taken)
+        known.push(taken)?
         if guard is None && passed is Some(passed) {
-            before = resolver.program.conditions.both(before, passed)
+            before = resolver.program.conditions.both(before, passed)?
         }
     }
-    known
+    Ok(known.move())
 }
 
 /// A value that patterns are held to, which `depth` bindings lead to.
@@ -352,13 +376,13 @@ impl Matched {
         Matched(node:, depth:, told: None)
     }
 
-    fn split(self: &mut Self, resolver: &mut Resolver) -> ConditionSplit {
+    fn split(self: &mut Self, resolver: &mut Resolver) -> Result<ConditionSplit, OutOfMemory> {
         if self.told is Some(told) {
-            return told
+            return Ok(told)
         }
-        let told = implied(resolver, self.node, .Name, self.depth)
+        let told = implied(resolver, self.node, .Name, self.depth)?
         self.told = Some(told)
-        told
+        Ok(told)
     }
 }
 
@@ -367,16 +391,16 @@ fn implied_by_pattern(
     resolver: &mut Resolver,
     value: &mut Matched,
     pattern: NodeId,
-) -> ConditionSplit {
+) -> Result<ConditionSplit, OutOfMemory> {
     match resolver.node(pattern) {
         .Paren(inner) => implied_by_pattern(resolver, value, inner),
         .Binary(op: .BitOr, lhs:, rhs:) => {
-            let lhs = implied_by_pattern(resolver, value, lhs)
-            let rhs = implied_by_pattern(resolver, value, rhs)
+            let lhs = implied_by_pattern(resolver, value, lhs)?
+            let rhs = implied_by_pattern(resolver, value, rhs)?
             resolver.program.conditions.split_either(lhs, rhs)
         },
         .True => value.split(resolver),
-        .False => value.split(resolver).negated(),
+        .False => Ok(value.split(resolver)?.negated()),
         _ => {
             let fact = variant_equal(resolver, value.node, pattern, value.depth)
             split(resolver, fact)

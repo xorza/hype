@@ -25,61 +25,69 @@ export enum Trial {
 
 impl Trial {
     /// Of what the file of `standing` tells by `message`.
-    pub fn written(program: &Program, standing: Standing, message: &Str) -> Trial {
+    pub fn written(
+        program: &Program,
+        standing: Standing,
+        message: &Str,
+    ) -> Result<Trial, OutOfMemory> {
         let heap = program.heap
-        let file = String.from(heap, program.sources.files()[standing.file].name())
-        let count = told_count(program, &file, message)
-        Trial.Written(
-            standing: standing.move(),
-            file: file.move(),
-            message: String.from(heap, message),
-            count:,
+        let file = String.from(heap, program.sources.files()[standing.file].name())?
+        let count = told_count(program, &file, message)?
+        Ok(
+            Trial.Written(
+                standing: standing.move(),
+                file: file.move(),
+                message: String.from(heap, message)?,
+                count:,
+            ),
         )
     }
 
     /// Why the changes are not to be made, where they are not: `after` is the program that has them, as it is read. As
     /// much of it is checked as that takes.
-    export fn refusal(self: &Self, after: &mut Program) -> Option<String> {
+    export fn refusal(self: &Self, after: &mut Program) -> Result<Option<String>, OutOfMemory> {
         match self {
             .Rename(rename) => {
-                check(after)
+                check(after)?
                 rename.refusal(after)
             },
             .Written(standing:, file: name, message:, count:) => {
-                read_program(after, RUN)
+                read_program(after, RUN)?
                 let file = after.sources
                     .files()
                     .ids()
                     .find(|one| after.sources.files()[*one].name() == name.as_str())
-                let file = file else { return None }
-                check_file(after, file, || false).drop()
-                if told_count(after, name, message) >= *count {
-                    return Some(String.from(after.heap, "it would still be wrong: ${message}"))
+                let file = file else { return Ok(None) }
+                check_file(after, file, || false)?.drop()
+                if told_count(after, name, message)? >= *count {
+                    return Ok(Some(String.from(after.heap, "it would still be wrong: ${message}")?))
                 }
                 // What is wrong elsewhere may be so by an error that was hidden, and be nothing of what is written.
-                let wrong = standing.error_in_written(after, file)?
-                Some(would_be_wrong(after.heap, &wrong))
+                let wrong = standing.error_in_written(after, file)? else { return Ok(None) }
+                Ok(Some(would_be_wrong(after.heap, &wrong)?))
             },
             .Refactored(standing:, errors:) => {
-                check(after)
-                let wrong = new_error(errors, after, None)
+                check(after)?
+                let wrong = new_error(errors, after, None)?
                 if wrong is Some(_) {
-                    return wrong.move()
+                    return Ok(wrong.move())
                 }
-                let start = standing.differs_at(after)?
-                let at = place_text(after, standing.file, start)
-                Some(String.from(after.heap, "a name would stand for another thing, at ${at}"))
+                let start = standing.differs_at(after)? else { return Ok(None) }
+                let at = place_text(after, standing.file, start)?
+                Ok(Some(String.from(after.heap, "a name would stand for another thing, at ${at}")?))
             },
         }
     }
 }
 
-fn told_count(program: &Program, file: &Str, message: &Str) -> usize {
-    diagnostics(program)
-        .iter()
-        .filter(|of| of.message.as_str() == message && match of.place {
-            .Nowhere | .File(_) => false,
-            .Span(at) => program.sources.files()[at.file].name() == file,
-        })
-        .count()
+fn told_count(program: &Program, file: &Str, message: &Str) -> Result<usize, OutOfMemory> {
+    Ok(
+        diagnostics(program)?
+            .iter()
+            .filter(|of| of.message.as_str() == message && match of.place {
+                .Nowhere | .File(_) => false,
+                .Span(at) => program.sources.files()[at.file].name() == file,
+            })
+            .count(),
+    )
 }

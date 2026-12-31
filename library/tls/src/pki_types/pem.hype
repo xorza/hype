@@ -58,7 +58,7 @@ impl Iterator for SliceIter {
                 return Some(self.decode(kind))
             }
 
-            self.b64_buf.push_all(line)
+            self.b64_buf.push_all(line) catch _ { return Some(Err(.OutOfMemory)) }
             if self.b64_buf.len() > MAX_PEM_SECTION_SIZE {
                 return Some(Err(.SectionTooLarge))
             }
@@ -72,7 +72,7 @@ impl Iterator for SliceIter {
 
 impl SliceIter {
     fn decode(self: &mut Self, kind: SectionKind) -> Result<Section, Error> {
-        mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)
+        mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)?
         let der_len = if kind.is_secret() {
             let decoded = base64.decode_secret(&self.b64_buf, &mut der)
             wipe(&mut self.b64_buf)
@@ -185,11 +185,21 @@ export enum Error {
 
     /// PEM section exceeds the maximum allowed size
     SectionTooLarge,
+
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Error {
+    fn from(_error: OutOfMemory) -> Error {
+        Error.OutOfMemory
+    }
 }
 
 impl Show for Error {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match *self {
+            .OutOfMemory => "there is no more memory",
             .MissingSectionEnd => "a section of the PEM has no end",
             .IllegalSectionStart => "a section of the PEM starts with a line that is no start",
             .Base64Decode => "a section of the PEM is no base64",

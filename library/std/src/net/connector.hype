@@ -24,7 +24,7 @@ impl Connector {
         port: u16,
     ) -> Result<Stream, NetError> from inner(self) {
         let ips = self.net.resolve(heap, name).await()?
-        let ips = in_turns(heap, &ips)
+        let ips = in_turns(heap, &ips)?
         connect_first(self.net, heap, &ips, port).await()
     }
 }
@@ -34,27 +34,32 @@ impl Connector {
 comptime NEXT_AFTER: Duration = Duration.from_ms(250)
 
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
-fn in_turns(heap: Heap, ips: &[Ip]) -> Vec<Ip> {
+fn in_turns(heap: Heap, ips: &[Ip]) -> Result<Vec<Ip>, OutOfMemory> {
     mut given = Vec<Ip>.new(heap)
     let is_v6 = ips.len() > 0 && ips[0] is .V6(_)
     mut first = 0_usize
     mut other = 0_usize
     while given.len() < ips.len() {
-        first = push_next(ips, first, is_v6, &mut given)
-        other = push_next(ips, other, !is_v6, &mut given)
+        first = push_next(ips, first, is_v6, &mut given)?
+        other = push_next(ips, other, !is_v6, &mut given)?
     }
-    given
+    Ok(given.move())
 }
 
 /// Adds the first of a kind from `at` on, if any, and gives where the next is looked for.
-fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec<Ip>) -> usize {
+fn push_next(
+    ips: &[Ip],
+    at: usize,
+    is_v6: bool,
+    given: &mut Vec<Ip>,
+) -> Result<usize, OutOfMemory> {
     for nth in at..ips.len() {
         if (ips[nth] is .V6(_)) == is_v6 {
-            given.push(ips[nth])
-            return nth + 1
+            given.push(ips[nth])?
+            return Ok(nth + 1)
         }
     }
-    ips.len()
+    Ok(ips.len())
 }
 
 /// How several tries for one connection stand.
@@ -73,7 +78,7 @@ async fn connect_first{Net, Tasks}(
 ) -> Result<Stream, NetError> from net {
     let tries = Monitor.new(Tries(won: None, error: None, failed_count: 0))
     mut nth = 0_usize
-    Tasks.race(
+    let (left: tried, right: _) = Tasks.race(
         async || Tasks.each(
             heap,
             ips.len(),
@@ -98,44 +103,48 @@ async fn connect_first{Net, Tasks}(
                 nth += 1
                 Some(Address(ip: ips[nth - 1], port:).reached())
             },
-            async |to| match net.connect_tcp(to).await() {
-                Ok(number) => {
-                    let is_first = tries.lock(|tries| {
-                        let is_first = tries.won is None
-                        if is_first {
-                            tries.won = Some((number:, peer: to))
+            async |to| {
+                match net.connect_tcp(to).await() {
+                    Ok(number) => {
+                        let is_first = tries.lock(|tries| {
+                            let is_first = tries.won is None
+                            if is_first {
+                                tries.won = Some((number:, peer: to))
+                            }
+                            is_first
+                        })
+                        if !is_first {
+                            net.close(number)
                         }
-                        is_first
-                    })
-                    if !is_first {
-                        net.close(number)
-                    }
-                },
-                Err(error) => tries.lock(|tries| {
-                    // The task itself was stopped, unless there is a connection already.
-                    if tries.error is None || error == .Stopped {
-                        tries.error = Some(error)
-                    }
-                    tries.failed_count += 1
-                }),
+                    },
+                    Err(error) => tries.lock(|tries| {
+                        // The task itself was stopped, unless there is a connection already.
+                        if tries.error is None || error == .Stopped {
+                            tries.error = Some(error)
+                        }
+                        tries.failed_count += 1
+                    }),
+                }
             },
         ).await(),
         async || tries.wait(|tries| tries.won.map(|_| ())).await().drop(),
     ).await()
-        .drop()
     let (won:, error:) = tries.look(|tries| (won: tries.won, error: tries.error))
     if won is Some(won) {
         return Ok(Stream(number: won.number, peer: .Tcp(won.peer), net:))
     }
+    // Some address was not tried.
+    tried?
     fail error else .Stopped
 }
 
-test "addresses are tried of the two kinds in turn" fn(heap: Heap) {
+test "addresses are tried of the two kinds in turn" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let a = Ip.V4([1, 1, 1, 1])
     let b = Ip.V4([2, 2, 2, 2])
     let c = Ip.V4([3, 3, 3, 3])
     let x = Address.any(0).ip
-    assert(in_turns(heap, &[a, b, c, x]).as_slice() == &[a, x, b, c])
-    assert(in_turns(heap, &[x, a]).as_slice() == &[x, a])
-    assert(in_turns(heap, &[]).is_empty())
+    assert(in_turns(heap, &[a, b, c, x])?.as_slice() == &[a, x, b, c])
+    assert(in_turns(heap, &[x, a])?.as_slice() == &[x, a])
+    assert(in_turns(heap, &[])?.is_empty())
+    Ok(())
 }

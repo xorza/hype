@@ -61,10 +61,15 @@ impl Sequences {
     }
 
     /// Takes what came. Each event of it is taken by `next` before more comes, so it holds less than a sequence beside a paste.
-    local fn push(self: &mut Self, bytes: &[u8]) {
+    local fn push(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         self.bytes.remove_range(0..self.at)
         self.at = 0
         self.bytes.push_all(bytes)
+    }
+
+    /// Makes room for so many bytes to come.
+    local fn make_room(self: &mut Self, count: usize) -> Result<(), OutOfMemory> {
+        self.bytes.reserve(count)
     }
 
     /// Whether it holds the start of what may be a key: an ESC is one by itself where nothing follows it soon.
@@ -73,20 +78,20 @@ impl Sequences {
     }
 
     /// The next event that is whole. Where `is_all` nothing followed soon, so what is there is taken for what it is.
-    local fn next(self: &mut Self, is_all: bool) -> Option<Event> {
+    local fn next(self: &mut Self, is_all: bool) -> Result<Option<Event>, OutOfMemory> {
         loop {
             if self.pasted is Some(_) {
                 return self.next_pasted()
             }
             if self.at == self.bytes.len() {
-                return None
+                return Ok(None)
             }
             if self.is_passing {
                 self.pass()
                 continue
             }
             match step(&self.bytes.as_slice()[self.at..], is_all) {
-                .More => return None,
+                .More => return Ok(None),
                 .Nothing(len) => self.at += len,
                 .TooLong(len) => {
                     self.is_passing = !is_all
@@ -94,7 +99,7 @@ impl Sequences {
                 },
                 .Pressed(len:, key:, held:) => {
                     self.at += len
-                    return Some(.Pressed(key:, held:))
+                    return Ok(Some(.Pressed(key:, held:)))
                 },
                 .Paste(len) => {
                     self.at += len
@@ -119,9 +124,9 @@ impl Sequences {
         }
     }
 
-    fn next_pasted(self: &mut Self) -> Option<Event> {
-        let paste = self.pasted.as_mut()?
-        paste.bytes.push_all(&self.bytes.as_slice()[self.at..])
+    fn next_pasted(self: &mut Self) -> Result<Option<Event>, OutOfMemory> {
+        let paste = self.pasted.as_mut() else { return Ok(None) }
+        paste.bytes.push_all(&self.bytes.as_slice()[self.at..])?
         self.bytes.clear()
         self.at = 0
         let bytes = paste.bytes.as_slice()
@@ -130,15 +135,15 @@ impl Sequences {
             end += 1
         }
         if end < bytes.len() && end <= PASTED_MAX {
-            self.bytes.push_all(&bytes[end + PASTE_END.len()..])
-            let text = text_of(self.heap, &bytes[..end])
+            let text = text_of(self.heap, &bytes[..end])?
+            self.bytes.push_all(&bytes[end + PASTE_END.len()..])?
             self.pasted = None
-            return Some(.Pasted(text.move()))
+            return Ok(Some(.Pasted(text.move())))
         }
         if bytes.len() < PASTED_MAX + PASTE_END.len() {
             // It may have begun.
             paste.looked = bytes.len() - min(bytes.len(), PASTE_END.len() - 1)
-            return None
+            return Ok(None)
         }
         mut len = PASTED_MAX
         while bytes[len] & 0xc0 == 0x80 && len > PASTED_MAX - 3 {
@@ -147,15 +152,15 @@ impl Sequences {
         if bytes[len - 1] == 0x0d {
             len -= 1
         }
-        let text = text_of(self.heap, &bytes[..len])
+        let text = text_of(self.heap, &bytes[..len])?
         paste.bytes.remove_range(0..len)
         paste.looked = 0
-        Some(.Pasted(text.move()))
+        Ok(Some(.Pasted(text.move())))
     }
 }
 
 /// What was pasted, with `\n` for each end of a line: terminals send the `\r` that Enter types.
-fn text_of(heap: Heap, bytes: &[u8]) -> String {
+fn text_of(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
     mut at = 0_usize
     while at < bytes.len() {
@@ -166,12 +171,12 @@ fn text_of(heap: Heap, bytes: &[u8]) -> String {
         }
         at += len
         if c != '\r' {
-            text.append(c)
+            text.append(c)?
         } else if at == bytes.len() || bytes[at] != 0x0a {
-            text.append("\n")
+            text.append("\n")?
         }
     }
-    text
+    Ok(text.move())
 }
 
 enum First {

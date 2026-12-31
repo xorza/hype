@@ -67,8 +67,8 @@ impl Buffer {
     }
 
     /// Has `len` bytes: those there stay, and each new one is not set.
-    local fn resize(self: &mut Self, len: usize) {
-        self.bytes.resize(len, 0)
+    local fn resize(self: &mut Self, len: usize) -> Result<(), OutOfMemory> {
+        self.bytes.resize(len, 0)?
         self.marks.resize(len, .Unset)
     }
 

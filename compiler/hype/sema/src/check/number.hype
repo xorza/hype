@@ -87,11 +87,11 @@ local fn conversion(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let target = convert_ty(checker, to)
-    let value = one_arg(checker, args, .Anything, node) else { return checker.error_expr(node) }
-    let from = checker.ty(value)
-    let from = known(checker, from, checker.node(value))
+    let value = one_arg(checker, args, .Anything, node)? else { return checker.error_expr(node) }
+    let from = checker.ty(value)?
+    let from = known(checker, from, checker.node(value))?
     let is_integer = is_integer(checker, from)
     let to_number = target == .Number(ConvertTy.Char.number())
     let is_taken = match target, checker.kind(from) {
@@ -105,12 +105,12 @@ local fn conversion(
         let error = match target, checker.kind(from) {
             _, .Error => return checker.error_expr(node),
             // Taken where any type is expected.
-            _, .NeverTy => return value,
+            _, .NeverTy => return Ok(value),
             .Char, _ => SemaError.Check(.CharNotOfInteger(ty:, at:)),
             _, .Char => .Check(.ConvertedChar(at)),
             _, _ => .Check(.ConvertedNotNumber(function:, ty:, at:)),
         }
-        checker.names.error(error).drop()
+        checker.names.error(error)?.drop()
         return checker.error_expr(node)
     }
     let conversion = match function {
@@ -123,7 +123,7 @@ local fn conversion(
                     (ty: from, node_of: checker.node(value))
                 }
                 let at = checker.names.at(node_of)
-                checker.names.error(.Check(.WrappingFloat(ty:, at:))).drop()
+                checker.names.error(.Check(.WrappingFloat(ty:, at:)))?.drop()
                 return checker.error_expr(node)
             }
             Conversion.Wrapping
@@ -143,30 +143,30 @@ fn checked(
     to: TyId,
     name: TokenId,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let target = convert_ty(checker, to)
-    let option = option_of(checker, to, .Checked, node) else { return checker.error_expr(node) }
-    let symbol = checker.names.symbol(name)
-    let binding = checker.made_binding(name, symbol, from, .Shared)
-    let pat = push_pat(checker, .Binding(binding), from, node)
-    let bound = checker.push(.Let(pat:, value:), checker.unit, node)
+    let option = option_of(checker, to, .Checked, node)? else { return checker.error_expr(node) }
+    let symbol = checker.names.symbol(name)?
+    let binding = checker.made_binding(name, symbol, from, .Shared)?
+    let pat = push_pat(checker, .Binding(binding), from, node)?
+    let bound = checker.push(.Let(pat:, value:), checker.unit, node)?
     let fits = {
-        let value = checker.push(.Binding(binding), from, node)
+        let value = checker.push(.Binding(binding), from, node)?
         let expr = Expr.Convert(conversion: .Fits, value:, to: target)
-        checker.push(expr, checker.bool_ty, node)
+        checker.push(expr, checker.bool_ty, node)?
     }
     let exact = {
-        let value = checker.push(.Binding(binding), from, node)
+        let value = checker.push(.Binding(binding), from, node)?
         let expr = Expr.Convert(conversion: .Exact, value:, to: target)
-        checker.push(expr, to, node)
+        checker.push(expr, to, node)?
     }
-    let some = variant_of(checker, option, PRESENT, Some(exact), node)
-    let none = variant_of(checker, option, ABSENT, None, node)
+    let some = variant_of(checker, option, PRESENT, Some(exact), node)?
+    let none = variant_of(checker, option, ABSENT, None, node)?
     let expr = Expr.If(cond: fits, then: some, otherwise: Some(none))
-    let tail = checker.push(expr, option.ty, node)
+    let tail = checker.push(expr, option.ty, node)?
     let mark = checker.walk.stack.len()
-    checker.walk.stack.push(bound)
-    let stmts = checker.take_list(mark)
+    checker.walk.stack.push(bound)?
+    let stmts = checker.take_list(mark)?
     let block = Expr.Block(stmts:, tail: Some(tail))
     checker.push(block, option.ty, node)
 }
@@ -179,23 +179,23 @@ local fn value_call(
     ty: TyId,
     args: NodeList,
     node: NodeId,
-) -> ExprId {
-    let value = taken(checker, receiver)
+) -> Result<ExprId, OutOfMemory> {
+    let value = taken(checker, receiver)?
     let count = match function {
         .Wrapping(..) => 1_usize,
         .Count(..) | .Float(..) => 0,
         .MulAdd => 2,
     }
-    if !has_args(checker, args, count, node) {
+    if !has_args(checker, args, count, node)? {
         return checker.error_expr(node)
     }
     let expr = match function {
-        .Wrapping(op) => Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, .Ty(ty))),
+        .Wrapping(op) => Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, .Ty(ty))?),
         .Count(op) => return bit_count(checker, op, value, ty, node),
         .Float(op) => .Unary(op:, operand: value),
         .MulAdd => {
-            let by = arg(checker, args, 0, .Ty(ty))
-            Expr.MulAdd([value, by, arg(checker, args, 1, .Ty(ty))])
+            let by = arg(checker, args, 0, .Ty(ty))?
+            Expr.MulAdd([value, by, arg(checker, args, 1, .Ty(ty))?])
         },
     }
     checker.push(expr, ty, node)
@@ -203,19 +203,25 @@ local fn value_call(
 
 /// A count of the bits of an integer of the type `ty`, as a `u32`: of its bits as a number with
 /// no sign, in whose type each count is, as a type of `n` bits holds `n`.
-fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: NodeId) -> ExprId {
+fn bit_count(
+    checker: &mut Checker,
+    op: UnOp,
+    value: ExprId,
+    ty: TyId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     let int = match checker.kind(ty) {
         .Int(int) => int,
         .Infer(..) => {
-            not_known(checker, ty, checker.node(value)).drop()
+            not_known(checker, ty, checker.node(value))?.drop()
             return checker.error_expr(node)
         },
         _ => panic("an integer has the function"),
     }
     let unsigned = int.unsigned()
-    let bits = convert(checker, .Wrapping, value, .Int(unsigned), node)
-    let ty = checker.names.intern(.Int(unsigned))
-    let count = checker.push(.Unary(op:, operand: bits), ty, node)
+    let bits = convert(checker, .Wrapping, value, .Int(unsigned), node)?
+    let ty = checker.names.intern(.Int(unsigned))?
+    let count = checker.push(.Unary(op:, operand: bits), ty, node)?
     convert(checker, .Wrapping, count, .Int(U32), node)
 }
 
@@ -226,13 +232,13 @@ local fn convert(
     value: ExprId,
     to: NumberType,
     node: NodeId,
-) -> ExprId {
+) -> Result<ExprId, OutOfMemory> {
     let ty = checker.names.intern(match to {
         .Int(ty) => .Int(ty),
         .Float(ty) => .Float(ty),
-    })
-    if checker.ty(value) == ty {
-        return value
+    })?
+    if checker.ty(value)? == ty {
+        return Ok(value)
     }
     let to = ConvertTy.Number(to)
     let convert = Expr.Convert(conversion:, value:, to:)
@@ -241,24 +247,39 @@ local fn convert(
 
 /// The one argument of `args`, checked as `expect` says; `None` where it is not one, which is
 /// reported.
-fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) -> Option<ExprId> {
-    if has_args(checker, args, 1, node) { Some(arg(checker, args, 0, expect)) } else { None }
+fn one_arg(
+    checker: &mut Checker,
+    args: NodeList,
+    expect: Expect,
+    node: NodeId,
+) -> Result<Option<ExprId>, OutOfMemory> {
+    Ok(if has_args(checker, args, 1, node)? { Some(arg(checker, args, 0, expect)?) } else { None })
 }
 
 /// Whether `args` are as many as `expected`. Other ones are reported, and checked alone.
-fn has_args(checker: &mut Checker, args: NodeList, expected: usize, node: NodeId) -> bool {
+fn has_args(
+    checker: &mut Checker,
+    args: NodeList,
+    expected: usize,
+    node: NodeId,
+) -> Result<bool, OutOfMemory> {
     let is_right = args.len() == expected
     if !is_right {
         let at = checker.names.at(node)
-        checker.names.error(.Check(.ArgumentCount(expected:, found: args.len(), at:))).drop()
-        arguments_alone(checker, args)
+        checker.names.error(.Check(.ArgumentCount(expected:, found: args.len(), at:)))?.drop()
+        arguments_alone(checker, args)?
     }
-    is_right
+    Ok(is_right)
 }
 
 /// An argument, written with no name, checked as `expect` says.
-fn arg(checker: &mut Checker, args: NodeList, nth: usize, expect: Expect) -> ExprId {
-    let arg = unnamed_arg(checker, args, nth).arg
+fn arg(
+    checker: &mut Checker,
+    args: NodeList,
+    nth: usize,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
+    let arg = unnamed_arg(checker, args, nth)?.arg
     checker.expr(arg, expect)
 }
 

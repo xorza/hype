@@ -7,7 +7,8 @@ Package(
 // A block of the heap freed with another size than it was asked.
 use core.alloc.Alloc
 
-fn main(heap: Heap) {
-    let block = heap.alloc(16, 8)
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    let block = heap.alloc(16, 8)?
     unsafe { heap.free(block, 8, 8) }
+    Ok(())
 }

@@ -46,11 +46,11 @@ extern fn in_closure_as_value{Out}(n: i32) {
         unsafe { f(m) }
     })
 }
-fn value_kept{Out}(heap: Heap) -> Box<fn(i32)> {
-    Box.new(heap, |m| {
+fn value_kept{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> {
+    Ok(Box.new(heap, |m| {
         let f = says
         unsafe { f(m) }
-    })
+    })?)
 }
 
 fn past(point: Point) { unsafe { tell(1, point.move()) } }

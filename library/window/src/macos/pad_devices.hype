@@ -76,15 +76,16 @@ impl PadDevices {
         app_kit: &AppKitMethods,
         pads: &mut Pads,
         events: &mut EventQueue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             let list = self.methods.controllers
             let list = (list.call)(class("GCController\0"), list.name)
             let count = app_kit.foundation.count
             for nth in 0..(count.call)(list, count.name) {
-                self.add(app_kit, app_kit.object.item(list, nth), pads, events)
+                self.add(app_kit, app_kit.object.item(list, nth), pads, events)?
             }
         }
+        Ok(())
     }
 
     /// Takes the controller that a notification tells of.
@@ -94,8 +95,9 @@ impl PadDevices {
         note: Id,
         pads: &mut Pads,
         events: &mut EventQueue,
-    ) {
-        unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events) }
+    ) -> Result<(), OutOfMemory> {
+        unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events)? }
+        Ok(())
     }
 
     pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut EventQueue) {
@@ -116,37 +118,41 @@ impl PadDevices {
         controller: Id,
         pads: &mut Pads,
         events: &mut EventQueue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         // One that is there may be told of again.
         if self.open.iter().any(|it| it.controller.number == controller.number) {
-            return
+            return Ok(())
         }
         unsafe {
             let gamepad = get(controller, &self.methods.extendedGamepad)
             // A remote is a controller too.
             if gamepad.number == 0 {
-                return
+                return Ok(())
             }
-            objc_retain(controller).drop()
             let name = app_kit.object.text(get(controller, &self.methods.vendorName))
             let reading = reading_of(&self.methods, gamepad)
-            let id = pads.plug(String.from(self.heap, name), &reading, events)
+            self.open.reserve(1)?
+            let id = pads.plug(String.from(self.heap, name)?, &reading, events)?
+            objc_retain(controller).drop()
             let set = self.methods.setValueChangedHandler_
             let handler = handler()
             let block: *PadHandler = &handler
             (set.call)(gamepad, set.name, Some(block))
-            self.open.push(Device(id:, controller:, gamepad:))
+            self.open.push(Device(id:, controller:, gamepad:))?
         }
+        Ok(())
     }
 
     /// Where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn current(self: &Self) -> Vec<(pad: PadId, reading: PadReading)> {
+    pub unsafe fn current(
+        self: &Self,
+    ) -> Result<Vec<(pad: PadId, reading: PadReading)>, OutOfMemory> {
         mut readings = Vec<(pad: PadId, reading: PadReading)>.new(self.heap)
         for device in &self.open {
             let reading = unsafe { reading_of(&self.methods, device.gamepad) }
-            readings.push((pad: device.id, reading:))
+            readings.push((pad: device.id, reading:))?
         }
-        readings.move()
+        Ok(readings.move())
     }
 
     unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut EventQueue) {

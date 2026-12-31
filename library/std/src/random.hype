@@ -103,18 +103,18 @@ impl Random for SeededRandom {
     }
 }
 
-test "a seed gives the same numbers" fn(heap: Heap) {
+test "a seed gives the same numbers" fn(heap: Heap) -> Result<(), OutOfMemory> {
     with Random = SeededRandom.new(1234567) {
         assert(Random.bits() == 6457827717110365317)
         assert(Random.bits() == 3203168211198807973)
         assert(Random.bits() == 9817491932198370423)
     }
     with Random = SeededRandom.new(7) {
-        let dice = (0..12_u8).map(|_| 1 + Random.below(6_i32)).collect(heap)
+        let dice = (0..12_u8).map(|_| 1 + Random.below(6_i32)).collect(heap)?
         assert(dice.as_slice() == &[4, 1, 1, 4, 5, 4, 5, 1, 6, 6, 2, 5])
         Random.bits().drop()
         assert(Random.fraction() == 0.8713317598767438)
-        mut values = (0..10_u8).collect(heap)
+        mut values = (0..10_u8).collect(heap)?
         Random.shuffle(&mut values)
         assert(values.as_slice() == &[4, 1, 2, 8, 9, 6, 5, 7, 3, 0])
         assert(Random.pick(&["a", "b", "c"]) == Some(&"b"))
@@ -125,6 +125,7 @@ test "a seed gives the same numbers" fn(heap: Heap) {
         let none: &[u8] = &[]
         assert(Random.pick(none) is None)
     }
+    Ok(())
 }
 
 test "each number below an end is as likely" {

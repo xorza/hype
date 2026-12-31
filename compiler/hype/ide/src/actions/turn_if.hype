@@ -6,43 +6,46 @@ use actions.rewrite.Rewrite
 use sema.code.tested.guards_alike
 use syntax.node.NodeId
 
-pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
-    let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..))?
+pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
+    let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..)) else {
+        return Ok(None)
+    }
     let ast = form.ast()
     let .If(condition:, then:, otherwise: Some(otherwise)) = ast.node(form.node) else {
-        return None
+        return Ok(None)
     }
-    if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, .Lost) {
-        return None
+    if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, .Lost)? {
+        return Ok(None)
     }
     mut written = Rewritten.new(&form)
-    written.text("if ")
-    negate(&form, ast.unwrapped(condition), &mut written)
-    written.text(" ")
-    written.kept(otherwise)
-    written.text(" else ")
-    written.kept(then)
-    written.move().put(ast.node(form.node), rewrite)
-    Some(())
+    written.text("if ")?
+    negate(&form, ast.unwrapped(condition), &mut written)?
+    written.text(" ")?
+    written.kept(otherwise)?
+    written.text(" else ")?
+    written.kept(then)?
+    written.move().put(ast.node(form.node), rewrite)?
+    Ok(Some(()))
 }
 
 /// Writes what holds where `condition` does not.
-fn negate(form: &TestForm, condition: NodeId, written: &mut Rewritten) {
+fn negate(form: &TestForm, condition: NodeId, written: &mut Rewritten) -> Result<(), OutOfMemory> {
     match form.ast().node(condition) {
-        .Unary(op: .Not, operand:) => written.value(operand, .Head),
+        .Unary(op: .Not, operand:) => written.value(operand, .Head)?,
         .Binary(op: .Eq, lhs:, rhs:) => {
-            written.kept(lhs)
-            written.text(" != ")
-            written.kept(rhs)
+            written.kept(lhs)?
+            written.text(" != ")?
+            written.kept(rhs)?
         },
         .Binary(op: .Ne, lhs:, rhs:) => {
-            written.kept(lhs)
-            written.text(" == ")
-            written.kept(rhs)
+            written.kept(lhs)?
+            written.text(" == ")?
+            written.kept(rhs)?
         },
         _ => {
-            written.text("!")
-            written.value(condition, .Prefixed(.Not))
+            written.text("!")?
+            written.value(condition, .Prefixed(.Not))?
         },
     }
+    Ok(())
 }

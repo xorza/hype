@@ -8,7 +8,7 @@ impl Rows {
     }
 
     /// Has them be `count` empty sets of the numbers below `below`.
-    pub fn refill(self: &mut Self, count: usize, below: usize) {
+    pub fn refill(self: &mut Self, count: usize, below: usize) -> Result<(), OutOfMemory> {
         self.words = words(below)
         self.bits.refill(count * self.words, 0)
     }
@@ -46,9 +46,11 @@ pub fn join(row: &mut [u64], more: &[u64]) {
     }
 }
 
-test "a set has what was added and not taken away, and none of the next" fn(heap: Heap) {
+test "a set has what was added and not taken away, and none of the next" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut rows = Rows.new(heap)
-    rows.refill(3, 65)
+    rows.refill(3, 65)?
     set(rows.of_mut(1), 0)
     set(rows.of_mut(1), 64)
     set(rows.of_mut(2), 63)
@@ -56,9 +58,10 @@ test "a set has what was added and not taken away, and none of the next" fn(heap
     assert(rows.of(0) == &[0, 0])
     assert(rows.of(1) == &[1, 1])
     assert(rows.of(2) == &[0x8000_0000_0000_0000, 0])
-    let last = Vec.from_slice(heap, rows.of(2))
+    let last = Vec.from_slice(heap, rows.of(2))?
     join(rows.of_mut(1), &last)
     unset(rows.of_mut(1), 0)
-    let held: Vec<usize> = (0..65_usize).filter(|number| has(rows.of(1), *number)).collect(heap)
+    let held: Vec<usize> = (0..65_usize).filter(|number| has(rows.of(1), *number)).collect(heap)?
     assert(held.as_slice() == &[63, 64])
+    Ok(())
 }

@@ -43,7 +43,7 @@ pub struct Wanted {
 
 pub fn add{Loading, Random}(heap: Heap, wanted: Wanted) -> Result<(), LoadError> {
     mut listing = Listing.read{Fs}(heap, ".")?
-    let path = listing.path(heap, listing.here)
+    let path = listing.path(heap, listing.here)?
     let by = path.as_str()
     if wanted.label is Some(label) {
         named(heap, label, by)?
@@ -58,21 +58,21 @@ pub fn add{Loading, Random}(heap: Heap, wanted: Wanted) -> Result<(), LoadError>
         None => match releases.newest{Clock, Env, Fs, Processes}(&wanted.repository, by)? {
             Some(version) => .Tag(version),
             None => {
-                let repository = String.from(heap, wanted.repository.as_str())
-                fail refused(heap, by, .NoVersion(repository.move()))
+                let repository = String.from(heap, wanted.repository.as_str())?
+                fail refused(heap, by, .NoVersion(repository.move()))?
             },
         },
     }
     let hash = releases.hash{Loading}(&wanted.repository, at, by)?
     mut origin = Origin(
-        repository: wanted.repository.copy(heap),
+        repository: wanted.repository.copy(heap)?,
         folder: String.new(heap),
         at:,
         hash:,
     )
     let kept = releases.repository{Loading}(&origin, by)?
     let folder = match wanted.folder {
-        Some(folder) => String.from(heap, folder),
+        Some(folder) => String.from(heap, folder)?,
         None => package_folder(heap, &mut listing.graph, kept, wanted.repository.as_str(), by)?,
     }
     origin.folder = folder.move()
@@ -81,32 +81,32 @@ pub fn add{Loading, Random}(heap: Heap, wanted: Wanted) -> Result<(), LoadError>
     let label = wanted.label else manifest.name().package()
     let shared = shared_label(heap, &mut listing, label, name, by)?
     let entry = match &shared {
-        Some(label) => String.from(heap, "${label}: Workspace"),
+        Some(label) => String.from(heap, "${label}: Workspace")?,
         None => {
             let at = match at {
-                .Tag(_) => String.from(heap, "Tag(\"${at}\")"),
-                .Commit(_) => String.from(heap, "Commit(\"${at}\")"),
+                .Tag(_) => String.from(heap, "Tag(\"${at}\")")?,
+                .Commit(_) => String.from(heap, "Commit(\"${at}\")")?,
             }
             let folder = if origin.folder.is_empty() {
                 String.new(heap)
             } else {
-                String.from(heap, "folder: \"${origin.folder}\", ")
+                String.from(heap, "folder: \"${origin.folder}\", ")?
             }
             String.from(
                 heap,
                 "${label}: Git(url: \"${origin.repository}\", name: \"${name}\", at: ${at}, ${folder}hash: \"${hash}\")",
-            )
+            )?
         },
     }
     let before = listing.text(listing.here)
-    let edited = with_dependency(heap, before, &entry)
+    let edited = with_dependency(heap, before, &entry)?
     write_formatted(heap, by, before, &edited)?
     let told = match &shared {
-        Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
+        Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n")?,
         None => String.from(
             heap,
-            "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted(text: origin.repository.as_str())}`\n",
-        ),
+            "added ${label}: ${name} ${at.shown(heap)?} of `${Untrusted(text: origin.repository.as_str())}`\n",
+        )?,
     }
     print_all{Out}(heap, &told)
 }
@@ -128,20 +128,20 @@ fn package_folder{Fs}(
         let place = graph.read_kept_workspace{Fs}(kept, "", address)?
         graph.require_workspace(place)?
         for member in graph.whole_workspace(place).members() {
-            folders.push(String.from(heap, member.path.as_str()))
+            folders.push(String.from(heap, member.path.as_str())?)?
         }
     } else {
-        for path in &kept.list.paths(heap) {
+        for path in &kept.list.paths(heap)? {
             let folder = parent(*path) else ""
             // No manifest names a package in another folder.
             if name(*path) == Some(MANIFEST_FILE) && is_inward(folder) {
-                folders.push(String.from(heap, folder))
+                folders.push(String.from(heap, folder)?)?
             }
         }
     }
     if folders.len() > 1 {
-        let repository = String.from(heap, address)
-        fail refused(heap, by, .Several(repository: repository.move(), folders: folders.move()))
+        let repository = String.from(heap, address)?
+        fail refused(heap, by, .Several(repository: repository.move(), folders: folders.move()))?
     }
     // With none, that is told of the root.
     Ok(folders.pop() else String.new(heap))
@@ -154,13 +154,13 @@ pub fn write_formatted{Fs, Random}(
     before: &Str,
     text: &Str,
 ) -> Result<(), LoadError> {
-    let ast = Ast.parse_hon(heap, text)
+    let ast = Ast.parse_hon(heap, text)?
     assert(ast.errors().is_empty())
-    replace{Fs, Random}(heap, path, before, &format(heap, path, &ast, text))
+    replace{Fs, Random}(heap, path, before, &format(heap, path, &ast, text)?)
 }
 
-fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {
-    LoadError.Edit(path: String.from(heap, path), cause: cause.move())
+fn refused(heap: Heap, path: &Str, cause: EditError) -> Result<LoadError, OutOfMemory> {
+    Ok(LoadError.Edit(path: String.from(heap, path)?, cause: cause.move()))
 }
 
 /// The name by which the workspace has the package `name`, where a member of it takes the package from
@@ -174,8 +174,8 @@ fn shared_label{Fs}(
 ) -> Result<Option<String>, LoadError> {
     let here = listing.here
     if label_of(heap, listing, here, name)? is Some(label) {
-        let name = String.from(heap, name)
-        fail refused(heap, by, .Known(label: label.move(), name: name.move()))
+        let name = String.from(heap, name)?
+        fail refused(heap, by, .Known(label: label.move(), name: name.move()))?
     }
     // The first of the files is the workspace's.
     if listing.files[0] != here && listing.files[0] is .Workspace(_) {
@@ -187,7 +187,7 @@ fn shared_label{Fs}(
     }
     free(heap, listing, label, by)?
     if Library.named(name) is Some(_) {
-        fail refused(heap, by, .Library)
+        fail refused(heap, by, .Library)?
     }
     named(heap, label, by)?
     Ok(None)
@@ -196,10 +196,10 @@ fn shared_label{Fs}(
 /// Holds that `label` is a name for a dependency.
 fn named(heap: Heap, label: &Str, by: &Str) -> Result<(), LoadError> {
     if Library.labelled(label) is Some(_) {
-        fail refused(heap, by, .Library)
+        fail refused(heap, by, .Library)?
     }
     if !is_name(label) {
-        fail refused(heap, by, .NoName(String.from(heap, label)))
+        fail refused(heap, by, .NoName(String.from(heap, label)?))?
     }
     Ok(())
 }
@@ -213,7 +213,7 @@ fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result<(), Load
         !is_beside && listing.has_label(*file, label)
     })
     if is_taken {
-        fail refused(heap, by, .Taken(String.from(heap, label)))
+        fail refused(heap, by, .Taken(String.from(heap, label)?))?
     }
     Ok(())
 }
@@ -228,7 +228,7 @@ fn label_of{Fs}(
     for nth in 0..listing.dependencies(of).len() {
         if listing.package_name{Fs}(heap, of, nth)?.as_str() == name {
             let label = listing.graph.label(&listing.dependencies(of)[nth])
-            return Ok(Some(String.from(heap, label)))
+            return Ok(Some(String.from(heap, label)?))
         }
     }
     Ok(None)

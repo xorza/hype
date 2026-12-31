@@ -125,7 +125,10 @@ pub unsafe fn open(heap: Heap) -> Result<MetalDriver, GpuError> {
             objc_release(device)
             fail .NoDevice
         }
-        let watch = CommitWatch.new(heap, methods.queue)
+        let watch = CommitWatch.new(heap, methods.queue) catch _ {
+            objc_release(device)
+            fail .OutOfMemory
+        }
         let set_info = methods.object.of(class("MTLResidencySetDescriptor\0"))
         let compiler_info = methods.object.of(class("MTL4CompilerDescriptor\0"))
         let new_set = asked.newResidencySetWithDescriptor_error_
@@ -266,14 +269,19 @@ impl MetalDriver {
         unsafe { (asked.call)(self.event, asked.name) }
     }
 
-    /// Has all of `commands` run after all before them.
-    pub unsafe fn commit(self: &Self, commands: &[CommandsHandle]) {
+    /// Has all of `commands` run after all before them, or none where there is no memory.
+    pub unsafe fn commit(self: &Self, commands: &[CommandsHandle]) -> Result<(), OutOfMemory> {
+        mut count = 0_usize
+        for handle in commands {
+            count += unsafe { commands_at(*handle) }.order.len()
+        }
+        self.all.lock(|all| all.reserve(count))?
         self.all.lock(|all| unsafe {
             for handle in commands {
                 let own = commands_at(*handle)
                 for step in &own.order {
                     match *step {
-                        .Commands(buffer) => all.push(buffer),
+                        .Commands(buffer) => all.push(buffer) catch _ { unreachable() },
                         .Builds(start:, end:) => {
                             self.commit_all(all)
                             self.builder.run(
@@ -289,6 +297,7 @@ impl MetalDriver {
             }
             self.commit_all(all)
         })
+        Ok(())
     }
 
     /// Has `all` run, and empties it.
@@ -379,18 +388,20 @@ impl Driver for MetalDriver {
         sync: &FrameSync,
     ) -> Result<(), GpuError> {
         let queue = &self.methods.queue
-        in_pool(|| unsafe {
+        let done: Result<(), OutOfMemory> = in_pool(|| unsafe {
             if sync.available != 0 {
                 let wait = queue.waitForDrawable_
                 (wait.call)(self.queue, wait.name, Id(number: usize.from(sync.available)))
             }
-            self.commit(commands)
+            self.commit(commands)?
             if sync.drawn != 0 {
                 let signal = queue.signalDrawable_
                 (signal.call)(self.queue, signal.name, Id(number: usize.from(sync.drawn)))
             }
             self.signal(number)
+            Ok(())
         })
+        done?
         Ok(())
     }
 
@@ -890,7 +901,7 @@ impl Driver for MetalDriver {
     ) -> Result<Box<dyn Presenter>, GpuError> from device {
         let presenter: Box<dyn Presenter> = Box.new(self.heap, unsafe {
             MetalPresenter.open(device, self, window.move(), range)?
-        })
+        })?
         Ok(presenter.move())
     }
 }

@@ -20,10 +20,10 @@ comptime DETACHED_PROCESS = 8_u32
 comptime STARTF_USESTDHANDLES = 0x100_u64
 
 /// Starts `program`, whose path is of ASCII, with one argument and no streams, and gives its status.
-pub fn status_of_bare(heap: Heap, program: &Str, arg: &Str) -> u32 {
+pub fn status_of_bare(heap: Heap, program: &Str, arg: &Str) -> Result<u32, OutOfMemory> {
     mut line = Vec<u16>.new(heap)
-    for byte in String.from(heap, "\"${program}\" ${arg}\0").as_str().as_bytes() {
-        line.push(u16.from(*byte))
+    for byte in String.from(heap, "\"${program}\" ${arg}\0")?.as_str().as_bytes() {
+        line.push(u16.from(*byte))?
     }
     // A `STARTUPINFOW`, whose three handles are zero, and a `PROCESS_INFORMATION`.
     mut startup = Array<u64, 13>.filled(0)
@@ -43,5 +43,5 @@ pub fn status_of_bare(heap: Heap, program: &Str, arg: &Str) -> u32 {
         assert(GetExitCodeProcess(process, &mut status) != 0)
         CloseHandle(process).drop()
     }
-    status
+    Ok(status)
 }

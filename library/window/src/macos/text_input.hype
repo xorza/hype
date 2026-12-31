@@ -27,19 +27,21 @@ pub struct KeptArea {
 
 impl KeptArea {
     /// None for what no method of input is to see: a password is typed by the keys alone.
-    pub fn new(heap: Heap, area: &TextArea) -> Option<KeptArea> {
+    pub fn new(heap: Heap, area: &TextArea) -> Result<Option<KeptArea>, OutOfMemory> {
         if area.purpose.is_secret() {
-            return None
+            return Ok(None)
         }
         let (text:, caret:) = said_of(area)
-        Some(
-            KeptArea(
-                place: CGRect(
-                    origin: CGPoint(x: area.place.x, y: area.place.y),
-                    size: CGSize(width: area.size.width, height: area.size.height),
+        Ok(
+            Some(
+                KeptArea(
+                    place: CGRect(
+                        origin: CGPoint(x: area.place.x, y: area.place.y),
+                        size: CGSize(width: area.size.width, height: area.size.height),
+                    ),
+                    text: String.from(heap, text)?,
+                    caret:,
                 ),
-                text: String.from(heap, text),
-                caret:,
             ),
         )
     }
@@ -116,6 +118,17 @@ pub struct TypedKey {
     pub events: EventQueue,
 }
 
+/// What of `text` is printed.
+fn printed(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
+    mut printed = String.new(heap)
+    for each in text.chars() {
+        if !each.is_control() {
+            printed.append(each)?
+        }
+    }
+    Ok(printed.move())
+}
+
 impl Composition {
     pub fn new(heap: Heap) -> Composition {
         Composition(heap:, len: 0, selected: NOWHERE, typed: None, is_command: false)
@@ -177,12 +190,7 @@ impl Composition {
     ) {
         self.end(window, events)
         self.take_back(range, area, window, events)
-        mut typed = String.new(self.heap)
-        for each in text.chars() {
-            if !each.is_control() {
-                typed.append(each)
-            }
-        }
+        let typed = printed(self.heap, text) catch _ { return events.lose() }
         if !typed.is_empty() {
             self.tell(.Text(window:, text: typed.move()), events)
         }
@@ -216,7 +224,7 @@ impl Composition {
             start: bytes_before(text, self.selected.location),
             end: bytes_before(text, self.selected.location + self.selected.length),
         )
-        let text = String.from(self.heap, text)
+        let text = String.from(self.heap, text) catch _ { return events.lose() }
         self.tell(.Composing(window:, text: text.move(), caret: Some(caret)), events)
     }
 
@@ -265,18 +273,20 @@ fn said_of(area: &TextArea) -> (text: &Str, caret: Caret) {
 }
 
 @when(test)
-fn text_area(heap: Heap) -> KeptArea {
+fn text_area(heap: Heap) -> Result<KeptArea, OutOfMemory> {
     // `a`, an emoji and `bc`: units 0, 1 to 2, 3 and 4, and bytes 0, 1 to 4, 5 and 6. `b` is selected.
     let area = TextArea(
         place: Place(x: 1.0, y: 2.0),
         size: Points(width: 3.0, height: 4.0),
         around: Some(Around(text: "a😀bc", caret: Caret(start: 6, end: 5))),
     )
-    KeptArea.new(heap, &area) else { panic("no password") }
+    Ok(KeptArea.new(heap, &area)? else { panic("no password") })
 }
 
-test "a text area is told in units, and a password not at all" fn(heap: Heap) {
-    let area = text_area(heap)
+test "a text area is told in units, and a password not at all" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let area = text_area(heap)?
     let at = Place(x: 1.0, y: 2.0)
     let size = Points(width: 3.0, height: 4.0)
     let around = Around(text: "a😀bc", caret: Caret(start: 6, end: 5))
@@ -320,15 +330,16 @@ test "a text area is told in units, and a password not at all" fn(heap: Heap) {
             size: Points(width: 3.0, height: 4.0),
             purpose: *purpose,
         )
-        assert(KeptArea.new(heap, &hidden) is None)
+        assert(KeptArea.new(heap, &hidden)? is None)
     }
+    Ok(())
 }
 
 test "what is composed takes the place of what was, and a key is the program's unless it was taken" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let id = WindowId(number: 7)
-    let area = text_area(heap)
+    let area = text_area(heap)?
     mut events = EventQueue.new(heap)
     mut composition = Composition.new(heap)
     // A letter that is typed as it is.
@@ -337,7 +348,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     let typed = composition.end_key(true, false)
     assert(!typed.is_taken)
     assert(!typed.is_after)
-    assert(typed.events.events().first() == Some(&.Text(window: id, text: String.from(heap, "x"))))
+    assert(typed.events.events().first() == Some(&.Text(window: id, text: String.from(heap, "x")?)))
     assert(events.is_empty())
     // One by which something is composed, before which the emoji goes.
     composition.begin_key()
@@ -348,7 +359,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     assert(typed.events.events().first() == Some(&.DeleteAround(window: id, before: 4, after: 0)))
     let shown = Event.Composing(
         window: id,
-        text: String.from(heap, "éa"),
+        text: String.from(heap, "éa")?,
         caret: Some(Caret(start: 2, end: 2)),
     )
     assert(typed.events.events().last() == Some(&shown))
@@ -371,6 +382,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     assert(!composition.end_key(false, false).is_taken)
     // With no key it is told at once.
     composition.insert("\u{7f}é", NOWHERE, None, id, &mut events)
-    assert(events.pop() == Some(.Text(window: id, text: String.from(heap, "é"))))
+    assert(events.pop() == Some(.Text(window: id, text: String.from(heap, "é")?)))
     assert(events.is_empty())
+    Ok(())
 }

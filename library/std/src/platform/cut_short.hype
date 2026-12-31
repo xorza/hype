@@ -37,7 +37,7 @@ unsafe fn pass_20_ms() {
 
 /// Reads what a `Writer` writes, more than a pipe holds.
 unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
-    let bytes = Vec.filled(heap, 200_000, 7_u8)
+    let bytes = Vec.filled(heap, 200_000, 7_u8)?
     unsafe {
         let pipe = children.new_pipe()?
         defer files.close(pipe.from)

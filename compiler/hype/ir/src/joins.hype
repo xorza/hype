@@ -44,34 +44,40 @@ impl Joins {
         preds: &Preds,
         dominators: &Dominators,
         pieces: &Pieces,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let count = function.blocks.len()
         self.list.clear()
-        self.firsts.refill(count, None)
+        self.firsts.refill(count, None)?
         mut is_ready = false
         for piece in pieces.list.ids() {
             if !pieces.is_value(piece) || !is_joined(dominators, pieces, piece) {
                 continue
             }
             if !is_ready {
-                self.start(function, preds, dominators)
+                self.start(function, preds, dominators)?
                 is_ready = true
             }
-            self.piece(preds, pieces, piece)
+            self.piece(preds, pieces, piece)?
         }
+        Ok(())
     }
 
     /// Finds the frontier of every block, by
     /// [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf):
     /// a block with two ways to it ends what each block dominates that is on one of them, up to the
     /// one that dominates it.
-    fn start(self: &mut Self, function: &Function, preds: &Preds, dominators: &Dominators) {
+    fn start(
+        self: &mut Self,
+        function: &Function,
+        preds: &Preds,
+        dominators: &Dominators,
+    ) -> Result<(), OutOfMemory> {
         let count = function.blocks.len()
-        self.needs.refill(count, None)
-        self.writes.refill(count, None)
-        self.takes.refill(count, None)
+        self.needs.refill(count, None)?
+        self.writes.refill(count, None)?
+        self.takes.refill(count, None)?
         self.frontier.clear()
-        self.frontiers.refill(count, None)
+        self.frontiers.refill(count, None)?
         for block in function.blocks.ids() {
             let ways = preds.of(block)
             if ways.len() < 2 {
@@ -89,15 +95,21 @@ impl Joins {
                     if is_listed {
                         break
                     }
-                    self.frontier.push((block:, next: first))
+                    self.frontier.push((block:, next: first))?
                     self.frontiers[at.index()] = Some(self.frontier.len() - 1)
                     at = dominators.above(at)
                 }
             }
         }
+        Ok(())
     }
 
-    fn piece(self: &mut Self, preds: &Preds, pieces: &Pieces, piece: Id<Piece>) {
+    fn piece(
+        self: &mut Self,
+        preds: &Preds,
+        pieces: &Pieces,
+        piece: Id<Piece>,
+    ) -> Result<(), OutOfMemory> {
         let mark = Some(piece)
         for block in pieces.writes(piece) {
             self.writes[block.index()] = mark
@@ -105,7 +117,7 @@ impl Joins {
         // Back from each read, up to the writes.
         for block in pieces.reads(piece) {
             self.needs[block.index()] = mark
-            self.waiting.push(block)
+            self.waiting.push(block)?
         }
         loop {
             let block = self.waiting.pop() else { break }
@@ -113,12 +125,12 @@ impl Joins {
                 let at = way.index()
                 if self.writes[at] != mark && self.needs[at] != mark {
                     self.needs[at] = mark
-                    self.waiting.push(*way)
+                    self.waiting.push(*way)?
                 }
             }
         }
         for block in pieces.writes(piece) {
-            self.waiting.push(block)
+            self.waiting.push(block)?
         }
         loop {
             let block = self.waiting.pop() else { break }
@@ -132,13 +144,14 @@ impl Joins {
                     continue
                 }
                 self.takes[at] = mark
-                self.list.push((piece:, next: self.firsts[at]))
+                self.list.push((piece:, next: self.firsts[at]))?
                 self.firsts[at] = Some(self.list.len() - 1)
                 if self.writes[at] != mark {
-                    self.waiting.push(block)
+                    self.waiting.push(block)?
                 }
             }
         }
+        Ok(())
     }
 
     /// The pieces a block takes.

@@ -91,22 +91,23 @@ impl Lowered {
         self: &Self,
         program: &Program,
         found: &mut Vec<(node: NodeId, ty: TyId)>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut effects = Vec<Effect>.new(program.heap)
         for at in self.mir.points() {
-            effects_at(&self.mir, at, &mut effects)
+            effects_at(&self.mir, at, &mut effects)?
             for effect_def in &effects {
                 match *effect_def {
-                    .Move(place) => self.moved_out(program, at, place, .Moved, found),
+                    .Move(place) => self.moved_out(program, at, place, .Moved, found)?,
                     // One the body does not name is a `Box` made one of a `dyn`, whose parts
                     // the new one holds.
                     .Deinit(place) => if self.find_read(at, place) is Some(_) {
-                        self.moved_out(program, at, place, .Apart, found)
+                        self.moved_out(program, at, place, .Apart, found)?
                     },
                     .Read(..) | .Write(..) | .Drop(..) => { },
                 }
             }
         }
+        Ok(())
     }
 
     /// The outermost type with a destructor whose part `place` is, or `place` itself where
@@ -118,12 +119,12 @@ impl Lowered {
         place: Place,
         taken: Taken,
         found: &mut Vec<(node: NodeId, ty: TyId)>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let projection = self.mir.projection(place)
         mut ty = self.mir.locals[place.local].ty
         for depth in 0..=projection.len() {
             if depth == projection.len() && taken == .Moved {
-                return
+                return Ok(())
             }
             let is_destroyed = match program.types[ty] {
                 .Adt(def:, ..) => has_destructor(program, def),
@@ -133,14 +134,15 @@ impl Lowered {
                 let node = self.find_read(at, place) else self.mir.node_of(at)
                 // A pattern takes each of its parts at one place.
                 if !found.iter().any(|earlier| earlier.node == node && earlier.ty == ty) {
-                    found.push((node:, ty:))
+                    found.push((node:, ty:))?
                 }
-                return
+                return Ok(())
             }
             if depth < projection.len() {
                 ty = Projection.ty_of(program, ty, &projection[depth..depth + 1], &self.mir.env)
             }
         }
+        Ok(())
     }
 }
 
@@ -162,12 +164,12 @@ pub enum Root {
     Closure(value: usize),
 }
 
-test "a read is found by its point and its place" fn(heap: Heap) {
+test "a read is found by its point and its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let place = |nth: usize| Place.whole(LocalId.new(nth))
     let at = |statement: usize| Point(block: ENTRY, statement:)
-    mut builder = BodyBuilder.new(heap)
-    builder.end(.Return, NodeId.new(0))
-    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
+    mut builder = BodyBuilder.new(heap)?
+    builder.end(.Return, NodeId.new(0))?
+    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))?
     let lowered = Lowered(
         mir: mir.move(),
         reads: Vec.from(
@@ -186,7 +188,7 @@ test "a read is found by its point and its place" fn(heap: Heap) {
                     node: NodeId.new(14),
                 ),
             ],
-        ),
+        )?,
         given: Vec.new(heap),
         implementations: Vec.new(heap),
         by_name: Set.new(heap),
@@ -206,4 +208,5 @@ test "a read is found by its point and its place" fn(heap: Heap) {
     assert(lowered.find_read(at(5), place(1)) is None)
     let next = Point(block: BlockId.new(1), statement: 0)
     assert(lowered.find_read(next, place(1)) == Some(NodeId.new(14)))
+    Ok(())
 }

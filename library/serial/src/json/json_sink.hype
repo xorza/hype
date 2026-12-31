@@ -2,6 +2,7 @@
 
 use core.alloc.Alloc
 use core.character.encode
+use json.WriteError
 use json.value.Json
 use layout.Layout
 use name.Name
@@ -24,10 +25,15 @@ impl<A: Alloc + Copy> JsonSink<A> {
         JsonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_key: false, is_finite: true)
     }
 
-    /// What was written, and whether it is JSON.
-    pub fn finish(self: Self) -> (out: String<A>, is_finite: bool) {
+    /// Puts what was written in `into`, or where that is no JSON the first `len` bytes of it.
+    pub fn finish(self: Self, into: &mut String<A>, len: usize) -> Result<(), WriteError> {
         let is_finite = self.is_finite
-        (out: self.move().page.out.move().finish(), is_finite:)
+        self.move().page.out.move().finish(into, len)?
+        if !is_finite {
+            into.truncate(len)
+            fail .NotFinite
+        }
+        Ok(())
     }
 
     fn number<T: Show>(self: &mut Self, value: T) {
@@ -71,6 +77,10 @@ impl<A: Alloc + Copy> JsonSink<A> {
 }
 
 impl<A: Alloc + Copy> Sink for JsonSink<A> {
+    fn lose(self: &mut Self) {
+        self.page.out.lose()
+    }
+
     fn has_text_keys() -> bool {
         true
     }

@@ -26,7 +26,7 @@ pub struct CaseArgs {
 
 impl CaseArgs {
     /// The type of a reference to it.
-    pub fn lent(self: &Self, program: &mut Program) -> TyId {
+    pub fn lent(self: &Self, program: &mut Program) -> Result<TyId, OutOfMemory> {
         program.types.intern(.Ref(mutability: .Shared, pointee: self.cases))
     }
 }
@@ -46,59 +46,64 @@ pub struct StartOf {
 /// library's `main_failed`, and the status is 1. The body of a closure, called with its captures by
 /// `env`, writes the status to what the first of them refers to. What makes a test's values is the one
 /// parameter, or the second capture.
-pub fn of_start(program: &mut Program, started: &StartOf, env: Option<TyId>, node: NodeId) -> Mir {
+pub fn of_start(
+    program: &mut Program,
+    started: &StartOf,
+    env: Option<TyId>,
+    node: NodeId,
+) -> Result<Mir, OutOfMemory> {
     let called = started.called
-    let u8_ty = program.types.intern(.Int(U8))
+    let u8_ty = program.types.intern(.Int(U8))?
     let param_count: usize = if env is Some(_) || &started.cases is Some(_) { 1 } else { 0 }
-    mut builder = BodyBuilder.new(program.heap)
+    mut builder = BodyBuilder.new(program.heap)?
     let status = match env {
         None => {
-            let status = builder.local(u8_ty)
+            let status = builder.local(u8_ty)?
             if &started.cases is Some(cases) {
-                builder.local(cases.lent(program)).drop()
+                builder.local(cases.lent(program)?)?.drop()
             }
             status
         },
         Some(env) => {
-            builder.local(program.types.intern(.Unit)).drop()
-            mut status = builder.local(env)
+            builder.local(program.types.intern(.Unit)?)?.drop()
+            mut status = builder.local(env)?
             for step in &[Projection.Deref, .Field(0), .Deref] {
-                status = builder.part(status, *step)
+                status = builder.part(status, *step)?
             }
             status
         },
     }
     let called_mir = program.mir(called)
     let result_ty = called_mir.locals[RESULT].ty
-    let result = builder.local(result_ty)
+    let result = builder.local(result_ty)?
     let tys = (0..called_mir.param_count)
         .map(|nth| called_mir.locals[Mir.param(nth)].ty)
-        .collect(program.heap)
-    let args = start_args(program, &mut builder, started, env, &tys, node)
-    builder.call(.Instance(called), &args, result, node)
-    let zero = status_of(program, 0)
+        .collect(program.heap)?
+    let args = start_args(program, &mut builder, started, env, &tys, node)?
+    builder.call(.Instance(called), &args, result, node)?
+    let zero = status_of(program, 0)?
     let error = (started.error else {
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
-        builder.push(status, .Use(value), node)
-        builder.end(.Return, node)
+        builder.push(status, .Use(value), node)?
+        builder.end(.Return, node)?
         return finished(program, builder.move(), param_count)
     })
-    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)
+    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)?
     let (first: ok, ..) = result_variants(program)
     let given = if variant_field_ty(program, result_ty, ok, 0) == u8_ty {
         Operand.Move(value)
     } else {
         zero
     }
-    builder.push(status, .Use(given), node)
-    builder.end(.Return, node)
+    builder.push(status, .Use(given), node)?
+    builder.end(.Return, node)?
 
-    builder.enter(failed)
-    let unit = program.types.intern(.Unit)
-    let held = tell(program, &mut builder, result, error, .MainFailed, unit, node)
-    builder.drop_place(held, node)
-    builder.push(status, .Use(status_of(program, 1)), node)
-    builder.end(.Return, node)
+    builder.enter(failed)?
+    let unit = program.types.intern(.Unit)?
+    let held = tell(program, &mut builder, result, error, .MainFailed, unit, node)?
+    builder.drop_place(held, node)?
+    builder.push(status, .Use(status_of(program, 1)?), node)?
+    builder.end(.Return, node)?
     finished(program, builder.move(), param_count)
 }
 
@@ -111,25 +116,25 @@ pub fn of_fallible(
     value_ty: TyId,
     error: StartError,
     node: NodeId,
-) -> Mir {
+) -> Result<Mir, OutOfMemory> {
     let (result_ty:, heap_ty:) = {
         let called_mir = program.mir(called)
         assert(called_mir.param_count == 1)
         (result_ty: called_mir.locals[RESULT].ty, heap_ty: called_mir.locals[Mir.param(0)].ty)
     }
-    mut builder = BodyBuilder.new(program.heap)
-    let given = builder.local(value_ty)
-    let heap = builder.local(heap_ty)
-    let result = builder.local(result_ty)
-    builder.call(.Instance(called), &[.Move(heap)], result, node)
-    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)
-    builder.push(given, .Use(.Move(value)), node)
-    builder.end(.Return, node)
+    mut builder = BodyBuilder.new(program.heap)?
+    let given = builder.local(value_ty)?
+    let heap = builder.local(heap_ty)?
+    let result = builder.local(result_ty)?
+    builder.call(.Instance(called), &[.Move(heap)], result, node)?
+    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)?
+    builder.push(given, .Use(.Move(value)), node)?
+    builder.end(.Return, node)?
 
-    builder.enter(failed)
-    let never = program.types.intern(.NeverTy)
-    tell(program, &mut builder, result, error, .ComptimeFailed, never, node).drop()
-    builder.end(.Return, node)
+    builder.enter(failed)?
+    let never = program.types.intern(.NeverTy)?
+    tell(program, &mut builder, result, error, .ComptimeFailed, never, node)?.drop()
+    builder.end(.Return, node)?
     finished(program, builder.move(), 1)
 }
 
@@ -141,13 +146,13 @@ fn opened(
     result: Place,
     ty: TyId,
     node: NodeId,
-) -> (value: Place, failed: BlockId) {
-    let tag = builder.local(program.types.intern(.Int(position(program, ty))))
+) -> Result<(value: Place, failed: BlockId), OutOfMemory> {
+    let tag = builder.local(program.types.intern(.Int(position(program, ty)))?)?
     let (first: ok, ..) = result_variants(program)
-    let failed = builder.block()
-    builder.push(tag, .Discriminant(result), node)
-    builder.switch_to(.Copy(tag), u64.from(ok), failed, node)
-    (value: builder.part(result, .VariantField(variant: ok, field: 0)), failed:)
+    let failed = builder.block()?
+    builder.push(tag, .Discriminant(result), node)?
+    builder.switch_to(.Copy(tag), u64.from(ok), failed, node)?
+    Ok((value: builder.part(result, .VariantField(variant: ok, field: 0))?, failed:))
 }
 
 /// Gives the error of `result`, an `Err`, to the library's function `by`, which returns a `ret`: the place of
@@ -160,18 +165,18 @@ fn tell(
     by: LangItem,
     ret: TyId,
     node: NodeId,
-) -> Place {
+) -> Result<Place, OutOfMemory> {
     let StartError(error:, shown:) = error
     let shown_ty = program.pointee(shown)
-    let error = builder.local(error)
-    let shown = builder.local(shown)
-    let told = builder.local(ret)
+    let error = builder.local(error)?
+    let shown = builder.local(shown)?
+    let told = builder.local(ret)?
     let (second: err, ..) = result_variants(program)
-    let place = builder.part(result, .VariantField(variant: err, field: 0))
-    builder.push(error, .Ref(borrow: .Shared, place:), node)
-    builder.push(shown, .Erase(operand: .Copy(error), ty: shown_ty), node)
-    builder.call(lang_callee(program, by, NO_ARGS), &[.Copy(shown)], told, node)
-    place
+    let place = builder.part(result, .VariantField(variant: err, field: 0))?
+    builder.push(error, .Ref(borrow: .Shared, place:), node)?
+    builder.push(shown, .Erase(operand: .Copy(error), ty: shown_ty), node)?
+    builder.call(lang_callee(program, by, NO_ARGS), &[.Copy(shown)], told, node)?
+    Ok(place)
 }
 
 /// What a start gives the parameters of what it calls, which are of the types `tys`. What has to be
@@ -183,55 +188,55 @@ fn start_args(
     env: Option<TyId>,
     tys: &[TyId],
     node: NodeId,
-) -> Vec<Operand> {
+) -> Result<Vec<Operand>, OutOfMemory> {
     let heap_def = program.lang.get(.Heap)
     let bench = bench_ty(program)
     mut lent = Vec<(place: Place, to: Place)>.new(program.heap)
     mut args = Vec<Operand>.new(program.heap)
     for nth in 0..tys.len() {
         let ty = tys[nth]
-        let arg = builder.local(ty)
+        let arg = builder.local(ty)?
         match program.types[ty], &started.cases {
             .Ref(pointee:, ..), Some(cases) if pointee == cases.cases => {
-                args.push(.Copy(given_cases(builder, env)))
+                args.push(.Copy(given_cases(builder, env)?))?
                 continue
             },
             // Else it has no bytes: the implementation of an effect, and the heap.
-            .Ref(pointee:, ..), _ => lent.push((to: arg, place: builder.local(pointee))),
+            .Ref(pointee:, ..), _ => lent.push((to: arg, place: builder.local(pointee)?))?,
             .Adt(def:, ..), _ if Some(def) == heap_def => { },
             _, _ if Some(ty) == bench => {
-                let heap = builder.local(heap_ty(program))
+                let heap = builder.local(heap_ty(program)?)?
                 let made_by = lang_callee(program, .BenchOf, NO_ARGS)
-                builder.call(made_by, &[.Move(heap)], arg, node)
+                builder.call(made_by, &[.Move(heap)], arg, node)?
             },
             _, Some(cases) => {
-                let heap = builder.local(heap_ty(program))
+                let heap = builder.local(heap_ty(program)?)?
                 let asked = [
                     Operand.Move(heap),
                     .Const(cases.names[nth]),
-                    .Copy(given_cases(builder, env)),
+                    .Copy(given_cases(builder, env)?),
                 ]
-                let generics = program.types.args.intern(&[.Ty(ty)])
-                builder.call(lang_callee(program, .MadeValue, generics), &asked, arg, node)
+                let generics = program.types.args.intern(&[.Ty(ty)])?
+                builder.call(lang_callee(program, .MadeValue, generics), &asked, arg, node)?
             },
             _, None => panic("a run that makes no value starts with none"),
         }
-        args.push(.Move(arg))
+        args.push(.Move(arg))?
     }
     for (to:, place:) in &lent {
-        builder.push(*to, .Ref(borrow: .Shared, place: *place), node)
+        builder.push(*to, .Ref(borrow: .Shared, place: *place), node)?
     }
-    args
+    Ok(args.move())
 }
 
 /// Where a start is given what makes a test's values: its one parameter, or the second capture of a
 /// closure.
-fn given_cases(builder: &mut BodyBuilder, env: Option<TyId>) -> Place {
+fn given_cases(builder: &mut BodyBuilder, env: Option<TyId>) -> Result<Place, OutOfMemory> {
     let param = Place.whole(Mir.param(0))
     if env is None {
-        return param
+        return Ok(param)
     }
-    let captured = builder.part(param, .Deref)
+    let captured = builder.part(param, .Deref)?
     builder.part(captured, .Field(1))
 }
 
@@ -243,34 +248,34 @@ pub fn of_async_start(
     closure: TyId,
     cases: Option<TyId>,
     node: NodeId,
-) -> Mir {
-    mut builder = BodyBuilder.new(program.heap)
-    let u8_ty = program.types.intern(.Int(U8))
+) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(program.heap)?
+    let u8_ty = program.types.intern(.Int(U8))?
     let run = program.lang.get(.RuntimeRun) else { panic("the library has what runs it") }
     let job_ty = program.types.lists[program.signature(run).params][0]
-    let status = builder.local(u8_ty)
+    let status = builder.local(u8_ty)?
     if cases is Some(cases) {
-        builder.local(cases).drop()
+        builder.local(cases)?.drop()
     }
-    let captured = builder.local(mut_ref(program, u8_ty))
-    let made = builder.local(closure)
-    let lent = builder.local(mut_ref(program, closure))
-    let job = builder.local(job_ty)
-    let unit = builder.local(program.types.intern(.Unit))
-    mut fields = Vec.from(program.heap, [Operand.Move(captured)])
+    let captured = builder.local(mut_ref(program, u8_ty)?)?
+    let made = builder.local(closure)?
+    let lent = builder.local(mut_ref(program, closure)?)?
+    let job = builder.local(job_ty)?
+    let unit = builder.local(program.types.intern(.Unit)?)?
+    mut fields = Vec.from(program.heap, [Operand.Move(captured)])?
     if cases is Some(_) {
-        fields.push(.Copy(Place.whole(Mir.param(0))))
+        fields.push(.Copy(Place.whole(Mir.param(0))))?
     }
-    let fields = builder.operands.push(&fields)
+    let fields = builder.operands.push(&fields)?
     let erased = Rvalue.Erase(operand: .Move(lent), ty: program.pointee(job_ty))
-    builder.push(status, .Use(status_of(program, 0)), node)
-    builder.push(captured, .Ref(borrow: .Mutable, place: status), node)
-    builder.push(made, .Aggregate(ty: closure, fields:), node)
-    builder.push(lent, .Ref(borrow: .Mutable, place: made), node)
-    builder.push(job, erased, node)
+    builder.push(status, .Use(status_of(program, 0)?), node)?
+    builder.push(captured, .Ref(borrow: .Mutable, place: status), node)?
+    builder.push(made, .Aggregate(ty: closure, fields:), node)?
+    builder.push(lent, .Ref(borrow: .Mutable, place: made), node)?
+    builder.push(job, erased, node)?
     let runtime_run = lang_callee(program, .RuntimeRun, NO_ARGS)
-    builder.call(runtime_run, &[.Move(job)], unit, node)
-    builder.end(.Return, node)
+    builder.call(runtime_run, &[.Move(job)], unit, node)?
+    builder.end(.Return, node)?
     finished(program, builder.move(), if cases is Some(_) { 1 } else { 0 })
 }
 
@@ -281,23 +286,23 @@ pub fn of_tests(
     program: &mut Program,
     tests: &[(name: ValueId, instance: InstanceId)],
     node: NodeId,
-) -> Mir {
-    mut builder = BodyBuilder.new(program.heap)
-    let status = builder.local(program.types.intern(.Int(U8)))
-    let is_run = builder.local(program.types.intern(.Bool))
-    let ended = builder.block()
+) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(program.heap)?
+    let status = builder.local(program.types.intern(.Int(U8))?)?
+    let is_run = builder.local(program.types.intern(.Bool)?)?
+    let ended = builder.block()?
     for (name:, instance:) in tests {
         let is_test = lang_callee(program, .IsTest, NO_ARGS)
-        builder.call(is_test, &[.Const(*name)], is_run, node)
-        let other = builder.block()
-        builder.switch_to(.Copy(is_run), 1, other, node)
-        builder.call_then(.Instance(*instance), &[], status, ended, node)
-        builder.enter(other)
+        builder.call(is_test, &[.Const(*name)], is_run, node)?
+        let other = builder.block()?
+        builder.switch_to(.Copy(is_run), 1, other, node)?
+        builder.call_then(.Instance(*instance), &[], status, ended, node)?
+        builder.enter(other)?
     }
     let no_test = lang_callee(program, .NoTest, NO_ARGS)
-    builder.call_then(no_test, &[], status, ended, node)
-    builder.enter(ended)
-    builder.end(.Return, node)
+    builder.call_then(no_test, &[], status, ended, node)?
+    builder.enter(ended)?
+    builder.end(.Return, node)?
     finished(program, builder.move(), 0)
 }
 
@@ -310,63 +315,67 @@ pub fn of_cases(
     name: ValueId,
     count: ValueId,
     node: NodeId,
-) -> Mir {
-    mut builder = BodyBuilder.new(program.heap)
-    let status = builder.local(program.types.intern(.Int(U8)))
-    let held = builder.local(cases)
-    let changed = builder.local(mut_ref(program, cases))
-    let lent_ty = program.types.intern(.Ref(mutability: .Shared, pointee: cases))
-    let lent = builder.local(lent_ty)
-    let is_more = builder.local(program.types.intern(.Bool))
-    let heap = builder.local(heap_ty(program))
-    let next = builder.block()
-    let passed = builder.block()
-    let ended = builder.block()
+) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(program.heap)?
+    let status = builder.local(program.types.intern(.Int(U8))?)?
+    let held = builder.local(cases)?
+    let changed = builder.local(mut_ref(program, cases)?)?
+    let lent_ty = program.types.intern(.Ref(mutability: .Shared, pointee: cases))?
+    let lent = builder.local(lent_ty)?
+    let is_more = builder.local(program.types.intern(.Bool)?)?
+    let heap = builder.local(heap_ty(program)?)?
+    let next = builder.block()?
+    let passed = builder.block()?
+    let ended = builder.block()?
     let args = [Operand.Move(heap), .Const(name), .Const(count)]
     let test_cases = lang_callee(program, .TestCases, NO_ARGS)
-    builder.call_then(test_cases, &args, held, next, node)
+    builder.call_then(test_cases, &args, held, next, node)?
 
-    builder.enter(next)
-    builder.push(changed, .Ref(borrow: .Mutable, place: held), node)
+    builder.enter(next)?
+    builder.push(changed, .Ref(borrow: .Mutable, place: held), node)?
     let next_case = lang_callee(program, .NextCase, NO_ARGS)
-    builder.call(next_case, &[.Move(changed)], is_more, node)
-    builder.switch_to(.Copy(is_more), 1, passed, node)
-    builder.push(lent, .Ref(borrow: .Shared, place: held), node)
-    builder.call(.Instance(case), &[.Copy(lent)], status, node)
-    let cases = builder.cases.push(&[Case(value: 0, target: next)])
+    builder.call(next_case, &[.Move(changed)], is_more, node)?
+    builder.switch_to(.Copy(is_more), 1, passed, node)?
+    builder.push(lent, .Ref(borrow: .Shared, place: held), node)?
+    builder.call(.Instance(case), &[.Copy(lent)], status, node)?
+    let cases = builder.cases.push(&[Case(value: 0, target: next)])?
     let switch = Terminator.Switch(value: .Copy(status), cases:, otherwise: ended)
-    builder.end(switch, node)
+    builder.end(switch, node)?
 
-    builder.enter(passed)
-    builder.push(status, .Use(status_of(program, 0)), node)
-    builder.end(.Goto(ended), node)
-    builder.enter(ended)
-    builder.drop_place(held, node)
-    builder.end(.Return, node)
+    builder.enter(passed)?
+    builder.push(status, .Use(status_of(program, 0)?), node)?
+    builder.end(.Goto(ended), node)?
+    builder.enter(ended)?
+    builder.drop_place(held, node)?
+    builder.end(.Return, node)?
     finished(program, builder.move(), 0)
 }
 
 /// The body of a start, which has no bounds and captures nothing by a name.
-fn finished(program: &Program, builder: BodyBuilder, param_count: usize) -> Mir {
+fn finished(
+    program: &Program,
+    builder: BodyBuilder,
+    param_count: usize,
+) -> Result<Mir, OutOfMemory> {
     let (mir:, ..) = builder
         .move()
-        .finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)
-    mir.move()
+        .finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)?
+    Ok(mir.move())
 }
 
-fn heap_ty(program: &mut Program) -> TyId {
+fn heap_ty(program: &mut Program) -> Result<TyId, OutOfMemory> {
     let def = program.lang.get(.Heap) else { panic("what makes a value takes the heap") }
     program.types.intern(.Adt(def:, args: NO_ARGS))
 }
 
-fn mut_ref(program: &mut Program, pointee: TyId) -> TyId {
+fn mut_ref(program: &mut Program, pointee: TyId) -> Result<TyId, OutOfMemory> {
     program.types.intern(.Ref(mutability: .Mutable, pointee:))
 }
 
 /// A status a run ends with.
-fn status_of(program: &mut Program, bits: u64) -> Operand {
+fn status_of(program: &mut Program, bits: u64) -> Result<Operand, OutOfMemory> {
     let ty = U8
-    Operand.Const(program.types.values.intern(.Int(ty:, bits:)))
+    Ok(Operand.Const(program.types.values.intern(.Int(ty:, bits:))?))
 }
 
 /// The library's function `item` with the arguments `generics`.

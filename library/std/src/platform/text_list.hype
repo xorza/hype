@@ -2,7 +2,7 @@
 
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
-use intrinsics.{heap_alloc, heap_free, out_of_memory}
+use intrinsics.{heap_alloc, heap_free}
 use platform.variables.each_kept
 use process.Command
 
@@ -19,35 +19,32 @@ local struct TextList {
 
 impl TextList {
     /// Room for `room` pointers and for `bytes` of texts, their zeros among them.
-    fn new(room: usize, bytes: usize) -> TextList {
+    fn new(room: usize, bytes: usize) -> Result<TextList, OutOfMemory> {
         let pointers = (room + 1) * size_of<*mut u8>()
         let size = pointers + bytes
-        let block = match unsafe { heap_alloc(size, align_of<*mut u8>()) } {
-            Some(block) => block,
-            None => out_of_memory(),
-        }
+        let block = unsafe { heap_alloc(size, align_of<*mut u8>()) } else { fail OutOfMemory() }
         let next = unsafe { block.add(pointers) }
-        TextList(start: block.cast(), count: 0, room:, next:, size:)
+        Ok(TextList(start: block.cast(), count: 0, room:, next:, size:))
     }
 
     /// The arguments of a command, the program's name the first.
-    local fn args(command: &Command) -> TextList {
+    local fn args(command: &Command) -> Result<TextList, OutOfMemory> {
         mut bytes = command.program.len() + 1
         for arg in command.args {
             bytes += arg.len() + 1
         }
-        mut list = TextList.new(command.args.len() + 1, bytes)
+        mut list = TextList.new(command.args.len() + 1, bytes)?
         unsafe { list.push(&[command.program]) }
         for arg in command.args {
             unsafe { list.push(&[*arg]) }
         }
         list.end()
-        list.move()
+        Ok(list.move())
     }
 
     /// The environment a command's child gets: this program's, less what the command has a variable of
     /// the name of, and the command's.
-    local fn vars(command: &Command) -> TextList {
+    local fn vars(command: &Command) -> Result<TextList, OutOfMemory> {
         mut bytes = 0_usize
         for one in command.vars {
             if one.value is Some(value) {
@@ -55,16 +52,16 @@ impl TextList {
             }
         }
         mut kept = 0_usize
-        each_kept(command, |_| kept += 1)
-        mut list = TextList.new(kept + command.vars.len(), bytes)
-        each_kept(command, |text| unsafe { list.push_pointer(text) })
+        each_kept(command, |_| kept += 1)?
+        mut list = TextList.new(kept + command.vars.len(), bytes)?
+        each_kept(command, |text| unsafe { list.push_pointer(text) })?
         for one in command.vars {
             if one.value is Some(value) {
                 unsafe { list.push(&[one.name, "=", value]) }
             }
         }
         list.end()
-        list.move()
+        Ok(list.move())
     }
 
     /// Adds a text, by its pieces, for which there is room and for a zero.

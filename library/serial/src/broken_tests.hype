@@ -52,89 +52,96 @@ comptime PIECES: Array<&Str, 32> = [
 ]
 
 /// Takes some bytes away at a place for each of `edits`, and puts there one of `PIECES`, a byte or nothing.
-fn breaks(heap: Heap, bytes: &mut Vec<u8>, edits: &[u32]) {
+fn breaks(heap: Heap, bytes: &mut Vec<u8>, edits: &[u32]) -> Result<(), OutOfMemory> {
     for edit in edits {
         let at = usize.from(*edit >> 12) % (bytes.len() + 1)
         let end = min(at + usize.from(*edit >> 10 & 3), bytes.len())
-        let rest = Vec.from_slice(heap, &bytes.as_slice()[end..])
+        let rest = Vec.from_slice(heap, &bytes.as_slice()[end..])?
         bytes.truncate(at)
         match *edit >> 8 & 3 {
-            0 | 1 => bytes.push_all(PIECES[usize.from(*edit & 31)].as_bytes()),
-            2 => bytes.push(u8.wrapping_from(*edit)),
+            0 | 1 => bytes.push_all(PIECES[usize.from(*edit & 31)].as_bytes())?,
+            2 => bytes.push(u8.wrapping_from(*edit))?,
             _ => { },
         }
-        bytes.push_all(&rest)
+        bytes.push_all(&rest)?
     }
+    Ok(())
 }
 
 /// `value` is written by every format, and comes back from each as it was.
-fn is_written<T: Encode + Decode + Shaped>(heap: Heap, value: &T) {
-    let shown = hon.write(heap, value, .OneLine)
+fn is_written<T: Encode + Decode + Shaped>(heap: Heap, value: &T) -> Result<(), OutOfMemory> {
+    let shown = hon.write(heap, value, .OneLine)?
     for layout in &[Layout.OneLine, .Pretty] {
-        let text = hon.write(heap, value, *layout)
+        let text = hon.write(heap, value, *layout)?
         let back: T = hon.read(heap, &text) catch error { panic("${text}: ${error}") }
-        assert(hon.write(heap, &back, .OneLine) == shown)
+        assert(hon.write(heap, &back, .OneLine)? == shown)
         // It has no JSON where it holds a number that is infinite or none.
         let text = json.write(heap, value, *layout) catch _ { continue }
         let back: T = json.read(heap, &text) catch error { panic("${text}: ${error}") }
-        assert(hon.write(heap, &back, .OneLine) == shown)
+        assert(hon.write(heap, &back, .OneLine)? == shown)
     }
     for lists in &[Lists.ByRows, .ByColumns] {
-        let bytes = packed.write(heap, value, *lists)
+        let bytes = packed.write(heap, value, *lists)?
         let back: T = packed.read(heap, &bytes, *lists) catch error { panic("${shown}: ${error}") }
-        assert(hon.write(heap, &back, .OneLine) == shown)
-        let bytes = saved.write(heap, value, *lists)
+        assert(hon.write(heap, &back, .OneLine)? == shown)
+        let bytes = saved.write(heap, value, *lists)?
         let back: T = saved.read(heap, &bytes) catch error { panic("${shown}: ${error}") }
-        assert(hon.write(heap, &back, .OneLine) == shown)
+        assert(hon.write(heap, &back, .OneLine)? == shown)
     }
+    Ok(())
 }
 
 /// Each form of `value`, broken by `edits`, is an error, or a value that every format writes.
-fn holds<T: Encode + Decode + Shaped>(heap: Heap, value: &T, edits: &[u32]) {
+fn holds<T: Encode + Decode + Shaped>(
+    heap: Heap,
+    value: &T,
+    edits: &[u32],
+) -> Result<(), OutOfMemory> {
     for layout in &[Layout.OneLine, .Pretty] {
-        mut bytes = Vec.from_slice(heap, hon.write(heap, value, *layout).as_str().as_bytes())
-        breaks(heap, &mut bytes, edits)
+        mut bytes = Vec.from_slice(heap, hon.write(heap, value, *layout)?.as_str().as_bytes())?
+        breaks(heap, &mut bytes, edits)?
         if Str.from_bytes(&bytes) is Some(text) {
             let read: Result<T, ReadError> = hon.read(heap, text)
             if &read is Ok(value) {
-                is_written(heap, value)
+                is_written(heap, value)?
             }
         }
         let text = json.write(heap, value, *layout) catch _ { panic("it is finite") }
-        mut bytes = Vec.from_slice(heap, text.as_str().as_bytes())
-        breaks(heap, &mut bytes, edits)
+        mut bytes = Vec.from_slice(heap, text.as_str().as_bytes())?
+        breaks(heap, &mut bytes, edits)?
         if Str.from_bytes(&bytes) is Some(text) {
             let read: Result<T, ReadError> = json.read(heap, text)
             if &read is Ok(value) {
-                is_written(heap, value)
+                is_written(heap, value)?
             }
         }
     }
     for lists in &[Lists.ByRows, .ByColumns] {
-        mut bytes = packed.write(heap, value, *lists)
-        breaks(heap, &mut bytes, edits)
+        mut bytes = packed.write(heap, value, *lists)?
+        breaks(heap, &mut bytes, edits)?
         let read: Result<T, ReadError> = packed.read(heap, &bytes, *lists)
         if &read is Ok(value) {
-            is_written(heap, value)
+            is_written(heap, value)?
         }
-        mut bytes = saved.write(heap, value, *lists)
-        breaks(heap, &mut bytes, edits)
+        mut bytes = saved.write(heap, value, *lists)?
+        breaks(heap, &mut bytes, edits)?
         let read: Result<T, ReadError> = saved.read(heap, &bytes)
         if &read is Ok(value) {
-            is_written(heap, value)
+            is_written(heap, value)?
         }
     }
+    Ok(())
 }
 
 @cases(1_000)
 test "whatever comes is an error or is written again by every format" fn(
     heap: Heap,
     edits: Vec<u32>,
-) {
-    holds(heap, &save(heap), &edits)
+) -> Result<(), OutOfMemory> {
+    holds(heap, &save(heap)?, &edits)?
     let leaf = Tree(value: 2, next: None, under: Vec.new(heap))
-    let tree = Tree(value: 1, next: Some(Box.new(heap, leaf.move())), under: Vec.new(heap))
-    holds(heap, &Vec.from(heap, [tree.move()]), &edits)
+    let tree = Tree(value: 1, next: Some(Box.new(heap, leaf.move())?), under: Vec.new(heap))
+    holds(heap, &Vec.from(heap, [tree.move()])?, &edits)?
     let any: Json = json.read(
         heap,
         "{\"a\":[1,-0.5e3,null,{\"b\":\"c\"}],\"d\":true}",

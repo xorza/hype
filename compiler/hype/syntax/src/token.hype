@@ -181,15 +181,15 @@ impl TokenKind {
     }
 
     /// The words that are keywords.
-    export fn keywords(heap: Heap) -> Vec<&Str> {
+    export fn keywords(heap: Heap) -> Result<Vec<&Str>, OutOfMemory> {
         mut words = Vec<&Str>.new(heap)
         comptime for v in Self.variants {
             if v.name.starts_with("Kw") {
                 let quoted = v().describe()
-                words.push(&quoted[1..quoted.len() - 1])
+                words.push(&quoted[1..quoted.len() - 1])?
             }
         }
-        words
+        Ok(words.move())
     }
 
     /// The token as an error message names it.

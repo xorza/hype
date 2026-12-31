@@ -43,8 +43,8 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
         if !is_known {
             fail .Edit(
-                path: listing.path(heap, listing.here),
-                cause: .NoDependency(String.from(heap, *label)),
+                path: listing.path(heap, listing.here)?,
+                cause: .NoDependency(String.from(heap, *label)?),
             )
         }
     }
@@ -55,15 +55,15 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
     mut stays = String.new(heap)
     for nth in 0..listing.files.len() {
         let file = listing.files[nth]
-        let path = listing.path(heap, file)
+        let path = listing.path(heap, file)?
         mut moved = Vec<Moved>.new(heap)
         mut told = String.new(heap)
-        for one in candidates(heap, &listing, file, labels, &mut stays) {
+        for one in candidates(heap, &listing, file, labels, &mut stays)? {
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
             let repository = &origin.repository
             if newest.get(repository) is None {
                 let latest = releases.newest{Clock, Env, Fs, Processes}(repository, &path)?
-                newest.insert(repository.copy(heap), latest)
+                newest.insert(repository.copy(heap)?, latest)?
             }
             let latest = *(newest.get(repository) else { panic("it is kept") }) else { continue }
             if latest <= version {
@@ -71,12 +71,12 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
             }
             if hashes.get(repository) is None {
                 let hash = releases.hash{Loading}(repository, .Tag(latest), &path)?
-                hashes.insert(repository.copy(heap), hash)
+                hashes.insert(repository.copy(heap)?, hash)?
             }
             let hash = *(hashes.get(repository) else { panic("it is kept") })
             let origin = Origin(
-                repository: repository.copy(heap),
-                folder: String.from(heap, origin.folder.as_str()),
+                repository: repository.copy(heap)?,
+                folder: String.from(heap, origin.folder.as_str())?,
                 at: .Tag(latest),
                 hash:,
             )
@@ -84,20 +84,20 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
             let found = manifest.name().text.as_str()
             if found != name.as_str() {
                 fail .Conflict(
-                    root: String.from(heap, path.as_str()),
+                    root: String.from(heap, path.as_str())?,
                     conflict: .OtherName(
                         name: name.move(),
-                        found: String.from(heap, found),
-                        by: String.from(heap, path.as_str()),
+                        found: String.from(heap, found)?,
+                        by: String.from(heap, path.as_str())?,
                     ),
                 )
             }
-            told.append("${path}: ${label} v${version} -> v${latest} of `${origin.repository}`\n")
-            moved.push(Moved(at:, version: latest, hash:))
+            told.append("${path}: ${label} v${version} -> v${latest} of `${origin.repository}`\n")?
+            moved.push(Moved(at:, version: latest, hash:))?
         }
         if !moved.is_empty() {
-            let before = String.from(heap, listing.text(file))
-            let text = with_releases(heap, &before, &moved)
+            let before = String.from(heap, listing.text(file))?
+            let text = with_releases(heap, &before, &moved)?
             edited.push(
                 Edited(
                     path: path.move(),
@@ -105,7 +105,7 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
                     text: text.move(),
                     moves: told.move(),
                 ),
-            )
+            )?
         }
     }
     tell{Out}(&stays)
@@ -127,7 +127,7 @@ fn write_all{Fs, Out, Random}(heap: Heap, edited: &[Edited]) -> Result<(), LoadE
             failed = Some(error.move())
             break
         }
-        moves.append(one.moves.as_str())
+        moves.append(one.moves.as_str())?
     }
     let printed = print_all{Out}(heap, &moves)
     if failed.move() is Some(error) {
@@ -144,8 +144,8 @@ fn candidates(
     file: Stated,
     labels: &[&Str],
     stays: &mut String,
-) -> Vec<Candidate> {
-    let path = listing.path(heap, file)
+) -> Result<Vec<Candidate>, OutOfMemory> {
+    let path = listing.path(heap, file)?
     mut candidates = Vec<Candidate>.new(heap)
     for one in listing.dependencies(file) {
         let label = listing.graph.label(one)
@@ -158,20 +158,20 @@ fn candidates(
             .Repository(release) => match release.origin.at {
                 .Tag(version) => candidates.push(
                     Candidate(
-                        label: String.from(heap, label),
-                        name: String.from(heap, release.name.text.as_str()),
+                        label: String.from(heap, label)?,
+                        name: String.from(heap, release.name.text.as_str())?,
                         at: one.at,
-                        origin: release.origin.copy(heap),
+                        origin: release.origin.copy(heap)?,
                         version:,
                     ),
-                ),
+                )?,
                 .Commit(_) => {
-                    let at = release.origin.at.shown(heap)
-                    stays.append("${path}: ${label} stays at the commit ${at}\n")
+                    let at = release.origin.at.shown(heap)?
+                    stays.append("${path}: ${label} stays at the commit ${at}\n")?
                 },
             },
             .Folder(folder) => if is_named {
-                stays.append("${path}: ${label} stays, as it lies in `${*folder}`\n")
+                stays.append("${path}: ${label} stays, as it lies in `${*folder}`\n")?
             },
         }
     }
@@ -179,11 +179,11 @@ fn candidates(
         for pin in &rules.pins {
             let label = listing.graph.label(pin)
             if labels.is_empty() || labels.contains(&label) {
-                stays.append("${path}: the pin of ${label} stays\n")
+                stays.append("${path}: the pin of ${label} stays\n")?
             }
         }
     }
-    candidates
+    Ok(candidates.move())
 }
 
 test "what is written before a manifest that cannot be is told of" fn{Fs, Random}(
@@ -198,17 +198,17 @@ test "what is written before a manifest that cannot be is told of" fn{Fs, Random
         (name: "b", before: "// before\n"),
         (name: "c", before: "// c\n"),
     ] {
-        let path = String.from(heap, "${folder}/${*name}")
-        let held = String.from(heap, "// ${*name}\n")
+        let path = String.from(heap, "${folder}/${*name}")?
+        let held = String.from(heap, "// ${*name}\n")?
         Fs.write_all(&path, held.as_str().as_bytes())?
         edited.push(
             Edited(
                 path: path.move(),
-                before: String.from(heap, *before),
-                text: String.from(heap, "New\n"),
-                moves: String.from(heap, "${*name}\n"),
+                before: String.from(heap, *before)?,
+                text: String.from(heap, "New\n")?,
+                moves: String.from(heap, "${*name}\n")?,
             ),
-        )
+        )?
     }
     let printed = Printed.new(heap)
     with Out = &printed {

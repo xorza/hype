@@ -1,6 +1,6 @@
 //! A run of values that grows and shrinks at both ends.
 
-use alloc.{Alloc, free_room}
+use alloc.{Alloc, BYTES_MAX, bytes_of, free_room}
 use cmp.{Ordering, max, min}
 use copy.copy_values
 use hash.Hasher
@@ -45,18 +45,20 @@ impl<T, A: Alloc> Deque<T, A> {
     }
 
     /// Puts `value` after the last.
-    export fn push_back(self: &mut Self, value: T) {
-        self.reserve(1)
+    export fn push_back(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
+        self.reserve(1)?
         unsafe { self.place(self.len).write(value.move()) }
         self.len += 1
+        Ok(())
     }
 
     /// Puts `value` before the first.
-    export fn push_front(self: &mut Self, value: T) {
-        self.reserve(1)
+    export fn push_front(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
+        self.reserve(1)?
         self.first = self.first.wrapping_sub(1) & (self.room - 1)
         unsafe { self.place(0).write(value.move()) }
         self.len += 1
+        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.
@@ -110,22 +112,26 @@ impl<T, A: Alloc> Deque<T, A> {
     }
 
     /// Holds room for `more` values past those it has, so as many are put in with no more asked for.
-    export fn reserve(self: &mut Self, more: usize) {
-        let wanted = self.len + more
-        if wanted > self.room {
-            self.grow(wanted)
+    export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        if more > self.room - self.len {
+            self.grow(more)?
         }
+        Ok(())
     }
 
-    /// Holds room for `wanted` values, more than there is. Apart, so that a push whose value has room is short.
+    /// Holds room for `more` values, for which there is none. Apart, so that a push whose value has room is short.
     @cold
-    fn grow(self: &mut Self, wanted: usize) {
+    fn grow(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        if more > BYTES_MAX - self.len {
+            fail OutOfMemory()
+        }
+        let wanted = self.len + more
         mut room = max(self.room, ROOM_MIN)
         while room < wanted {
             room *= 2
         }
         let align = align_of<T>()
-        let start: *mut T = self.alloc.alloc(room * size_of<T>(), align).cast()
+        let start: *mut T = self.alloc.alloc(bytes_of(room, size_of<T>())?, align)?.cast()
         unsafe {
             // Those up to the last place, then those from the start on.
             let count = min(self.len, self.room - self.first)
@@ -136,6 +142,7 @@ impl<T, A: Alloc> Deque<T, A> {
         self.start = start
         self.first = 0
         self.room = room
+        Ok(())
     }
 }
 
@@ -311,28 +318,29 @@ impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
 
 test "a deque that is told how many come has room for them, in the order they were in" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     mut deque = Deque<u32>.new(heap)
     // The first stands at the third place of four, so what follows goes round.
     for value in 0..4_u32 {
-        deque.push_back(value)
+        deque.push_back(value)?
     }
     assert(deque.pop_front() == Some(0))
     assert(deque.pop_front() == Some(1))
-    deque.push_back(4)
+    deque.push_back(4)?
     assert(deque.room == 4)
     // One more fits, and with six more there are nine: past eight.
-    deque.reserve(1)
+    deque.reserve(1)?
     assert(deque.room == 4)
-    deque.reserve(6)
+    deque.reserve(6)?
     assert(deque.room == 16)
     let start = deque.start.address()
     for value in 5..11_u32 {
-        deque.push_back(value)
+        deque.push_back(value)?
     }
     assert(deque.start.address() == start)
     for value in 2..11_u32 {
         assert(deque.pop_front() == Some(value))
     }
     assert(deque.is_empty())
+    Ok(())
 }

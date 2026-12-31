@@ -32,13 +32,15 @@ export trait Args {
 
     /// The library's own: what `args` say, with the help laid out for `page`.
     fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result<Self, Stop> {
-        let shape = Self.shape(heap)
+        let shape = Self.shape(heap)?
         let line = Line.read(heap, page, about, &shape, args)?
-        Ok(Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) })
+        Ok(Self.of_line(heap, &shape, &line, 0) catch error {
+            fail line.wrong(heap, error.move())?
+        })
     }
 
     /// The library's own: what a line may hold.
-    fn shape(heap: Heap) -> Shape {
+    fn shape(heap: Heap) -> Result<Shape, OutOfMemory> {
         comptime _ = hold(flaw_of<Self>())
         comptime if Self.is_enum {
             shape_of_variants<Self>(heap)
@@ -73,51 +75,51 @@ export trait Args {
     }
 }
 
-fn shape_of_fields<T>(heap: Heap) -> Shape {
+fn shape_of_fields<T>(heap: Heap) -> Result<Shape, OutOfMemory> {
     mut parts = Vec<Part>.new(heap)
     mut commands = Vec<Command>.new(heap)
     comptime for f in T.fields {
         comptime if f.attr<Sub>() is Some(_) {
-            commands = shape_of<f.type>(heap).commands.move()
+            commands = shape_of<f.type>(heap)?.commands.move()
         } else if f.attr<Arg>() is Some(arg) {
             mut fallback: Option<String> = None
             comptime if f.default is Some(default) {
-                fallback = shown(heap, &default)
+                fallback = shown(heap, &default)?
             }
             let times = times_of<f.type>()
             parts.push(
                 Part(
-                    name: String.from(heap, "${Typed(name: f.name, given: arg.name)}"),
-                    told: Told.new(heap, arg),
+                    name: String.from(heap, "${Typed(name: f.name, given: arg.name)}")?,
+                    told: Told.new(heap, arg)?,
                     kind: kind_of(f.attr<Place>() is Some(_), f.attr<Rest>() is Some(_)),
                     times:,
                     fallback: fallback.move(),
                     is_required: times is .Once && f.default is None,
                 ),
-            )
+            )?
         }
     }
-    Shape(parts: parts.move(), commands: commands.move())
+    Ok(Shape(parts: parts.move(), commands: commands.move()))
 }
 
-fn shape_of_variants<T>(heap: Heap) -> Shape {
+fn shape_of_variants<T>(heap: Heap) -> Result<Shape, OutOfMemory> {
     mut commands = Vec<Command>.new(heap)
     comptime for v in T.variants {
         comptime if v.attr<Arg>() is Some(arg) {
             mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
             comptime for f in v.fields {
-                shape = shape_of<f.type>(heap)
+                shape = shape_of<f.type>(heap)?
             }
             commands.push(
                 Command(
-                    name: String.from(heap, "${Typed(name: v.name, given: arg.name)}"),
-                    told: Told.new(heap, arg),
+                    name: String.from(heap, "${Typed(name: v.name, given: arg.name)}")?,
+                    told: Told.new(heap, arg)?,
                     shape: shape.move(),
                 ),
-            )
+            )?
         }
     }
-    Shape(parts: Vec.new(heap), commands: commands.move())
+    Ok(Shape(parts: Vec.new(heap), commands: commands.move()))
 }
 
 /// The command that `line` names below `level` others.
@@ -136,7 +138,7 @@ fn of_variants<T>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Resul
     panic("a line names one of the commands")
 }
 
-fn shape_of<T: Args>(heap: Heap) -> Shape {
+fn shape_of<T: Args>(heap: Heap) -> Result<Shape, OutOfMemory> {
     T.shape(heap)
 }
 
@@ -148,8 +150,10 @@ fn args_of<T: Args>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Res
 fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
     match Env.args() {
         Ok(args) => if args.is_empty() { Ok(args) } else { Ok(&args[1..]) },
-        Err(error) =>
-            fail .Wrong(error: .NotUtf8(error.index), command: String.from(heap, about.name)),
+        Err(.NotUtf8(index)) =>
+            fail .Wrong(error: .NotUtf8(index), command: String.from(heap, about.name)?),
+        // The one there is besides, of a type that may gain others.
+        Err(_) => fail .OutOfMemory,
     }
 }
 
@@ -162,13 +166,29 @@ pub fn times_of<T: Value>() -> Times {
 }
 
 /// How a default is typed, where it says more than that nothing is given.
-fn shown<T: Value>(heap: Heap, default: &T) -> Option<String> {
+fn shown<T: Value>(heap: Heap, default: &T) -> Result<Option<String>, OutOfMemory> {
     if default.is_unset() {
-        return None
+        return Ok(None)
     }
-    mut text = String.new(heap)
-    default.write(&mut Writer.new(|part| text.append(part)))
-    Some(text.move())
+    Ok(Some(String.from(heap, Default(value: default))?))
+}
+
+/// A value as it is typed.
+struct Default<T> { value: &T }
+
+impl<T: Value> Show for Default<T> {
+    fn show(self: &Self, out: &mut Writer) {
+        self.value.write(out)
+    }
+}
+
+/// What a value of the type is, as an error says it.
+struct Taken<T> { }
+
+impl<T: Value> Show for Taken<T> {
+    fn show(self: &Self, out: &mut Writer) {
+        T.takes(out)
+    }
 }
 
 /// Where the reading of a struct is in its parts.
@@ -183,20 +203,17 @@ fn unset<T: Value>(heap: Heap) -> T {
 fn field_of<T: Value>(heap: Heap, parts: &mut Parts) -> Result<Option<T>, UsageError> {
     let at = parts.at
     parts.at += 1
-    let texts = parts.line.texts(heap, parts.level, at)
+    let texts = parts.line.texts(heap, parts.level, at)?
     if texts.is_empty() {
         return Ok(None)
     }
     match T.read_all(heap, &texts) {
         Ok(value) => Ok(Some(value.move())),
-        Err(nth) => {
-            mut takes = String.new(heap)
-            T.takes(&mut Writer.new(|part| takes.append(part)))
-            fail .WrongValue(
-                name: String.from(heap, &parts.shape.parts[at]),
-                takes: takes.move(),
-                text: String.from(heap, texts[nth]),
-            )
-        },
+        Err(.Wrong(nth)) => fail .WrongValue(
+            name: String.from(heap, &parts.shape.parts[at])?,
+            takes: String.from(heap, Taken<T>())?,
+            text: String.from(heap, texts[nth])?,
+        ),
+        Err(.OutOfMemory) => fail .OutOfMemory,
     }
 }

@@ -9,11 +9,16 @@ use sema.value.panic_kind.PanicKind
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64}
 
 /// An operand as one of the type `to`, or whether it fits, as `conversion` says.
-local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: ConvertTy) -> Read {
+local fn convert(
+    b: &mut Building,
+    conversion: Conversion,
+    operand: Read,
+    to: ConvertTy,
+) -> Result<Read, OutOfMemory> {
     // An `f32` has the number of each `f16`, and is one bound of every integer's type.
     let operand = match operand.scalar, to {
         .Float(.F16), .Number(.Int(..)) => {
-            let value = float.converted(b, operand.value, .F16, .F32)
+            let value = float.converted(b, operand.value, .F16, .F32)?
             Read(value:, scalar: .Float(.F32))
         },
         _, _ => operand,
@@ -23,24 +28,24 @@ local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: Co
     }
     match conversion {
         .Fits => {
-            let (first:, second:) = (fit(b, operand.value, from, to) else {
-                return Read(value: b.word(1), scalar: .Bool)
+            let (first:, second:) = (fit(b, operand.value, from, to)? else {
+                return Ok(Read(value: b.word(1)?, scalar: .Bool))
             })
-            mut value = b.push(.Compare(first), .Word)
+            mut value = b.push(.Compare(first), .Word)?
             if second is Some(second) {
-                let also = b.push(.Compare(second), .Word)
-                value = b.int(.BitAnd, value, also)
+                let also = b.push(.Compare(second), .Word)?
+                value = b.int(.BitAnd, value, also)?
             }
-            return Read(value:, scalar: .Bool)
+            return Ok(Read(value:, scalar: .Bool))
         },
-        .Exact => if fit(b, operand.value, from, to) is Some((first:, second:)) {
+        .Exact => if fit(b, operand.value, from, to)? is Some((first:, second:)) {
             let kind = match to {
                 .Char => PanicKind.NotChar,
                 .Number(..) => .Overflow,
             }
-            b.push(.Check(test: first, kind:), .Nothing).drop()
+            b.push(.Check(test: first, kind:), .Nothing)?.drop()
             if second is Some(second) {
-                b.push(.Check(test: second, kind:), .Nothing).drop()
+                b.push(.Check(test: second, kind:), .Nothing)?.drop()
             }
         },
         .Wrapping => { },
@@ -49,25 +54,25 @@ local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: Co
     let value = operand.value
     let to = match to {
         .Number(ty) => ty,
-        .Char => return Read(value:, scalar:),
+        .Char => return Ok(Read(value:, scalar:)),
     }
     let value = match from.number(), to {
         // A number that fits is held as `to` holds it already; one that wraps keeps the low bits.
         .Int(..), .Int(to) => if conversion == .Wrapping && to.bits() < 64 {
-            b.push(.Extend(ty: to, value:), .Word)
+            b.push(.Extend(ty: to, value:), .Word)?
         } else {
             value
         },
         // Each integer that an `f16` does not make infinite is an `f32` exactly.
         .Int(from), .Float(to) => {
             let by = if to == .F16 { FloatType.F32 } else { to }
-            let value = b.push(.IntToFloat(ty: from, value:), Class.of_float(by))
-            float.converted(b, value, by, to)
+            let value = b.push(.IntToFloat(ty: from, value:), Class.of_float(by))?
+            float.converted(b, value, by, to)?
         },
-        .Float(..), .Int(to) => b.push(.FloatToInt(ty: to, value:), .Word),
-        .Float(from), .Float(to) => float.converted(b, value, from, to),
+        .Float(..), .Int(to) => b.push(.FloatToInt(ty: to, value:), .Word)?,
+        .Float(from), .Float(to) => float.converted(b, value, from, to)?,
     }
-    Read(value:, scalar:)
+    Ok(Read(value:, scalar:))
 }
 
 /// The tests that a number of the type `from` is one of `to` once its fraction is dropped, or
@@ -77,7 +82,7 @@ fn fit(
     value: ValueId,
     from: ConvertTy,
     to: ConvertTy,
-) -> Option<(first: Test, second: Option<Test>)> {
+) -> Result<Option<(first: Test, second: Option<Test>)>, OutOfMemory> {
     let to = match to {
         .Number(.Int(to)) => to,
         .Number(.Float(to)) => {
@@ -86,28 +91,30 @@ fn fit(
                 .Int(from) => return fit_f16(b, value, from, to),
             }
             if precision(from) <= precision(to) {
-                return None
+                return Ok(None)
             }
             let (ty:, first:, len:) = past(from, to)
             // The sign is shifted out. An infinity and a NaN are past the range.
-            let bits = b.push(.Bits(value), .Word)
-            let doubled = b.push(.Int(op: .AddWrapping, ty:, lhs: bits, rhs: bits), .Word)
-            let first = b.word(first)
-            let past = b.int(.SubWrapping, doubled, first)
-            let len = b.word(len)
-            return Some((first: Test(cond: .AboveEq, lhs: past, rhs: len), second: None))
+            let bits = b.push(.Bits(value), .Word)?
+            let doubled = b.push(.Int(op: .AddWrapping, ty:, lhs: bits, rhs: bits), .Word)?
+            let first = b.word(first)?
+            let past = b.int(.SubWrapping, doubled, first)?
+            let len = b.word(len)?
+            return Ok(Some((first: Test(cond: .AboveEq, lhs: past, rhs: len), second: None)))
         },
         // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
         // below zero is past every character's as one without a sign.
         .Char => {
-            let last = b.word(0x10_ffff)
-            let surrogates = b.word(0xd800)
-            let past = b.int(.SubWrapping, value, surrogates)
-            let count = b.word(0x800)
-            return Some(
-                (
-                    first: Test(cond: .BelowEq, lhs: value, rhs: last),
-                    second: Some(Test(cond: .AboveEq, lhs: past, rhs: count)),
+            let last = b.word(0x10_ffff)?
+            let surrogates = b.word(0xd800)?
+            let past = b.int(.SubWrapping, value, surrogates)?
+            let count = b.word(0x800)?
+            return Ok(
+                Some(
+                    (
+                        first: Test(cond: .BelowEq, lhs: value, rhs: last),
+                        second: Some(Test(cond: .AboveEq, lhs: past, rhs: count)),
+                    ),
                 ),
             )
         },
@@ -118,33 +125,35 @@ fn fit(
         .Float(from) => {
             let class = Class.of_float(from)
             let bounds = FloatBounds.new(from, to)
-            let end = b.push(.Const(bounds.end), class)
+            let end = b.push(.Const(bounds.end), class)?
             let (cond:, bits:) = match bounds.least {
                 .Included(bits) => (cond: Cond.Ge, bits:),
                 .Excluded(bits) => (cond: .Gt, bits:),
             }
-            let least = b.push(.Const(bits), class)
-            return Some(
-                (
-                    first: Test(cond: .Lt, lhs: value, rhs: end),
-                    second: Some(Test(cond:, lhs: value, rhs: least)),
+            let least = b.push(.Const(bits), class)?
+            return Ok(
+                Some(
+                    (
+                        first: Test(cond: .Lt, lhs: value, rhs: end),
+                        second: Some(Test(cond:, lhs: value, rhs: least)),
+                    ),
                 ),
             )
         },
     }
     if holds(to, from) {
-        return None
+        return Ok(None)
     }
     let first = match from.signedness(), to.signedness() {
         .Signed, .Signed => {
-            let extended = b.push(.Extend(ty: to, value:), .Word)
+            let extended = b.push(.Extend(ty: to, value:), .Word)?
             Test(cond: .Eq, lhs: extended, rhs: value)
         },
-        .Signed, .Unsigned if to.bits() == 64 => Test(cond: .Ge, lhs: value, rhs: b.word(0)),
+        .Signed, .Unsigned if to.bits() == 64 => Test(cond: .Ge, lhs: value, rhs: b.word(0)?),
         // One below zero is past every number of `to` as one without a sign.
-        _, _ => Test(cond: .BelowEq, lhs: value, rhs: b.word(largest(to))),
+        _, _ => Test(cond: .BelowEq, lhs: value, rhs: b.word(largest(to))?),
     }
-    Some((first:, second: None))
+    Ok(Some((first:, second: None)))
 }
 
 /// The test that an integer of the type `from` is no infinity as the nearest float of the type `to`,
@@ -154,21 +163,21 @@ fn fit_f16(
     value: ValueId,
     from: IntType,
     to: FloatType,
-) -> Option<(first: Test, second: Option<Test>)> {
+) -> Result<Option<(first: Test, second: Option<Test>)>, OutOfMemory> {
     if to != .F16 || largest(from) < PAST_F16 {
-        return None
+        return Ok(None)
     }
     let last = PAST_F16 - 1
     let (value:, last:) = match from.signedness() {
         .Unsigned => (value:, last:),
         // Those from the least on begin at zero.
         .Signed => {
-            let least = b.word(last)
-            (value: b.int(.AddWrapping, value, least), last: last * 2)
+            let least = b.word(last)?
+            (value: b.int(.AddWrapping, value, least)?, last: last * 2)
         },
     }
-    let last = b.word(last)
-    Some((first: Test(cond: .BelowEq, lhs: value, rhs: last), second: None))
+    let last = b.word(last)?
+    Ok(Some((first: Test(cond: .BelowEq, lhs: value, rhs: last), second: None)))
 }
 
 /// Whether every number of `from` is one of `to`.

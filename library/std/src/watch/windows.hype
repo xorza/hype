@@ -131,7 +131,10 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     unsafe { Operation.wait(&mut (*at(number)).operation).await() }
 }
 
-local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(
+    number: usize,
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     unsafe {
         let watched = at(number)
         let operation: *mut Operation = &mut (*watched).operation
@@ -144,17 +147,21 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
             return give("", .Gone)
         }
         if len > 0 {
-            tell_all(events(watched), give)
+            tell_all(events(watched), give)?
         } else {
-            give("", .AllBelow)
+            give("", .AllBelow)?
         }
-        // Where that is refused the next call says so.
+        // Only now, as what came is told anew after a lack of memory. Where that is refused the next call says so.
         ask(watched).drop()
     }
+    Ok(())
 }
 
 /// Each a `FILE_NOTIFY_INFORMATION`: how far the next is, or 0, what came, the bytes of the path below the root, and the path.
-unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
+unsafe fn tell_all(
+    events: *mut u32,
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     mut room: Room = Array.filled(0)
     mut event = events
     loop {
@@ -163,9 +170,9 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
             let units: &mut [u16] = slice.from_parts_mut(event.add(3).cast(), len)
             (next: event.read(), what: event.add(1).read(), units:)
         }
-        tell(units, what, &mut room, give)
+        tell(units, what, &mut room, give)?
         if next == 0 {
-            return
+            return Ok(())
         }
         event = unsafe { event.add(usize.from(next) / 4) }
     }
@@ -174,7 +181,12 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
 /// The longest path that is told as text.
 comptime UNITS_MAX = 4096_usize
 
-fn tell(units: &mut [u16], what: u32, room: &mut Room, give: &mut fn(&Str, Where)) {
+fn tell(
+    units: &mut [u16],
+    what: u32,
+    room: &mut Room,
+    give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
     if units.len() > UNITS_MAX {
         return give("", .AllBelow)
     }

@@ -9,14 +9,19 @@ use syntax.node.NodeId
 
 /// Keeps the marker `attribute` of `of`, a field, a variant, a type or a function, which is
 /// `owner` or in it, one of the program's own: a comptime value of the module it is written in.
-local fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
+local fn own_marker(
+    resolver: &mut Resolver,
+    owner: DefId,
+    of: NodeId,
+    attribute: NodeId,
+) -> Result<(), OutOfMemory> {
     let file = resolver.scope.file
     let marker = resolver.program.sources
         .ast(file)
         .marker(resolver.program.sources.files()[file].text(), attribute)
-    let name = resolver.symbol(resolver.last_token(marker.path))
-    let known = condition_of(resolver.program, owner)
-    let marker = resolver.program.push_comptime(owner, name, attribute, known)
+    let name = resolver.symbol(resolver.last_token(marker.path))?
+    let known = condition_of(resolver.program, owner)?
+    let marker = resolver.program.push_comptime(owner, name, attribute, known)?
     let file = resolver.program.def_file(owner)
     resolver.program.markers.push(NodeKey(file:, node: of), marker)
 }

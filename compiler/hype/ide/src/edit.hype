@@ -24,13 +24,18 @@ pub struct NewName { pub index: usize }
 pub struct Edit { pub at: Span, pub pieces: Vec<Piece> }
 
 /// Writes what `file` has at `at`, with `edits`, which are in it, in their order.
-pub fn splice(file: FileId, at: Span, edits: Vec<Edit>, out: &mut Vec<Piece>) {
+pub fn splice(
+    file: FileId,
+    at: Span,
+    edits: Vec<Edit>,
+    out: &mut Vec<Piece>,
+) -> Result<(), OutOfMemory> {
     mut done = at.start()
     for edit in edits.move() {
-        out.push(.Kept(file:, at: Span.new(done, edit.at.start())))
+        out.push(.Kept(file:, at: Span.new(done, edit.at.start())))?
         done = edit.at.end()
         for piece in edit.pieces.move() {
-            out.push(piece.move())
+            out.push(piece.move())?
         }
     }
     out.push(.Kept(file:, at: Span.new(done, at.end())))

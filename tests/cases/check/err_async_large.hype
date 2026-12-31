@@ -40,19 +40,20 @@ fn captured() {
 }
 
 /// The closure is not too large, and is so beside what holds it.
-fn held_beside(heap: Heap) {
+fn held_beside(heap: Heap) -> Result<(), OutOfMemory> {
     let held = unsafe { rest() }
     let job: Box<async fn()> = boxed(heap, async move || {
         let own = unsafe { half() }
         wait().await()
         read(&own, &held).await()
-    })
+    })?
+    Ok(())
 }
 
-fn boxed<T>(heap: Heap, value: T) -> Box<T> {
+fn boxed<T>(heap: Heap, value: T) -> Result<Box<T>, OutOfMemory> {
     let held = (value: value.move(), more: [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
     let (value: kept, ..) = held.move()
-    Box.new(heap, kept.move())
+    Ok(Box.new(heap, kept.move())?)
 }
 
 struct Two<T> { a: T, b: T }
@@ -68,23 +69,24 @@ comptime Parts = Sixteen<
 
 unsafe fn parts() -> Parts { loop { } }
 
-fn held_after(heap: Heap) {
+fn held_after(heap: Heap) -> Result<(), OutOfMemory> {
     let held = unsafe { rest() }
     let job: Box<async fn()> = boxed_after(heap, unsafe { parts() }, async move || {
         let own = unsafe { half() }
         wait().await()
         read(&own, &held).await()
-    })
+    })?
+    Ok(())
 }
 
-fn boxed_after<Before, T>(heap: Heap, before: Before, value: T) -> Box<T> {
+fn boxed_after<Before, T>(heap: Heap, before: Before, value: T) -> Result<Box<T>, OutOfMemory> {
     let held = (
         before: before.move(),
         value: value.move(),
         more: [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     )
     let (value: kept, ..) = held.move()
-    Box.new(heap, kept.move())
+    Ok(Box.new(heap, kept.move())?)
 }
 
 async fn pass(a: Half) { }

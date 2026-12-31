@@ -144,11 +144,12 @@ pub fn write_utf8(units: &[u16], into: &mut [u8]) -> usize {
 }
 
 /// Writes units as UTF-8 after what `into` holds.
-pub fn push_utf8(units: &[u16], into: &mut Vec<u8>) {
+pub fn push_utf8(units: &[u16], into: &mut Vec<u8>) -> Result<(), OutOfMemory> {
     let start = into.len()
-    into.resize(start + units.len() * 3, 0)
+    into.resize(start + units.len() * 3, 0)?
     let len = write_utf8(units, &mut into.as_mut_slice()[start..])
     into.truncate(start + len)
+    Ok(())
 }
 
 /// The units of a text are its characters', and written they are the text again.
@@ -169,13 +170,14 @@ test "a text goes to units and back" {
     assert(&bytes[..10] == text.as_bytes())
 }
 
-test "units are written after what is there" fn(heap: Heap) {
+test "units are written after what is there" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut into = Vec<u8>.new(heap)
-    into.push(0x78_u8)
-    push_utf8(&[0x61, 0x20ac, 0xd83d], &mut into)
-    push_utf8(&[], &mut into)
+    into.push(0x78_u8)?
+    push_utf8(&[0x61, 0x20ac, 0xd83d], &mut into)?
+    push_utf8(&[], &mut into)?
     let expected = [0x78_u8, 0x61, 0xe2, 0x82, 0xac, 0xed, 0xa0, 0xbd]
     assert(into.as_slice() == expected.as_slice())
+    Ok(())
 }
 
 test "half a pair is three bytes" {

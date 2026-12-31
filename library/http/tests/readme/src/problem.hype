@@ -11,11 +11,18 @@ export enum Problem {
     Net(error: NetError),
     Trust(error: TrustError),
     Url(error: UrlError),
+    OutOfMemory,
 }
 
 impl From<HttpError> for Problem {
     fn from(error: HttpError) -> Problem {
         Problem.Http(error)
+    }
+}
+
+impl From<OutOfMemory> for Problem {
+    fn from(_error: OutOfMemory) -> Problem {
+        Problem.OutOfMemory
     }
 }
 

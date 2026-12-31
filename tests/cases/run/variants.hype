@@ -10,27 +10,27 @@ enum One { Only(n: i32) }
 struct Text { s: String, heap: Heap }
 
 trait Clone {
-    fn clone(self: &Self) -> Self {
+    fn clone(self: &Self) -> Result<Self, OutOfMemory> {
         match self {
             comptime for v in Self.variants {
-                v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>().clone() }),
+                v(a) => Ok(v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? })),
             }
         }
     }
 }
 impl Clone for i32 {
-    fn clone(self: &Self) -> Self {
-        *self
+    fn clone(self: &Self) -> Result<Self, OutOfMemory> {
+        Ok(*self)
     }
 }
 impl Clone for f64 {
-    fn clone(self: &Self) -> Self {
-        *self
+    fn clone(self: &Self) -> Result<Self, OutOfMemory> {
+        Ok(*self)
     }
 }
 impl Clone for Text {
-    fn clone(self: &Self) -> Self {
-        Text(s: String.from(self.heap, self.s.as_str()), heap: self.heap)
+    fn clone(self: &Self) -> Result<Self, OutOfMemory> {
+        Ok(Text(s: String.from(self.heap, self.s.as_str())?, heap: self.heap))
     }
 }
 @derive(Clone)
@@ -200,7 +200,7 @@ fn first<T, U>(x: T, otherwise: U) -> U {
     otherwise
 }
 
-fn structs{Out}(heap: Heap) {
+fn structs{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     describe<Pair<i32>>()
     describe<(x: i32, y: bool)>()
     describe<Nothing>()
@@ -226,8 +226,8 @@ fn structs{Out}(heap: Heap) {
     Out.print(first((a: true, b: 'c'), 'd'))
     Out.print(first(Marked(n: 6), 'd'))
     let text = Pair<Text>(
-        left: Text(s: String.from(heap, "left"), heap:),
-        right: Text(s: String.from(heap, "right"), heap:),
+        left: Text(s: String.from(heap, "left")?, heap:),
+        right: Text(s: String.from(heap, "right")?, heap:),
     )
     let text = first(text.move(), Text(s: String.new(heap), heap:))
     Out.print(text.s.as_str())
@@ -236,15 +236,16 @@ fn structs{Out}(heap: Heap) {
     help<Marked>()
     help<Pair<u8>>()
     help<(a: i32)>()
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap:))
-    match &label.clone() {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi")?, heap:))
+    match &label.clone()? {
         Shape.Label(at:, text:) => Out.print("${at} ${text.s}"),
         _ => Out.print("other"),
     }
-    let two = Two(a: One.Only(4), b: Some(label.move())).clone()
+    let two = Two(a: One.Only(4), b: Some(label.move())).clone()?
     match &two.b {
         Some(Shape.Label(at:, text:)) => Out.print("${at} ${text.s}"),
         _ => Out.print("other"),
@@ -252,7 +253,7 @@ fn main{Out}(heap: Heap) {
     match two.a {
         One.Only(n) => Out.print(n),
     }
-    Out.print(name(&Shape.Empty.clone()))
+    Out.print(name(&Shape.Empty.clone()?))
     Out.print(One.Only(1).same(&One.Only(1)))
     Out.print(One.Only(1).same(&One.Only(2)))
     Out.print(Flat.B.same(&Flat.B))
@@ -269,7 +270,7 @@ fn main{Out}(heap: Heap) {
     }
     Out.print(name(&circle))
     Out.print(sum(One.Only(41), 100))
-    let word = String.from(heap, "word")
+    let word = String.from(heap, "word")?
     let held = Held<Lent>(text: Some(word.as_str()), n: None)
     match held.text {
         Some(text) => Out.print(text),

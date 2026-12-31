@@ -64,20 +64,20 @@ impl Keyboard {
         self: &mut Self,
         message: KeyMessage,
         state: KeyState,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, OutOfMemory> {
         let modifiers = modifiers_of(message.flags)
         // A shortcut types nothing.
         if modifiers.has_ctrl || modifiers.has_super {
-            return None
+            return Ok(None)
         }
         let layout = unsafe { Layout.current() }
         let level = level_of(message.flags)
         if state == .Repeated && layout.key(message.number, &level) == .Dead {
-            return None
+            return Ok(None)
         }
         mut text = String.new(self.heap)
-        layout.type_to(&mut text, message.number, &level, &mut self.dead)
-        if text.is_empty() { None } else { Some(text.move()) }
+        layout.type_to(&mut text, message.number, &level, &mut self.dead)?
+        Ok(if text.is_empty() { None } else { Some(text.move()) })
     }
 
     /// Tells of the key what the system says of it, if that is news.

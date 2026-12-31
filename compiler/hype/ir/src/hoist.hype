@@ -39,13 +39,17 @@ impl Hoister {
 
     /// Computes before each loop what stays the same in it, and says whether there was any: then the function is to be written again, without
     /// what nothing reads now.
-    pub fn hoist(self: &mut Self, function: &mut Function, arch: Arch) -> bool {
-        if !self.find(function) {
-            return false
+    pub fn hoist(
+        self: &mut Self,
+        function: &mut Function,
+        arch: Arch,
+    ) -> Result<bool, OutOfMemory> {
+        if !self.find(function)? {
+            return Ok(false)
         }
         self.stands.clear()
         for nth in 0..function.insts.len() {
-            self.stands.push(ValueId.new(nth))
+            self.stands.push(ValueId.new(nth))?
         }
         mut is_any = false
         for nth in 0..self.loops.list.len() {
@@ -53,21 +57,21 @@ impl Hoister {
             if !around.is_innermost {
                 continue
             }
-            self.scan(function, around)
+            self.scan(function, around)?
             if !self.taken.is_empty() {
-                self.compute(function, around.header, arch)
+                self.compute(function, around.header, arch)?
                 is_any = true
             }
         }
         if is_any {
-            self.replace(function)
-            self.order.arrange(function)
+            self.replace(function)?
+            self.order.arrange(function)?
         }
-        is_any
+        Ok(is_any)
     }
 
     /// Finds the loops, where there are any.
-    fn find(self: &mut Self, function: &Function) -> bool {
+    fn find(self: &mut Self, function: &Function) -> Result<bool, OutOfMemory> {
         mut is_any = false
         for id in function.blocks.ids() {
             for to in function.blocks[id].end.targets() {
@@ -75,14 +79,14 @@ impl Hoister {
             }
         }
         if is_any {
-            self.preds.find(function)
-            self.loops.find(function, &self.preds)
+            self.preds.find(function)?
+            self.loops.find(function, &self.preds)?
         }
-        is_any
+        Ok(is_any)
     }
 
     /// Finds what is taken of a loop.
-    fn scan(self: &mut Self, function: &Function, around: Loop) {
+    fn scan(self: &mut Self, function: &Function, around: Loop) -> Result<(), OutOfMemory> {
         self.taken.clear()
         let (header:, last:) = (header: around.header, last: around.last)
         let start = function.blocks[header].params.start()
@@ -95,7 +99,7 @@ impl Hoister {
             for way in self.preds.of(id) {
                 if id != header && !(*way >= header && self.is_in(*way, header)) {
                     self.taken.clear()
-                    return
+                    return Ok(())
                 }
             }
             for nth in function.blocks[id].insts {
@@ -104,14 +108,15 @@ impl Hoister {
                 if op is .EvenTiming(..) {
                     // What is computed under it stays there.
                     self.taken.clear()
-                    return
+                    return Ok(())
                 }
                 let can_go = is_costly(function, op) || factors(function, op) is Some(_)
                 if can_go && self.taken.len() < TAKEN_MAX && self.is_same(function, op, start) {
-                    self.taken.push(value)
+                    self.taken.push(value)?
                 }
             }
         }
+        Ok(())
     }
 
     /// Whether a block is in the innermost loop that starts at `header`.
@@ -134,15 +139,16 @@ impl Hoister {
     }
 
     /// Has all read what stands for a value in its place.
-    fn replace(self: &Self, function: &mut Function) {
+    fn replace(self: &Self, function: &mut Function) -> Result<(), OutOfMemory> {
         for id in function.blocks.ids() {
-            function.replace_in(id, |value| self.now(value))
+            function.replace_in(id, |value| Ok(self.now(value)))?
         }
         for mark in &mut function.marks {
             if mark.shown is .Value(value) {
                 mark.shown = .Value(self.now(value))
             }
         }
+        Ok(())
     }
 
     fn now(self: &Self, value: ValueId) -> ValueId {
@@ -151,7 +157,12 @@ impl Hoister {
     }
 
     /// Adds a block before a loop which gives what was taken of it.
-    fn compute(self: &mut Self, function: &mut Function, header: BlockId, arch: Arch) {
+    fn compute(
+        self: &mut Self,
+        function: &mut Function,
+        header: BlockId,
+        arch: Arch,
+    ) -> Result<(), OutOfMemory> {
         let params = function.blocks[header].params
         let count = function.blocks.len()
         let start = function.insts.len()
@@ -167,28 +178,28 @@ impl Hoister {
             let to = BlockId.new(count)
             function.blocks[way].end = end.to(|now| if now == header { to } else { now })
         }
-        let origin = origin else { return }
+        let origin = origin else { return Ok(()) }
         self.values.clear()
         for nth in params {
             let class = function.insts[ValueId.new(nth)].class
-            self.values.push(function.insts.push(Inst(op: .Param, class:, origin:)))
+            self.values.push(function.insts.push(Inst(op: .Param, class:, origin:))?)?
         }
         for value in &self.taken {
             let Inst(op:, class:, origin: own) = function.insts[*value]
-            let op = op.by(|value| self.now(value))
+            let op = op.by(|value| Ok(self.now(value)))?
             // By its own place, a debugger would show the loop before it runs.
             self.stands[value.index()] = if factors(function, op) is Some((lhs:, rhs:)) {
-                let Halves(high:, low:) = Halves.push(function, arch, lhs, rhs, origin)
-                let zero = function.insts.push(Inst(op: .Const(0), class:, origin:))
+                let Halves(high:, low:) = Halves.push(function, arch, lhs, rhs, origin)?
+                let zero = function.insts.push(Inst(op: .Const(0), class:, origin:))?
                 let test = Test(cond: .Eq, lhs: high, rhs: zero)
                 let check = Op.Check(test:, kind: .Overflow)
                 function.insts[*value] = Inst(op: check, class: .Nothing, origin: own)
                 low
             } else {
-                function.insts.push(Inst(op:, class:, origin:))
+                function.insts.push(Inst(op:, class:, origin:))?
             }
         }
-        let args = function.push_list(&self.values)
+        let args = function.push_list(&self.values)?
         let first = start + params.len()
         function.blocks
             .push(
@@ -199,8 +210,9 @@ impl Hoister {
                     end: .Jump(to: header, args:),
                     origin:,
                 ),
-            )
+            )?
             .drop()
+        Ok(())
     }
 }
 

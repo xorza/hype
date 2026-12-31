@@ -83,7 +83,9 @@ impl Mouse {
                 if self.held.len() == HELD_MAX {
                     return
                 }
-                self.held.push(button)
+                if self.held.push(button) is Err(_) {
+                    return events.lose()
+                }
             },
         }
         events.push(.Pressed(window:, button:, is_down:, modifiers: self.modifiers))
@@ -121,7 +123,9 @@ fn pressed(button: Button, is_down: bool, modifiers: Modifiers) -> Event {
     Event.Pressed(window: id(1), button:, is_down:, modifiers:)
 }
 
-test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
+test "a window is told of each new place, and of the buttons that it was told of" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut mouse = Mouse.new(heap)
     mut events = EventQueue.new(heap)
     let place = Place(x: 1.0, y: 2.0)
@@ -155,4 +159,5 @@ test "a window is told of each new place, and of the buttons that it was told of
         assert(events.pop().as_ref() == Some(event))
     }
     assert(events.is_empty())
+    Ok(())
 }

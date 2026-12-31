@@ -20,8 +20,15 @@ async fn current_task() -> *mut u8
 @intrinsic
 async unsafe fn end_turn()
 
+fn turns(job: &mut async fn() -> Result<(), OutOfMemory>) -> Result<u32, OutOfMemory> {
+    mut result: Result<(), OutOfMemory> = Ok(())
+    let count = turns_of(async || { result = job().await() })
+    result?
+    Ok(count)
+}
+
 /// Runs a job alone, and gives how many turns it took.
-fn turns(job: &mut async fn()) -> u32 {
+fn turns_of(job: &mut async fn()) -> u32 {
     unsafe { start_run(job) }
     mut task = 0_u8
     mut count = 1_u32
@@ -191,7 +198,8 @@ struct Noisy { heap: Heap, name: &Str, log: &mut Vec<String> }
 
 impl Destroy for Noisy {
     fn destroy(self: &mut Self) {
-        self.log.push(String.from(self.heap, self.name))
+        let name = String.from(self.heap, self.name) catch _ { return }
+        self.log.push(name.move()) catch _ { }
     }
 }
 
@@ -281,18 +289,21 @@ async fn once(f: async fn() -> String) -> String {
     f().await()
 }
 
-async fn fibonacci(heap: Heap, n: u32) -> u32 {
+async fn fibonacci(heap: Heap, n: u32) -> Result<u32, OutOfMemory> {
     turn().await()
     if n < 2 {
-        return n
+        return Ok(n)
     }
-    let before: Box<async fn(u32) -> u32> = Box.new(heap, async |n| fibonacci(heap, n).await())
-    before(n - 1).await() + before(n - 2).await()
+    let before: Box<async fn(u32) -> Result<u32, OutOfMemory>> = Box.new(
+        heap,
+        async |n| fibonacci(heap, n).await(),
+    )?
+    Ok(before(n - 1).await()? + before(n - 2).await()?)
 }
 
-async fn closures(heap: Heap) -> u32 {
+async fn closures(heap: Heap) -> Result<u32, OutOfMemory> {
     mut calls = 0_u32
-    let name = String.from(heap, "moved")
+    let name = String.from(heap, "moved")?
     let name = once(async move || {
         turn().await()
         name
@@ -303,7 +314,7 @@ async fn closures(heap: Heap) -> u32 {
         turn().await()
         n * 10
     }).await()
-    total + calls + call().await() + fibonacci(heap, 6).await()
+    Ok(total + calls + call().await() + fibonacci(heap, 6).await()?)
 }
 
 // A jump out of a loop, and an error, past a wait.
@@ -336,7 +347,7 @@ async fn errors() -> u32 {
     found * 10 + none
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut text = String.new(heap)
     mut count = turns(async || {
         mut words = twenty(1)
@@ -344,42 +355,44 @@ fn main{Out}(heap: Heap) {
         let large = Large(words:)
         let sum = passed_on(large.move()).await()
         text.append("${sum} ")
-    })
-    text.append("in ${count}\n")
+    })?
+    text.append("in ${count}\n")?
     count = turns(async || {
         let large = made(9).await()
         text.append("${large.words[0]} ${large.words[18]} ${large.words[19]} ")
-    })
-    text.append("in ${count}\n")
-    count = turns(async || text.append("${filled().await()} "))
-    text.append("in ${count}\n")
-    count = turns(async || text.append("${refilled(Large(words: twenty(1))).await()} "))
-    text.append("in ${count}\n")
+    })?
+    text.append("in ${count}\n")?
+    count = turns(async || text.append("${filled().await()} "))?
+    text.append("in ${count}\n")?
+    count = turns(async || text.append("${refilled(Large(words: twenty(1))).await()} "))?
+    text.append("in ${count}\n")?
     mut log: Vec<String> = Vec.new(heap)
     count = turns(async || {
         ends(heap, &mut log, true).await().drop()
         ends(heap, &mut log, false).await().drop()
-    })
+        Ok(())
+    })?
     for name in &log {
-        text.append(name.as_str())
-        text.append(" ")
+        text.append(name.as_str())?
+        text.append(" ")?
     }
-    text.append("in ${count}\n")
+    text.append("in ${count}\n")?
     count = turns(async || {
         let slow = read(true).await()
         let quick = read(false).await()
         text.append("${slow.count} ${slow.byte} ${quick.count} ${quick.byte} ")
-    })
-    text.append("in ${count}\n")
-    count = turns(async || text.append("${closures(heap).await()} "))
-    text.append("in ${count}\n")
+    })?
+    text.append("in ${count}\n")?
+    count = turns(async || text.append("${closures(heap).await()?} "))?
+    text.append("in ${count}\n")?
     count = turns(async || {
         text.append("${renamed_before().await()} ${renamed_after().await()} ")
-    })
-    text.append("in ${count}\n")
-    count = turns(async || text.append("${never_begun(4).await()} "))
-    text.append("in ${count}\n")
-    count = turns(async || text.append("${errors().await()} "))
-    text.append("in ${count}\n")
+    })?
+    text.append("in ${count}\n")?
+    count = turns(async || text.append("${never_begun(4).await()} "))?
+    text.append("in ${count}\n")?
+    count = turns(async || text.append("${errors().await()} "))?
+    text.append("in ${count}\n")?
     Out.print(text.as_str())
+    Ok(())
 }

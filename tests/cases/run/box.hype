@@ -16,7 +16,7 @@ use std.out.Out
 struct Counted { heap: Heap, held: *mut i64, say: &fn(i64) }
 
 unsafe impl Alloc for Counted {
-    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         (self.say)(i64.from(size) * 100 + i64.from(align))
         unsafe { *self.held += i64.from(size) }
         self.heap.alloc(size, align)
@@ -70,17 +70,17 @@ fn click(button: &Button) -> i64 {
     (button.on_click)(button.id)
 }
 
-fn make_adder(heap: Heap, n: i64) -> Box<fn(i64) -> i64> {
-    Box.new(heap, move |x| x + n)
+fn make_adder(heap: Heap, n: i64) -> Result<Box<fn(i64) -> i64>, OutOfMemory> {
+    Ok(Box.new(heap, move |x| x + n)?)
 }
 
-fn area_later(heap: Heap, square: Square) -> Box<fn() -> i64> {
-    Box.new(heap, move || square.area())
+fn area_later(heap: Heap, square: Square) -> Result<Box<fn() -> i64>, OutOfMemory> {
+    Ok(Box.new(heap, move || square.area())?)
 }
 
 // Hides a type that is known where it is called alone.
-fn hidden<T: Shape>(heap: Heap, shape: T) -> Box<dyn Shape> {
-    Box.new(heap, shape.move())
+fn hidden<T: Shape>(heap: Heap, shape: T) -> Result<Box<dyn Shape>, OutOfMemory> {
+    Ok(Box.new(heap, shape.move())?)
 }
 
 fn twice(x: i64) -> i64 {
@@ -92,49 +92,51 @@ fn referred(b: &Box<&i64>) -> i64 {
     ***b
 }
 
-fn values{Out}(heap: Heap, say: &fn(i64)) {
-    mut one = Box.new(heap, 41_i64)
+fn values{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
+    mut one = Box.new(heap, 41_i64)?
     *one += 1
     Out.print(*one)
     let seven = 7_i64
-    Out.print(referred(&Box.new(heap, &seven)))
-    mut square = Box.new(heap, Square(side: 3, say:))
+    Out.print(referred(&Box.new(heap, &seven)?))
+    mut square = Box.new(heap, Square(side: 3, say:))?
     square.side += 1
     square.grow(1)
     Out.print(square.area())
     mut shape: Box<dyn Shape> = square.move()
     shape.grow(2)
     Out.print(shape.area())
-    Out.print(hidden(heap, Square(side: 9, say:)).area())
+    Out.print(hidden(heap, Square(side: 9, say:))?.area())
+    Ok(())
 }
 
-fn shapes{Out}(heap: Heap, say: &fn(i64)) {
+fn shapes{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
     let border = 5_i64
     mut all: Vec<Box<dyn Shape>> = Vec.new(heap)
-    all.push(Box.new(heap, Square(side: 1, say:)))
-    all.push(Box.new(heap, Framed(square: Square(side: 2, say:), border: &border, tag: 9)))
+    all.push(Box.new(heap, Square(side: 1, say:))?)?
+    all.push(Box.new(heap, Framed(square: Square(side: 2, say:), border: &border, tag: 9))?)?
     for shape in all.iter_mut() {
         shape.grow(1)
     }
     Out.print(all[0].area() * 100 + all[1].area())
-    let within = Box.new(heap, all.pop())
+    let within = Box.new(heap, all.pop())?
     Out.print(all[0].area())
+    Ok(())
 }
 
 fn n_is_odd(n: i64) -> bool {
     n % 2 == 1
 }
 
-fn closures{Out}(heap: Heap, say: &fn(i64)) {
-    let add = make_adder(heap, 10)
+fn closures{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
+    let add = make_adder(heap, 10)?
     Out.print(add(5))
-    let button = Button(id: 7, on_click: Box.new(heap, |x| x * 3))
+    let button = Button(id: 7, on_click: Box.new(heap, |x| x * 3)?)
     Out.print(click(&button))
     Out.print((button.on_click)(9))
-    let double: Box<fn(i64) -> i64> = Box.new(heap, twice)
+    let double: Box<fn(i64) -> i64> = Box.new(heap, twice)?
     Out.print(double(4))
     // What a box is made of may stand within something else.
-    let within: Box<fn(i64) -> i64> = Box.new(heap, (|x| x + 40))
+    let within: Box<fn(i64) -> i64> = Box.new(heap, (|x| x + 40))?
     Out.print(within(2))
     let last: Box<fn(i64) -> i64> = Box.new(
         heap,
@@ -142,88 +144,92 @@ fn closures{Out}(heap: Heap, say: &fn(i64)) {
             let more = 1_i64
             move |x| x - more
         } else {
-            return
+            return Ok(())
         },
-    )
+    )?
     Out.print(last(43))
-    let area = area_later(heap, Square(side: 6, say:))
+    let area = area_later(heap, Square(side: 6, say:))?
     Out.print(area())
     Out.print(area())
+    Ok(())
 }
 
-fn slices{Out}(heap: Heap, say: &fn(i64)) {
-    let squares: Box<[Square]> = Box.new(heap, [Square(side: 1, say:), Square(side: 2, say:)])
+fn slices{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
+    let squares: Box<[Square]> = Box.new(heap, [Square(side: 1, say:), Square(side: 2, say:)])?
     Out.print(squares[1].area())
     let none: Array<Square, 0> = []
-    let empty: Box<[Square]> = Box.new(heap, none.move())
+    let empty: Box<[Square]> = Box.new(heap, none.move())?
     Out.print(i64.from(empty.len()))
-    mut numbers: Box<[i64]> = Box.new(heap, [4_i64, 5])
+    mut numbers: Box<[i64]> = Box.new(heap, [4_i64, 5])?
     numbers[1] = 9
     mut sum = 0_i64
     for number in numbers.iter() {
         sum += *number
     }
     Out.print(sum)
+    Ok(())
 }
 
 // Each `Box` gives back the bytes and the alignment it asked for, whatever hides its type.
-fn sizes{Out}(heap: Heap, say: &fn(i64)) {
+fn sizes{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
     mut held = 0_i64
     let counted = Counted(heap:, held: &mut held, say:)
     {
-        let byte = Box.new(&counted, 1_u8)
+        let byte = Box.new(&counted, 1_u8)?
         let border = 1_i64
         let framed: Box<dyn Shape, &Counted> = Box.new(
             &counted,
             Framed(square: Square(side: 2, say:), border: &border, tag: 9),
-        )
+        )?
         let n = 5_i64
-        let closure: Box<fn() -> i64, &Counted> = Box.new(&counted, move || n)
-        let numbers: Box<[u16], &Counted> = Box.new(&counted, [1_u16, 2, 3])
+        let closure: Box<fn() -> i64, &Counted> = Box.new(&counted, move || n)?
+        let numbers: Box<[u16], &Counted> = Box.new(&counted, [1_u16, 2, 3])?
         Out.print(unsafe { *counted.held })
     }
     Out.print(unsafe { *counted.held })
+    Ok(())
 }
 
 // What is leaked or forgotten does not end, and its bytes are not given back. A list and a text give their
 // memory to the `Box`, with room for no more, and one that is not leaked ends all it holds.
-fn leaked{Out}(heap: Heap, say: &fn(i64)) {
+fn leaked{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
     mut held = 0_i64
     let counted = Counted(heap:, held: &mut held, say:)
     forget(Square(side: 1, say:))
     {
-        let square = Box.new(&counted, Square(side: 2, say:)).leak()
+        let square = Box.new(&counted, Square(side: 2, say:))?.leak()
         Out.print(square.area())
         mut list = Vec<Square, &Counted>.new(&counted)
         for side in 3_i64..6 {
-            list.push(Square(side:, say:))
+            list.push(Square(side:, say:))?
         }
-        let squares = list.move().into_box()
+        let squares = list.move().into_box()?
         Out.print(i64.from(squares.len()) * 100 + squares[2].area())
         mut text = String.new(&counted)
-        text.append("héllo")
-        let text: &Str = text.move().into_box().leak()
+        text.append("héllo")?
+        let text: &Str = text.move().into_box()?.leak()
         Out.print(text)
         let none = Vec<i64, &Counted>.new(&counted)
-        Out.print(i64.from(none.move().into_box().leak().len()))
+        Out.print(i64.from(none.move().into_box()?.leak().len()))
     }
     Out.print(unsafe { *counted.held })
+    Ok(())
 }
 
 // The values move to the array, which ends them, and the list gives its memory back. One of another length ends its own.
-fn arrays{Out}(heap: Heap, say: &fn(i64)) {
+fn arrays{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
     mut held = 0_i64
     let counted = Counted(heap:, held: &mut held, say:)
     {
         mut list = Vec<Square, &Counted>.new(&counted)
         for side in 1_i64..4 {
-            list.push(Square(side:, say:))
+            list.push(Square(side:, say:))?
         }
-        let squares: Array<Square, 3> = list.move().into_array() else { return }
+        let squares: Array<Square, 3> = list.move().into_array() else { return Ok(()) }
         Out.print(unsafe { *counted.held })
         Out.print(squares[0].area() + squares[2].area())
         mut short = Vec<Square, &Counted>.new(&counted)
-        short.push(Square(side: 9, say:))
+        short.push(Square(side: 9, say:))?
         let none: Option<Array<Square, 2>> = short.move().into_array()
         Out.print(if none is None { 1_i64 } else { 0 })
         let empty = Vec<i64, &Counted>.new(&counted)
@@ -231,34 +237,36 @@ fn arrays{Out}(heap: Heap, say: &fn(i64)) {
         Out.print(if nothing is Some(_) { 1_i64 } else { 0 })
     }
     Out.print(unsafe { *counted.held })
+    Ok(())
 }
 
 // The value comes out of its box, which gives its memory back and does not end it: that is its new place's.
-fn taken_out{Out}(heap: Heap, say: &fn(i64)) {
+fn taken_out{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
     mut held = 0_i64
     let counted = Counted(heap:, held: &mut held, say:)
     {
-        let square = Box.new(&counted, Square(side: 7, say:)).into_value()
+        let square = Box.new(&counted, Square(side: 7, say:))?.into_value()
         Out.print(unsafe { *counted.held })
         Out.print(square.area())
     }
-    let next = Box.new(&counted, Box.new(&counted, 5_i64))
+    let next = Box.new(&counted, Box.new(&counted, 5_i64)?)?
     let inner = next.move().into_value()
     Out.print(*inner + unsafe { *counted.held })
-    Out.print(Box.new(&counted, ()).into_value() == ())
+    Out.print(Box.new(&counted, ())?.into_value() == ())
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     all(heap, |x| Out.print(x))
 }
 
-fn all{Out}(heap: Heap, say: &fn(i64)) {
-    values(heap, say)
-    shapes(heap, say)
-    closures(heap, say)
-    slices(heap, say)
-    sizes(heap, say)
-    leaked(heap, say)
-    arrays(heap, say)
+fn all{Out}(heap: Heap, say: &fn(i64)) -> Result<(), OutOfMemory> {
+    values(heap, say)?
+    shapes(heap, say)?
+    closures(heap, say)?
+    slices(heap, say)?
+    sizes(heap, say)?
+    leaked(heap, say)?
+    arrays(heap, say)?
     taken_out(heap, say)
 }

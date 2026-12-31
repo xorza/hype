@@ -77,7 +77,7 @@ comptime KEPT = Has(
     g: None,
 )
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "${size_of<Option<&dyn Named>>()} ${size_of<Option<&[u8]>>()} ${size_of<Option<&fn(i64) -> i64>>()}",
     )
@@ -116,7 +116,7 @@ fn main{Out}(heap: Heap) {
         g: Some(run),
     )
     Out.print("${count(&other)}")
-    nothings.push(Nothing())
+    nothings.push(Nothing())?
     let last = Has(
         a: nothings.as_slice().get(0),
         b: None,
@@ -134,4 +134,5 @@ fn main{Out}(heap: Heap) {
     Out.print(
         "${none is None} ${NOWHERE is None} ${far.address() == 1 << 63} ${dangling<u32>().address()}",
     )
+    Ok(())
 }

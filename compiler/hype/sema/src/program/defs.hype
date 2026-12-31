@@ -110,44 +110,44 @@ impl Defs {
     }
 
     /// Adds an item of a file, or the default of a field: nothing is read of it yet.
-    local fn declare(self: &mut Self, def: Def) -> DefId {
-        let id = self.rows.push(def)
-        let generics = self.generics.push(NO_RUN)
+    local fn declare(self: &mut Self, def: Def) -> Result<DefId, OutOfMemory> {
+        let id = self.rows.push(def)?
+        let generics = self.generics.push(NO_RUN)?
         assert(generics == id)
-        let bounds = self.bounds.push(NO_RUN)
+        let bounds = self.bounds.push(NO_RUN)?
         assert(bounds == id)
-        let signature = self.signatures.push(.Pending)
+        let signature = self.signatures.push(.Pending)?
         assert(signature == id)
-        let fields = self.struct_fields.push(.Pending)
+        let fields = self.struct_fields.push(.Pending)?
         assert(fields == id)
-        let variants = self.enum_variants.push(.Pending)
+        let variants = self.enum_variants.push(.Pending)?
         assert(variants == id)
-        let body = self.bodies.push(.Pending)
+        let body = self.bodies.push(.Pending)?
         assert(body == id)
-        let computed = self.comptimes.push(.Pending)
+        let computed = self.comptimes.push(.Pending)?
         assert(computed == id)
-        let type_name = self.type_names.push(.Pending)
+        let type_name = self.type_names.push(.Pending)?
         assert(type_name == id)
-        id
+        Ok(id)
     }
 
     /// Adds a definition of the compiler's own. It has no generic parameters and no bounds, but for a
     /// closure, which has those of what it is in.
-    local fn make(self: &mut Self, def: Def, made: Made) -> DefId {
-        let id = self.declare(def)
+    local fn make(self: &mut Self, def: Def, made: Made) -> Result<DefId, OutOfMemory> {
+        let id = self.declare(def)?
         match made {
             .Copy(of:, trait_fn:) => {
-                self.specialized.insert(id, of)
+                self.specialized.insert(id, of)?
                 if trait_fn is Some(trait_fn) {
-                    self.trait_fns.insert(id, trait_fn)
+                    self.trait_fns.insert(id, trait_fn)?
                 }
             },
             .Shape(of) => {
-                self.specialized.insert(id, of)
+                self.specialized.insert(id, of)?
                 self.struct_fields[id] = .Running
             },
             .Computed(Some(owner)) => if self.specialized.get(&owner) is Some(instance) {
-                self.specialized.insert(id, *instance)
+                self.specialized.insert(id, *instance)?
             },
             .Closure(owner) => {
                 let (generics:, bounds:) = (
@@ -161,28 +161,28 @@ impl Defs {
             },
             .Computed(None) | .Start => { },
         }
-        id
+        Ok(id)
     }
 
     /// Adds an `impl` block, of which nothing is read yet.
-    pub fn declare_impl(self: &mut Self, block: ImplBlock) -> ImplId {
-        let id = self.impls.push(block)
-        let generics = self.impl_generics.push(NO_RUN)
+    pub fn declare_impl(self: &mut Self, block: ImplBlock) -> Result<ImplId, OutOfMemory> {
+        let id = self.impls.push(block)?
+        let generics = self.impl_generics.push(NO_RUN)?
         assert(generics == id)
-        let bounds = self.impl_bounds.push(NO_RUN)
+        let bounds = self.impl_bounds.push(NO_RUN)?
         assert(bounds == id)
-        id
+        Ok(id)
     }
 
     /// Keeps the bounds that one item or `impl` block states, one run.
-    pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
+    pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Result<Run, OutOfMemory> {
         if bounds.is_empty() {
             // What is found where none hold is found once, whichever item asks.
-            return NO_RUN
+            return Ok(NO_RUN)
         }
         let start = self.predicates.len()
-        self.predicates.push_all(bounds)
-        Run.new(start, self.predicates.len())
+        self.predicates.push_all(bounds)?
+        Ok(Run.new(start, self.predicates.len()))
     }
 
     /// The bounds `def` states of its parameters.
@@ -205,7 +205,7 @@ impl IndexMut<DefId> for Defs {
     }
 }
 
-test "each definition has a row of each table" fn(heap: Heap) {
+test "each definition has a row of each table" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut defs = Defs.new(heap)
     let row = Def(
         kind: .Fn,
@@ -215,17 +215,17 @@ test "each definition has a row of each table" fn(heap: Heap) {
         visibility: .Private,
         parent: .Module,
     )
-    let item = defs.declare(row)
+    let item = defs.declare(row)?
     defs.generics[item] = Run.new(0, 2)
     defs.bounds[item] = Run.new(0, 1)
     let (first:, second:) = (first: InstanceId.new(0), second: InstanceId.new(1))
     let of_trait = Instance(def: item, args: ArgsId.new(0))
-    let copy = defs.make(row, .Copy(of: first, trait_fn: Some(of_trait)))
-    let shape = defs.make(row, .Shape(second))
-    let computed = defs.make(row, .Computed(Some(shape)))
-    let of_module = defs.make(row, .Computed(None))
-    let closure = defs.make(row, .Closure(item))
-    let start = defs.make(row, .Start)
+    let copy = defs.make(row, .Copy(of: first, trait_fn: Some(of_trait)))?
+    let shape = defs.make(row, .Shape(second))?
+    let computed = defs.make(row, .Computed(Some(shape)))?
+    let of_module = defs.make(row, .Computed(None))?
+    let closure = defs.make(row, .Closure(item))?
+    let start = defs.make(row, .Start)?
     let counts = [
         defs.generics.len(),
         defs.bounds.len(),
@@ -256,4 +256,5 @@ test "each definition has a row of each table" fn(heap: Heap) {
     assert(defs.specialized.get(&closure) is None)
     assert(defs.trait_fns.get(&copy).map(|of| *of) == Some(of_trait))
     assert(defs.trait_fns.len() == 1)
+    Ok(())
 }

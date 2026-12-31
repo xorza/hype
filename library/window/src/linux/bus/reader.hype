@@ -150,25 +150,27 @@ fn len_of_first(types: &[u8], depth: usize) -> Option<usize> {
     Some(at + 1)
 }
 
-test "what is written is read, and every part of it that is cut is not" fn(heap: Heap) {
+test "what is written is read, and every part of it that is cut is not" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut writer = Writer.new(heap)
-    writer.byte(9)
-    writer.text("é")
-    let list = writer.start(8)
-    writer.entry("one", "as")
-    let texts = writer.start(4)
-    writer.text("x")
-    writer.text("")
+    writer.byte(9)?
+    writer.text("é")?
+    let list = writer.start(8)?
+    writer.entry("one", "as")?
+    let texts = writer.start(4)?
+    writer.text("x")?
+    writer.text("")?
     writer.end(texts)
-    writer.entry("two", "(yv)")
-    writer.align(8)
-    writer.byte(1)
-    writer.signature("ay")
-    let bytes = writer.start(1)
-    writer.byte(2)
+    writer.entry("two", "(yv)")?
+    writer.align(8)?
+    writer.byte(1)?
+    writer.signature("ay")?
+    let bytes = writer.start(1)?
+    writer.byte(2)?
     writer.end(bytes)
     writer.end(list)
-    writer.number(77)
+    writer.number(77)?
     let whole = writer.bytes.as_slice()
     for len in 0..whole.len() + 1 {
         mut reader = Reader.new(&whole[..len])
@@ -178,16 +180,17 @@ test "what is written is read, and every part of it that is cut is not" fn(heap:
     mut reader = Reader.new(whole)
     assert(reader.byte() == Some(9))
     assert(reader.text() == Some("é"))
-    let end = reader.list(8) else { return assert(false) }
+    let end = reader.list(8) else { return Ok(assert(false)) }
     assert(reader.align(8) is Some(_))
     assert(reader.text() == Some("one"))
     assert(reader.signature() == Some("as"))
-    let texts = reader.list(4) else { return assert(false) }
+    let texts = reader.list(4) else { return Ok(assert(false)) }
     assert(reader.text() == Some("x"))
     assert(reader.is_before(texts))
     assert(reader.text() == Some(""))
     assert(!reader.is_before(texts))
     assert(reader.is_before(end))
+    Ok(())
 }
 
 test "types that are none, and those that never end, are not gone past" {

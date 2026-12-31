@@ -40,27 +40,27 @@ comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells wha
 
 fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
             WindowOptions(title: "Events", app: "org.example.Events", takes_files: !asked.no_files),
         )?
         defer window.move().close(session)
-        Out.print("Cursors ${session.has(.Cursors)}")
-        Out.print("PointerWarp ${session.has(.PointerWarp)}")
-        Out.print("Clipboard ${session.has(.Clipboard)}")
-        Out.print("TextInput ${session.has(.TextInput)}")
-        Out.print("DroppedFiles ${session.has(.DroppedFiles)}")
+        Out.print("Cursors ${session.has(.Cursors)?}")
+        Out.print("PointerWarp ${session.has(.PointerWarp)?}")
+        Out.print("Clipboard ${session.has(.Clipboard)?}")
+        Out.print("TextInput ${session.has(.TextInput)?}")
+        Out.print("DroppedFiles ${session.has(.DroppedFiles)?}")
         if asked.pads {
-            Out.print("Gamepads ${session.has(.Gamepads)}")
-            session.listen_to_pads()
+            Out.print("Gamepads ${session.has(.Gamepads)?}")
+            session.listen_to_pads()?
         }
         if asked.menus {
             show_menus(session, false)
         }
         if asked.dialogs is Some(_) {
-            Out.print("FileDialogs ${session.has(.FileDialogs)}")
+            Out.print("FileDialogs ${session.has(.FileDialogs)?}")
         }
         let waker = session.waker()
         mut is_woken = false
@@ -68,9 +68,9 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         mut hand: Option<*mut u8> = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
-        mut title = String.from(heap, "Second ")
+        mut title = String.from(heap, "Second ")?
         for _ in 0..1_000_usize {
-            title.append("é")
+            title.append("é")?
         }
         let options = WindowOptions(title: &title, app: "org.example.Events")
         mut second = if asked.two || asked.closes { Some(session.open(options)?) } else { None }
@@ -126,12 +126,12 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                             return Ok(())
                         }
                         if &asked.dialogs is Some(folder) {
-                            ask_files(number, folder, &window, session)
+                            ask_files(number, folder, &window, session)?
                             return Ok(())
                         }
                         comptime if target.os == .Windows {
                             if asked.pads {
-                                let result = pad_hand.obey(heap, number, &mut pad)
+                                let result = pad_hand.obey(heap, number, &mut pad)?
                                 if result < 0 {
                                     Out.print("the gamepad is refused: ${result}")
                                 }
@@ -152,16 +152,16 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                             is_busy = !is_busy
                             window.ask_redraw(session)
                         }
-                        obey(heap, number, &window, session)
+                        obey(heap, number, &window, session)?
                     }
                 },
                 .Text(text:, ..) => Out.print("Text ${text}"),
                 .PointerMoved(place:, ..) => Out.print("PointerMoved ${place.x} ${place.y}"),
                 .PointerLeft(_) => Out.print("PointerLeft"),
                 .Pressed(button:, is_down:, modifiers:, ..) =>
-                    tell_with(*modifiers, String.from(heap, "Pressed ${button} ${is_down}")),
+                    tell_with(*modifiers, String.from(heap, "Pressed ${button} ${is_down}")?),
                 .Scrolled(by:, modifiers:, ..) =>
-                    tell_with(*modifiers, String.from(heap, "Scrolled ${by}")),
+                    tell_with(*modifiers, String.from(heap, "Scrolled ${by}")?),
                 .Touched(finger:, phase:, place:, ..) =>
                     Out.print("Touched ${finger} ${phase} ${place.x} ${place.y}"),
                 .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
@@ -215,7 +215,12 @@ fn present_at_once(window: &Window, session: &mut Session) {
 }
 
 /// One for each kind of dialog, of which the first and the third have all that one can.
-fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) {
+fn ask_files(
+    number: u32,
+    folder: &Str,
+    window: &Window,
+    session: &mut Session,
+) -> Result<(), OutOfMemory> {
     let filters = [
         FileFilter(name: "Pictures", extensions: &["png", "h5"]),
         FileFilter(name: "All é", extensions: &[]),
@@ -229,7 +234,7 @@ fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) 
         },
         5 => FileDialog(kind: .Folder, folder:, filters: &filters),
         6 => FileDialog(kind: .OpenMany),
-        _ => return,
+        _ => return Ok(()),
     }
     window.ask_files(session, &dialog)
 }
@@ -268,7 +273,12 @@ fn show_menus(session: &mut Session, is_changed: bool) {
     }
 }
 
-fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
+fn obey{Out}(
+    heap: Heap,
+    number: u32,
+    window: &Window,
+    session: &mut Session,
+) -> Result<(), OutOfMemory> {
     match number {
         1 => window.set_cursor(session, .Text),
         2 => window.set_cursor(session, .Hidden),
@@ -276,11 +286,11 @@ fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
         5 => {
             mut text = String.new(heap)
             for _ in 0..GIVEN_COUNT {
-                text.append("é")
+                text.append("é")?
             }
-            session.set_clipboard(&text)
+            session.set_clipboard(&text)?
         },
-        6 => session.ask_clipboard(),
+        6 => session.ask_clipboard()?,
         7 | 13 => {
             let area = TextArea(
                 place: Place(x: 10.75, y: 20.0),
@@ -288,22 +298,22 @@ fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
                 purpose: if number == 7 { TextPurpose.Email } else { TextPurpose.Password },
                 around: Some(Around(text: "a é", caret: Caret(start: 2, end: 4))),
             )
-            window.set_text_area(session, Some(&area))
+            window.set_text_area(session, Some(&area))?
         },
-        8 => window.set_text_area(session, None),
+        8 => window.set_text_area(session, None)?,
         9 => {
-            for monitor in &session.monitors(heap) {
+            for monitor in &session.monitors(heap)? {
                 Out.print("${monitor}")
             }
             Out.print("on ${window.monitor(session)} ${window.state(session)}")
         },
         10 => {
-            let monitors = session.monitors(heap)
+            let monitors = session.monitors(heap)?
             let monitor = match monitors.last() {
                 Some(monitor) => Some(monitor.id),
                 None => None,
             }
-            window.enter_fullscreen(session, monitor)
+            window.enter_fullscreen(session, monitor)?
         },
         11 => {
             window.leave_fullscreen(session)
@@ -312,6 +322,7 @@ fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
         12 => window.set_maximized(session, !window.state(session).is_maximized),
         _ => { },
     }
+    Ok(())
 }
 
 /// More than a pipe holds at once.

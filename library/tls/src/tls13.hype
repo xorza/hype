@@ -62,14 +62,20 @@ pub struct Tls13MessageEncrypter { pub enc_key: LessSafeKey, pub iv: Iv }
 
 impl Tls13MessageEncrypter {
     /// Writes the record that `payload` is sent in to the end of `out`.
-    pub fn encrypt(self: &Self, typ: ContentType, payload: &[u8], seq: u64, out: &mut Vec<u8>) {
+    pub fn encrypt(
+        self: &Self,
+        typ: ContentType,
+        payload: &[u8],
+        seq: u64,
+        out: &mut Vec<u8>,
+    ) -> Result<(), OutOfMemory> {
         let total_len = payload.len() + 1 + TAG_SIZE
         let aad = encode_header(.ApplicationData, .Tls12, total_len)
-        out.reserve(HEADER_SIZE + total_len)
-        out.push_all(&aad)
+        out.reserve(HEADER_SIZE + total_len)?
+        out.push_all(&aad)?
         let start = out.len()
-        out.push_all(payload)
-        out.push(typ.number())
+        out.push_all(payload)?
+        out.push(typ.number())?
         let tag = self.enc_key.seal(&self.iv.nonce(seq), &mut out[start..], &aad)
         out.push_all(&tag)
     }
@@ -166,7 +172,9 @@ comptime CLIENT_CONSTANT = "TLS 1.3, client CertificateVerify\0"
 comptime VERIFY_SPACES = 64_usize
 comptime MAX_VERIFY_MSG = VERIFY_SPACES + CLIENT_CONSTANT.len() + OUTPUT_MAX
 
-test "a record opens to its text, with its padding off, and only by its number" fn(heap: Heap) {
+test "a record opens to its text, with its padding off, and only by its number" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for suite in &TLS13_CIPHER_SUITES {
         let key = |mut key: AeadKey| {
             key.as_mut_slice()[0] = 7
@@ -176,12 +184,12 @@ test "a record opens to its text, with its padding off, and only by its number" 
         let sealer = Tls13MessageEncrypter(enc_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
         let opener = Tls13MessageDecrypter(dec_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
         mut record = Vec<u8>.new(heap)
-        sealer.encrypt(.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)
+        sealer.encrypt(.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)?
         // The text, its type and the tag: 5 + 1 + 16.
         assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, 22])
         assert(record.len() == HEADER_SIZE + 22)
 
-        mut other = Vec.from_slice(heap, &record[HEADER_SIZE..])
+        mut other = Vec.from_slice(heap, &record[HEADER_SIZE..])?
         assert(opener.decrypt(&mut other, 6) is Err(.DecryptError))
         let payload = &mut record[HEADER_SIZE..]
         let span = opener.decrypt(payload, 5) catch _ { panic("it does not open") }
@@ -190,11 +198,12 @@ test "a record opens to its text, with its padding off, and only by its number" 
         assert(&payload[span.start..span.end] == &[1, 2, 3, 0, 0])
         assert(opener.decrypt(&mut Array<u8, 15>.filled(0), 0) is Err(.DecryptError))
     }
+    Ok(())
 }
 
 test "the type of a record is its last byte that is not zero, and its text is no longer than one may be" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let read = |payload: &[u8]| into_tls13_unpadded_message(payload)
     let span = read(&[9, 0, 23, 0, 0, 0]) catch _ { panic("it is right") }
     assert(span.typ == .ApplicationData)
@@ -204,11 +213,12 @@ test "the type of a record is its last byte that is not zero, and its text is no
     assert(read(&[0, 0]) is Err(.PeerMisbehaved(.IllegalTlsInnerPlaintext)))
     assert(read(&[1, 20]) is Err(.PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec)))
 
-    let full = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 23_u8)
+    let full = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 23_u8)?
     let span = read(&full) catch _ { panic("it is right") }
     assert(span.end == MAX_FRAGMENT_LEN)
-    let over = Vec.filled(heap, MAX_FRAGMENT_LEN + 2, 23_u8)
+    let over = Vec.filled(heap, MAX_FRAGMENT_LEN + 2, 23_u8)?
     assert(read(&over) is Err(.PeerSentOversizedRecord))
+    Ok(())
 }
 
 test "what a side signs is 64 spaces, its name, a zero and the hash" {

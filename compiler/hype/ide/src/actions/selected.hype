@@ -66,15 +66,15 @@ impl Selected {
     }
 
     /// The nodes that are all of it, those inside others among them.
-    pub fn nodes(self: &Self) -> Vec<NodeId> {
+    pub fn nodes(self: &Self) -> Result<Vec<NodeId>, OutOfMemory> {
         let ast = self.ast()
         mut nodes = Vec<NodeId>.new(self.program.heap)
         for node in ast.ids() {
             if ast.first_token(node) == self.first && ast.last_token(node) == self.last {
-                nodes.push(node)
+                nodes.push(node)?
             }
         }
-        nodes
+        Ok(nodes.move())
     }
 
     /// The statements of one block that are all of it.
@@ -136,7 +136,7 @@ pub fn has_comment(ast: &Ast, text: &Str, first: TokenId, last: TokenId) -> bool
 }
 
 /// The comments in `at`, a part of a text, each a line of it.
-pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Vec<Span> {
+pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Result<Vec<Span>, OutOfMemory> {
     let tokens = ast.tokens()
     mut comments = Vec<Span>.new(heap)
     mut nth = tokens.at(at.start()).index()
@@ -147,12 +147,12 @@ pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Vec<Span> {
         while start < end && text[start..end].find("//") is Some(found) {
             start += found
             let len = text[start..end].find('\n') else (end - start)
-            comments.push(Span.new(start, start + len))
+            comments.push(Span.new(start, start + len))?
             start += len
         }
         nth += 1
     }
-    comments
+    Ok(comments.move())
 }
 
 /// Whether a comment has text on both sides of `at`.

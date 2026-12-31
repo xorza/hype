@@ -65,7 +65,7 @@ src/main.hype:71:1: note: it ends here
 }
 ^
 src/main.hype:74:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
-    v.push(1)
+    v.push(1)?
     ^
 src/main.hype:73:23: note: lent here
     let seen: &[u8] = &v

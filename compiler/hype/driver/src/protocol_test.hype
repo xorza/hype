@@ -39,22 +39,28 @@ comptime PROGRAM = "
     @cases(5)
     test "a list" fn(list: Vec<u64>, after: u8) { }
 
-    bench "a block" fn(heap: Heap, bench: Bench) { bench.move().run(|| Vec.filled(heap, 9, 0_u8)) }
+    bench "a block" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+        bench.move().run(|| Vec.filled(heap, 9, 0_u8))
+    }
 
     bench "nothing" fn(bench: Bench) { }
 
 "
 
 /// Builds the tests or the benches of `PROGRAM` in `folder`, and gives the path of the executable.
-fn built{Loading, Metrics, Threads}(heap: Heap, folder: &Str, kind: TestKind) -> String {
+fn built{Loading, Metrics, Threads}(
+    heap: Heap,
+    folder: &Str,
+    kind: TestKind,
+) -> Result<String, OutOfMemory> {
     Fs.remove_all(heap, folder).drop()
-    let source = String.from(heap, "${folder}/src")
+    let source = String.from(heap, "${folder}/src")?
     Fs.make_folders(&source) catch cause { panic("${folder}: ${cause}") }
     for (name:, text:) in &[
         (name: "package.hon", text: MANIFEST),
         (name: "src/main.hype", text: PROGRAM),
     ] {
-        let path = String.from(heap, "${folder}/${*name}")
+        let path = String.from(heap, "${folder}/${*name}")?
         let written = whole_file.write{Clock, Fs}(heap, &path, text.as_bytes(), .Write)
         if written is Err(cause) {
             panic("${path}: ${cause}")
@@ -64,18 +70,18 @@ fn built{Loading, Metrics, Threads}(heap: Heap, folder: &Str, kind: TestKind) ->
         Ok(graph) => graph.move(),
         Err(_) => panic("it is one"),
     }
-    mut session = Session.new(heap, host(), Some(kind))
+    mut session = Session.new(heap, host(), Some(kind))?
     mut told = String.new(heap)
     let roots = session.load(&mut graph) catch error {
-        error.move().report(heap).render(Page(), &mut told)
+        error.move().report(heap)?.render(Page(), &mut told)?
         panic("${told}")
     }
-    drive.check(&mut session.program)
-    if session.report(Page(), &mut told) > 0 {
+    drive.check(&mut session.program)?
+    if session.report(Page(), &mut told)? > 0 {
         panic("${told}")
     }
     let tests = session.program.tests(roots[0]) else { panic("it has some") }
-    let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host()) else {
+    let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host())? else {
         panic("it has a name")
     }
     mut forms = Forms.unshared(heap)
@@ -87,17 +93,31 @@ fn built{Loading, Metrics, Threads}(heap: Heap, folder: &Str, kind: TestKind) ->
         .Skip,
         &mut forms,
     ) catch error {
-        error.render(heap, &session.program, Page(), &mut told)
+        error.render(heap, &session.program, Page(), &mut told)?
         panic("${told}")
     }
     built.drop()
-    output
+    Ok(output.move())
 }
 
 /// What the executable at the path writes that is given `args`, and passes.
-fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> String {
+fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> Result<String, OutOfMemory> {
     let place = TestPlace(executable:, folder: ".")
     let outcome = run_to_end{Processes}(heap, place, args) catch cause { panic("${cause}") }
+    assert(outcome.is_passed())
+    outcome.output.text(heap)
+}
+
+/// What the case of the test of a list writes where it is handed `numbers`.
+fn handed{Processes}(
+    heap: Heap,
+    place: TestPlace,
+    numbers: &Numbers,
+) -> Result<String, OutOfMemory> {
+    let args = ["main: a list", "numbers"]
+    let input = numbers.input(heap)?
+    let run = Run.start{Processes}(heap, place, &args, &input) catch cause { panic("${cause}") }
+    let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
     assert(outcome.is_passed())
     outcome.output.text(heap)
 }
@@ -114,30 +134,22 @@ test "a case is made of the numbers that it is handed" fn{
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/protocol-tests"
-    let executable = built(heap, folder, .Test)
+    let executable = built(heap, folder, .Test)?
     let place = TestPlace(executable: &executable, folder: ".")
-    let handed = |numbers: &Numbers| {
-        let args = ["main: a list", "numbers"]
-        let input = numbers.input(heap)
-        let run = Run.start{Processes}(heap, place, &args, &input) catch cause { panic("${cause}") }
-        let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
-        assert(outcome.is_passed())
-        outcome.output.text(heap)
-    }
     // A 1 says that the list goes on, and each number that there is none for is 0.
-    mut numbers = Numbers(of_values: Vec.from(heap, [1_u64]), of_test: Vec.new(heap))
-    assert(handed(&numbers).as_str() == "list: [0]\nafter: 0\n")
+    mut numbers = Numbers(of_values: Vec.from(heap, [1_u64])?, of_test: Vec.new(heap))
+    assert(handed(heap, place, &numbers)?.as_str() == "list: [0]\nafter: 0\n")
     numbers.of_values.clear()
-    assert(handed(&numbers).as_str() == "list: []\nafter: 0\n")
+    assert(handed(heap, place, &numbers)?.as_str() == "list: []\nafter: 0\n")
     // Those of the test itself are none of its values.
-    numbers.of_test.push(1)
-    assert(handed(&numbers).as_str() == "list: []\nafter: 0\n")
+    numbers.of_test.push(1)?
+    assert(handed(heap, place, &numbers)?.as_str() == "list: []\nafter: 0\n")
 
     // The case at 3 of a seed, by its place and by what it is made of.
-    let by_seed = written(heap, &executable, &["main: a list", "7", "3", "4"])
+    let by_seed = written(heap, &executable, &["main: a list", "7", "3", "4"])?
     assert(by_seed.as_str().starts_with("list: ["))
-    assert(handed(&Numbers.of_case(heap, 7, 3)) == by_seed)
-    assert(handed(&Numbers.of_case(heap, 7, 2)) != by_seed)
+    assert(handed(heap, place, &Numbers.of_case(heap, 7, 3)?)? == by_seed)
+    assert(handed(heap, place, &Numbers.of_case(heap, 7, 2)?)? != by_seed)
     Fs.remove_all(heap, folder)
 }
 
@@ -153,17 +165,17 @@ test "a bench tells its name and what a turn of it found" fn{
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/protocol-benches"
-    let executable = built(heap, folder, .Bench)
-    let names = written(heap, &executable, &[])
-    let names = told(&names).collect(heap)
+    let executable = built(heap, folder, .Bench)?
+    let names = written(heap, &executable, &[])?
+    let names = told(&names).collect(heap)?
     assert(names.as_slice() == &["main: a block", "main: nothing"])
-    let text = written(heap, &executable, &["main: a block"])
+    let text = written(heap, &executable, &["main: a block"])?
     let turn = Turn.of_text(&text) else { panic("${text}") }
     assert(turn.call_ns > 0.0)
     assert(turn.calls > 0)
     // Each call asks the heap for one block.
     assert(turn.allocations == turn.calls)
-    let text = written(heap, &executable, &["main: nothing"])
+    let text = written(heap, &executable, &["main: nothing"])?
     assert(Turn.of_text(&text) is None)
     Fs.remove_all(heap, folder)
 }

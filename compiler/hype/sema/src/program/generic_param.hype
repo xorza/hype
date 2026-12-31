@@ -2,7 +2,7 @@ use collections.id.Run
 use program.Program
 use program.def.DefId
 use program.lazy.Lazy
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId}
 use source.location.Location
 use syntax.node.NodeId
@@ -102,25 +102,25 @@ pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: fals
 
 /// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
 /// parameter as its type, a value parameter as its value.
-pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result<Arg, Reported> {
+pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result<Arg, Stopped> {
     let param = program.defs.generic_params[generics.start() + nth]
     Ok(match param.kind {
         .Ty(marks:, ..) =>
-            .Ty(program.types.intern(.Param(ParamTy(index: nth, name: param.name, marks:)))),
+            .Ty(program.types.intern(.Param(ParamTy(index: nth, name: param.name, marks:)))?),
         .Value(ty) => {
             let value = Value.Param(index: nth, name: param.name, ty: ty?)
-            Arg.Value(program.types.values.intern(value))
+            Arg.Value(program.types.values.intern(value)?)
         },
     })
 }
 
 /// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
 /// is reported.
-pub fn own_args(program: &mut Program, owner: DefId) -> Option<ArgsId> {
+pub fn own_args(program: &mut Program, owner: DefId) -> Result<Option<ArgsId>, OutOfMemory> {
     let generics = program.defs.generics[owner]
     mut args = Vec<Arg>.new(program.heap)
     for nth in 0..generics.len() {
-        args.push(param_arg(program, generics, nth) catch _ { return None })
+        args.push(or_reported(param_arg(program, generics, nth))? catch _ { return Ok(None) })?
     }
-    Some(program.types.args.intern(&args))
+    Ok(Some(program.types.args.intern(&args)?))
 }

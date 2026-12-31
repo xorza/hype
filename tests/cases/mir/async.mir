@@ -70,7 +70,7 @@ bb8:
     StorageDead(_2)
     return
 main.all
-    _0: ()
+    _0: Result<(), OutOfMemory>
     _1: Heap heap
     _2: i32 total
     _3: i32
@@ -94,25 +94,33 @@ main.all
     _21: ()
     _22: i32
     _23: i32
-    _24: i32
-    _25: i32
-    _26: Button
-    _27: Box<async fn(i32) -> i32, Heap>
-    _28: Box<main.all.{closure#4}, Heap>
-    _29: Heap
-    _30: main.all.{closure#4}
-    _31: Box<main.all.{closure#4}, Heap>
-    _32: *mut async fn(i32) -> i32
-    _33: Heap
-    _34: i32
-    _35: i32
-    _36: &mut Count
-    _37: Count
-    _38: Option<i32>
-    _39: &mut Count
-    _40: Count
-    _41: usize
+    _24: Result<i32, OutOfMemory>
+    _25: i32 ?
+    _26: u8
+    _27: OutOfMemory ?
+    _28: i32
+    _29: i32
+    _30: Button
+    _31: Box<async fn(i32) -> i32, Heap>
+    _32: Box<main.all.{closure#4}, Heap>
+    _33: Result<Box<main.all.{closure#4}, Heap>, OutOfMemory>
+    _34: Heap
+    _35: main.all.{closure#4}
+    _36: Box<main.all.{closure#4}, Heap> ?
+    _37: u8
+    _38: OutOfMemory ?
+    _39: Box<main.all.{closure#4}, Heap>
+    _40: *mut async fn(i32) -> i32
+    _41: Heap
     _42: i32
+    _43: i32
+    _44: &mut Count
+    _45: Count
+    _46: Option<i32>
+    _47: &mut Count
+    _48: Count
+    _49: usize
+    _50: i32
 bb0:
     StorageLive(_2)
     _2 = 0_i32
@@ -183,88 +191,158 @@ bb4:
     StorageLive(_22)
     _22 = _2
     StorageLive(_23)
-    _23 = await main.boxed(_1, 2_i32) -> bb5
+    StorageLive(_24)
+    _24 = await main.boxed(_1, 2_i32) -> bb5
 bb5:
-    _2 = Add(_22, _23)
+    _26 = discriminant(_24)
+    switch _26 [0: bb6, else: bb8]
+bb6:
+    StorageLive(_25)
+    _25 = move (_24 as Ok).value
+    Deinit(_24)
+    goto bb7
+bb7:
+    _23 = _25
+    StorageDead(_25)
+    goto bb12
+bb8:
+    StorageLive(_27)
+    _27 = move (_24 as Err).error
+    Deinit(_24)
+    goto bb9
+bb9:
+    _0 = Result<(), OutOfMemory>.Err(error: _27)
+    drop _27 -> bb10
+bb10:
+    StorageDead(_27)
+    StorageDead(_24)
     StorageDead(_23)
     StorageDead(_22)
-    StorageLive(_24)
-    _24 = _2
-    StorageLive(_25)
-    StorageLive(_26)
-    StorageLive(_27)
+    StorageDead(_2)
+    drop _1 -> bb11
+bb11:
+    return
+bb12:
+    _2 = Add(_22, _23)
+    StorageDead(_24)
+    StorageDead(_23)
+    StorageDead(_22)
     StorageLive(_28)
+    _28 = _2
     StorageLive(_29)
-    _29 = _1
     StorageLive(_30)
-    _30 = ()
-    _28 = call hype.core/box.Box.new<main.all.{closure#4}, hype.core/alloc.Heap>(_29, move _30) -> bb6
-bb6:
     StorageLive(_31)
-    _31 = move _28
     StorageLive(_32)
-    _32 = Erase(_31.pointer as async fn(i32) -> i32)
     StorageLive(_33)
-    _33 = _31.alloc
-    Deinit(_31)
-    _27 = Box<async fn(i32) -> i32, Heap>(pointer: _32, alloc: move _33)
-    _26 = Button(on_click: move _27)
-    _25 = await main.click(move _26) -> bb7
-bb7:
-    _2 = Add(_24, _25)
+    StorageLive(_34)
+    _34 = _1
+    StorageLive(_35)
+    _35 = ()
+    _33 = call hype.core/box.Box.new<main.all.{closure#4}, hype.core/alloc.Heap>(_34, move _35) -> bb13
+bb13:
+    _37 = discriminant(_33)
+    switch _37 [0: bb14, else: bb16]
+bb14:
+    StorageLive(_36)
+    _36 = move (_33 as Ok).value
+    Deinit(_33)
+    goto bb15
+bb15:
+    _32 = move _36
+    StorageDead(_36)
+    goto bb21
+bb16:
+    StorageLive(_38)
+    _38 = move (_33 as Err).error
+    Deinit(_33)
+    goto bb17
+bb17:
+    _0 = Result<(), OutOfMemory>.Err(error: _38)
+    drop _38 -> bb18
+bb18:
+    StorageDead(_38)
+    StorageDead(_35)
+    drop _34 -> bb19
+bb19:
+    StorageDead(_34)
     StorageDead(_33)
     StorageDead(_32)
     StorageDead(_31)
     StorageDead(_30)
-    drop _29 -> bb8
-bb8:
     StorageDead(_29)
     StorageDead(_28)
-    StorageDead(_27)
-    StorageDead(_26)
-    StorageDead(_25)
-    StorageDead(_24)
-    StorageLive(_34)
-    _34 = _2
-    StorageLive(_35)
-    StorageLive(_36)
-    StorageLive(_37)
-    _37 = Count(n: 0_i32)
-    _36 = &mut _37
-    _35 = await main.Count.all(move _36) -> bb9
-bb9:
-    _2 = Add(_34, _35)
-    drop _37 -> bb10
-bb10:
-    StorageDead(_37)
-    StorageDead(_36)
-    StorageDead(_35)
-    StorageDead(_34)
-    StorageLive(_38)
+    StorageDead(_2)
+    drop _1 -> bb20
+bb20:
+    return
+bb21:
     StorageLive(_39)
+    _39 = move _32
     StorageLive(_40)
-    _40 = Count(n: 0_i32)
-    _39 = &mut _40
-    _38 = await main.first<main.Count>(move _39) -> bb11
-bb11:
-    drop _38 -> bb12
-bb12:
-    StorageDead(_38)
-    drop _40 -> bb13
-bb13:
+    _40 = Erase(_39.pointer as async fn(i32) -> i32)
+    StorageLive(_41)
+    _41 = _39.alloc
+    Deinit(_39)
+    _31 = Box<async fn(i32) -> i32, Heap>(pointer: _40, alloc: move _41)
+    _30 = Button(on_click: move _31)
+    _29 = await main.click(move _30) -> bb22
+bb22:
+    _2 = Add(_28, _29)
+    StorageDead(_41)
     StorageDead(_40)
     StorageDead(_39)
-    StorageLive(_41)
-    _41 = await main.faked() -> bb14
-bb14:
-    StorageDead(_41)
+    StorageDead(_35)
+    drop _34 -> bb23
+bb23:
+    StorageDead(_34)
+    StorageDead(_33)
+    StorageDead(_32)
+    StorageDead(_31)
+    StorageDead(_30)
+    StorageDead(_29)
+    StorageDead(_28)
     StorageLive(_42)
-    _42 = await main.double(_2) -> bb15
-bb15:
+    _42 = _2
+    StorageLive(_43)
+    StorageLive(_44)
+    StorageLive(_45)
+    _45 = Count(n: 0_i32)
+    _44 = &mut _45
+    _43 = await main.Count.all(move _44) -> bb24
+bb24:
+    _2 = Add(_42, _43)
+    drop _45 -> bb25
+bb25:
+    StorageDead(_45)
+    StorageDead(_44)
+    StorageDead(_43)
     StorageDead(_42)
+    StorageLive(_46)
+    StorageLive(_47)
+    StorageLive(_48)
+    _48 = Count(n: 0_i32)
+    _47 = &mut _48
+    _46 = await main.first<main.Count>(move _47) -> bb26
+bb26:
+    drop _46 -> bb27
+bb27:
+    StorageDead(_46)
+    drop _48 -> bb28
+bb28:
+    StorageDead(_48)
+    StorageDead(_47)
+    StorageLive(_49)
+    _49 = await main.faked() -> bb29
+bb29:
+    StorageDead(_49)
+    StorageLive(_50)
+    _50 = await main.double(_2) -> bb30
+bb30:
+    StorageDead(_50)
+    _0 = Result<(), OutOfMemory>.Ok(value: ())
     StorageDead(_2)
-    drop _1 -> bb16
-bb16:
+    drop _1 -> bb31
+bb31:
     return
 main.all.{closure#0}
     _0: i32
@@ -304,121 +382,260 @@ bb0:
     _0 = _2
     return
 main.boxed
-    _0: i32
+    _0: Result<i32, OutOfMemory>
     _1: Heap heap
     _2: i32 n
-    _3: Box<async fn() -> i32, Heap> next
+    _3: Box<async fn() -> Result<i32, OutOfMemory>, Heap> next
     _4: Box<main.boxed.{closure#0}, Heap>
-    _5: Heap
-    _6: main.boxed.{closure#0}
-    _7: &Heap
-    _8: &i32
-    _9: Box<main.boxed.{closure#0}, Heap>
-    _10: *mut async fn() -> i32
-    _11: Heap
-    _12: bool
-    _13: i32
-    _14: &mut Box<async fn() -> i32, Heap>
-    _15: &mut async fn() -> i32
-    _16: &mut async fn() -> i32
+    _5: Result<Box<main.boxed.{closure#0}, Heap>, OutOfMemory>
+    _6: Heap
+    _7: main.boxed.{closure#0}
+    _8: &Heap
+    _9: &i32
+    _10: Box<main.boxed.{closure#0}, Heap> ?
+    _11: u8
+    _12: OutOfMemory ?
+    _13: Box<main.boxed.{closure#0}, Heap>
+    _14: *mut async fn() -> Result<i32, OutOfMemory>
+    _15: Heap
+    _16: bool
     _17: i32
-    _18: &mut Box<async fn() -> i32, Heap>
-    _19: &mut async fn() -> i32
-    _20: &mut async fn() -> i32
-    _21: &mut Box<async fn() -> i32, Heap>
-    _22: ()
-    _23: &mut Box<async fn() -> i32, Heap>
-    _24: ()
+    _18: i32
+    _19: Result<i32, OutOfMemory>
+    _20: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _21: &mut async fn() -> Result<i32, OutOfMemory>
+    _22: &mut async fn() -> Result<i32, OutOfMemory>
+    _23: i32 ?
+    _24: u8
+    _25: OutOfMemory ?
+    _26: i32
+    _27: Result<i32, OutOfMemory>
+    _28: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _29: &mut async fn() -> Result<i32, OutOfMemory>
+    _30: &mut async fn() -> Result<i32, OutOfMemory>
+    _31: i32 ?
+    _32: u8
+    _33: OutOfMemory ?
+    _34: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _35: ()
+    _36: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _37: ()
+    _38: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _39: ()
+    _40: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
+    _41: ()
 bb0:
     StorageLive(_3)
     StorageLive(_4)
     StorageLive(_5)
-    _5 = _1
     StorageLive(_6)
+    _6 = _1
     StorageLive(_7)
-    _7 = &_1
     StorageLive(_8)
-    _8 = &_2
-    _6 = (heap: _7, n: _8)
-    _4 = call hype.core/box.Box.new<main.boxed.{closure#0}, hype.core/alloc.Heap>(_5, move _6) -> bb1
-bb1:
+    _8 = &_1
     StorageLive(_9)
-    _9 = move _4
+    _9 = &_2
+    _7 = (heap: _8, n: _9)
+    _5 = call hype.core/box.Box.new<main.boxed.{closure#0}, hype.core/alloc.Heap>(_6, move _7) -> bb1
+bb1:
+    _11 = discriminant(_5)
+    switch _11 [0: bb2, else: bb4]
+bb2:
     StorageLive(_10)
-    _10 = Erase(_9.pointer as async fn() -> i32)
-    StorageLive(_11)
-    _11 = _9.alloc
-    Deinit(_9)
-    _3 = Box<async fn() -> i32, Heap>(pointer: _10, alloc: move _11)
-    StorageDead(_11)
+    _10 = move (_5 as Ok).value
+    Deinit(_5)
+    goto bb3
+bb3:
+    _4 = move _10
     StorageDead(_10)
+    goto bb9
+bb4:
+    StorageLive(_12)
+    _12 = move (_5 as Err).error
+    Deinit(_5)
+    goto bb5
+bb5:
+    _0 = Result<i32, OutOfMemory>.Err(error: _12)
+    drop _12 -> bb6
+bb6:
+    StorageDead(_12)
     StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
+    drop _6 -> bb7
+bb7:
     StorageDead(_6)
-    drop _5 -> bb2
-bb2:
     StorageDead(_5)
     StorageDead(_4)
-    StorageLive(_12)
-    _12 = Eq(_2, 0_i32)
-    switch _12 [0: bb3, else: bb4]
-bb3:
-    StorageDead(_12)
-    goto bb7
-bb4:
-    StorageDead(_12)
-    _0 = 0_i32
-    goto bb14
-bb5:
     StorageDead(_3)
-    drop _1 -> bb6
-bb6:
-    return
-bb7:
-    StorageLive(_13)
-    StorageLive(_14)
-    _14 = &mut _3
-    StorageLive(_15)
-    _15 = call hype.core/box.box_get_mut<async fn() -> i32, hype.core/alloc.Heap>(move _14) -> bb8
+    drop _1 -> bb8
 bb8:
-    StorageLive(_16)
-    _16 = &mut *_15
-    _13 = await slot 1 of move _16() -> bb9
+    return
 bb9:
+    StorageLive(_13)
+    _13 = move _4
+    StorageLive(_14)
+    _14 = Erase(_13.pointer as async fn() -> Result<i32, OutOfMemory>)
+    StorageLive(_15)
+    _15 = _13.alloc
+    Deinit(_13)
+    _3 = Box<async fn() -> Result<i32, OutOfMemory>, Heap>(pointer: _14, alloc: move _15)
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_13)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    drop _6 -> bb10
+bb10:
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageLive(_16)
+    _16 = Eq(_2, 0_i32)
+    switch _16 [0: bb11, else: bb12]
+bb11:
+    StorageDead(_16)
+    goto bb15
+bb12:
+    StorageDead(_16)
+    _0 = Result<i32, OutOfMemory>.Ok(value: 0_i32)
+    goto bb38
+bb13:
+    StorageDead(_3)
+    drop _1 -> bb14
+bb14:
+    return
+bb15:
     StorageLive(_17)
     StorageLive(_18)
-    _18 = &mut _3
     StorageLive(_19)
-    _19 = call hype.core/box.box_get_mut<async fn() -> i32, hype.core/alloc.Heap>(move _18) -> bb10
-bb10:
     StorageLive(_20)
-    _20 = &mut *_19
-    _17 = await slot 1 of move _20() -> bb11
-bb11:
-    _0 = Add(_13, _17)
+    _20 = &mut _3
+    StorageLive(_21)
+    _21 = call hype.core/box.box_get_mut<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _20) -> bb16
+bb16:
+    StorageLive(_22)
+    _22 = &mut *_21
+    _19 = await slot 1 of move _22() -> bb17
+bb17:
+    _24 = discriminant(_19)
+    switch _24 [0: bb18, else: bb20]
+bb18:
+    StorageLive(_23)
+    _23 = move (_19 as Ok).value
+    Deinit(_19)
+    goto bb19
+bb19:
+    _18 = _23
+    StorageDead(_23)
+    goto bb25
+bb20:
+    StorageLive(_25)
+    _25 = move (_19 as Err).error
+    Deinit(_19)
+    goto bb21
+bb21:
+    _0 = Result<i32, OutOfMemory>.Err(error: _25)
+    drop _25 -> bb22
+bb22:
+    StorageDead(_25)
+    StorageDead(_22)
+    StorageDead(_21)
     StorageDead(_20)
     StorageDead(_19)
     StorageDead(_18)
     StorageDead(_17)
-    StorageDead(_16)
-    StorageDead(_15)
-    StorageDead(_14)
-    StorageDead(_13)
-    goto bb15
-bb12:
+    goto bb39
+bb23:
     StorageDead(_3)
-    drop _1 -> bb13
-bb13:
+    drop _1 -> bb24
+bb24:
     return
-bb14:
-    _21 = &mut _3
-    _22 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> i32, hype.core/alloc.Heap>(move _21) -> bb5
-bb15:
-    _23 = &mut _3
-    _24 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> i32, hype.core/alloc.Heap>(move _23) -> bb12
+bb25:
+    StorageLive(_26)
+    StorageLive(_27)
+    StorageLive(_28)
+    _28 = &mut _3
+    StorageLive(_29)
+    _29 = call hype.core/box.box_get_mut<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _28) -> bb26
+bb26:
+    StorageLive(_30)
+    _30 = &mut *_29
+    _27 = await slot 1 of move _30() -> bb27
+bb27:
+    _32 = discriminant(_27)
+    switch _32 [0: bb28, else: bb30]
+bb28:
+    StorageLive(_31)
+    _31 = move (_27 as Ok).value
+    Deinit(_27)
+    goto bb29
+bb29:
+    _26 = _31
+    StorageDead(_31)
+    goto bb35
+bb30:
+    StorageLive(_33)
+    _33 = move (_27 as Err).error
+    Deinit(_27)
+    goto bb31
+bb31:
+    _0 = Result<i32, OutOfMemory>.Err(error: _33)
+    drop _33 -> bb32
+bb32:
+    StorageDead(_33)
+    StorageDead(_30)
+    StorageDead(_29)
+    StorageDead(_28)
+    StorageDead(_27)
+    StorageDead(_26)
+    StorageDead(_22)
+    StorageDead(_21)
+    StorageDead(_20)
+    StorageDead(_19)
+    StorageDead(_18)
+    StorageDead(_17)
+    goto bb40
+bb33:
+    StorageDead(_3)
+    drop _1 -> bb34
+bb34:
+    return
+bb35:
+    _17 = Add(_18, _26)
+    _0 = Result<i32, OutOfMemory>.Ok(value: _17)
+    StorageDead(_30)
+    StorageDead(_29)
+    StorageDead(_28)
+    StorageDead(_27)
+    StorageDead(_26)
+    StorageDead(_22)
+    StorageDead(_21)
+    StorageDead(_20)
+    StorageDead(_19)
+    StorageDead(_18)
+    StorageDead(_17)
+    goto bb41
+bb36:
+    StorageDead(_3)
+    drop _1 -> bb37
+bb37:
+    return
+bb38:
+    _34 = &mut _3
+    _35 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _34) -> bb13
+bb39:
+    _36 = &mut _3
+    _37 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _36) -> bb23
+bb40:
+    _38 = &mut _3
+    _39 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _38) -> bb33
+bb41:
+    _40 = &mut _3
+    _41 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _40) -> bb36
 main.boxed.{closure#0}
-    _0: i32
+    _0: Result<i32, OutOfMemory>
     _1: &main.boxed.{closure#0} captures
     _2: i32
 bb0:

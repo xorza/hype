@@ -56,50 +56,57 @@ impl Pieces {
     }
 
     /// Finds those that the live instructions take.
-    pub fn find(self: &mut Self, function: &Function, live: &Live) {
+    pub fn find(self: &mut Self, function: &Function, live: &Live) -> Result<(), OutOfMemory> {
         self.list.clear()
         self.blocks.clear()
-        self.taken.refill(function.insts.len(), None)
+        self.taken.refill(function.insts.len(), None)?
         self.slots.clear()
         let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
-        self.slots.resize(function.slots.len(), unused)
+        self.slots.resize(function.slots.len(), unused)?
         if function.slots.len() == 0 {
-            return
+            return Ok(())
         }
         for id in function.blocks.ids() {
             for nth in function.blocks[id].insts {
                 let value = ValueId.new(nth)
                 if live.has(function, value) {
-                    self.inst(function, id, value)
+                    self.inst(function, id, value)?
                 }
             }
             let operands = function.blocks[id].end.operands()
             self.lend(function, operands.own())
             self.lend(function, function.list(operands.listed))
         }
+        Ok(())
     }
 
-    fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
+    fn inst(
+        self: &mut Self,
+        function: &Function,
+        block: BlockId,
+        id: ValueId,
+    ) -> Result<(), OutOfMemory> {
         let op = &function.insts[id].op
         match *op {
             // What begins anew is no use of the slot.
-            .Slot(..) | .Fresh(..) => return,
+            .Slot(..) | .Fresh(..) => return Ok(()),
             // What reads the sum is asked about.
-            .Int(..) if function.slot_place(id) is Some(_) => return,
+            .Int(..) if function.slot_place(id) is Some(_) => return Ok(()),
             .Load(access:, from:) => if self.within(function, from) is Some(at) {
-                self.take(function, block, id, at, access, false)
-                return
+                self.take(function, block, id, at, access, false)?
+                return Ok(())
             },
             .Store(access:, to:, value:) => if self.within(function, to) is Some(at) {
                 self.lend(function, &[value])
-                self.take(function, block, id, at, access, true)
-                return
+                self.take(function, block, id, at, access, true)?
+                return Ok(())
             },
             _ => { },
         }
         let operands = op.operands()
         self.lend(function, operands.own())
         self.lend(function, function.list(operands.listed))
+        Ok(())
     }
 
     /// The part of a slot an address is of, where that is known here.
@@ -130,13 +137,13 @@ impl Pieces {
         at: SlotPlace,
         access: Access,
         is_write: bool,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let slot = self.slots[at.slot.index()]
         let bytes = access.bytes()
         let size = function.slots[at.slot].size
         if slot.is_lent || bytes > size || at.offset > size - bytes {
             self.slots[at.slot.index()].is_lent = true
-            return
+            return Ok(())
         }
         mut found: Option<Id<Piece>> = None
         mut is_shared = false
@@ -160,7 +167,7 @@ impl Pieces {
             None => {
                 if slot.count == PIECES_MAX {
                     self.slots[at.slot.index()].is_lent = true
-                    return
+                    return Ok(())
                 }
                 let piece = self.list.push(
                     Piece(
@@ -172,7 +179,7 @@ impl Pieces {
                         writes: None,
                         reads: None,
                     ),
-                )
+                )?
                 let slot = &mut self.slots[at.slot.index()]
                 slot.first = Some(piece)
                 slot.count += 1
@@ -189,12 +196,13 @@ impl Pieces {
         // The last one of a list is the block that is walked, where that is in it.
         let is_written = self.last(self.list[piece].writes) == Some(block)
         if is_write && !is_written {
-            self.blocks.push((block:, next: self.list[piece].writes))
+            self.blocks.push((block:, next: self.list[piece].writes))?
             self.list[piece].writes = Some(self.blocks.len() - 1)
         } else if !is_write && !is_written && self.last(self.list[piece].reads) != Some(block) {
-            self.blocks.push((block:, next: self.list[piece].reads))
+            self.blocks.push((block:, next: self.list[piece].reads))?
             self.list[piece].reads = Some(self.blocks.len() - 1)
         }
+        Ok(())
     }
 
     fn last(self: &Self, list: Option<usize>) -> Option<BlockId> {

@@ -7,8 +7,8 @@ use std.out.Out
 
 // A number divided by one that the compiler knows, held to a division by the same one out of memory.
 
-fn holds64<BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
-    divisors.push(BY)
+fn holds64<BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
+    divisors.push(BY)?
     let by = divisors[divisors.len() - 1]
     mut sum = 0_u64
     for value in values {
@@ -21,11 +21,11 @@ fn holds64<BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
         assert(small % BY == small % by)
         sum = sum.wrapping_add(value / BY ^ value % BY)
     }
-    sum
+    Ok(sum)
 }
 
-fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
-    divisors.push(u64.from(BY))
+fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
+    divisors.push(u64.from(BY))?
     let by = u32.wrapping_from(divisors[divisors.len() - 1])
     mut sum = 0_u64
     for value in values {
@@ -34,11 +34,11 @@ fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
         assert(value % BY == value % by)
         sum = sum.wrapping_add(u64.from(value / BY ^ value % BY))
     }
-    sum
+    Ok(sum)
 }
 
-fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> u64 {
-    divisors.push(u64.from(BY))
+fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
+    divisors.push(u64.from(BY))?
     let by = u8.wrapping_from(divisors[divisors.len() - 1])
     mut sum = 0_u64
     for value in 0_u64..256 {
@@ -49,44 +49,45 @@ fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> u64 {
         assert(value / BY * BY + value % BY == value)
         sum += u64.from(value / BY ^ value % BY)
     }
-    sum
+    Ok(sum)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut values: Vec<u64> = Vec.new(heap)
     for shift in 0_u64..64 {
         let power = 1_u64 << shift
-        values.push(power - 1)
-        values.push(power)
-        values.push(power + 1)
-        values.push(0xffff_ffff_ffff_ffff - power)
-        values.push(0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(power + 3))
+        values.push(power - 1)?
+        values.push(power)?
+        values.push(power + 1)?
+        values.push(0xffff_ffff_ffff_ffff - power)?
+        values.push(0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(power + 3))?
     }
     mut divisors: Vec<u64> = Vec.new(heap)
     let sums = [
-        holds64<1>(&values, &mut divisors),
-        holds64<3>(&values, &mut divisors),
-        holds64<7>(&values, &mut divisors),
-        holds64<8>(&values, &mut divisors),
-        holds64<10>(&values, &mut divisors),
-        holds64<28>(&values, &mut divisors),
-        holds64<1_000_000_007>(&values, &mut divisors),
-        holds64<10_000_000_000_000_000_000>(&values, &mut divisors),
-        holds64<0x8000_0000_0000_0001>(&values, &mut divisors),
-        holds64<0xffff_ffff_ffff_ffff>(&values, &mut divisors),
-        holds32<3>(&values, &mut divisors),
-        holds32<7>(&values, &mut divisors),
-        holds32<10>(&values, &mut divisors),
-        holds32<641>(&values, &mut divisors),
-        holds32<0x8000_0001>(&values, &mut divisors),
-        holds32<0xffff_ffff>(&values, &mut divisors),
-        holds8<3>(&mut divisors),
-        holds8<7>(&mut divisors),
-        holds8<10>(&mut divisors),
-        holds8<129>(&mut divisors),
-        holds8<255>(&mut divisors),
+        holds64<1>(&values, &mut divisors)?,
+        holds64<3>(&values, &mut divisors)?,
+        holds64<7>(&values, &mut divisors)?,
+        holds64<8>(&values, &mut divisors)?,
+        holds64<10>(&values, &mut divisors)?,
+        holds64<28>(&values, &mut divisors)?,
+        holds64<1_000_000_007>(&values, &mut divisors)?,
+        holds64<10_000_000_000_000_000_000>(&values, &mut divisors)?,
+        holds64<0x8000_0000_0000_0001>(&values, &mut divisors)?,
+        holds64<0xffff_ffff_ffff_ffff>(&values, &mut divisors)?,
+        holds32<3>(&values, &mut divisors)?,
+        holds32<7>(&values, &mut divisors)?,
+        holds32<10>(&values, &mut divisors)?,
+        holds32<641>(&values, &mut divisors)?,
+        holds32<0x8000_0001>(&values, &mut divisors)?,
+        holds32<0xffff_ffff>(&values, &mut divisors)?,
+        holds8<3>(&mut divisors)?,
+        holds8<7>(&mut divisors)?,
+        holds8<10>(&mut divisors)?,
+        holds8<129>(&mut divisors)?,
+        holds8<255>(&mut divisors)?,
     ]
     for sum in &sums {
         Out.print("${*sum}")
     }
+    Ok(())
 }

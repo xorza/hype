@@ -76,6 +76,12 @@ struct Options {
 /// Why the program ends, with what it says of it.
 struct Quit { status: u8, why: &Str }
 
+impl From<OutOfMemory> for Quit {
+    fn from(_error: OutOfMemory) -> Quit {
+        Quit(status: 1, why: "there is no more memory")
+    }
+}
+
 impl Options {
     fn read(heap: Heap, args: &[&Str]) -> Result<Options, Quit> from inner(args) {
         mut opts = Options(
@@ -158,11 +164,11 @@ impl Options {
                     true
                 },
                 "-select-alpn" => {
-                    opts.protocols.push(value)
+                    opts.protocols.push(value)?
                     true
                 },
                 "-reject-alpn" => {
-                    opts.protocols.push("invalid")
+                    opts.protocols.push("invalid")?
                     false
                 },
                 "-min-version" => true,
@@ -186,7 +192,7 @@ impl Options {
                     mut left = value
                     while !left.is_empty() {
                         let len = usize.from(left.as_bytes()[0])
-                        opts.protocols.push(&left[1..1 + len])
+                        opts.protocols.push(&left[1..1 + len])?
                         left = &left[1 + len..]
                     }
                     true
@@ -363,26 +369,26 @@ async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Q
             exec(
                 heap,
                 opts,
-                Connection.client(heap, &config, server_name, &opts.protocols),
+                Connection.client(heap, &config, server_name, &opts.protocols)?,
                 i,
             ).await()?
         }
         // The tests are of a client that does not remember which group the server chose.
         let session = config.sessions.take_tls13_ticket(server_name)
-        let session_of_tls12 = config.sessions.tls12_session(heap, server_name)
+        let session_of_tls12 = config.sessions.tls12_session(heap, server_name)?
         config.sessions = ClientSessionMemoryCache.new(heap)
         if session_of_tls12.move() is Some(session) {
-            config.sessions.set_tls12_session(server_name, session.move())
+            config.sessions.set_tls12_session(server_name, session.move())?
         }
         if session.move() is Some(session) {
-            config.sessions.insert_tls13_ticket(server_name, session.move())
+            config.sessions.insert_tls13_ticket(server_name, session.move())?
         }
     }
     return Ok(())
 }
 
 async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Quit> from static {
-    mut config = ServerConfig.new(heap, certified(heap, opts))
+    mut config = ServerConfig.new(heap, certified(heap, opts))?
     if opts.asks is Some(need) {
         mut authorities = Authorities.new(heap)
         if !opts.trusted_file.is_empty() {
@@ -394,7 +400,7 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
     let start = Clock.time()
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, start, i) {
-            exec(heap, opts, Connection.server(heap, &config, &opts.protocols), i).await()?
+            exec(heap, opts, Connection.server(heap, &config, &opts.protocols)?, i).await()?
         }
     }
     return Ok(())
@@ -478,7 +484,7 @@ impl Exchange {
         loop {
             let is_queued = opts.queue_data || opts.queue_data_on_resume && count > 0
             if !sent_message && is_queued && !opts.only_write_one_byte_after_handshake {
-                self.pending.push_all("hello".as_bytes())
+                self.pending.push_all("hello".as_bytes())?
                 sent_message = true
             }
 
@@ -492,7 +498,7 @@ impl Exchange {
 
             let is_done = !self.session.is_handshaking()
             if is_done && opts.export_keying_material > 0 && !sent_exporter {
-                mut exported = Vec.filled(self.pending_heap(), opts.export_keying_material, 0_u8)
+                mut exported = Vec.filled(self.pending_heap(), opts.export_keying_material, 0_u8)?
                 let label = opts.export_label.as_bytes()
                 let context = if opts.has_export_context {
                     Some(opts.export_context.as_bytes())
@@ -502,7 +508,7 @@ impl Exchange {
                 self.session.export_keying_material(&mut exported, label, context) catch e {
                     fail quit_of(e)
                 }
-                self.pending.push_all(&exported)
+                self.pending.push_all(&exported)?
                 sent_exporter = true
             }
 
@@ -513,7 +519,7 @@ impl Exchange {
 
             if is_done && opts.only_write_one_byte_after_handshake && !sent_message {
                 self.flush().await()?
-                self.pending.push_all("hello".as_bytes())
+                self.pending.push_all("hello".as_bytes())?
                 sent_message = true
                 self.write_pending()?
                 self.tcp.write{Net}(&self.session.sendable()[..1]).await() catch _ {
@@ -543,7 +549,7 @@ impl Exchange {
 
             if opts.shut_down_after_handshake && !self.sent_shutdown && is_done {
                 self.write_pending()?
-                self.session.finish()
+                self.session.finish()?
                 self.sent_shutdown = true
             }
 
@@ -553,7 +559,7 @@ impl Exchange {
             for b in &mut buf[..len] {
                 *b ^= 0xff
             }
-            self.pending.push_all(&buf[..len])
+            self.pending.push_all(&buf[..len])?
         }
     }
 
@@ -624,7 +630,7 @@ impl Exchange {
     }
 
     async fn read_all_bytes{Clock, Net, Random}(self: &mut Self) -> Result<(), Quit> from static {
-        let room = self.session.room() else { panic("no room") }
+        let room = self.session.room()? else { panic("no room") }
         match self.tcp.read{Net}(room).await() {
             Ok(0) | Err(.Reset) => self.is_cut = true,
             Ok(count) => self.session.received(count),
@@ -709,6 +715,7 @@ fn quit_of(error: Error) -> Quit {
             .KeyEpochWithPendingFragment => ":EXCESS_HANDSHAKE_DATA:",
             _ => ":PEER_MISBEHAVIOUR:",
         },
+        .OutOfMemory => return Quit.from(OutOfMemory()),
         .NoCertificatesPresented => ":NO_CERTS:",
         .InvalidCertificate(.BadEncoding) => ":CANNOT_PARSE_LEAF_CERT:",
         .InvalidCertificate(.BadSignature) => ":BAD_SIGNATURE:",

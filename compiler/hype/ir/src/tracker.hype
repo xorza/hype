@@ -54,14 +54,14 @@ impl Tracker {
     }
 
     /// Begins a function. A variable whose address is found to be in a slot is of that slot now.
-    pub fn start(self: &mut Self, old: &Function) {
+    pub fn start(self: &mut Self, old: &Function) -> Result<(), OutOfMemory> {
         self.slots.clear()
         self.variables.clear()
         self.is_settled.clear()
         self.addresses.clear()
         self.next.clear()
-        self.of_slot.refill(old.slots.len(), None)
-        self.addresses.resize(old.variables.len(), .Nothing)
+        self.of_slot.refill(old.slots.len(), None)?
+        self.addresses.resize(old.variables.len(), .Nothing)?
         for mark in &old.marks {
             let known = &mut self.addresses[mark.variable.index()]
             if mark.shown is .Address(slot:, offset:) {
@@ -87,18 +87,19 @@ impl Tracker {
             if variable.home is Some(home) && home.base is .Value(value) {
                 variable.home = Some(based(old, value, home.offset))
             }
-            self.next.push(None)
+            self.next.push(None)?
             if variable.home is Some(Home(base: .Slot(slot), ..)) {
                 self.next[id.index()] = self.of_slot[slot.index()]
                 self.of_slot[slot.index()] = Some(id.index())
             }
-            self.variables.push(variable)
-            self.is_settled.push(is_settled)
+            self.variables.push(variable)?
+            self.is_settled.push(is_settled)?
         }
+        Ok(())
     }
 
     /// The slot added last is what `old` is now.
-    pub fn moved(self: &mut Self, old: Id<Slot>) {
+    pub fn moved(self: &mut Self, old: Id<Slot>) -> Result<(), OutOfMemory> {
         self.slots.push(old)
     }
 
@@ -110,9 +111,9 @@ impl Tracker {
         pieces: &Pieces,
         now: &[Option<ValueId>],
         writer: &mut Writer,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         if self.is_settled[mark.variable.index()] {
-            return
+            return Ok(())
         }
         let shown = match mark.shown {
             .Value(value) => self.shown(old, value, now, writer),
@@ -123,8 +124,13 @@ impl Tracker {
     }
 
     /// Says that bytes are in their home again, but for those that no memory holds now.
-    fn stay(self: &Self, mark: Mark, pieces: &Pieces, writer: &mut Writer) {
-        let home = self.variables[mark.variable.index()].home else { return }
+    fn stay(
+        self: &Self,
+        mark: Mark,
+        pieces: &Pieces,
+        writer: &mut Writer,
+    ) -> Result<(), OutOfMemory> {
+        let home = self.variables[mark.variable.index()].home else { return Ok(()) }
         let slot = match home.base {
             .Slot(slot) if !pieces.is_whole(slot) => slot,
             _ => return writer.mark(mark.variable, mark.bytes, mark.shown),
@@ -133,9 +139,10 @@ impl Tracker {
         for left in pieces.left(slot) {
             if left.common(told) is Some(Bytes(offset:, size:)) {
                 let bytes = Bytes(offset: offset - home.offset, size:)
-                writer.mark(mark.variable, bytes, .Home)
+                writer.mark(mark.variable, bytes, .Home)?
             }
         }
+        Ok(())
     }
 
     /// What an instruction of the function before says of the variables in the slot it writes, where that is
@@ -148,41 +155,54 @@ impl Tracker {
         pieces: &Pieces,
         now: &[Option<ValueId>],
         writer: &mut Writer,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         match old.insts[id].op {
             .Store(access:, to:, value:) => {
-                let at = old.slot_place(to.base) else { return }
+                let at = old.slot_place(to.base) else { return Ok(()) }
                 if self.of_slot[at.slot.index()] is None ||
                         live.has(old, id) && pieces.taken(id) is None {
-                    return
+                    return Ok(())
                 }
                 let offset = at.offset.wrapping_add(u64.wrapping_from(i64.from(to.offset)))
                 let shown = self.shown(old, value, now, writer)
-                self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)
+                self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)?
             },
             .Copy(to:, size:, ..) if !live.has(old, id) => {
-                let at = old.slot_place(to) else { return }
-                self.tell(at.slot, Bytes(offset: at.offset, size:), .Nowhere, writer)
+                let at = old.slot_place(to) else { return Ok(()) }
+                self.tell(at.slot, Bytes(offset: at.offset, size:), .Nowhere, writer)?
             },
             _ => { },
         }
+        Ok(())
     }
 
     /// Says that a piece is a value from here on.
-    pub fn hold(self: &Self, piece: Piece, value: ValueId, writer: &mut Writer) {
+    pub fn hold(
+        self: &Self,
+        piece: Piece,
+        value: ValueId,
+        writer: &mut Writer,
+    ) -> Result<(), OutOfMemory> {
         let bytes = Bytes(offset: piece.offset, size: piece.access.bytes())
         self.tell(piece.slot, bytes, .Value(value), writer)
     }
 
-    fn tell(self: &Self, slot: Id<Slot>, bytes: Bytes, shown: Shown, writer: &mut Writer) {
+    fn tell(
+        self: &Self,
+        slot: Id<Slot>,
+        bytes: Bytes,
+        shown: Shown,
+        writer: &mut Writer,
+    ) -> Result<(), OutOfMemory> {
         mut next = self.of_slot[slot.index()]
         // Each variable is in one list.
         while next is Some(nth) {
             if self.variables[nth].in_slot(slot, bytes, shown) is Some(Told(bytes:, shown:)) {
-                writer.mark(Id.new(nth), bytes, shown)
+                writer.mark(Id.new(nth), bytes, shown)?
             }
             next = self.next[nth]
         }
+        Ok(())
     }
 
     /// What a value of the function before is now. A slot is told of by what it was, up to `finish`.
@@ -213,14 +233,14 @@ impl Tracker {
         origins: &[Option<Id<Origin>>],
         heap: Heap,
         writer: &mut Writer,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         self.numbers.clear()
         for variable in &self.variables {
             mut variable = *variable
             if variable.call is Some(call) {
                 variable.call = origins[call.index()]
                 if variable.call is None {
-                    self.numbers.push(None)
+                    self.numbers.push(None)?
                     continue
                 }
             }
@@ -234,7 +254,7 @@ impl Tracker {
                     .Name(_) => variable.home,
                 }
             }
-            self.numbers.push(Some(writer.out.variables.push(variable)))
+            self.numbers.push(Some(writer.out.variables.push(variable)?))?
         }
 
         let out = &mut writer.out
@@ -242,23 +262,24 @@ impl Tracker {
         mut lost = 0_usize
         self.marks.clear()
         self.before.clear()
-        self.lasts.refill(out.variables.len(), None)
+        self.lasts.refill(out.variables.len(), None)?
         for id in out.blocks.ids() {
             let start = self.marks.len()
             while lost < writer.lost.len() && writer.lost[lost].block == id {
                 mut mark = out.marks[writer.lost[lost].mark]
                 mark.before = out.blocks[id].insts.start()
                 mark.shown = .Nowhere
-                self.settle(mark, start, slots, out)
+                self.settle(mark, start, slots, out)?
                 lost += 1
             }
             for nth in out.blocks[id].marks {
-                self.settle(out.marks[nth], start, slots, out)
+                self.settle(out.marks[nth], start, slots, out)?
             }
             out.blocks[id].marks = Run.new(start, self.marks.len())
         }
         let marks = replace(&mut out.marks, replace(&mut self.marks, Vec.new(heap)))
         self.marks = marks.move()
+        Ok(())
     }
 
     /// Adds a mark of a block whose first is at `start`.
@@ -268,15 +289,15 @@ impl Tracker {
         start: usize,
         slots: &[Option<Id<Slot>>],
         out: &Function,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         mut mark = mark
-        mark.variable = self.numbers[mark.variable.index()] else { return }
+        mark.variable = self.numbers[mark.variable.index()] else { return Ok(()) }
         match mark.shown {
             .Address(slot:, offset:) => mark.shown = match slots[slot.index()] {
                 Some(slot) => .Address(slot:, offset:),
                 None => .Nowhere,
             },
-            .Home if out.variables[mark.variable].home is None => return,
+            .Home if out.variables[mark.variable].home is None => return Ok(()),
             _ => { },
         }
         let last = self.lasts[mark.variable.index()]
@@ -290,11 +311,11 @@ impl Tracker {
             if other.bytes.common(mark.bytes) is Some(_) {
                 if other.bytes == mark.bytes {
                     if other.shown == mark.shown {
-                        return
+                        return Ok(())
                     }
                     if other.before == mark.before {
                         other.shown = mark.shown
-                        return
+                        return Ok(())
                     }
                 }
                 break
@@ -302,7 +323,7 @@ impl Tracker {
             at = self.before[nth]
         }
         self.lasts[mark.variable.index()] = Some(self.marks.len())
-        self.before.push(last)
+        self.before.push(last)?
         self.marks.push(mark)
     }
 }

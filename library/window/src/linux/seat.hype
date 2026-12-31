@@ -95,7 +95,7 @@ impl Seat {
         globals: &Globals,
         windows: &mut [Toplevel],
         inbox: &mut Inbox,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             match event {
                 .WlSeat(event: .Capabilities(capabilities), ..) =>
@@ -105,7 +105,7 @@ impl Seat {
                         self.serial = serial
                     }
                     if &mut self.keyboard is Some(keyboard) {
-                        keyboard.take(event, windows, inbox)
+                        keyboard.take(event, windows, inbox)?
                     }
                 },
                 .WlPointer(event:, ..) => {
@@ -113,26 +113,27 @@ impl Seat {
                         self.serial = serial
                     }
                     if &mut self.mouse is Some(mouse) {
-                        mouse.take(event, self.object, windows, inbox)
+                        mouse.take(event, self.object, windows, inbox)?
                     }
                 },
                 .ZwpTextInputV3(event:, ..) => if &mut self.text_input is Some(input) {
-                    input.take(event, windows, &mut inbox.events)
+                    input.take(event, windows, &mut inbox.events)?
                 },
-                .WlDataDevice(..) => self.tell_data(event, windows, inbox),
-                .WlDataOffer(..) => self.tell_data(event, windows, inbox),
-                .WlDataSource(..) => self.tell_data(event, windows, inbox),
+                .WlDataDevice(..) => self.tell_data(event, windows, inbox)?,
+                .WlDataOffer(..) => self.tell_data(event, windows, inbox)?,
+                .WlDataSource(..) => self.tell_data(event, windows, inbox)?,
                 .WlTouch(event:, ..) => {
                     if *event is .Down(serial:, ..) {
                         self.serial = serial
                     }
                     if &mut self.touch is Some(touch) {
-                        touch.take(event, self.object, windows, inbox)
+                        touch.take(event, self.object, windows, inbox)?
                     }
                 },
                 _ => { },
             }
         }
+        Ok(())
     }
 
     unsafe fn tell_data(
@@ -140,10 +141,11 @@ impl Seat {
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
         inbox: &mut Inbox,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         if &mut self.data is Some(data) {
-            unsafe { data.take(event, windows, &mut inbox.events) }
+            unsafe { data.take(event, windows, &mut inbox.events)? }
         }
+        Ok(())
     }
 
     /// Takes what was plugged in and gives up what is gone. What the seat has besides is there from the first call on, as all
@@ -197,10 +199,11 @@ impl Seat {
     }
 
     /// Tells again of a key that is held.
-    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) {
+    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) -> Result<(), OutOfMemory> {
         if &mut self.keyboard is Some(keyboard) {
-            keyboard.repeat(now_ns, inbox)
+            keyboard.repeat(now_ns, inbox)?
         }
+        Ok(())
     }
 
     /// How long until `repeat` has something to tell.
@@ -224,10 +227,11 @@ impl Seat {
         }
     }
 
-    pub unsafe fn set_clipboard(self: &mut Self, text: &Str) {
+    pub unsafe fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         if &mut self.data is Some(data) {
-            unsafe { data.give(text, self.serial) }
+            unsafe { data.give(text, self.serial)? }
         }
+        Ok(())
     }
 
     pub unsafe fn warp_pointer(self: &Self, globals: &Globals, window: &Toplevel, to: Place) {

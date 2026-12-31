@@ -11,7 +11,7 @@ use program.generic_param.own_args
 use program.goal.self_arg
 use program.held_later.StatedWritten
 use program.member_key.TraitItem
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.trait_ref.{Stated, StatedBound, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId}
 use resolve.Resolver
@@ -34,29 +34,30 @@ struct StatedType { item: DefId, ty: TyId, at: Location }
 /// Holds each associated type that a bound states to what its trait says of it, and to what the bounds
 /// beside it and those of its trait state. One that holds a reference is refused: which value's it would
 /// be, a caller could not tell, where a type parameter in its place says it.
-pub fn hold_stated_bounds(resolver: &mut Resolver) {
+pub fn hold_stated_bounds(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     let written = replace(
         &mut resolver.program.traits.stated_written,
         Vec.new(resolver.program.heap),
     )
     for StatedWritten(of:, asked:, at:) in written.move() {
-        let scope = Scope.of_bounds(resolver.program, of)
-        resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, &at))
+        let scope = Scope.of_bounds(resolver.program, of)?
+        resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, &at))?
     }
     if resolver.program.traits.has_stated {
         for def in resolver.program.defs.ids() {
             if resolver.program.defs[def].kind == .Trait {
-                state_by_trait(resolver.program, def)
+                state_by_trait(resolver.program, def)?
             }
         }
     }
+    Ok(())
 }
 
 /// Notes what the trait `trait_def` and those that it builds on state for associated types.
-fn state_by_trait(program: &mut Program, trait_def: DefId) {
-    let args = own_args(program, trait_def) else { return }
-    let of = Vec.from(program.heap, [TraitRef(def: trait_def, args:)])
-    for held in with_supertraits(program, of.move()) {
+fn state_by_trait(program: &mut Program, trait_def: DefId) -> Result<(), OutOfMemory> {
+    let args = own_args(program, trait_def)? else { return Ok(()) }
+    let of = Vec.from(program.heap, [TraitRef(def: trait_def, args:)])?
+    for held in with_supertraits(program, of.move())? {
         for nth in program.defs.bounds[held.def] {
             let bound = program.defs.predicates[nth]
             if !is_self(program, self_arg(program, bound.trait_ref)) {
@@ -67,29 +68,34 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
                 bound,
                 held.args,
                 .Open,
-            )
+            )?
             for at in 0..program.types.items[items].len() {
                 let key = TraitItem(trait_def:, item: program.types.items[items][at])
                 let ty = program.types.lists[tys][at]
                 let is_other = program.traits.stated_by_traits.get(&key) is Some(found) &&
                     *found != Some(ty)
-                program.traits.stated_by_traits.insert(key, if is_other { None } else { Some(ty) })
+                program.traits.stated_by_traits.insert(key, if is_other { None } else { Some(ty) })?
             }
         }
     }
+    Ok(())
 }
 
-fn hold_stated(resolver: &mut Resolver, asked: StatedBound, places: &[Location]) {
+fn hold_stated(
+    resolver: &mut Resolver,
+    asked: StatedBound,
+    places: &[Location],
+) -> Result<(), OutOfMemory> {
     let StatedBound(trait_ref:, stated: Stated(items:, tys:)) = asked
     for nth in 0..places.len() {
         let ty = resolver.program.types.lists[tys][nth]
-        if region_count(resolver.program, ty) > 0 {
+        if region_count(resolver.program, ty)? > 0 {
             let at = places[nth]
-            resolver.error(.Trait(.StatedReference(ty:, at:))).drop()
+            resolver.error(.Trait(.StatedReference(ty:, at:)))?.drop()
         }
     }
     let env = resolver.scope.env
-    for held in with_supertraits(resolver.program, Vec.from(resolver.program.heap, [trait_ref])) {
+    for held in with_supertraits(resolver.program, Vec.from(resolver.program.heap, [trait_ref])?)? {
         for nth in 0..places.len() {
             let item = resolver.program.types.items[items][nth]
             if resolver.program.defs[item].parent != .Trait(held.def) {
@@ -97,21 +103,22 @@ fn hold_stated(resolver: &mut Resolver, asked: StatedBound, places: &[Location])
             }
             let stated = resolver.program.types.lists[tys][nth]
             let at = places[nth]
-            dropped_assoc(resolver, stated, at)
-            hold_assoc(resolver, item, held, stated, at)
+            dropped_assoc(resolver, stated, at)?
+            hold_assoc(resolver, item, held, stated, at)?
             // The first that is stated is what the bounds have it be.
-            let found = normalize(resolver.program, AssocTy(item:, args: held.args), .InForce(env))
+            let found = normalize(resolver.program, AssocTy(item:, args: held.args), .InForce(env))?
             if found != stated && !resolver.program.types.facts(found).holds_error {
                 let ty = self_arg(resolver.program, trait_ref)
                 let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
-                resolver.error(.Trait(error)).drop()
+                resolver.error(.Trait(error))?.drop()
             }
         }
     }
+    Ok(())
 }
 
 /// Reports the associated type stated at `node`, in the brackets of what has none.
-pub fn stated_elsewhere(resolver: &mut Resolver, node: NodeId) -> Reported {
+pub fn stated_elsewhere(resolver: &mut Resolver, node: NodeId) -> Result<Reported, OutOfMemory> {
     let at = resolver.at(node)
     resolver.error(.Trait(.StatedElsewhere(at)))
 }
@@ -126,7 +133,7 @@ local fn stated_types(
     def: DefId,
     node: NodeId,
     audience: Audience,
-) -> Result<StatedTypes, Reported> {
+) -> Result<StatedTypes, Stopped> {
     mut stated = Vec<StatedType>.new(resolver.program.heap)
     mut result: Result<(), Reported> = Ok(())
     let written = match resolver.node(node) {
@@ -139,37 +146,37 @@ local fn stated_types(
             _ => node,
         }
         let .StatedType(name:, value:) = resolver.node(arg) else { continue }
-        let ty = ty_behind(resolver, value, audience, .Mark)
-        let item = item_named(resolver, def, name) catch reported {
+        let ty = ty_behind(resolver, value, audience, .Mark)?
+        let item = or_reported(item_named(resolver, def, name))? catch reported {
             result = Err(reported)
             continue
         }
-        resolver.note_def(name, item)
+        resolver.note_def(name, item)?
         let at = resolver.at_token(name)
         if stated.iter().find(|before| before.item == item) is Some(before) {
             let error = TraitError.StatedTwice(item:, at:, before: before.at)
-            result = Err(resolver.error(.Trait(error)))
+            result = Err(resolver.error(.Trait(error))?)
             continue
         }
         if resolver.program.types[ty] == .Error {
             result = Err(resolver.assert_reported())
         }
-        stated.push(StatedType(item:, ty:, at:))
+        stated.push(StatedType(item:, ty:, at:))?
     }
     result?
     stated.as_mut_slice().sort_by_key(|it| it.item.index())
-    let items = stated.iter().map(|each| each.item).collect(resolver.program.heap)
-    let tys = stated.iter().map(|each| each.ty).collect(resolver.program.heap)
-    let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)
-    let items = resolver.program.types.items.intern(&items)
+    let items = stated.iter().map(|each| each.item).collect(resolver.program.heap)?
+    let tys = stated.iter().map(|each| each.ty).collect(resolver.program.heap)?
+    let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)?
+    let items = resolver.program.types.items.intern(&items)?
     Ok(StatedTypes(items:, tys: tys.move(), at: at.move()))
 }
 
 /// The associated type `name` of the trait `def` or of one that it builds on.
-fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefId, Reported> {
-    let symbol = resolver.symbol(name)
+fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefId, Stopped> {
+    let symbol = resolver.symbol(name)?
     mut found: Option<(item: DefId, of: DefId)> = None
-    mut traits = Vec.from(resolver.program.heap, [def])
+    mut traits = Vec.from(resolver.program.heap, [def])?
     mut nth = 0_usize
     while nth < traits.len() {
         let of = traits[nth]
@@ -179,13 +186,13 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefI
             if found is Some((of: first, ..)) {
                 let at = resolver.at_token(name)
                 let error = TraitError.StatedOfTwo(trait_def: def, first:, second: of, at:)
-                fail resolver.error(.Trait(error))
+                fail .Reported(resolver.error(.Trait(error))?)
             }
             found = Some((item:, of:))
         }
-        for built_on in built_on(resolver, of) {
+        for built_on in built_on(resolver, of)? {
             if !traits.contains(&built_on) {
-                traits.push(built_on)
+                traits.push(built_on)?
             }
         }
     }
@@ -193,37 +200,39 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefI
         return Ok(item)
     }
     let at = resolver.at_token(name)
-    fail resolver.error(.Trait(.StatedUnknown(trait_def: def, at:)))
+    fail .Reported(resolver.error(.Trait(.StatedUnknown(trait_def: def, at:)))?)
 }
 
 /// The traits that the trait `def` states it builds on. The header of an `impl` and a bound may hold a
 /// `dyn`, and are read before those of every trait are, so its declaration says it till then.
-fn built_on(resolver: &mut Resolver, def: DefId) -> Vec<DefId> {
+fn built_on(resolver: &mut Resolver, def: DefId) -> Result<Vec<DefId>, OutOfMemory> {
     mut found = Vec<DefId>.new(resolver.program.heap)
     if resolver.program.has_read(.Supertraits) {
-        for nth in own_supertraits(resolver.program, def) {
-            found.push(resolver.program.defs.predicates[nth].trait_ref.def)
+        for nth in own_supertraits(resolver.program, def)? {
+            found.push(resolver.program.defs.predicates[nth].trait_ref.def)?
         }
-        return found
+        return Ok(found.move())
     }
-    let scope = Scope.of_def(resolver.program, def)
-    resolver.away(scope.move(), |resolver| {
+    let scope = Scope.of_def(resolver.program, def)?
+    let done: Result<(), OutOfMemory> = resolver.away(scope.move(), |resolver| {
         let .Trait(bounds: Some(bounds), ..) = resolver.node(resolver.program.defs[def].node) else {
-            return
+            return Ok(())
         }
         mut written = Vec<NodeId>.new(resolver.program.heap)
-        bound_list(resolver, bounds, &mut written)
+        bound_list(resolver, bounds, &mut written)?
         for bound in written.move() {
             let path = match resolver.node(bound) {
                 .Generic(base:, ..) => base,
                 _ => bound,
             }
             // What is wrong with it is told of where the bound is read.
-            if item_at(resolver, path) is Ok(Some(.Def(def))) &&
+            if or_reported(item_at(resolver, path))? is Ok(Some(.Def(def))) &&
                     resolver.program.defs[def].kind == .Trait {
-                found.push(def)
+                found.push(def)?
             }
         }
+        Ok(())
     })
-    found
+    done?
+    Ok(found.move())
 }

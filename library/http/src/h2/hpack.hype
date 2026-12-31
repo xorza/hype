@@ -13,6 +13,14 @@ pub enum BadHeaders {
     Broken,
     /// They are longer than they may be.
     TooLong,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for BadHeaders {
+    fn from(_error: OutOfMemory) -> BadHeaders {
+        BadHeaders.OutOfMemory
+    }
 }
 
 /// Reads the headers that come over a connection, all of them in their order.
@@ -52,8 +60,8 @@ comptime PASSING: Array<&Str, 10> = [
 comptime SECRET: Array<&Str, 4> = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
 
 impl Decoder {
-    pub fn new(heap: Heap) -> Decoder {
-        Decoder(table: Table.new(heap), name: Vec.new(heap), value: Vec.new(heap))
+    pub fn new(heap: Heap) -> Result<Decoder, OutOfMemory> {
+        Ok(Decoder(table: Table.new(heap)?, name: Vec.new(heap), value: Vec.new(heap)))
     }
 
     /// Gives each header of `block` to `take`, as long as they are `size_max` bytes at most, each counted with `COUNTED_MORE`: a
@@ -62,7 +70,7 @@ impl Decoder {
         self: &mut Self,
         block: &[u8],
         size_max: usize,
-        take: &mut fn(&[u8], &[u8]),
+        take: &mut fn(&[u8], &[u8]) -> Result<(), OutOfMemory>,
     ) -> Result<(), BadHeaders> {
         mut bytes = block
         mut left = size_max
@@ -73,7 +81,7 @@ impl Decoder {
                 let index = take_number(&mut bytes, 7)?
                 let field = self.table.get(index) else { fail .Broken }
                 count(&mut left, field.name, field.value)?
-                take(field.name, field.value)
+                take(field.name, field.value)?
             } else if byte & 0xe0 == 0x20 {
                 let size = take_number(&mut bytes, 5)?
                 if !is_first || size > TABLE_MAX {
@@ -90,14 +98,14 @@ impl Decoder {
                     take_text(&mut bytes, &mut self.name)?
                 } else {
                     let field = self.table.get(index) else { fail .Broken }
-                    self.name.push_all(field.name)
+                    self.name.push_all(field.name)?
                 }
                 self.value.clear()
                 take_text(&mut bytes, &mut self.value)?
                 count(&mut left, &self.name, &self.value)?
-                take(&self.name, &self.value)
+                take(&self.name, &self.value)?
                 if is_kept {
-                    self.table.add(&self.name, &self.value)
+                    self.table.add(&self.name, &self.value)?
                 }
             }
             is_first = false
@@ -107,8 +115,8 @@ impl Decoder {
 }
 
 impl Encoder {
-    pub fn new(heap: Heap) -> Encoder {
-        Encoder(table: Table.new(heap), resized: None)
+    pub fn new(heap: Heap) -> Result<Encoder, OutOfMemory> {
+        Ok(Encoder(table: Table.new(heap)?, resized: None))
     }
 
     /// Goes by the size that the other end lets the table have.
@@ -125,40 +133,53 @@ impl Encoder {
         self.resized = Some((least:, last: size))
     }
 
+    /// Makes room to remember headers whose names and values have so many bytes. What is put behind that is remembered, so the other
+    /// end has to be sent it.
+    pub fn reserve(self: &mut Self, size: usize) -> Result<(), OutOfMemory> {
+        self.table.reserve(size)
+    }
+
     /// Puts what stands before the headers of a message behind `out`.
-    pub fn begin(self: &mut Self, out: &mut Vec<u8>) {
+    pub fn begin(self: &mut Self, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         if self.resized is Some((least:, last:)) {
             if least < last {
-                put_number(out, 0x20, 5, least)
+                put_number(out, 0x20, 5, least)?
             }
-            put_number(out, 0x20, 5, last)
+            put_number(out, 0x20, 5, last)?
             self.resized = None
         }
+        Ok(())
     }
 
     /// Puts a header behind `out`, whose name is in lower case.
-    pub fn put(self: &mut Self, name: &Str, value: &Str, out: &mut Vec<u8>) {
+    pub fn put(
+        self: &mut Self,
+        name: &Str,
+        value: &Str,
+        out: &mut Vec<u8>,
+    ) -> Result<(), OutOfMemory> {
         let way = way_of(name)
         let index = match self.table.find(name.as_bytes(), value.as_bytes()) {
             .Header(index) => {
-                put_number(out, 0x80, 7, index)
-                return
+                put_number(out, 0x80, 7, index)?
+                return Ok(())
             },
             .Name(index) => index,
             .Nothing => 0,
         }
         match way {
-            .Kept => put_number(out, 0x40, 6, index),
-            .Passing => put_number(out, 0x00, 4, index),
-            .Secret => put_number(out, 0x10, 4, index),
+            .Kept => put_number(out, 0x40, 6, index)?,
+            .Passing => put_number(out, 0x00, 4, index)?,
+            .Secret => put_number(out, 0x10, 4, index)?,
         }
         if index == 0 {
-            put_text(out, name.as_bytes())
+            put_text(out, name.as_bytes())?
         }
-        put_text(out, value.as_bytes())
+        put_text(out, value.as_bytes())?
         if way is .Kept {
-            self.table.add(name.as_bytes(), value.as_bytes())
+            self.table.add(name.as_bytes(), value.as_bytes())?
         }
+        Ok(())
     }
 }
 
@@ -222,39 +243,40 @@ fn take_text(bytes: &mut &[u8], out: &mut Vec<u8>) -> Result<(), BadHeaders> {
     let text = &bytes[..length]
     *bytes = &bytes[length..]
     if !is_coded {
-        out.push_all(text)
-    } else if !huffman.decode(text, out) {
+        out.push_all(text)?
+    } else if !huffman.decode(text, out)? {
         fail .Broken
     }
     Ok(())
 }
 
 /// Puts a number behind `out`, in `prefix` bits of a byte whose others are those of `first`.
-fn put_number(out: &mut Vec<u8>, first: u8, prefix: u32, number: usize) {
+fn put_number(out: &mut Vec<u8>, first: u8, prefix: u32, number: usize) -> Result<(), OutOfMemory> {
     let all_ones = (1_usize << usize.from(prefix)) - 1
     if number < all_ones {
-        out.push(first | u8.wrapping_from(number))
-        return
+        out.push(first | u8.wrapping_from(number))?
+        return Ok(())
     }
-    out.push(first | u8.wrapping_from(all_ones))
+    out.push(first | u8.wrapping_from(all_ones))?
     mut left = number - all_ones
     while left >= 0x80 {
-        out.push(u8.wrapping_from(left & 0x7f) | 0x80)
+        out.push(u8.wrapping_from(left & 0x7f) | 0x80)?
         left >>= 7
     }
     out.push(u8.wrapping_from(left))
 }
 
 /// Puts a text behind `out`, by the code where that is shorter.
-fn put_text(out: &mut Vec<u8>, text: &[u8]) {
+fn put_text(out: &mut Vec<u8>, text: &[u8]) -> Result<(), OutOfMemory> {
     let length = huffman.length_of(text)
     if length < text.len() {
-        put_number(out, 0x80, 7, length)
-        huffman.encode(text, out)
+        put_number(out, 0x80, 7, length)?
+        huffman.encode(text, out)?
     } else {
-        put_number(out, 0x00, 7, text.len())
-        out.push_all(text)
+        put_number(out, 0x00, 7, text.len())?
+        out.push_all(text)?
     }
+    Ok(())
 }
 
 /// More than a test has.
@@ -268,38 +290,40 @@ fn bytes_of(heap: Heap, digits: &Str) -> Vec<u8> {
 
 /// The headers of `digits`, a line for each.
 @when(test)
-fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
+fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Result<Option<String>, OutOfMemory> {
     mut lines = Vec<u8>.new(heap)
     let result = decoder.decode(&bytes_of(heap, digits), SIZE_MAX, |name, value| {
-        lines.push_all(name)
-        lines.push_all("=".as_bytes())
-        lines.push_all(value)
+        lines.push_all(name)?
+        lines.push_all("=".as_bytes())?
+        lines.push_all(value)?
         lines.push_all("\n".as_bytes())
     })
     if result is .Err(_) {
-        return None
+        return Ok(None)
     }
     let text = Str.from_bytes(&lines) else { panic("a text") }
-    Some(String.from(heap, text))
+    Ok(Some(String.from(heap, text)?))
 }
 
 /// What `encoder` writes for headers, a line for each.
 @when(test)
-fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Vec<u8> {
+fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Result<Vec<u8>, OutOfMemory> {
     mut out = Vec<u8>.new(heap)
-    encoder.begin(&mut out)
+    encoder.begin(&mut out)?
     for line in lines.lines() {
         let parts = line.split_once("=") else { panic("a header") }
-        encoder.put(parts.before, parts.after, &mut out)
+        encoder.put(parts.before, parts.after, &mut out)?
     }
-    out
+    Ok(out.move())
 }
 
-test "the requests of RFC 7541 are read, and written as it shows them" fn(heap: Heap) {
-    mut encoder = Encoder.new(heap)
+test "the requests of RFC 7541 are read, and written as it shows them" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut encoder = Encoder.new(heap)?
     // By the code of section C.4, and without it, of C.3.
-    mut coded = Decoder.new(heap)
-    mut plain = Decoder.new(heap)
+    mut coded = Decoder.new(heap)?
+    mut plain = Decoder.new(heap)?
     for (lines:, with_code:, without:) in &[
         (
             lines: "
@@ -337,18 +361,19 @@ test "the requests of RFC 7541 are read, and written as it shows them" fn(heap: 
             without: "828785bf400a637573746f6d2d6b65790c637573746f6d2d76616c7565",
         ),
     ] {
-        let read = decoded(heap, &mut coded, *with_code) else { panic("these are headers") }
+        let read = decoded(heap, &mut coded, *with_code)? else { panic("these are headers") }
         assert(read.as_str() == *lines)
-        let read = decoded(heap, &mut plain, *without) else { panic("these are headers") }
+        let read = decoded(heap, &mut plain, *without)? else { panic("these are headers") }
         assert(read.as_str() == *lines)
-        assert(encoded(heap, &mut encoder, *lines) == bytes_of(heap, *with_code))
+        assert(encoded(heap, &mut encoder, *lines)? == bytes_of(heap, *with_code))
     }
+    Ok(())
 }
 
-test "the oldest headers make room for the next" fn(heap: Heap) {
+test "the oldest headers make room for the next" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The answers of section C.6, whose table has 256 bytes.
-    mut decoder = Decoder.new(heap)
-    assert(decoded(heap, &mut decoder, "3fe101") == Some(String.new(heap)))
+    mut decoder = Decoder.new(heap)?
+    assert(decoded(heap, &mut decoder, "3fe101")? == Some(String.new(heap)))
     for (digits:, lines:) in &[
         (
             digits:
@@ -382,12 +407,13 @@ test "the oldest headers make room for the next" fn(heap: Heap) {
             ",
         ),
     ] {
-        let read = decoded(heap, &mut decoder, *digits) else { panic("these are headers") }
+        let read = decoded(heap, &mut decoder, *digits)? else { panic("these are headers") }
         assert(read.as_str() == *lines)
     }
+    Ok(())
 }
 
-test "what are no headers is refused" fn(heap: Heap) {
+test "what are no headers is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for digits in &[
         // The index 0, and one that no table has.
         "80",
@@ -408,17 +434,18 @@ test "what are no headers is refused" fn(heap: Heap) {
         "3fe21f",
         "8220",
     ] {
-        assert(decoded(heap, &mut Decoder.new(heap), *digits) is None)
+        assert(decoded(heap, &mut Decoder.new(heap)?, *digits)? is None)
     }
     // All the room there may be.
-    assert(decoded(heap, &mut Decoder.new(heap), "3fe11f") == Some(String.new(heap)))
+    assert(decoded(heap, &mut Decoder.new(heap)?, "3fe11f")? == Some(String.new(heap)))
+    Ok(())
 }
 
 test "headers that are longer than they may be are refused, a table's by what they stand for" fn(
     heap: Heap,
-) {
-    mut decoder = Decoder.new(heap)
-    assert(decoded(heap, &mut decoder, "40027878027979") is Some(_))
+) -> Result<(), OutOfMemory> {
+    mut decoder = Decoder.new(heap)?
+    assert(decoded(heap, &mut decoder, "40027878027979")? is Some(_))
     // Each byte is `xx=yy` again, which counts for 36.
     let twice = bytes_of(heap, "bebe")
     mut count = 0_usize
@@ -428,72 +455,108 @@ test "headers that are longer than they may be are refused, a table's by what th
         (size_max: 35, result: Err(.TooLong), given: 0),
     ] {
         count = 0
-        assert(decoder.decode(&twice, *size_max, |_, _| count += 1) == *result)
+        assert(
+            decoder.decode(&twice, *size_max, |_, _| {
+                count += 1
+                Ok(())
+            }) ==
+                *result,
+        )
         assert(count == *given)
     }
     // So does one that names a table's name, and one that names none.
     for digits in &["7e027979", "40027878027979"] {
         let once = bytes_of(heap, *digits)
-        assert(decoder.decode(&once, 36, |_, _| ()) == Ok(()))
-        assert(decoder.decode(&once, 35, |_, _| ()) == Err(.TooLong))
+        assert(
+            decoder.decode(&once, 36, |_, _| {
+                ()
+                Ok(())
+            }) ==
+                Ok(()),
+        )
+        assert(
+            decoder.decode(&once, 35, |_, _| {
+                ()
+                Ok(())
+            }) ==
+                Err(.TooLong),
+        )
     }
+    Ok(())
 }
 
-test "a secret is in no table, and says that it is one" fn(heap: Heap) {
-    mut encoder = Encoder.new(heap)
+test "a secret is in no table, and says that it is one" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut encoder = Encoder.new(heap)?
     for _ in 0..2_usize {
-        let out = encoded(heap, &mut encoder, "cookie=a\netag=b\nx=1")
+        let out = encoded(heap, &mut encoder, "cookie=a\netag=b\nx=1")?
         assert(out[0] & 0xf0 == 0x10)
     }
     assert(encoder.table.find("cookie".as_bytes(), "a".as_bytes()) is .Name(32))
     assert(encoder.table.find("etag".as_bytes(), "b".as_bytes()) is .Name(34))
     assert(encoder.table.find("x".as_bytes(), "1".as_bytes()) is .Header(62))
+    Ok(())
 }
 
-test "the other end is told the least size of the table and the last" fn(heap: Heap) {
-    mut encoder = Encoder.new(heap)
-    let _ = encoded(heap, &mut encoder, "x=1")
+test "the other end is told the least size of the table and the last" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut encoder = Encoder.new(heap)?
+    let _ = encoded(heap, &mut encoder, "x=1")?
     encoder.resize(0)
     encoder.resize(100_000)
     // The table lost what it had.
-    let out = encoded(heap, &mut encoder, ":method=GET\nx=1")
+    let out = encoded(heap, &mut encoder, ":method=GET\nx=1")?
     assert(out == bytes_of(heap, "203fe11f824001780131"))
-    assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
+    assert(encoded(heap, &mut encoder, "x=1")? == bytes_of(heap, "be"))
     encoder.resize(4096)
-    assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
+    assert(encoded(heap, &mut encoder, "x=1")? == bytes_of(heap, "be"))
+    Ok(())
 }
 
 @cases(200)
-test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec<u8>) {
-    mut decoder = Decoder.new(heap)
+test "bytes made by chance are headers or refused" fn(
+    heap: Heap,
+    bytes: Vec<u8>,
+) -> Result<(), OutOfMemory> {
+    mut decoder = Decoder.new(heap)?
     mut count = 0_usize
-    let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| count += 1)
+    let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| {
+        count += 1
+        Ok(())
+    })
     assert(count <= bytes.len())
+    Ok(())
 }
 
 @cases(100)
-test "headers come back as they went out" fn(heap: Heap, values: Vec<u32>, sizes: Vec<u16>) {
-    mut encoder = Encoder.new(heap)
-    mut decoder = Decoder.new(heap)
+test "headers come back as they went out" fn(
+    heap: Heap,
+    values: Vec<u32>,
+    sizes: Vec<u16>,
+) -> Result<(), OutOfMemory> {
+    mut encoder = Encoder.new(heap)?
+    mut decoder = Decoder.new(heap)?
     let names = ["x-a", "cookie", ":path", "accept", "x-bc"]
     for nth in 0..values.len() {
         if nth < sizes.len() {
             encoder.resize(u32.from(sizes[nth]) % 5000)
         }
         // Few enough of them that some come again.
-        let value = String.from(heap, "${values[nth] % 7:200}")
+        let value = String.from(heap, "${values[nth] % 7:200}")?
         let name = names[usize.wrapping_from(u64.from(values[nth])) % 5]
-        let line = String.from(heap, "${name}=${value}")
-        let out = encoded(heap, &mut encoder, &line)
+        let line = String.from(heap, "${name}=${value}")?
+        let out = encoded(heap, &mut encoder, &line)?
         mut count = 0_usize
         assert(
             decoder.decode(&out, SIZE_MAX, |read_name, read_value| {
                 assert(read_name == name.as_bytes())
                 assert(read_value == value.as_str().as_bytes())
                 count += 1
+                Ok(())
             }) is
                 .Ok(_),
         )
         assert(count == 1)
     }
+    Ok(())
 }

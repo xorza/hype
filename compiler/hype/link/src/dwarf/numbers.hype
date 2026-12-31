@@ -56,14 +56,14 @@ pub fn abbreviation(
     tag: usize,
     has_children: u8,
     attributes: &[(name: usize, form: usize)],
-) {
-    file.put_uleb(kind)
-    file.put_uleb(tag)
-    file.put_u8(has_children)
+) -> Result<(), OutOfMemory> {
+    file.put_uleb(kind)?
+    file.put_uleb(tag)?
+    file.put_u8(has_children)?
     for (name:, form:) in attributes {
-        file.put_uleb(*name)
-        file.put_uleb(*form)
+        file.put_uleb(*name)?
+        file.put_uleb(*form)?
     }
-    file.put_uleb(0)
+    file.put_uleb(0)?
     file.put_uleb(0)
 }

@@ -9,46 +9,64 @@ use syntax.tokens.token_text
 pub struct UsedNames { pub module: Vec<TokenId>, pub names: Vec<TokenId> }
 
 /// What `item` names, where it is a `use`.
-pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option<UsedNames> {
-    let .Use(path:, names: list) = ast.node(item) else { return None }
+pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Result<Option<UsedNames>, OutOfMemory> {
+    let .Use(path:, names: list) = ast.node(item) else { return Ok(None) }
     let tokens = ast.tokens()
     mut module = Vec<TokenId>.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
         if tokens.kind_at(at) == .Ident {
-            module.push(TokenId.new(at))
+            module.push(TokenId.new(at))?
         }
     }
     mut names = Vec<TokenId>.new(heap)
     if list.is_empty() {
-        names.push(module.pop()?)
+        names.push((module.pop() else { return Ok(None) }))?
     }
     for name in ast.list(list) {
-        names.push(ast.first_token(*name))
+        names.push(ast.first_token(*name))?
     }
-    Some(UsedNames(module: module.move(), names: names.move()))
+    Ok(Some(UsedNames(module: module.move(), names: names.move())))
 }
 
 impl UsedNames {
     /// Adds the whole path of each name to `into`.
-    pub fn push_paths(self: &Self, heap: Heap, ast: &Ast, text: &Str, into: &mut Vec<String>) {
+    pub fn push_paths(
+        self: &Self,
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        into: &mut Vec<String>,
+    ) -> Result<(), OutOfMemory> {
         for name in &self.names {
-            into.push(self.path(heap, ast, text, *name))
+            into.push(self.path(heap, ast, text, *name)?)?
         }
+        Ok(())
     }
 
-    pub fn path(self: &Self, heap: Heap, ast: &Ast, text: &Str, name: TokenId) -> String {
-        mut path = self.module_text(heap, ast, text)
-        path.append(token_text(ast.tokens(), text, name))
-        path
+    pub fn path(
+        self: &Self,
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        name: TokenId,
+    ) -> Result<String, OutOfMemory> {
+        mut path = self.module_text(heap, ast, text)?
+        path.append(token_text(ast.tokens(), text, name))?
+        Ok(path.move())
     }
 
     /// The names of the module, a dot after each.
-    pub fn module_text(self: &Self, heap: Heap, ast: &Ast, text: &Str) -> String {
+    pub fn module_text(
+        self: &Self,
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+    ) -> Result<String, OutOfMemory> {
         mut module = String.new(heap)
         for name in &self.module {
-            module.append(token_text(ast.tokens(), text, *name))
-            module.append(".")
+            module.append(token_text(ast.tokens(), text, *name))?
+            module.append(".")?
         }
-        module
+        Ok(module.move())
     }
 }

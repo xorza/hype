@@ -7,6 +7,7 @@ use mir.lower.calls.call_item
 use mir.lower.operands.{lower_operand, operand_in_temp, push_operands}
 use mir.lower.scopes.{exit_to, temp}
 use program.def.DefId
+use program.goal.or_unmet
 use program.names.ty_phrase
 use program.run_place.run_place
 use program.ty.{ArgsId, DynTy, NO_THREADS, TyId}
@@ -32,62 +33,67 @@ local enum Compared {
 
 /// `assert(cond)`, which `call` is. The sides of a comparison are made once, and lent to the
 /// library's `assert_failed_at` where it does not hold.
-local fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, call: ExprId) {
+local fn lower_assert(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    cond: ExprId,
+    call: ExprId,
+) -> Result<(), OutOfMemory> {
     let hir = lowerer.hir
     let node = hir.tables.nodes[call]
     let cond_node = hir.tables.nodes[cond]
     let Comparison(op:, sides:, by:) = (comparison_of(lowerer, cond) else {
-        let cond = lower_operand(lowerer, heap, cond)
-        let next = lowerer.builder.block()
+        let cond = lower_operand(lowerer, heap, cond)?
+        let next = lowerer.builder.block()?
         let kind = PanicKind.Assertion
-        lowerer.builder.end(.Assert(cond:, kind:, next:), node)
-        lowerer.builder.enter(next)
-        return
+        lowerer.builder.end(.Assert(cond:, kind:, next:), node)?
+        lowerer.builder.enter(next)?
+        return Ok(())
     })
-    let bool_ty = lowerer.program.types.intern(.Bool)
-    let holds = temp(lowerer, bool_ty, cond_node)
+    let bool_ty = lowerer.program.types.intern(.Bool)?
+    let holds = temp(lowerer, bool_ty, cond_node)?
     let mark = lowerer.operand_stack.len()
     // One given away is read again where the comparison does not hold.
     if sides.iter().any(|side| hir.tables.exprs[*side] is .Move(..)) {
         for side in &sides {
-            let kept = operand_in_temp(lowerer, heap, *side)
-            lowerer.operand_stack.push(kept)
+            let kept = operand_in_temp(lowerer, heap, *side)?
+            lowerer.operand_stack.push(kept)?
         }
     } else {
-        push_operands(lowerer, heap, 2, |nth| sides[nth])
+        push_operands(lowerer, heap, 2, |nth| sides[nth])?
     }
     let lhs = lowerer.operand_stack[mark]
     let rhs = lowerer.operand_stack[mark + 1]
     match by {
         .Operator => {
             lowerer.operand_stack.truncate(mark)
-            lowerer.builder.push(holds, .Binary(op:, lhs:, rhs:), cond_node)
+            lowerer.builder.push(holds, .Binary(op:, lhs:, rhs:), cond_node)?
         },
-        .Lent(callee:, generics:) => call_item(lowerer, callee, generics, mark, holds, cond_node),
+        .Lent(callee:, generics:) => call_item(lowerer, callee, generics, mark, holds, cond_node)?,
     }
-    let failed = lowerer.builder.block()
-    let next = lowerer.builder.block()
-    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: failed)])
+    let failed = lowerer.builder.block()?
+    let next = lowerer.builder.block()?
+    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: failed)])?
     let switch = Terminator.Switch(value: .Copy(holds), cases:, otherwise: next)
-    lowerer.builder.end(switch, node)
-    lowerer.builder.enter(failed)
+    lowerer.builder.end(switch, node)?
+    lowerer.builder.enter(failed)?
     let made = lowerer.scopes.mark()
-    let place = panic_place(lowerer, heap, call)
+    let place = panic_place(lowerer, heap, call)?
     let text = op.comparison() else { panic("the operator compares") }
-    let comparison = Value.Text(lowerer.program.symbols.intern(text))
-    let comparison = Operand.Const(lowerer.program.types.values.intern(comparison))
-    let left = shown_side(lowerer, heap, lhs, lowerer.ty(sides[0]), by, node)
-    let right = shown_side(lowerer, heap, rhs, lowerer.ty(sides[1]), by, node)
+    let comparison = Value.Text(lowerer.program.symbols.intern(text)?)
+    let comparison = Operand.Const(lowerer.program.types.values.intern(comparison)?)
+    let left = shown_side(lowerer, heap, lhs, lowerer.ty(sides[0]), by, node)?
+    let right = shown_side(lowerer, heap, rhs, lowerer.ty(sides[1]), by, node)?
     let mark = lowerer.operand_stack.len()
-    lowerer.operand_stack.push_all(&[place, comparison, left, right])
+    lowerer.operand_stack.push_all(&[place, comparison, left, right])?
     let failed_at = lowerer.program.lang.get(.AssertFailedAt) else {
         panic("a library's `assert` is declared with it")
     }
-    let never = lowerer.program.types.intern(.NeverTy)
-    let dest = temp(lowerer, never, node)
-    call_item(lowerer, failed_at, NO_ARGS, mark, dest, node)
-    exit_to(lowerer, made, node)
-    lowerer.builder.end(.Goto(next), node)
+    let never = lowerer.program.types.intern(.NeverTy)?
+    let dest = temp(lowerer, never, node)?
+    call_item(lowerer, failed_at, NO_ARGS, mark, dest, node)?
+    exit_to(lowerer, made, node)?
+    lowerer.builder.end(.Goto(next), node)?
     lowerer.builder.enter(next)
 }
 
@@ -100,56 +106,61 @@ fn shown_side(
     ty: TyId,
     by: Compared,
     node: NodeId,
-) -> Operand {
+) -> Result<Operand, OutOfMemory> {
     let is_lent = by is .Lent(..)
     let compared = if is_lent { lowerer.program.pointee(ty) } else { ty }
     // One of no size is shown as the reference to it is.
     let is_reference = is_lent && !is_unsized(lowerer.program, compared)
-    let reference = if is_reference { side } else { lent_copy(lowerer, side, ty, node) }
+    let reference = if is_reference { side } else { lent_copy(lowerer, side, ty, node)? }
     let of = if is_reference { compared } else { ty }
     let show = lowerer.program.lang.get(.Show) else {
         panic("the library's `assert_failed_at` takes it")
     }
-    let args = lowerer.program.types.args.intern(&[.Ty(of)])
+    let args = lowerer.program.types.args.intern(&[.Ty(of)])?
     let goal = lowerer.program.trait_ref(show, args)
-    let reference = if solve(lowerer.program, goal, lowerer.env) is Ok(_) {
+    let reference = if or_unmet(solve(lowerer.program, goal, lowerer.env))? is Ok(_) {
         reference
     } else {
-        mut text = ty_phrase(lowerer.program, compared)
-        text.append(", which has no `Show`")
-        let text = Value.Text(lowerer.program.symbols.intern(&text))
-        let text = Operand.Const(lowerer.program.types.values.intern(text))
-        let text_ty = lowerer.program.types.intern(.StrTy)
-        let text_ty = lowerer.lent_ty(text_ty)
-        lent_copy(lowerer, text, text_ty, node)
+        mut text = ty_phrase(lowerer.program, compared)?
+        text.append(", which has no `Show`")?
+        let text = Value.Text(lowerer.program.symbols.intern(&text)?)
+        let text = Operand.Const(lowerer.program.types.values.intern(text)?)
+        let text_ty = lowerer.program.types.intern(.StrTy)?
+        let text_ty = lowerer.lent_ty(text_ty)?
+        lent_copy(lowerer, text, text_ty, node)?
     }
     let shown_ty = lowerer.program.types.intern(
         .Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
-    )
-    let reference_ty = lowerer.lent_ty(shown_ty)
-    let shown = temp(lowerer, reference_ty, node)
-    lowerer.builder.push(shown, .Erase(operand: reference, ty: shown_ty), node)
-    Operand.Copy(shown)
+    )?
+    let reference_ty = lowerer.lent_ty(shown_ty)?
+    let shown = temp(lowerer, reference_ty, node)?
+    lowerer.builder.push(shown, .Erase(operand: reference, ty: shown_ty), node)?
+    Ok(Operand.Copy(shown))
 }
 
 /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
-fn lent_copy(lowerer: &mut Lowerer, value: Operand, ty: TyId, node: NodeId) -> Operand {
-    let copy = temp(lowerer, ty, node)
-    lowerer.builder.push(copy, .Use(value), node)
-    let lent_ty = lowerer.lent_ty(ty)
-    let lent = temp(lowerer, lent_ty, node)
-    lowerer.lend_to(lent, copy, node, node)
-    Operand.Copy(lent)
+fn lent_copy(
+    lowerer: &mut Lowerer,
+    value: Operand,
+    ty: TyId,
+    node: NodeId,
+) -> Result<Operand, OutOfMemory> {
+    let copy = temp(lowerer, ty, node)?
+    lowerer.builder.push(copy, .Use(value), node)?
+    let lent_ty = lowerer.lent_ty(ty)?
+    let lent = temp(lowerer, lent_ty, node)?
+    lowerer.lend_to(lent, copy, node, node)?
+    Ok(Operand.Copy(lent))
 }
 
 /// Where `call` is, as a line a panic there prints starts with it.
-fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Operand {
+fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Result<Operand, OutOfMemory> {
     let node = lowerer.hir.tables.nodes[call]
     let program = &mut *lowerer.program
     let place = program.node_location(lowerer.file, node)
-    let place = run_place(program, place).panicked(heap)
-    let place = Value.Text(program.symbols.intern(&place))
-    Operand.Const(program.types.values.intern(place))
+    let place = run_place(program, place).panicked(heap)?
+    let place = Value.Text(program.symbols.intern(&place)?)
+    Ok(Operand.Const(program.types.values.intern(place)?))
 }
 
 /// The comparison that `cond` is, where it is one.
@@ -179,8 +190,8 @@ local fn lower_panic(
     message: Operand,
     call: ExprId,
     dest: Place,
-) {
-    let place = panic_place(lowerer, heap, call)
+) -> Result<(), OutOfMemory> {
+    let place = panic_place(lowerer, heap, call)?
     let def = lowerer.program.lang.get(.PanicAt) else {
         panic("a library's `panic` is declared with it")
     }

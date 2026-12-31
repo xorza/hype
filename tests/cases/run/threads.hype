@@ -22,14 +22,14 @@ fn leaves{Threads}(depth: u32, met: &Atomic<u32>) -> u64 {
 }
 
 // Numbers from `start` on, in blocks of the heap.
-fn texts(heap: Heap, start: i64) -> Vec<String> {
+fn texts(heap: Heap, start: i64) -> Result<Vec<String>, OutOfMemory> {
     mut made: Vec<String> = Vec.new(heap)
     for n in start..start + 200 {
         mut text = String.new(heap)
-        text.append("${n}")
-        made.push(text.move())
+        text.append("${n}")?
+        made.push(text.move())?
     }
-    made.move()
+    Ok(made.move())
 }
 
 // The bytes of the texts, whose blocks go back to the heap here.
@@ -57,23 +57,24 @@ impl Threads for Twice {
     }
 }
 
-fn order{Threads, Out}(heap: Heap) {
+fn order{Threads, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let met = Mutex.new(String.new(heap))
     mut items = [1_i64, 2, 3]
-    Threads.each(&mut items, |item| met.lock(|m| m.append("${item} ")))
+    Threads.each(&mut items, |item| met.lock(|m| m.append("${item} ")))?
     let both = Threads.join(|| 4_i64, || 5_i64)
     let of_stack = Threads.with_stack(1, || 6_i64)
     Out.print("${met.move().into_value().as_str()}${both.left} ${both.right} ${of_stack}")
+    Ok(())
 }
 
-fn main{Threads, Out}(heap: Heap) {
+fn main{Threads, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let met = Atomic.new(0_u32)
     Out.print("${leaves(10, &met)} ${met.load()}")
 
     // Each item is met once.
     mut items: Vec<u64> = Vec.new(heap)
     for n in 0..1000_u64 {
-        items.push(n)
+        items.push(n)?
     }
     let sum = Mutex.new(0_u64)
     let calls = Atomic.new(0_u64)
@@ -81,7 +82,8 @@ fn main{Threads, Out}(heap: Heap) {
         *item += 1
         calls.add(1).drop()
         sum.lock(|s| *s += *item)
-    })
+        Ok(())
+    })?
     mut after = 0_u64
     for item in &items {
         after += *item
@@ -89,19 +91,28 @@ fn main{Threads, Out}(heap: Heap) {
     // 1 to 1000.
     Out.print("${calls.load()} ${sum.lock(|s| *s)} ${after}")
     mut none: Array<u8, 0> = []
-    Threads.each(&mut none, |_| calls.store(0))
+    Threads.each(&mut none, |_| {
+        calls.store(0)
+        Ok(())
+    })?
     Out.print(calls.load())
 
     // Two hundred numbers of four digits; then ten of one, ninety of two and a hundred of three.
     let made = Threads.join(|| texts(heap, 0), || texts(heap, 1000))
     let (left: first, right: second) = made.move()
-    mut left = first.move()
-    mut right = second.move()
+    mut left = first.move()?
+    mut right = second.move()?
     let lens = Threads.join(|| emptied(&mut right), || emptied(&mut left))
     Out.print("${lens.left} ${lens.right}")
     Out.print(Threads.with_stack(1 << 20, || leaves(5, &met)))
 
     // A thread prints, as the effect is shared.
-    Threads.each(&mut [7_i64], |n| Out.print("from a thread: ${n}"))
-    with Threads = Twice() { order(heap) }
+    Threads.each(&mut [7_i64], |n| {
+        Out.print("from a thread: ${n}")
+        Ok(())
+    })?
+    with Threads = Twice() {
+        order(heap)?
+    }
+    Ok(())
 }

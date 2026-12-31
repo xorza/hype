@@ -36,22 +36,24 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
     heap: Heap,
 ) -> Result<u8, WatchError> {
     let rerun = Rerun.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap))
+        return Ok(stop.tell{Out, Terminal}(heap)?)
     }
     if rerun.command.is_empty() {
-        let error = UsageError.Other(String.from(heap, "there is no command: it stands after `--`"))
+        let error = UsageError.Other(
+            String.from(heap, "there is no command: it stands after `--`")?,
+        )
         return Ok(
-            Stop.Wrong(error: error.move(), command: String.from(heap, ABOUT.name))
-                .tell{Out, Terminal}(heap),
+            Stop.Wrong(error: error.move(), command: String.from(heap, ABOUT.name)?)
+                .tell{Out, Terminal}(heap)?,
         )
     }
     let signals = Signals.listen()
     defer signals.move().close{Signals}()
-    let skip = texts(heap, &rerun.skip)
+    let skip = texts(heap, &rerun.skip)?
     // First, so that what changes while the command runs is told after it.
     mut watch = Watch.start{Tasks, Watches}(heap, &rerun.path, WatchOptions(skip: &skip)).await()?
     defer watch.move().close{Watches}()
-    run(heap, &rerun.command).await()
+    run(heap, &rerun.command).await()?
     loop {
         let (left: changes, right: asked) = Tasks.race(
             async || watch.next{Clock, Tasks, Watches}(heap).await(),
@@ -70,18 +72,21 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
             }
             Out.print("${sign} ${change.path}")
         }
-        run(heap, &rerun.command).await()
+        run(heap, &rerun.command).await()?
     }
 }
 
 /// Runs the command to its end, whatever that is.
-async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) {
-    let words = texts(heap, command)
+async fn run{Env, Fs, Out, Processes, Tasks}(
+    heap: Heap,
+    command: &Vec<String>,
+) -> Result<(), OutOfMemory> {
+    let words = texts(heap, command)?
     let words = words.as_slice()
     let program = match find_program{Env, Fs}(heap, words[0]) {
         Ok(Some(program)) => program.move(),
-        Ok(None) => return Out.print("${words[0]}: there is no such program"),
-        Err(why) => return Out.print("${why}"),
+        Ok(None) => return Ok(Out.print("${words[0]}: there is no such program")),
+        Err(why) => return Ok(Out.print("${why}")),
     }
     let ended: Result<Ended, IoError> = Tasks.blocking(|| {
         Child.start{Processes}(&Command(program: &program, args: &words[1..]))?.wait{Processes}()
@@ -90,12 +95,13 @@ async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) 
         Ok(ended) => Out.print("${words[0]}: ${ended}"),
         Err(why) => Out.print("${words[0]}: ${why}"),
     }
+    Ok(())
 }
 
-fn texts(heap: Heap, of: &Vec<String>) -> Vec<&Str> {
+fn texts(heap: Heap, of: &Vec<String>) -> Result<Vec<&Str>, OutOfMemory> {
     mut texts = Vec<&Str>.new(heap)
     for text in of {
-        texts.push(text)
+        texts.push(text)?
     }
-    texts.move()
+    Ok(texts.move())
 }

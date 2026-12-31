@@ -52,34 +52,33 @@ struct Outgoing { bytes: Vec<u8>, done: usize }
 comptime ROOM: usize = 2 * (HEADER_LENGTH + PAYLOAD_MAX)
 
 impl Mux {
-    pub fn new(
+    /// `transport` is closed where there is no memory for it.
+    pub fn new{Net}(
         heap: Heap,
         transport: Transport,
         end: End,
         now: Instant,
-    ) -> Mux from (transport, end) {
-        let role = match end {
-            .Client(_) => Role.Client,
-            .Server(..) => .Server,
+    ) -> Result<Mux, OutOfMemory> from (transport, end) {
+        let (session:, reading:, writing:) = parts(heap, end) catch error {
+            transport.move().close()
+            fail error
         }
-        let reading = Channel<Input>.new(heap, 1)
-        reading.try_send(Input.new(heap, ROOM)).drop()
-        let writing = Channel<Outgoing>.new(heap, 1)
-        writing.try_send(Outgoing(bytes: Vec.new(heap), done: 0)).drop()
-        Mux(
-            transport: transport.move(),
-            end:,
-            session: Monitor.new(Session.new(heap, role, end.message_limits())),
-            reading: reading.move(),
-            writing: writing.move(),
-            reading_pace: end.pace(),
-            writing_pace: end.pace(),
-            heard_at_ns: Atomic.new(now.ns),
+        Ok(
+            Mux(
+                transport: transport.move(),
+                end:,
+                session: Monitor.new(session.move()),
+                reading: reading.move(),
+                writing: writing.move(),
+                reading_pace: end.pace(),
+                writing_pace: end.pace(),
+                heard_at_ns: Atomic.new(now.ns),
+            ),
         )
     }
 
     /// A place for one more request of a client's, if there is one.
-    pub fn reserve(self: &Self) -> Option<usize> {
+    pub fn reserve(self: &Self) -> Result<Option<usize>, OutOfMemory> {
         self.session.lock(|session| session.reserve())
     }
 
@@ -192,13 +191,18 @@ impl Mux {
                 Ok(())
             }).await()
             changed catch error {
-                self.session.lock(|session| {
-                    session.end_soon()
-                    session.break_off(error)
-                })
+                self.break_off(error)
                 return
             }
         }
+    }
+
+    /// Ends the connection, and all that goes over it, for this reason.
+    pub fn break_off(self: &Self, error: HttpError) {
+        self.session.lock(|session| {
+            session.end_soon()
+            session.break_off(error)
+        })
     }
 
     /// Why it broke off, where that was no end between two requests.
@@ -271,7 +275,7 @@ impl Mux {
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
     pub async fn read{Web}(self: &Self, place: usize, into: &mut [u8]) -> Result<usize, HttpError> {
-        if self.session.lock(|session| session.tell_to_go_on(place)) {
+        if self.session.lock(|session| session.tell_to_go_on(place))? {
             self.flush().await()?
         }
         loop {
@@ -302,7 +306,7 @@ impl Mux {
     }
 
     /// The trailers of the body, which was read to its end.
-    pub fn trailers(self: &Self, place: usize) -> Headers {
+    pub fn trailers(self: &Self, place: usize) -> Result<Headers, OutOfMemory> {
         self.session.look(|session| session.trailers(place))
     }
 
@@ -514,7 +518,10 @@ impl Mux {
         self.transport.peer()
     }
 
-    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+    pub fn peer_certificates<A: Alloc + Copy>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
         self.transport.peer_certificates(alloc)
     }
 
@@ -522,4 +529,21 @@ impl Mux {
         let Mux(transport:, ..) = self.move()
         transport.move().close()
     }
+}
+
+/// What a connection has beside its transport.
+fn parts(
+    heap: Heap,
+    end: End,
+) -> Result<(session: Session, reading: Channel<Input>, writing: Channel<Outgoing>), OutOfMemory> {
+    let role = match end {
+        .Client(_) => Role.Client,
+        .Server(..) => .Server,
+    }
+    let session = Session.new(heap, role, end.message_limits())?
+    let reading = Channel<Input>.new(heap, 1)?
+    reading.try_send(Input.new(heap, ROOM)?).drop()
+    let writing = Channel<Outgoing>.new(heap, 1)?
+    writing.try_send(Outgoing(bytes: Vec.new(heap), done: 0)).drop()
+    Ok((session: session.move(), reading: reading.move(), writing: writing.move()))
 }

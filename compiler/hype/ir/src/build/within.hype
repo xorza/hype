@@ -134,7 +134,7 @@ impl Within {
     }
 
     /// Every local has memory of its own.
-    pub fn clear(self: &mut Self, mir: &Mir) {
+    pub fn clear(self: &mut Self, mir: &Mir) -> Result<(), OutOfMemory> {
         self.members.clear()
         self.member_of.refill(mir.locals.len(), None)
     }
@@ -146,8 +146,8 @@ impl Within {
         leaves: &mut Leaves,
         mir: &Mir,
         order: &[BlockId],
-    ) {
-        self.clear(mir)
+    ) -> Result<(), OutOfMemory> {
+        self.clear(mir)?
         self.goes.clear()
         self.comes.clear()
         self.comes_next.clear()
@@ -155,20 +155,21 @@ impl Within {
             for nth in mir.blocks[*block].statements {
                 match &mir.statements[nth] {
                     .Assign(place:, value:) if value is .Use(_) | .Aggregate(..) | .Variant(..) =>
-                        self.moves(program, leaves, mir, *place, value),
+                        self.moves(program, leaves, mir, *place, value)?,
                     _ => { },
                 }
             }
         }
         let count = self.members.len()
         if count == 0 || count > MEMBERS_MAX {
-            self.clear(mir)
-            return
+            self.clear(mir)?
+            return Ok(())
         }
-        self.gather(program, mir, order)
-        self.flow(mir, order)
-        self.find_apart(order)
+        self.gather(program, mir, order)?
+        self.flow(mir, order)?
+        self.find_apart(order)?
         self.settle()
+        Ok(())
     }
 
     /// Finds the locals that an assignment moves whole into a part of another.
@@ -179,73 +180,85 @@ impl Within {
         mir: &Mir,
         place: Place,
         value: &Rvalue,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         for nth in 0..part_count(mir, value) {
             let from = whole_of(mir, operand_of(mir, value, nth)) else { continue }
             if from.index() <= mir.param_count ||
-                    leaves.of(program, mir.locals[from].ty) is Some(_) {
+                    leaves.of(program, mir.locals[from].ty)? is Some(_) {
                 continue
             }
             let to = part(program, mir, place, value, nth) else { continue }
             if to.local == from || (to.local != RESULT && to.local.index() <= mir.param_count) {
                 continue
             }
-            let member = self.member(program, mir, from)
+            let member = self.member(program, mir, from)?
             if self.goes[member] is None {
-                let into = self.member(program, mir, to.local)
+                let into = self.member(program, mir, to.local)?
                 self.goes[member] = Some(Goes(into:, offset: to.start))
                 self.comes_next[member] = self.comes[into]
                 self.comes[into] = Some(member)
             }
         }
+        Ok(())
     }
 
-    fn member(self: &mut Self, program: &Program, mir: &Mir, local: LocalId) -> usize {
+    fn member(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        local: LocalId,
+    ) -> Result<usize, OutOfMemory> {
         if self.member_of[local.index()] is Some(member) {
-            return member
+            return Ok(member)
         }
         let member = self.members.len()
         let size = known_layout(program, mir.locals[local].ty).size
         let last = member
-        self.members.push(Member(local:, size:, root: member, offset: 0, before: None, last:))
-        self.goes.push(None)
-        self.comes.push(None)
-        self.comes_next.push(None)
+        self.members.push(Member(local:, size:, root: member, offset: 0, before: None, last:))?
+        self.goes.push(None)?
+        self.comes.push(None)?
+        self.comes_next.push(None)?
         self.member_of[local.index()] = Some(member)
-        member
+        Ok(member)
     }
 
     /// Finds what the blocks do to the members.
-    fn gather(self: &mut Self, program: &Program, mir: &Mir, order: &[BlockId]) {
+    fn gather(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        order: &[BlockId],
+    ) -> Result<(), OutOfMemory> {
         self.events.clear()
-        self.events_of.resize(mir.blocks.len(), Run.new(0, 0))
+        self.events_of.resize(mir.blocks.len(), Run.new(0, 0))?
         for block in order {
             let start = self.events.len()
             for nth in mir.blocks[*block].statements {
                 let first = self.events.len()
-                self.statement(program, mir, &mir.statements[nth])
+                self.statement(program, mir, &mir.statements[nth])?
                 self.end_statement(first)
             }
             let first = self.events.len()
             match mir.blocks[*block].terminator {
                 .Goto(..) => { },
                 .Switch(value:, ..) | .Assert(cond: value, ..) =>
-                    self.operand(program, mir, value, None),
+                    self.operand(program, mir, value, None)?,
                 .Call(args:, dest:, ..) => {
                     for operand in mir.operands(args) {
-                        self.operand(program, mir, *operand, None)
+                        self.operand(program, mir, *operand, None)?
                     }
-                    self.uses(program, mir, dest)
+                    self.uses(program, mir, dest)?
                 },
                 // One that is left ends a value whose type has nothing to run.
                 .Drop(place:, ..) => if mir.projection(place).is_empty() {
-                    self.event(place.local, .End)
+                    self.event(place.local, .End)?
                 },
-                .Return => self.uses(program, mir, Place.whole(RESULT)),
+                .Return => self.uses(program, mir, Place.whole(RESULT))?,
             }
             self.end_statement(first)
             self.events_of[block.index()] = Run.new(start, self.events.len())
         }
+        Ok(())
     }
 
     fn end_statement(self: &mut Self, first: usize) {
@@ -254,23 +267,28 @@ impl Within {
         }
     }
 
-    fn statement(self: &mut Self, program: &Program, mir: &Mir, statement: &mir.Statement) {
+    fn statement(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        statement: &mir.Statement,
+    ) -> Result<(), OutOfMemory> {
         match statement {
-            .StorageLive(local) => self.event(*local, .Begin),
-            .StorageDead(local) => self.event(*local, .End),
+            .StorageLive(local) => self.event(*local, .Begin)?,
+            .StorageDead(local) => self.event(*local, .End)?,
             .Deinit(place) => if mir.projection(*place).is_empty() {
-                self.event(place.local, .End)
+                self.event(place.local, .End)?
             },
             .Assign(place:, value:) => {
                 let place = *place
                 match value {
                     // The tag may be anywhere in it that is no field of the variant.
-                    .Variant(ty:, variant:, ..) => self.tag(program, mir, place, *ty, *variant),
+                    .Variant(ty:, variant:, ..) => self.tag(program, mir, place, *ty, *variant)?,
                     .Use(..) | .Aggregate(..) => { },
                     _ => {
-                        self.value(program, mir, *value)
-                        self.uses(program, mir, place)
-                        return
+                        self.value(program, mir, *value)?
+                        self.uses(program, mir, place)?
+                        return Ok(())
                     },
                 }
                 for nth in 0..part_count(mir, value) {
@@ -280,12 +298,12 @@ impl Within {
                         None => None,
                     }
                     if self.member_of[place.local.index()] is None {
-                        self.operand(program, mir, operand, None)
+                        self.operand(program, mir, operand, None)?
                         continue
                     }
                     let to = part(program, mir, place, value, nth) else {
-                        self.uses(program, mir, place)
-                        self.operand(program, mir, operand, None)
+                        self.uses(program, mir, place)?
+                        self.operand(program, mir, operand, None)?
                         continue
                     }
                     let into = self.member_of[to.local.index()]
@@ -296,32 +314,47 @@ impl Within {
                         _ => None,
                     }
                     if into is Some(member) {
-                        self.push(member, to, .Use, if other is Some(_) { from } else { None })
+                        self.push(member, to, .Use, if other is Some(_) { from } else { None })?
                     }
-                    self.operand(program, mir, operand, other)
+                    self.operand(program, mir, operand, other)?
                 }
             },
         }
+        Ok(())
     }
 
     /// A value whose operands are read together, before it is written.
-    fn value(self: &mut Self, program: &Program, mir: &Mir, value: Rvalue) {
+    fn value(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        value: Rvalue,
+    ) -> Result<(), OutOfMemory> {
         if value.asked_place() is Some(place) {
-            self.uses(program, mir, place)
+            self.uses(program, mir, place)?
         }
         for operand in mir.value_operands(value) {
-            self.operand(program, mir, operand, None)
+            self.operand(program, mir, operand, None)?
         }
+        Ok(())
     }
 
-    fn tag(self: &mut Self, program: &Program, mir: &Mir, place: Place, ty: TyId, variant: usize) {
+    fn tag(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        place: Place,
+        ty: TyId,
+        variant: usize,
+    ) -> Result<(), OutOfMemory> {
         if self.member_of[place.local.index()] is None {
-            return
+            return Ok(())
         }
         if tag(program, ty).value(variant) is Some(TagValue(offset:, scalar:, ..)) {
             let size = Access.of_tag(scalar).bytes()
-            self.uses_bytes(reach(program, mir, place).part(offset, size))
+            self.uses_bytes(reach(program, mir, place).part(offset, size))?
         }
+        Ok(())
     }
 
     fn operand(
@@ -330,45 +363,59 @@ impl Within {
         mir: &Mir,
         operand: Operand,
         other: Option<usize>,
-    ) {
-        let place = operand.place() else { return }
-        let member = self.member_of[place.local.index()] else { return }
+    ) -> Result<(), OutOfMemory> {
+        let place = operand.place() else { return Ok(()) }
+        let member = self.member_of[place.local.index()] else { return Ok(()) }
         let is_moved = operand is .Move(_) && mir.projection(place).is_empty()
         let does = if is_moved { Does.Move } else { Does.Use }
         self.push(member, reach(program, mir, place), does, other)
     }
 
-    fn uses(self: &mut Self, program: &Program, mir: &Mir, place: Place) {
+    fn uses(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        place: Place,
+    ) -> Result<(), OutOfMemory> {
         if self.member_of[place.local.index()] is Some(_) {
-            self.uses_bytes(reach(program, mir, place))
+            self.uses_bytes(reach(program, mir, place))?
         }
+        Ok(())
     }
 
-    fn uses_bytes(self: &mut Self, bytes: Bytes) {
+    fn uses_bytes(self: &mut Self, bytes: Bytes) -> Result<(), OutOfMemory> {
         if self.member_of[bytes.local.index()] is Some(member) {
-            self.push(member, bytes, .Use, None)
+            self.push(member, bytes, .Use, None)?
         }
+        Ok(())
     }
 
-    fn event(self: &mut Self, local: LocalId, does: Does) {
+    fn event(self: &mut Self, local: LocalId, does: Does) -> Result<(), OutOfMemory> {
         if self.member_of[local.index()] is Some(member) {
             let bytes = Bytes(local:, start: 0, end: self.members[member].size, is_place: true)
-            self.push(member, bytes, does, None)
+            self.push(member, bytes, does, None)?
         }
+        Ok(())
     }
 
-    fn push(self: &mut Self, member: usize, bytes: Bytes, does: Does, other: Option<usize>) {
+    fn push(
+        self: &mut Self,
+        member: usize,
+        bytes: Bytes,
+        does: Does,
+        other: Option<usize>,
+    ) -> Result<(), OutOfMemory> {
         let Bytes(start:, end:, ..) = bytes
         self.events.push(Event(member:, start:, end:, does:, other:, is_first: false))
     }
 
     /// Finds which members may hold something as each block starts.
-    fn flow(self: &mut Self, mir: &Mir, order: &[BlockId]) {
+    fn flow(self: &mut Self, mir: &Mir, order: &[BlockId]) -> Result<(), OutOfMemory> {
         let count = self.members.len()
-        self.now.refill(words(count), 0)
-        self.adds.refill(mir.blocks.len(), count)
-        self.ends.refill(mir.blocks.len(), count)
-        self.ins.refill(mir.blocks.len(), count)
+        self.now.refill(words(count), 0)?
+        self.adds.refill(mir.blocks.len(), count)?
+        self.ends.refill(mir.blocks.len(), count)?
+        self.ins.refill(mir.blocks.len(), count)?
         for block in order {
             let block = block.index()
             for nth in self.events_of[block] {
@@ -405,13 +452,14 @@ impl Within {
                 break
             }
         }
+        Ok(())
     }
 
     /// Finds which members are of use at once.
-    fn find_apart(self: &mut Self, order: &[BlockId]) {
+    fn find_apart(self: &mut Self, order: &[BlockId]) -> Result<(), OutOfMemory> {
         let count = self.members.len()
-        self.apart.refill(count, count)
-        self.begins.refill(count, count)
+        self.apart.refill(count, count)?
+        self.begins.refill(count, count)?
         for block in order {
             self.now.as_mut_slice().copy_from(self.ins.of(block.index()))
             let events = self.events_of[block.index()]
@@ -440,6 +488,7 @@ impl Within {
                 start = end
             }
         }
+        Ok(())
     }
 
     /// Keeps a member that something is done to from those that hold something then. One that goes into it, or that it goes into, may

@@ -11,9 +11,9 @@ comptime PATH = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personali
 
 /// Where a program [finds it](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes) that has no
 /// WinRT. Light where nothing is said.
-pub fn is_dark(heap: Heap) -> bool {
-    let path = wide(heap, PATH)
-    let name = wide(heap, "AppsUseLightTheme")
+pub fn is_dark(heap: Heap) -> Result<bool, OutOfMemory> {
+    let path = wide(heap, PATH)?
+    let name = wide(heap, "AppsUseLightTheme")?
     mut is_light = 1_u32
     mut size = 4_u32
     let code = unsafe {
@@ -27,7 +27,7 @@ pub fn is_dark(heap: Heap) -> bool {
             &mut size,
         )
     }
-    code == 0 && is_light == 0
+    Ok(code == 0 && is_light == 0)
 }
 
 pub fn set_dark(window: isize, is_dark: bool) {

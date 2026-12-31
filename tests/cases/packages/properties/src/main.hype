@@ -54,7 +54,7 @@ impl Sum {
 
 @cases(100)
 test "a list is the same backwards" fn(heap: Heap, list: Vec<u8>) {
-    mut other = Vec.from_slice(heap, &list)
+    mut other = Vec.from_slice(heap, &list) catch _ { return }
     other.as_mut_slice().reverse()
     assert(list == other)
 }
@@ -82,7 +82,7 @@ test "no price is below 0 with a tag past 2 bytes" fn(
     heap: Heap,
 ) -> Result<(), String> {
     if order.price < 0 && order.tags.iter().any(|tag| tag.len() > 2) {
-        fail String.from(heap, "at ${order.price}")
+        fail String.from(heap, "at ${order.price}") catch _ { String.new(heap) }
     }
     Ok(())
 }
@@ -129,9 +129,9 @@ fn five{Out, Random}() {
 struct Five { }
 
 impl Made for Five {
-    fn made{Random}(heap: Heap) -> Self {
+    fn made{Random}(heap: Heap) -> Result<Self, OutOfMemory> {
         while Random.below(6_u8) != 5 { }
-        Five()
+        Ok(Five())
     }
 }
 

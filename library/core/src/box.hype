@@ -16,10 +16,10 @@ use ops.Destroy
 export struct Box<@unsized T, A: Alloc = Heap> { pointer: *mut T, alloc: A }
 
 impl<T, A: Alloc> Box<T, A> {
-    export fn new(alloc: A, value: T) -> Box<T, A> {
-        let pointer: *mut T = alloc.alloc(size_of<T>(), align_of<T>()).cast()
+    export fn new(alloc: A, value: T) -> Result<Box<T, A>, OutOfMemory> {
+        let pointer: *mut T = alloc.alloc(size_of<T>(), align_of<T>())?.cast()
         unsafe { pointer.write(value.move()) }
-        Box(pointer:, alloc: alloc.move())
+        Ok(Box(pointer:, alloc: alloc.move()))
     }
 
     /// The value, whose box gives its memory back.

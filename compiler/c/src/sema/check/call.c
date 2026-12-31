@@ -339,8 +339,11 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     const Generics stated = stated_by_call(f, g);
     const bool misplaced = site.expect.state != SOUND && want.kind == UNKNOWN;
-    const Type box = boxed_type(want);
-    const Type held = boxed_type(f->result);
+    // A `Box` that the caller takes out at once is taken as one that is given.
+    const Type *holds = site.expect.holds;
+    const bool in_result = holds && (wraps(f->result, LI_RESULT) || wraps(f->result, LI_OPTION));
+    const Type box = boxed_type(in_result ? *holds : want);
+    const Type held = boxed_type(in_result ? success_type(f->result) : f->result);
     const bool bare_array =
         !receiver && site.owner.kind == ARRAY_TYPE && !element_if_any(site.owner);
     if (bare_array && arity_matches) {

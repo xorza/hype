@@ -6,8 +6,7 @@ use certificate_error.CertificateError
 use core.mem.wipe
 use msgs.base.{MaybeEmpty, PayloadU24}
 use msgs.handshake.{CertificateChain, CertificateDer}
-use pki_types.pem
-use pki_types.pem.SliceIter
+use pki_types.pem.{Error, SliceIter}
 use provider.sign.SigningKey
 use std.log.logged.Logged
 use webpki.cert.Cert
@@ -25,7 +24,7 @@ export struct CertifiedKey {
 @derive(Copy, Eq, Logged)
 export enum KeyError {
     /// The text of PEM has something wrong.
-    Pem(error: pem.Error),
+    Pem(error: Error),
     /// There is no certificate.
     NoCertificate,
     /// The certificate is none that can be read.
@@ -37,6 +36,8 @@ export enum KeyError {
     PrivateKey,
     /// The private key is not that of the certificate.
     KeyMismatch,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl CertifiedKey {
@@ -49,15 +50,15 @@ impl CertifiedKey {
     ) -> Result<CertifiedKey, KeyError> {
         mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
         for section in SliceIter.new(heap, certificates) {
-            mut section = section.move() catch error { fail .Pem(error) }
+            mut section = section.move()?
             if section.kind == .Certificate {
-                chain.push(CertificateDer(bytes: section.der.move()))
+                chain.push(CertificateDer(bytes: section.der.move()))?
             } else {
                 wipe(&mut section.der)
             }
         }
         for section in SliceIter.new(heap, key) {
-            mut section = section.move() catch error { fail .Pem(error) }
+            mut section = section.move()?
             if section.kind != .Certificate {
                 let key = SigningKey.parse(section.kind, &section.der)
                 wipe(&mut section.der)
@@ -76,7 +77,7 @@ impl CertifiedKey {
     ) -> Result<CertifiedKey, KeyError> {
         mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
         for certificate in certificates {
-            chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)))
+            chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)?))?
         }
         let key = SigningKey.parse(.PrivateKey, key) else { fail .PrivateKey }
         CertifiedKey.new(chain.move(), key.move())
@@ -89,7 +90,7 @@ impl CertifiedKey {
         }
         {
             let end_entity = Cert.from_der(&cert[0].bytes) catch error {
-                fail .Certificate(CertificateError.of(error))
+                fail KeyError.from(CertificateError.of(error))
             }
             if !key.is_of(end_entity.spki) {
                 fail .KeyMismatch
@@ -108,36 +109,60 @@ impl Show for KeyError {
             .NoPrivateKey => out.put("there is no private key that is not encrypted"),
             .PrivateKey => out.put("the private key cannot be read, or is of an unsupported kind"),
             .KeyMismatch => out.put("the private key is not that of the certificate"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
     }
 }
 
-test "a certificate and its key are read from a text, in any order" fn(heap: Heap) {
-    let party = Party.new(heap, "server", 2)
-    let of_party = authority(heap, &party, &party)
-    let certificate = pem_of(heap, "CERTIFICATE", &of_party)
-    let key = pem_of(heap, "PRIVATE KEY", &party.pkcs8(heap))
+impl From<Error> for KeyError {
+    fn from(error: Error) -> KeyError {
+        if error == .OutOfMemory { KeyError.OutOfMemory } else { KeyError.Pem(error) }
+    }
+}
+
+impl From<CertificateError> for KeyError {
+    fn from(error: CertificateError) -> KeyError {
+        if error == .OutOfMemory { KeyError.OutOfMemory } else { KeyError.Certificate(error) }
+    }
+}
+
+impl From<OutOfMemory> for KeyError {
+    fn from(_error: OutOfMemory) -> KeyError {
+        KeyError.OutOfMemory
+    }
+}
+
+test "a certificate and its key are read from a text, in any order" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let party = Party.new(heap, "server", 2)?
+    let of_party = authority(heap, &party, &party)?
+    let certificate = pem_of(heap, "CERTIFICATE", &of_party)?
+    let key = pem_of(heap, "PRIVATE KEY", &party.pkcs8(heap)?)?
     let read = |certificates: &Str, key: &Str| {
         CertifiedKey.from_pem(heap, certificates.as_bytes(), key.as_bytes())
     }
     let error = |certificates: &Str, key: &Str| {
         if read(certificates, key) is Err(why) { why } else { panic("it is read") }
     }
-    let both = String.from(heap, "${key}between\n${certificate}${certificate}")
+    let both = String.from(heap, "${key}between\n${certificate}${certificate}")?
     let certified = read(&both, &both) catch why { panic("${why}") }
     assert(certified.cert.len() == 2)
     assert(certified.cert[0].bytes == of_party)
 
     assert(error(&key, &key) == .NoCertificate)
     assert(error(&certificate, &certificate) == .NoPrivateKey)
-    let encrypted = pem_of(heap, "ENCRYPTED PRIVATE KEY", &[0x30, 0])
+    let encrypted = pem_of(heap, "ENCRYPTED PRIVATE KEY", &[0x30, 0])?
     assert(error(&certificate, &encrypted) == .NoPrivateKey)
-    let other = pem_of(heap, "PRIVATE KEY", &Party.new(heap, "server", 3).pkcs8(heap))
+    let other = pem_of(heap, "PRIVATE KEY", &Party.new(heap, "server", 3)?.pkcs8(heap)?)?
     assert(error(&certificate, &other) == .KeyMismatch)
-    let bad = pem_of(heap, "PRIVATE KEY", &[0x30, 0])
+    let bad = pem_of(heap, "PRIVATE KEY", &[0x30, 0])?
     assert(error(&certificate, &bad) == .PrivateKey)
     let unreadable = KeyError.Certificate(.BadEncoding)
-    assert(error(&pem_of(heap, "CERTIFICATE", &[0x30, 0]), &key) == unreadable)
+    assert(error(&pem_of(heap, "CERTIFICATE", &[0x30, 0])?, &key) == unreadable)
     let cut = &key.as_str()[..key.len() - 10]
     assert(error(&certificate, cut) == .Pem(.MissingSectionEnd))
+    assert(KeyError.from(Error.OutOfMemory) == .OutOfMemory)
+    assert(KeyError.from(CertificateError.OutOfMemory) == .OutOfMemory)
+    Ok(())
 }

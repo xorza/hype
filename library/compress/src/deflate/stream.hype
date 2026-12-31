@@ -61,15 +61,17 @@ fn first(format: Format) -> Stage {
 }
 
 impl<A: Alloc + Copy> Stream<A> {
-    pub fn new(alloc: A, format: Format) -> Stream<A> {
-        Stream(
-            format:,
-            stage: first(format),
-            held: Held.new(alloc),
-            inflate: Inflate.new(alloc),
-            crc: Crc32.new(),
-            adler: Adler32.new(),
-            len: 0,
+    pub fn new(alloc: A, format: Format) -> Result<Stream<A>, OutOfMemory> {
+        Ok(
+            Stream(
+                format:,
+                stage: first(format),
+                held: Held.new(alloc)?,
+                inflate: Inflate.new(alloc)?,
+                crc: Crc32.new(),
+                adler: Adler32.new(),
+                len: 0,
+            ),
         )
     }
 
@@ -97,7 +99,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
         loop {
             match self.stage {
                 Stage.ZlibHead => {
-                    if !self.held.hold(input, read, 2) {
+                    if !self.held.hold(input, read, 2)? {
                         return Ok(.MoreInput)
                     }
                     let head = u32.from(u16.from_be(&[self.held.byte(0), self.held.byte(1)]))
@@ -112,7 +114,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     self.stage = .BodyStart
                 },
                 Stage.GzipHead => {
-                    if !self.held.hold(input, read, 4) {
+                    if !self.held.hold(input, read, 4)? {
                         return Ok(.MoreInput)
                     }
                     let flags = self.held.byte(3)
@@ -123,7 +125,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     self.stage = .GzipTime(flags)
                 },
                 Stage.GzipTime(flags) => {
-                    if !self.held.hold(input, read, 6) {
+                    if !self.held.hold(input, read, 6)? {
                         return Ok(.MoreInput)
                     }
                     self.crc.add(self.held.first(6))
@@ -142,7 +144,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     Stage.BodyStart
                 },
                 Stage.GzipExtraLen(flags) => {
-                    if !self.held.hold(input, read, 2) {
+                    if !self.held.hold(input, read, 2)? {
                         return Ok(.MoreInput)
                     }
                     self.crc.add(self.held.first(2))
@@ -170,7 +172,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     self.stage = .GzipMore(flags)
                 },
                 Stage.GzipSum(flags) => {
-                    if !self.held.hold(input, read, 2) {
+                    if !self.held.hold(input, read, 2)? {
                         return Ok(.MoreInput)
                     }
                     if self.held.number_at(0, 2) != u64.from(self.crc.finish() & 0xffff) {
@@ -214,7 +216,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     }
                 },
                 Stage.Adler => {
-                    if !self.held.hold(input, read, 4) {
+                    if !self.held.hold(input, read, 4)? {
                         return Ok(.MoreInput)
                     }
                     // Alone of all numbers here its highest byte comes first.
@@ -228,7 +230,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     self.stage = .End
                 },
                 Stage.Crc => {
-                    if !self.held.hold(input, read, 4) {
+                    if !self.held.hold(input, read, 4)? {
                         return Ok(.MoreInput)
                     }
                     if self.held.number_at(0, 4) != u64.from(self.crc.finish()) {
@@ -237,7 +239,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     self.stage = .Len
                 },
                 Stage.Len => {
-                    if !self.held.hold(input, read, 4) {
+                    if !self.held.hold(input, read, 4)? {
                         return Ok(.MoreInput)
                     }
                     if self.held.number_at(0, 4) != u64.from(self.len) {

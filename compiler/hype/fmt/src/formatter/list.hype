@@ -45,27 +45,27 @@ local struct List {
 }
 
 /// Writes an item of a list, and gives its tail.
-fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option<Mark> {
+fn one(f: &mut Formatter, of: Items, id: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     match of {
         .Argument => argument(f, id),
         .Arm => arm(f, id),
         .FieldValue => field_value(f, id),
-        .FnParam => if f.node(id) is .Param(..) { param(f, id) } else { argument(f, id) },
+        .FnParam => Ok(if f.node(id) is .Param(..) { param(f, id)? } else { argument(f, id)? }),
         .BorrowedName => {
-            borrowed_name(f, id)
-            None
+            borrowed_name(f, id)?
+            Ok(None)
         },
         .ClosureParam => {
-            closure_param(f, id)
-            None
+            closure_param(f, id)?
+            Ok(None)
         },
         .Effect => used_effect(f, id),
         .GenericParam => generic_param(f, id),
         .Member => member(f, id),
         .Param => param(f, id),
         .UsedName => {
-            value(f, id)
-            None
+            value(f, id)?
+            Ok(None)
         },
         .Variant => variant(f, id),
     }
@@ -78,27 +78,27 @@ local fn comma_list(
     items: NodeList,
     brackets: Brackets,
     of: Items,
-) -> List {
-    f.take(open)
+) -> Result<List, OutOfMemory> {
+    f.take(open)?
     if f.ast.list(items).is_empty() {
-        empty(f, brackets)
-        return List(group: None, tail: None)
+        empty(f, brackets)?
+        return Ok(List(group: None, tail: None))
     }
-    let mark = f.layout.open(.Whole)
-    let tail = comma_items(f, items, brackets, of)
-    f.close(mark, tail)
-    f.take_any()
-    List(group: Some(mark), tail:)
+    let mark = f.layout.open(.Whole)?
+    let tail = comma_items(f, items, brackets, of)?
+    f.close(mark, tail)?
+    f.take_any()?
+    Ok(List(group: Some(mark), tail:))
 }
 
 /// The one value in the brackets after another, with no comma where it has lines of its own.
-local fn index_value(f: &mut Formatter, index: NodeId) {
-    f.take(.LBracket)
-    let mark = f.layout.open(.Whole)
-    start_list(f, .Tight)
-    let tail = one(f, .Argument, index)
-    end_list(f, .Tight)
-    f.close(mark, tail)
+local fn index_value(f: &mut Formatter, index: NodeId) -> Result<(), OutOfMemory> {
+    f.take(.LBracket)?
+    let mark = f.layout.open(.Whole)?
+    start_list(f, .Tight)?
+    let tail = one(f, .Argument, index)?
+    end_list(f, .Tight)?
+    f.close(mark, tail)?
     f.take_any()
 }
 
@@ -109,64 +109,65 @@ local fn comma_items(
     items: NodeList,
     brackets: Brackets,
     of: Items,
-) -> Option<Mark> {
+) -> Result<Option<Mark>, OutOfMemory> {
     let items = f.ast.list(items)
     mut tail: Option<Mark> = None
     mut is_comptime = false
-    start_list(f, brackets)
+    start_list(f, brackets)?
     for nth in 0..items.len() {
-        tail = one(f, of, items[nth])
+        tail = one(f, of, items[nth])?
         is_comptime = f.ast.is_more_of_list(items[nth])
         let is_last = nth + 1 == items.len()
         if is_last || is_comptime {
             if !is_comptime {
-                last_comma(f, brackets)
+                last_comma(f, brackets)?
             }
-            f.skip_comma()
+            f.skip_comma()?
         } else {
-            f.comma()
+            f.comma()?
         }
         if is_last {
             continue
         }
         // No comma stands after a `comptime` block, so the next item is told from it by
         // the line.
-        between(f, if is_comptime { Brackets.Lines } else { brackets })
+        between(f, if is_comptime { Brackets.Lines } else { brackets })?
     }
-    end_list(f, brackets)
+    end_list(f, brackets)?
     // A `comptime` block after other items is one more of them.
-    if items.len() == 1 || !is_comptime { tail } else { None }
+    Ok(if items.len() == 1 || !is_comptime { tail } else { None })
 }
 
 /// The comma after the last item, where the item is on a line of its own.
-fn last_comma(f: &mut Formatter, brackets: Brackets) {
+fn last_comma(f: &mut Formatter, brackets: Brackets) -> Result<(), OutOfMemory> {
     if f.is_in_subst {
-        return
+        return Ok(())
     }
     f.layout.push(if brackets == .Lines { Op.Token(.Comma) } else { Op.CommaIfBroken })
 }
 
 /// The line end after the opening bracket.
-local fn start_list(f: &mut Formatter, brackets: Brackets) {
-    f.trailing()
-    f.indent()
+local fn start_list(f: &mut Formatter, brackets: Brackets) -> Result<(), OutOfMemory> {
+    f.trailing()?
+    f.indent()?
     list_line(f, brackets, false)
 }
 
 /// The line end after a comma.
-local fn between(f: &mut Formatter, brackets: Brackets) {
-    f.trailing()
+local fn between(f: &mut Formatter, brackets: Brackets) -> Result<(), OutOfMemory> {
+    f.trailing()?
     match brackets {
-        .Tight => f.line(true),
-        .Filled => f.layout.push(if f.is_in_subst { Op.Space } else { Op.Fill }),
-        .Braces | .Lines => list_line(f, brackets, f.gap.is_blank_next()),
+        .Tight => f.line(true)?,
+        .Filled => f.layout.push(if f.is_in_subst { Op.Space } else { Op.Fill })?,
+        .Braces | .Lines => list_line(f, brackets, f.gap.is_blank_next())?,
     }
+    Ok(())
 }
 
 /// The line end before the closing bracket.
-local fn end_list(f: &mut Formatter, brackets: Brackets) {
-    f.last_comments()
-    f.dedent()
+local fn end_list(f: &mut Formatter, brackets: Brackets) -> Result<(), OutOfMemory> {
+    f.last_comments()?
+    f.dedent()?
     list_line(f, brackets, false)
 }
 
@@ -174,12 +175,12 @@ fn is_brace(brackets: Brackets) -> bool {
     brackets == .Braces || brackets == .Lines
 }
 
-fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
+fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) -> Result<(), OutOfMemory> {
     if f.is_in_subst {
         if is_brace(brackets) {
-            f.space()
+            f.space()?
         }
-        return
+        return Ok(())
     }
     f.layout.push(
         if brackets == .Lines {
@@ -192,22 +193,22 @@ fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
 
 /// What stands between brackets that hold no item, and the closing one: the comments, or
 /// a space in braces.
-local fn empty(f: &mut Formatter, brackets: Brackets) {
+local fn empty(f: &mut Formatter, brackets: Brackets) -> Result<(), OutOfMemory> {
     if f.is_commented() {
-        let mark = f.layout.open(.Whole)
-        f.trailing()
-        f.indent()
+        let mark = f.layout.open(.Whole)?
+        f.trailing()?
+        f.indent()?
         // A blank line above the first goes, as at any start.
         if f.gap.take() is Some(comment) {
-            f.layout.push(.Hard(false))
-            f.layout.push(.Comment(comment.at))
+            f.layout.push(.Hard(false))?
+            f.layout.push(.Comment(comment.at))?
         }
-        f.last_comments()
-        f.dedent()
-        f.layout.push(.Hard(false))
-        f.close(mark, None)
+        f.last_comments()?
+        f.dedent()?
+        f.layout.push(.Hard(false))?
+        f.close(mark, None)?
     } else if is_brace(brackets) {
-        f.space()
+        f.space()?
     }
     f.take_any()
 }

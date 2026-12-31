@@ -386,7 +386,7 @@ fn parse_signature(sig: &[u8]) -> Option<(r: &[u8], s: &[u8])> {
 }
 
 /// The key, the point and the signatures of RFC 6979, and one of a digest whose first number is above the order.
-test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
+test "the vectors of RFC 6979" fn{Random}(heap: Heap) -> Result<(), OutOfMemory> {
     for (curve:, d:, q:, message:, signature:) in &[
         (
             curve: Curve.P256,
@@ -437,8 +437,8 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         ),
     ] {
         let key = some(PrivateKey.from_bytes(*curve, &unhex(heap, *d)))
-        assert(hex(heap, key.as_bytes()).as_str() == *d)
-        assert(hex(heap, key.public_key().as_bytes()).as_str() == *q)
+        assert(hex(heap, key.as_bytes())?.as_str() == *d)
+        assert(hex(heap, key.public_key().as_bytes())?.as_str() == *q)
         assert(key.public_key().curve() == *curve)
 
         mut digest = Array<u8, 32>.filled(0)
@@ -446,7 +446,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         hash.write(message.as_bytes())
         hash.finish(&mut digest)
         let found = key.sign_deterministic(.Sha256, &digest)
-        assert(hex(heap, found.as_slice()).as_str() == *signature)
+        assert(hex(heap, found.as_slice())?.as_str() == *signature)
 
         let public_key = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
         assert(public_key.verify(&digest, found.as_slice()))
@@ -468,10 +468,13 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         let another = PrivateKey.generate(*curve)
         assert(!another.public_key().verify(&digest, found.as_slice()))
     }
+    Ok(())
 }
 
-test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
-    let digest = pattern(heap, 64)
+test "a digest is cut at the length of the order" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let digest = pattern(heap, 64)?
     for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: .P384, len: 48)] {
         let key = PrivateKey.generate(*curve)
         let read = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
@@ -484,6 +487,7 @@ test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
         // Two signatures of one digest have two secret numbers.
         assert(key.sign(&digest).as_slice() != signature.as_slice())
     }
+    Ok(())
 }
 
 test "a signature of a number that is 0 or not below the order is refused" fn{Random}(heap: Heap) {
@@ -520,18 +524,18 @@ test "a signature of a number that is 0 or not below the order is refused" fn{Ra
     assert(some(PublicKey.from_bytes(.P256, q)).as_bytes() == q)
 }
 
-bench "ECDSA signs by P-256" fn{Random}(heap: Heap, bench: Bench) {
+bench "ECDSA signs by P-256" fn{Random}(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     let key = PrivateKey.generate(.P256)
     bench.move().run(|| key.sign(&[1, 2, 3]))
 }
 
-bench "ECDSA verifies by P-256" fn{Random}(heap: Heap, bench: Bench) {
+bench "ECDSA verifies by P-256" fn{Random}(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     let key = PrivateKey.generate(.P256)
     let signature = key.sign(&[1, 2, 3])
     bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }
 
-bench "ECDSA verifies by P-384" fn{Random}(heap: Heap, bench: Bench) {
+bench "ECDSA verifies by P-384" fn{Random}(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
     let key = PrivateKey.generate(.P384)
     let signature = key.sign(&[1, 2, 3])
     bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))

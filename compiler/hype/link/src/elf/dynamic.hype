@@ -96,61 +96,67 @@ local struct Written { local entries: Part, local slots: Part }
 
 impl Dynamic {
     /// Of an object with an import, each of which names its library.
-    local fn new(heap: Heap, object: &Object, target: Target) -> Self {
+    local fn new(heap: Heap, object: &Object, target: Target) -> Result<Self, OutOfMemory> {
         let import_count = object.imports.len()
         mut names = File.new(heap)
-        names.put_u8(0)
+        names.put_u8(0)?
         mut symbols = File.new(heap)
-        symbols.pad_to(SYMBOL_LEN)
+        symbols.pad_to(SYMBOL_LEN)?
         for import in &object.imports {
-            symbols.put_u32(add_name(&mut names, "", object.text(import.name)))
-            symbols.put_u8(GLOBAL_FUNCTION)
+            symbols.put_u32(add_name(&mut names, "", object.text(import.name))?)?
+            symbols.put_u8(GLOBAL_FUNCTION)?
             // Of no section, address or size.
             let end = next_multiple(symbols.len(), SYMBOL_LEN)
-            symbols.pad_to(end)
+            symbols.pad_to(end)?
         }
-        let found = object.libraries.iter().map(|library| object.text(library.name)).collect(heap)
+        let found = object.libraries.iter().map(|library| object.text(library.name)).collect(heap)?
         mut searched = Vec<&Str>.new(heap)
         for library in &found {
             if !C_LIBRARIES.as_slice().contains(library) {
-                searched.push(*library)
+                searched.push(*library)?
             }
         }
         for library in &C_LIBRARIES {
             if found.contains(library) {
-                searched.push(*library)
+                searched.push(*library)?
             }
         }
         mut libraries = Vec<usize>.new(heap)
         mut folders = Vec<&Str>.new(heap)
         for library in &searched {
             let LibraryName(name:, folder:, ..) = target.library_name(*library)
-            libraries.push(add_name(&mut names, "", name))
+            libraries.push(add_name(&mut names, "", name)?)?
             if folder is Some(folder) && !folders.contains(&folder) {
-                folders.push(folder)
+                folders.push(folder)?
             }
         }
         mut listed = String.new(heap)
         for folder in &folders {
-            listed.append(if listed.is_empty() { "" } else { ":" })
-            listed.append(*folder)
+            listed.append(if listed.is_empty() { "" } else { ":" })?
+            listed.append(*folder)?
         }
-        let folders = (!listed.is_empty()).then(|| add_name(&mut names, "", &listed))
+        let folders = if !listed.is_empty() {
+            Some(add_name(&mut names, "", &listed)?)
+        } else {
+            None
+        }
         // One list, which is empty: nobody finds a function in the executable.
         mut hash = File.new(heap)
-        hash.put_u32(1)
-        hash.put_u32(1 + import_count)
-        hash.pad_to(4 * (3 + 1 + import_count))
+        hash.put_u32(1)?
+        hash.put_u32(1 + import_count)?
+        hash.pad_to(4 * (3 + 1 + import_count))?
         let loader = target.loader() else { panic("an ELF file is for Linux") }
-        Dynamic(
-            arch: target.arch,
-            loader:,
-            import_count:,
-            symbols: symbols.move(),
-            hash: hash.move(),
-            names: names.move(),
-            libraries: libraries.move(),
-            folders:,
+        Ok(
+            Dynamic(
+                arch: target.arch,
+                loader:,
+                import_count:,
+                symbols: symbols.move(),
+                hash: hash.move(),
+                names: names.move(),
+                libraries: libraries.move(),
+                folders:,
+            ),
         )
     }
 
@@ -186,40 +192,51 @@ impl Dynamic {
     }
 
     /// Puts the tables that are only read. `slots` is where the eight bytes of each import are.
-    local fn put_tables(self: &Self, file: &mut File, tables: Tables, slots: &[usize]) {
-        file.pad_to(tables.relocations.offset)
+    local fn put_tables(
+        self: &Self,
+        file: &mut File,
+        tables: Tables,
+        slots: &[usize],
+    ) -> Result<(), OutOfMemory> {
+        file.pad_to(tables.relocations.offset)?
         let kind = match self.arch {
             // R_AARCH64_GLOB_DAT and R_X86_64_GLOB_DAT: the address of a symbol.
             .Aarch64 => 1025_usize,
             .X86_64 => 6,
         }
         for nth in 0..slots.len() {
-            file.put_u64(slots[nth])
+            file.put_u64(slots[nth])?
             // Its symbol is after the null one.
-            file.put_u64(nth + 1 << 32 | kind)
-            file.put_u64(0)
+            file.put_u64(nth + 1 << 32 | kind)?
+            file.put_u64(0)?
         }
-        file.put_bytes(&self.symbols.bytes)
-        file.put_bytes(&self.hash.bytes)
-        file.put_bytes(&self.names.bytes)
-        file.put_text(self.loader)
+        file.put_bytes(&self.symbols.bytes)?
+        file.put_bytes(&self.hash.bytes)?
+        file.put_bytes(&self.names.bytes)?
+        file.put_text(self.loader)?
         assert(file.len() == tables.loader.end())
+        Ok(())
     }
 
     /// Puts what the loader writes to, as the file has it.
-    local fn put_written(self: &Self, file: &mut File, tables: Tables, written: Written) {
-        file.pad_to(written.entries.offset)
+    local fn put_written(
+        self: &Self,
+        file: &mut File,
+        tables: Tables,
+        written: Written,
+    ) -> Result<(), OutOfMemory> {
+        file.pad_to(written.entries.offset)?
         for library in &self.libraries {
-            file.put_u64(DT_NEEDED)
-            file.put_u64(*library)
+            file.put_u64(DT_NEEDED)?
+            file.put_u64(*library)?
         }
         if self.folders is Some(folders) {
-            file.put_u64(DT_RUNPATH)
-            file.put_u64(folders)
+            file.put_u64(DT_RUNPATH)?
+            file.put_u64(folders)?
         }
         for (tag:, value:) in &tables.entries() {
-            file.put_u64(*tag)
-            file.put_u64(*value)
+            file.put_u64(*tag)?
+            file.put_u64(*value)?
         }
         file.pad_to(written.slots.end())
     }
@@ -244,41 +261,50 @@ impl Tables {
     }
 
     /// Adds a section a table.
-    local fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
+    local fn add_sections(
+        self: Self,
+        sections: &mut Vec<Section>,
+        names: &mut File,
+    ) -> Result<(), OutOfMemory> {
         assert(sections.len() == SYMBOLS_SECTION - 1)
-        let name = add_name(names, "", ".rela.dyn")
+        let name = add_name(names, "", ".rela.dyn")?
         mut relocations = self.relocations.section(name, SHF_ALLOC)
         relocations.kind = SHT_RELA
         relocations.link = SYMBOLS_SECTION
         relocations.entry_len = RELOCATION_LEN
-        mut symbols = self.symbols.section(add_name(names, "", ".dynsym"), SHF_ALLOC)
+        mut symbols = self.symbols.section(add_name(names, "", ".dynsym")?, SHF_ALLOC)
         symbols.kind = SHT_DYNSYM
         symbols.link = NAMES_SECTION
         // The first symbol that is not local is the one after the null symbol.
         symbols.info = 1
         symbols.entry_len = SYMBOL_LEN
-        mut hash = self.hash.section(add_name(names, "", ".hash"), SHF_ALLOC)
+        mut hash = self.hash.section(add_name(names, "", ".hash")?, SHF_ALLOC)
         hash.kind = SHT_HASH
         hash.link = SYMBOLS_SECTION
         hash.entry_len = 4
-        mut strings = self.names.section(add_name(names, "", ".dynstr"), SHF_ALLOC)
+        mut strings = self.names.section(add_name(names, "", ".dynstr")?, SHF_ALLOC)
         strings.kind = SHT_STRTAB
-        let loader = self.loader.section(add_name(names, "", ".interp"), SHF_ALLOC)
+        let loader = self.loader.section(add_name(names, "", ".interp")?, SHF_ALLOC)
         for section in &[relocations, symbols, hash, strings, loader] {
-            sections.push(*section)
+            sections.push(*section)?
         }
+        Ok(())
     }
 }
 
 impl Written {
-    local fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
+    local fn add_sections(
+        self: Self,
+        sections: &mut Vec<Section>,
+        names: &mut File,
+    ) -> Result<(), OutOfMemory> {
         let flags = SHF_ALLOC | SHF_WRITE
-        mut entries = self.entries.section(add_name(names, "", ".dynamic"), flags)
+        mut entries = self.entries.section(add_name(names, "", ".dynamic")?, flags)
         entries.kind = SHT_DYNAMIC
         entries.link = NAMES_SECTION
         entries.entry_len = ENTRY_LEN
-        sections.push(entries)
-        mut slots = self.slots.section(add_name(names, "", ".got"), flags)
+        sections.push(entries)?
+        mut slots = self.slots.section(add_name(names, "", ".got")?, flags)
         slots.entry_len = SLOT_LEN
         sections.push(slots)
     }
@@ -289,7 +315,9 @@ fn linux(name: &Str) -> Target {
     Target.from_name(name) else { panic("a target") }
 }
 
-test "the libraries are searched in the order reached, and C's last" fn(heap: Heap) {
+test "the libraries are searched in the order reached, and C's last" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
     let imports = [
         (name: "main", library: "libc.so.6"),
@@ -299,9 +327,9 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
         (name: "h", library: "libb.so"),
     ]
     for (name:, library:) in &imports {
-        object.add_import(*name, *library).drop()
+        object.add_import(*name, *library)?.drop()
     }
-    let dynamic = Dynamic.new(heap, &object, linux("x86_64-linux"))
+    let dynamic = Dynamic.new(heap, &object, linux("x86_64-linux"))?
     let names = "\0main\0f\0create\0g\0h\0libb.so\0liba.so\0libpthread.so.0\0libc.so.6\0"
     assert(dynamic.names.bytes.as_slice() == names.as_bytes())
     // 1 + 5 + 2 + 7 + 2 + 2 = 19, then each name and its zero: 8, 8 and 16.
@@ -317,14 +345,15 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
     assert(tables.loader.end() == tables.loader.offset + 28)
     // Four libraries and eleven entries more, of 16 bytes, then five addresses.
     assert(dynamic.written_len() == 240 + 40)
+    Ok(())
 }
 
-test "musl looks for a library in its folder" fn(heap: Heap) {
+test "musl looks for a library in its folder" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut object = Object.new(heap)
     for library in &["\$ORIGIN/liba.so", "\$ORIGIN/b/libb.so", "\$ORIGIN/libc.so", "/opt/libd.so"] {
-        object.add_import(*library, *library).drop()
+        object.add_import(*library, *library)?.drop()
     }
-    let dynamic = Dynamic.new(heap, &object, linux("aarch64-linux-musl"))
+    let dynamic = Dynamic.new(heap, &object, linux("aarch64-linux-musl"))?
     let names = dynamic.names.bytes.as_slice()
     let end = "\0liba.so\0libb.so\0libc.so\0/opt/libd.so\0\$ORIGIN:\$ORIGIN/b\0"
     assert(names.ends_with(end.as_bytes()))
@@ -332,9 +361,12 @@ test "musl looks for a library in its folder" fn(heap: Heap) {
     assert(dynamic.folders == Some(names.len() - 18))
     // Four libraries, the folders and eleven entries more, of 16 bytes, then four addresses.
     assert(dynamic.written_len() == 256 + 32)
+    Ok(())
 }
 
-test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
+test "each import has a symbol and a place its address goes to" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let cases = [
         (name: "x86_64-linux", kind: 6_usize, loader: "/lib64/ld-linux-x86-64.so.2"),
         (name: "x86_64-linux-musl", kind: 6, loader: "/lib/ld-musl-x86_64.so.1"),
@@ -343,26 +375,27 @@ test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
     ]
     for (name:, kind:, loader:) in &cases {
         mut object = Object.new(heap)
-        object.add_import("f", "liba.so").drop()
-        object.add_import("g", "liba.so").drop()
-        let dynamic = Dynamic.new(heap, &object, linux(*name))
+        object.add_import("f", "liba.so")?.drop()
+        object.add_import("g", "liba.so")?.drop()
+        let dynamic = Dynamic.new(heap, &object, linux(*name))?
         mut file = File.new(heap)
-        dynamic.put_tables(&mut file, dynamic.tables(0), &[0x50_0000, 0x50_0008])
+        dynamic.put_tables(&mut file, dynamic.tables(0), &[0x50_0000, 0x50_0008])?
         // The relocations.
         mut expected = File.new(heap)
         for number in &[0x50_0000_usize, 1 << 32 | *kind, 0, 0x50_0008, 2 << 32 | *kind, 0] {
-            expected.put_u64(*number)
+            expected.put_u64(*number)?
         }
         // The null symbol, then a global function each, whose name starts at 1 and at 3.
         for number in &[0_usize, 0, 0, 0x12 << 32 | 1, 0, 0, 0x12 << 32 | 3, 0, 0] {
-            expected.put_u64(*number)
+            expected.put_u64(*number)?
         }
         // One list with nothing in it, of three symbols.
         for number in &[1_usize, 3, 0, 0, 0, 0] {
-            expected.put_u32(*number)
+            expected.put_u32(*number)?
         }
-        expected.put_bytes("\0f\0g\0liba.so\0".as_bytes())
-        expected.put_text(*loader)
+        expected.put_bytes("\0f\0g\0liba.so\0".as_bytes())?
+        expected.put_text(*loader)?
         assert(file.bytes == expected.bytes)
     }
+    Ok(())
 }

@@ -92,6 +92,6 @@ fn sides(size: Size) -> i32 {
 fn named(shape: &Shape) -> bool { shape is .Circle(3) | .Empty }
 
 // What is derived is of the enum's own package, whose loop over the variants is every one there is.
-fn shown_apart(heap: Heap, a: &Shape, b: &Shape) -> Option<String> {
-    if a == b { None } else { Some(String.from(heap, "${a} and ${b}")) }
+fn shown_apart(heap: Heap, a: &Shape, b: &Shape) -> Result<Option<String>, OutOfMemory> {
+    Ok(if a == b { None } else { Some(String.from(heap, "${a} and ${b}")?) })
 }

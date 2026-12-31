@@ -42,13 +42,13 @@ export struct NameColor {
 
 /// The names of a file, in their order. `self` and `Self` are told by their text, and a name of the
 /// language is not declared. One that is short for a field and a binding is shown as the field.
-export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
+export fn colors(program: &Program, file: FileId) -> Result<Vec<NameColor>, OutOfMemory> {
     let heap = program.heap
     mut colors = Vec<NameColor>.new(heap)
-    let names = names_of(program, file) else { return colors }
+    let names = names_of(program, file) else { return Ok(colors.move()) }
     let tokens = program.sources.ast(file).tokens()
     let source = &program.sources.files()[file]
-    let params = params_of(program, file)
+    let params = params_of(program, file)?
     for name in names {
         let token = tokens.at(name.start)
         let at = tokens.span(source.text(), token)
@@ -66,7 +66,7 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
         let is_deprecated = name.meaning is .Declared(node) &&
             program.markers.deprecated.contains(&node)
         let is_declaration = declared_at(program, name.meaning) == Some(Location(file:, span: at))
-        colors.push(NameColor(at:, kind:, is_declaration:, is_deprecated:))
+        colors.push(NameColor(at:, kind:, is_declaration:, is_deprecated:))?
     }
     colors.as_mut_slice().sort_by(|a, b| {
         if a.at.start() != b.at.start() {
@@ -83,10 +83,10 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
     for color in &colors {
         let is_again = kept.last() is Some(last) && last.at == color.at
         if !is_again {
-            kept.push(*color)
+            kept.push(*color)?
         }
     }
-    kept
+    Ok(kept.move())
 }
 
 fn declared_kind(program: &Program, node: NodeKey) -> NameKind {
@@ -118,17 +118,17 @@ fn kind_of(node: Node) -> NameKind {
 }
 
 /// The names of the parameters of a file's functions and closures.
-fn params_of(program: &Program, file: FileId) -> Set<TokenId> {
+fn params_of(program: &Program, file: FileId) -> Result<Set<TokenId>, OutOfMemory> {
     mut params = Set<TokenId>.new(program.heap)
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         match ast.node(node) {
-            .Param(name:, ..) => params.insert(name).drop(),
+            .Param(name:, ..) => params.insert(name)?.drop(),
             .ClosureParam(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(..) {
-                params.insert(ast.last_token(pattern)).drop()
+                params.insert(ast.last_token(pattern))?.drop()
             },
             _ => { },
         }
     }
-    params
+    Ok(params.move())
 }

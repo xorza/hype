@@ -15,45 +15,50 @@ use zip.written.Written
 use zip_writer.{ZipAddError, ZipMethod, ZipWriter}
 
 /// A line for each entry, with the sum of what it holds, and `end`, or what is wrong.
-fn told(heap: Heap, bytes: &[u8]) -> String {
+fn told(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     mut out = String.new(heap)
     let zip = Zip.open(heap, bytes, 100_000) catch why {
-        tell(&mut out, why)
-        return out.move()
+        tell(&mut out, why)?
+        return Ok(out.move())
     }
     for nth in 0..zip.entries().len() {
         let entry = &zip.entries()[nth]
         assert(zip.find(&entry.name) == Some(nth))
-        show(&mut out, entry)
-        out.append(" ")
+        show(&mut out, entry)?
+        out.append(" ")?
         let held = zip.read(heap, nth, 1 << 20)
-        hold_pieces(heap, &zip, nth, &held)
+        hold_pieces(heap, &zip, nth, &held)?
         let held = held.move() catch why {
-            tell(&mut out, why)
-            return out.move()
+            tell(&mut out, why)?
+            return Ok(out.move())
         }
         // Where a link leads is a part of its line.
         let held = if entry.kind is .File { held.as_slice() } else { "".as_bytes() }
         assert(u64.from(held.len()) == entry.size)
         mut sum = Adler32.new()
         sum.add(held)
-        out.append("${held.len()} ${sum.finish():08x}\n")
+        out.append("${held.len()} ${sum.finish():08x}\n")?
     }
-    out.append("end")
-    out.move()
+    out.append("end")?
+    Ok(out.move())
 }
 
 /// That the pieces of an entry are what `read` gave, or are fewer and give an error where it did, and again.
-fn hold_pieces(heap: Heap, zip: &Zip, nth: usize, whole: &Result<Vec<u8>, ArchiveError>) {
-    mut file = zip.file(heap, nth, 1 << 27)
+fn hold_pieces(
+    heap: Heap,
+    zip: &Zip,
+    nth: usize,
+    whole: &Result<Vec<u8>, ArchiveError>,
+) -> Result<(), OutOfMemory> {
+    mut file = zip.file(heap, nth, 1 << 27)?
     mut given = Vec<u8>.new(heap)
     loop {
         match file.next() {
-            Ok(Some(bytes)) => given.push_all(bytes),
+            Ok(Some(bytes)) => given.push_all(bytes)?,
             Ok(None) => {
                 assert(whole is .Ok(whole) && *whole == given)
                 assert(file.next() is Ok(None))
-                return
+                return Ok(())
             },
             Err(why) => {
                 let expected = if whole is .Err(why) { *why } else { panic("${why}") }
@@ -69,47 +74,51 @@ fn hold_pieces(heap: Heap, zip: &Zip, nth: usize, whole: &Result<Vec<u8>, Archiv
                     _ => assert(why == expected),
                 }
                 assert(file.next() is Err(again) && again == why)
-                return
+                return Ok(())
             },
         }
     }
 }
 
-fn tell(out: &mut String, why: ArchiveError) {
+fn tell(out: &mut String, why: ArchiveError) -> Result<(), OutOfMemory> {
     match why {
-        .Malformed(at) => out.append("Malformed ${at}"),
-        .WrongChecksum => out.append("WrongChecksum"),
-        .CutShort => out.append("CutShort"),
-        .TooLarge => out.append("TooLarge"),
-        .Unsupported(.NameCoding) => out.append("NameCoding"),
-        .Unsupported(.EntryKind) => out.append("EntryKind"),
-        .Unsupported(.SparseFile) => out.append("SparseFile"),
-        .Unsupported(.Encrypted) => out.append("Encrypted"),
-        .Unsupported(.Method) => out.append("Method"),
-        .Unsupported(.SeveralDisks) => out.append("SeveralDisks"),
+        .Malformed(at) => out.append("Malformed ${at}")?,
+        .WrongChecksum => out.append("WrongChecksum")?,
+        .CutShort => out.append("CutShort")?,
+        .TooLarge => out.append("TooLarge")?,
+        .Unsupported(.NameCoding) => out.append("NameCoding")?,
+        .Unsupported(.EntryKind) => out.append("EntryKind")?,
+        .Unsupported(.SparseFile) => out.append("SparseFile")?,
+        .Unsupported(.Encrypted) => out.append("Encrypted")?,
+        .Unsupported(.Method) => out.append("Method")?,
+        .Unsupported(.SeveralDisks) => out.append("SeveralDisks")?,
+        .OutOfMemory => fail OutOfMemory(),
     }
+    Ok(())
 }
 
-test "what other programs write is read" fn(heap: Heap) {
+test "what other programs write is read" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in PROGRAMS {
-        let told = told(heap, &case.bytes(heap))
+        let told = told(heap, &case.bytes(heap))?
         if told.as_str() != case.told {
             panic("${case.name}:\n${told}")
         }
     }
+    Ok(())
 }
 
-test "each part of the format says what it is to say" fn(heap: Heap) {
+test "each part of the format says what it is to say" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut wrong = String.new(heap)
     for case in MADE {
-        let told = told(heap, &case.bytes(heap))
+        let told = told(heap, &case.bytes(heap))?
         if told.as_str() != case.told {
-            wrong.append("${case.name}: ${told} and not ${case.told}\n")
+            wrong.append("${case.name}: ${told} and not ${case.told}\n")?
         }
     }
     if !wrong.is_empty() {
         panic("${wrong}")
     }
+    Ok(())
 }
 
 test "what is cut anywhere is an error" fn(heap: Heap) {
@@ -124,7 +133,7 @@ test "what is cut anywhere is an error" fn(heap: Heap) {
     }
 }
 
-test "what is written is what was read" fn(heap: Heap) {
+test "what is written is what was read" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
         let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
@@ -136,23 +145,24 @@ test "what is written is what was read" fn(heap: Heap) {
                 let held = if entry.kind is .File { held.as_slice() } else { "".as_bytes() }
                 assert(writer.add(entry, held) == Ok(()))
             }
-            let told = told(heap, &writer.move().finish())
+            let told = told(heap, &writer.move().finish()?)?
             assert(told.as_str() == case.told)
         }
     }
+    Ok(())
 }
 
-test "what is written with nothing said of it" fn(heap: Heap) {
+test "what is written with nothing said of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "text text text text text text text text"
-    let entry = Entry(name: String.from(heap, "a"))
+    let entry = Entry(name: String.from(heap, "a")?)
     mut lens = Vec<usize>.new(heap)
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
         mut writer = ZipWriter.new(heap, *method)
         assert(writer.add(&entry, text.as_bytes()) == Ok(()))
-        let whole = writer.move().finish()
+        let whole = writer.move().finish()?
         // Two names, two times of 9 bytes, and the three heads.
-        lens.push(whole.len() - 2 - 18 - 30 - 46 - 22)
-        assert(told(heap, &whole).as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
+        lens.push(whole.len() - 2 - 18 - 30 - 46 - 22)?
+        assert(told(heap, &whole)?.as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
     }
     assert(lens[0] == 39)
     assert(lens[1] == 9)
@@ -161,12 +171,15 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     // One that is not shorter when it is packed is stored.
     mut writer = ZipWriter.new(heap, .Deflate(.Best))
     assert(writer.add(&entry, "text".as_bytes()) == Ok(()))
-    assert(writer.move().finish().len() == 4 + 2 + 18 + 30 + 46 + 22)
+    assert(writer.move().finish()?.len() == 4 + 2 + 18 + 30 + 46 + 22)
     // And one with no files is its end alone.
-    assert(ZipWriter.new(heap, .Stored).finish().len() == 22)
+    assert(ZipWriter.new(heap, .Stored).finish()?.len() == 22)
+    Ok(())
 }
 
-test "a file comes in pieces, none of them larger than it has to be" fn(heap: Heap) {
+test "a file comes in pieces, none of them larger than it has to be" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // Too many for one piece, and nothing that repeats before the window ends.
     let len = 1_000_000_usize
     mut bytes = Vec<u8>.new(heap)
@@ -175,15 +188,15 @@ test "a file comes in pieces, none of them larger than it has to be" fn(heap: He
         state ^= state << 13
         state ^= state >> 17
         state ^= state << 5
-        bytes.push(u8.wrapping_from(state) & 0x3f)
+        bytes.push(u8.wrapping_from(state) & 0x3f)?
     }
     for method in &[ZipMethod.Stored, .Deflate(.Fast), .Zstd(.Fast)] {
         mut writer = ZipWriter.new(heap, *method)
-        assert(writer.add(&Entry(name: String.from(heap, "a")), &bytes) == Ok(()))
-        let packed = writer.move().finish()
+        assert(writer.add(&Entry(name: String.from(heap, "a")?), &bytes) == Ok(()))
+        let packed = writer.move().finish()?
         let zip = Zip.open(heap, &packed, 1) catch why { panic("${why}") }
-        hold_pieces(heap, &zip, 0, &Ok(Vec.from_slice(heap, &bytes)))
-        mut file = zip.file(heap, 0, 1 << 27)
+        hold_pieces(heap, &zip, 0, &Ok(Vec.from_slice(heap, &bytes)?))?
+        mut file = zip.file(heap, 0, 1 << 27)?
         let first = match file.next() {
             Ok(Some(first)) => first.len(),
             _ => panic("there is one"),
@@ -191,52 +204,58 @@ test "a file comes in pieces, none of them larger than it has to be" fn(heap: He
         // What is stored lies in the zip already.
         assert((first == len) == (*method is .Stored))
         if *method is .Zstd(_) {
-            assert(zip.file(heap, 0, 1000).next() is Err(.TooLarge))
+            assert(zip.file(heap, 0, 1000)?.next() is Err(.TooLarge))
         }
     }
+    Ok(())
 }
 
-test "what a zip has no room for is an error, and leaves it as it was" fn(heap: Heap) {
-    let long = |len: usize| {
-        mut text = String.new(heap)
-        for _ in 0..len {
-            text.append("n")
-        }
-        text.move()
+/// A name of `len` bytes.
+fn long(heap: Heap, len: usize) -> Result<String, OutOfMemory> {
+    mut text = String.new(heap)
+    for _ in 0..len {
+        text.append("n")?
     }
+    Ok(text.move())
+}
+
+test "what a zip has no room for is an error, and leaves it as it was" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let folder = |name: String| Entry(name: name.move(), kind: .Folder)
     let file = |name: String| Entry(name: name.move())
-    let link = |name: &Str, to: String| Entry(name: String.from(heap, name), kind: .Link(to.move()))
+    let link = |name: String, to: String| Entry(name: name.move(), kind: .Link(to.move()))
     mut writer = ZipWriter.new(heap, .Stored)
     for (entry:, result:) in &[
-        (entry: file(String.from(heap, "a")), result: Ok(())),
-        (entry: file(String.from(heap, "a")), result: Err(ZipAddError.NameTaken)),
-        (entry: folder(String.from(heap, "a/")), result: Err(.NameTaken)),
-        (entry: file(long(65_535)), result: Ok(())),
-        (entry: file(long(65_536)), result: Err(.NameTooLong)),
+        (entry: file(String.from(heap, "a")?), result: Ok(())),
+        (entry: file(String.from(heap, "a")?), result: Err(ZipAddError.NameTaken)),
+        (entry: folder(String.from(heap, "a/")?), result: Err(.NameTaken)),
+        (entry: file(long(heap, 65_535)?), result: Ok(())),
+        (entry: file(long(heap, 65_536)?), result: Err(.NameTooLong)),
         // With the `/` behind it.
-        (entry: folder(long(65_534)), result: Ok(())),
-        (entry: folder(long(65_535)), result: Err(.NameTooLong)),
-        (entry: link("b", long(4_097)), result: Err(.LinkTooLong)),
-        (entry: link("b", long(4_096)), result: Ok(())),
+        (entry: folder(long(heap, 65_534)?), result: Ok(())),
+        (entry: folder(long(heap, 65_535)?), result: Err(.NameTooLong)),
+        (entry: link(String.from(heap, "b")?, long(heap, 4_097)?), result: Err(.LinkTooLong)),
+        (entry: link(String.from(heap, "b")?, long(heap, 4_096)?), result: Ok(())),
         (
-            entry: Entry(name: String.from(heap, "c"), kind: .SameAs(String.from(heap, "a"))),
+            entry: Entry(name: String.from(heap, "c")?, kind: .SameAs(String.from(heap, "a")?)),
             result: Err(.SameAs),
         ),
-        (entry: file(String.from(heap, "c")), result: Ok(())),
+        (entry: file(String.from(heap, "c")?), result: Ok(())),
     ] {
         assert(writer.add(entry, &[]) == *result)
     }
-    let bytes = writer.move().finish()
+    let bytes = writer.move().finish()?
     let zip = Zip.open(heap, &bytes, 10) catch why { panic("${why}") }
     mut lens = Vec<usize>.new(heap)
     for entry in zip.entries() {
-        lens.push(entry.name.len())
+        lens.push(entry.name.len())?
     }
     assert(lens.as_slice() == &[1, 65_535, 65_534, 1, 1])
+    Ok(())
 }
 
-test "a time is as near as a zip has it" fn(heap: Heap) {
+test "a time is as near as a zip has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (s:, ns:, kept:) in &[
         (s: 1_700_000_001_i64, ns: 999_999_999_u32, kept: 1_700_000_001_i64),
         (s: -1, ns: 0, kept: -1),
@@ -249,32 +268,36 @@ test "a time is as near as a zip has it" fn(heap: Heap) {
     ] {
         let modified = Time.from_unix(*s, *ns)
         mut writer = ZipWriter.new(heap, .Stored)
-        assert(writer.add(&Entry(name: String.from(heap, "a"), modified:), &[]) == Ok(()))
-        let bytes = writer.move().finish()
+        assert(writer.add(&Entry(name: String.from(heap, "a")?, modified:), &[]) == Ok(()))
+        let bytes = writer.move().finish()?
         let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
         assert(zip.entries()[0].modified == Time.from_unix(*kept, 0))
     }
+    Ok(())
 }
 
-test "more files than two bytes count" fn(heap: Heap) {
+test "more files than two bytes count" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (count:, end_len:) in &[
         (count: 65_534_usize, end_len: 22_usize),
         (count: 65_535, end_len: 98),
     ] {
         mut writer = ZipWriter.new(heap, .Stored)
         for nth in 0..*count {
-            assert(writer.add(&Entry(name: String.from(heap, "${nth:05}")), &[]) == Ok(()))
+            assert(writer.add(&Entry(name: String.from(heap, "${nth:05}")?), &[]) == Ok(()))
         }
-        let bytes = writer.move().finish()
+        let bytes = writer.move().finish()?
         assert(bytes.len() == *count * (30 + 46 + 2 * (5 + 9)) + *end_len)
         let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
         assert(zip.entries().len() == *count)
         assert(zip.find("65533") == Some(65_533))
         assert(zip.find("70000") is None)
     }
+    Ok(())
 }
 
-test "a number that four bytes have no room for stands in eight" fn(heap: Heap) {
+test "a number that four bytes have no room for stands in eight" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let all = 0xffff_ffff_u64
     // By how many bytes both are longer, in all.
     for (packed_len:, len:, from:, head:, listed:) in &[
@@ -295,27 +318,32 @@ test "a number that four bytes have no room for stands in eight" fn(heap: Heap) 
             from: *from,
         )
         mut out = Vec<u8>.new(heap)
-        written.write_head(&mut out)
+        written.write_head(&mut out)?
         assert(out.len() == 30 + 1 + 9 + *head)
         out.clear()
-        written.write_listed(&mut out)
+        written.write_listed(&mut out)?
         assert(out.len() == 46 + 1 + 9 + *listed)
         let read = Listed.read(&out, 0, out.len()) catch _ { panic("it is right") }
         assert(read.packed_len == *packed_len)
         assert(read.len == *len)
         assert(u64.from(read.from) == *from)
     }
+    Ok(())
 }
 
 @cases(1_000)
-test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, edits: Vec<u32>) {
+test "whatever comes is an error or is written again" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+) -> Result<(), OutOfMemory> {
     let at = usize.from(pick) % (PROGRAMS.len() + MADE.len())
     let case = if at < MADE.len() { &MADE[at] } else { &PROGRAMS[at - MADE.len()] }
     mut bytes = case.bytes(heap)
     change(&mut bytes, &edits)
-    let whole = told(heap, &bytes)
+    let whole = told(heap, &bytes)?
     if !whole.as_str().ends_with("end") {
-        return
+        return Ok(())
     }
     let zip = Zip.open(heap, &bytes, 100) catch _ { panic("it was opened") }
     mut as_tar = TarWriter.new(heap)
@@ -324,21 +352,25 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
         let entry = &zip.entries()[nth]
         let held = zip.read(heap, nth, 1 << 20) catch _ { panic("it was read") }
         let held = if entry.kind is .File { held.as_slice() } else { "".as_bytes() }
-        as_tar.add(entry, held)
+        as_tar.add(entry, held)?
         assert(as_zip.add(entry, held) == Ok(()))
     }
-    assert(tests.told(heap, &as_tar.move().finish(), 1 << 20).as_str() == whole.as_str())
-    let as_zip = as_zip.move().finish()
+    assert(tests.told(heap, &as_tar.move().finish()?, 1 << 20)?.as_str() == whole.as_str())
+    let as_zip = as_zip.move().finish()?
     let again = Zip.open(heap, &as_zip, zip.entries().len()) catch why { panic("${why}") }
     assert(again.entries().len() == zip.entries().len())
+    Ok(())
 }
 
-test "one with more entries than are asked for is too large" fn(heap: Heap) {
+test "one with more entries than are asked for is too large" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut writer = ZipWriter.new(heap, .Stored)
     for name in &["a", "b", "c"] {
-        assert(writer.add(&Entry(name: String.from(heap, *name)), &[]) == Ok(()))
+        assert(writer.add(&Entry(name: String.from(heap, *name)?), &[]) == Ok(()))
     }
-    let bytes = writer.move().finish()
+    let bytes = writer.move().finish()?
     assert(Zip.open(heap, &bytes, 3) is Ok(_))
     assert(Zip.open(heap, &bytes, 2) is Err(.TooLarge))
+    Ok(())
 }

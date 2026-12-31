@@ -6,7 +6,7 @@ use program.adt_region.surely_refers
 use program.def.DefId
 use program.error.borrow_error.FromWhy
 use program.module.ModuleId
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.result_source.{NO_SOURCES, ResultSource, sources_meant}
 use program.signature.FnTypes
 use program.ty.{FnSources, OpenFn, TyId, TysId}
@@ -56,7 +56,7 @@ local fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
-) -> Result<Option<NamedSources>, Reported> {
+) -> Result<Option<NamedSources>, Stopped> {
     if from.is_empty() {
         return Ok(None)
     }
@@ -69,39 +69,39 @@ local fn named_sources(
                 let nodes = Vec<NodeId>.new(resolver.program.heap)
                 return Ok(Some(NamedSources(sources: NO_SOURCES, nodes: nodes.move())))
             },
-            .Static => fail resolver.error(.Borrow(.From(why: .StaticBeside, at:))),
+            .Static => fail .Reported(resolver.error(.Borrow(.From(why: .StaticBeside, at:)))?),
             .Inner(param) => (node: param, names_inner: true),
             _ => (node: written, names_inner: false),
         }
         let position = position_of(resolver, params, node) else {
-            let name = resolver.symbol(resolver.first_token(node))
-            fail resolver.error(.Borrow(.From(why: .NoParam(name), at:)))
+            let name = resolver.symbol(resolver.first_token(node))?
+            fail .Reported(resolver.error(.Borrow(.From(why: .NoParam(name), at:)))?)
         }
         let token = resolver.first_token(node)
         if position >= params.names.len() {
-            resolver.note_def(token, params.effects[position - params.names.len()])
+            resolver.note_def(token, params.effects[position - params.names.len()])?
         } else if params.names[position] is Some(declared) {
-            resolver.note_binding(declared, declared)
-            resolver.note_binding(token, declared)
+            resolver.note_binding(declared, declared)?
+            resolver.note_binding(token, declared)?
         }
         if named.iter().find(|each| each.source.param() == position) is Some(first) {
             let first = resolver.at(first.node)
-            fail resolver.error(.Resolve(.WrittenTwice(at:, first:)))
+            fail .Reported(resolver.error(.Resolve(.WrittenTwice(at:, first:)))?)
         }
-        if refused(resolver, params, node, names_inner, position) is Some(why) {
-            fail resolver.error(.Borrow(.From(why:, at:)))
+        if refused(resolver, params, node, names_inner, position)? is Some(why) {
+            fail .Reported(resolver.error(.Borrow(.From(why:, at:)))?)
         }
         let source = if names_inner {
             ResultSource.Inner(position)
         } else {
             ResultSource.Param(position)
         }
-        named.push((source:, node: written))
+        named.push((source:, node: written))?
     }
     named.as_mut_slice().sort_by_key(|it| it.source.param())
-    let sources = named.iter().map(|each| each.source).collect(resolver.program.heap)
-    let nodes = named.iter().map(|each| each.node).collect(resolver.program.heap)
-    let sources = resolver.program.types.result_sources.intern(&sources)
+    let sources = named.iter().map(|each| each.source).collect(resolver.program.heap)?
+    let nodes = named.iter().map(|each| each.node).collect(resolver.program.heap)?
+    let sources = resolver.program.types.result_sources.intern(&sources)?
     Ok(Some(NamedSources(sources:, nodes: nodes.move())))
 }
 
@@ -136,18 +136,24 @@ fn refused(
     node: NodeId,
     names_inner: bool,
     position: usize,
-) -> Option<FromWhy> {
+) -> Result<Option<FromWhy>, OutOfMemory> {
     if position >= params.names.len() {
         let effect_def = params.effects[position - params.names.len()]
-        return names_inner.then(|| FromWhy.InnerEffect(effect_def))
+        return Ok(names_inner.then(|| FromWhy.InnerEffect(effect_def)))
     }
     let is_self = position == 0 && resolver.token_text(resolver.first_token(node)) == "self"
     if is_self && params.of == .Operation {
-        return Some(.Implementation)
+        return Ok(Some(.Implementation))
     }
     match resolver.program.types[params.tys[position]] {
-        .Ref(..) | .Error => None,
-        _ => names_inner.then(|| FromWhy.InnerByValue(resolver.symbol(resolver.first_token(node)))),
+        .Ref(..) | .Error => Ok(None),
+        _ => Ok(
+            if names_inner {
+                Some(FromWhy.InnerByValue(resolver.symbol(resolver.first_token(node))?))
+            } else {
+                None
+            },
+        ),
     }
 }
 
@@ -158,13 +164,13 @@ local fn held_sources(
     from: NodeList,
     named: Option<NamedSources>,
     types: DeclaredTypes,
-) -> Result<Id<[ResultSource]>, Reported> {
+) -> Result<Id<[ResultSource]>, Stopped> {
     let program = &mut *resolver.program
     let NamedSources(sources:, nodes:) = (named.move() else {
-        let meant = sources_meant(program, types.params, types.ret, types.of)
-        return Ok(program.types.result_sources.intern(&meant))
+        let meant = sources_meant(program, types.params, types.ret, types.of)?
+        return Ok(program.types.result_sources.intern(&meant)?)
     })
-    let fault = fault_of(program, &program.types.result_sources[sources], types) else {
+    let fault = fault_of(program, &program.types.result_sources[sources], types)? else {
         return Ok(sources)
     }
     let whole = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
@@ -173,7 +179,7 @@ local fn held_sources(
         .NoReference(nth:, ty:) => (why: .NoReference(ty), at: resolver.at(nodes[nth])),
         .Known => (why: .Known, at: whole),
     }
-    fail resolver.error(.Borrow(.From(why:, at:)))
+    fail .Reported(resolver.error(.Borrow(.From(why:, at:)))?)
 }
 
 /// Reports a declaration of the parameters `params`, of the types `tys`, and the result `returned`, which
@@ -185,25 +191,25 @@ local fn reports_several(
     tys: TysId,
     returned: Returned,
     sources: Id<[ResultSource]>,
-) -> bool {
-    let ret = returned.ret else { return false }
+) -> Result<bool, OutOfMemory> {
+    let ret = returned.ret else { return Ok(false) }
     if !returned.from.is_empty() {
-        return false
+        return Ok(false)
     }
     let program = &mut *resolver.program
     mut sure = Vec<ResultSource>.new(program.heap)
     for source in &program.types.result_sources[sources] {
-        if surely_refers(program, program.types.lists[tys][source.param()]) {
-            sure.push(*source)
+        if surely_refers(program, program.types.lists[tys][source.param()])? {
+            sure.push(*source)?
         }
     }
     if sure.len() <= 1 {
-        return false
+        return Ok(false)
     }
-    let sources = program.types.result_sources.intern(&sure)
+    let sources = program.types.result_sources.intern(&sure)?
     let file = resolver.scope.file
-    resolver.error(.Borrow(.SeveralSources(file:, params:, ret:, sources:))).drop()
-    true
+    resolver.error(.Borrow(.SeveralSources(file:, params:, ret:, sources:)))?.drop()
+    Ok(true)
 }
 
 /// What the result of a `fn` type depends on, whose parameters `params` have the types `tys`, with that of what
@@ -215,7 +221,7 @@ local fn fn_from(
     returned: Returned,
     named_as: FromParams,
     types: FnTypes,
-) -> Result<FnSources, Reported> {
+) -> Result<FnSources, Stopped> {
     let FromParams(names:, tys:, ..) = named_as
     let named = named_sources(resolver, returned.from, named_as)?
     let sources = match &named {
@@ -227,7 +233,7 @@ local fn fn_from(
         let sources = &resolver.program.types.result_sources[sources]
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
-            fail resolver.error(.Borrow(.From(why: .Unnamed, at:)))
+            fail .Reported(resolver.error(.Borrow(.From(why: .Unnamed, at:)))?)
         }
     }
     let module = resolver.scope.module
@@ -237,29 +243,34 @@ local fn fn_from(
         if named is Some(_) || names.len() > 1 {
             declarations.fn_types.push(
                 FnTypeWritten(types:, params:, returned:, named: named.move(), module:),
-            )
+            )?
         }
         let written = OpenFn(params: types.params, ret: types.ret, from:)
-        return Ok(.Open(resolver.program.types.open_fns.intern(written)))
+        return Ok(.Open(resolver.program.types.open_fns.intern(written)?))
     }
     let written = DeclaredTypes.of_fn(&tys[..names.len()], types.ret)
     let sources = held_sources(resolver, returned.from, named.move(), written)?
-    reports_several(resolver, params, types.params, returned, sources).drop()
+    reports_several(resolver, params, types.params, returned, sources)?.drop()
     Ok(.Settled(sources))
 }
 
 /// Tells what is wrong with the `fn` types that the declarations write, `written`.
-pub fn hold_fn_types(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
+pub fn hold_fn_types(
+    resolver: &mut Resolver,
+    written: Vec<FnTypeWritten>,
+) -> Result<(), OutOfMemory> {
     for each in written.move() {
         let FnTypeWritten(types:, params:, returned:, named:, module:) = each.move()
         resolver.scope = Scope.of_module(resolver.program, module)
         let tys = Vec.from_slice(
             resolver.program.heap,
             &resolver.program.types.lists[types.params][..params.len()],
-        )
+        )?
         let written = DeclaredTypes.of_fn(&tys, types.ret)
-        if held_sources(resolver, returned.from, named.move(), written) is Ok(sources) {
-            reports_several(resolver, params, types.params, returned, sources).drop()
+        if or_reported(held_sources(resolver, returned.from, named.move(), written))? is
+                Ok(sources) {
+            reports_several(resolver, params, types.params, returned, sources)?.drop()
         }
     }
+    Ok(())
 }

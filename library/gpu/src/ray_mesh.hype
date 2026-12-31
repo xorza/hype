@@ -62,7 +62,11 @@ impl RayMesh {
         let shape = RayShape.Mesh(
             MeshShape(vertices: vertices_max, triangles: triangles_max, hits:),
         )
-        let (handle:, place:) = device.take_rays(&shape)?
+        device.expect()?
+        let (handle:, place:) = device.take_rays(&shape) catch error {
+            device.forget()
+            fail error
+        }
         Ok(RayMesh(device:, handle:, place:, options:))
     }
 }

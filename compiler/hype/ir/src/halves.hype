@@ -16,17 +16,17 @@ impl Halves {
         lhs: ValueId,
         rhs: ValueId,
         origin: Id<Origin>,
-    ) -> Self {
+    ) -> Result<Self, OutOfMemory> {
         mut push = |op: Op, class: Class| function.insts.push(Inst(op:, class:, origin:))
         match arch {
             .X86_64 => {
-                let call = push(.MulWide(lhs:, rhs:), .Nothing)
-                let low = push(.Given(call:, nth: 0), .Word)
-                Halves(low:, high: push(.Given(call:, nth: 1), .Word))
+                let call = push(.MulWide(lhs:, rhs:), .Nothing)?
+                let low = push(.Given(call:, nth: 0), .Word)?
+                Ok(Halves(low:, high: push(.Given(call:, nth: 1), .Word)?))
             },
             .Aarch64 => {
-                let high = push(.MulHigh(lhs:, rhs:), .Word)
-                Halves(high:, low: push(.Int(op: .MulWrapping, ty: U64, lhs:, rhs:), .Word))
+                let high = push(.MulHigh(lhs:, rhs:), .Word)?
+                Ok(Halves(high:, low: push(.Int(op: .MulWrapping, ty: U64, lhs:, rhs:), .Word)?))
             },
         }
     }

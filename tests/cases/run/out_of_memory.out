@@ -1,0 +1,4 @@
+1
+--- stderr
+error: there is no more memory
+--- status 1

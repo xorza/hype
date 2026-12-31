@@ -91,9 +91,9 @@ impl Memory {
             let layout = layout(self.program, local.ty) else {
                 panic("a type in a checked body has a layout")
             }
-            if self.push(layout) is Err(_) {
-                self.stack.leave(first)
-                fail Full()
+            let _ = self.push(layout) catch why {
+                self.stack.leave(first)?
+                fail why
             }
         }
         Ok(first)
@@ -101,7 +101,7 @@ impl Memory {
 
     /// Ends the innermost call, whose slots are those from `first` on. A pointer to one of them
     /// reaches nothing from here.
-    local fn leave(self: &mut Self, first: usize) {
+    local fn leave(self: &mut Self, first: usize) -> Result<(), OutOfMemory> {
         for nth in first..self.stack.live_count {
             self.end_life(.Stack(SlotId.new(nth)))
         }
@@ -139,7 +139,7 @@ impl Memory {
     }
 
     /// The word a pointer is written as: its identity above, its offset below.
-    fn word_of(self: &mut Self, pointer: Pointer) -> u64 {
+    fn word_of(self: &mut Self, pointer: Pointer) -> Result<u64, OutOfMemory> {
         let base = pointer.base
         let is_ended = self.range(pointer.start(), 0) is Err(_)
         let known = match base {
@@ -153,17 +153,17 @@ impl Memory {
             self.identity_count += 1
             // One that names nothing is of what ended.
             if !is_ended {
-                self.named.insert(identity, base)
+                self.named.insert(identity, base)?
                 match base {
                     .Stack(_) | .Heap(_) => self.slot_mut(base).identity = Some(identity),
-                    _ => self.of_data.insert(base, identity),
+                    _ => self.of_data.insert(base, identity)?,
                 }
             }
             identity
         }
         // It lies in what it names, and none of that is as large.
         assert(pointer.offset >> 32 == 0)
-        u64.from(identity) << 32 | pointer.offset
+        Ok(u64.from(identity) << 32 | pointer.offset)
     }
 
     /// What a pointer written as `word` points to.
@@ -189,16 +189,16 @@ impl Memory {
     local fn heap_alloc(self: &mut Self, layout: Layout) -> Result<Pointer, Full> {
         let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
         if !is_power || layout.align > HEAP_ALIGN_MAX {
-            fail Full()
+            fail .Full
         }
         let room = HEAP_BYTES_MAX - self.heap_bytes
         if room < BLOCK_BYTES || layout.size > room - BLOCK_BYTES {
-            fail Full()
+            fail .Full
         }
         self.heap_bytes += layout.size + BLOCK_BYTES
         self.work += layout.size
         let id = self.heap_free.pop() else {
-            self.heap.push(Allocation.new(self.on))
+            self.heap.push(Allocation.new(self.on))?
             AllocationId.new(self.heap.len() - 1)
         }
         let life = self.begin_life()
@@ -206,7 +206,7 @@ impl Memory {
         let block = &mut self.heap[id.index()]
         assert(block.buffer.len() == 0)
         assert(block.slot.identity is None)
-        block.buffer.resize(size)
+        block.buffer.resize(size)?
         block.slot.size = layout.size
         block.slot.align = layout.align
         block.slot.life = life
@@ -232,7 +232,7 @@ impl Memory {
         block.slot.size = 0
         // Its buffer goes: a block freed may be the largest the run had.
         block.buffer = Buffer.new(self.on)
-        self.heap_free.push(id)
+        self.heap_free.push(id)?
         Ok(())
     }
 
@@ -374,7 +374,7 @@ impl Memory {
             self.work = !0
             return Ok(())
         }
-        out.push_all(bytes)
+        out.push_all(bytes)?
         self.work += size
         Ok(())
     }
@@ -454,7 +454,7 @@ impl Memory {
     /// and one of a pointer too.
     local fn copied_out(self: &Self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
         let range = self.range(at, size)?
-        mut out = Vec.from_slice(self.on, &self.bytes_of(at.base)[range.start()..range.end()])
+        mut out = Vec.from_slice(self.on, &self.bytes_of(at.base)[range.start()..range.end()])?
         // Those of a reference in data are zeros there.
         if self.marks_of(at.base) is Some(marks) {
             for nth in 0..out.len() {
@@ -594,7 +594,7 @@ impl Memory {
             return self.write(at, POINTER_SIZE, pointer.offset)
         }
         let range = self.written(at, POINTER_SIZE)?
-        let word = self.word_of(pointer)
+        let word = self.word_of(pointer)?
         self.buffer_mut(at.base).put_pointer(range, word, 0)
         Ok(())
     }
@@ -624,7 +624,7 @@ impl Memory {
         written.copy_from(bytes, marks, dest)
         // Data has zeros where a pointer is, and may be copied from the middle of one on.
         for link in Memory.links_in(self.program, from, size) {
-            let word = self.word_of(Pointer.into_data(link.target, link.offset))
+            let word = self.word_of(Pointer.into_data(link.target, link.offset))?
             let start = max(link.at, from.offset)
             let end = min(link.at + POINTER_SIZE, from.offset + size)
             let first = dest.start() + usize.from(start - from.offset)

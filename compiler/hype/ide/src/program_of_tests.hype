@@ -23,9 +23,9 @@ pub comptime SHAPES: FileId = FileId.new(2)
 
 impl TestProgram {
     /// Of which nothing is checked.
-    pub fn read(self: &Self, heap: Heap) -> Program {
+    pub fn read(self: &Self, heap: Heap) -> Result<Program, OutOfMemory> {
         let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-        mut program = Program.for_editor(heap, target, None)
+        mut program = Program.for_editor(heap, target, None)?
         let place = PackagePlace(
             workspace: None,
             role: .Built,
@@ -33,12 +33,12 @@ impl TestProgram {
             chooser: .Root,
             release: None,
         )
-        let package = program.add_package(file_of(heap, "/w/package.hon", self.manifest), place)
+        let package = program.add_package(file_of(heap, "/w/package.hon", self.manifest)?, place)?
         for (name:, path:, text:) in &[
             (name: "main", path: "/w/src/main.hype", text: self.main),
             (name: "shapes", path: "/w/src/shapes.hype", text: self.shapes),
         ] {
-            program.add_module(package, &[*name], file_of(heap, *path, *text)).drop()
+            program.add_module(package, &[*name], file_of(heap, *path, *text)?)?.drop()
         }
         if self.has_other {
             let place = PackagePlace(
@@ -48,18 +48,18 @@ impl TestProgram {
                 chooser: .Root,
                 release: None,
             )
-            let other = program.add_package(file_of(heap, "/other/package.hon", OTHER), place)
-            program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", FAR)).drop()
-            let name = program.symbols.intern("other")
-            program.add_dependency(package, name, other)
+            let other = program.add_package(file_of(heap, "/other/package.hon", OTHER)?, place)?
+            program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", FAR)?)?.drop()
+            let name = program.symbols.intern("other")?
+            program.add_dependency(package, name, other)?
         }
-        program
+        Ok(program.move())
     }
 
-    pub fn checked(self: &Self, heap: Heap) -> Program {
-        mut program = self.read(heap)
-        check(&mut program)
-        program
+    pub fn checked(self: &Self, heap: Heap) -> Result<Program, OutOfMemory> {
+        mut program = self.read(heap)?
+        check(&mut program)?
+        Ok(program.move())
     }
 }
 

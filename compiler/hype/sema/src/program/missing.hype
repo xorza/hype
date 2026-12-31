@@ -60,15 +60,19 @@ export enum FieldGiven {
 
 /// What is missing in `file` where a place of `within` is wrong, as far as the program is checked, in the order the errors
 /// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
-export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing> {
+export fn missing(
+    program: &Program,
+    file: FileId,
+    within: Span,
+) -> Result<Vec<Missing>, OutOfMemory> {
     mut missing = Vec<Missing>.new(program.heap)
-    let editor = program.editor.as_ref() else { return missing }
+    let editor = program.editor.as_ref() else { return Ok(missing.move()) }
     let record = &editor.record
-    let broken = broken_names(program)
+    let broken = broken_names(program)?
     for nth in 0..program.told.errors().len() {
         let error = &program.told.errors()[nth]
         let (at:, what:) = match *error {
-            .Resolve(.Unresolved(at)) => (at:, what: What.Used(named(program, at))),
+            .Resolve(.Unresolved(at)) => (at:, what: What.Used(named(program, at)?)),
             .Pattern(.NonExhaustive(at:, ..)) => {
                 let arms = record.missing_arms.get(at) else { continue }
                 (at:, what: .Arms(arms))
@@ -78,7 +82,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
                 if program.defs[declared].kind != .Fn {
                     continue
                 }
-                (at:, what: .Functions(Vec.from(program.heap, [declared])))
+                (at:, what: .Functions(Vec.from(program.heap, [declared])?))
             },
             .Check(.MissingField(at:, ..)) => {
                 let fields = record.missing_fields.get(at) else { continue }
@@ -90,7 +94,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             },
             .Effect(.EffectUnnamed(effects:, at:, ..)) => {
                 let used = program.types.effects[effects].iter().map(|used| used.def)
-                (at:, what: .CallEffects(used.move().collect(program.heap)))
+                (at:, what: .CallEffects(used.move().collect(program.heap)?))
             },
             .Check(.NotAwaited(at:, ..)) => (at:, what: .Await),
             .Place(.NotMutable(at:, declared:, ..)) => (at:, what: .Mut(declared.span)),
@@ -100,7 +104,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             at.span.start() <= within.end() &&
             at.span.end() >= within.start() &&
             !program.sources.ast(file).is_broken(at.span)
-        if !is_here || !program.told.instances_of(nth, program.heap).is_empty() {
+        if !is_here || !program.told.instances_of(nth, program.heap)?.is_empty() {
             continue
         }
         if error.missing_name(program) is Some(name) && broken.contains(&name) {
@@ -112,7 +116,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
                     Some(Missing(at: before, what: .Functions(all), ..)) &&
                 *before == at.span {
             let after = functions[0]
-            all.insert(all.as_slice().count_before(|def| def.index() < after.index()), after)
+            all.insert(all.as_slice().count_before(|def| def.index() < after.index()), after)?
             continue
         }
         if &what is .Fields(_) &&
@@ -120,10 +124,10 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
                 *before == at.span {
             continue
         }
-        let Diagnostic(message:, ..) = error.diagnostic(program)
-        missing.push(Missing(at: at.span, message: message.move(), what: what.move()))
+        let Diagnostic(message:, ..) = error.diagnostic(program)?
+        missing.push(Missing(at: at.span, message: message.move(), what: what.move()))?
     }
-    missing
+    Ok(missing.move())
 }
 
 /// What the effects of the function `user` are written on: itself, or the `impl` whose operation it is.

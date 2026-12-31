@@ -53,11 +53,11 @@ pub enum BorrowError {
 }
 
 impl BorrowError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .LentConflict(at:, access:, lent:) => {
-                notes = note(program, "lent here", lent.at)
+                notes = note(program, "lent here", lent.at)?
                 let does = match access {
                     .Read => "reads it",
                     .Assign => "assigns to it",
@@ -68,53 +68,53 @@ impl BorrowError {
                 }
                 let message = String.from(
                     program.heap,
-                    "${lent_place(program, lent)} is lent${lent_as(lent)}, and the loan is still used: this ${does}",
-                )
+                    "${lent_place(program, lent)?} is lent${lent_as(lent)}, and the loan is still used: this ${does}",
+                )?
                 (message: message.move(), location: at)
             },
             .EndedWhileLent(lent:, ended:, outlived:, uncopied:) => {
-                let place = lent_place(program, lent)
+                let place = lent_place(program, lent)?
                 let message = match outlived {
                     .Use => String.from(
                         program.heap,
                         "${place} ends while a reference to it is still used",
-                    ),
+                    )?,
                     .ResultTy => String.from(
                         program.heap,
                         "the result refers to ${place}, which ends with the call",
-                    ),
+                    )?,
                     .Pointer => String.from(
                         program.heap,
                         "${place} ends while a raw pointer to it is kept",
-                    ),
+                    )?,
                     .Constant => String.from(
                         program.heap,
                         "${place} ends, and a reference to it is given for a type that an `impl` gives as one to constant data",
-                    ),
+                    )?,
                 }
                 notes = match ended {
-                    .Scope(at) => note(program, "it ends here", at),
+                    .Scope(at) => note(program, "it ends here", at)?,
                     .Statement(at:, is_text: true) => note(
                         program,
                         "a text with `\${…}` ends with its statement: `String.from` keeps it",
                         at,
-                    ),
+                    )?,
                     .Statement(at:, is_text: false) =>
-                        note(program, "a value in no place ends with its statement", at),
+                        note(program, "a value in no place ends with its statement", at)?,
                 }
                 if uncopied is Some(ty) {
                     let message = if program.types[ty] is .Closure(..) {
                         String.from(
                             program.heap,
                             "a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`",
-                        )
+                        )?
                     } else {
                         String.from(
                             program.heap,
-                            "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)} is not",
-                        )
+                            "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)?} is not",
+                        )?
                     }
-                    notes.push(Note(message: message.move(), location: None))
+                    notes.push(Note(message: message.move(), location: None))?
                 }
                 (message: message.move(), location: lent.at)
             },
@@ -127,7 +127,7 @@ impl BorrowError {
                     message: String.from(
                         program.heap,
                         "a reference from `${program.symbols[stored]}` is stored in what `${program.symbols[owner]}` reaches, which no ${kind} can show: the ${body} returns a new value instead",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -147,17 +147,17 @@ impl BorrowError {
                         _ if place == 0 => "",
                         1 => " or ",
                         _ => ", ",
-                    })
-                    names.append("`${text_at(program, at)}`")
-                    for shown in note(program, "one that it may borrow from", at) {
-                        notes.push(shown.move())
+                    })?
+                    names.append("`${text_at(program, at)}`")?
+                    for shown in note(program, "one that it may borrow from", at)? {
+                        notes.push(shown.move())?
                     }
                 }
                 (
                     message: String.from(
                         program.heap,
                         "the result may borrow from ${names}: `from` after its type says which",
-                    ),
+                    )?,
                     location: program.node_location(file, ret),
                 )
             },
@@ -166,39 +166,39 @@ impl BorrowError {
                     .NoParam(name) => String.from(
                         program.heap,
                         "the function has no parameter `${program.symbols[name]}`",
-                    ),
+                    )?,
                     .NoResult => String.from(
                         program.heap,
                         "the type of the result writes no reference, so it borrows from nothing",
-                    ),
+                    )?,
                     .NoReference(ty) => String.from(
                         program.heap,
                         "`${ty_name(program, ty)}` holds no reference for the result to borrow from",
-                    ),
+                    )?,
                     .Implementation => String.from(
                         program.heap,
                         "an operation's result borrows nothing from the implementation, which whoever calls it does not know",
-                    ),
+                    )?,
                     .InnerEffect(effect_def) => String.from(
                         program.heap,
                         "`inner` names what a parameter refers to, and `${program.name(effect_def)}` is an effect",
-                    ),
+                    )?,
                     .InnerByValue(name) => String.from(
                         program.heap,
                         "`${program.symbols[name]}` is given by value, and lends what it refers to with no `inner`",
-                    ),
+                    )?,
                     .StaticBeside => String.from(
                         program.heap,
                         "`static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well",
-                    ),
+                    )?,
                     .Known => String.from(
                         program.heap,
                         "a result with no `from` borrows from the same, so none is written",
-                    ),
+                    )?,
                     .Unnamed => String.from(
                         program.heap,
                         "a parameter of a `fn` type has a name only for `from` to name it",
-                    ),
+                    )?,
                 },
                 location: at,
             ),
@@ -233,7 +233,7 @@ impl BorrowError {
                     message: String.from(
                         program.heap,
                         "the result refers to `${program.symbols[from]}`, and ${rule}${unless}",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -242,15 +242,15 @@ impl BorrowError {
                     .Param(name) => String.from(
                         program.heap,
                         "the result reaches what `${program.symbols[name]}` holds, through which a caller could store a shorter reference there, and no signature can show that",
-                    ),
+                    )?,
                     .Constant => String.from(
                         program.heap,
                         "the result reaches constant data, through which a caller could store a shorter reference there, and no signature can show that",
-                    ),
+                    )?,
                     .Itself => String.from(
                         program.heap,
                         "two parts of the result reach the same reference, through which a caller could store a shorter one for the other, and no signature can show that",
-                    ),
+                    )?,
                 },
                 location: at,
             ),
@@ -258,11 +258,11 @@ impl BorrowError {
                 message: String.from(
                     program.heap,
                     "a reference from `${program.symbols[from]}` is given for a type that an `impl` gives as one to constant data",
-                ),
+                )?,
                 location: at,
             ),
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
@@ -381,7 +381,7 @@ pub enum FromWhy {
 
 /// What is lent as the source writes it, where that is one line: the place shown under the error
 /// has the rest.
-fn lent_place(program: &Program, lent: Lent) -> String {
+fn lent_place(program: &Program, lent: Lent) -> Result<String, OutOfMemory> {
     if lent.place is Some(place) {
         let text = text_at(program, place)
         if !text.contains('\n') {

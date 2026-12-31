@@ -17,7 +17,7 @@ use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
 use transport.{Over, Transport}
-use way.Way
+use way.{Http, Way}
 use web.Web
 
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
@@ -43,11 +43,11 @@ export async fn serve{Clock, Net, Random, Tasks}(
     handler: &async fn{dyn Web}(Request) + Sync,
 ) -> Result<(), NetError> {
     let limits = &limits
-    let stop = Stop.new(heap)
+    let stop = Stop.new(heap)?
     let both = Tasks.race(
         async || {
             mut result: Result<(), NetError> = Ok(())
-            Tasks.each(
+            let each = Tasks.each(
                 heap,
                 limits.connection_count_max,
                 async || {
@@ -90,19 +90,23 @@ export async fn serve{Clock, Net, Random, Tasks}(
                         return
                     }
                     let end = End.Server(limits:, stop: &stop)
-                    if transport.is_of_two(heap) {
-                        let http = Mux.new(heap, transport.move(), end, Clock.now())
-                        attend_all(heap, &http, refused, handler).await()
-                        http.part().await()
-                        http.move().close()
+                    let http = Http.new(heap, transport.move(), end) catch _ {
+                        refused(Refused(peer:, error: .OutOfMemory))
                         return
                     }
-                    let http = Connection.new(heap, transport.move(), end)
-                    attend(heap, &http, refused, handler).await()
+                    match &http {
+                        .One(http) => if attend(heap, http, refused, handler).await() is Err(_) {
+                            refused(Refused(peer:, error: .OutOfMemory))
+                        },
+                        .Two(http) => attend_all(heap, http, refused, handler).await(),
+                    }
                     http.part().await()
                     http.move().close()
                 },
             ).await()
+            if each is Err(_) {
+                result = Err(.OutOfMemory)
+            }
             result
         },
         async || {
@@ -120,7 +124,7 @@ async fn attend{Web}(
     http: &Connection,
     refused: &fn(Refused) + Sync,
     handler: &async fn{dyn Web}(Request) + Sync,
-) {
+) -> Result<(), OutOfMemory> {
     mut is_first = true
     Net.serve{Clock, Random, Tasks}(
         heap,
@@ -143,14 +147,14 @@ async fn attend_all{Web}(
     refused: &fn(Refused) + Sync,
     handler: &async fn{dyn Web}(Request) + Sync,
 ) {
-    Tasks.join(
-        async || http.run().await(),
-        async || Net.serve{Clock, Random, Tasks}(
+    Tasks.join(async || http.run().await(), async || {
+        let served = Net.serve{Clock, Random, Tasks}(
             heap,
             HELD_COUNT_MAX,
             async || {
                 loop {
-                    match http.next_request().await()? {
+                    let next = http.next_request().await() else { return None }
+                    match next.move() {
                         .Asked(nth:, asked:) => {
                             let way = Way.Two(http:, place: nth)
                             return Some(Request.new(way, asked.move(), Headers.new(heap)))
@@ -160,8 +164,12 @@ async fn attend_all{Web}(
                 }
             },
             handler,
-        ).await(),
-    ).await()
+        ).await()
+        // Nobody takes the requests that come from here on.
+        if served is Err(_) {
+            http.break_off(.OutOfMemory)
+        }
+    }).await()
         .drop()
     if http.broken_by() is Some(error) && error != .Net(.Stopped) {
         refused(Refused(peer: http.peer(), error:))

@@ -52,7 +52,7 @@ impl Bench {
     ) -> Result<Vec<T>, GpuError> {
         let copy: Buffer<T> = self.buffer(len, .Readback)?
         self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
-        mut values = Vec.filled(self.heap, len, empty)
+        mut values = Vec.filled(self.heap, len, empty)?
         copy.read(0, &mut values)
         Ok(values.move())
     }
@@ -67,7 +67,7 @@ impl Bench {
     ) -> Result<Vec<T>, GpuError> {
         let copy: Buffer<T> = self.buffer(len, .Readback)?
         self.run(|commands| commands.read_texture(texture, region, &copy))?
-        mut values = Vec.filled(self.heap, len, empty)
+        mut values = Vec.filled(self.heap, len, empty)?
         copy.read(0, &mut values)
         Ok(values.move())
     }

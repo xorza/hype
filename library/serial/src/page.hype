@@ -91,6 +91,7 @@ impl<A: Alloc + Copy> Page<A> {
     pub fn close(self: &mut Self, bracket: &Str) {
         self.depth -= 1
         if replace(&mut self.held, None) is Some(held) {
+            self.out.lack(&held.items)
             self.out.append(held.items.as_str())
         } else if !self.is_first {
             if self.style.has_last_comma && self.layout == .Pretty {
@@ -141,6 +142,7 @@ impl<A: Alloc + Copy> Page<A> {
 
     fn spill(self: &mut Self) {
         let held = replace(&mut self.held, None) else { return }
+        self.out.lack(&held.items)
         if held.items.as_str().is_empty() {
             return
         }

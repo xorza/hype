@@ -86,6 +86,7 @@ impl Texture {
         options: TextureOptions,
     ) -> Result<Texture, GpuError> from (device, options) {
         options.check()
+        device.expect()?
         // It ends as any does where something of it is refused.
         mut texture = Texture(
             device:,
@@ -167,9 +168,15 @@ impl Texture {
             self.parts.place = Some(device.place_image(self.parts.image)?)
             self.parts.view = device.driver.new_view(self)?
             if options.is_drawn_to {
+                let count = options.shape.layers() * options.levels
+                self.pictures.reserve(usize.from(count))?
                 for layer in 0..options.shape.layers() {
                     for level in 0..options.levels {
-                        let view = device.driver.new_flat_view(self, level, layer)?
+                        device.expect()?
+                        let view = device.driver.new_flat_view(self, level, layer) catch error {
+                            device.forget()
+                            fail error
+                        }
                         self.pictures.push(
                             Picture(
                                 device: device.id(),
@@ -179,7 +186,7 @@ impl Texture {
                                 samples: options.samples,
                                 frame: None,
                             ),
-                        )
+                        )?
                     }
                 }
             }

@@ -25,9 +25,14 @@ struct UseLine {
 impl UseRun {
     /// Those of `text`, which is `use` lines and nothing else, of the file `name`. Its tree, `ast`, has no error.
     /// `None` where they are not in the one style: a name more has others written anew too.
-    export fn new(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option<UseRun> {
-        if text.is_empty() || format(heap, name, ast, text).as_str() != text {
-            return None
+    export fn new(
+        heap: Heap,
+        name: &Str,
+        ast: &Ast,
+        text: &Str,
+    ) -> Result<Option<UseRun>, OutOfMemory> {
+        if text.is_empty() || format(heap, name, ast, text)?.as_str() != text {
+            return Ok(None)
         }
         let items = ast.items()
         mut start = match items.first() {
@@ -42,27 +47,32 @@ impl UseRun {
             } else {
                 text.len()
             }
-            let names = used_names(heap, ast, items[nth])?
+            let names = used_names(heap, ast, items[nth])? else { return Ok(None) }
             let line = &text[at.start()..end]
             lines.push(
                 UseLine(
-                    module: names.module_text(heap, ast, text),
-                    path: names.path(heap, ast, text, names.names[0]),
-                    text: String.from(heap, line),
+                    module: names.module_text(heap, ast, text)?,
+                    path: names.path(heap, ast, text, names.names[0])?,
+                    text: String.from(heap, line)?,
                     is_alone: line.contains("//"),
                 ),
-            )
+            )?
             // A comment on a line of its own, or none on it, ends the run.
             if text[at.end()..end].as_bytes().iter().filter(|byte| **byte == LINE_END).count() > 1 {
                 lines.clear()
                 start = end
             }
         }
-        Some(UseRun(before: String.from(heap, &text[..start]), lines: lines.move()))
+        Ok(Some(UseRun(before: String.from(heap, &text[..start])?, lines: lines.move())))
     }
 
     /// The text with `path` in it, which is not among its names, as [`format`] gives it with a line more.
-    export fn with_name(self: &Self, heap: Heap, name: &Str, path: &Str) -> String {
+    export fn with_name(
+        self: &Self,
+        heap: Heap,
+        name: &Str,
+        path: &Str,
+    ) -> Result<String, OutOfMemory> {
         let module = match path.rfind('.') {
             Some(dot) => &path[..dot + 1],
             None => "",
@@ -71,37 +81,39 @@ impl UseRun {
             .iter()
             .position(|line| !line.is_alone && !module.is_empty() && line.module.as_str() == module)
         mut first = path
-        mut line = String.from(heap, "use ${path}\n")
+        mut line = String.from(heap, "use ${path}\n")?
         if beside is Some(nth) {
             let known = &self.lines[nth]
             if known.path.as_str() < path {
                 first = &known.path
             }
-            let both = String.from(heap, "${known.text}${line}")
-            line = format(heap, name, &Ast.parse(heap, &both), &both)
+            let both = String.from(heap, "${known.text}${line}")?
+            line = format(heap, name, &Ast.parse(heap, &both)?, &both)?
         }
-        mut text = String.from(heap, self.before.as_str())
+        mut text = String.from(heap, self.before.as_str())?
         mut is_put = false
         for nth in 0..self.lines.len() {
             if beside == Some(nth) {
                 continue
             }
             if !is_put && self.lines[nth].path.as_str() > first {
-                text.append(line.as_str())
+                text.append(line.as_str())?
                 is_put = true
             }
-            text.append(self.lines[nth].text.as_str())
+            text.append(self.lines[nth].text.as_str())?
         }
         if !is_put {
-            text.append(line.as_str())
+            text.append(line.as_str())?
         }
-        text
+        Ok(text.move())
     }
 }
 
 comptime LINE_END: u8 = 0x0a
 
-test "a name is put where the whole text written again has it" fn(heap: Heap) {
+test "a name is put where the whole text written again has it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let long =
         "use a.b.{\n    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Cccccccccccccccc,\n    Ddddddddddd,\n}\nuse a.c\n"
     let texts = [
@@ -131,18 +143,20 @@ test "a name is put where the whole text written again has it" fn(heap: Heap) {
         "z.A",
     ]
     for text in &texts {
-        let run = UseRun.new(heap, "a", &Ast.parse(heap, *text), *text) else {
+        let run = UseRun.new(heap, "a", &Ast.parse(heap, *text)?, *text)? else {
             panic("it is in the one style")
         }
         for path in &paths {
-            let more = String.from(heap, "${*text}use ${*path}\n")
+            let more = String.from(heap, "${*text}use ${*path}\n")?
             let more = more.as_str()
             assert(
-                run.with_name(heap, "a", *path) == format(heap, "a", &Ast.parse(heap, more), more),
+                run.with_name(heap, "a", *path)? ==
+                    format(heap, "a", &Ast.parse(heap, more)?, more)?,
             )
         }
     }
     for text in &["", "use b\nuse a\n", "use a"] {
-        assert(UseRun.new(heap, "a", &Ast.parse(heap, *text), *text) is None)
+        assert(UseRun.new(heap, "a", &Ast.parse(heap, *text)?, *text)? is None)
     }
+    Ok(())
 }

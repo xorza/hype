@@ -41,7 +41,7 @@ struct Node {
 }
 
 impl Ranges {
-    pub fn new(heap: Heap, len: u32) -> Ranges {
+    pub fn new(heap: Heap, len: u32) -> Result<Ranges, OutOfMemory> {
         assert(len > 0)
         mut ranges = Ranges(
             len:,
@@ -52,20 +52,20 @@ impl Ranges {
             filled_top: 0,
             used: 0,
         )
-        let place = ranges.new_place()
+        let place = ranges.new_place()?
         ranges.add_free(place, 0, len, None, None)
-        ranges.move()
+        Ok(ranges.move())
     }
 
     /// A range of `len`, or None where no free one is known to be as long. One that is less than an eighth longer may be
     /// passed over.
-    pub fn take(self: &mut Self, len: u32) -> Option<Range> {
+    pub fn take(self: &mut Self, len: u32) -> Result<Option<Range>, OutOfMemory> {
         assert(len > 0)
-        let bin = self.bin_with(bin_above(len))?
+        let bin = self.bin_with(bin_above(len)) else { return Ok(None) }
         let place = self.bins[bin] else { panic("a bin that is marked as filled has nothing") }
         let node = self.nodes[usize.from(place)]
         assert(node.len >= len)
-        let rest = (node.len > len).then(|| self.new_place())
+        let rest = if node.len > len { Some(self.new_place()?) } else { None }
         self.leave_bin(place)
         if rest is Some(rest) {
             self.add_free(rest, node.start + len, node.len - len, Some(place), node.after)
@@ -77,7 +77,7 @@ impl Ranges {
         self.nodes[usize.from(place)].len = len
         self.nodes[usize.from(place)].is_used = true
         self.used += 1
-        Some(Range(start: node.start, node: place))
+        Ok(Some(Range(start: node.start, node: place)))
     }
 
     /// Takes back what `take` gave.
@@ -97,14 +97,14 @@ impl Ranges {
             len += other.len
             before = other.before
             self.leave_bin(place)
-            self.spare.push(place)
+            self.spare_place(place)
         }
         if after is Some(place) && !self.nodes[usize.from(place)].is_used {
             let other = self.nodes[usize.from(place)]
             len += other.len
             after = other.after
             self.leave_bin(place)
-            self.spare.push(place)
+            self.spare_place(place)
         }
         self.add_free(range.node, start, len, before, after)
         if before is Some(place) {
@@ -140,11 +140,11 @@ impl Ranges {
     }
 
     /// A place in `nodes` that no range has.
-    fn new_place(self: &mut Self) -> u32 {
+    fn new_place(self: &mut Self) -> Result<u32, OutOfMemory> {
         if self.spare.pop() is Some(place) {
-            return place
+            return Ok(place)
         }
-        self.spare.reserve(self.nodes.len() + 1)
+        self.spare.reserve(self.nodes.len() + 1)?
         self.nodes.push(
             Node(
                 start: 0,
@@ -155,8 +155,13 @@ impl Ranges {
                 bin_before: None,
                 bin_after: None,
             ),
-        )
-        u32.from(self.nodes.len() - 1)
+        )?
+        Ok(u32.from(self.nodes.len() - 1))
+    }
+
+    /// Has a place in `nodes` for another range.
+    fn spare_place(self: &mut Self, place: u32) {
+        self.spare.push(place) catch _ { unreachable() }
     }
 
     /// Has a free range at `place` in `nodes`.
@@ -258,44 +263,47 @@ test "a bin holds what is between it and the next" {
     }
 }
 
-test "what is given back is one with what is free beside it" fn(heap: Heap) {
-    mut ranges = Ranges.new(heap, 100)
+test "what is given back is one with what is free beside it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut ranges = Ranges.new(heap, 100)?
     let start_of = |range: Option<Range>| range.map(|range| range.start)
-    let a = ranges.take(10) else { panic("there is room") }
-    let b = ranges.take(20) else { panic("there is room") }
-    let c = ranges.take(30) else { panic("there is room") }
+    let a = ranges.take(10)? else { panic("there is room") }
+    let b = ranges.take(20)? else { panic("there is room") }
+    let c = ranges.take(30)? else { panic("there is room") }
     assert(a.start == 0)
     assert(b.start == 10)
     assert(c.start == 30)
     // 40 are left.
-    assert(ranges.take(41) is None)
+    assert(ranges.take(41)? is None)
     ranges.give_back(b)
     // Of the two free ranges it is the shortest that is long enough.
-    assert(start_of(ranges.take(20)) == Some(10))
+    assert(start_of(ranges.take(20)?) == Some(10))
     ranges.give_back(Range(start: 10, node: 1))
     ranges.give_back(a)
     // 0 to 30 are one again.
-    assert(start_of(ranges.take(30)) == Some(0))
+    assert(start_of(ranges.take(30)?) == Some(0))
     assert(!ranges.is_unused())
+    Ok(())
 }
 
 test "ranges are apart and as long as they were asked, whatever is taken and given back" fn{Random}(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // The bound of a bin, so a range of the whole is found: 9 times 2^9.
     comptime LEN = 4608_u32
-    mut ranges = Ranges.new(heap, LEN)
+    mut ranges = Ranges.new(heap, LEN)?
     mut taken = Vec<(range: Range, len: u32)>.new(heap)
-    mut owner = Vec.filled(heap, usize.from(LEN), false)
+    mut owner = Vec.filled(heap, usize.from(LEN), false)?
     for _ in 0..4000_u32 {
         if taken.is_empty() || Random.below(100_u32) < 55 {
             let len = Random.below(120_u32) + 1
-            if ranges.take(len) is Some(range) {
+            if ranges.take(len)? is Some(range) {
                 for at in range.start..range.start + len {
                     assert(!owner[usize.from(at)])
                     owner[usize.from(at)] = true
                 }
-                taken.push((range:, len:))
+                taken.push((range:, len:))?
             }
         } else {
             let at = usize.from(Random.below(u32.from(taken.len())))
@@ -311,6 +319,7 @@ test "ranges are apart and as long as they were asked, whatever is taken and giv
     }
     // All of it is one range again.
     assert(ranges.is_unused())
-    let whole = ranges.take(LEN) else { panic("the block is in pieces") }
+    let whole = ranges.take(LEN)? else { panic("the block is in pieces") }
     assert(whole.start == 0)
+    Ok(())
 }

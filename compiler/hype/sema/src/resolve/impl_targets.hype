@@ -5,7 +5,7 @@ use program.def.{Def, DefId}
 use program.impl_block.{ImplBlock, ImplMark, Owner, OwnerRef}
 use program.member_key.OwnedName
 use program.module.ModuleId
-use program.reported.Reported
+use program.reported.{Stopped, or_reported}
 use program.ty.{Arg, TyId}
 use program.types.NO_ARGS
 use resolve.Resolver
@@ -20,11 +20,11 @@ use types.named_values.names_value
 
 /// Reads the type of every `impl` block, and the header of every impl of a trait with
 /// what it gives the trait's associated types, and [finds](place_items) their functions a place.
-pub fn impl_targets(resolver: &mut Resolver) {
+pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     for block in resolver.program.defs.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         let .Ty(mark:, ..) = of else {
-            trait_header(resolver, block)
+            trait_header(resolver, block)?
             continue
         }
         let scope = resolver.program.defs.impl_generics[block]
@@ -32,50 +32,52 @@ pub fn impl_targets(resolver: &mut Resolver) {
         let .Impl(ty: written, ..) = resolver.node(node) else {
             panic("a block's node is its `impl`")
         }
-        if resolver.is_effect_named(written) {
-            let target = resolver.gathering(
-                block,
-                resolver.scope.known,
-                |resolver| effect_target(resolver, written, mark, &scope, module),
-            )
+        if resolver.is_effect_named(written)? {
+            let target = or_reported(
+                resolver.gathering(
+                    block,
+                    resolver.scope.known,
+                    |resolver| effect_target(resolver, written, mark, &scope, module),
+                ),
+            )?
             resolver.program.defs.impls[block].of = .Ty(mark:, target: .Done(target))
             continue
         }
         // One that is for no type of the module is refused, whatever values it names.
-        resolver.scope.in_header = resolver.is_adt_of(written, module)
+        resolver.scope.in_header = resolver.is_adt_of(written, module)?
         let ty = resolver.gathering(
             block,
             resolver.scope.known,
             |resolver| ty_behind(resolver, written, .Module, .Mark),
-        )
+        )?
         let at = resolver.at(written)
         let target = match mark, resolver.program.types[ty] {
             _, .Error => Err(resolver.assert_reported()),
-            .Own, _ => own_target(resolver, ty, &scope, module, written),
+            .Own, _ => or_reported(own_target(resolver, ty, &scope, module, written))?,
             _, _ if resolver.program.types.facts(ty).holds_error => Err(resolver.assert_reported()),
-            .Lang, .Adt(..) => Err(resolver.error(.Lang(.LangImplOfType(at)))),
-            .Lang, .Tuple(..) => Err(resolver.error(.Trait(.ImplOfTuple(at)))),
+            .Lang, .Adt(..) => Err(resolver.error(.Lang(.LangImplOfType(at)))?),
+            .Lang, .Tuple(..) => Err(resolver.error(.Trait(.ImplOfTuple(at)))?),
             _, _ if resolver.program.sources.core !=
                     Some(resolver.program.sources.modules[module].package) =>
-                Err(resolver.error(.Lang(.LangImplElsewhere(at)))),
-            .Integer, .Param(..) => whole_target(resolver, .Integer, &[.Ty(ty)], at),
+                Err(resolver.error(.Lang(.LangImplElsewhere(at)))?),
+            .Integer, .Param(..) => or_reported(whole_target(resolver, .Integer, &[.Ty(ty)], at))?,
             // A block's parameters would be the type's, and these have none.
             .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
-                Err(resolver.error(.Lang(.LangImplForm(at))))
+                Err(resolver.error(.Lang(.LangImplForm(at)))?)
             } else {
                 Ok(OwnerRef(owner: .Builtin(ty), args: NO_ARGS))
             },
             .Lang, .StrTy => if scope.is_empty() {
                 Ok(OwnerRef(owner: .StrTy, args: NO_ARGS))
             } else {
-                Err(resolver.error(.Lang(.LangImplForm(at))))
+                Err(resolver.error(.Lang(.LangImplForm(at)))?)
             },
-            .Lang, .Slice(elem) => whole_target(resolver, .Slice, &[.Ty(elem)], at),
+            .Lang, .Slice(elem) => or_reported(whole_target(resolver, .Slice, &[.Ty(elem)], at))?,
             .Lang, .ArrayTy(elem:, len:) =>
-                whole_target(resolver, .ArrayTy, &[.Ty(elem), .Value(len)], at),
+                or_reported(whole_target(resolver, .ArrayTy, &[.Ty(elem), .Value(len)], at))?,
             .Lang, .Ptr(mutability:, pointee:) =>
-                whole_target(resolver, .Ptr(mutability), &[.Ty(pointee)], at),
-            .Integer, _ => Err(resolver.error(.Lang(.LangImplForm(at)))),
+                or_reported(whole_target(resolver, .Ptr(mutability), &[.Ty(pointee)], at))?,
+            .Integer, _ => Err(resolver.error(.Lang(.LangImplForm(at)))?),
             .Lang,
             .Int(..) |
             .Unit |
@@ -85,7 +87,7 @@ pub fn impl_targets(resolver: &mut Resolver) {
             .Fn(..) |
             .ExternFn(..) |
             .Param(..) |
-            .Assoc(..) => Err(resolver.error(.Lang(.LangImplForm(at)))),
+            .Assoc(..) => Err(resolver.error(.Lang(.LangImplForm(at)))?),
             .Lang, .Closure(..) => panic("a closure's type is written nowhere"),
             .Lang, .Infer(..) => panic("a type written is stated"),
         }
@@ -96,7 +98,7 @@ pub fn impl_targets(resolver: &mut Resolver) {
 
 /// Finds the functions and the constants of each block a place under their type, where a second one of a
 /// name is reported, and has none. An enum's are named as its variants are, `Shape.Circle`, which come first.
-fn place_items(resolver: &mut Resolver) {
+fn place_items(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     mut variants = Map<OwnedName, Location>.new(resolver.program.heap)
     mut read = Set<DefId>.new(resolver.program.heap)
     for def in resolver.program.defs.ids() {
@@ -112,8 +114,8 @@ fn place_items(resolver: &mut Resolver) {
                 .item(def, name)
                 .map(|operation| resolver.program.def_location(operation)),
             .Adt(def) if resolver.program.defs[def].kind == .Enum => {
-                if read.insert(def) {
-                    name_variants(resolver, def, &mut variants)
+                if read.insert(def)? {
+                    name_variants(resolver, def, &mut variants)?
                 }
                 variants.get(&named).map(|variant| *variant)
             },
@@ -122,19 +124,24 @@ fn place_items(resolver: &mut Resolver) {
         let first = match before {
             Some(_) => before,
             None => resolver.program.members
-                .declare(named, def)
+                .declare(named, def)?
                 .map(|first| resolver.program.def_location(first)),
         }
         if first is Some(first) {
             let at = resolver.program.def_location(def)
-            resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
+            resolver.error(.Resolve(.Redeclared(at:, first:)))?.drop()
         }
     }
+    Ok(())
 }
 
 /// Adds to `names` where each variant of the enum `def` is declared, by its name.
-fn name_variants(resolver: &mut Resolver, def: DefId, names: &mut Map<OwnedName, Location>) {
-    resolver.scope = Scope.of_def(resolver.program, def)
+fn name_variants(
+    resolver: &mut Resolver,
+    def: DefId,
+    names: &mut Map<OwnedName, Location>,
+) -> Result<(), OutOfMemory> {
+    resolver.scope = Scope.of_def(resolver.program, def)?
     let .Enum(variants:, ..) = resolver.node(resolver.program.defs[def].node) else {
         panic("an enum's node is its declaration")
     }
@@ -142,9 +149,10 @@ fn name_variants(resolver: &mut Resolver, def: DefId, names: &mut Map<OwnedName,
         let .Variant(name:, ..) = resolver.node(resolver.nth(variants, nth)) else {
             panic("an enum's variants are variants")
         }
-        let named = OwnedName(owner: .Adt(def), name: resolver.symbol(name))
-        names.insert(named, resolver.at_token(name))
+        let named = OwnedName(owner: .Adt(def), name: resolver.symbol(name)?)
+        names.insert(named, resolver.at_token(name))?
     }
+    Ok(())
 }
 
 /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
@@ -155,18 +163,18 @@ fn effect_target(
     mark: ImplMark,
     scope: &Run,
     module: ModuleId,
-) -> Result<OwnerRef, Reported> {
+) -> Result<OwnerRef, Stopped> {
     let effect_def = effect_named(resolver, node, .Module)?
     let at = resolver.at(node)
     if resolver.program.defs[effect_def].module != module {
         let declared = resolver.program.def_location(effect_def)
-        fail resolver.error(.Trait(.ImplElsewhere(at:, declared:)))
+        fail .Reported(resolver.error(.Trait(.ImplElsewhere(at:, declared:)))?)
     }
     if mark != .Own {
-        fail resolver.error(.Lang(.LangImplOfType(at)))
+        fail .Reported(resolver.error(.Lang(.LangImplOfType(at)))?)
     }
     if !scope.is_empty() {
-        fail resolver.error(.Effect(.EffectBlock(why: .Generic, at:)))
+        fail .Reported(resolver.error(.Effect(.EffectBlock(why: .Generic, at:)))?)
     }
     Ok(OwnerRef(owner: .Effect(effect_def), args: NO_ARGS))
 }
@@ -178,13 +186,13 @@ fn whole_target(
     owner: Owner,
     args: &[Arg],
     at: Location,
-) -> Result<OwnerRef, Reported> {
+) -> Result<OwnerRef, Stopped> {
     let is_whole = args.len() == resolver.scope.generic_scope.len()
-    let args = resolver.program.types.args.intern(args)
+    let args = resolver.program.types.args.intern(args)?
     if is_whole && resolver.program.types.are_params(args) {
         return Ok(OwnerRef(owner:, args:))
     }
-    fail resolver.error(.Lang(.LangImplForm(at)))
+    fail .Reported(resolver.error(.Lang(.LangImplForm(at)))?)
 }
 
 /// The struct or enum a block with no marker is for, `ty`, written at `node` in `module`
@@ -196,22 +204,22 @@ fn own_target(
     scope: &Run,
     module: ModuleId,
     node: NodeId,
-) -> Result<OwnerRef, Reported> {
+) -> Result<OwnerRef, Stopped> {
     let at = resolver.at(node)
     if resolver.program.types.facts(ty).holds_error {
-        fail resolver.assert_reported()
+        fail .Reported(resolver.assert_reported())
     }
     match resolver.program.types[ty] {
         .Adt(def:, args:) => {
             if resolver.program.defs[def].module != module {
                 let declared = resolver.program.def_location(def)
-                fail resolver.error(.Trait(.ImplElsewhere(at:, declared:)))
+                fail .Reported(resolver.error(.Trait(.ImplElsewhere(at:, declared:)))?)
             }
-            if names_value(resolver.program, ty) {
-                fail resolver.error(.Resolve(.ValueInHeader(at)))
+            if names_value(resolver.program, ty)? {
+                fail .Reported(resolver.error(.Resolve(.ValueInHeader(at)))?)
             }
-            if !names_each_param(resolver, args, *scope) {
-                fail resolver.assert_reported()
+            if !names_each_param(resolver, args, *scope)? {
+                fail .Reported(resolver.assert_reported())
             }
             Ok(OwnerRef(owner: .Adt(def), args:))
         },
@@ -230,8 +238,8 @@ fn own_target(
         .Assoc(..) |
         .Fn(..) |
         .ExternFn(..) |
-        .Dyn(..) => fail resolver.error(.Trait(.ImplBuiltin(ty:, at:))),
-        .Tuple(..) => fail resolver.error(.Trait(.ImplOfTuple(at))),
+        .Dyn(..) => fail .Reported(resolver.error(.Trait(.ImplBuiltin(ty:, at:)))?),
+        .Tuple(..) => fail .Reported(resolver.error(.Trait(.ImplOfTuple(at)))?),
         .Error => panic("one that is wrong holds an error"),
         .Infer(..) => panic("a type written is stated"),
         .Closure(..) => panic("a closure's type is written nowhere"),

@@ -38,9 +38,9 @@ pub fn audience_of(program: &Program, def: DefId) -> Audience {
 /// Who sees `def`, a function or a constant: one of a type or of an effect, where it, its owner
 /// and each type that its block's header writes are seen. A built-in type is seen everywhere, and a
 /// trait's items where it is.
-pub fn audience_of_member(program: &Program, def: DefId) -> Audience {
+pub fn audience_of_member(program: &Program, def: DefId) -> Result<Audience, OutOfMemory> {
     let declared = audience_of(program, def)
-    let OwnerRef(owner:, args:) = (owner_ref(program, def) else { return declared })
+    let OwnerRef(owner:, args:) = (owner_ref(program, def) else { return Ok(declared) })
     let package = program.package_of(def)
     let audience = match owner {
         .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),
@@ -97,29 +97,35 @@ pub fn with_args(
     audience: Audience,
     args: ArgsId,
     package: PackageId,
-) -> Audience {
+) -> Result<Audience, OutOfMemory> {
     mut audience = audience
     for arg in &program.types.args[args] {
         if *arg is .Ty(ty) {
-            narrow(program, ty, package, &mut audience)
+            narrow(program, ty, package, &mut audience)?
         }
     }
-    audience
+    Ok(audience)
 }
 
 /// Leaves in `audience` who sees every type `ty` is written with too.
-fn narrow(program: &Program, ty: TyId, package: PackageId, audience: &mut Audience) {
+fn narrow(
+    program: &Program,
+    ty: TyId,
+    package: PackageId,
+    audience: &mut Audience,
+) -> Result<(), OutOfMemory> {
     if program.types[ty] is .Adt(def:, ..) | .Dyn(DynTy(def:, ..)) {
         *audience = with_def(program, *audience, def, package)
     }
     program.types
         .any_part(ty, |part| {
             if part is .Ty(ty) {
-                narrow(program, ty, package, audience)
+                narrow(program, ty, package, audience)?
             }
-            false
-        })
+            Ok(false)
+        })?
         .drop()
+    Ok(())
 }
 
 /// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone: no

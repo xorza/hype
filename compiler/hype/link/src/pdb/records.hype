@@ -54,133 +54,138 @@ impl Records {
         )
     }
 
-    local fn begin(self: &mut Self, kind: usize) {
-        self.start = begin_record(&mut self.file, kind)
+    local fn begin(self: &mut Self, kind: usize) -> Result<(), OutOfMemory> {
+        self.start = begin_record(&mut self.file, kind)?
         if self.count == 0 || self.start - self.stated >= RECORDS_PER_OFFSET {
-            self.offsets.put_u32(FIRST_TYPE + self.count)
-            self.offsets.put_u32(self.start)
+            self.offsets.put_u32(FIRST_TYPE + self.count)?
+            self.offsets.put_u32(self.start)?
             self.stated = self.start
         }
+        Ok(())
     }
 
     /// A name at the end of the record, cut where that would be too long.
-    local fn put_name(self: &mut Self, name: &[u8]) {
+    local fn put_name(self: &mut Self, name: &[u8]) -> Result<(), OutOfMemory> {
         let head_len = self.file.len() - self.start - 2
-        self.file.put_bytes(name_of_record(name, head_len))
+        self.file.put_bytes(name_of_record(name, head_len))?
         self.file.put_u8(0)
     }
 
     /// Ends the record, which is found by its bytes, and gives its number.
-    local fn end(self: &mut Self) -> usize {
-        self.close()
+    local fn end(self: &mut Self) -> Result<usize, OutOfMemory> {
+        self.close()?
         let hash = record_hash(&self.file.bytes[self.start..])
         self.count_one(hash)
     }
 
     /// Ends the record with the name that it is found by.
-    local fn end_by_name(self: &mut Self, name: &[u8]) -> usize {
+    local fn end_by_name(self: &mut Self, name: &[u8]) -> Result<usize, OutOfMemory> {
         let start = self.file.len()
-        self.put_name(name)
+        self.put_name(name)?
         let hash = hash(&self.file.bytes[start..self.file.len() - 1])
-        self.close()
+        self.close()?
         self.count_one(hash)
     }
 
-    fn close(self: &mut Self) {
-        pad(&mut self.file, self.start)
+    fn close(self: &mut Self) -> Result<(), OutOfMemory> {
+        pad(&mut self.file, self.start)?
         end_at(&mut self.file, self.start)
+        Ok(())
     }
 
-    fn count_one(self: &mut Self, hash: u32) -> usize {
-        self.hashes.put_u32(usize.from(hash) % HASH_BUCKETS)
+    fn count_one(self: &mut Self, hash: u32) -> Result<usize, OutOfMemory> {
+        self.hashes.put_u32(usize.from(hash) % HASH_BUCKETS)?
         self.count += 1
-        FIRST_TYPE + self.count - 1
+        Ok(FIRST_TYPE + self.count - 1)
     }
 
     /// The stream of them, whose hashes are the stream `hashes`.
-    local fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec<u8> {
+    local fn stream(self: &Self, heap: Heap, hashes: usize) -> Result<Vec<u8>, OutOfMemory> {
         mut file = File.new(heap)
         // `V80`, the length of this header, the first record and the one past the last, and their bytes.
-        file.put_u32(20_040_203)
-        file.put_u32(56)
-        file.put_u32(FIRST_TYPE)
-        file.put_u32(FIRST_TYPE + self.count)
-        file.put_u32(self.file.len())
-        file.put_u16(hashes)
-        file.put_u16(NO_STREAM)
+        file.put_u32(20_040_203)?
+        file.put_u32(56)?
+        file.put_u32(FIRST_TYPE)?
+        file.put_u32(FIRST_TYPE + self.count)?
+        file.put_u32(self.file.len())?
+        file.put_u16(hashes)?
+        file.put_u16(NO_STREAM)?
         // The bytes of a hash.
-        file.put_u32(4)
-        file.put_u32(HASH_BUCKETS)
+        file.put_u32(4)?
+        file.put_u32(HASH_BUCKETS)?
         // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
-        file.put_u32(0)
-        file.put_u32(self.hashes.len())
-        file.put_u32(self.hashes.len())
-        file.put_u32(self.offsets.len())
-        file.put_u32(self.hashes.len() + self.offsets.len())
-        file.put_u32(0)
+        file.put_u32(0)?
+        file.put_u32(self.hashes.len())?
+        file.put_u32(self.hashes.len())?
+        file.put_u32(self.offsets.len())?
+        file.put_u32(self.hashes.len() + self.offsets.len())?
+        file.put_u32(0)?
         assert(file.len() == 56)
-        file.put_bytes(&self.file.bytes)
-        file.bytes.move()
+        file.put_bytes(&self.file.bytes)?
+        Ok(file.bytes.move())
     }
 
     /// The stream of their hashes.
-    local fn hash_stream(self: Self) -> Vec<u8> {
+    local fn hash_stream(self: Self) -> Result<Vec<u8>, OutOfMemory> {
         mut file = self.hashes.move()
-        file.put_bytes(&self.offsets.bytes)
-        file.bytes.move()
+        file.put_bytes(&self.offsets.bytes)?
+        Ok(file.bytes.move())
     }
 }
 
 /// Fills what started at `start` up to 4 bytes.
-local fn pad(file: &mut File, start: usize) {
+local fn pad(file: &mut File, start: usize) -> Result<(), OutOfMemory> {
     while (file.len() - start) % 4 != 0 {
         let left = 4 - (file.len() - start) % 4
-        file.put_u8(u8.from(LF_PAD0 + left))
+        file.put_u8(u8.from(LF_PAD0 + left))?
     }
+    Ok(())
 }
 
 /// A number of any size.
-local fn put_number(file: &mut File, value: usize) {
+local fn put_number(file: &mut File, value: usize) -> Result<(), OutOfMemory> {
     if value < 0x8000 {
-        file.put_u16(value)
+        file.put_u16(value)?
     } else if value < 1 << 16 {
-        file.put_u16(LF_USHORT)
-        file.put_u16(value)
+        file.put_u16(LF_USHORT)?
+        file.put_u16(value)?
     } else if value < 1 << 32 {
-        file.put_u16(LF_ULONG)
-        file.put_u32(value)
+        file.put_u16(LF_ULONG)?
+        file.put_u32(value)?
     } else {
-        file.put_u16(LF_UQUADWORD)
-        file.put_u64(value)
+        file.put_u16(LF_UQUADWORD)?
+        file.put_u64(value)?
     }
+    Ok(())
 }
 
 /// A number with a sign.
-local fn put_signed(file: &mut File, value: i64) {
+local fn put_signed(file: &mut File, value: i64) -> Result<(), OutOfMemory> {
     if value >= 0 {
         return put_number(file, usize.wrapping_from(value))
     }
-    file.put_u16(LF_QUADWORD)
+    file.put_u16(LF_QUADWORD)?
     file.put_u64(usize.wrapping_from(value))
 }
 
 /// Begins a record: room for its length, and its kind. Gives where it starts.
-local fn begin_record(file: &mut File, kind: usize) -> usize {
+local fn begin_record(file: &mut File, kind: usize) -> Result<usize, OutOfMemory> {
     let start = file.len()
-    file.put_u16(0)
-    file.put_u16(kind)
-    start
+    file.put_u16(0)?
+    file.put_u16(kind)?
+    Ok(start)
 }
 
 /// Ends the record of a symbol that began at `start` with a name, cut where the record would be too
 /// long, and zeros up to 4 bytes.
-local fn end_record(file: &mut File, start: usize, name: &[u8]) {
+local fn end_record(file: &mut File, start: usize, name: &[u8]) -> Result<(), OutOfMemory> {
     let head_len = file.len() - start - 2
-    file.put_bytes(name_of_record(name, head_len))
-    file.put_u8(0)
+    file.put_bytes(name_of_record(name, head_len))?
+    file.put_u8(0)?
     let len = next_multiple(file.len() - start, 4)
-    file.pad_to(start + len)
+    file.pad_to(start + len)?
     end_at(file, start)
+    Ok(())
 }
 
 /// Puts the length of the record at `start`, whole words, before it, which does not count itself.
@@ -196,9 +201,10 @@ local fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
     &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
 }
 
-test "a name is cut to what a record holds" fn(heap: Heap) {
-    let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
+test "a name is cut to what a record holds" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)?
     // Its length, its kind and its end are beside what stands before the name.
     assert(name_of_record(&name, 37).len() == RECORD_LEN_MAX - 37 - 8)
     assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
+    Ok(())
 }

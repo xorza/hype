@@ -49,76 +49,82 @@ local fn signature_len(offset: usize) -> usize {
 /// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
 /// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
 /// mapped to run.
-local fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
+local fn sign{Threads}(
+    heap: Heap,
+    file: &mut File,
+    text_segment_size: usize,
+) -> Result<(), OutOfMemory> {
     let covered = file.len()
     let size = signature_len(covered)
     let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1
 
-    file.put_u32_be(CSMAGIC_EMBEDDED_SIGNATURE)
-    file.put_u32_be(size)
-    file.put_u32_be(1)
+    file.put_u32_be(CSMAGIC_EMBEDDED_SIGNATURE)?
+    file.put_u32_be(size)?
+    file.put_u32_be(1)?
     // The blob of the kind 0, a `CodeDirectory`, starts after this entry.
-    file.put_u32_be(0)
-    file.put_u32_be(SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN)
+    file.put_u32_be(0)?
+    file.put_u32_be(SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN)?
 
-    file.put_u32_be(CSMAGIC_CODEDIRECTORY)
-    file.put_u32_be(size - (SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN))
+    file.put_u32_be(CSMAGIC_CODEDIRECTORY)?
+    file.put_u32_be(size - (SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN))?
     // The version that has the fields below, and the flags of a signature with no signer
     // that a linker made.
-    file.put_u32_be(0x2_0400)
-    file.put_u32_be(0x2_0002)
-    file.put_u32_be(hash_offset)
-    file.put_u32_be(CODE_DIRECTORY_LEN)
+    file.put_u32_be(0x2_0400)?
+    file.put_u32_be(0x2_0002)?
+    file.put_u32_be(hash_offset)?
+    file.put_u32_be(CODE_DIRECTORY_LEN)?
     // No hash of anything but the file's pages.
-    file.put_u32_be(0)
-    file.put_u32_be(hash_count(covered))
-    file.put_u32_be(covered)
-    file.put_u8(u8.from(HASH_LEN))
-    file.put_u8(HASH_SHA256)
-    file.put_u8(0)
-    file.put_u8(u8.from(bits_of(SIGNATURE_PAGE)))
-    file.put_u32_be(0)
+    file.put_u32_be(0)?
+    file.put_u32_be(hash_count(covered))?
+    file.put_u32_be(covered)?
+    file.put_u8(u8.from(HASH_LEN))?
+    file.put_u8(HASH_SHA256)?
+    file.put_u8(0)?
+    file.put_u8(u8.from(bits_of(SIGNATURE_PAGE)))?
+    file.put_u32_be(0)?
     // No scatter and no team, and the 64-bit limit is for a file past 4 GiB.
-    file.put_u32_be(0)
-    file.put_u32_be(0)
-    file.put_u32_be(0)
-    file.put_u64_be(0)
+    file.put_u32_be(0)?
+    file.put_u32_be(0)?
+    file.put_u32_be(0)?
+    file.put_u64_be(0)?
     // The segment that runs, from the file's start, and that it is a program's own.
-    file.put_u64_be(0)
-    file.put_u64_be(text_segment_size)
-    file.put_u64_be(1)
-    file.put_text(SIGNATURE_IDENTIFIER)
+    file.put_u64_be(0)?
+    file.put_u64_be(text_segment_size)?
+    file.put_u64_be(1)?
+    file.put_text(SIGNATURE_IDENTIFIER)?
 
-    let hashes = page_hashes(heap, &file.bytes[..covered])
-    file.put_bytes(&hashes)
+    let hashes = page_hashes(heap, &file.bytes[..covered])?
+    file.put_bytes(&hashes)?
     assert(file.len() == covered + size)
+    Ok(())
 }
 
 /// The hash of each page of `covered`, one after another.
-fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
+fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
     mut runs = Vec<PageRun>.new(heap)
     mut start = 0_usize
     while start < covered.len() {
         let end = min(covered.len(), start + RUN_PAGES * SIGNATURE_PAGE)
         let bytes = &covered[start..end]
         mut hashes = Vec<u8>.new(heap)
-        hashes.reserve(hash_count(bytes.len()) * HASH_LEN)
-        runs.push(PageRun(bytes:, hashes: hashes.move()))
+        hashes.reserve(hash_count(bytes.len()) * HASH_LEN)?
+        runs.push(PageRun(bytes:, hashes: hashes.move()))?
         start = end
     }
     Threads.each(&mut runs, |run| {
         mut start = 0_usize
         while start < run.bytes.len() {
             let end = min(run.bytes.len(), start + SIGNATURE_PAGE)
-            run.hashes.push_all(&digest(&run.bytes[start..end]))
+            run.hashes.push_all(&digest(&run.bytes[start..end]))?
             start = end
         }
-    })
+        Ok(())
+    })?
     mut hashes = Vec<u8>.new(heap)
     for run in &runs {
-        hashes.push_all(&run.hashes)
+        hashes.push_all(&run.hashes)?
     }
-    hashes
+    Ok(hashes.move())
 }
 
 test "a signature has a hash of each 4 KiB and of what is left" fn() {
@@ -130,19 +136,20 @@ test "a signature has a hash of each 4 KiB and of what is left" fn() {
 
 test "the hash of each page is of that page alone, whichever thread made it" fn{Threads}(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     // A run of 256 pages, then a page and a byte, the pages of a run each of its own bytes.
     let size_of = |page: usize| if page < 257 { SIGNATURE_PAGE } else { 1 }
     let byte_of = |page: usize| u8.from(page % 251)
     mut covered = Vec<u8>.new(heap)
     for page in 0_usize..258 {
-        covered.resize(covered.len() + size_of(page), byte_of(page))
+        covered.resize(covered.len() + size_of(page), byte_of(page))?
     }
-    let hashes = page_hashes(heap, &covered)
+    let hashes = page_hashes(heap, &covered)?
     assert(hashes.len() == 258 * HASH_LEN)
     for page in 0_usize..258 {
-        let bytes = Vec.filled(heap, size_of(page), byte_of(page))
+        let bytes = Vec.filled(heap, size_of(page), byte_of(page))?
         let hash = digest(&bytes)
         assert(&hashes[page * HASH_LEN..(page + 1) * HASH_LEN] == &hash)
     }
+    Ok(())
 }

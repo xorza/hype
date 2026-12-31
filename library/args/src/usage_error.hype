@@ -29,6 +29,8 @@ export enum UsageError {
     NotUtf8(index: usize),
     /// What the program itself finds wrong, as two options that exclude each other.
     Other(text: String),
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for UsageError {
@@ -57,7 +59,14 @@ impl Show for UsageError {
             .OneTooMany(text) => out.write("one argument too many: `${text}`"),
             .NotUtf8(index) => out.write("argument ${*index} is not UTF-8"),
             .Other(text) => out.write("${text}"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for UsageError {
+    fn from(_error: OutOfMemory) -> UsageError {
+        UsageError.OutOfMemory
     }
 }
 

@@ -17,27 +17,33 @@ export struct Folder {
 
 impl Folder {
     /// The path of `name` in it, as its file is read, and as that is named.
-    export fn file(self: &Self, heap: Heap, name: &Str) -> (at: String, shown: String) {
-        (at: path.join(heap, &self.at, name), shown: path.join(heap, &self.shown, name))
+    export fn file(
+        self: &Self,
+        heap: Heap,
+        name: &Str,
+    ) -> Result<(at: String, shown: String), OutOfMemory> {
+        Ok((at: path.join(heap, &self.at, name)?, shown: path.join(heap, &self.shown, name)?))
     }
 
-    export fn copy(self: &Self, heap: Heap) -> Folder {
-        Folder(
-            shown: String.from(heap, self.shown.as_str()),
-            at: String.from(heap, self.at.as_str()),
-            real: String.from(heap, self.real.as_str()),
+    export fn copy(self: &Self, heap: Heap) -> Result<Folder, OutOfMemory> {
+        Ok(
+            Folder(
+                shown: String.from(heap, self.shown.as_str())?,
+                at: String.from(heap, self.at.as_str())?,
+                real: String.from(heap, self.real.as_str())?,
+            ),
         )
     }
 
     /// The folder a command names. A path that starts at the current folder is shown without the `./`.
     pub fn asked{Fs}(heap: Heap, folder: &Str, reader: Reader) -> Result<Folder, LoadError> {
-        let folder = path.slashed(heap, folder)
+        let folder = path.slashed(heap, folder)?
         let folder = folder.as_str()
         let real = of_path(heap, folder, Fs.real_path(heap, folder))?
         if reader is .Editor(..) {
-            return Ok(Folder.of_real(heap, real.move()))
+            return Ok(Folder.of_real(heap, real.move())?)
         }
-        Ok(Folder.local(heap, folder_of(folder), real.move()))
+        Ok(Folder.local(heap, folder_of(folder), real.move())?)
     }
 
     /// The folder that the path `to`, written in a file of this one, leads to. A `..` after a name is the folder above what that
@@ -48,12 +54,12 @@ impl Folder {
         to: &Str,
         reader: Reader,
     ) -> Result<Folder, LoadError> {
-        let to = path.slashed(heap, to)
+        let to = path.slashed(heap, to)?
         let to = to.as_str()
-        let written = path.join(heap, &self.shown, to)
+        let written = path.join(heap, &self.shown, to)?
         let real = real_path(heap, &self.real, to)
         let real = of_path(heap, &written, real.move())?
-        Ok(Folder.shown_as(heap, written.move(), real.move(), reader))
+        Ok(Folder.shown_as(heap, written.move(), real.move(), reader)?)
     }
 
     /// The folder `up_count` above this one, whose real path is `real`.
@@ -63,44 +69,61 @@ impl Folder {
         real: &Str,
         up_count: usize,
         reader: Reader,
-    ) -> Folder {
-        mut written = String.from(heap, self.shown.as_str())
+    ) -> Result<Folder, OutOfMemory> {
+        mut written = String.from(heap, self.shown.as_str())?
         for _ in 0..up_count {
-            written = path.join(heap, &written, "..")
+            written = path.join(heap, &written, "..")?
         }
-        Folder.shown_as(heap, written.move(), String.from(heap, real), reader)
+        Folder.shown_as(heap, written.move(), String.from(heap, real)?, reader)
     }
 
     /// The folder at `real`, shown by the shortest path that a reader can tell from the one that is written, `a/../b` as `b`: what
     /// is shown can be opened, so by its real path where a link has the others lead elsewhere.
-    fn shown_as{Fs}(heap: Heap, written: String, real: String, reader: Reader) -> Folder {
+    fn shown_as{Fs}(
+        heap: Heap,
+        written: String,
+        real: String,
+        reader: Reader,
+    ) -> Result<Folder, OutOfMemory> {
         if !(reader is .Editor(..)) {
-            let short = folded(heap, &written)
+            let short = folded(heap, &written)?
             for shown in &[short.as_str(), &written] {
                 // The current folder is the empty path.
-                let found = Fs.real_path(heap, &path.join(heap, ".", *shown))
-                if found == Ok(String.from(heap, real.as_str())) {
+                let found = Fs.real_path(heap, &path.join(heap, ".", *shown)?)
+                if found == Ok(String.from(heap, real.as_str())?) {
                     return Folder.local(heap, *shown, real.move())
                 }
             }
-            let shown = path.slashed(heap, &real)
+            let shown = path.slashed(heap, &real)?
             return Folder.local(heap, &shown, real.move())
         }
         Folder.of_real(heap, real.move())
     }
 
     /// What stands for the folder of a path that leads to nothing.
-    pub fn nowhere(heap: Heap, path: String) -> Folder {
-        Folder(shown: String.from(heap, path.as_str()), at: path.move(), real: String.new(heap))
+    pub fn nowhere(heap: Heap, path: String) -> Result<Folder, OutOfMemory> {
+        Ok(
+            Folder(
+                shown: String.from(heap, path.as_str())?,
+                at: path.move(),
+                real: String.new(heap),
+            ),
+        )
     }
 
     /// The folder of a real path, which is shown by it too.
-    export fn of_real(heap: Heap, real: String) -> Folder {
-        Folder.local(heap, &String.from(heap, real.as_str()), real.move())
+    export fn of_real(heap: Heap, real: String) -> Result<Folder, OutOfMemory> {
+        Folder.local(heap, &String.from(heap, real.as_str())?, real.move())
     }
 
-    fn local(heap: Heap, shown: &Str, real: String) -> Folder {
-        Folder(shown: String.from(heap, shown), at: String.from(heap, shown), real: real.move())
+    fn local(heap: Heap, shown: &Str, real: String) -> Result<Folder, OutOfMemory> {
+        Ok(
+            Folder(
+                shown: String.from(heap, shown)?,
+                at: String.from(heap, shown)?,
+                real: real.move(),
+            ),
+        )
     }
 }
 
@@ -108,31 +131,35 @@ impl Folder {
 struct Parts { root: &Str, names: Vec<&Str> }
 
 impl Parts {
-    fn of(heap: Heap, whole: &Str) -> Parts {
+    fn of(heap: Heap, whole: &Str) -> Result<Parts, OutOfMemory> {
         mut rest = whole
         mut names = Vec<&Str>.new(heap)
         loop {
             let above = path.parent(rest) else { break }
             match path.name(rest) {
-                Some(name) => names.push(name),
+                Some(name) => names.push(name)?,
                 // What ends the path is a `.` or a `..`.
-                None => if (&rest[above.len()..]).contains("..") { names.push("..") },
+                None => if (&rest[above.len()..]).contains("..") { names.push("..")? },
             }
             rest = above
         }
         names.as_mut_slice().reverse()
-        Parts(root: rest, names: names.move())
+        Ok(Parts(root: rest, names: names.move()))
     }
 }
 
 /// The real path of what `written`, read from the folder whose real path is `folder`, leads to.
 fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoError> {
-    let Parts(root:, names:) = Parts.of(heap, written)
-    mut at = if root.is_empty() { String.from(heap, folder) } else { path.join(heap, folder, root) }
+    let Parts(root:, names:) = Parts.of(heap, written)?
+    mut at = if root.is_empty() {
+        String.from(heap, folder)?
+    } else {
+        path.join(heap, folder, root)?
+    }
     mut is_real = root.is_empty()
     for name in &names {
         if *name != ".." {
-            at = path.join(heap, &at, *name)
+            at = path.join(heap, &at, *name)?
             is_real = false
             continue
         }
@@ -140,31 +167,31 @@ fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoEr
             at = Fs.real_path(heap, &at)?
         }
         // Above the root is the root.
-        at = String.from(heap, path.parent(&at) else &at)
+        at = String.from(heap, path.parent(&at) else &at)?
         is_real = true
     }
     if is_real { Ok(at.move()) } else { Fs.real_path(heap, &at) }
 }
 
 /// A path without its `.` parts, nor a name and the `..` after it.
-pub fn folded(heap: Heap, whole: &Str) -> String {
-    let Parts(root:, names:) = Parts.of(heap, whole)
+pub fn folded(heap: Heap, whole: &Str) -> Result<String, OutOfMemory> {
+    let Parts(root:, names:) = Parts.of(heap, whole)?
     mut kept = Vec<&Str>.new(heap)
     for name in &names {
         if *name == ".." && kept.last() is Some(last) && *last != ".." {
             kept.pop().drop()
         } else {
-            kept.push(*name)
+            kept.push(*name)?
         }
     }
-    mut short = String.from(heap, root)
+    mut short = String.from(heap, root)?
     for name in &kept {
-        short = path.join(heap, &short, *name)
+        short = path.join(heap, &short, *name)?
     }
-    short
+    Ok(short.move())
 }
 
-test "a path is folded to its shortest" fn(heap: Heap) {
+test "a path is folded to its shortest" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let paths = [
         (path: "", short: ""),
         (path: ".", short: ""),
@@ -179,6 +206,7 @@ test "a path is folded to its shortest" fn(heap: Heap) {
         (path: "a..b/..c", short: "a..b/..c"),
     ]
     for one in &paths {
-        assert(folded(heap, one.path).as_str() == one.short)
+        assert(folded(heap, one.path)?.as_str() == one.short)
     }
+    Ok(())
 }

@@ -210,13 +210,13 @@ impl Timers {
     }
 }
 
-test "timers come in the order of their times" fn(heap: Heap) {
+test "timers come in the order of their times" fn(heap: Heap) -> Result<(), OutOfMemory> {
     unsafe {
         let nobody = Calls.Task(dangling())
         mut all = Vec<Timer>.new(heap)
         // 7 steps through 101 numbers come to each once, in no order, and to the first ten twice.
         for nth in 0..111_i64 {
-            all.push(Timer.new(nth * 7 % 101, nobody))
+            all.push(Timer.new(nth * 7 % 101, nobody))?
         }
         mut timers = Timers.new()
         assert(timers.first() is None)
@@ -253,4 +253,5 @@ test "timers come in the order of their times" fn(heap: Heap) {
             assert(!timer.is_set)
         }
     }
+    Ok(())
 }

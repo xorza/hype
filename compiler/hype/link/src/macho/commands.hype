@@ -122,10 +122,10 @@ impl Part {
 }
 
 /// A name in the 16 bytes a segment or a section has for one.
-fn name16(file: &mut File, name: &Str) {
+fn name16(file: &mut File, name: &Str) -> Result<(), OutOfMemory> {
     assert(name.len() <= 16)
     let end = file.len() + 16
-    file.put_bytes(name.as_bytes())
+    file.put_bytes(name.as_bytes())?
     file.pad_to(end)
 }
 
@@ -140,133 +140,152 @@ impl Commands {
     }
 
     /// Begins a command by its number, to be ended by [`end`](Commands.end) with what this gives.
-    fn begin(self: &mut Self, command: usize) -> usize {
+    fn begin(self: &mut Self, command: usize) -> Result<usize, OutOfMemory> {
         let start = self.file.len()
-        self.file.put_u32(command)
-        self.file.put_u32(0)
-        start
+        self.file.put_u32(command)?
+        self.file.put_u32(0)?
+        Ok(start)
     }
 
     /// Ends the command that began at `start`: its length is a multiple of 8.
-    fn end(self: &mut Self, start: usize) {
+    fn end(self: &mut Self, start: usize) -> Result<(), OutOfMemory> {
         let end = next_multiple(self.file.len(), 8)
-        self.file.pad_to(end)
+        self.file.pad_to(end)?
         u32.from(end - start).put_le(&mut self.file.bytes[start + 4..])
         self.count += 1
+        Ok(())
     }
 
-    pub fn segment(self: &mut Self, segment: Segment, sections: &[Section]) {
-        let start = self.begin(LC_SEGMENT_64)
+    pub fn segment(
+        self: &mut Self,
+        segment: Segment,
+        sections: &[Section],
+    ) -> Result<(), OutOfMemory> {
+        let start = self.begin(LC_SEGMENT_64)?
         let file = &mut self.file
-        name16(file, segment.name)
-        file.put_u64(segment.addr)
-        file.put_u64(segment.size)
-        file.put_u64(segment.offset)
-        file.put_u64(segment.file_size)
-        file.put_u32(segment.protection)
-        file.put_u32(segment.protection)
-        file.put_u32(sections.len())
-        file.put_u32(segment.flags)
+        name16(file, segment.name)?
+        file.put_u64(segment.addr)?
+        file.put_u64(segment.size)?
+        file.put_u64(segment.offset)?
+        file.put_u64(segment.file_size)?
+        file.put_u32(segment.protection)?
+        file.put_u32(segment.protection)?
+        file.put_u32(sections.len())?
+        file.put_u32(segment.flags)?
         for section in sections {
-            name16(file, section.name)
-            name16(file, segment.name)
-            file.put_u64(section.addr)
-            file.put_u64(section.size)
-            file.put_u32(section.offset)
-            file.put_u32(section.align_bits)
+            name16(file, section.name)?
+            name16(file, segment.name)?
+            file.put_u64(section.addr)?
+            file.put_u64(section.size)?
+            file.put_u32(section.offset)?
+            file.put_u32(section.align_bits)?
             // No relocations: an executable has none.
-            file.put_u32(0)
-            file.put_u32(0)
-            file.put_u32(section.flags)
+            file.put_u32(0)?
+            file.put_u32(0)?
+            file.put_u32(section.flags)?
             // The first indirect symbol of a section of imports is the first there is.
-            file.put_u32(0)
-            file.put_u32(0)
-            file.put_u32(0)
+            file.put_u32(0)?
+            file.put_u32(0)?
+            file.put_u32(0)?
         }
         self.end(start)
     }
 
     /// `LC_UUID`: what the system tells one image from another by, in a crash report and in
     /// what a person allowed a program. Zeros here, which [`link`] fills from the files.
-    pub fn uuid(self: &mut Self) {
-        let start = self.begin(LC_UUID)
+    pub fn uuid(self: &mut Self) -> Result<(), OutOfMemory> {
+        let start = self.begin(LC_UUID)?
         self.uuid_at = self.file.len()
-        self.file.pad_to(self.uuid_at + ID_LEN)
+        self.file.pad_to(self.uuid_at + ID_LEN)?
         self.end(start)
     }
 
     /// The system it is for. No tool is named.
-    pub fn build_version(self: &mut Self, macos: Option<u16>) {
+    pub fn build_version(self: &mut Self, macos: Option<u16>) -> Result<(), OutOfMemory> {
         let version = usize.from(max(macos else 0, MACOS_VERSION)) << 16
         self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])
     }
 
     /// A command of a few numbers.
-    pub fn numbers(self: &mut Self, command: usize, numbers: &[usize]) {
-        let start = self.begin(command)
+    pub fn numbers(self: &mut Self, command: usize, numbers: &[usize]) -> Result<(), OutOfMemory> {
+        let start = self.begin(command)?
         for number in numbers {
-            self.file.put_u32(*number)
+            self.file.put_u32(*number)?
         }
         self.end(start)
     }
 
     /// A command that names a run of `__LINKEDIT`.
-    local fn linkedit(self: &mut Self, command: usize, part: Part) {
+    local fn linkedit(self: &mut Self, command: usize, part: Part) -> Result<(), OutOfMemory> {
         self.numbers(command, &[part.offset, part.size])
     }
 
     /// A command of a few numbers and a text after them.
-    local fn named(self: &mut Self, command: usize, numbers: &[usize], name: &Str) {
-        let start = self.begin(command)
+    local fn named(
+        self: &mut Self,
+        command: usize,
+        numbers: &[usize],
+        name: &Str,
+    ) -> Result<(), OutOfMemory> {
+        let start = self.begin(command)?
         for number in numbers {
-            self.file.put_u32(*number)
+            self.file.put_u32(*number)?
         }
-        self.file.put_text(name)
+        self.file.put_text(name)?
         self.end(start)
     }
 }
 
 /// A name of a C function as a library has it: after an underscore.
-local fn put_c_name(names: &mut File, name: &Str) {
-    names.put_bytes("_".as_bytes())
+local fn put_c_name(names: &mut File, name: &Str) -> Result<(), OutOfMemory> {
+    names.put_bytes("_".as_bytes())?
     names.put_text(name)
 }
 
 /// Puts the header of a file of the kind `kind`, and its commands.
-pub fn put_header(file: &mut File, kind: usize, flags: usize, commands: &Commands) {
-    file.put_u32(MH_MAGIC_64)
-    file.put_u32(CPU_TYPE_ARM64)
+pub fn put_header(
+    file: &mut File,
+    kind: usize,
+    flags: usize,
+    commands: &Commands,
+) -> Result<(), OutOfMemory> {
+    file.put_u32(MH_MAGIC_64)?
+    file.put_u32(CPU_TYPE_ARM64)?
     // Every arm64 processor.
-    file.put_u32(0)
-    file.put_u32(kind)
-    file.put_u32(commands.count)
-    file.put_u32(commands.file.len())
-    file.put_u32(flags)
-    file.put_u32(0)
+    file.put_u32(0)?
+    file.put_u32(kind)?
+    file.put_u32(commands.count)?
+    file.put_u32(commands.file.len())?
+    file.put_u32(flags)?
+    file.put_u32(0)?
     assert(file.len() == HEADER_LEN)
     file.put_bytes(&commands.file.bytes)
 }
 
 impl Symbols {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
         mut names = File.new(heap)
         // A blank and an end first, as Apple's linker starts the names.
-        names.put_text(" ")
-        Symbols(table: File.new(heap), names: names.move())
+        names.put_text(" ")?
+        Ok(Symbols(table: File.new(heap), names: names.move()))
     }
 
     /// A symbol an import, for the loader.
-    local fn of_imports(heap: Heap, object: &Object, libraries: &Libraries) -> Self {
-        mut Symbols(table:, names:) = Symbols.new(heap)
+    local fn of_imports(
+        heap: Heap,
+        object: &Object,
+        libraries: &Libraries,
+    ) -> Result<Self, OutOfMemory> {
+        mut Symbols(table:, names:) = Symbols.new(heap)?
         for import in &object.imports {
-            table.put_u32(names.len())
+            table.put_u32(names.len())?
             // Undefined, in no section, and of the library of this number.
-            table.put_u8(0x01)
-            table.put_u8(0)
-            table.put_u16(libraries.number_of(*import) << 8)
-            table.put_u64(0)
-            put_c_name(&mut names, object.text(import.name))
+            table.put_u8(0x01)?
+            table.put_u8(0)?
+            table.put_u16(libraries.number_of(*import) << 8)?
+            table.put_u64(0)?
+            put_c_name(&mut names, object.text(import.name))?
         }
-        Symbols(table: table.move(), names: names.move())
+        Ok(Symbols(table: table.move(), names: names.move()))
     }
 }

@@ -20,15 +20,16 @@ impl Markers {
     }
 
     /// Adds `marker`, one of the program's own, to `of`, whose others were added just before.
-    pub fn push(self: &mut Self, of: NodeKey, marker: DefId) {
+    pub fn push(self: &mut Self, of: NodeKey, marker: DefId) -> Result<(), OutOfMemory> {
         let start = self.own.len()
-        self.own.push(marker)
+        self.own.push(marker)?
         if self.runs.get_mut(&of) is Some(run) {
             assert(run.end() == start)
             *run = Run.new(run.start(), start + 1)
         } else {
-            self.runs.insert(of, Run.new(start, start + 1))
+            self.runs.insert(of, Run.new(start, start + 1))?
         }
+        Ok(())
     }
 
     /// The run of the program's own that `of` has.

@@ -17,10 +17,11 @@ export enum Reader {
 
 impl Reader {
     /// The text of the file at `path`, where the reader has it.
-    export fn text(self: Self, heap: Heap, path: &Str) -> Option<&Str> {
+    export fn text(self: Self, heap: Heap, path: &Str) -> Result<Option<&Str>, OutOfMemory> {
         match self {
-            .Command | .Formatter => None,
-            .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?),
+            .Command | .Formatter => Ok(None),
+            .Editor(texts:, ..) =>
+                Ok(Some((texts.get(uri.of_path(heap, path)?.as_str()) else { return Ok(None) }))),
         }
     }
 }

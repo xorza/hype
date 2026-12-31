@@ -80,19 +80,19 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from 
 }
 
 /// A sequence of what is in `contents`: rustls' `wrap_in_sequence`.
-pub fn sequence(heap: Heap, contents: &[u8]) -> Vec<u8> {
+pub fn sequence(heap: Heap, contents: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
     let len = contents.len()
     assert(len < TWO_BYTE_DER_SIZE)
-    mut all = Vec.from(heap, [SEQUENCE])
+    mut all = Vec.from(heap, [SEQUENCE])?
     if len > LONG_FORM_LEN_ONE_BYTE_MAX {
-        all.push_all(&[LONG_FORM_LEN_TWO_BYTES, u8.from(len >> 8), u8.wrapping_from(len)])
+        all.push_all(&[LONG_FORM_LEN_TWO_BYTES, u8.from(len >> 8), u8.wrapping_from(len)])?
     } else if len >= usize.from(SHORT_FORM_LEN_MAX) {
-        all.push_all(&[LONG_FORM_LEN_ONE_BYTE, u8.from(len)])
+        all.push_all(&[LONG_FORM_LEN_ONE_BYTE, u8.from(len)])?
     } else {
-        all.push(u8.from(len))
+        all.push(u8.from(len))?
     }
-    all.push_all(contents)
-    all
+    all.push_all(contents)?
+    Ok(all.move())
 }
 
 pub fn byte(input: &mut Reader) -> Result<u8, Error> {
@@ -219,8 +219,8 @@ test "a tag and a length are written in one way alone" {
     assert(expect_tag(&mut Reader.new(&[INTEGER, 0]), SEQUENCE) is Err(.BadDer))
 }
 
-test "a value is as long as its two bytes say" fn(heap: Heap) {
-    mut bytes = Vec.filled(heap, 0xffff + 4, 7_u8)
+test "a value is as long as its two bytes say" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut bytes = Vec.filled(heap, 0xffff + 4, 7_u8)?
     bytes[0] = SEQUENCE
     bytes[1] = 0x82
     bytes[2] = 0xff
@@ -229,6 +229,7 @@ test "a value is as long as its two bytes say" fn(heap: Heap) {
     // The longest that two bytes write is refused, as webpki does.
     bytes[3] = 0xff
     assert(expect_tag(&mut Reader.new(&bytes), SEQUENCE) is Err(.BadDer))
+    Ok(())
 }
 
 test "a bool is one of two values, and false where there is none" {

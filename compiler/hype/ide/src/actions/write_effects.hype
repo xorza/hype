@@ -2,6 +2,7 @@
 
 use actions.rewrite.Rewrite
 use actions.write_parts.value_at
+use no_edit.NoEdit
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.missing.uses_of
@@ -17,7 +18,7 @@ pub fn write_effect(
     used: DefId,
     user: DefId,
     rewrite: &mut Rewrite,
-) -> Result<(), String> {
+) -> Result<(), NoEdit> {
     let heap = program.heap
     let file = program.def_file(user)
     let ast = program.sources.ast(file)
@@ -33,11 +34,11 @@ pub fn write_effect(
         _ => panic("a body uses it"),
     }
     let (at:, text: put) = if ast.list(used_effects).last() is Some(last) {
-        (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}"))
+        (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}")?)
     } else if ast.node(node) is .Test(body:, ..) &&
             ast.tokens().kind_at(ast.first_token(body).index() - 1) == .StrEnd {
         // `test "a" { }`, with no `fn` to say it after.
-        (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() "))
+        (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() ")?)
     } else {
         let before = match ast.list(generics).last() {
             // Its last token may be the `>` of its own bound.
@@ -47,9 +48,9 @@ pub fn write_effect(
                 _ => start,
             },
         }
-        (at: ast.tokens().span(text, before).end(), text: String.from(heap, "{${name}}"))
+        (at: ast.tokens().span(text, before).end(), text: String.from(heap, "{${name}}")?)
     }
-    rewrite.put(Span.new(at, at), put.move())
+    rewrite.put(Span.new(at, at), put.move())?
     rewrite.name(used)
 }
 
@@ -60,7 +61,7 @@ pub fn write_call_effects(
     at: Span,
     effects: &[DefId],
     rewrite: &mut Rewrite,
-) -> Result<(), String> {
+) -> Result<(), NoEdit> {
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let (node:, ..) = (value_at(program, file, at) else { panic("it was offered") })
@@ -69,11 +70,11 @@ pub fn write_call_effects(
     mut put = String.new(program.heap)
     for used in effects {
         let before = if last is None && put.is_empty() { "{" } else { ", " }
-        put.append("${before}${program.name(*used)}")
+        put.append("${before}${program.name(*used)}")?
         rewrite.name(*used)?
     }
     if last is None {
-        put.append("}")
+        put.append("}")?
     }
     let end = ast
         .span(text, match last {
@@ -81,7 +82,7 @@ pub fn write_call_effects(
             None => callee,
         })
         .end()
-    rewrite.put(Span.new(end, end), put.move())
+    rewrite.put(Span.new(end, end), put.move())?
     Ok(())
 }
 

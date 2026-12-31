@@ -59,7 +59,7 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
     inputs(heap, this)?
 
     comptime if target.os == .Windows {
-        assert(status_of_bare(heap, this, "bare") == 5)
+        assert(status_of_bare(heap, this, "bare")? == 5)
         assert(Fs.read_all(heap, "bare")?.is_empty())
     }
 
@@ -136,17 +136,21 @@ fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoErr
     mut child = child.move()
     mut output = String.new(heap)
     mut error = String.new(heap)
-    mut room = Vec.filled(heap, room, 0_u8)
+    mut room = Vec.filled(heap, room, 0_u8) catch why { panic("${why}") }
     loop {
         match child.read{Processes}(&mut room, None) {
-            Ok(ChildRead.Output(count)) => output.append(text_of(&room[..count])),
-            Ok(ChildRead.Error(count)) => error.append(text_of(&room[..count])),
+            Ok(ChildRead.Output(count)) => keep(&mut output, &room[..count]),
+            Ok(ChildRead.Error(count)) => keep(&mut error, &room[..count]),
             Ok(ChildRead.Ended) => break,
             Ok(ChildRead.Late) => panic("late with no time given"),
             Err(why) => panic("${why}"),
         }
     }
     Ok(Given(output: output.move(), error: error.move(), ended: child.move().wait{Processes}()?))
+}
+
+fn keep(text: &mut String, bytes: &[u8]) {
+    text.append(text_of(bytes)) catch why { panic("${why}") }
 }
 
 fn text_of(bytes: &[u8]) -> &Str {
@@ -198,7 +202,7 @@ fn outputs{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError>
 
 /// A child reads what it is given, whether that is one byte or as many as there may be, and need not.
 fn inputs{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
-    let bytes = Vec.filled(heap, INPUT_BYTES_MAX + 1, 0x61_u8)
+    let bytes = Vec.filled(heap, INPUT_BYTES_MAX + 1, 0x61_u8)?
     for len in &[1_usize, INPUT_BYTES_MAX] {
         let streams = Streams.Read(&bytes[..*len])
         let given = given_by(heap, &Command(program: this, args: &["echo"], streams:))?
@@ -251,7 +255,7 @@ fn arguments{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     ]
     mut expected = String.new(heap)
     for arg in &args[1..] {
-        expected.append("[${*arg}]\n")
+        expected.append("[${*arg}]\n")?
     }
     let given = run(heap, this, &args, None)?
     assert(given.output.as_str() == expected.as_str())
@@ -270,7 +274,7 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     ]
     let command = Command(program: this, args: &args, vars: &vars)
     let given = given_by(heap, &command)?
-    let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
+    let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")?
     assert(given.output == expected)
     // One that is set takes the place of the one there is, whose name Windows writes `Path`.
     let vars = [
@@ -434,12 +438,12 @@ fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
     if left == 0 {
         return Ok(())
     }
-    let number = String.from(heap, left)
+    let number = String.from(heap, left)?
     let child = start(this, &["args", &number], None, .Read(&[]))?
     let inner = nest(heap, this, left - 1)
     let given = read(heap, child.move(), 4096)?
     inner?
-    assert(given.output.as_str().trim() == String.from(heap, "[${left}]").as_str())
+    assert(given.output.as_str().trim() == String.from(heap, "[${left}]")?.as_str())
     Ok(())
 }
 
@@ -466,10 +470,10 @@ fn not_started{Out, Processes}(this: &Str) -> Result<(), IoError> {
 /// Starts this program at a path of more units than a call of Windows takes, and in such a folder.
 fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let name = "0123456789012345678901234567890123456789"
-    let folder = String.from(heap, "far/${name}/${name}/${name}/${name}/${name}/${name}/${name}")
+    let folder = String.from(heap, "far/${name}/${name}/${name}/${name}/${name}/${name}/${name}")?
     let folder = folder.as_str()
     Fs.make_folders(folder)?
-    let program = String.from(heap, "${folder}/this.exe")
+    let program = String.from(heap, "${folder}/this.exe")?
     {
         let to = File.open{Fs}(&program, .WriteProgram)?
         defer to.move().close{Fs}()

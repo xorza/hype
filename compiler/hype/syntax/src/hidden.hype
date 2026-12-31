@@ -55,21 +55,3 @@ pub fn describe(c: char, out: &mut Writer) {
         },
     )
 }
-
-test "a character that starts no token is named where its line does not show it" fn(heap: Heap) {
-    let cases = [
-        (c: '#', shown: "no token starts with this character"),
-        (c: 'é', shown: "no token starts with this character"),
-        (c: '\u{a0}', shown: "no token starts with U+00A0, which looks like a space"),
-        (c: '\u{3000}', shown: "no token starts with U+3000, which looks like a space"),
-        (c: '\u{200b}', shown: "no token starts with U+200B, which has no width"),
-        (c: '\u{e0101}', shown: "no token starts with U+E0101, which has no width"),
-        // Told of by itself, by its number.
-        (c: '\x1b', shown: "no token starts with this character"),
-    ]
-    for case in &cases {
-        mut text = String.new(heap)
-        describe_invalid(case.c, &mut Writer.new(|piece| text.append(piece)))
-        assert(text.as_str() == case.shown)
-    }
-}

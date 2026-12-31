@@ -4,6 +4,7 @@ use checked.Checked
 use client.Client
 use documents.Documents
 use ide.actions.actions
+use ide.no_edit.NoEdit
 use ide.rename.rename
 use ide.trial.Tried
 use offers.{code_action, workspace_edit}
@@ -23,7 +24,7 @@ impl Picked {
         checked: Checked,
         documents: &Documents,
         client: Client,
-    ) -> Result<Picked, String> {
+    ) -> Result<Picked, NoEdit> {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
         let source = &program.sources.files()[file]
@@ -32,19 +33,21 @@ impl Picked {
             .Rename(at:, name:) => {
                 let at = offset(source, *at, client.encoding)
                 let tried = rename(program, folder, file, at, name)?
-                let edit = workspace_edit(program, &tried.changes, documents, client)
-                said.answer(heap, id, edit.move(), &mut answer)
+                let edit = workspace_edit(program, &tried.changes, documents, client)?
+                said.answer(heap, id, edit.move(), &mut answer)?
                 tried.move()
             },
             .Action(range:, title:, ..) => {
-                let actions = actions(program, file, span_of(source, *range, client.encoding))
+                let actions = actions(program, file, span_of(source, *range, client.encoding))?
                 let action = actions.iter().find(|one| one.title == *title) else {
-                    fail String.from(heap, "the program changed, and this is offered no more")
+                    fail .Refused(
+                        String.from(heap, "the program changed, and this is offered no more")?,
+                    )
                 }
                 let tried = action.tried(program)?
-                let edit = workspace_edit(program, &tried.changes, documents, client)
+                let edit = workspace_edit(program, &tried.changes, documents, client)?
                 let action = code_action(action, Some(edit.move()), None)
-                said.answer(heap, id, action.move(), &mut answer)
+                said.answer(heap, id, action.move(), &mut answer)?
                 tried.move()
             },
         }

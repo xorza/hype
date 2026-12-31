@@ -32,27 +32,29 @@ fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
 /// b2:          jump b1(v4)          at 5 + 2
 /// b3:          return v1            at 5 + 3
 /// ```
-test "a value is held to its last read and all around a loop" fn(heap: Heap) {
-    mut draft = Draft.new(heap)
-    draft.block(&[.Word, .Word]).drop()
-    let sum = draft.int(.Add, v(0), v(1))
-    draft.jump(1, &[sum])
-    draft.block(&[.Word]).drop()
-    let next = draft.int(.Add, v(3), v(0))
+test "a value is held to its last read and all around a loop" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
+    let sum = draft.int(.Add, v(0), v(1))?
+    draft.jump(1, &[sum])?
+    draft.block(&[.Word])?.drop()
+    let next = draft.int(.Add, v(3), v(0))?
     draft.branch(.Lt, next, v(0), (yes: 2, no: 3))
-    draft.block(&[]).drop()
-    draft.jump(1, &[next])
-    draft.block(&[]).drop()
-    let values = draft.function.push_list(&[v(1)])
+    draft.block(&[])?.drop()
+    draft.jump(1, &[next])?
+    draft.block(&[])?.drop()
+    let values = draft.function.push_list(&[v(1)])?
     draft.end(.Return(values))
     let function = draft.function.move()
 
-    let registers = X64Assembler.registers(heap, .Linux)
-    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, &function, registers.move())
+    let registers = X64Assembler.registers(heap, .Linux)?
+    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, &function, registers.move())?
     mut preds = Preds.new(heap)
-    preds.find(&function)
+    preds.find(&function)?
     mut found = Lives.new(heap)
-    found.find(&function, &selected, &preds)
+    found.find(&function, &selected, &preds)?
 
     // The first parameter is read no later than at 6, but the loop goes round to it from 7.
     lives(&found, 0, &[2, 5, 6], 7)
@@ -68,4 +70,5 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
             assert(held[nth].index() == entering[block][nth])
         }
     }
+    Ok(())
 }

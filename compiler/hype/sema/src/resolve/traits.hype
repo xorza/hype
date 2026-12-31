@@ -5,7 +5,7 @@ use program.condition.condition_of
 use program.def.DefId
 use program.error.resolve_error.{ArgOf, Expected}
 use program.impl_block.{ImplBlock, ImplId}
-use program.reported.Reported
+use program.reported.{Reported, Stopped, or_reported}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId}
 use resolve.{MarkedArg, Named, Resolver, Wanted}
@@ -25,7 +25,7 @@ local fn trait_ref(
     self_ty: TyId,
     audience: Audience,
     wanted: Wanted,
-) -> Result<TraitRef, Reported> {
+) -> Result<TraitRef, Stopped> {
     trait_ref_with(resolver, node, self_ty, audience, wanted, .Refused)
 }
 
@@ -38,13 +38,13 @@ local fn trait_ref_with(
     audience: Audience,
     wanted: Wanted,
     stating: Stating,
-) -> Result<TraitRef, Reported> {
-    mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
+) -> Result<TraitRef, Stopped> {
+    mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])?
     let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
     if resolver.program.types[self_ty] == .Error {
-        fail resolver.assert_reported()
+        fail .Reported(resolver.assert_reported())
     }
-    let args = resolver.program.types.args.intern(&args)
+    let args = resolver.program.types.args.intern(&args)?
     let trait_ref = resolver.program.trait_ref(def, args)
     Ok(trait_ref)
 }
@@ -54,7 +54,7 @@ local fn trait_ref_with(
 local enum Stating { Allowed, Refused }
 
 /// What the path of an item at `path` stands for: `None` where no path is written there.
-local fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Reported> {
+local fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Stopped> {
     match resolver.node(path) {
         .Name if resolver.is_self_name(resolver.first_token(path)) => Ok(None),
         .Name => Ok(Some(resolver.name_of_item(resolver.first_token(path))?)),
@@ -75,7 +75,7 @@ local fn trait_written(
     wanted: Wanted,
     stating: Stating,
     args: &mut Vec<Arg>,
-) -> Result<DefId, Reported> {
+) -> Result<DefId, Stopped> {
     let (path:, written:) = match resolver.node(node) {
         .Generic(base:, args:) => (path: base, written: Some(args)),
         _ => (path: node, written: None),
@@ -86,7 +86,7 @@ local fn trait_written(
                 stating == .Allowed &&
                 resolver.program.defs[def].kind == .TypeName => {
             let at = resolver.at(path)
-            fail resolver.error(.Resolve(.TypeAsBound(at)))
+            fail .Reported(resolver.error(.Resolve(.TypeAsBound(at)))?)
         },
         _ => {
             let what = match wanted {
@@ -94,10 +94,10 @@ local fn trait_written(
                 .Effect => .Effect,
                 .Either => .TraitOrEffect,
             }
-            fail resolver.expected(what, path)
+            fail .Reported(resolver.expected(what, path)?)
         },
     }
-    held_to(resolver, audience, def, path)
+    held_to(resolver, audience, def, path)?
     let params = resolver.program.defs.generics[def]
     let count = params.end() - params.start() - 1
     mut found = 0_usize
@@ -107,16 +107,16 @@ local fn trait_written(
             if !(resolver.node(arg) is .StatedType(..)) {
                 found += 1
             } else if stating == .Refused {
-                fail stated_elsewhere(resolver, arg)
+                fail .Reported(stated_elsewhere(resolver, arg)?)
             }
         }
     }
     if found != count {
         let at = resolver.at(node)
-        fail resolver.error(.Resolve(.GenericArgCount(def:, found:, at:)))
+        fail .Reported(resolver.error(.Resolve(.GenericArgCount(def:, found:, at:)))?)
     }
     let first = args.len()
-    args.reserve(count)
+    args.reserve(count)?
     mut result: Result<(), Reported> = Ok(())
     for nth in 0..found {
         let written = written else { panic("a list with an argument is written") }
@@ -124,72 +124,80 @@ local fn trait_written(
         let param = resolver.program.defs.generic_params[params.start() + 1 + nth]
         match param.kind {
             .Ty(marks:, ..) => {
-                let ty = ty_behind(resolver, arg, audience, .Mark)
+                let ty = ty_behind(resolver, arg, audience, .Mark)?
                 if resolver.program.types[ty] != .Error {
                     let at = resolver.at(arg)
                     let of = ArgOf.Param(def:, name: param.name)
-                    marked_arg(resolver, MarkedArg(ty:, of:, marks:, at:))
+                    marked_arg(resolver, MarkedArg(ty:, of:, marks:, at:))?
                 }
-                args.push(.Ty(ty))
+                args.push(.Ty(ty))?
             },
-            .Value(Ok(ty)) => match value_arg(resolver, arg, ty) {
-                Ok(value) => args.push(.Value(value)),
+            .Value(Ok(ty)) => match or_reported(value_arg(resolver, arg, ty))? {
+                Ok(value) => args.push(.Value(value))?,
                 Err(reported) => result = Err(reported),
             },
             .Value(Err(reported)) => result = Err(reported),
         }
     }
     result?
-    let error = resolver.intern(.Error)
+    let error = resolver.intern(.Error)?
     if args[first..].iter().any(|arg| *arg == .Ty(error)) {
-        fail resolver.assert_reported()
+        fail .Reported(resolver.assert_reported())
     }
     Ok(def)
 }
 
 /// The traits a bound written at `node` joins by `+`, each pushed to `out`, in order.
-local fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeId>) {
+local fn bound_list(
+    resolver: &Resolver,
+    node: NodeId,
+    out: &mut Vec<NodeId>,
+) -> Result<(), OutOfMemory> {
     match resolver.node(node) {
         .Binary(op: .Add, lhs:, rhs:) => {
-            bound_list(resolver, lhs, out)
-            bound_list(resolver, rhs, out)
+            bound_list(resolver, lhs, out)?
+            bound_list(resolver, rhs, out)?
         },
-        _ => out.push(node),
+        _ => out.push(node)?,
     }
+    Ok(())
 }
 
 /// Reads the header of the impl of a trait `block`: written, or what `@derive` stands
 /// for, `Eq<Pair<T>>` for `@derive(Eq) struct Pair<T>`.
-local fn trait_header(resolver: &mut Resolver, block: ImplId) {
+local fn trait_header(resolver: &mut Resolver, block: ImplId) -> Result<(), OutOfMemory> {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
     let .Trait(derived:, safety:, ..) = of else { panic("the block is an impl of a trait") }
     resolver.scope = Scope.of_impl(resolver.program, block)
     let stated = match derived {
-        Some(def) => condition_of(resolver.program, def),
+        Some(def) => condition_of(resolver.program, def)?,
         None => resolver.scope.known,
     }
     resolver.scope.in_header = true
-    let header = resolver.gathering(block, stated, |resolver| {
-        // A derived impl's parameters are its type's, in their order.
-        if derived is Some(def) {
-            let self_ty = self_ty(resolver, def)
-            return trait_ref(resolver, node, self_ty, .Module, .Trait)
-        }
-        let .Impl(implemented: Some(implemented), ty:, ..) = resolver.node(node) else {
-            panic("a written block's node is its `impl`, which names a trait")
-        }
-        let self_ty = ty_behind(resolver, ty, .Module, .Mark)
-        // What is wrong with the trait is told beside what is wrong with the type.
-        let header = trait_ref(resolver, implemented, self_ty, .Module, .Either)
-        if resolver.program.types[self_ty] == .Error {
-            fail resolver.assert_reported()
-        }
-        let header = header?
-        if behind_references(resolver.program, self_ty) is .Tuple(..) {
-            let at = resolver.at(ty)
-            fail resolver.error(.Trait(.ImplOfTuple(at)))
-        }
-        Ok(header)
-    })
+    let header = or_reported(
+        resolver.gathering(block, stated, |resolver| {
+            // A derived impl's parameters are its type's, in their order.
+            if derived is Some(def) {
+                let self_ty = self_ty(resolver, def)?
+                return trait_ref(resolver, node, self_ty, .Module, .Trait)
+            }
+            let .Impl(implemented: Some(implemented), ty:, ..) = resolver.node(node) else {
+                panic("a written block's node is its `impl`, which names a trait")
+            }
+            let self_ty = ty_behind(resolver, ty, .Module, .Mark)?
+            // What is wrong with the trait is told beside what is wrong with the type.
+            let header = or_reported(trait_ref(resolver, implemented, self_ty, .Module, .Either))?
+            if resolver.program.types[self_ty] == .Error {
+                fail .Reported(resolver.assert_reported())
+            }
+            let header = header?
+            if behind_references(resolver.program, self_ty) is .Tuple(..) {
+                let at = resolver.at(ty)
+                fail .Reported(resolver.error(.Trait(.ImplOfTuple(at)))?)
+            }
+            Ok(header)
+        }),
+    )?
     resolver.program.defs.impls[block].of = .Trait(derived:, safety:, header: .Done(header))
+    Ok(())
 }

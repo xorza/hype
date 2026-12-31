@@ -145,13 +145,15 @@ impl Workers {
 }
 
 @cases(1000)
-test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: Heap) {
+test "a task that is ready is seen, whatever the workers do" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let count = 1 + Random.below(8_usize)
     mut standings = Vec<Standing>.new(heap)
     mut doing = Vec<Doing>.new(heap)
     for nth in 0..count {
-        standings.push(.NotStarted)
-        doing.push(if nth == 0 { Doing.Running } else { Doing.Nothing })
+        standings.push(.NotStarted)?
+        doing.push(if nth == 0 { Doing.Running } else { Doing.Nothing })?
     }
     let idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), count) }
     mut workers = Workers(idle: idle.move(), doing: doing.move(), ready: 0)
@@ -168,6 +170,7 @@ test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: He
             workers.make_ready()
         }
     }
+    Ok(())
 }
 
 test "a thread that the system refuses is asked for again by the next that calls" {

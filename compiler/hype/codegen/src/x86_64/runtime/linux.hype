@@ -29,128 +29,137 @@ comptime SYS_MPROTECT: u64 = 10
 /// Adds to each address that the data holds how far the system has put the program from where the file has it, by
 /// the table `moved`. They are read-only in the file, and once more after it. Goes to `failed` where the system does not
 /// let it. `r9` is as it was.
-local fn move_addresses(asm: &mut X64Assembler, moved: Id<Named>, failed: Label) {
-    let next = asm.code.label()
-    let marks = asm.code.label()
-    let mark = asm.code.label()
-    let unmarked = asm.code.label()
-    let last = asm.code.label()
-    let told = asm.code.label()
-    let done = asm.code.label()
-    asm.address_of(R8, moved)
+local fn move_addresses(
+    asm: &mut X64Assembler,
+    moved: Id<Named>,
+    failed: Label,
+) -> Result<(), OutOfMemory> {
+    let next = asm.code.label()?
+    let marks = asm.code.label()?
+    let mark = asm.code.label()?
+    let unmarked = asm.code.label()?
+    let last = asm.code.label()?
+    let told = asm.code.label()?
+    let done = asm.code.label()?
+    asm.address_of(R8, moved)?
     // How far the program was moved.
-    asm.load(.X, .Zero, RAX, Mem(base: R8, offset: 0))
-    asm.mov(R12, R8)
-    asm.arith(.Sub, R12, RAX)
-    asm.load(.X, .Zero, RBX, Mem(base: R8, offset: 24))
-    asm.arith_imm(.Cmp, RBX, 0)
-    asm.branch_if(.E, done)
-    asm.load(.X, .Zero, RDI, Mem(base: R8, offset: 8))
-    asm.arith(.Add, RDI, R12)
-    asm.load(.X, .Zero, RSI, Mem(base: R8, offset: 16))
-    protect(asm, PROT_READ | PROT_WRITE, failed)
-    asm.address(R8, Mem(base: R8, offset: 32))
+    asm.load(.X, .Zero, RAX, Mem(base: R8, offset: 0))?
+    asm.mov(R12, R8)?
+    asm.arith(.Sub, R12, RAX)?
+    asm.load(.X, .Zero, RBX, Mem(base: R8, offset: 24))?
+    asm.arith_imm(.Cmp, RBX, 0)?
+    asm.branch_if(.E, done)?
+    asm.load(.X, .Zero, RDI, Mem(base: R8, offset: 8))?
+    asm.arith(.Add, RDI, R12)?
+    asm.load(.X, .Zero, RSI, Mem(base: R8, offset: 16))?
+    protect(asm, PROT_READ | PROT_WRITE, failed)?
+    asm.address(R8, Mem(base: R8, offset: 32))?
     asm.code.bind(next)
-    asm.load(.X, .Zero, RAX, Mem(base: R8, offset: 0))
-    asm.address(R8, Mem(base: R8, offset: 8))
-    asm.mov(RCX, RAX)
-    asm.arith_imm(.And, RCX, 1)
-    asm.branch_if(.Ne, marks)
+    asm.load(.X, .Zero, RAX, Mem(base: R8, offset: 0))?
+    asm.address(R8, Mem(base: R8, offset: 8))?
+    asm.mov(RCX, RAX)?
+    asm.arith_imm(.And, RCX, 1)?
+    asm.branch_if(.Ne, marks)?
     // One address, after which the marks start.
-    asm.arith(.Add, RAX, R12)
-    add(asm, RAX)
-    asm.address(R11, Mem(base: RAX, offset: 8))
-    asm.branch(told)
+    asm.arith(.Add, RAX, R12)?
+    add(asm, RAX)?
+    asm.address(R11, Mem(base: RAX, offset: 8))?
+    asm.branch(told)?
     asm.code.bind(marks)
-    asm.mov(R10, R11)
+    asm.mov(R10, R11)?
     asm.code.bind(mark)
-    asm.push(.ShiftImm(op: .Shr, rd: RAX, by: 1))
-    asm.branch_if(.E, last)
-    asm.mov(RCX, RAX)
-    asm.arith_imm(.And, RCX, 1)
-    asm.branch_if(.E, unmarked)
-    add(asm, R10)
+    asm.push(.ShiftImm(op: .Shr, rd: RAX, by: 1))?
+    asm.branch_if(.E, last)?
+    asm.mov(RCX, RAX)?
+    asm.arith_imm(.And, RCX, 1)?
+    asm.branch_if(.E, unmarked)?
+    add(asm, R10)?
     asm.code.bind(unmarked)
-    asm.address(R10, Mem(base: R10, offset: 8))
-    asm.branch(mark)
+    asm.address(R10, Mem(base: R10, offset: 8))?
+    asm.branch(mark)?
     asm.code.bind(last)
-    asm.address(R11, Mem(base: R11, offset: 63 * 8))
+    asm.address(R11, Mem(base: R11, offset: 63 * 8))?
     asm.code.bind(told)
-    asm.arith_imm(.Sub, RBX, 1)
-    asm.branch_if(.Ne, next)
-    protect(asm, PROT_READ, failed)
+    asm.arith_imm(.Sub, RBX, 1)?
+    asm.branch_if(.Ne, next)?
+    protect(asm, PROT_READ, failed)?
     asm.code.bind(done)
+    Ok(())
 }
 
 /// Asks that the `rsi` bytes at `rdi` can be `what`. `rax`, `rcx`, `rdx` and `r11` are lost.
-fn protect(asm: &mut X64Assembler, what: u64, failed: Label) {
-    asm.mov_imm(RDX, what)
-    asm.mov_imm(RAX, SYS_MPROTECT)
-    asm.push(.Syscall)
-    asm.arith_imm(.Cmp, RAX, 0)
+fn protect(asm: &mut X64Assembler, what: u64, failed: Label) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RDX, what)?
+    asm.mov_imm(RAX, SYS_MPROTECT)?
+    asm.push(.Syscall)?
+    asm.arith_imm(.Cmp, RAX, 0)?
     asm.branch_if(.Ne, failed)
 }
 
 /// Adds `r12` to the word at `at`. `rcx` is lost.
-fn add(asm: &mut X64Assembler, at: Reg) {
-    asm.load(.X, .Zero, RCX, Mem(base: at, offset: 0))
-    asm.arith(.Add, RCX, R12)
+fn add(asm: &mut X64Assembler, at: Reg) -> Result<(), OutOfMemory> {
+    asm.load(.X, .Zero, RCX, Mem(base: at, offset: 0))?
+    asm.arith(.Add, RCX, R12)?
     asm.store(.X, RCX, Mem(base: at, offset: 0))
 }
 
 /// Leaves in `rax` how many arguments the program has, in `rcx` where their pointers are and in
 /// `rdx` where the environment's are. The kernel leaves the count at the stack pointer, then the
 /// arguments' pointers, a null, and the environment's.
-local fn started(asm: &mut X64Assembler) {
-    asm.load(.X, .Zero, RAX, Mem(base: RSP, offset: 0))
-    asm.address(RCX, Mem(base: RSP, offset: 8))
-    asm.mov(RDX, RAX)
-    asm.push(.ShiftImm(op: .Shl, rd: RDX, by: 3))
-    asm.arith(.Add, RDX, RCX)
+local fn started(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
+    asm.load(.X, .Zero, RAX, Mem(base: RSP, offset: 0))?
+    asm.address(RCX, Mem(base: RSP, offset: 8))?
+    asm.mov(RDX, RAX)?
+    asm.push(.ShiftImm(op: .Shl, rd: RDX, by: 3))?
+    asm.arith(.Add, RDX, RCX)?
     asm.arith_imm(.Add, RDX, 8)
 }
 
 /// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
 /// which does not return: given `main`, what [`started`] left, no function of the program to run before or
 /// after it, in `r9` what the loader has run at the end, and where the stack is.
-local fn start_library(asm: &mut X64Assembler, names: &mut Names, main: Id<Named>) {
-    asm.mov(RSI, RAX)
-    asm.mov(RDX, RCX)
-    asm.mov_imm(RCX, 0)
-    asm.mov_imm(R8, 0)
-    asm.address_of(RDI, main)
+local fn start_library(
+    asm: &mut X64Assembler,
+    names: &mut Names,
+    main: Id<Named>,
+) -> Result<(), OutOfMemory> {
+    asm.mov(RSI, RAX)?
+    asm.mov(RDX, RCX)?
+    asm.mov_imm(RCX, 0)?
+    asm.mov_imm(R8, 0)?
+    asm.address_of(RDI, main)?
     // The first keeps the stack pointer at a multiple of 16.
-    asm.push(.Push(RAX))
-    asm.push(.Push(RSP))
-    asm.call_system(names.import("__libc_start_main", Some("libc.so.6")))
+    asm.push(.Push(RAX))?
+    asm.push(.Push(RSP))?
+    asm.call_system(names.import("__libc_start_main", Some("libc.so.6"))?)
 }
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to a file, or a number
 /// below zero.
-local fn write(asm: &mut X64Assembler, fd: u64, bytes: Reg, len: Reg) {
-    asm.mov_imm(RDI, fd)
-    asm.mov(RSI, bytes)
-    asm.mov(RDX, len)
-    asm.mov_imm(RAX, SYS_WRITE)
+local fn write(asm: &mut X64Assembler, fd: u64, bytes: Reg, len: Reg) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RDI, fd)?
+    asm.mov(RSI, bytes)?
+    asm.mov(RDX, len)?
+    asm.mov_imm(RAX, SYS_WRITE)?
     asm.push(.Syscall)
 }
 
 /// The status is in `rax`, whose low byte the system takes.
-local fn exit(asm: &mut X64Assembler) {
-    asm.mov(RDI, RAX)
-    asm.mov_imm(RAX, SYS_EXIT_GROUP)
+local fn exit(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov(RDI, RAX)?
+    asm.mov_imm(RAX, SYS_EXIT_GROUP)?
     asm.push(.Syscall)
 }
 
 /// Ends this thread alone.
-pub fn exit_thread(asm: &mut X64Assembler) {
-    asm.mov_imm(RDI, 0)
-    asm.mov_imm(RAX, SYS_EXIT)
+pub fn exit_thread(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RDI, 0)?
+    asm.mov_imm(RAX, SYS_EXIT)?
     asm.push(.Syscall)
 }
 
 /// Where a handler of a signal returns to, with the registers above the stack pointer.
-pub fn return_from_signal(asm: &mut X64Assembler) {
-    asm.mov_imm(RAX, SYS_RT_SIGRETURN)
+pub fn return_from_signal(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
+    asm.mov_imm(RAX, SYS_RT_SIGRETURN)?
     asm.push(.Syscall)
 }

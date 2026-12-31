@@ -31,31 +31,33 @@ comptime LINE_MAX = 4_096_usize
 
 impl Connection {
     /// None where the person has no bus.
-    pub fn open(heap: Heap) -> Option<Connection> {
-        Some(Connection.over(heap, address.connect(heap)?))
+    pub fn open(heap: Heap) -> Result<Option<Connection>, OutOfMemory> {
+        Ok(Some(Connection.over(heap, (address.connect(heap)? else { return Ok(None) }))?))
     }
 
     /// Greets the bus at the other end of `file`, which never waits.
-    pub fn over(heap: Heap, file: File) -> Connection {
+    pub fn over(heap: Heap, file: File) -> Result<Connection, OutOfMemory> {
         mut out = Vec<u8>.new(heap)
-        out.push_all(GREETING.as_bytes())
-        Connection(
-            heap:,
-            file: file.move(),
-            out: out.move(),
-            sent: 0,
-            came: Vec.new(heap),
-            given: 0,
-            is_open: false,
-            serial: 0,
+        out.push_all(GREETING.as_bytes())?
+        Ok(
+            Connection(
+                heap:,
+                file: file.move(),
+                out: out.move(),
+                sent: 0,
+                came: Vec.new(heap),
+                given: 0,
+                is_open: false,
+                serial: 0,
+            ),
         )
     }
 
     /// Has a method called, whose answer has the number that this gives.
-    pub fn call(self: &mut Self, method: &Method, body: &[u8]) -> u32 {
+    pub fn call(self: &mut Self, method: &Method, body: &[u8]) -> Result<u32, OutOfMemory> {
         self.serial += 1
-        message.write_call(self.heap, &mut self.out, self.serial, method, body)
-        self.serial
+        message.write_call(self.heap, &mut self.out, self.serial, method, body)?
+        Ok(self.serial)
     }
 
     pub fn watch(self: &Self) -> pollfd {
@@ -72,13 +74,13 @@ impl Connection {
     pub fn go_on(self: &mut Self) -> Result<(), Broken> {
         self.forget_given()
         let len = self.came.len()
-        self.came.resize(len + TURN_LEN, 0)
+        self.came.resize(len + TURN_LEN, 0)?
         let room = &mut self.came.as_mut_slice()[len..]
         let count = unsafe { system.read(self.file.number, room.as_mut_ptr(), TURN_LEN) }
         let has_ended = count == 0 || count < 0 && !is_later()
         self.came.truncate(len + if count > 0 { usize.from(count) } else { 0 })
         if has_ended {
-            fail Broken()
+            fail .Ended
         }
         self.greet()?
         self.send()
@@ -103,7 +105,7 @@ impl Connection {
         while !self.is_open {
             let end = self.came.as_slice().position(&10) else {
                 if self.came.len() > LINE_MAX {
-                    fail Broken()
+                    fail .Ended
                 }
                 return Ok(())
             }
@@ -111,7 +113,7 @@ impl Connection {
             if line.starts_with("OK ".as_bytes()) {
                 self.is_open = true
             } else if line != "DATA\r\n".as_bytes() {
-                fail Broken()
+                fail .Ended
             }
             self.given = end + 1
             self.forget_given()
@@ -136,7 +138,7 @@ impl Connection {
                 if is_later() {
                     return Ok(())
                 }
-                fail Broken()
+                fail .Ended
             }
             self.sent += usize.from(count)
         }

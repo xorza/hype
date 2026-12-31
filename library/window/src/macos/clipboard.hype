@@ -24,10 +24,10 @@ pub unsafe fn set(methods: &AppKitMethods, text: &Str) {
 }
 
 /// What it has. The system may ask the person first, and waits for them.
-pub unsafe fn text(heap: Heap, methods: &AppKitMethods) -> Option<String> {
+pub unsafe fn text(heap: Heap, methods: &AppKitMethods) -> Result<Option<String>, OutOfMemory> {
     let asked = methods.foundation.stringForType_
-    unsafe {
+    Ok(unsafe {
         let text = (asked.call)(general(methods), asked.name, NSPasteboardTypeString)
-        if text.number == 0 { None } else { Some(String.from(heap, methods.object.text(text))) }
-    }
+        if text.number == 0 { None } else { Some(String.from(heap, methods.object.text(text))?) }
+    })
 }

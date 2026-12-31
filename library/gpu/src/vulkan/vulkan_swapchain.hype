@@ -41,7 +41,6 @@ pub struct VulkanSwapchain {
     surface: VkSurfaceKHR,
     format: Format,
     pace: Pace,
-    alpha: u32,
     chain: Option<Chain>,
     retired: Vec<Chain>,
     slots: Array<Slot, FRAMES_AHEAD>,
@@ -215,41 +214,46 @@ impl Presenter for VulkanSwapchain {
 }
 
 impl VulkanSwapchain {
-    pub fn open(
+    /// It has nothing of the driver's until `open`, so it may be put where it stays before.
+    pub fn closed(
         device: &Device,
         of: VulkanDriver,
         window: Surface,
-        range: ColorRange,
     ) -> Result<VulkanSwapchain, GpuError> {
         let presenting = of.presenting else { fail .CannotPresent(.Swapchain) }
+        let slot = Slot(available: VkSemaphore(), releases: 0)
+        Ok(
+            VulkanSwapchain(
+                device:,
+                of:,
+                presenting:,
+                window: window.move(),
+                surface: VkSurfaceKHR(),
+                format: .Bgra8Srgb,
+                pace: .Screen,
+                chain: None,
+                retired: Vec.new(device.heap),
+                slots: [slot, slot],
+                frame: Frame(number: 0, nth: 0),
+                released: 0,
+                acquired: None,
+                is_stale: false,
+            ),
+        )
+    }
+
+    /// Makes what it presents by. Where that fails, `end` ends what there is of it.
+    pub fn open(self: &mut Self, range: ColorRange) -> Result<(), GpuError> {
         unsafe {
-            let surface = new_surface(&of, &presenting, &window)?
-            match of_surface(&of, &presenting, surface, range) {
-                Ok(found) => Ok(
-                    VulkanSwapchain(
-                        device:,
-                        of:,
-                        presenting:,
-                        window: window.move(),
-                        surface:,
-                        format: found.format,
-                        pace: found.pace,
-                        alpha: found.alpha,
-                        chain: None,
-                        retired: Vec.new(device.heap),
-                        slots: found.slots,
-                        frame: Frame(number: 0, nth: 0),
-                        released: 0,
-                        acquired: None,
-                        is_stale: false,
-                    ),
-                ),
-                Err(error) => {
-                    (presenting.surface.vkDestroySurfaceKHR)(of.instance, surface, None)
-                    fail error
-                },
+            self.surface = new_surface(&self.of, &self.presenting, &self.window)?
+            let found = of_surface(&self.of, &self.presenting, self.surface, range)?
+            self.format = found.format
+            self.pace = found.pace
+            for slot in &mut self.slots {
+                slot.available = self.of.new_semaphore()?
             }
         }
+        Ok(())
     }
 
     fn present_mode(self: &Self) -> i32 {
@@ -332,10 +336,11 @@ impl VulkanSwapchain {
         if extent.width == 0 || extent.height == 0 {
             return Ok(false)
         }
+        self.retired.reserve(1)?
         mut old = VkSwapchainKHR()
         if replace(&mut self.chain, None) is Some(chain) {
             old = chain.handle
-            self.retired.push(chain.move())
+            self.retired.push(chain.move())?
         }
         self.chain = Some(unsafe { self.new_chain(size, &can, extent, old) }?)
         self.is_stale = false
@@ -368,7 +373,7 @@ impl VulkanSwapchain {
                 imageUsage: vulkan.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                 imageSharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
                 preTransform: can.currentTransform,
-                compositeAlpha: self.alpha,
+                compositeAlpha: ALPHA,
                 presentMode: present_mode,
                 clipped: 1,
                 oldSwapchain: old,
@@ -418,9 +423,9 @@ impl VulkanSwapchain {
                     to,
                 )
             })?
-            mut buffers = Vec.filled(device.heap, images.len() * 2, VkCommandBuffer())
+            mut buffers = Vec.filled(device.heap, images.len() * 2, VkCommandBuffer())?
             device.fill_buffers(chain.pool, vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY, &mut buffers)?
-            chain.images.reserve(images.len())
+            chain.images.reserve(images.len())?
             for (at:, item: handle) in images.iter().enumerate() {
                 let image = Image(
                     picture: Picture(
@@ -439,7 +444,7 @@ impl VulkanSwapchain {
                     presented: 0,
                 )
                 // In the chain before anything fails, so it ends with that.
-                chain.images.push(image.move())
+                chain.images.push(image.move())?
                 let image = &mut chain.images[at]
                 let view = new_view(
                     device,
@@ -576,8 +581,11 @@ unsafe fn new_surface(
     Ok(surface)
 }
 
+/// Nothing is seen through a picture.
+comptime ALPHA = vulkan.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+
 /// How pictures are presented to a surface.
-struct OfSurface { format: Format, pace: Pace, alpha: u32, slots: Array<Slot, FRAMES_AHEAD> }
+struct OfSurface { format: Format, pace: Pace }
 
 unsafe fn of_surface(
     device: &VulkanDriver,
@@ -617,26 +625,10 @@ unsafe fn of_surface(
         } else {
             Pace.Screen
         }
-        let opaque = vulkan.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
-        if can.supportedCompositeAlpha & opaque == 0 {
+        if can.supportedCompositeAlpha & ALPHA == 0 {
             fail .CannotPresent(.Opaque)
         }
-        let first = device.new_semaphore()?
-        let second = match device.new_semaphore() {
-            Ok(semaphore) => semaphore,
-            Err(error) => {
-                (device.commands.vkDestroySemaphore)(device.handle, first, None)
-                fail error
-            },
-        }
-        Ok(
-            OfSurface(
-                format:,
-                pace:,
-                alpha: opaque,
-                slots: [Slot(available: first, releases: 0), Slot(available: second, releases: 0)],
-            ),
-        )
+        Ok(OfSurface(format:, pace:))
     }
 }
 

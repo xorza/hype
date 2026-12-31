@@ -84,19 +84,23 @@ impl Chunk {
 }
 
 /// Writes a chunk of four letters.
-pub fn put_chunk<A: Alloc>(file: &mut Vec<u8, A>, kind: &Str, data: &[u8]) {
+pub fn put_chunk<A: Alloc>(
+    file: &mut Vec<u8, A>,
+    kind: &Str,
+    data: &[u8],
+) -> Result<(), OutOfMemory> {
     assert(kind.len() == 4)
-    put_number(file, u32.from(data.len()))
+    put_number(file, u32.from(data.len()))?
     mut crc = Crc32.new()
     crc.add(kind.as_bytes())
     crc.add(data)
-    file.push_all(kind.as_bytes())
-    file.push_all(data)
+    file.push_all(kind.as_bytes())?
+    file.push_all(data)?
     put_number(file, crc.finish())
 }
 
 /// The highest byte first, as every number of a file is.
-pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) {
+pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 4>.filled(0)
     number.put_be(&mut bytes)
     file.push_all(&bytes)

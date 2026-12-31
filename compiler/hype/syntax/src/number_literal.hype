@@ -56,15 +56,15 @@ impl NumberLiteral {
 
     /// A decimal literal as a float is read from: its digits, point and exponent, without the
     /// underscores.
-    export fn decimal(self: &Self, heap: Heap) -> String {
+    export fn decimal(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         assert(self.base == .Decimal)
         mut text = String.new(heap)
         for digit in self.digits.chars() {
             if digit != '_' {
-                text.append(digit)
+                text.append(digit)?
             }
         }
-        text
+        Ok(text.move())
     }
 }
 
@@ -100,18 +100,19 @@ test "an integer has its value and its suffix" {
     holds("99999999999999999999_u8", None, Some(byte))
 }
 
-test "a float keeps its digits without underscores" fn(heap: Heap) {
-    assert(read("1.5").decimal(heap).as_str() == "1.5")
-    assert(read("1_0.2_5e1_0").decimal(heap).as_str() == "10.25e10")
-    assert(read("1e-9").decimal(heap).as_str() == "1e-9")
+test "a float keeps its digits without underscores" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(read("1.5").decimal(heap)?.as_str() == "1.5")
+    assert(read("1_0.2_5e1_0").decimal(heap)?.as_str() == "10.25e10")
+    assert(read("1e-9").decimal(heap)?.as_str() == "1e-9")
     let small = read("2.5e-3_f32")
-    assert(small.decimal(heap).as_str() == "2.5e-3")
+    assert(small.decimal(heap)?.as_str() == "2.5e-3")
     assert(small.has_point_or_exponent)
     assert(small.suffix == Some(.Float(.F32)))
     // An integer's form with a float's type.
     let whole = read("5_f32")
-    assert(whole.decimal(heap).as_str() == "5")
+    assert(whole.decimal(heap)?.as_str() == "5")
     assert(!whole.has_point_or_exponent)
+    Ok(())
 }
 
 test "a literal the lexer reported has no value" {

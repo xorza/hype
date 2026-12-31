@@ -23,17 +23,17 @@ export fn some<T>(value: Option<T>) -> T {
     value.move() else { panic("there is no value") }
 }
 
-export fn hex(heap: Heap, bytes: &[u8]) -> String {
+export fn hex(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     String.from(heap, of(bytes))
 }
 
 /// `len` bytes, each another than the one before.
-export fn pattern(heap: Heap, len: usize) -> Vec<u8> {
+export fn pattern(heap: Heap, len: usize) -> Result<Vec<u8>, OutOfMemory> {
     mut bytes = Vec<u8>.new(heap)
     for i in 0..len {
-        bytes.push(u8.wrapping_from(i * 7 + 3))
+        bytes.push(u8.wrapping_from(i * 7 + 3))?
     }
-    bytes
+    Ok(bytes.move())
 }
 
 pub struct Sums {
@@ -54,12 +54,12 @@ comptime TWO_BLOCKS =
     "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
 
 /// Holds a hash to its sums, NIST's examples and what Go computes.
-pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) {
-    assert(sum_of(heap, &new, "".as_bytes()).as_str() == sums.empty)
-    assert(sum_of(heap, &new, "abc".as_bytes()).as_str() == sums.abc)
-    assert(sum_of(heap, &new, TWO_BLOCKS.as_bytes()).as_str() == sums.two_blocks)
+pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) -> Result<(), OutOfMemory> {
+    assert(sum_of(heap, &new, "".as_bytes())?.as_str() == sums.empty)
+    assert(sum_of(heap, &new, "abc".as_bytes())?.as_str() == sums.abc)
+    assert(sum_of(heap, &new, TWO_BLOCKS.as_bytes())?.as_str() == sums.two_blocks)
 
-    let text = pattern(heap, 300)
+    let text = pattern(heap, 300)?
     mut all = new.clone()
     mut hmacs = new.clone()
     mut buffer = Array<u8, SIZE_MAX>.filled(0)
@@ -89,19 +89,20 @@ pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) {
         assert(!hmac.verify(sum))
     }
     all.finish(sum)
-    assert(hex(heap, sum).as_str() == sums.all)
+    assert(hex(heap, sum)?.as_str() == sums.all)
     hmacs.finish(sum)
-    assert(hex(heap, sum).as_str() == sums.hmacs)
+    assert(hex(heap, sum)?.as_str() == sums.hmacs)
 
     all.reset()
     all.finish(sum)
-    assert(hex(heap, sum).as_str() == sums.empty)
+    assert(hex(heap, sum)?.as_str() == sums.empty)
+    Ok(())
 }
 
-fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> String {
+fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> Result<String, OutOfMemory> {
     mut hash = new.clone()
     hash.write(text)
-    mut sum = Vec.filled(heap, new.size(), 0_u8)
+    mut sum = Vec.filled(heap, new.size(), 0_u8)?
     hash.finish(&mut sum)
     hex(heap, &sum)
 }

@@ -16,8 +16,8 @@ comptime DEPENDENCIES: &Str = "dependencies"
 export struct Moved { export at: Span, export version: Version, export hash: ContentHash }
 
 /// The text with one dependency more, the last: `entry` is all of it, `json: Path("../json")`.
-export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
-    let ast = Ast.parse_hon(heap, text)
+export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> Result<String, OutOfMemory> {
+    let ast = Ast.parse_hon(heap, text)?
     let root = root(&ast)
     let fields = args(&ast, root)
     let (list:, items:, entry:) = match field(&ast, text, fields, DEPENDENCIES) {
@@ -26,10 +26,10 @@ export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
                 .Tuple(items) => ast.list(items),
                 _ => &[],
             }
-            (list: value, items:, entry: String.from(heap, entry))
+            (list: value, items:, entry: String.from(heap, entry)?)
         },
         None => {
-            let whole = String.from(heap, "${DEPENDENCIES}: (${entry})")
+            let whole = String.from(heap, "${DEPENDENCIES}: (${entry})")?
             (list: root, items: fields, entry: whole.move())
         },
     }
@@ -39,15 +39,15 @@ export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
     if !items.is_empty() {
         let last = items[items.len() - 1]
         from = ast.span(text, last).end()
-        edited.append(&text[..from])
+        edited.append(&text[..from])?
         // What follows it is a comma, a comment, or the end.
         if !is_before_comma(&ast, last) {
-            edited.append(",")
+            edited.append(",")?
         }
     }
     // On a line of its own, with none that is empty above it.
-    edited.append("${text[from..end].trim_end()}\n${entry}\n${&text[end..]}")
-    edited
+    edited.append("${text[from..end].trim_end()}\n${entry}\n${&text[end..]}")?
+    Ok(edited.move())
 }
 
 fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
@@ -89,8 +89,8 @@ fn field(ast: &Ast, text: &Str, fields: &[NodeId], wanted: &Str) -> Option<NodeI
 }
 
 /// The text with other releases of some of its dependencies, `moved`, in the order they are written.
-export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
-    let ast = Ast.parse_hon(heap, text)
+export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> Result<String, OutOfMemory> {
+    let ast = Ast.parse_hon(heap, text)?
     let value = field(&ast, text, args(&ast, root(&ast)), DEPENDENCIES) else {
         panic("it has dependencies")
     }
@@ -114,21 +114,21 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
         for field in args(&ast, value) {
             let .Labeled(name:, value:) = ast.node(*field) else { panic("the file has no error") }
             let written = match token_text(ast.tokens(), text, name) {
-                "at" => String.from(heap, "Tag(\"v${one.version}\")"),
-                "hash" => String.from(heap, "\"${one.hash}\""),
+                "at" => String.from(heap, "Tag(\"v${one.version}\")")?,
+                "hash" => String.from(heap, "\"${one.hash}\"")?,
                 _ => continue,
             }
             let span = ast.span(text, value)
-            edited.append("${&text[done..span.start()]}${written}")
+            edited.append("${&text[done..span.start()]}${written}")?
             done = span.end()
         }
     }
     assert(next == moved.len())
-    edited.append(&text[done..])
-    edited
+    edited.append(&text[done..])?
+    Ok(edited.move())
 }
 
-test "a dependency is added after the others" fn(heap: Heap) {
+test "a dependency is added after the others" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = [
         (text: "P(name: 1)", edited: "P(name: 1,\ndependencies: (x: 1)\n)"),
         (text: "P(\n    a: 1,\n)\n", edited: "P(\n    a: 1,\ndependencies: (x: 1)\n)\n"),
@@ -143,8 +143,9 @@ test "a dependency is added after the others" fn(heap: Heap) {
         ),
     ]
     for one in &texts {
-        assert(with_dependency(heap, one.text, "x: 1").as_str() == one.edited)
+        assert(with_dependency(heap, one.text, "x: 1")?.as_str() == one.edited)
     }
+    Ok(())
 }
 
 /// Where the name of a dependency is, that `start` starts with.
@@ -154,7 +155,7 @@ fn name_at(text: &Str, start: &Str) -> Span {
     Span.new(start, start + 1)
 }
 
-test "a release is written over the one before" fn(heap: Heap) {
+test "a release is written over the one before" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "
         // The game.
         P(dependencies: (
@@ -178,7 +179,8 @@ test "a release is written over the one before" fn(heap: Heap) {
             c: Git(url: "g", at: Tag("v1.0.0"), hash: "h"),
         ), set_options: (a: (at: 1)))
 
-    ")
-    assert(with_releases(heap, text, &moved) == expected)
-    assert(with_releases(heap, text, &[]).as_str() == text)
+    ")?
+    assert(with_releases(heap, text, &moved)? == expected)
+    assert(with_releases(heap, text, &[])?.as_str() == text)
+    Ok(())
 }

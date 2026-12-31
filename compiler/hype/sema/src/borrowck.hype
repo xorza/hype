@@ -38,29 +38,30 @@ impl Borrowck {
         destroying: &BitSet<Block>,
         closures: &mut Map<DefId, ClosureFacts>,
         errors: &mut Vec<SemaError>,
-    ) {
+    ) -> Result<(), OutOfMemory> {
         let mir = &lowered.mir
-        same.read(program, mir, declared(body, program))
+        same.read(program, mir, declared(body, program))?
         let program = &*program
         let heap = program.heap
         let file = program.def_file(body.def)
         let of = CheckedBody(program:, body:, lowered:, mir:, same: &*same, destroying:, file:)
-        let borrowck = Borrowck(of:, solved: Solved.solve(heap, of, gather(of, heap, closures)))
-        check_same(&borrowck, errors)
+        let borrowck = Borrowck(of:, solved: Solved.solve(heap, of, gather(of, heap, closures)?)?)
+        check_same(&borrowck, errors)?
         mut facts = ClosureFacts.new(heap)
         if body.root is .Closure(..) {
-            facts.ties = given_ties(&borrowck, heap)
+            facts.ties = given_ties(&borrowck, heap)?
         }
-        check_signature(&borrowck, heap, errors)
-        facts.asked = check_withs(&borrowck, heap, closures, errors)
-        check_loans(&borrowck, heap, errors)
-        check_kept_pointers(&borrowck, heap, errors)
+        check_signature(&borrowck, heap, errors)?
+        facts.asked = check_withs(&borrowck, heap, closures, errors)?
+        check_loans(&borrowck, heap, errors)?
+        check_kept_pointers(&borrowck, heap, errors)?
         if errors.is_empty() && of.closure_env() is Some(env) {
             match program.types[env.ty] {
-                .Closure(closure) => closures.insert(closure.def, facts.move()),
+                .Closure(closure) => closures.insert(closure.def, facts.move())?,
                 _ => panic("a closure is given one of its type"),
             }
         }
+        Ok(())
     }
 
     /// The type and the regions of a place, as they were read where the body uses it.

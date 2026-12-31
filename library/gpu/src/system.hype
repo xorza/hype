@@ -13,12 +13,12 @@ pub fn open(heap: Heap) -> Result<&dyn Driver + Send + Sync, GpuError> {
         .Macos => {
             let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe {
                 metal_driver.open(heap)?
-            })
+            })?
                 .leak()
             Ok(driver)
         },
         _ => {
-            let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe { opening.open(heap)? })
+            let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe { opening.open(heap)? })?
                 .leak()
             Ok(driver)
         },

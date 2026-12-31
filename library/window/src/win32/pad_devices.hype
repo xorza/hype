@@ -26,7 +26,13 @@ comptime NAME_LEN = 256_usize
 struct Shared {
     alarm: isize,
     /// Devices that came or went, by their addresses, each held for it.
-    changed: Mutex<Vec<(device: usize, is_there: bool)>>,
+    changed: Mutex<Changed>,
+}
+
+struct Changed {
+    devices: Vec<(device: usize, is_there: bool)>,
+    /// Whether there was no memory for one.
+    is_short: bool,
 }
 
 pub struct PadDevices {
@@ -47,21 +53,29 @@ struct Device {
 }
 
 /// Whether there is a GameInput that this knows.
-pub fn are_there(heap: Heap) -> bool {
-    unsafe {
-        let input = game_input.create(heap) else { return false }
+pub fn are_there(heap: Heap) -> Result<bool, OutOfMemory> {
+    Ok(unsafe {
+        let input = game_input.create(heap)? else { return Ok(false) }
         ((*(*input).lpVtbl).Release)(input).drop()
         true
-    }
+    })
 }
 
 impl PadDevices {
     /// `window` is told by `WM_PADS` that there is news.
-    pub unsafe fn new(heap: Heap, window: isize) -> Option<PadDevices> {
-        unsafe {
-            let input = game_input.create(heap)?
-            let alarm = message_alarm.open(heap, window, message_alarm.WM_PADS)
-            let shared = place(heap, Shared(alarm:, changed: Mutex.new(Vec.new(heap))))
+    pub unsafe fn new(heap: Heap, window: isize) -> Result<Option<PadDevices>, OutOfMemory> {
+        Ok(unsafe {
+            let input = game_input.create(heap)? else { return Ok(None) }
+            let alarm = message_alarm.open(heap, window, message_alarm.WM_PADS) catch _ {
+                ((*(*input).lpVtbl).Release)(input).drop()
+                fail OutOfMemory()
+            }
+            let changed = Changed(devices: Vec.new(heap), is_short: false)
+            let shared = place(heap, Shared(alarm:, changed: Mutex.new(changed.move()))) catch _ {
+                message_alarm.close(alarm)
+                ((*(*input).lpVtbl).Release)(input).drop()
+                fail OutOfMemory()
+            }
             mut of_devices = 0_u64
             mut of_readings = 0_u64
             let table = (*input).lpVtbl
@@ -83,7 +97,7 @@ impl PadDevices {
                 &mut of_readings,
             ).drop()
             Some(PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open: Vec.new(heap)))
-        }
+        })
     }
 
     pub unsafe fn end(self: Self) {
@@ -98,7 +112,8 @@ impl PadDevices {
             for device in open.move() {
                 device.move().end()
             }
-            for (device:, ..) in taken(heap, shared) {
+            let Changed(devices:, ..) = taken(heap, shared)
+            for (device:, ..) in devices.move() {
                 release_device(device)
             }
             message_alarm.mute((*shared).alarm)
@@ -112,12 +127,17 @@ impl PadDevices {
     pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) {
         unsafe {
             message_alarm.take((*self.shared).alarm)
-            for (device: address, is_there:) in taken(self.heap, self.shared) {
+            let Changed(devices:, is_short:) = taken(self.heap, self.shared)
+            if is_short {
+                events.lose()
+            }
+            for (device: address, is_there:) in devices.move() {
                 let at = self.open.iter().position(|it| it.device.address() == address)
                 if is_there &&
                         at is None &&
                         from_address<IGameInputDevice>(address) is Some(device) {
-                    self.open.push(Device.new(self.heap, self.input, device, pads, events))
+                    let done = self.open(device, pads, events)
+                    events.note(done)
                     continue
                 }
                 if !is_there && at is Some(at) {
@@ -133,19 +153,37 @@ impl PadDevices {
         }
     }
 
+    /// Takes `device` as its own.
+    unsafe fn open(
+        self: &mut Self,
+        device: *mut IGameInputDevice,
+        pads: &mut Pads,
+        events: &mut EventQueue,
+    ) -> Result<(), OutOfMemory> {
+        if self.open.reserve(1) is Err(_) {
+            unsafe { release_device(device.address()) }
+            fail OutOfMemory()
+        }
+        self.open.push(unsafe { Device.new(self.heap, self.input, device, pads, events) }?)
+    }
+
     /// Where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn current(self: &mut Self, heap: Heap) -> Vec<(pad: PadId, reading: PadReading)> {
+    pub unsafe fn current(
+        self: &mut Self,
+        heap: Heap,
+    ) -> Result<Vec<(pad: PadId, reading: PadReading)>, OutOfMemory> {
         mut readings = Vec<(pad: PadId, reading: PadReading)>.new(heap)
         for device in &mut *self.open.as_mut_slice() {
             unsafe { device.take_current(self.input).drop() }
-            readings.push((pad: device.id, reading: device.reading))
+            readings.push((pad: device.id, reading: device.reading))?
         }
-        readings.move()
+        Ok(readings.move())
     }
 }
 
-unsafe fn taken(heap: Heap, shared: *mut Shared) -> Vec<(device: usize, is_there: bool)> {
-    unsafe { (*shared).changed.lock(|changed| replace(changed, Vec.new(heap))) }
+unsafe fn taken(heap: Heap, shared: *mut Shared) -> Changed {
+    let none = Changed(devices: Vec.new(heap), is_short: false)
+    unsafe { (*shared).changed.lock(move |changed| replace(changed, none.move())) }
 }
 
 unsafe fn release_device(address: usize) {
@@ -165,8 +203,14 @@ extern fn hear_device(_token: u64, info: *mut u8, what: i32, device: *mut IGameI
     }
     let shared: *mut Shared = info.cast()
     unsafe {
-        ((*(*device).lpVtbl).AddRef)(device).drop()
-        (*shared).changed.lock(|changed| changed.push((device: device.address(), is_there:)))
+        let is_kept = (*shared).changed.lock(|changed| {
+            let is_kept = changed.devices.push((device: device.address(), is_there:)) is Ok(_)
+            changed.is_short = changed.is_short || !is_kept
+            // While nobody else sees it in the list.
+            if is_kept {
+                unsafe { ((*(*device).lpVtbl).AddRef)(device) }.drop()
+            }
+        })
         message_alarm.raise((*shared).alarm)
     }
 }
@@ -179,13 +223,20 @@ impl Device {
         device: *mut IGameInputDevice,
         pads: &mut Pads,
         events: &mut EventQueue,
-    ) -> Device {
+    ) -> Result<Device, OutOfMemory> {
         mut made = Device(id: PadId(number: 0), device:, last: None, reading: PadReading())
         unsafe {
             made.take_current(input).drop()
-            made.id = pads.plug(name_of(heap, device), &made.reading, events)
+            let name = name_of(heap, device) catch _ {
+                made.move().end()
+                fail OutOfMemory()
+            }
+            made.id = pads.plug(name.move(), &made.reading, events) catch _ {
+                made.move().end()
+                fail OutOfMemory()
+            }
         }
-        made.move()
+        Ok(made.move())
     }
 
     unsafe fn end(self: Self) {
@@ -323,7 +374,7 @@ fn read_state(state: &GameInputGamepadState, into: &mut PadReading) {
     ]
 }
 
-unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> String {
+unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> Result<String, OutOfMemory> {
     mut name = Array<u8, NAME_LEN>.filled(0)
     unsafe {
         let at = name.as_mut_slice().as_mut_ptr()

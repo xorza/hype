@@ -172,9 +172,11 @@ test "a file is ready where it holds something or is at its end" {
     }
 }
 
-test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
+test "an input holds as many bytes as one is given at the most" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
-        let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
+        let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)?
         // It waits for nobody to read it.
         let input = unsafe { input_of(&bytes) } catch why { panic("${why}") }
         mut given = Vec<u8>.new(heap)
@@ -182,11 +184,12 @@ test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
         loop {
             match unsafe { read(input, &mut room) } {
                 Ok(0) => break,
-                Ok(count) => given.push_all(&room[..count]),
+                Ok(count) => given.push_all(&room[..count])?,
                 Err(why) => panic("${why}"),
             }
         }
         unsafe { close(input) }
         assert(given == bytes)
     }
+    Ok(())
 }

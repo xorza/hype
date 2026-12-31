@@ -105,7 +105,7 @@ fn narrowed(wide: f32) -> Option<f16> {
     f16.checked_from(wide)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let tenth: f16 = 0.1
     Out.print("${tenth} ${-tenth} ${tenth + 0.2} ${tenth:.5} ${tenth:8}|")
     Out.print("${LARGEST} ${LARGEST:.0} ${LARGEST + LARGEST} ${-1.0_f16 / 0.0} ${0.0_f16 / 0.0}")
@@ -153,11 +153,12 @@ fn main{Out}(heap: Heap) {
     }
 
     with Random = SeededRandom.new(1) {
-        let made: Array<f16, 12> = Made.made{Random}(heap)
+        let made: Array<f16, 12> = Made.made{Random}(heap)?
         Out.print(made)
     }
 
     // As it is compiled and as it runs.
     Out.print("${all_gathered():x} ${all_gathered() == GATHERED}")
     Out.print(f16.from(LARGEST.mul_add(1.0, 0.0) + f16.from(65_520_i32)))
+    Ok(())
 }

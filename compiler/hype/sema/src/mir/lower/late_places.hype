@@ -91,8 +91,12 @@ local fn is_late(lowerer: &Lowerer, expr: ExprId) -> bool {
 
 /// Evaluates every part of the place `expr`, where a call lends it: `None` where none does, and nothing
 /// is evaluated.
-local fn put_off(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Option<LatePlace> {
-    let call = outermost(lowerer, expr)?
+local fn put_off(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+) -> Result<Option<LatePlace>, OutOfMemory> {
+    let call = outermost(lowerer, expr) else { return Ok(None) }
     mut late = LatePlace(
         expr:,
         from: call.from,
@@ -101,48 +105,59 @@ local fn put_off(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Option<Late
         is_base_old: false,
         is_repeatable: true,
     )
-    evaluate(lowerer, heap, expr, &mut late)
-    Some(late)
+    evaluate(lowerer, heap, expr, &mut late)?
+    Ok(Some(late))
 }
 
-fn evaluate(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, late: &mut LatePlace) {
+fn evaluate(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    late: &mut LatePlace,
+) -> Result<(), OutOfMemory> {
     match lowerer.hir.tables.exprs[expr] {
-        .Field(base:, ..) => evaluate(lowerer, heap, base, late),
+        .Field(base:, ..) => evaluate(lowerer, heap, base, late)?,
         .Index(base:, index:) => {
-            evaluate(lowerer, heap, base, late)
-            push_position(lowerer, heap, index, late)
+            evaluate(lowerer, heap, base, late)?
+            push_position(lowerer, heap, index, late)?
         },
         .Slice(base:, start:, end:, ..) => {
-            evaluate(lowerer, heap, base, late)
+            evaluate(lowerer, heap, base, late)?
             for position in &[start, end] {
                 if *position is Some(position) {
-                    push_position(lowerer, heap, position, late)
+                    push_position(lowerer, heap, position, late)?
                 }
             }
         },
         .Deref(reference) => if lending_call(lowerer, reference) is Some(call) {
             if is_late(lowerer, call.from) {
-                evaluate(lowerer, heap, call.from, late)
+                evaluate(lowerer, heap, call.from, late)?
             } else {
                 late.from = call.from
-                late.base = place_here(lowerer, heap, call.from)
+                late.base = place_here(lowerer, heap, call.from)?
             }
             if call.index is Some(index) {
-                push_position(lowerer, heap, index, late)
-                if !is_copy(lowerer.program, lowerer.ty(index), lowerer.env) {
+                push_position(lowerer, heap, index, late)?
+                if !is_copy(lowerer.program, lowerer.ty(index), lowerer.env)? {
                     late.is_repeatable = false
                 }
             }
         } else {
-            evaluate(lowerer, heap, reference, late)
+            evaluate(lowerer, heap, reference, late)?
         },
         _ => panic("a call lends what is on the way to the place"),
     }
+    Ok(())
 }
 
-fn push_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId, late: &mut LatePlace) {
+fn push_position(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    position: ExprId,
+    late: &mut LatePlace,
+) -> Result<(), OutOfMemory> {
     late.is_base_old = late.is_base_old || !is_inert(lowerer, position)
-    let at = lower_position(lowerer, heap, position)
+    let at = lower_position(lowerer, heap, position)?
     lowerer.positions.push(at)
 }
 
@@ -163,22 +178,26 @@ local fn reach(
     late: LatePlace,
     mutability: Mutability,
     since: Since,
-) -> Place {
+) -> Result<Place, OutOfMemory> {
     let outer = lowerer.builder.wait_reads()
     if since == .CodeRan || late.is_base_old {
-        check_again(lowerer, late.base, lowerer.hir.tables.nodes[late.from])
+        check_again(lowerer, late.base, lowerer.hir.tables.nodes[late.from])?
     }
     mut at = late.positions
-    let place = reach_part(lowerer, late, late.expr, mutability, &mut at)
+    let place = reach_part(lowerer, late, late.expr, mutability, &mut at)?
     lowerer.builder.resume_reads(outer)
-    place
+    Ok(place)
 }
 
 /// [`reach`] of a place that is changed and reached no more, the last that was put off.
-local fn reach_last(lowerer: &mut Lowerer, late: LatePlace, since: Since) -> Place {
-    let place = reach(lowerer, late, .Mutable, since)
+local fn reach_last(
+    lowerer: &mut Lowerer,
+    late: LatePlace,
+    since: Since,
+) -> Result<Place, OutOfMemory> {
+    let place = reach(lowerer, late, .Mutable, since)?
     lowerer.positions.truncate(late.positions)
-    place
+    Ok(place)
 }
 
 fn reach_part(
@@ -187,43 +206,43 @@ fn reach_part(
     expr: ExprId,
     mutability: Mutability,
     at: &mut usize,
-) -> Place {
+) -> Result<Place, OutOfMemory> {
     let node = lowerer.hir.tables.nodes[expr]
     let place = match lowerer.hir.tables.exprs[expr] {
         .Field(base:, field:) => {
-            let base = reach_part(lowerer, late, base, mutability, at)
-            lowerer.builder.part(base, .Field(field))
+            let base = reach_part(lowerer, late, base, mutability, at)?
+            lowerer.builder.part(base, .Field(field))?
         },
         .Index(base:, ..) => {
-            let base = reach_part(lowerer, late, base, mutability, at)
+            let base = reach_part(lowerer, late, base, mutability, at)?
             let step = Projection.Index(next_position(lowerer, at))
-            check_step(lowerer, base, step, node)
-            lowerer.builder.part(base, step)
+            check_step(lowerer, base, step, node)?
+            lowerer.builder.part(base, step)?
         },
         .Slice(base:, start:, end:, limits:) => {
-            let base = reach_part(lowerer, late, base, mutability, at)
+            let base = reach_part(lowerer, late, base, mutability, at)?
             let first = start.map(|_| next_position(lowerer, at))
             let last = end.map(|_| next_position(lowerer, at))
-            let step = range_of(lowerer, base, first, last, limits, node)
-            lowerer.builder.part(base, step)
+            let step = range_of(lowerer, base, first, last, limits, node)?
+            lowerer.builder.part(base, step)?
         },
         .Deref(reference) => {
             let reference = if lending_call(lowerer, reference) is Some(call) {
                 let from = if call.from == late.from {
                     late.base
                 } else {
-                    reach_part(lowerer, late, call.from, mutability, at)
+                    reach_part(lowerer, late, call.from, mutability, at)?
                 }
-                lend(lowerer, call, reference, from, mutability, at)
+                lend(lowerer, call, reference, from, mutability, at)?
             } else {
-                reach_part(lowerer, late, reference, mutability, at)
+                reach_part(lowerer, late, reference, mutability, at)?
             }
-            lowerer.builder.part(reference, .Deref)
+            lowerer.builder.part(reference, .Deref)?
         },
         _ => panic("a call lends what is on the way to the place"),
     }
-    lowerer.stop_after_never(expr)
-    place
+    lowerer.stop_after_never(expr)?
+    Ok(place)
 }
 
 /// The reference that `call`, which is `expr`, gives of what it is lent of `from`.
@@ -234,7 +253,7 @@ fn lend(
     from: Place,
     mutability: Mutability,
     at: &mut usize,
-) -> Place {
+) -> Result<Place, OutOfMemory> {
     let node = lowerer.hir.tables.nodes[expr]
     let from_node = lowerer.hir.tables.nodes[call.from]
     let from_ty = lowerer.ty(call.from)
@@ -245,22 +264,22 @@ fn lend(
         .Mutable => (def: call.callee, borrow: Borrow.TwoPhase),
         .Shared => (def: call.shared, borrow: .Shared),
     }
-    let lent_ty = lowerer.reference_ty(from_ty, mutability)
-    let lent = temp(lowerer, lent_ty, from_node)
-    lowerer.builder.note_read(from, from_node)
-    lowerer.builder.push(lent, .Ref(borrow:, place: from), from_node)
+    let lent_ty = lowerer.reference_ty(from_ty, mutability)?
+    let lent = temp(lowerer, lent_ty, from_node)?
+    lowerer.builder.note_read(from, from_node)?
+    lowerer.builder.push(lent, .Ref(borrow:, place: from), from_node)?
     let mark = lowerer.operand_stack.len()
-    let lent = read(lowerer, lent, lent_ty)
-    lowerer.operand_stack.push(lent)
+    let lent = read(lowerer, lent, lent_ty)?
+    lowerer.operand_stack.push(lent)?
     if call.index is Some(index) {
         let position = Place.whole(next_position(lowerer, at))
-        let position = read(lowerer, position, lowerer.ty(index))
-        lowerer.operand_stack.push(position)
+        let position = read(lowerer, position, lowerer.ty(index))?
+        lowerer.operand_stack.push(position)?
     }
-    let ty = lowerer.reference_ty(pointee, mutability)
-    let given = temp(lowerer, ty, node)
-    call_item(lowerer, def, call.generics, mark, given, node)
-    given
+    let ty = lowerer.reference_ty(pointee, mutability)?
+    let given = temp(lowerer, ty, node)?
+    call_item(lowerer, def, call.generics, mark, given, node)?
+    Ok(given)
 }
 
 fn next_position(lowerer: &Lowerer, at: &mut usize) -> LocalId {
@@ -270,35 +289,44 @@ fn next_position(lowerer: &Lowerer, at: &mut usize) -> LocalId {
 }
 
 /// Whether what `from` names, a part of that or what that is a part of is used in `value`.
-local fn is_used_in(lowerer: &Lowerer, heap: Heap, from: ExprId, value: ExprId) -> bool {
+local fn is_used_in(
+    lowerer: &Lowerer,
+    heap: Heap,
+    from: ExprId,
+    value: ExprId,
+) -> Result<bool, OutOfMemory> {
     mut lent = Vec<usize>.new(heap)
-    let binding = fields_to(lowerer, from, &mut lent) else { return false }
+    let binding = fields_to(lowerer, from, &mut lent)? else { return Ok(false) }
     mut fields = Vec<usize>.new(heap)
     mut rest = Vec<Part>.new(heap)
-    rest.push(Part(part: value, turn: .Once))
+    rest.push(Part(part: value, turn: .Once))?
     while rest.pop() is Some(next) {
         if !is_path(lowerer, next.part) {
-            parts_of(lowerer.hir, next.part, &mut rest)
+            parts_of(lowerer.hir, next.part, &mut rest)?
             continue
         }
         fields.clear()
-        if fields_to(lowerer, next.part, &mut fields) == Some(binding) &&
+        if fields_to(lowerer, next.part, &mut fields)? == Some(binding) &&
                 lent.iter().rev().zip(fields.iter().rev()).all(|both| *both.first == *both.second) {
-            return true
+            return Ok(true)
         }
     }
-    false
+    Ok(false)
 }
 
 /// The binding that `expr` names or names a part of, and the fields that lead there from it, the last first, up to a
 /// value of an array.
-fn fields_to(lowerer: &Lowerer, expr: ExprId, fields: &mut Vec<usize>) -> Option<BindingId> {
+fn fields_to(
+    lowerer: &Lowerer,
+    expr: ExprId,
+    fields: &mut Vec<usize>,
+) -> Result<Option<BindingId>, OutOfMemory> {
     mut expr = expr
     loop {
         expr = match lowerer.hir.tables.exprs[expr] {
-            .Binding(binding) => return Some(binding),
+            .Binding(binding) => return Ok(Some(binding)),
             .Field(base:, field:) => {
-                fields.push(field)
+                fields.push(field)?
                 base
             },
             .Deref(value) | .Move(value) => value,
@@ -306,7 +334,7 @@ fn fields_to(lowerer: &Lowerer, expr: ExprId, fields: &mut Vec<usize>) -> Option
                 fields.clear()
                 base
             },
-            _ => return None,
+            _ => return Ok(None),
         }
     }
 }

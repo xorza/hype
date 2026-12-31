@@ -6,17 +6,21 @@ use actions.rewrite.Rewrite
 use sema.code.tested.{Fallible, Matched, two_arms}
 use syntax.node.NodeId
 
-pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Option<()> {
-    let form = TestForm.new(asked, |node| node is .Match(..))?
-    let arms = two_arms(form.code, form.node)?
+pub fn write_fallback(
+    asked: &Asked,
+    of: Fallible,
+    rewrite: &mut Rewrite,
+) -> Result<Option<()>, OutOfMemory> {
+    let form = TestForm.new(asked, |node| node is .Match(..)) else { return Ok(None) }
+    let arms = two_arms(form.code, form.node)? else { return Ok(None) }
     if arms.fallible != Some(of) {
-        return None
+        return Ok(None)
     }
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
         .Match(scrutinees:, arms:) =>
             (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
-        _ => return None,
+        _ => return Ok(None),
     }
     let is_present = |nth: usize, matched: Matched| { matched == .Variant(nth:, is_whole: true) }
     let (absent:, arm:, is_rest:) =
@@ -25,37 +29,37 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
         } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
             (absent: first, arm: arms.first, is_rest: false)
         } else {
-            return None
+            return Ok(None)
         }
     if !is_rest && !is_present(1, arm.test.matched) {
-        return None
+        return Ok(None)
     }
     let (pattern:, last:) = match ast.node(absent) {
         .Arm(patterns:, value:, ..) => (pattern: ast.list(patterns)[0], last: value),
-        _ => return None,
+        _ => return Ok(None),
     }
     mut written = Rewritten.new(&form)
-    written.value(value, .Tried)
+    written.value(value, .Tried)?
     if of == .OptionTy {
-        written.text(" else ")
+        written.text(" else ")?
         if arm.gives_nothing {
-            written.block(last)
+            written.block(last)?
         } else {
-            written.value(last, .Fallback)
+            written.value(last, .Fallback)?
         }
-        written.move().put(.Else(value:, otherwise: last), rewrite)
-        return Some(())
+        written.move().put(.Else(value:, otherwise: last), rewrite)?
+        return Ok(Some(()))
     }
-    written.text(" catch ")
+    written.text(" catch ")?
     if arm.test.binds {
-        written.kept(error_of(&form, pattern)?)
+        written.kept((error_of(&form, pattern) else { return Ok(None) }))?
     } else {
-        written.text("_")
+        written.text("_")?
     }
-    written.text(" ")
-    written.block(last)
-    written.move().put(.Catch(value:, name: None, handler: last), rewrite)
-    Some(())
+    written.text(" ")?
+    written.block(last)?
+    written.move().put(.Catch(value:, name: None, handler: last), rewrite)?
+    Ok(Some(()))
 }
 
 /// The name of the error in `Err(name)`. `None` where it is taken apart there.

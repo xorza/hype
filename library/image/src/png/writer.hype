@@ -16,11 +16,11 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
     alloc: A,
     image: &Image<B>,
     effort: Effort,
-) -> Vec<u8, A> {
-    mut file = Vec<u8>.from_slice(alloc, SIGNATURE)
+) -> Result<Vec<u8, A>, OutOfMemory> {
+    mut file = Vec<u8>.from_slice(alloc, SIGNATURE)?
     mut header = Vec<u8>.new(alloc)
-    put_number(&mut header, image.width())
-    put_number(&mut header, image.height())
+    put_number(&mut header, image.width())?
+    put_number(&mut header, image.height())?
     let depth = match image.samples() {
         .Bits8(_) => 8_u8,
         .Bits16(_) => 16,
@@ -31,43 +31,48 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
         .Rgb => 2,
         .Rgba => 6,
     }
-    header.push_all(&[depth, kind, 0, 0, 0])
-    put_chunk(&mut file, "IHDR", &header)
-    put_color(alloc, &mut file, &image.color)
-    let packed = Format.Zlib.pack(alloc, &filtered(alloc, image, effort), effort)
+    header.push_all(&[depth, kind, 0, 0, 0])?
+    put_chunk(&mut file, "IHDR", &header)?
+    put_color(alloc, &mut file, &image.color)?
+    let packed = Format.Zlib.pack(alloc, &filtered(alloc, image, effort)?, effort)?
     // A chunk may not be longer.
     mut at = 0_usize
     while at < packed.len() {
         let end = min(packed.len(), at + 0x7fff_ffff)
-        put_chunk(&mut file, "IDAT", &packed.as_slice()[at..end])
+        put_chunk(&mut file, "IDAT", &packed.as_slice()[at..end])?
         at = end
     }
-    put_chunk(&mut file, "IEND", &[])
-    file.move()
+    put_chunk(&mut file, "IEND", &[])?
+    Ok(file.move())
 }
 
-fn put_color<A: Alloc + Copy, B: Alloc>(alloc: A, file: &mut Vec<u8, A>, color: &Color<B>) {
+fn put_color<A: Alloc + Copy, B: Alloc>(
+    alloc: A,
+    file: &mut Vec<u8, A>,
+    color: &Color<B>,
+) -> Result<(), OutOfMemory> {
     match color {
         .Unsaid => (),
         // To be shown as a photo is.
-        .Srgb => put_chunk(file, "sRGB", &[0]),
+        .Srgb => put_chunk(file, "sRGB", &[0])?,
         .Gamma(power) => {
             mut data = Vec<u8>.new(alloc)
-            put_number(&mut data, u32.from((100_000.0 / *power).round()))
-            put_chunk(file, "gAMA", &data)
+            put_number(&mut data, u32.from((100_000.0 / *power).round()))?
+            put_chunk(file, "gAMA", &data)?
         },
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
-            mut data = Vec<u8>.from_slice(alloc, "icc\0\0".as_bytes())
-            data.push_all(&Format.Zlib.pack(alloc, icc, .Default))
-            put_chunk(file, "iCCP", &data)
+            mut data = Vec<u8>.from_slice(alloc, "icc\0\0".as_bytes())?
+            data.push_all(&Format.Zlib.pack(alloc, icc, .Default)?)?
+            put_chunk(file, "iCCP", &data)?
         },
         .Coded(cicp) => put_chunk(
             file,
             "cICP",
             &[cicp.primaries, cicp.transfer, cicp.matrix, if cicp.is_full_range { 1 } else { 0 }],
-        ),
+        )?,
     }
+    Ok(())
 }
 
 /// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
@@ -75,7 +80,7 @@ fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
     alloc: A,
     image: &Image<B>,
     effort: Effort,
-) -> Vec<u8, A> {
+) -> Result<Vec<u8, A>, OutOfMemory> {
     let count = usize.from(image.width()) * image.channels().count()
     let sample_len = match image.samples() {
         .Bits8(_) => 1_usize,
@@ -83,11 +88,11 @@ fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
     }
     let row_len = count * sample_len
     let pixel_len = image.channels().count() * sample_len
-    mut row = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)
-    mut above = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)
-    mut trial = Vec.filled(alloc, row_len + SPARE, 0_u8)
+    mut row = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)?
+    mut above = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)?
+    mut trial = Vec.filled(alloc, row_len + SPARE, 0_u8)?
     let height = usize.from(image.height())
-    mut raw = Vec.filled(alloc, height * (1 + row_len) + SPARE, 0_u8)
+    mut raw = Vec.filled(alloc, height * (1 + row_len) + SPARE, 0_u8)?
     for y in 0..height {
         let bytes = &mut row.as_mut_slice()[BEFORE..BEFORE + row_len]
         match image.samples() {
@@ -123,5 +128,5 @@ fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
         above.as_mut_slice().copy_from(&row)
     }
     raw.truncate(height * (1 + row_len))
-    raw.move()
+    Ok(raw.move())
 }

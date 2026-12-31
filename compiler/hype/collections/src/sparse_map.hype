@@ -25,8 +25,8 @@ impl<T, V: Copy + Eq> Eq for Entry<T, V> {
 
 impl<T, V: Copy> SparseMap<T, V> {
     /// The empty map over a table of `row_count` rows.
-    export fn new(heap: Heap, row_count: usize) -> SparseMap<T, V> {
-        SparseMap(entries: Vec.new(heap), slots: Vec.filled(heap, row_count, 0))
+    export fn new(heap: Heap, row_count: usize) -> Result<SparseMap<T, V>, OutOfMemory> {
+        Ok(SparseMap(entries: Vec.new(heap), slots: Vec.filled(heap, row_count, 0)?))
     }
 
     export fn len(self: &Self) -> usize {
@@ -42,14 +42,15 @@ impl<T, V: Copy> SparseMap<T, V> {
         if slot == 0 { None } else { Some(self.entries[slot - 1].value) }
     }
 
-    export fn insert(self: &mut Self, id: Id<T>, value: V) {
+    export fn insert(self: &mut Self, id: Id<T>, value: V) -> Result<(), OutOfMemory> {
         let slot = usize.from(self.slots[id.index()])
         if slot != 0 {
             self.entries[slot - 1].value = value
-            return
+            return Ok(())
         }
-        self.entries.push(Entry(id:, value:))
+        self.entries.push(Entry(id:, value:))?
         self.slots[id.index()] = u32.from(self.entries.len())
+        Ok(())
     }
 
     /// Takes a row's value out, and says whether it had one.
@@ -69,15 +70,19 @@ impl<T, V: Copy> SparseMap<T, V> {
     }
 
     /// Takes out each row that `keeps` says no to.
-    export fn retain(self: &mut Self, mut keeps: &mut fn(Id<T>) -> bool) {
+    export fn retain(
+        self: &mut Self,
+        mut keeps: &mut fn(Id<T>) -> Result<bool, OutOfMemory>,
+    ) -> Result<(), OutOfMemory> {
         // The last entry takes the place of one that goes, and was asked about before.
         let count = self.entries.len()
         for back in (0..count).rev() {
             let id = self.entries[back].id
-            if !keeps(id) {
+            if !keeps(id)? {
                 self.remove(id).drop()
             }
         }
+        Ok(())
     }
 
     export fn clear(self: &mut Self) {
@@ -88,12 +93,13 @@ impl<T, V: Copy> SparseMap<T, V> {
     }
 
     /// Makes the map hold `entries`, which name no row twice.
-    export fn set(self: &mut Self, entries: &[Entry<T, V>]) {
+    export fn set(self: &mut Self, entries: &[Entry<T, V>]) -> Result<(), OutOfMemory> {
         self.clear()
         for entry in entries {
             assert(!self.contains(entry.id))
-            self.insert(entry.id, entry.value)
+            self.insert(entry.id, entry.value)?
         }
+        Ok(())
     }
 
     export fn entries(self: &Self) -> &[Entry<T, V>] {
@@ -108,53 +114,57 @@ fn of(row: usize, value: char) -> Entry<u8, char> {
 
 /// The rows of a map and their values, in the rows' order.
 @when(test)
-fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Vec<Entry<u8, char>> {
+fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Result<Vec<Entry<u8, char>>, OutOfMemory> {
     mut rows = Vec<Entry<u8, char>>.new(heap)
     for nth in 0..map.len() {
         let entry = map.entries()[nth]
         assert(map.slots[entry.id.index()] == u32.from(nth + 1))
-        rows.push(entry)
+        rows.push(entry)?
     }
     rows.as_mut_slice().sort_by_key(|it| it.id)
-    rows
+    Ok(rows.move())
 }
 
-test "a row has the value last given until it is taken out" fn(heap: Heap) {
-    mut map = SparseMap<u8, char>.new(heap, 5)
+test "a row has the value last given until it is taken out" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut map = SparseMap<u8, char>.new(heap, 5)?
     assert(map.len() == 0)
     for entry in &[of(4, 'a'), of(0, 'b'), of(2, 'c'), of(0, 'd')] {
-        map.insert(entry.id, entry.value)
+        map.insert(entry.id, entry.value)?
     }
     assert(map.len() == 3)
-    assert(sorted(heap, &map).as_slice() == &[of(0, 'd'), of(2, 'c'), of(4, 'a')])
+    assert(sorted(heap, &map)?.as_slice() == &[of(0, 'd'), of(2, 'c'), of(4, 'a')])
     assert(map.get(Id.new(0)) == Some('d'))
     assert(map.get(Id.new(1)) == None)
 
     // The first of the entries goes, and the last one.
     assert(map.remove(Id.new(4)))
     assert(!map.remove(Id.new(4)))
-    assert(sorted(heap, &map).as_slice() == &[of(0, 'd'), of(2, 'c')])
+    assert(sorted(heap, &map)?.as_slice() == &[of(0, 'd'), of(2, 'c')])
     assert(map.remove(Id.new(0)))
-    assert(sorted(heap, &map).as_slice() == &[of(2, 'c')])
+    assert(sorted(heap, &map)?.as_slice() == &[of(2, 'c')])
 
-    map.set(&[of(1, 'x'), of(3, 'y')])
-    assert(sorted(heap, &map).as_slice() == &[of(1, 'x'), of(3, 'y')])
+    map.set(&[of(1, 'x'), of(3, 'y')])?
+    assert(sorted(heap, &map)?.as_slice() == &[of(1, 'x'), of(3, 'y')])
     assert(!map.contains(Id.new(2)))
     map.clear()
     assert(map.len() == 0)
     assert(!map.contains(Id.new(1)))
+    Ok(())
 }
 
-test "each row is asked about once" fn(heap: Heap) {
-    mut map = SparseMap<u8, char>.new(heap, 6)
+test "each row is asked about once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    mut map = SparseMap<u8, char>.new(heap, 6)?
     for row in 0_usize..6 {
-        map.insert(Id.new(row), 'a')
+        map.insert(Id.new(row), 'a')?
     }
-    mut asked = Vec.filled(heap, 6, 0_usize)
+    mut asked = Vec.filled(heap, 6, 0_usize)?
     map.retain(|id| {
         asked[id.index()] += 1
-        id.index() % 3 == 1
-    })
+        Ok(id.index() % 3 == 1)
+    })?
     assert(asked.as_slice() == &[1, 1, 1, 1, 1, 1])
-    assert(sorted(heap, &map).as_slice() == &[of(1, 'a'), of(4, 'a')])
+    assert(sorted(heap, &map)?.as_slice() == &[of(1, 'a'), of(4, 'a')])
+    Ok(())
 }

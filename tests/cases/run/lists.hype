@@ -23,10 +23,10 @@ impl Ord for Named {
 }
 
 /// Pushes what it is lent a list for, and says how long the list became.
-fn give(list: &mut Vec<i32>, value: i32, twice: &i32) -> usize {
-    list.push(value)
-    list.push(*twice * 2)
-    list.len()
+fn give(list: &mut Vec<i32>, value: i32, twice: &i32) -> Result<usize, OutOfMemory> {
+    list.push(value)?
+    list.push(*twice * 2)?
+    Ok(list.len())
 }
 
 fn holds(list: &Vec<i32>, values: &[i32]) {
@@ -34,12 +34,12 @@ fn holds(list: &Vec<i32>, values: &[i32]) {
 }
 
 /// Values put into a list and taken out of it, at its ends and between.
-fn changed_inside(heap: Heap) {
+fn changed_inside(heap: Heap) -> Result<(), OutOfMemory> {
     mut list: Vec<i32> = Vec.new(heap)
-    list.insert(0, 2)
-    list.insert(0, 1)
-    list.insert(2, 4)
-    list.insert(2, 3)
+    list.insert(0, 2)?
+    list.insert(0, 1)?
+    list.insert(2, 4)?
+    list.insert(2, 3)?
     holds(&list, &[1, 2, 3, 4])
     assert(list.remove(1) == 2)
     assert(list.remove(2) == 4)
@@ -51,33 +51,34 @@ fn changed_inside(heap: Heap) {
     // Values that own memory, and more bytes than are moved at once.
     mut names: Vec<String> = Vec.new(heap)
     for nth in 0..40_i32 {
-        names.push(String.from(heap, nth))
+        names.push(String.from(heap, nth)?)?
     }
-    names.insert(1, String.from(heap, "new"))
+    names.insert(1, String.from(heap, "new")?)?
     assert(names.len() == 41)
     assert(names[0].as_str() == "0")
     assert(names[1].as_str() == "new")
     for nth in 1..40_usize {
-        assert(names[nth + 1] == String.from(heap, nth))
+        assert(names[nth + 1] == String.from(heap, nth)?)
     }
     assert(names.remove(1).as_str() == "new")
     for nth in 0..40_usize {
-        assert(names[nth] == String.from(heap, nth))
+        assert(names[nth] == String.from(heap, nth)?)
     }
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
-    mut list: Vec<i32> = Vec.filled(heap, 2, 7)
-    list.push_all(&[1, 2, 3])
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut list: Vec<i32> = Vec.filled(heap, 2, 7)?
+    list.push_all(&[1, 2, 3])?
     holds(&list, &[7, 7, 1, 2, 3])
-    list.resize(3, 9)
+    list.resize(3, 9)?
     holds(&list, &[7, 7, 1])
-    list.resize(5, 9)
+    list.resize(5, 9)?
     holds(&list, &[7, 7, 1, 9, 9])
     assert(list.last() == Some(&9))
     assert(list.contains(&1))
     assert(!list.contains(&2))
-    let copied = Vec.from_slice(heap, &list[1..4])
+    let copied = Vec.from_slice(heap, &list[1..4])?
     holds(&copied, &[7, 1, 9])
 
     let array = [4_i32, 5, 6, 5]
@@ -113,16 +114,17 @@ fn main{Out}(heap: Heap) {
     Out.print(cmp.min(a.move(), b.move()).name)
 
     // A value is read out of the list before the call that changes it.
-    mut own = Vec.from(heap, [3_i32, 4])
-    own.push(own[0])
+    mut own = Vec.from(heap, [3_i32, 4])?
+    own.push(own[0])?
     let lent = &mut own
-    lent.push(lent[1])
+    lent.push(lent[1])?
     let six = 6_i32
-    assert(give(lent, lent[0], &six) == 6)
+    assert(give(lent, lent[0], &six)? == 6)
     let first = &own[0]
-    own.push(*first)
+    own.push(*first)?
     holds(&own, &[3, 4, 3, 4, 3, 12, 3])
 
-    changed_inside(heap)
+    changed_inside(heap)?
     Out.print("${float.f32_bits(1.5):x} ${float.f64_bits(-0.0):x}")
+    Ok(())
 }

@@ -66,7 +66,7 @@ impl SemaError {
     }
 
     /// The error as a reader sees it, in the program it was found in.
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         match self {
             .Package(error) => error.diagnostic(program),
             .Resolve(error) => error.diagnostic(program),
@@ -108,7 +108,7 @@ impl FieldsOwner {
     }
 
     /// The owner as a message names it: `Shape.Circle` for a variant.
-    local fn phrase(self: Self, program: &Program) -> String {
+    local fn phrase(self: Self, program: &Program) -> Result<String, OutOfMemory> {
         match self {
             .Ty(ty) => ty_phrase(program, ty),
             .Def(def) => String.from(program.heap, "`${item_name(program, def)}`"),
@@ -125,7 +125,11 @@ local fn text_at(program: &Program, at: Location) -> &Str {
     &program.sources.files()[at.file].text()[at.span.start()..at.span.end()]
 }
 
-local fn note(program: &Program, message: &Str, location: Location) -> Vec<Note> {
-    let message = String.from(program.heap, message)
+local fn note(
+    program: &Program,
+    message: &Str,
+    location: Location,
+) -> Result<Vec<Note>, OutOfMemory> {
+    let message = String.from(program.heap, message)?
     Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])
 }

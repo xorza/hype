@@ -21,7 +21,7 @@ use testing.test_run.TestOptions
 comptime FOLDER: &Str = "build/found-tests"
 
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
-    let path = join(heap, FOLDER, name)
+    let path = join(heap, FOLDER, name)?
     Fs.make_folders(parent(&path) else "")?
     Fs.write_all(&path, text.as_bytes())
 }
@@ -29,11 +29,11 @@ fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
 fn found{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     made: &mut Made,
-) -> FoundTests from static {
+) -> Result<FoundTests, OutOfMemory> from static {
     let options = TestOptions(jobs: None, seed: None, times: 1, is_rerun: false)
-    FoundTests.find(heap, FOLDER, None, .Test, Some(options), made) else {
+    Ok(FoundTests.find(heap, FOLDER, None, .Test, Some(options), made)? else {
         panic("nothing is wrong")
-    }
+    })
 }
 
 test "an executable that goes while another package is checked is built by the next run" fn{
@@ -56,25 +56,25 @@ test "an executable that goes while another package is checked is built by the n
     write(heap, "b/src/main.hype", "test \"one\" { }\n")?
     // By which what is made is kept in a folder of the test's own.
     mut env = GivenEnv.new(heap)
-    env.set("HYPE_CACHE", "build/found-tests/cache")
-    env.set_executable(&Env.executable(heap)?)
-    mut made = with Env = &env { Made.open(heap) }
-    mut first = found(heap, &mut made)
-    assert(first.build(heap, &mut made) is Some(_))
-    let gone = String.from(heap, first.packages[1].executable.as_str())
+    env.set("HYPE_CACHE", "build/found-tests/cache")?
+    env.set_executable(&Env.executable(heap)?)?
+    mut made = with Env = &env { Made.open(heap)? }
+    mut first = found(heap, &mut made)?
+    assert(first.build(heap, &mut made)? is Some(_))
+    let gone = String.from(heap, first.packages[1].executable.as_str())?
     assert(Fs.info(&gone) is Ok(_))
 
     // The tests of `b` are known by now, and are not checked beside those of `a`.
     write(heap, "a/src/main.hype", "test \"two\" { }\n")?
-    mut second = found(heap, &mut made)
+    mut second = found(heap, &mut made)?
     Fs.remove(&first.packages[0].executable)?
     Fs.remove(&gone)?
-    assert(second.build(heap, &mut made) is Some(_))
+    assert(second.build(heap, &mut made)? is Some(_))
     assert(Fs.info(&first.packages[0].executable) is Ok(_))
     assert(Fs.info(&gone) is Err(_))
 
-    mut third = found(heap, &mut made)
-    assert(third.build(heap, &mut made) is Some(_))
+    mut third = found(heap, &mut made)?
+    assert(third.build(heap, &mut made)? is Some(_))
     assert(Fs.info(&gone) is Ok(_))
     Fs.remove_all(heap, FOLDER)
 }

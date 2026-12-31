@@ -54,7 +54,7 @@ async fn counted{Count, Tasks}() {
 }
 
 async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, WaitError> {
-    let length = Box.new(arena, named.name().len())
+    let length = Box.new(arena, named.name().len()) catch _ { fail .Stopped }
     wait().await()
     Ok(*length)
 }
@@ -62,8 +62,8 @@ async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, WaitEr
 async fn no_item() -> Option<*u8> { None }
 
 async fn items{Tasks}(heap: Heap, arena: &Arena) {
-    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await().drop()
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
 }
 
 // What tasks share is `Sync`, which these are where what they hold is `Send`.
@@ -73,11 +73,12 @@ async fn shared{Tasks}(channel: &Channel<*u8>, locked: &Mutex<*u8>, well: &Chann
 }
 
 // In one task all of these stay with it.
-async fn well{Count, Tasks}(heap: Heap, named: &dyn Named) {
-    let arena = Arena.new(heap)
+async fn well{Count, Tasks}(heap: Heap, named: &dyn Named) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)?
     wait().await()
     Tasks.timeout(Duration(ns: 1), async || within(&arena, named).await()).await().drop()
     Count.next().drop()
+    Ok(())
 }
 
 fn main() { }

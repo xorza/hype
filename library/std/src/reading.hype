@@ -28,12 +28,12 @@ pub fn all_bytes<A: Alloc>(
     if expected > 0 {
         let expected = usize.from(min(expected, u64.from(EXPECTED_MAX)))
         // And for the read that finds the end.
-        bytes.resize(expected + READ_MIN, 0)
+        bytes.resize(expected + READ_MIN, 0)?
         more = max(MORE_MIN, min(expected, MORE_MAX))
     }
     loop {
         if bytes.len() - len < READ_MIN {
-            bytes.resize(bytes.len() + more, 0)
+            bytes.resize(bytes.len() + more, 0)?
             more = min(more * 2, MORE_MAX)
         }
         let count = read(&mut bytes[len..])?
@@ -73,10 +73,10 @@ fn read_by(heap: Heap, whole: &[u8], expected: u64, most: usize) -> (bytes: Vec<
     (bytes: bytes.move(), calls:)
 }
 
-test "what is read is whole, however much comes at once" fn(heap: Heap) {
+test "what is read is whole, however much comes at once" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut whole = Vec<u8>.new(heap)
     for nth in 0..10_485_760_u32 {
-        whole.push(u8.wrapping_from(nth * 31 >> 8 ^ nth))
+        whole.push(u8.wrapping_from(nth * 31 >> 8 ^ nth))?
     }
     let whole = whole.as_slice()
     // The room is 4 KiB, 12, 28 and on to 2 MiB less 4 KiB, which takes 9 calls, 9 more of up to 1 MiB
@@ -104,4 +104,5 @@ test "what is read is whole, however much comes at once" fn(heap: Heap) {
     }
     // One at a time takes as many calls and one for the end.
     assert(read_by(heap, &whole[..12_288], 0, 1).calls == 12_289)
+    Ok(())
 }

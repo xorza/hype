@@ -28,12 +28,14 @@ pub struct Command { pub name: String, pub told: Told, pub shape: Shape }
 pub struct Told { pub help: String, pub short: String, pub value: String, pub is_hidden: bool }
 
 impl Told {
-    pub fn new(heap: Heap, arg: Arg) -> Told {
-        Told(
-            help: String.from(heap, arg.help),
-            short: String.from(heap, arg.short),
-            value: String.from(heap, arg.value),
-            is_hidden: arg.is_hidden,
+    pub fn new(heap: Heap, arg: Arg) -> Result<Told, OutOfMemory> {
+        Ok(
+            Told(
+                help: String.from(heap, arg.help)?,
+                short: String.from(heap, arg.short)?,
+                value: String.from(heap, arg.value)?,
+                is_hidden: arg.is_hidden,
+            ),
         )
     }
 }

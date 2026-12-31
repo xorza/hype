@@ -107,29 +107,31 @@ comptime LZMA2 = 0x21_u64
 
 impl<A: Alloc + Copy> Streams<A> {
     /// Blocks that need a larger window than `window_max` are an error.
-    pub fn new(alloc: A, window_max: u64) -> Streams<A> {
-        Streams(
-            phase: .Head,
-            held: Held.new(alloc),
-            lzma: Lzma.new(alloc),
-            read: 0,
-            from: 0,
-            window_max:,
-            sum_kind: .Nothing,
-            block: Block(
-                begin: 0,
-                data: 0,
-                packed_len: None,
-                len: None,
-                given: 0,
-                window: 0,
-                needs: .All,
-                crc32: Crc32.new(),
-                crc64: Crc64.new(),
+    pub fn new(alloc: A, window_max: u64) -> Result<Streams<A>, OutOfMemory> {
+        Ok(
+            Streams(
+                phase: .Head,
+                held: Held.new(alloc)?,
+                lzma: Lzma.new(alloc)?,
+                read: 0,
+                from: 0,
+                window_max:,
+                sum_kind: .Nothing,
+                block: Block(
+                    begin: 0,
+                    data: 0,
+                    packed_len: None,
+                    len: None,
+                    given: 0,
+                    window: 0,
+                    needs: .All,
+                    crc32: Crc32.new(),
+                    crc64: Crc64.new(),
+                ),
+                were: Records.new(),
+                said: Records.new(),
+                index: Index.new(0),
             ),
-            were: Records.new(),
-            said: Records.new(),
-            index: Index.new(0),
         )
     }
 
@@ -165,7 +167,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     self.phase = .Head
                 },
                 .Head => {
-                    if !self.held.hold(input, read, HEAD_LEN) {
+                    if !self.held.hold(input, read, HEAD_LEN)? {
                         return Ok(.MoreInput)
                     }
                     self.set_stream()?
@@ -188,7 +190,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     }
                 },
                 .BlockHead(len) => {
-                    if !self.held.hold(input, read, len) {
+                    if !self.held.hold(input, read, len)? {
                         return Ok(.MoreInput)
                     }
                     self.set_block(len, self.position(*read))?
@@ -207,7 +209,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     }
                 },
                 .ChunkHead(kind:, len:) => {
-                    if !self.held.hold(input, read, len) {
+                    if !self.held.hold(input, read, len)? {
                         return Ok(.MoreInput)
                     }
                     let count = usize.from(u16.from_be(&[self.held.byte(0), self.held.byte(1)]))
@@ -245,7 +247,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     }
                 },
                 .Packed(len:, gives:) => {
-                    if !self.held.hold(input, read, len) {
+                    if !self.held.hold(input, read, len)? {
                         return Ok(.MoreInput)
                     }
                     if !self.lzma.begin(self.held.padded(len)) {
@@ -274,7 +276,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     }
                 },
                 .BlockEnd(zeros) => {
-                    if !self.held.hold(input, read, zeros + self.sum_kind.len()) {
+                    if !self.held.hold(input, read, zeros + self.sum_kind.len())? {
                         return Ok(.MoreInput)
                     }
                     self.end_block(zeros, place)?
@@ -306,7 +308,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     }
                 },
                 .IndexEnd(zeros) => {
-                    if !self.held.hold(input, read, zeros + 4) {
+                    if !self.held.hold(input, read, zeros + 4)? {
                         return Ok(.MoreInput)
                     }
                     if self.held.number_at(0, zeros) != 0 ||
@@ -323,7 +325,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     self.phase = .Foot
                 },
                 .Foot => {
-                    if !self.held.hold(input, read, HEAD_LEN) {
+                    if !self.held.hold(input, read, HEAD_LEN)? {
                         return Ok(.MoreInput)
                     }
                     self.check_foot()?

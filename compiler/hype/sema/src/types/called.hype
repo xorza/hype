@@ -2,9 +2,10 @@
 
 use program.Program
 use program.def.DefId
+use program.goal.or_unmet
 use program.instance.Instance
 use program.layouts.NO_BOUNDS
-use program.reported.Reported
+use program.reported.Stopped
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId}
 use types.solve.solve
@@ -23,7 +24,7 @@ pub enum Called {
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl or its function is one reported.
-pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
+pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Stopped> {
     let .Trait(trait_def) = program.defs[def].parent else {
         return Ok(.Instance(Instance(def:, args:)))
     }
@@ -32,18 +33,18 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
     let trait_args = if program.types.args[args].len() == count {
         args
     } else {
-        let start = Vec<Arg>.from_slice(program.heap, &program.types.args[args][..count])
-        program.types.args.intern(&start)
+        let start = Vec<Arg>.from_slice(program.heap, &program.types.args[args][..count])?
+        program.types.args.intern(&start)?
     }
     let goal = TraitRef(def: trait_def, args: trait_args)
-    let found = solve(program, goal, NO_BOUNDS)
+    let found = or_unmet(solve(program, goal, NO_BOUNDS))?
     match found {
         Ok(.Dyn(dyn_ty)) => {
             // One that no table is of is reported where it is written.
-            if dyn_refusal(program, dyn_ty) is Some(_) {
-                fail program.assert_reported()
+            if dyn_refusal(program, dyn_ty)? is Some(_) {
+                fail .Reported(program.assert_reported())
             }
-            let slot = dyn_slot(program, dyn_ty, def, trait_args)
+            let slot = dyn_slot(program, dyn_ty, def, trait_args)?
             return Ok(.Virtual(slot))
         },
         _ => { },
@@ -55,17 +56,17 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
         Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
         // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
         // there.
-        _ => fail program.assert_reported(),
+        _ => fail .Reported(program.assert_reported()),
     }
     let name = program.defs[def].name
     Ok(
         .Instance(match program.members.impl_item(block, name) {
             Some(written) if program.traits.misfits.contains(&written) =>
-                fail program.assert_reported(),
+                fail .Reported(program.assert_reported()),
             Some(written) => {
-                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])
-                all.push_all(&program.types.args[args][count..])
-                Instance(def: written, args: program.types.args.intern(&all))
+                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])?
+                all.push_all(&program.types.args[args][count..])?
+                Instance(def: written, args: program.types.args.intern(&all)?)
             },
             None => Instance(def:, args:),
         }),

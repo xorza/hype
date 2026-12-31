@@ -42,13 +42,13 @@ fn push(
 ) -> Result<(), LoadError> {
     let bare = unmarked(file.text())
     let is_marked = bare.len() < file.text().len()
-    rows.push(Row(is_manifest:, is_marked:))
+    rows.push(Row(is_manifest:, is_marked:))?
     let file = if is_marked {
-        source(heap, String.from(heap, file.name()), String.from(heap, bare))?
+        source(heap, String.from(heap, file.name())?, String.from(heap, bare)?)?
     } else {
         file.move()
     }
-    files.push(file.move()).drop()
+    files.push(file.move())?.drop()
     Ok(())
 }
 
@@ -65,13 +65,13 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
     mut rows = Vec<Row>.new(heap)
     let graph = PackageGraph.asked{Fs}(heap, folder, .Formatter)?
     if graph.asked_workspace is Some(place) {
-        let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)
+        let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)?
         let file = read{Fs}(heap, at.move(), .Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
     }
     for root in &graph.roots {
         let package = graph.nodes[*root].folder.at.as_str()
-        let file = read{Fs}(heap, manifest(heap, package), .Command)?
+        let file = read{Fs}(heap, manifest(heap, package)?, .Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
         for module in modules{Fs}(heap, package)? {
             let file = read{Fs}(heap, module.path.move(), .Command)?
@@ -84,20 +84,20 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
     for id in files.ids() {
         let row = rows[id.index()]
         let text = files[id].text()
-        let ast = if row.is_manifest { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
+        let ast = if row.is_manifest { Ast.parse_hon(heap, text)? } else { Ast.parse(heap, text)? }
         if !ast.errors().is_empty() {
-            render_errors(heap, &ast, &files, id, page{Terminal}(), &mut report)
+            render_errors(heap, &ast, &files, id, page{Terminal}(), &mut report)?
             continue
         }
-        let formatted = format(heap, files[id].name(), &ast, text)
+        let formatted = format(heap, files[id].name(), &ast, text)?
         if row.is_marked || formatted.as_str() != text {
-            let path = String.from(heap, files[id].name())
+            let path = String.from(heap, files[id].name())?
             mut before = String.new(heap)
             if row.is_marked {
-                before.append(BYTE_ORDER_MARK)
+                before.append(BYTE_ORDER_MARK)?
             }
-            before.append(text)
-            changed.push(Changed(path: path.move(), before: before.move(), text: formatted.move()))
+            before.append(text)?
+            changed.push(Changed(path: path.move(), before: before.move(), text: formatted.move()))?
         }
     }
     tell{Out}(&report)
@@ -112,7 +112,7 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
                 break
             }
         }
-        names.append("${Untrusted.of(&one.path)}\n")
+        names.append("${Untrusted.of(&one.path)}\n")?
     }
     let printed = print_all{Out}(heap, &names)
     if failed.move() is Some(error) {
@@ -123,7 +123,7 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
         return Ok(report.is_empty())
     }
     let files = if changed.len() == 1 { "file is" } else { "files are" }
-    tell{Out}(&String.from(heap, "${changed.len()} ${files} not formatted\n"))
+    tell{Out}(&String.from(heap, "${changed.len()} ${files} not formatted\n")?)
     Ok(false)
 }
 
@@ -134,22 +134,22 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
 pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table<SourceFile>.new(heap)
-    let bare = String.from(heap, unmarked(&text))
-    let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
+    let bare = String.from(heap, unmarked(&text))?
+    let file = files.push(source(heap, String.from(heap, INPUT)?, bare.move())?)?
     let text = files[file].text()
-    let module = Ast.parse(heap, text)
-    let manifest = Ast.parse_hon(heap, text)
+    let module = Ast.parse(heap, text)?
+    let manifest = Ast.parse_hon(heap, text)?
     // The one that got further, where both have errors.
     let is_module = first_error(&module, text) >= first_error(&manifest, text)
     let ast = if is_module { &module } else { &manifest }
     if !ast.errors().is_empty() {
         mut report = String.new(heap)
-        render_errors(heap, ast, &files, file, page{Terminal}(), &mut report)
+        render_errors(heap, ast, &files, file, page{Terminal}(), &mut report)?
         tell{Out}(&report)
         return Ok(false)
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
-    print_all{Out}(heap, &format(heap, INPUT, ast, text))?
+    print_all{Out}(heap, &format(heap, INPUT, ast, text)?)?
     Ok(true)
 }
 

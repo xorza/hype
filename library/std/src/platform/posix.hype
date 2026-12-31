@@ -187,8 +187,8 @@ impl Prepared {
         Ok(
             Prepared(
                 program: program_path(command, current_folder)?,
-                args: TextList.args(command),
-                vars: TextList.vars(command),
+                args: TextList.args(command)?,
+                vars: TextList.vars(command)?,
                 folder: command.folder.map(|folder| zero_ended(folder.as_bytes())),
             ),
         )

@@ -12,7 +12,17 @@ local comptime CALL_BYTES: u64 = 16
 
 /// More bytes than there is room for.
 @derive(Copy, Eq)
-local struct Full { }
+local enum Full {
+    Full,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for Full {
+    fn from(_error: OutOfMemory) -> Full {
+        Full.OutOfMemory
+    }
+}
 
 /// The locals of the calls that run, one after another in one buffer, so what it takes is what the
 /// deepest calls took together.
@@ -40,7 +50,7 @@ impl Stack {
     /// Begins a call, which has no local yet, and gives the first slot it will have.
     local fn enter(self: &mut Self) -> Result<usize, Full> {
         if self.room() < CALL_BYTES {
-            fail Full()
+            fail .Full
         }
         self.call_count += 1
         Ok(self.live_count)
@@ -50,11 +60,11 @@ impl Stack {
     /// set.
     local fn push(self: &mut Self, layout: Layout, life: u64) -> Result<SlotId, Full> {
         if layout.size > self.room() {
-            fail Full()
+            fail .Full
         }
         let nth = self.live_count
         if nth == self.slots.len() {
-            self.slots.push(Slot.new())
+            self.slots.push(Slot.new())?
         }
         let slot = &mut self.slots[nth]
         assert(slot.identity is None)
@@ -63,18 +73,19 @@ impl Stack {
         slot.align = layout.align
         slot.life = life
         self.live_count += 1
-        self.buffer.resize(self.buffer.len() + usize.from(layout.size))
+        self.buffer.resize(self.buffer.len() + usize.from(layout.size))?
         Ok(SlotId.new(nth))
     }
 
     /// Ends the innermost call, whose slots are those from `first` on.
-    local fn leave(self: &mut Self, first: usize) {
+    local fn leave(self: &mut Self, first: usize) -> Result<(), OutOfMemory> {
         assert(first <= self.live_count)
         if first < self.live_count {
-            self.buffer.resize(self.slots[first].start)
+            self.buffer.resize(self.slots[first].start)?
         }
         self.live_count = first
         self.call_count -= 1
+        Ok(())
     }
 
     /// Ends what a live slot holds, and begins its next life: none of its bytes is set.
@@ -92,7 +103,7 @@ fn of_bytes(size: u64) -> Layout {
     Layout(size:, align: 1)
 }
 
-test "the bytes of a stack are those of its live locals" fn(heap: Heap) {
+test "the bytes of a stack are those of its live locals" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut stack = Stack.new(heap)
     // A large local after 0, 1 and 2 others: what it took before is given back.
     for others in 0_usize..3 {
@@ -103,13 +114,16 @@ test "the bytes of a stack are those of its live locals" fn(heap: Heap) {
         assert(stack.push(of_bytes(4_000_000), 0) == Ok(SlotId.new(others)))
         assert(stack.buffer.len() == 4_000_000 + 8 * others)
         assert(stack.slots[others].run() == Run.new(8 * others, 4_000_000 + 8 * others))
-        stack.leave(0)
+        stack.leave(0)?
         assert(stack.buffer.len() == 0)
         assert(stack.live_count == 0)
     }
+    Ok(())
 }
 
-test "a call ends its own locals, and one that has none ends nothing" fn(heap: Heap) {
+test "a call ends its own locals, and one that has none ends nothing" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut stack = Stack.new(heap)
     assert(stack.enter() == Ok(0))
     assert(stack.push(of_bytes(4), 1) == Ok(SlotId.new(0)))
@@ -119,8 +133,8 @@ test "a call ends its own locals, and one that has none ends nothing" fn(heap: H
     assert(stack.push(of_bytes(2), 2) == Ok(SlotId.new(1)))
     // Where another local was, none of the bytes is set.
     stack.buffer.put(Run.new(4, 6), 0x0605)
-    stack.leave(1)
-    stack.leave(1)
+    stack.leave(1)?
+    stack.leave(1)?
     assert(stack.enter() == Ok(1))
     assert(stack.push(of_bytes(2), 3) == Ok(SlotId.new(1)))
     assert(stack.buffer.marks[..4].iter().all(|mark| *mark == .Number))
@@ -132,19 +146,21 @@ test "a call ends its own locals, and one that has none ends nothing" fn(heap: H
     assert(stack.buffer.marks[4..].iter().all(|mark| *mark == .Number))
     assert(stack.slots[0].life == 4)
     assert(stack.slots[1].life == 3)
+    Ok(())
 }
 
-test "a stack is full by its bytes and by its calls" fn(heap: Heap) {
+test "a stack is full by its bytes and by its calls" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut stack = Stack.new(heap)
     assert(stack.enter() == Ok(0))
     assert(stack.push(of_bytes(STACK_BYTES_MAX - 2 * CALL_BYTES), 0) == Ok(SlotId.new(0)))
     // Exactly one call more, or as many bytes.
-    assert(stack.push(of_bytes(CALL_BYTES + 1), 0) == Err(Full()))
-    assert(stack.push(of_bytes(!0), 0) == Err(Full()))
+    assert(stack.push(of_bytes(CALL_BYTES + 1), 0) == Err(.Full))
+    assert(stack.push(of_bytes(!0), 0) == Err(.Full))
     assert(stack.enter() == Ok(1))
-    assert(stack.enter() == Err(Full()))
-    assert(stack.push(of_bytes(1), 0) == Err(Full()))
+    assert(stack.enter() == Err(.Full))
+    assert(stack.push(of_bytes(1), 0) == Err(.Full))
     assert(stack.push(of_bytes(0), 0) == Ok(SlotId.new(1)))
-    stack.leave(1)
+    stack.leave(1)?
     assert(stack.push(of_bytes(CALL_BYTES), 0) == Ok(SlotId.new(1)))
+    Ok(())
 }

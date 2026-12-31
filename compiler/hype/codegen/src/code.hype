@@ -64,19 +64,19 @@ impl Code {
     }
 
     /// The instructions written next are those of `source`, a place in the function's file.
-    pub fn row(self: &mut Self, place: CodePlace) {
+    pub fn row(self: &mut Self, place: CodePlace) -> Result<(), OutOfMemory> {
         self.rows.push(self.bytes.len(), place)
     }
 
     /// The instruction written last put a register of the caller's into the frame, `below` bytes under what the
     /// frame pointer is.
-    pub fn save(self: &mut Self, reg: AnyReg, below: u64) {
+    pub fn save(self: &mut Self, reg: AnyReg, below: u64) -> Result<(), OutOfMemory> {
         let (kind:, number:) = reg.kind_and_number()
         self.saved.push(SavedReg(at: self.here(), kind:, number:, below: usize.from(below)))
     }
 
     /// The next instruction returns, and the frame is gone.
-    pub fn returns_here(self: &mut Self) {
+    pub fn returns_here(self: &mut Self) -> Result<(), OutOfMemory> {
         self.returns.push(self.here())
     }
 
@@ -86,10 +86,10 @@ impl Code {
     }
 
     /// A label with no place yet.
-    pub fn label(self: &mut Self) -> Label {
+    pub fn label(self: &mut Self) -> Result<Label, OutOfMemory> {
         let label = Label(index: self.labels.len())
-        self.labels.push(None)
-        label
+        self.labels.push(None)?
+        Ok(label)
     }
 
     /// The label is the next instruction written.
@@ -110,12 +110,17 @@ impl Code {
     }
 
     /// The four bytes at `at` hold an address.
-    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id<Named>) {
+    pub fn link(
+        self: &mut Self,
+        at: usize,
+        kind: RelocationKind,
+        target: Id<Named>,
+    ) -> Result<(), OutOfMemory> {
         self.links.push(Link(at:, kind:, target:))
     }
 
     /// Has each place that is held be where that is now, by the shifts.
-    pub fn move_places(self: &mut Self) {
+    pub fn move_places(self: &mut Self) -> Result<(), OutOfMemory> {
         let shifts = &self.shifts
         for at in &mut self.labels {
             if *at is Some(place) {

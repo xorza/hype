@@ -33,12 +33,14 @@ test "a comparison without a sign takes a second register" fn(heap: Heap) {
     assert(lost(.U32) == NO_REGS)
 }
 
-test "memory comparisons keep the order of both extended operands" fn(heap: Heap) {
+test "memory comparisons keep the order of both extended operands" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let asm = X64Assembler.new(heap)
     mut function = Function.new(heap)
     let origin = Id<Origin>.new(0)
     let class = Class.Word
-    let base = function.insts.push(inst.Inst(op: .Param, class:, origin:))
+    let base = function.insts.push(inst.Inst(op: .Param, class:, origin:))?
     for (access:, last:, first:) in &[
         (access: Access.U8, last: 0xff_u64, first: 0_u64),
         (access: .U16, last: 0xffff, first: 0),
@@ -49,8 +51,8 @@ test "memory comparisons keep the order of both extended operands" fn(heap: Heap
     ] {
         let from = Address(base:, index: None, offset: 0)
         let load = inst.Inst(op: .Load(access: *access, from:), class:, origin:)
-        let lhs = function.insts.push(load)
-        let rhs = function.insts.push(load)
+        let lhs = function.insts.push(load)?
+        let rhs = function.insts.push(load)?
         let test = Test(cond: .Below, lhs:, rhs:)
         assert(asm.reads_memory(&function, .Compare(test), false, *access))
         let signed = Test(cond: .Lt, lhs:, rhs:)
@@ -61,21 +63,22 @@ test "memory comparisons keep the order of both extended operands" fn(heap: Heap
             (bits: (*first).wrapping_sub(1), fits: false),
             (bits: *last + 1, fits: false),
         ] {
-            let rhs = function.insts.push(inst.Inst(op: .Const(*bits), class:, origin:))
+            let rhs = function.insts.push(inst.Inst(op: .Const(*bits), class:, origin:))?
             let test = Test(cond: .Eq, lhs:, rhs:)
             assert(asm.reads_memory(&function, .Compare(test), true, *access) == *fits)
         }
     }
+    Ok(())
 }
 
 /// How many bytes a branch takes that compares `of` with 0 by `cond`, right after `rax &= 3`, where
 /// a label is between the two or not.
-fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
+fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> Result<usize, OutOfMemory> {
     mut function = Function.new(heap)
     let origin = Id<Origin>.new(0)
-    let word = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))
-    let three = function.insts.push(inst.Inst(op: .Const(3), class: .Word, origin:))
-    let zero = function.insts.push(inst.Inst(op: .Const(0), class: .Word, origin:))
+    let word = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))?
+    let three = function.insts.push(inst.Inst(op: .Const(3), class: .Word, origin:))?
+    let zero = function.insts.push(inst.Inst(op: .Const(0), class: .Word, origin:))?
     mut asm = X64Assembler.new(heap)
     mut checks = Checks.new(heap)
     let rax = AnyReg.general(RAX)
@@ -87,12 +90,12 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
         places: [.Reg(rax), .Const(3), .Const(0)],
         memory: None,
     )
-    asm.write(step, checks.at(three, origin))
-    let yes = asm.code.label()
+    asm.write(step, checks.at(three, origin))?
+    let yes = asm.code.label()?
     if is_led_to {
         asm.code.bind(yes)
     }
-    let no = asm.code.label()
+    let no = asm.code.label()?
     let start = asm.code.here()
     let step = BranchStep(
         function: &function,
@@ -100,18 +103,19 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
         places: [.Reg(AnyReg.general(of)), .Const(0), .Const(0)],
         memory: None,
     )
-    asm.branch_by(step, yes, no, .No)
-    asm.code.here() - start
+    asm.branch_by(step, yes, no, .No)?
+    Ok(asm.code.here() - start)
 }
 
-test "an `and` says by itself whether it gives zero" fn(heap: Heap) {
+test "an `and` says by itself whether it gives zero" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A branch is 6 bytes, and `test` is 3.
-    assert(compared(heap, .Eq, RAX, false) == 6)
-    assert(compared(heap, .Ne, RAX, false) == 6)
+    assert(compared(heap, .Eq, RAX, false)? == 6)
+    assert(compared(heap, .Ne, RAX, false)? == 6)
     // Of another register, by another test, and where another way comes in.
-    assert(compared(heap, .Eq, RBX, false) == 9)
-    assert(compared(heap, .Lt, RAX, false) == 9)
-    assert(compared(heap, .Eq, RAX, true) == 9)
+    assert(compared(heap, .Eq, RBX, false)? == 9)
+    assert(compared(heap, .Lt, RAX, false)? == 9)
+    assert(compared(heap, .Eq, RAX, true)? == 9)
+    Ok(())
 }
 
 /// A branch among the instructions of a list, and the one it goes to, by their numbers.
@@ -123,19 +127,19 @@ fn is_written(
     heap: Heap,
     insts: &[Inst],
     leads: &[Lead],
-    write: &fn(&mut X64Assembler, Site),
-) -> bool {
+    write: &fn(&mut X64Assembler, Site) -> Result<(), OutOfMemory>,
+) -> Result<bool, OutOfMemory> {
     mut asm = X64Assembler.new(heap)
     mut checks = Checks.new(heap)
-    write(&mut asm, checks.at(Id.new(0), Id.new(0)))
+    write(&mut asm, checks.at(Id.new(0), Id.new(0)))?
     for check in &checks.list {
         asm.code.bind(check.label)
     }
-    assert(asm.finish())
+    assert(asm.finish()?)
     mut expected = X64Assembler.new(heap)
     mut labels = Vec<Label>.new(heap)
     for _ in 0..insts.len() + 1 {
-        labels.push(expected.code.label())
+        labels.push(expected.code.label()?)?
     }
     mut lead = 0_usize
     for nth in 0..insts.len() {
@@ -143,21 +147,21 @@ fn is_written(
         match insts[nth] {
             .Jcc(cond) => {
                 assert(leads[lead].from == nth)
-                expected.branch_if(cond, labels[leads[lead].to])
+                expected.branch_if(cond, labels[leads[lead].to])?
                 lead += 1
             },
             .Jmp => {
                 assert(leads[lead].from == nth)
-                expected.branch(labels[leads[lead].to])
+                expected.branch(labels[leads[lead].to])?
                 lead += 1
             },
-            inst => expected.push(inst),
+            inst => expected.push(inst)?,
         }
     }
     expected.code.bind(labels[insts.len()])
     // With what fills the last 16 bytes up.
-    assert(expected.finish())
-    asm.code.bytes == expected.code.bytes
+    assert(expected.finish()?)
+    Ok(asm.code.bytes == expected.code.bytes)
 }
 
 /// Whether an operator of a number in `rax` and one in `rcx`, which is `known` where one is, is written so.
@@ -166,13 +170,13 @@ fn is_operated(
     insts: &[Inst],
     leads: &[Lead],
     of: (op: BinOp, ty: &Str, known: Option<u64>, result: Reg),
-) -> bool {
+) -> Result<bool, OutOfMemory> {
     let (op:, ty:, known:, result:) = of
     mut function = Function.new(heap)
     let origin = Id<Origin>.new(0)
-    let lhs = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))
+    let lhs = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))?
     let rhs = known.map(|bits| Op.Const(bits)) else .Param
-    let rhs = function.insts.push(inst.Inst(op: rhs, class: .Word, origin:))
+    let rhs = function.insts.push(inst.Inst(op: rhs, class: .Word, origin:))?
     let step = Step(
         function: &function,
         op: .Int(op:, ty: int.named(ty), lhs:, rhs:),
@@ -184,7 +188,9 @@ fn is_operated(
     is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
 }
 
-test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
+test "a rotation and a swap of bytes take the width of their number" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let function = Function.new(heap)
     let is_step = |op: Op, insts: &[Inst]| {
         let step = Step(
@@ -203,7 +209,7 @@ test "a rotation and a swap of bytes take the width of their number" fn(heap: He
         (width: .W64, size: .Wide, by: 59),
     ] {
         let op = Op.RotateLeft(width: *width, value:, by: 5)
-        assert(is_step(op, &[.RotateRight(size: *size, rd: RCX, rn: RAX, by: *by)]))
+        assert(is_step(op, &[.RotateRight(size: *size, rd: RCX, rn: RAX, by: *by)])?)
     }
     let insts = [
         Inst.Mov(rd: RCX, rn: RAX),
@@ -211,13 +217,16 @@ test "a rotation and a swap of bytes take the width of their number" fn(heap: He
         // The two are in the upper half of 32 bits by then.
         .ShiftImm(op: .Shr, rd: RCX, by: 16),
     ]
-    assert(is_step(.SwapBytes(width: .B2, value:), &insts))
-    assert(is_step(.SwapBytes(width: .B4, value:), &insts[..2]))
+    assert(is_step(.SwapBytes(width: .B2, value:), &insts)?)
+    assert(is_step(.SwapBytes(width: .B4, value:), &insts[..2])?)
     let insts = [Inst.Mov(rd: RCX, rn: RAX), .SwapBytes(size: .Wide, rd: RCX)]
-    assert(is_step(.SwapBytes(width: .B8, value:), &insts))
+    assert(is_step(.SwapBytes(width: .B8, value:), &insts)?)
+    Ok(())
 }
 
-test "a function saves the registers it changes and gives them back" fn(heap: Heap) {
+test "a function saves the registers it changes and gives them back" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let saved = [AnyReg.general(RBX), AnyReg.general(R12)]
     let enters = [
         Inst.Push(RBP),
@@ -226,7 +235,7 @@ test "a function saves the registers it changes and gives them back" fn(heap: He
         .Push(R12),
         .Imm(op: .Sub, width: .X, rd: RSP, imm: 32),
     ]
-    assert(is_written(heap, &enters, &[], |asm, _| asm.enter(&saved, 32)))
+    assert(is_written(heap, &enters, &[], |asm, _| asm.enter(&saved, 32))?)
     let leaves = [
         Inst.Imm(op: .Add, width: .X, rd: RSP, imm: 32),
         .Pop(R12),
@@ -234,17 +243,18 @@ test "a function saves the registers it changes and gives them back" fn(heap: He
         .Pop(RBP),
         .Ret,
     ]
-    assert(is_written(heap, &leaves, &[], |asm, _| asm.leave(&saved, 32)))
-    assert(is_written(heap, &leaves[1..], &[], |asm, _| asm.leave(&saved, 0)))
+    assert(is_written(heap, &leaves, &[], |asm, _| asm.leave(&saved, 32))?)
+    assert(is_written(heap, &leaves[1..], &[], |asm, _| asm.leave(&saved, 0))?)
+    Ok(())
 }
 
-test "a frame writes to each page it takes" fn(heap: Heap) {
+test "a frame writes to each page it takes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let push = Inst.Push(RBP)
     let mov = Inst.Mov(rd: RBP, rn: RSP)
     let down = |by: i64| Inst.Imm(op: .Sub, width: .X, rd: RSP, imm: by)
     let touch = Inst.Store(width: .X, rn: TEMP, to: address.Address.past(RSP, 0))
     // Below the 16 bytes of the caller's place and frame pointer it is one page.
-    assert(is_written(heap, &[push, mov, down(4080)], &[], |asm, _| asm.enter(&[], 4080)))
+    assert(is_written(heap, &[push, mov, down(4080)], &[], |asm, _| asm.enter(&[], 4080))?)
     let steps = [
         push,
         mov,
@@ -257,15 +267,18 @@ test "a frame writes to each page it takes" fn(heap: Heap) {
         touch,
     ]
     let back = [Lead(from: 6, to: 3)]
-    assert(is_written(heap, &steps[..7], &back, |asm, _| asm.enter(&[], 4096)))
-    assert(is_written(heap, &steps, &back, |asm, _| asm.enter(&[], 4112)))
+    assert(is_written(heap, &steps[..7], &back, |asm, _| asm.enter(&[], 4096))?)
+    assert(is_written(heap, &steps, &back, |asm, _| asm.enter(&[], 4112))?)
     // A register that is saved is of the page too.
     let saved = [push, mov, .Push(RBX), down(4080), touch]
-    assert(is_written(heap, &saved, &[], |asm, _| asm.enter(&[AnyReg.general(RBX)], 4080)))
-    assert(is_written(heap, &[push, mov], &[], |asm, _| asm.enter(&[], 0)))
+    assert(is_written(heap, &saved, &[], |asm, _| asm.enter(&[AnyReg.general(RBX)], 4080))?)
+    assert(is_written(heap, &[push, mov], &[], |asm, _| asm.enter(&[], 0))?)
+    Ok(())
 }
 
-test "sums of 32 bits use the carry or overflow of those bits" fn(heap: Heap) {
+test "sums of 32 bits use the carry or overflow of those bits" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let extended = Inst.Extend(width: .W, extension: .Sign, rd: RAX, rn: RAX)
     for (op:, wrapping:, code:) in &[
         (op: BinOp.Add, wrapping: BinOp.AddWrapping, code: BinaryOp.Add),
@@ -275,18 +288,18 @@ test "sums of 32 bits use the carry or overflow of those bits" fn(heap: Heap) {
         let of = |ty: &Str| (op: *op, ty:, known: None, result: RAX)
         let unsigned = [arithmetic, .Jcc(.B)]
         let signed = [arithmetic, .Jcc(.O), extended]
-        assert(is_operated(heap, &unsigned, &[Lead(from: 1, to: 2)], of("u32")))
-        assert(is_operated(heap, &signed, &[Lead(from: 1, to: 3)], of("i32")))
+        assert(is_operated(heap, &unsigned, &[Lead(from: 1, to: 2)], of("u32"))?)
+        assert(is_operated(heap, &signed, &[Lead(from: 1, to: 3)], of("i32"))?)
         let of = |ty: &Str| (op: *wrapping, ty:, known: None, result: RAX)
-        assert(is_operated(heap, &[arithmetic], &[], of("u32")))
-        assert(is_operated(heap, &[arithmetic, extended], &[], of("i32")))
+        assert(is_operated(heap, &[arithmetic], &[], of("u32"))?)
+        assert(is_operated(heap, &[arithmetic, extended], &[], of("i32"))?)
     }
     let of = |ty: &Str| (op: BinOp.Add, ty:, known: None, result: RAX)
     let full = Inst.Binary(op: .Add, width: .X, rd: RAX, rn: RCX)
     let below = [full, .Imm(op: .Cmp, width: .X, rd: RAX, imm: 0x7fff_ffff), .Jcc(.A)]
-    assert(is_operated(heap, &below, &[Lead(from: 2, to: 3)], of("u31")))
+    assert(is_operated(heap, &below, &[Lead(from: 2, to: 3)], of("u31"))?)
     let above = [full, .Mov(rd: TEMP, rn: RAX), .ShiftImm(op: .Shr, rd: TEMP, by: 33), .Jcc(.Ne)]
-    assert(is_operated(heap, &above, &[Lead(from: 3, to: 4)], of("u33")))
+    assert(is_operated(heap, &above, &[Lead(from: 3, to: 4)], of("u33"))?)
     let of: (known: Option<u64>, op: BinOp, result: Reg, ty: &Str) = (
         op: .AddWrapping,
         ty: "u32",
@@ -296,14 +309,17 @@ test "sums of 32 bits use the carry or overflow of those bits" fn(heap: Heap) {
     mut at = address.Address.past(RAX, 0)
     at.index = Some(address.Index(reg: RCX, by: 1))
     let sum = Inst.Lea(width: .W, rd: RDX, of: at)
-    assert(is_operated(heap, &[sum], &[], of))
+    assert(is_operated(heap, &[sum], &[], of)?)
+    Ok(())
 }
 
-test "an arithmetic result can reuse either register of its address" fn(heap: Heap) {
+test "an arithmetic result can reuse either register of its address" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut function = Function.new(heap)
     let param = inst.Inst(op: .Param, class: .Word, origin: Id.new(0))
-    function.insts.push(param).drop()
-    function.insts.push(param).drop()
+    function.insts.push(param)?.drop()
+    function.insts.push(param)?.drop()
     let from = Address(
         base: Id.new(0),
         index: Some(inst.Scaled(value: Id.new(1), by: 4)),
@@ -329,12 +345,12 @@ test "an arithmetic result can reuse either register of its address" fn(heap: He
                 Inst.Load(width: .W, extension: .Zero, rd: *result, from: at),
                 .Binary(op: .Add, width: .W, rd: *result, rn: RAX),
             ]
-            assert(is_written(heap, &sum, &[], |asm, site| asm.write(step, site.move())))
+            assert(is_written(heap, &sum, &[], |asm, site| asm.write(step, site.move()))?)
         } else {
             let add = Inst.BinaryAt(op: .Add, width: .W, rd: *result, at:)
             let sum = [mov, add]
             let first: usize = if *result == RAX { 1 } else { 0 }
-            assert(is_written(heap, &sum[first..], &[], |asm, site| asm.write(step, site.move())))
+            assert(is_written(heap, &sum[first..], &[], |asm, site| asm.write(step, site.move()))?)
         }
         step.op = op(.SubWrapping)
         let read = if alias { address.Address.past(TEMP, 0) } else { at }
@@ -342,12 +358,13 @@ test "an arithmetic result can reuse either register of its address" fn(heap: He
         let difference = [Inst.Lea(width: .X, rd: TEMP, of: at), mov, sub]
         let first: usize = if alias { 0 } else if *result == RAX { 2 } else { 1 }
         assert(
-            is_written(heap, &difference[first..], &[], |asm, site| asm.write(step, site.move())),
+            is_written(heap, &difference[first..], &[], |asm, site| asm.write(step, site.move()))?,
         )
     }
+    Ok(())
 }
 
-test "a number is divided at its width" fn(heap: Heap) {
+test "a number is divided at its width" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (ty:, width:) in &[
         (ty: "u8", width: Width.W),
         (ty: "u32", width: .W),
@@ -361,7 +378,7 @@ test "a number is divided at its width" fn(heap: Heap) {
             known: None,
             result: RAX,
         )
-        assert(is_operated(heap, &insts, &[], of))
+        assert(is_operated(heap, &insts, &[], of)?)
     }
     // By -1 there is no division, and the least number has no quotient.
     let signed = [
@@ -380,7 +397,7 @@ test "a number is divided at its width" fn(heap: Heap) {
         known: None,
         result: RAX,
     )
-    assert(is_operated(heap, &signed, &leads, of))
+    assert(is_operated(heap, &signed, &leads, of)?)
     let extend = Inst.Extend(width: .W, extension: .Sign, rd: RAX, rn: RAX)
     let signed = [
         Inst.Imm(op: .Cmp, width: .X, rd: RCX, imm: -1),
@@ -400,7 +417,7 @@ test "a number is divided at its width" fn(heap: Heap) {
         known: None,
         result: RAX,
     )
-    assert(is_operated(heap, &signed, &leads, of))
+    assert(is_operated(heap, &signed, &leads, of)?)
     // A result of 32 bits is spread over its register. By a known number nothing is asked.
     for (op:, result:) in &[(op: BinOp.Div, result: RAX), (op: .Rem, result: RDX)] {
         let known = [
@@ -409,11 +426,14 @@ test "a number is divided at its width" fn(heap: Heap) {
             .Extend(width: .W, extension: .Sign, rd: *result, rn: *result),
         ]
         let of = (op: *op, ty: "i32", known: Some(7_u64), result: *result)
-        assert(is_operated(heap, &known, &[], of))
+        assert(is_operated(heap, &known, &[], of)?)
     }
+    Ok(())
 }
 
-test "a product is held to its type by one branch where 64 bits hold it" fn(heap: Heap) {
+test "a product is held to its type by one branch where 64 bits hold it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let product = Inst.Imul(rd: RAX, rn: RCX)
     let is_past = [
         Inst.Extend(width: .W, extension: .Sign, rd: TEMP, rn: RAX),
@@ -422,9 +442,9 @@ test "a product is held to its type by one branch where 64 bits hold it" fn(heap
     ]
     let of = |ty: &Str| (op: BinOp.Mul, ty:, known: None, result: RAX)
     let insts = [product, is_past[0], is_past[1], is_past[2]]
-    assert(is_operated(heap, &insts, &[Lead(from: 3, to: 4)], of("i32")))
+    assert(is_operated(heap, &insts, &[Lead(from: 3, to: 4)], of("i32"))?)
     let insts = [product, .Jcc(.O)]
-    assert(is_operated(heap, &insts, &[Lead(from: 1, to: 2)], of("i64")))
+    assert(is_operated(heap, &insts, &[Lead(from: 1, to: 2)], of("i64"))?)
     let insts = [
         product,
         .Jcc(.O),
@@ -435,28 +455,33 @@ test "a product is held to its type by one branch where 64 bits hold it" fn(heap
         is_past[2],
     ]
     let leads = [Lead(from: 1, to: 7), Lead(from: 6, to: 7)]
-    assert(is_operated(heap, &insts, &leads, of("i33")))
+    assert(is_operated(heap, &insts, &leads, of("i33"))?)
+    Ok(())
 }
 
-test "a float made of an integer waits for nothing that was in its register" fn(heap: Heap) {
+/// Whether a float made of an integer of the type `ty` is written as `insts`.
+fn is_converted(heap: Heap, ty: &Str, insts: &[Inst], leads: &[Lead]) -> Result<bool, OutOfMemory> {
+    mut function = Function.new(heap)
+    let origin = Id<Origin>.new(0)
+    let value = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))?
+    let step = Step(
+        function: &function,
+        op: .IntToFloat(ty: int.named(ty), value:),
+        class: .F64,
+        result: Some(AnyReg.float(XMM14)),
+        places: [.Reg(AnyReg.general(RCX)), .Const(0), .Const(0)],
+        memory: None,
+    )
+    is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
+}
+
+test "a float made of an integer waits for nothing that was in its register" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let clear = Inst.XorFp(rd: XMM14, rn: XMM14, rm: XMM14)
     let size = FloatSize.D
     let convert = |rn: Reg| Inst.IntToFloat(size:, rd: XMM14, rn:)
-    let is_made = |ty: &Str, insts: &[Inst], leads: &[Lead]| {
-        mut function = Function.new(heap)
-        let origin = Id<Origin>.new(0)
-        let value = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))
-        let step = Step(
-            function: &function,
-            op: .IntToFloat(ty: int.named(ty), value:),
-            class: .F64,
-            result: Some(AnyReg.float(XMM14)),
-            places: [.Reg(AnyReg.general(RCX)), .Const(0), .Const(0)],
-            memory: None,
-        )
-        is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
-    }
-    assert(is_made("i32", &[clear, convert(RCX)], &[]))
+    assert(is_converted(heap, "i32", &[clear, convert(RCX)], &[])?)
     let insts = [
         clear,
         .Test(rd: RCX, rn: RCX),
@@ -471,10 +496,11 @@ test "a float made of an integer waits for nothing that was in its register" fn(
         .Float(op: .Add, size:, rd: XMM14, rn: XMM14, rm: XMM14),
     ]
     let leads = [Lead(from: 2, to: 5), Lead(from: 4, to: 11), Lead(from: 7, to: 9)]
-    assert(is_made("u64", &insts, &leads))
+    assert(is_converted(heap, "u64", &insts, &leads)?)
+    Ok(())
 }
 
-fn is_copied(heap: Heap, size: u64, insts: &[Inst], leads: &[Lead]) -> bool {
+fn is_copied(heap: Heap, size: u64, insts: &[Inst], leads: &[Lead]) -> Result<bool, OutOfMemory> {
     let function = Function.new(heap)
     let step = Step(
         function: &function,
@@ -487,7 +513,9 @@ fn is_copied(heap: Heap, size: u64, insts: &[Inst], leads: &[Lead]) -> bool {
     is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
 }
 
-test "a short copy takes the smallest last chunk that covers the bytes left" fn(heap: Heap) {
+test "a short copy takes the smallest last chunk that covers the bytes left" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let from = |at: i64| address.Address.past(RCX, at)
     let to = |at: i64| address.Address.past(RAX, at)
     for (size:, first:, last:) in &[
@@ -516,49 +544,53 @@ test "a short copy takes the smallest last chunk that covers the bytes left" fn(
             }
             if *bytes >= 16 {
                 let block = if *bytes == 16 { Block.B16 } else { Block.B32 }
-                insts.push(.LoadBlock(block:, rd: FP_TEMP, from: from(*at)))
-                insts.push(.StoreBlock(block:, rn: FP_TEMP, to: to(*at)))
+                insts.push(.LoadBlock(block:, rd: FP_TEMP, from: from(*at)))?
+                insts.push(.StoreBlock(block:, rn: FP_TEMP, to: to(*at)))?
             } else {
                 let width = Width.of(*bytes)
-                insts.push(.Load(width:, extension: .Zero, rd: TEMP, from: from(*at)))
-                insts.push(.Store(width:, rn: TEMP, to: to(*at)))
+                insts.push(.Load(width:, extension: .Zero, rd: TEMP, from: from(*at)))?
+                insts.push(.Store(width:, rn: TEMP, to: to(*at)))?
             }
         }
-        assert(is_copied(heap, *size, &insts, &[]))
+        assert(is_copied(heap, *size, &insts, &[])?)
     }
+    Ok(())
 }
 
-test "a copy uses its loop counter for the last word only within reach of the base" fn(heap: Heap) {
+test "a copy uses its loop counter for the last word only within reach of the base" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let index = Some(address.Index(reg: TEMP, by: 1))
     let from = address.Address(base: RCX, index:, offset: 0)
     let to = address.Address(base: RAX, index:, offset: 0)
     let back = [Lead(from: 4, to: 1)]
     for whole in &[128_u64, 0x8000_0000] {
         mut insts = Vec<Inst>.new(heap)
-        insts.push(.MovImm(rd: TEMP, imm: *whole - 32))
-        insts.push(.LoadBlock(block: .B32, rd: FP_TEMP, from:))
-        insts.push(.StoreBlock(block: .B32, rn: FP_TEMP, to:))
-        insts.push(.Imm(op: .Sub, width: .X, rd: TEMP, imm: 32))
-        insts.push(.Jcc(.Ae))
+        insts.push(.MovImm(rd: TEMP, imm: *whole - 32))?
+        insts.push(.LoadBlock(block: .B32, rd: FP_TEMP, from:))?
+        insts.push(.StoreBlock(block: .B32, rn: FP_TEMP, to:))?
+        insts.push(.Imm(op: .Sub, width: .X, rd: TEMP, imm: 32))?
+        insts.push(.Jcc(.Ae))?
         if *whole == 128 {
             let from = address.Address.past(RCX, 128)
-            insts.push(.Load(width: .X, extension: .Zero, rd: TEMP, from:))
-            insts.push(.Store(width: .X, rn: TEMP, to: address.Address.past(RAX, 128)))
+            insts.push(.Load(width: .X, extension: .Zero, rd: TEMP, from:))?
+            insts.push(.Store(width: .X, rn: TEMP, to: address.Address.past(RAX, 128)))?
         } else {
             // The last 16 bytes start eight bytes before the end of the loop's part.
-            insts.push(.MovImm(rd: TEMP, imm: 0x7fff_fff8))
-            insts.push(.LoadBlock(block: .B16, rd: FP_TEMP, from:))
-            insts.push(.StoreBlock(block: .B16, rn: FP_TEMP, to:))
+            insts.push(.MovImm(rd: TEMP, imm: 0x7fff_fff8))?
+            insts.push(.LoadBlock(block: .B16, rd: FP_TEMP, from:))?
+            insts.push(.StoreBlock(block: .B16, rn: FP_TEMP, to:))?
         }
-        assert(is_copied(heap, *whole + 8, &insts, &back))
+        assert(is_copied(heap, *whole + 8, &insts, &back)?)
     }
+    Ok(())
 }
 
-test "a known float is stored as its bits" fn(heap: Heap) {
+test "a known float is stored as its bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let asm = X64Assembler.new(heap)
     mut function = Function.new(heap)
     let origin = Id<Origin>.new(0)
-    let base = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))
+    let base = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))?
     let to = Address(base:, index: None, offset: 0)
     for (bits:, class:, access:, need:) in &[
         (bits: 0x3f80_0000_u64, class: Class.F32, access: Access.F32, need: Need.Inside),
@@ -566,11 +598,11 @@ test "a known float is stored as its bits" fn(heap: Heap) {
         // Not of 32 bits that are extended with their sign.
         (bits: 0x3ff0_0000_0000_0000, class: .F64, access: .F64, need: .Any),
     ] {
-        let value = function.insts.push(inst.Inst(op: .Const(*bits), class: *class, origin:))
+        let value = function.insts.push(inst.Inst(op: .Const(*bits), class: *class, origin:))?
         let store = Op.Store(access: *access, to:, value:)
         assert(asm.needs(&function, store).operands[1] == *need)
     }
-    let value = function.insts.push(inst.Inst(op: .Const(0x3f80_0000), class: .F32, origin:))
+    let value = function.insts.push(inst.Inst(op: .Const(0x3f80_0000), class: .F32, origin:))?
     let step = Step(
         function: &function,
         op: .Store(access: .F32, to:, value:),
@@ -581,13 +613,14 @@ test "a known float is stored as its bits" fn(heap: Heap) {
     )
     let to = address.Address.past(RCX, 0)
     let store = Inst.StoreImm(width: .W, imm: 0x3f80_0000, to:)
-    assert(is_written(heap, &[store], &[], |asm, site| asm.write(step, site.move())))
+    assert(is_written(heap, &[store], &[], |asm, site| asm.write(step, site.move()))?)
+    Ok(())
 }
 
-test "a place of the frame is named in the fewest bytes" fn(heap: Heap) {
+test "a place of the frame is named in the fewest bytes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // One register saved and 600 bytes below it, so the stack pointer is 608 below the frame pointer.
     mut asm = X64Assembler.new(heap)
-    asm.enter(&[AnyReg.general(RBX)], 600)
+    asm.enter(&[AnyReg.general(RBX)], 600)?
     let named = |offset: i64| asm.nearest(address.Address.past(RSP, offset))
     // 127 is the last that the stack pointer reaches by a byte, and 608 - 128 the first that the frame pointer does.
     assert(named(0) == address.Address.past(RSP, 0))
@@ -598,7 +631,7 @@ test "a place of the frame is named in the fewest bytes" fn(heap: Heap) {
     // An argument that came on the stack, above the frame pointer and the address to return to.
     assert(named(624) == address.Address.past(RBP, 16))
     // Where both reach it by a byte, the frame pointer takes one less.
-    asm.enter(&[], 32)
+    asm.enter(&[], 32)?
     assert(asm.nearest(address.Address.past(RSP, 8)) == address.Address.past(RBP, -24))
     // The last offset of 32 bits that is one from both, and the first that is not: 32 bytes apart.
     let last = -0x8000_0000_i64 + 32
@@ -609,18 +642,22 @@ test "a place of the frame is named in the fewest bytes" fn(heap: Heap) {
     let at = asm.nearest(address.Address(base: RSP, index:, offset: 16))
     assert(at == address.Address(base: RBP, index:, offset: -16))
     assert(asm.nearest(address.Address.past(RAX, 8)) == address.Address.past(RAX, 8))
+    Ok(())
 }
 
-test "a loop begins at a multiple of 16" fn(heap: Heap) {
+test "a loop begins at a multiple of 16" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for before in 0_usize..33 {
         mut asm = X64Assembler.new(heap)
-        asm.code.bytes.resize(before, 0)
-        asm.align_loop()
+        asm.code.bytes.resize(before, 0)?
+        asm.align_loop()?
         assert(asm.code.here() == (before + 15) / 16 * 16)
     }
+    Ok(())
 }
 
-test "a fused product takes the form that its result's register is an operand of" fn(heap: Heap) {
+test "a fused product takes the form that its result's register is an operand of" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let function = Function.new(heap)
     let (a:, b:, c:) = (a: ValueId.new(0), b: ValueId.new(1), c: ValueId.new(2))
     let reg = |number: u8| FpReg(number:)
@@ -667,11 +704,12 @@ test "a fused product takes the form that its result's register is an operand of
                 places: [place(1), place(2), place(3)],
                 memory: None,
             )
-            assert(is_written(heap, insts, &[], |asm, site| asm.write(step, site.move())))
+            is_written(heap, insts, &[], |asm, site| asm.write(step, site.move()))
         }
-        is_step(1, &[fused(0xa8, 1, 2, 3)])
-        is_step(2, &[fused(0xa8, 2, 1, 3)])
-        is_step(3, &[fused(0xb8, 3, 1, 2)])
-        is_step(4, &[moved, fused(0xa8, 4, 2, 3)])
+        assert(is_step(1, &[fused(0xa8, 1, 2, 3)])?)
+        assert(is_step(2, &[fused(0xa8, 2, 1, 3)])?)
+        assert(is_step(3, &[fused(0xb8, 3, 1, 2)])?)
+        assert(is_step(4, &[moved, fused(0xa8, 4, 2, 3)])?)
     }
+    Ok(())
 }

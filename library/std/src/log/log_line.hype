@@ -74,7 +74,7 @@ fn put(value: &dyn Show, may_have_spaces: bool, out: &mut Writer) {
     if is_plain && !is_empty { out.write("${value}") } else { out.show(&"${value}") }
 }
 
-test "a line is painted where there is color" fn(heap: Heap) {
+test "a line is painted where there is color" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let line = |level: Level, paint: Paint| {
         let id = (id: 7_u8)
         let fields = Named(of: &id)
@@ -82,7 +82,7 @@ test "a line is painted where there is color" fn(heap: Heap) {
         String.from(heap, LogLine(time: Some(Time.from_unix(0, 0)), record: &record, paint:))
     }
     let plain = "1970-01-01T00:00:00.000Z info saved id=7"
-    assert(line(.Info, Paint()).as_str() == plain)
+    assert(line(.Info, Paint())?.as_str() == plain)
     let levels = [
         (level: Level.Error, code: "1;31"),
         (level: .Warn, code: "1;33"),
@@ -92,7 +92,8 @@ test "a line is painted where there is color" fn(heap: Heap) {
     for (level:, code:) in &levels {
         let time = "\x1b[2m1970-01-01T00:00:00.000Z\x1b[0m"
         let rest = "\x1b[0m saved \x1b[2mid=\x1b[0m7"
-        let told = String.from(heap, "${time} \x1b[${code}m${level}${rest}")
-        assert(line(*level, Paint(colors: .Sixteen)).as_str() == told.as_str())
+        let told = String.from(heap, "${time} \x1b[${code}m${level}${rest}")?
+        assert(line(*level, Paint(colors: .Sixteen))?.as_str() == told.as_str())
     }
+    Ok(())
 }

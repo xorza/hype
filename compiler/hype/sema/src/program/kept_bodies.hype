@@ -51,19 +51,21 @@ pub struct KeptBodies {
 
 impl KeptBodies {
     /// `None` where nothing was left.
-    pub fn new(heap: Heap, bytes: Vec<u8>) -> Option<KeptBodies> {
+    pub fn new(heap: Heap, bytes: Vec<u8>) -> Result<Option<KeptBodies>, OutOfMemory> {
         if bytes.is_empty() {
-            return None
+            return Ok(None)
         }
         let counts = [word(&bytes, 0), word(&bytes, 1), word(&bytes, 2)]
-        Some(
-            KeptBodies(
-                bytes: bytes.move(),
-                package_count: counts[0],
-                body_count: counts[1],
-                known: Vec.filled(heap, counts[2], 0_u32),
-                is_in_order: false,
-                instances: None,
+        Ok(
+            Some(
+                KeptBodies(
+                    bytes: bytes.move(),
+                    package_count: counts[0],
+                    body_count: counts[1],
+                    known: Vec.filled(heap, counts[2], 0_u32)?,
+                    is_in_order: false,
+                    instances: None,
+                ),
             ),
         )
     }
@@ -82,12 +84,12 @@ impl KeptBodies {
     }
 
     /// The rows of the packages that it names, in the order they were declared in.
-    pub fn packages(self: &Self, heap: Heap) -> Vec<usize> {
+    pub fn packages(self: &Self, heap: Heap) -> Result<Vec<usize>, OutOfMemory> {
         mut rows = Vec<usize>.new(heap)
         for nth in 0..self.package_count {
-            rows.push(word(&self.bytes, COUNTS + nth))
+            rows.push(word(&self.bytes, COUNTS + nth))?
         }
-        rows
+        Ok(rows.move())
     }
 
     /// The body at `place`, where there is one.
@@ -101,7 +103,7 @@ impl KeptBodies {
     }
 
     /// The bodies at `place` and past it.
-    pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Vec<Placed> {
+    pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Result<Vec<Placed>, OutOfMemory> {
         (self.first_from(place)..self.body_count).map(|nth| self.nth(nth)).collect(heap)
     }
 
@@ -143,7 +145,7 @@ fn word(bytes: &[u8], nth: usize) -> usize {
     usize.from(u32.from_le(&bytes[nth * WORD..]))
 }
 
-fn push_word(bytes: &mut Vec<u8>, number: usize) {
+fn push_word(bytes: &mut Vec<u8>, number: usize) -> Result<(), OutOfMemory> {
     mut word = Array<u8, WORD>.filled(0)
     u32.from(number).put_le(&mut word)
     bytes.push_all(&word)
@@ -209,8 +211,8 @@ impl BodyRows {
         declared_count + self.instance_count - 1
     }
 
-    pub fn push_body(self: &mut Self, place: usize, bytes: &[u8]) {
-        self.bodies.push(Placed(place:, start: self.body_bytes.len()))
+    pub fn push_body(self: &mut Self, place: usize, bytes: &[u8]) -> Result<(), OutOfMemory> {
+        self.bodies.push(Placed(place:, start: self.body_bytes.len()))?
         self.body_bytes.push_all(bytes)
     }
 
@@ -219,79 +221,88 @@ impl BodyRows {
         Some(FoundRow(nth:, is_shared: !self.own.contains(&nth)))
     }
 
-    pub fn push_row(self: &mut Self, named: Named, bytes: &[u8], is_shared: bool) -> usize {
+    pub fn push_row(
+        self: &mut Self,
+        named: Named,
+        bytes: &[u8],
+        is_shared: bool,
+    ) -> Result<usize, OutOfMemory> {
         let nth = self.rows.len()
-        self.rows.push(self.row_bytes.len())
-        self.row_bytes.push_all(bytes)
-        self.of_named.insert(named, nth)
+        self.rows.push(self.row_bytes.len())?
+        self.row_bytes.push_all(bytes)?
+        self.of_named.insert(named, nth)?
         if !is_shared {
-            self.own.insert(nth).drop()
+            self.own.insert(nth)?.drop()
         }
-        nth
+        Ok(nth)
     }
 
     /// All of them, as [`KeptBodies`] has them. `first_of` gives the first definition of a package.
-    pub fn bytes(self: &Self, heap: Heap, first_of: &fn(PackageId) -> usize) -> Vec<u8> {
+    pub fn bytes(
+        self: &Self,
+        heap: Heap,
+        first_of: &fn(PackageId) -> usize,
+    ) -> Result<Vec<u8>, OutOfMemory> {
         mut packages = Vec<(first: usize, row: usize)>.new(heap)
         for (key: named, value: row) in &self.of_named {
             if *named is .Package(package) {
-                packages.push((first: first_of(package), row: *row))
+                packages.push((first: first_of(package), row: *row))?
             }
         }
         packages.as_mut_slice().sort_by_key(|it| it.first)
-        mut bodies = Vec.from_slice(heap, &self.bodies)
+        mut bodies = Vec.from_slice(heap, &self.bodies)?
         bodies.as_mut_slice().sort_by_key(|it| it.place)
         let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
         mut bytes = Vec<u8>.new(heap)
-        bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())
-        push_word(&mut bytes, packages.len())
-        push_word(&mut bytes, bodies.len())
-        push_word(&mut bytes, self.rows.len())
+        bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())?
+        push_word(&mut bytes, packages.len())?
+        push_word(&mut bytes, bodies.len())?
+        push_word(&mut bytes, self.rows.len())?
         for package in &packages {
-            push_word(&mut bytes, package.row)
+            push_word(&mut bytes, package.row)?
         }
         for Placed(place:, start:) in &bodies {
-            push_word(&mut bytes, *place)
-            push_word(&mut bytes, head + *start)
+            push_word(&mut bytes, *place)?
+            push_word(&mut bytes, head + *start)?
         }
         for start in &self.rows {
-            push_word(&mut bytes, head + self.body_bytes.len() + *start)
+            push_word(&mut bytes, head + self.body_bytes.len() + *start)?
         }
         assert(bytes.len() == head)
-        bytes.push_all(&self.body_bytes)
-        bytes.push_all(&self.row_bytes)
-        bytes
+        bytes.push_all(&self.body_bytes)?
+        bytes.push_all(&self.row_bytes)?
+        Ok(bytes.move())
     }
 }
 
-test "a body and a row are found by where they start" fn(heap: Heap) {
+test "a body and a row are found by where they start" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut rows = BodyRows.new(heap)
     let (near:, far:) = (near: PackageId.new(3), far: PackageId.new(2))
     let first = Named.Package(near)
     let second = Named.Package(far)
-    assert(rows.push_row(first, &[7, 8], true) == 0)
-    assert(rows.push_row(second, &[9], false) == 1)
+    assert(rows.push_row(first, &[7, 8], true)? == 0)
+    assert(rows.push_row(second, &[9], false)? == 1)
     assert(rows.row(first) == Some(FoundRow(nth: 0, is_shared: true)))
     assert(rows.row(second) == Some(FoundRow(nth: 1, is_shared: false)))
     assert(rows.row(.Ty(TyId.new(3))) is None)
     // In the order they are checked in, which is not that of their places.
-    rows.push_body(300, &[1, 2, 3])
-    rows.push_body(2, &[4])
-    let bytes = rows.bytes(heap, |package| if package == near { 30 } else { 20 })
+    rows.push_body(300, &[1, 2, 3])?
+    rows.push_body(2, &[4])?
+    let bytes = rows.bytes(heap, |package| if package == near { 30 } else { 20 })?
     // The counts, two packages, two bodies of two numbers and two rows, of 4 bytes each.
     let head = (3 + 2 + 2 * 2 + 2) * 4_usize
     assert(bytes.len() == head + 4 + 3)
-    let kept = KeptBodies.new(heap, bytes.move()) else { panic("it is not empty") }
-    assert(kept.packages(heap).as_slice() == &[1, 0])
+    let kept = KeptBodies.new(heap, bytes.move())? else { panic("it is not empty") }
+    assert(kept.packages(heap)?.as_slice() == &[1, 0])
     let (second_body:, first_body:) = (
         second_body: Placed(place: 2, start: head + 3),
         first_body: Placed(place: 300, start: head),
     )
     assert(kept.body(2) == Some(second_body))
     assert(kept.body(300) == Some(first_body))
-    assert(kept.bodies_from(heap, 2).as_slice() == &[second_body, first_body])
-    assert(kept.bodies_from(heap, 3).as_slice() == &[first_body])
-    assert(kept.bodies_from(heap, 301).is_empty())
+    assert(kept.bodies_from(heap, 2)?.as_slice() == &[second_body, first_body])
+    assert(kept.bodies_from(heap, 3)?.as_slice() == &[first_body])
+    assert(kept.bodies_from(heap, 301)?.is_empty())
     for place in &[0_usize, 3, 299, 301] {
         assert(kept.body(*place) is None)
     }
@@ -303,5 +314,6 @@ test "a body and a row are found by where they start" fn(heap: Heap) {
     kept.set_known(1, 0)
     assert(kept.known(1) == Some(0))
     assert(kept.known(0) is None)
-    assert(KeptBodies.new(heap, Vec.new(heap)) is None)
+    assert(KeptBodies.new(heap, Vec.new(heap))? is None)
+    Ok(())
 }

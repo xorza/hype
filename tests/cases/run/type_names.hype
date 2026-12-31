@@ -31,10 +31,10 @@ fn run(once: Once) -> i64 {
     once(20)
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut tiles = Tiles.new(heap)
-    tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))
-    tiles.push((id: Id<Tile>(index: 3), tile: Tile(weight: 100)))
+    tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))?
+    tiles.push((id: Id<Tile>(index: 3), tile: Tile(weight: 100)))?
     Out.print(total(&tiles))
     Out.print(apply(|a, b| a * b))
     Out.print(TileId.last().index)
@@ -43,6 +43,7 @@ fn main{Out}(heap: Heap) {
     Out.print(run(|n| n + index))
     let kept = Kept(once: |n| n * 2)
     Out.print((kept.once)(5))
+    Ok(())
 }
 //- ids/package.hon
 Package(

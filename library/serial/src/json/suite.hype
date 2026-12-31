@@ -128,7 +128,7 @@ test "what the suite takes is read, and comes back as it was" fn(heap: Heap) {
     }
 }
 
-test "what the suite refuses is refused" fn(heap: Heap) {
+test "what the suite refuses is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let texts = [
         "{\"\\uDFAA\":0}",
         "[\"\\uDADA\"]",
@@ -330,7 +330,7 @@ test "what the suite refuses is refused" fn(heap: Heap) {
     for (part:, at:) in &parts {
         mut text = String.new(heap)
         for _ in 0..50_000_usize {
-            text.append(*part)
+            text.append(*part)?
         }
         let read: Result<Json, ReadError> = json.read(heap, &text)
         match read.move() {
@@ -341,4 +341,5 @@ test "what the suite refuses is refused" fn(heap: Heap) {
             },
         }
     }
+    Ok(())
 }

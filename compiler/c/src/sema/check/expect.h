@@ -18,6 +18,9 @@ typedef struct {
     // Of what a `Box` is made of, where the box is stated to be one of a `fn`: a closure is taken
     // as that is, and is a value of its own type.
     const Type *boxed_fn;
+    // Of what a `?`, an `else` or a `catch` takes apart, the place that what it holds goes to: a
+    // call that gives a `Box` in it reads there whether that is one of a `fn`.
+    const Type *holds;
 } Expect;
 
 static inline Expect expects(Type want, Use use) {

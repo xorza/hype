@@ -53,7 +53,7 @@ use update_run.update
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
-fn main{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap) -> u8 {
+fn main{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap) -> Result<u8, OutOfMemory> {
     let asked = Command.from_env{Env, Terminal}(heap, &command.about()) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -62,25 +62,28 @@ fn main{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap) -> u8 {
 
 /// Does what is asked for, tells what it took where that is asked too, and gives the status of the process. All is counted
 /// either way, so there is one compiler and not a second that is measured.
-fn work{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap, asked: &Command) -> u8 {
+fn work{In, Loading, Random, Terminal, Threads, Usage}(
+    heap: Heap,
+    asked: &Command,
+) -> Result<u8, OutOfMemory> {
     let files = CountedFs.new(Fs)
-    let measured = Measured.new(heap)
-    let status = with Fs = &files { with Metrics = &measured { command_work(heap, asked) } }
+    let measured = Measured.new(heap)?
+    let status = with Fs = &files { with Metrics = &measured { command_work(heap, asked)? } }
     let is_told = match asked {
         .Check(asked) => asked.metrics,
         .Build(asked) => asked.metrics,
         _ => false,
     }
     if is_told {
-        tell{Out}(&measured.move().told(heap, &files.counts()))
+        tell{Out}(&measured.move().told(heap, &files.counts())?)
     }
-    status
+    Ok(status)
 }
 
 fn command_work{In, Loading, Metrics, Random, Terminal, Threads}(
     heap: Heap,
     asked: &Command,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
@@ -103,7 +106,7 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads}(
             )
         },
         .Run(asked) => {
-            let args = asked.args.iter().map(|text| text.as_str()).collect(heap)
+            let args = asked.args.iter().map(|text| text.as_str()).collect(heap)?
             with_made(heap, true, |made| run(heap, command.folder(&asked.package), &args, made))
         },
         .Test(asked) => {
@@ -129,40 +132,44 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads}(
                 Err(stop) => return stop.tell{Out, Terminal}(heap),
             }
             match is_well.move() {
-                Ok(is_well) => if is_well { 0 } else { FAILURE },
+                Ok(is_well) => Ok(if is_well { 0 } else { FAILURE }),
                 Err(error) => not_read(heap, error.move()),
             }
         },
         .Add(asked) => {
-            add(heap, asked.wanted(heap)) catch error { return not_read(heap, error.move()) }
-            tell_missing_grants(heap)
-            0
+            add(heap, asked.wanted(heap)?) catch error { return not_read(heap, error.move()) }
+            tell_missing_grants(heap)?
+            Ok(0)
         },
         .Update(asked) => {
-            let labels = asked.labels.iter().map(|text| text.as_str()).collect(heap)
+            let labels = asked.labels.iter().map(|text| text.as_str()).collect(heap)?
             let is_written = update(heap, &labels) catch error {
                 return not_read(heap, error.move())
             }
             if is_written {
-                tell_missing_grants(heap)
+                tell_missing_grants(heap)?
             }
-            0
+            Ok(0)
         },
         .Cache(asked) => ended(heap, cache(heap, asked.limit, asked.clear)),
         .Lsp => serve(heap),
         .Syntax(asked) => {
-            let files = asked.files.iter().map(|text| text.as_str()).collect(heap)
+            let files = asked.files.iter().map(|text| text.as_str()).collect(heap)?
             syntax(heap, &files)
         },
     }
 }
 
 /// Gives `work` what the commands before this one made, where it `is_kept`, and ends with what this one did.
-fn with_made{Clock, Env, Fs}(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8 {
-    mut made = if is_kept { Made.open(heap) } else { Made.nothing(heap) }
-    let status = work(&mut made)
+fn with_made{Clock, Env, Fs}(
+    heap: Heap,
+    is_kept: bool,
+    work: &mut fn(&mut Made) -> Result<u8, OutOfMemory>,
+) -> Result<u8, OutOfMemory> {
+    mut made = if is_kept { Made.open(heap)? } else { Made.nothing(heap) }
+    let status = work(&mut made)?
     made.end()
-    status
+    Ok(status)
 }
 
 /// As `check`, of the files that the standard input gives, of which nothing is kept.
@@ -171,7 +178,7 @@ fn check_given{In, Loading, Metrics, Terminal, Threads}(
     package: &Str,
     target: Target,
     dump: Option<Dump>,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     let given = match given_files{Fs, In}(heap) {
         Ok(given) => given.move(),
         Err(error) => return not_read(heap, error.move()),
@@ -188,7 +195,7 @@ fn check{Loading, Metrics, Terminal, Threads}(
     target: Target,
     dump: Option<Dump>,
     made: &mut Made,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     mut form = String.new(heap)
     let hir = (dump == Some(.Hir)).then(|| &mut form)
     mut graph = match PackageGraph.asked{Fs}(heap, package, .Command) {
@@ -198,26 +205,26 @@ fn check{Loading, Metrics, Terminal, Threads}(
     let packages = ReadPackages.read(heap, &mut graph, target, None, made) catch error {
         return not_read(heap, error.move())
     }
-    if made.is_right(&packages.keys) {
-        return 0
+    if made.is_right(&packages.keys)? {
+        return Ok(0)
     }
-    let roots = made.roots(&packages.keys)
+    let roots = made.roots(&packages.keys)?
     let known = roots
         .move()
         .into_iter()
         .map(|root| root.move().map(|root| root.move().proof.move()))
-        .collect(heap)
+        .collect(heap)?
     let known = Roots(known: known.move(), started: Vec.new(heap))
-    let packages = packages.move().check(heap, &graph, .Taken, &known, hir.move(), made) else {
-        return FAILURE
+    let packages = packages.move().check(heap, &graph, .Taken, &known, hir.move(), made)? else {
+        return Ok(FAILURE)
     }
-    made.keep_roots(&packages.keys, &packages.session.program, &[])
+    made.keep_roots(&packages.keys, &packages.session.program, &[])?
     if packages.is_silent {
-        made.keep_right(&packages.keys)
+        made.keep_right(&packages.keys)?
     }
     let CheckedPackages(session:, roots:, ..) = packages.move()
     if dump == Some(.Mir) {
-        dump_mir(&session.program, &mut form)
+        dump_mir(&session.program, &mut form)?
     }
     if dump == Some(.Ir) {
         // Those of each package with a program.
@@ -230,14 +237,14 @@ fn check{Loading, Metrics, Terminal, Threads}(
                 .Every,
                 &mut Forms.unshared(heap),
             ) {
-                Ok(functions) => functions.dump(&session.program, &mut form),
+                Ok(functions) => functions.dump(&session.program, &mut form)?,
                 Err(error) => {
                     mut told = String.new(heap)
                     error
-                        .diagnostic(&session.program)
-                        .render(session.program.sources.files(), page{Terminal}(), &mut told)
+                        .diagnostic(&session.program)?
+                        .render(session.program.sources.files(), page{Terminal}(), &mut told)?
                     tell{Out}(&told)
-                    return FAILURE
+                    return Ok(FAILURE)
                 },
             }
         }
@@ -247,27 +254,34 @@ fn check{Loading, Metrics, Terminal, Threads}(
 
 /// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as
 /// where the folder has no `src` yet, nothing is known of that, and the next command tells what is in the way.
-fn tell_missing_grants{Loading, Metrics, Terminal, Threads}(heap: Heap) {
-    mut graph = PackageGraph.asked{Fs}(heap, ".", .Command) catch _ { return }
-    mut made = Made.open(heap)
-    if ReadPackages.read(heap, &mut graph, host(), None, &made) is Ok(packages) {
-        packages.move().tell_missing_grants(heap, &graph, &mut made)
+fn tell_missing_grants{Loading, Metrics, Terminal, Threads}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut graph = match PackageGraph.asked{Fs}(heap, ".", .Command) {
+        Ok(graph) => graph.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => return Ok(()),
+    }
+    mut made = Made.open(heap)?
+    match ReadPackages.read(heap, &mut graph, host(), None, &made) {
+        Ok(packages) => packages.move().tell_missing_grants(heap, &graph, &mut made)?,
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => { },
     }
     made.end()
+    Ok(())
 }
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
-fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> u8 {
+fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> Result<u8, OutOfMemory> {
     match done.move() {
-        Ok(_) => 0,
+        Ok(_) => Ok(0),
         Err(error) => not_read(heap, error.move()),
     }
 }
 
 /// Prints what was not read or written, and gives the status of that.
-fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> u8 {
-    tell_report{Out, Terminal}(heap, &error.move().report(heap))
-    FAILURE
+fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> Result<u8, OutOfMemory> {
+    tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+    Ok(FAILURE)
 }
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
@@ -279,7 +293,7 @@ fn build{Loading, Metrics, Terminal, Threads}(
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     match PackageGraph.asked{Fs}(heap, folder, .Command) {
         Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made),
         Err(error) => not_read(heap, error.move()),
@@ -293,11 +307,11 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     mut graph = graph.move()
     let programs = match output {
         Some(_) => match programs.only{Fs}(&graph) {
-            Ok(node) => Ok(Vec.from_slice(heap, &[node])),
+            Ok(node) => Ok(Vec.from_slice(heap, &[node])?),
             Err(error) => Err(error.move()),
         },
         None => programs.all{Fs}(&graph),
@@ -309,11 +323,11 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for node in &programs {
-        if build_package(heap, &mut graph, *node, target, output, verify, made) is None {
-            return FAILURE
+        if build_package(heap, &mut graph, *node, target, output, verify, made)? is None {
+            return Ok(FAILURE)
         }
     }
-    0
+    Ok(0)
 }
 
 /// Compiles the program of a package of `graph` to an executable, written to `output`, or where one goes that is
@@ -326,23 +340,23 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> Option<String> {
-    let folder = graph.nodes[node].folder.copy(heap)
-    mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap), .Command)
+) -> Result<Option<String>, OutOfMemory> {
+    let folder = graph.nodes[node].folder.copy(heap)?
+    mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap)?, .Command)?
     // What is wrong with it is told after what is wrong with the package.
     let output = match output {
-        Some(output) => Ok(path.slashed(heap, output)),
+        Some(output) => Ok(path.slashed(heap, output)?),
         None => destination.of_program(heap, graph, node, target),
     }
     let packages = ReadPackages.read(heap, &mut alone, target, None, made) catch error {
-        not_read(heap, error.move()).drop()
-        return None
+        not_read(heap, error.move())?.drop()
+        return Ok(None)
     }
     // One that was built before says nothing of what this compiler makes.
     let is_built = verify == .Skip &&
         &output is Ok(output) &&
-        made.program(&packages.keys, 0, output) is Some(_)
-    if !is_built || !made.is_right(&packages.keys) {
+        made.program(&packages.keys, 0, output)? is Some(_)
+    if !is_built || !made.is_right(&packages.keys)? {
         // So that a build that takes them is held to this one.
         let bodies = match verify {
             .Every => Bodies.Checked,
@@ -350,28 +364,32 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
         }
         // It is checked whatever is known of it, as the order in which its bodies are is that of what is built.
         let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
-        mut packages = packages.move().check(heap, &alone, bodies, &known, None, made)?
+        mut packages = packages.move().check(heap, &alone, bodies, &known, None, made)? else {
+            return Ok(None)
+        }
         if packages.is_silent {
-            made.keep_right(&packages.keys)
+            made.keep_right(&packages.keys)?
         }
         let entry = packages.session.program.entry(packages.roots[0]) else {
-            let main = path.join(heap, &folder.shown, "src/main.hype")
+            let main = path.join(heap, &folder.shown, "src/main.hype")?
             tell_report{Out, Terminal}(
                 heap,
-                &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")),
-            )
-            return None
+                &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")?)?,
+            )?
+            return Ok(None)
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            packages.write_executable(heap, 0, entry, output, verify, &mut forms, made)?.drop()
+            (packages.write_executable(heap, 0, entry, output, verify, &mut forms, made)? else {
+                return Ok(None)
+            }).drop()
         }
     }
     match output.move() {
-        Ok(output) => Some(output.move()),
+        Ok(output) => Ok(Some(output.move())),
         Err(error) => {
-            not_read(heap, error.move()).drop()
-            None
+            not_read(heap, error.move())?.drop()
+            Ok(None)
         },
     }
 }
@@ -383,7 +401,7 @@ fn run{Loading, Metrics, Terminal, Threads}(
     folder: &Str,
     args: &[&Str],
     made: &mut Made,
-) -> u8 {
+) -> Result<u8, OutOfMemory> {
     let graph = PackageGraph.asked{Fs}(heap, folder, .Command)
     mut graph = match graph.move() {
         Ok(graph) => graph.move(),
@@ -393,14 +411,14 @@ fn run{Loading, Metrics, Terminal, Threads}(
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move()),
     }
-    let output = build_package(heap, &mut graph, node, host(), None, .Skip, made) else {
-        return FAILURE
+    let output = build_package(heap, &mut graph, node, host(), None, .Skip, made)? else {
+        return Ok(FAILURE)
     }
     match executable.run(heap, &output, args) {
-        Ok(status) => status,
+        Ok(status) => Ok(status),
         Err(error) => {
-            tell_report{Out, Terminal}(heap, &error.move().report(heap))
-            FAILURE
+            tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+            Ok(FAILURE)
         },
     }
 }
@@ -413,13 +431,13 @@ fn test{Loading, Metrics, Terminal, Threads}(
     only: Option<&Str>,
     options: TestOptions,
     made: &mut Made,
-) -> u8 {
-    let found = FoundTests.find(heap, folder, only, .Test, Some(options), made) else {
-        return FAILURE
+) -> Result<u8, OutOfMemory> {
+    let found = FoundTests.find(heap, folder, only, .Test, Some(options), made)? else {
+        return Ok(FAILURE)
     }
     mut found = found.move()
-    if found.build(heap, made) is None {
-        return FAILURE
+    if found.build(heap, made)? is None {
+        return Ok(FAILURE)
     }
     match test_run.run{Clock, Out, Processes, Threads}(
         heap,
@@ -428,8 +446,8 @@ fn test{Loading, Metrics, Terminal, Threads}(
         options,
     ) {
         Ok(ran) => {
-            found.keep_passed(heap, &ran.has_failed, options, made)
-            if ran.is_passed() { 0 } else { FAILURE }
+            found.keep_passed(heap, &ran.has_failed, options, made)?
+            Ok(if ran.is_passed() { 0 } else { FAILURE })
         },
         Err(error) => not_read(heap, error.move()),
     }
@@ -443,56 +461,62 @@ fn bench{Loading, Metrics, Terminal, Threads}(
     only: Option<&Str>,
     against: Option<&Str>,
     made: &mut Made,
-) -> u8 {
-    let found = FoundTests.find(heap, folder, only, .Bench, None, made) else { return FAILURE }
+) -> Result<u8, OutOfMemory> {
+    let found = FoundTests.find(heap, folder, only, .Bench, None, made)? else { return Ok(FAILURE) }
     mut found = found.move()
     // Nothing is written before the older build has told what it has.
     let older = match against {
         Some(executable) => match found.older_build(heap, executable, only else "") {
             Ok(older) => Some(older.move()),
             Err(error) => {
-                tell_report{Out, Terminal}(heap, &error.move().report(heap))
-                return FAILURE
+                tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+                return Ok(FAILURE)
             },
         },
         None => None,
     }
-    if found.build(heap, made) is None {
-        return FAILURE
+    if found.build(heap, made)? is None {
+        return Ok(FAILURE)
     }
     match bench_run.run{Clock, Out, Processes}(heap, &found.packages, older.as_ref()) {
-        Ok(is_passed) => if is_passed { 0 } else { FAILURE },
+        Ok(is_passed) => Ok(if is_passed { 0 } else { FAILURE }),
         Err(error) => not_read(heap, error.move()),
     }
 }
 
 /// Prints the tree of each file, after what is wrong with it.
-fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> u8 {
+fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> Result<u8, OutOfMemory> {
     for path in files {
-        let source = match package_files.read{Fs}(heap, String.from(heap, *path), .Command) {
+        let source = match package_files.read{Fs}(heap, String.from(heap, *path)?, .Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, error.move()),
         }
         mut out = String.new(heap)
-        describe(heap, source.move(), path.ends_with(".hon"), Page(), &mut out)
+        describe(heap, source.move(), path.ends_with(".hon"), Page(), &mut out)?
         if print_all{Out}(heap, &out) is Err(error) {
             return not_read(heap, error.move())
         }
     }
-    0
+    Ok(0)
 }
 
 /// Appends the tree of a file, after what is wrong with it.
-fn describe(heap: Heap, source: SourceFile, is_hon: bool, page: Page, out: &mut String) {
+fn describe(
+    heap: Heap,
+    source: SourceFile,
+    is_hon: bool,
+    page: Page,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
     let text = source.text()
-    let ast = if is_hon { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
+    let ast = if is_hon { Ast.parse_hon(heap, text)? } else { Ast.parse(heap, text)? }
     // An editor leaves out what cannot be read, and tells the same errors.
-    assert(is_hon || Ast.parse_as(heap, text, .LeftOut).errors() == ast.errors())
+    assert(is_hon || Ast.parse_as(heap, text, .LeftOut)?.errors() == ast.errors())
     mut files = Table<SourceFile>.new(heap)
-    let file = files.push(source.move())
-    render_errors(heap, &ast, &files, file, page, out)
+    let file = files.push(source.move())?
+    render_errors(heap, &ast, &files, file, page, out)?
     if !ast.errors().is_empty() {
-        out.append("\n")
+        out.append("\n")?
     }
     ast.dump(files[file].text(), out)
 }

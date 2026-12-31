@@ -12,75 +12,78 @@ use syntax.number_type.IntType
 pub struct Builder { pub function: Function }
 
 impl Builder {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
         mut function = Function.new(heap)
         let own = Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None)
-        function.origins.push(own).drop()
-        Builder(function: function.move())
+        function.origins.push(own)?.drop()
+        Ok(Builder(function: function.move()))
     }
 
     /// Begins a block with so many words as its parameters, and gives the first.
-    pub fn start(self: &mut Self, params: usize) -> ValueId {
+    pub fn start(self: &mut Self, params: usize) -> Result<ValueId, OutOfMemory> {
         let first = self.function.insts.len()
         let classes = [Class.Word, .Word]
-        self.function.start_block(&classes[..params], OWN).drop()
-        ValueId.new(first)
+        self.function.start_block(&classes[..params], OWN)?.drop()
+        Ok(ValueId.new(first))
     }
 
-    pub fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+    pub fn push(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
         self.function.insts.push(Inst(op:, class:, origin: OWN))
     }
 
-    pub fn word(self: &mut Self, op: Op) -> ValueId {
+    pub fn word(self: &mut Self, op: Op) -> Result<ValueId, OutOfMemory> {
         self.push(op, .Word)
     }
 
-    pub fn constant(self: &mut Self, bits: u64) -> ValueId {
+    pub fn constant(self: &mut Self, bits: u64) -> Result<ValueId, OutOfMemory> {
         self.word(.Const(bits))
     }
 
     /// A word as a number of the type.
-    pub fn extended(self: &mut Self, ty: IntType, value: ValueId) -> ValueId {
+    pub fn extended(self: &mut Self, ty: IntType, value: ValueId) -> Result<ValueId, OutOfMemory> {
         self.word(.Extend(ty:, value:))
     }
 
-    pub fn load(self: &mut Self, slot: ValueId) -> ValueId {
+    pub fn load(self: &mut Self, slot: ValueId) -> Result<ValueId, OutOfMemory> {
         self.word(.Load(access: .Word, from: Address.of(slot)))
     }
 
-    pub fn store(self: &mut Self, slot: ValueId, value: ValueId) {
-        self.push(.Store(access: .Word, to: Address.of(slot), value:), .Nothing).drop()
+    pub fn store(self: &mut Self, slot: ValueId, value: ValueId) -> Result<(), OutOfMemory> {
+        self.push(.Store(access: .Word, to: Address.of(slot), value:), .Nothing)?.drop()
+        Ok(())
     }
 
     /// The address so many bytes past another.
-    pub fn past(self: &mut Self, base: ValueId, offset: usize) -> ValueId {
-        let rhs = self.constant(u64.from(offset))
+    pub fn past(self: &mut Self, base: ValueId, offset: usize) -> Result<ValueId, OutOfMemory> {
+        let rhs = self.constant(u64.from(offset))?
         self.word(.Int(op: .AddWrapping, ty: .Usize, lhs: base, rhs:))
     }
 
     /// A call of the function of a number, and what it gives.
-    pub fn call(self: &mut Self, callee: usize, args: &[ValueId]) -> ValueId {
-        let args = self.function.push_list(args)
+    pub fn call(self: &mut Self, callee: usize, args: &[ValueId]) -> Result<ValueId, OutOfMemory> {
+        let args = self.function.push_list(args)?
         let call = Op.Call(callee: .Function(Id.new(callee)), args:)
-        let call = self.push(call, .Nothing)
+        let call = self.push(call, .Nothing)?
         self.word(.Given(call:, nth: 0))
     }
 
-    pub fn test(self: &mut Self, cond: Cond, lhs: ValueId, word: u64) -> Test {
-        Test(cond:, lhs:, rhs: self.constant(word))
+    pub fn test(self: &mut Self, cond: Cond, lhs: ValueId, word: u64) -> Result<Test, OutOfMemory> {
+        Ok(Test(cond:, lhs:, rhs: self.constant(word)?))
     }
 
     pub fn branch(self: &mut Self, test: Test, yes: usize, no: usize) {
         self.function.end_block(.Branch(test:, yes: BlockId.new(yes), no: BlockId.new(no)), OWN)
     }
 
-    pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) {
-        let args = self.function.push_list(args)
+    pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) -> Result<(), OutOfMemory> {
+        let args = self.function.push_list(args)?
         self.function.end_block(.Jump(to: BlockId.new(to), args:), OWN)
+        Ok(())
     }
 
-    pub fn give(self: &mut Self, value: ValueId) {
-        let values = self.function.push_list(&[value])
+    pub fn give(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
+        let values = self.function.push_list(&[value])?
         self.function.end_block(.Return(values), OWN)
+        Ok(())
     }
 }

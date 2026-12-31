@@ -355,7 +355,7 @@ local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
     if len == SIZE {
         fail .InvalidPath
     }
-    into.push_all(&buffer.as_slice()[..len])
+    into.push_all(&buffer.as_slice()[..len])?
     Ok(())
 }
 
@@ -411,7 +411,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             let real = &buffer.as_slice()[..len]
             let opened = stat_of(file)?.seen()
             if stat_at(CURRENT, real, .Itself) is Ok(there) && there.seen().is_same(&opened) {
-                into.push_all(real)
+                into.push_all(real)?
                 return Ok(())
             }
         }
@@ -849,10 +849,10 @@ test "a file whose name is no text is listed beside the others and taken away wi
     }
     unsafe { close(folder) }
     let names = [
-        Ok(Entry(name: String.from(heap, "b"), kind: .File)),
-        Ok(Entry(name: String.from(heap, "é"), kind: .File)),
-        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b"))),
-        Err(NotUtf8Name(shown: String.from(heap, "z\u{fffd}"))),
+        Ok(Entry(name: String.from(heap, "b")?, kind: .File)),
+        Ok(Entry(name: String.from(heap, "é")?, kind: .File)),
+        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b")?)),
+        Err(NotUtf8Name(shown: String.from(heap, "z\u{fffd}")?)),
     ]
     assert(Fs.list(heap, "build/fs-bytes")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-bytes")?

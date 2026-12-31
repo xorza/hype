@@ -23,7 +23,26 @@ struct Captures {
 
 /// What a closure captured holds more than [`NODES_MAX`] types.
 @derive(Copy, Eq)
-pub struct TooLarge { }
+pub enum TooLarge {
+    TooLarge,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+/// What gives `kept` where the captures are known not to be too large.
+pub fn or_too_large(kept: Result<(), TooLarge>) -> Result<(), OutOfMemory> {
+    match kept {
+        Ok(_) => Ok(()),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(.TooLarge) => panic("they were checked, or are few"),
+    }
+}
+
+impl From<OutOfMemory> for TooLarge {
+    fn from(_error: OutOfMemory) -> TooLarge {
+        TooLarge.OutOfMemory
+    }
+}
 
 /// An effect that a closure holds what is passed for, by the name of the field.
 @derive(Copy, Eq)
@@ -45,9 +64,9 @@ impl Closures {
         effects: Vec<ClosureEffect>,
     ) -> Result<(), TooLarge> {
         let kept = self.insert_tuple(types, ty, tuple)
-        let tuple = if kept is Ok(_) { tuple } else { types.intern(.Error) }
-        self.captures.insert(def, tuple)
-        self.effects.insert(def, effects.move())
+        let tuple = if kept is Ok(_) { tuple } else { types.intern(.Error)? }
+        self.captures.insert(def, tuple)?
+        self.effects.insert(def, effects.move())?
         kept
     }
 
@@ -59,23 +78,23 @@ impl Closures {
         ty: TyId,
         tuple: TyId,
     ) -> Result<(), TooLarge> {
-        let node_count = self.node_count(types, .Ty(tuple))
+        let node_count = self.node_count(types, .Ty(tuple))?
         let is_too_large = node_count > NODES_MAX
-        let tuple = if is_too_large { types.intern(.Error) } else { tuple }
-        self.tuples.insert(ty, Captures(tuple:, node_count:))
+        let tuple = if is_too_large { types.intern(.Error)? } else { tuple }
+        self.tuples.insert(ty, Captures(tuple:, node_count:))?
         if is_too_large {
-            fail TooLarge()
+            fail .TooLarge
         }
         Ok(())
     }
 
     /// How many types `arg` is written with, those that the closures in it captured among them:
     /// more than [`NODES_MAX`] where they are more.
-    fn node_count(self: &Self, types: &Types, arg: Arg) -> usize {
+    fn node_count(self: &Self, types: &Types, arg: Arg) -> Result<usize, OutOfMemory> {
         let facts = types.arg_facts(arg)
         let ty = match arg {
             .Ty(ty) if facts.holds_closure => ty,
-            _ => return facts.node_count,
+            _ => return Ok(facts.node_count),
         }
         // Nothing is known yet of one whose body is being checked.
         mut count = 1 +
@@ -85,11 +104,11 @@ impl Closures {
             })
         types
             .any_part(ty, |part| {
-                count += self.node_count(types, part)
-                count > NODES_MAX
-            })
+                count += self.node_count(types, part)?
+                Ok(count > NODES_MAX)
+            })?
             .drop()
-        count
+        Ok(count)
     }
 
     /// Whether the captures of the closure type `ty` were found too large.

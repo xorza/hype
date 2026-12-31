@@ -48,19 +48,19 @@ impl Leaves {
     /// The scalars a value of the type is made of, a run of the list, or `None` for one that stays
     /// in memory: of more of them, or an enum with two variants where one's scalar lies on a part
     /// of another's.
-    pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Option<Run> {
+    pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Result<Option<Run>, OutOfMemory> {
         if self.found.get(&ty) is Some(found) {
-            return *found
+            return Ok(*found)
         }
         let start = self.list.len()
-        let run = if self.add(program, ty, 0, start) {
+        let run = if self.add(program, ty, 0, start)? {
             Some(Run.new(start, self.list.len()))
         } else {
             self.list.truncate(start)
             None
         }
-        self.found.insert(ty, run)
-        run
+        self.found.insert(ty, run)?
+        Ok(run)
     }
 
     /// How a value of the type goes to a function called so, or comes from it.
@@ -70,65 +70,76 @@ impl Leaves {
         linkage: Linkage,
         way: Way,
         ty: TyId,
-    ) -> Passed {
+    ) -> Result<Passed, OutOfMemory> {
         match linkage {
             .Extern if repr(program, ty) == .Aggregate => self.passed_to_c(program, way, ty),
             _ => self.passed_to_own(program, ty),
         }
     }
 
-    fn passed_to_c(self: &mut Self, program: &Program, way: Way, ty: TyId) -> Passed {
+    fn passed_to_c(
+        self: &mut Self,
+        program: &Program,
+        way: Way,
+        ty: TyId,
+    ) -> Result<Passed, OutOfMemory> {
         if self.to_c.get(&ToC(ty:, way:)) is Some(found) {
-            return *found
+            return Ok(*found)
         }
         let start = self.list.len()
-        let passed = if CRules.of(program.target).add_parts(program, ty, way, &mut self.list) {
+        let passed = if CRules.of(program.target).add_parts(program, ty, way, &mut self.list)? {
             Passed.Apart(Run.new(start, self.list.len()))
         } else {
             Passed.ByAddress
         }
-        self.to_c.insert(ToC(ty:, way:), passed)
-        passed
+        self.to_c.insert(ToC(ty:, way:), passed)?
+        Ok(passed)
     }
 
     /// How a value of the type is passed to a function called as Hype's are. A closure's is by its address however small, as a
     /// function called through a table is given it where it is.
-    fn passed_to_own(self: &mut Self, program: &Program, ty: TyId) -> Passed {
+    fn passed_to_own(self: &mut Self, program: &Program, ty: TyId) -> Result<Passed, OutOfMemory> {
         if program.types[ty] is .Closure(..) {
-            return .ByAddress
+            return Ok(.ByAddress)
         }
-        match self.of(program, ty) {
-            Some(run) if run.len() <= PASSED_MAX => .Apart(run),
-            _ => .ByAddress,
+        match self.of(program, ty)? {
+            Some(run) if run.len() <= PASSED_MAX => Ok(.Apart(run)),
+            _ => Ok(.ByAddress),
         }
     }
 
     /// Adds the leaves of a value of `ty` that is `offset` bytes into one whose leaves begin at
     /// `start`: whether that one still has a form.
-    fn add(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
+    fn add(
+        self: &mut Self,
+        program: &Program,
+        ty: TyId,
+        offset: u64,
+        start: usize,
+    ) -> Result<bool, OutOfMemory> {
         if is_enum(program, ty) {
             // One that is hidden is in a scalar of the variant that holds it.
             if tag(program, ty) is .Stated(ty: stated, offset: at) &&
-                    !self.add_scalar(.Int(stated), offset + at, start) {
-                return false
+                    !self.add_scalar(.Int(stated), offset + at, start)? {
+                return Ok(false)
             }
             for variant in 0..variants_of(program, ty).len() {
                 for field in 0..variant_fields(program, ty, variant).len() {
                     let slot = variant_field_slot(program, ty, variant, field)
-                    if !self.add(program, slot.ty, offset + slot.offset, start) {
-                        return false
+                    if !self.add(program, slot.ty, offset + slot.offset, start)? {
+                        return Ok(false)
                     }
                 }
             }
-            return true
+            return Ok(true)
         }
         if vectors(program, ty) is Some(vectors) {
             for nth in 0..vectors.count {
-                if !self.add_leaf(vectors.access, offset + vectors.offset(nth), start) {
-                    return false
+                if !self.add_leaf(vectors.access, offset + vectors.offset(nth), start)? {
+                    return Ok(false)
                 }
             }
-            return true
+            return Ok(true)
         }
         let parts = match program.types[ty] {
             // An array of values of no bytes has no leaf, however long it is.
@@ -141,33 +152,51 @@ impl Leaves {
         }
         for part in 0..parts {
             let slot = field_slot(program, ty, part)
-            if !self.add(program, slot.ty, offset + slot.offset, start) {
-                return false
+            if !self.add(program, slot.ty, offset + slot.offset, start)? {
+                return Ok(false)
             }
         }
-        true
+        Ok(true)
     }
 
     /// Adds the leaves of a value that has no parts.
-    fn add_whole(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
+    fn add_whole(
+        self: &mut Self,
+        program: &Program,
+        ty: TyId,
+        offset: u64,
+        start: usize,
+    ) -> Result<bool, OutOfMemory> {
         match repr(program, ty) {
             .Scalar(scalar) => self.add_scalar(scalar, offset, start),
-            .Pair(first:, second:) => self.add_scalar(first, offset, start) &&
-                self.add_scalar(second, offset + PAIR_SECOND, start),
+            .Pair(first:, second:) => Ok(
+                self.add_scalar(first, offset, start)? &&
+                    self.add_scalar(second, offset + PAIR_SECOND, start)?,
+            ),
             .Aggregate => panic("a value with parts is taken apart"),
         }
     }
 
-    fn add_scalar(self: &mut Self, scalar: Scalar, offset: u64, start: usize) -> bool {
+    fn add_scalar(
+        self: &mut Self,
+        scalar: Scalar,
+        offset: u64,
+        start: usize,
+    ) -> Result<bool, OutOfMemory> {
         match Access.of(scalar) {
             Some(access) => self.add_leaf(access, offset, start),
-            None => true,
+            None => Ok(true),
         }
     }
 
     /// Adds a scalar or a vector at an offset, or joins it to the one another variant has there: whether
     /// there is still a form.
-    fn add_leaf(self: &mut Self, access: Access, offset: u64, start: usize) -> bool {
+    fn add_leaf(
+        self: &mut Self,
+        access: Access,
+        offset: u64,
+        start: usize,
+    ) -> Result<bool, OutOfMemory> {
         for nth in start..self.list.len() {
             let found = self.list[nth]
             if found.offset + found.access.bytes() <= offset ||
@@ -175,18 +204,18 @@ impl Leaves {
                 continue
             }
             if found.offset != offset || found.access.bytes() != access.bytes() {
-                return false
+                return Ok(false)
             }
             if found.access != access {
                 self.list[nth].access = Access.raw(access.bytes())
             }
-            return true
+            return Ok(true)
         }
         if self.list.len() - start == LEAVES_MAX {
-            return false
+            return Ok(false)
         }
-        self.list.push(Leaf(offset:, access:))
-        true
+        self.list.push(Leaf(offset:, access:))?
+        Ok(true)
     }
 }
 
@@ -243,7 +272,7 @@ enum Held { Apart, ByAddress, InMemory }
 
 /// Holds how the parameter of the function `name` is held, and its leaves.
 @when(test)
-fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
+fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) -> Result<(), OutOfMemory> {
     let program = &of.program
     mut leaves = Leaves.new(program.heap)
     for made in program.instances.made() {
@@ -253,27 +282,27 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
         let ty = program.signature_types(made.instance).params[0]
         // Found once, and again.
         for _ in 0..2_u32 {
-            match leaves.of(program, ty) {
+            match leaves.of(program, ty)? {
                 Some(run) => assert(&leaves.list[run.start()..run.end()] == expected),
                 None => assert(held == .InMemory),
             }
         }
-        assert((leaves.passed_to_own(program, ty) is .Apart(..)) == (held == .Apart))
-        return
+        assert((leaves.passed_to_own(program, ty)? is .Apart(..)) == (held == .Apart))
+        return Ok(())
     }
     panic("the program has `${name}`")
 }
 
-test "a type is taken apart into its scalars" fn(heap: Heap) {
-    let of = Checked.new(heap, TYPES)
+test "a type is taken apart into its scalars" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let of = Checked.new(heap, TYPES)?
     let tag = leaf(0, .U8)
     // An `i9` lies in two bytes.
-    taken_apart(&of, "number", .Apart, &[leaf(0, .I16)])
-    taken_apart(&of, "nothing", .Apart, &[])
-    taken_apart(&of, "empty", .Apart, &[])
-    taken_apart(&of, "text", .Apart, &[leaf(0, .Word), leaf(8, .Word)])
+    taken_apart(&of, "number", .Apart, &[leaf(0, .I16)])?
+    taken_apart(&of, "nothing", .Apart, &[])?
+    taken_apart(&of, "empty", .Apart, &[])?
+    taken_apart(&of, "text", .Apart, &[leaf(0, .Word), leaf(8, .Word)])?
     let pair = [leaf(8, .U8), leaf(0, .Word)]
-    taken_apart(&of, "pair", .Apart, &pair)
+    taken_apart(&of, "pair", .Apart, &pair)?
     // Six: more than are passed apart. `b`, of the smallest alignment, lies last.
     let wide = [
         leaf(8, .U8),
@@ -283,32 +312,32 @@ test "a type is taken apart into its scalars" fn(heap: Heap) {
         leaf(16, .Word),
         leaf(24, .Word),
     ]
-    taken_apart(&of, "wide", .ByAddress, &wide)
+    taken_apart(&of, "wide", .ByAddress, &wide)?
     mut numbers = [tag, tag, tag, tag, tag, tag, tag, tag]
     for nth in 0..numbers.len() {
         numbers[nth] = leaf(2 * u64.from(nth), .U16)
     }
-    taken_apart(&of, "four", .Apart, &numbers[..4])
-    taken_apart(&of, "eight", .ByAddress, &numbers)
-    taken_apart(&of, "nine", .InMemory, &[])
-    taken_apart(&of, "many", .Apart, &[])
+    taken_apart(&of, "four", .Apart, &numbers[..4])?
+    taken_apart(&of, "eight", .ByAddress, &numbers)?
+    taken_apart(&of, "nine", .InMemory, &[])?
+    taken_apart(&of, "many", .Apart, &[])?
 
-    taken_apart(&of, "bare", .Apart, &[tag])
+    taken_apart(&of, "bare", .Apart, &[tag])?
     // The variants' first fields are one leaf, and the tag is past the longest: 2 and 1 bytes.
     let apart = [leaf(3, .U8), leaf(0, .I16), leaf(2, .U8)]
-    taken_apart(&of, "apart", .Apart, &apart)
+    taken_apart(&of, "apart", .Apart, &apart)?
     // What is held there differs, so it is the bytes.
-    taken_apart(&of, "alike", .Apart, &[leaf(8, .U8), leaf(0, .Word)])
+    taken_apart(&of, "alike", .Apart, &[leaf(8, .U8), leaf(0, .Word)])?
     let mixed = [leaf(5, .U8), leaf(4, .U8), leaf(0, .U32)]
-    taken_apart(&of, "mixed", .Apart, &mixed)
+    taken_apart(&of, "mixed", .Apart, &mixed)?
     // An address is never zero alone, so three variants have a tag of their own, and a `bool` has
     // numbers for two others.
     let hidden = [leaf(10, .U8), leaf(8, .U16), leaf(0, .Word)]
-    taken_apart(&of, "hidden", .Apart, &hidden)
-    taken_apart(&of, "most", .Apart, &[leaf(0, .Word), leaf(8, .U8)])
+    taken_apart(&of, "hidden", .Apart, &hidden)?
+    taken_apart(&of, "most", .Apart, &[leaf(0, .Word), leaf(8, .U8)])?
     // One variant's 8 bytes lie on two fields of 4 of the other.
-    taken_apart(&of, "in_part", .InMemory, &[])
-    taken_apart(&of, "holds", .InMemory, &[])
+    taken_apart(&of, "in_part", .InMemory, &[])?
+    taken_apart(&of, "holds", .InMemory, &[])?
     // However small, a closure is where it is.
     taken_apart(&of, "{closure#0}", .ByAddress, &[leaf(0, .Word)])
 }

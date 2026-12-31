@@ -23,7 +23,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
         let count = u64.parse(args[4]) catch _ { panic("no number") }
         for bits in first..first + count {
             if !is_as_wide(args[2], f32_of(u32.from(bits))) {
-                put(&mut results, bits)
+                put(&mut results, bits)?
             }
         }
         return Out.write(&results)
@@ -32,7 +32,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
     let input = In.read_all(heap)?
     let words = input.as_slice()
     assert(words.len() % WORD == 0)
-    results.reserve(words.len())
+    results.reserve(words.len())?
     mut at = 0_usize
     while at < words.len() {
         let x = word(words, at)
@@ -47,7 +47,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
             "f32" => u64.from(f32_bits(of_f32(name, f32_of(u32.from(x)), f32_of(u32.from(y))))),
             "f64" => f64_bits(of_f64(name, f64_of(x), f64_of(y))),
             _ => panic("no such type"),
-        })
+        })?
     }
     Out.write(&results)
 }
@@ -60,10 +60,11 @@ fn word(words: &[u8], at: usize) -> u64 {
     bits
 }
 
-fn put(results: &mut Vec<u8>, bits: u64) {
+fn put(results: &mut Vec<u8>, bits: u64) -> Result<(), OutOfMemory> {
     for nth in 0..WORD {
-        results.push(u8.wrapping_from(bits >> 8 * u64.from(nth)))
+        results.push(u8.wrapping_from(bits >> 8 * u64.from(nth)))?
     }
+    Ok(())
 }
 
 fn is_of_two(name: &Str) -> bool {

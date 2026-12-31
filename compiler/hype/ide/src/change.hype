@@ -5,20 +5,25 @@ use source.span.Span
 export struct Change { export file: FileId, export at: Span, export text: String }
 
 /// The text of a file with `changes`, which are in the order of their places in each file. `None` of one that has none.
-export fn changed(heap: Heap, changes: &[Change], file: FileId, text: &Str) -> Option<String> {
+export fn changed(
+    heap: Heap,
+    changes: &[Change],
+    file: FileId,
+    text: &Str,
+) -> Result<Option<String>, OutOfMemory> {
     mut changed: Option<String> = None
     mut done = 0_usize
     for change in changes {
         if change.file == file {
             assert(done <= change.at.start())
             mut out = changed.move() else String.new(heap)
-            out.append(&text[done..change.at.start()])
-            out.append(change.text.as_str())
+            out.append(&text[done..change.at.start()])?
+            out.append(change.text.as_str())?
             done = change.at.end()
             changed = Some(out.move())
         }
     }
-    mut out = changed.move()?
-    out.append(&text[done..])
-    Some(out.move())
+    mut out = changed.move() else { return Ok(None) }
+    out.append(&text[done..])?
+    Ok(Some(out.move()))
 }

@@ -14,22 +14,22 @@ use window.{WindowId, WindowOptions, WindowState}
 
 /// The windows of a system, or of a test that puts its own in their place. One that is not there is a panic, as its number is of another session.
 export trait Windows {
-    /// Tells `turn` of each event, until `stop` was called.
+    /// Tells `turn` of each event, until `stop` was called. It fails by `OutOfMemory` where an event was lost, and may be called again.
     fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError>
 
     fn stop(self: &mut Self)
 
     fn waker(self: &Self) -> Waker
 
-    fn has(self: &Self, feature: Feature) -> bool
+    fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory>
 
-    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor>
+    fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory>
 
-    fn set_clipboard(self: &mut Self, text: &Str)
+    fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory>
 
-    fn ask_clipboard(self: &mut Self)
+    fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory>
 
-    fn listen_to_pads(self: &mut Self)
+    fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory>
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError>
 
@@ -39,7 +39,7 @@ export trait Windows {
 
     fn scale(self: &Self, window: WindowId) -> f64
 
-    fn set_title(self: &mut Self, window: WindowId, title: &Str)
+    fn set_title(self: &mut Self, window: WindowId, title: &Str) -> Result<(), OutOfMemory>
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor)
 
@@ -51,15 +51,23 @@ export trait Windows {
 
     fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool)
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>)
+    fn enter_fullscreen(
+        self: &mut Self,
+        window: WindowId,
+        monitor: Option<MonitorId>,
+    ) -> Result<(), OutOfMemory>
 
     fn leave_fullscreen(self: &mut Self, window: WindowId)
 
     fn minimize(self: &mut Self, window: WindowId)
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>)
+    fn set_text_area(
+        self: &mut Self,
+        window: WindowId,
+        area: Option<&TextArea>,
+    ) -> Result<(), OutOfMemory>
 
-    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog)
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) -> Result<(), OutOfMemory>
 
     fn ask_redraw(self: &mut Self, window: WindowId)
 

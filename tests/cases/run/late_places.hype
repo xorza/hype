@@ -128,14 +128,14 @@ impl World {
     }
 }
 
-fn text(heap: Heap, text: &Str) -> String {
+fn text(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     String.from(heap, text)
 }
 
-fn library{Out}(heap: Heap) {
+fn library{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut items = Vec<Item>.new(heap)
-    items.push(Item(x: 3, name: text(heap, "a")))
-    items.push(Item(x: 5, name: text(heap, "b")))
+    items.push(Item(x: 3, name: text(heap, "a")?))?
+    items.push(Item(x: 5, name: text(heap, "b")?))?
     items[0].x -= items[1].x
     // 3 - 5
     Out.print("${items[0].x}").drop()
@@ -144,13 +144,13 @@ fn library{Out}(heap: Heap) {
     // 5 + 5
     Out.print("${items[0].hit(items[1].x)}").drop()
     // What the place holds ends once the new value is made.
-    items[0].name = text(heap, items[1].name.as_str())
-    items[1].name = text(heap, "c")
+    items[0].name = text(heap, items[1].name.as_str())?
+    items[1].name = text(heap, "c")?
     Out.print("${items[0].name}${items[1].name}").drop()
     // The value moves the items to a larger room before the first is found.
     items[0].x = {
         for x in 0_i64..100 {
-            items.push(Item(x:, name: String.new(heap)))
+            items.push(Item(x:, name: String.new(heap)))?
         }
         // The 100th of those from 0.
         items[101].x
@@ -158,8 +158,8 @@ fn library{Out}(heap: Heap) {
     Out.print("${items[0].x}").drop()
 
     mut grid = Vec<Vec<i64>>.new(heap)
-    grid.push(Vec.from_slice(heap, &[1_i64, 2, 3]))
-    grid.push(Vec.from_slice(heap, &[4_i64, 5]))
+    grid.push(Vec.from_slice(heap, &[1_i64, 2, 3])?)?
+    grid.push(Vec.from_slice(heap, &[4_i64, 5])?)?
     grid[0][grid[0].len() - 1] = grid[1][1]
     grid[1][grid[0].len() - 2] += grid[0][2] * grid[1][0]
     grid[0][1..][grid[1].len() - 1] = grid[0][0] - 1
@@ -167,31 +167,32 @@ fn library{Out}(heap: Heap) {
     Out.print("${grid[0][2]} ${grid[1][1]}").drop()
 
     mut pairs = Vec<Pair>.new(heap)
-    pairs.push(Pair(a: 1, b: 2))
+    pairs.push(Pair(a: 1, b: 2))?
     pairs[0] += pairs[0].b
     // 1 + 2, 2 - 2
     Out.print("${pairs[0].a} ${pairs[0].b}").drop()
 
     mut slots = SlotMap<i64>.new(heap)
-    let first = slots.add(7_i64)
-    let second = slots.add(8_i64)
+    let first = slots.add(7_i64)?
+    let second = slots.add(8_i64)?
     slots[first] *= slots[second]
     Out.print("${slots[first]}").drop()
 
-    mut boxed = Box.new(heap, Pair(a: 6, b: 7))
+    mut boxed = Box.new(heap, Pair(a: 6, b: 7))?
     boxed.a = boxed.b
     boxed.b += boxed.a * boxed.b
     // 7, 7 + 49
     Out.print("${boxed.a} ${boxed.b}").drop()
 
-    mut world = World(items: items.move(), weights: Vec.from_slice(heap, &[100_i64]), step: 1)
+    mut world = World(items: items.move(), weights: Vec.from_slice(heap, &[100_i64])?, step: 1)
     world.items.truncate(2)
     world.items[0].x = 3
     world.items[1].x = 3
     Out.print("${world.turn()}").drop()
+    Ok(())
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let log = Log(digits: Atomic.new(0_u64))
     order(&log)
     library(heap)

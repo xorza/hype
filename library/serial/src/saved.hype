@@ -47,45 +47,51 @@ export fn write<T: Encode + Shaped, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     lists: Lists,
-) -> Vec<u8, A> {
+) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
-    write_to(alloc, value, lists, &mut out)
-    out.move()
+    write_to(alloc, value, lists, &mut out)?
+    Ok(out.move())
 }
 
-/// Writes after what is in `out`, whose room is kept from one value to the next.
+/// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
 export fn write_to<T: Encode + Shaped, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     lists: Lists,
     out: &mut Vec<u8, A>,
-) {
-    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| shape_of<T, Heap>(to)) }
+) -> Result<(), OutOfMemory> {
+    comptime SIZES = fn(heap: Heap) -> Result<Sizes, OutOfMemory> {
+        Sizes.of(heap, |to| shape_of<T, Heap>(to))
+    }
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
-    comptime STATED = fn(heap: Heap) -> Stated<NODES, MEMBERS, LEN> {
+    comptime STATED = fn(heap: Heap) -> Result<Stated<NODES, MEMBERS, LEN>, OutOfMemory> {
         Stated.of(heap, |to| shape_of<T, Heap>(to))
     }
     let stated = &STATED
-    out.push_all(&HEAD)
+    let start = out.len()
+    out.reserve(HEAD.len() + 1)?
+    out.push_all(&HEAD)?
     out.push(match lists {
         .ByRows => 0,
         .ByColumns => 1,
-    })
+    })?
     let written = replace(out, Vec.new(alloc))
     mut to = CheckedSink.new(alloc, written.move(), lists, stated.schema(), stated.as_slice())
     value.encode(&mut to)
-    *out = to.move().finish()
+    to.move().finish(out, start)
 }
 
 /// The value that `bytes` are, all of them, written by any version of `T`.
 export fn read<T: Decode + Shaped>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
-    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| shape_of<T, Heap>(to)) }
+    comptime SIZES = fn(heap: Heap) -> Result<Sizes, OutOfMemory> {
+        Sizes.of(heap, |to| shape_of<T, Heap>(to))
+    }
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
-    comptime STATED = fn(heap: Heap) -> Stated<NODES, MEMBERS, LEN> {
+    comptime STATED = fn(heap: Heap) -> Result<Stated<NODES, MEMBERS, LEN>, OutOfMemory> {
         Stated.of(heap, |to| shape_of<T, Heap>(to))
     }
     let stated = &STATED

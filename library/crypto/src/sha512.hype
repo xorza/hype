@@ -178,7 +178,7 @@ export fn sum384(data: &[u8]) -> Array<u8, SIZE384> {
     sum
 }
 
-test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new384(),
@@ -197,7 +197,7 @@ test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new(),
@@ -216,7 +216,9 @@ test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA-512/224 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-512/224 gives the sums of the standard and of Go" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new512_224(),
@@ -230,7 +232,9 @@ test "SHA-512/224 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-test "SHA-512/256 gives the sums of the standard and of Go" fn(heap: Heap) {
+test "SHA-512/256 gives the sums of the standard and of Go" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     hold(
         heap,
         Digest.new512_256(),
@@ -244,7 +248,7 @@ test "SHA-512/256 gives the sums of the standard and of Go" fn(heap: Heap) {
     )
 }
 
-bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) {
-    let text = Vec.filled(heap, 16_384, 1_u8)
+bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+    let text = Vec.filled(heap, 16_384, 1_u8)?
     bench.move().run(|| sum512(&text))
 }

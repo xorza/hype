@@ -52,12 +52,12 @@ impl Arrivals {
     }
 
     /// Finds what each cell is as each block starts: what all ways there say.
-    pub fn find(self: &mut Self, known: &Known, cells: &Cells) {
+    pub fn find(self: &mut Self, known: &Known, cells: &Cells) -> Result<(), OutOfMemory> {
         let function = known.function
         let count = function.blocks.len()
         self.list.clear()
-        self.at_start.resize(count, None)
-        self.at_end.resize(count, None)
+        self.at_start.resize(count, None)?
+        self.at_end.resize(count, None)?
         mut last: (block: usize, variable: Id<Variable>) = (
             variable: Id.new(function.variables.len()),
             block: 0_usize,
@@ -70,7 +70,7 @@ impl Arrivals {
             if !has_marks {
                 // One whose memory is at a value goes where that does.
                 if variable.home is Some(Home(base: .Value(_), ..)) {
-                    self.list.push(Arrival(block: ENTRY, cell:, state: .Home))
+                    self.list.push(Arrival(block: ENTRY, cell:, state: .Home))?
                 }
                 continue
             }
@@ -93,11 +93,11 @@ impl Arrivals {
                 // Every path goes through the entry, and a missing location is gone on both paths.
                 if only != ENTRY && only.index() < to && !(here is .Gone) {
                     if !has_dominators {
-                        let is_ordered = self.dominators.find(function)
+                        let is_ordered = self.dominators.find(function)?
                         assert(is_ordered)
                         has_dominators = true
                     }
-                    here = self.arrive_below(cell, only, to, here)
+                    here = self.arrive_below(cell, only, to, here)?
                 }
             } else {
                 if is_home || from < to {
@@ -112,14 +112,14 @@ impl Arrivals {
                 for block in from..to + 1 {
                     let state = self.at_start[block] else .Gone
                     if state != here {
-                        self.list.push(Arrival(block: BlockId.new(block), cell:, state:))
+                        self.list.push(Arrival(block: BlockId.new(block), cell:, state:))?
                     }
                     here = self.at_end[block] else state
                     self.at_start[block] = None
                 }
             }
             if here != .Gone && to + 1 < count {
-                self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: .Gone))
+                self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: .Gone))?
             }
             for MarkAt(block:, ..) in cells.told_by(cell) {
                 self.at_end[block.index()] = None
@@ -161,17 +161,17 @@ impl Arrivals {
         only: BlockId,
         to: usize,
         known: State,
-    ) -> State {
+    ) -> Result<State, OutOfMemory> {
         mut here = known
         for block in only.index() + 1..to + 1 {
             let block = BlockId.new(block)
             let state = if self.dominators.is_dominated(block, only) { known } else { State.Gone }
             if state != here {
-                self.list.push(Arrival(block:, cell:, state:))
+                self.list.push(Arrival(block:, cell:, state:))?
                 here = state
             }
         }
-        here
+        Ok(here)
     }
 
     /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those

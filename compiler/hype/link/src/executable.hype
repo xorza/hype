@@ -35,9 +35,11 @@ export struct Output {
     export macos: Option<u16>,
 }
 
-test "an executable is of the format of its target" fn{Threads}(heap: Heap) {
+test "an executable is of the format of its target" fn{Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // What a function of a PE file starts with.
-    mut object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)
+    mut object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)?
     let elf = [0x7f_u8, 0x45, 0x4c, 0x46]
     let macho = [0xcf_u8, 0xfa, 0xed, 0xfe]
     let starts = [
@@ -60,4 +62,5 @@ test "an executable is of the format of its target" fn{Threads}(heap: Heap) {
             Err(error) => panic("${error}"),
         }
     }
+    Ok(())
 }

@@ -23,13 +23,14 @@ export enum EditError {
 
 impl EditError {
     /// Adds what its line leaves out to a report of it.
-    pub fn remark(self: &Self, heap: Heap, report: &mut Report) {
+    pub fn remark(self: &Self, heap: Heap, report: &mut Report) -> Result<(), OutOfMemory> {
         if self is .Several(folders:, ..) {
             for folder in folders {
-                let line = String.from(heap, "one is in `${Untrusted.of(folder)}`")
-                report.remark(heap, &line)
+                let line = String.from(heap, "one is in `${Untrusted.of(folder)}`")?
+                report.remark(heap, &line)?
             }
         }
+        Ok(())
     }
 }
 

@@ -120,7 +120,7 @@ impl Fields {
         if self.has_header || kept is Some(_) {
             fail .Malformed(.BadFirstLine)
         }
-        *kept = Some(String.from(self.heap, value))
+        *kept = Some(String.from(self.heap, value)?)
         Ok(())
     }
 
@@ -137,14 +137,14 @@ impl Fields {
             fail .Malformed(.OldHeader)
         }
         let length = if name != "cookie".as_bytes() {
-            self.headers.push(name, value)
+            self.headers.push(name, value)?
             value.len()
         } else if &mut self.cookie is Some(cookie) {
-            cookie.push_all("; ".as_bytes())
-            cookie.push_all(value)
+            cookie.push_all("; ".as_bytes())?
+            cookie.push_all(value)?
             cookie.len()
         } else {
-            self.cookie = Some(Vec.from_slice(self.heap, value))
+            self.cookie = Some(Vec.from_slice(self.heap, value)?)
             value.len()
         }
         // As the line that HTTP/1.1 has for it, with its colon.
@@ -165,7 +165,7 @@ impl Fields {
         if status is Some(_) {
             fail .Malformed(.BadFirstLine)
         }
-        mut headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())?
         let method = method.move() else { fail .Malformed(.BadFirstLine) }
         if !is_token(method.as_str().as_bytes()) {
             fail .Malformed(.BadFirstLine)
@@ -189,7 +189,7 @@ impl Fields {
         if host.is_empty() {
             fail .Malformed(.BadHost)
         }
-        let host = String.from(heap, host)
+        let host = String.from(heap, host)?
         let waits = expects(&headers)? && has_body
         let length = length_said(&headers)?
         headers.strip_framing()
@@ -216,7 +216,7 @@ impl Fields {
         if method is Some(_) || scheme is Some(_) || authority is Some(_) || path is Some(_) {
             fail .Malformed(.BadFirstLine)
         }
-        mut headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())?
         let code = status.move() else { fail .Malformed(.BadFirstLine) }
         let code = code.as_str().as_bytes()
         if code.len() != 3 {
@@ -248,7 +248,7 @@ impl Fields {
                 status is Some(_) {
             fail .Malformed(.BadFirstLine)
         }
-        mut headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())?
         if has_bad_trailer(&headers) {
             fail .Malformed(.BadTrailer)
         }
@@ -258,12 +258,12 @@ impl Fields {
 }
 
 /// The headers with what the pieces of a cookie are together behind them.
-fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Headers {
+fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Result<Headers, OutOfMemory> {
     mut headers = headers.move()
     if &cookie is Some(cookie) {
-        headers.push("cookie".as_bytes(), cookie)
+        headers.push("cookie".as_bytes(), cookie)?
     }
-    headers
+    Ok(headers.move())
 }
 
 fn has_upper(name: &[u8]) -> bool {
@@ -304,7 +304,9 @@ test "a request says what is asked, of whom and how" fn(heap: Heap) {
     assert(!by_host.waits)
 }
 
-test "a request that has too little, too much or what is of 1.1 is none" fn(heap: Heap) {
+test "a request that has too little, too much or what is of 1.1 is none" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let start = ":method=GET\n:path=/\n:scheme=https\n:authority=a"
     for (lines:, why:) in &[
         (lines: ":path=/\n:scheme=https\n:authority=a", why: Malformed.BadFirstLine),
@@ -349,11 +351,12 @@ test "a request that has too little, too much or what is of 1.1 is none" fn(heap
         (line: "te=gzip", why: .OldHeader),
         (line: "expect=x", why: .UnknownExpectation),
     ] {
-        let lines = String.from(heap, "${start}\n${line}")
+        let lines = String.from(heap, "${start}\n${line}")?
         assert(why_not(fields_of(heap, &lines).request(false)) == .Malformed(*why))
     }
-    let lines = String.from(heap, "${start}\nhost=A\nte=trailers")
+    let lines = String.from(heap, "${start}\nhost=A\nte=trailers")?
     assert(fields_of(heap, &lines).request(false) is .Ok(_))
+    Ok(())
 }
 
 @when(test)

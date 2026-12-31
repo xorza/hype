@@ -18,3 +18,33 @@ impl Reported {
         Reported(evidence: ())
     }
 }
+
+/// Why a result is missing. What keeps a result over a call keeps a [`Reported`] alone, by [`or_reported`]: that there was no
+/// memory is told once, and goes to who asked the compiler.
+@derive(Copy, Eq)
+export enum Stopped {
+    Reported(reported: Reported),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<Reported> for Stopped {
+    fn from(reported: Reported) -> Stopped {
+        Stopped.Reported(reported)
+    }
+}
+
+impl From<OutOfMemory> for Stopped {
+    fn from(_error: OutOfMemory) -> Stopped {
+        Stopped.OutOfMemory
+    }
+}
+
+/// `result` where it is there or an error is told in its place, for who goes on without it.
+pub fn or_reported<T>(result: Result<T, Stopped>) -> Result<Result<T, Reported>, OutOfMemory> {
+    match result.move() {
+        Ok(value) => Ok(Ok(value.move())),
+        Err(.Reported(reported)) => Ok(Err(reported)),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+    }
+}

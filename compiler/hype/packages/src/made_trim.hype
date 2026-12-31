@@ -25,26 +25,30 @@ pub fn leaving(entries: &mut [MadeEntry], limit: u64) -> usize {
     count
 }
 
-test "what was used longest ago leaves until four fifths of the limit are left" fn(heap: Heap) {
-    // Which leave of those with a size and a time, by their places.
-    let case = |given: &[(size: u64, used: i64)], limit: u64| {
-        mut entries = Vec<MadeEntry>.new(heap)
-        for nth in 0..given.len() {
-            entries.push(
-                MadeEntry(
-                    path: String.from(heap, "${nth}"),
-                    size: given[nth].size,
-                    used: Time.from_unix(given[nth].used, 0),
-                ),
-            )
-        }
-        let count = leaving(&mut entries, limit)
-        mut told = String.new(heap)
-        for entry in &entries.as_slice()[..count] {
-            told.append("${entry.path} ")
-        }
-        told.move()
+/// Which leave of those with a size and a time, by their places.
+@when(test)
+fn left(heap: Heap, given: &[(size: u64, used: i64)], limit: u64) -> Result<String, OutOfMemory> {
+    mut entries = Vec<MadeEntry>.new(heap)
+    for nth in 0..given.len() {
+        entries.push(
+            MadeEntry(
+                path: String.from(heap, "${nth}")?,
+                size: given[nth].size,
+                used: Time.from_unix(given[nth].used, 0),
+            ),
+        )?
     }
+    let count = leaving(&mut entries, limit)
+    mut told = String.new(heap)
+    for entry in &entries.as_slice()[..count] {
+        told.append("${entry.path} ")?
+    }
+    Ok(told.move())
+}
+
+test "what was used longest ago leaves until four fifths of the limit are left" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let four = [
         (size: 30_u64, used: 7_i64),
         (size: 30, used: 5),
@@ -52,18 +56,19 @@ test "what was used longest ago leaves until four fifths of the limit are left" 
         (size: 20, used: 6),
     ]
     // They take 100 together.
-    assert(case(&[], 0).as_str() == "")
-    assert(case(&four, 100).as_str() == "")
+    assert(left(heap, &[], 0)?.as_str() == "")
+    assert(left(heap, &four, 100)?.as_str() == "")
     // To 80: 70 are left without the oldest.
-    assert(case(&four, 99).as_str() == "1 ")
+    assert(left(heap, &four, 99)?.as_str() == "1 ")
     // To 71.
-    assert(case(&four, 88).as_str() == "1 ")
+    assert(left(heap, &four, 88)?.as_str() == "1 ")
     // To 69: 50 are left.
-    assert(case(&four, 86).as_str() == "1 3 ")
+    assert(left(heap, &four, 86)?.as_str() == "1 3 ")
     // To 20.
-    assert(case(&four, 25).as_str() == "1 3 0 ")
-    assert(case(&four, 23).as_str() == "1 3 0 2 ")
-    assert(case(&four, 0).as_str() == "1 3 0 2 ")
+    assert(left(heap, &four, 25)?.as_str() == "1 3 0 ")
+    assert(left(heap, &four, 23)?.as_str() == "1 3 0 2 ")
+    assert(left(heap, &four, 0)?.as_str() == "1 3 0 2 ")
     // Of one time, in the order that they are given in.
-    assert(case(&[(size: 5, used: 1), (size: 5, used: 1)], 9).as_str() == "0 ")
+    assert(left(heap, &[(size: 5, used: 1), (size: 5, used: 1)], 9)?.as_str() == "0 ")
+    Ok(())
 }

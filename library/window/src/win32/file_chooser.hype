@@ -2,7 +2,7 @@
 
 @when(target.os == .Windows) module
 
-use core.target
+use core.{slice, target}
 use file_dialog.FileDialog
 use platform.windows.ole32.{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IID_IOleWindow, IOleWindow, S_OK,
@@ -26,21 +26,28 @@ pub struct FileChooser {
 
 impl FileChooser {
     /// One that is still to be shown, or None where Windows makes none.
-    pub unsafe fn new(heap: Heap, window: WindowId, dialog: &FileDialog) -> Option<FileChooser> {
+    pub unsafe fn new(
+        heap: Heap,
+        window: WindowId,
+        dialog: &FileDialog,
+    ) -> Result<Option<FileChooser>, OutOfMemory> {
         let is_open = !(dialog.kind is .Save(_))
         let class = if is_open {
             shobjidl.CLSID_FileOpenDialog
         } else {
             shobjidl.CLSID_FileSaveDialog
         }
-        unsafe {
+        Ok(unsafe {
             mut made: Option<*mut u8> = None
             let kind = shobjidl.IID_IFileDialog
             CoCreateInstance(&class, 0, CLSCTX_INPROC_SERVER, &kind, &mut made).drop()
-            let made: *mut IFileDialog = made?.cast()
-            set_up(heap, made, dialog)
+            let made: *mut IFileDialog = (made else { return Ok(None) }).cast()
+            if set_up(heap, made, dialog) is Err(_) {
+                ((*(*made).lpVtbl).Release)(made).drop()
+                fail OutOfMemory()
+            }
             Some(FileChooser(window:, dialog: made, is_open:, is_shown: false))
-        }
+        })
     }
 
     pub unsafe fn end(self: &Self) {
@@ -78,73 +85,87 @@ pub struct Shower { dialog: *mut IFileDialog, is_open: bool }
 
 impl Shower {
     /// Shows it before the window of `owner`, and gives what the person picked. A path that is no UTF-16 is not among it.
-    pub unsafe fn show(self: Self, heap: Heap, owner: isize) -> Vec<String> {
+    pub unsafe fn show(self: Self, heap: Heap, owner: isize) -> Result<Vec<String>, OutOfMemory> {
         mut paths = Vec<String>.new(heap)
         let dialog = self.dialog
         unsafe {
             let table = (*dialog).lpVtbl
             if ((*table).Show)(dialog, owner) != S_OK {
-                return paths.move()
+                return Ok(paths.move())
             }
             if self.is_open {
                 // The dialog has another table for it, though the class is one that opens files.
                 mut made: Option<*mut u8> = None
                 let kind = shobjidl.IID_IFileOpenDialog
                 ((*table).QueryInterface)(dialog, &kind, &mut made).drop()
-                let made = made else { return paths.move() }
+                let made = made else { return Ok(paths.move()) }
                 let open: *mut IFileOpenDialog = made.cast()
                 mut items: Option<*mut IShellItemArray> = None
                 ((*(*open).lpVtbl).GetResults)(open, &mut items).drop()
                 ((*(*open).lpVtbl).Release)(open).drop()
-                let items = items else { return paths.move() }
+                let items = items else { return Ok(paths.move()) }
                 let of = (*items).lpVtbl
                 mut count = 0_u32
                 ((*of).GetCount)(items, &mut count).drop()
+                mut is_short = false
                 for nth in 0..count {
                     mut item: Option<*mut IShellItem> = None
                     ((*of).GetItemAt)(items, nth, &mut item).drop()
-                    take_path(heap, item, &mut paths)
+                    is_short = take_path(heap, item, &mut paths) is Err(_) || is_short
                 }
                 ((*of).Release)(items).drop()
+                if is_short {
+                    fail OutOfMemory()
+                }
             } else {
                 mut item: Option<*mut IShellItem> = None
                 ((*table).GetResult)(dialog, &mut item).drop()
-                take_path(heap, item, &mut paths)
+                take_path(heap, item, &mut paths)?
             }
         }
-        paths
+        Ok(paths.move())
     }
 }
 
 /// Adds the path of an item, and gives the item back.
-unsafe fn take_path(heap: Heap, item: Option<*mut IShellItem>, paths: &mut Vec<String>) {
-    let item = item else { return }
+unsafe fn take_path(
+    heap: Heap,
+    item: Option<*mut IShellItem>,
+    paths: &mut Vec<String>,
+) -> Result<(), OutOfMemory> {
+    let item = item else { return Ok(()) }
     unsafe {
         let of = (*item).lpVtbl
         mut name: Option<*mut u16> = None
         ((*of).GetDisplayName)(item, shobjidl.SIGDN_FILESYSPATH, &mut name).drop()
-        if name is Some(name) {
-            mut units = Vec<u16>.new(heap)
-            loop {
-                let unit = name.add(units.len()).read()
-                units.push(unit)
-                if unit == 0 {
-                    break
-                }
-            }
-            CoTaskMemFree(name.cast())
-            let path = narrow(heap, &units)
-            // Half a character became another one.
-            if wide(heap, &path).as_slice() == units.as_slice() {
-                paths.push(path.move())
-            }
-        }
         ((*of).Release)(item).drop()
+        let name = name else { return Ok(()) }
+        mut len = 1_usize
+        while name.add(len - 1).read() != 0 {
+            len += 1
+        }
+        let done = add_path(heap, slice.from_parts(name, len), paths)
+        CoTaskMemFree(name.cast())
+        done
     }
 }
 
+/// Adds the path that `units` are with a zero after it.
+fn add_path(heap: Heap, units: &[u16], paths: &mut Vec<String>) -> Result<(), OutOfMemory> {
+    let path = narrow(heap, units)?
+    // Half a character became another one.
+    if wide(heap, &path)?.as_slice() == units {
+        paths.push(path.move())?
+    }
+    Ok(())
+}
+
 /// Says to the dialog what is asked for. What it refuses is left as it is.
-unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
+unsafe fn set_up(
+    heap: Heap,
+    made: *mut IFileDialog,
+    dialog: &FileDialog,
+) -> Result<(), OutOfMemory> {
     unsafe {
         let table = (*made).lpVtbl
         let of_disk = shobjidl.FOS_FORCEFILESYSTEM |
@@ -158,15 +179,15 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
         }
         ((*table).SetOptions)(made, of_disk | options).drop()
         if !dialog.title.is_empty() {
-            let title = wide(heap, dialog.title)
+            let title = wide(heap, dialog.title)?
             ((*table).SetTitle)(made, title.as_slice().as_ptr()).drop()
         }
         if dialog.kind is .Save(name) {
-            let name = wide(heap, name)
+            let name = wide(heap, name)?
             ((*table).SetFileName)(made, name.as_slice().as_ptr()).drop()
         }
         if !dialog.folder.is_empty() {
-            let folder = wide(heap, &dialog.folder.replace(heap, '/', "\\"))
+            let folder = wide(heap, &dialog.folder.replace(heap, '/', "\\")?)?
             mut item: Option<*mut IShellItem> = None
             let kind = shobjidl.IID_IShellItem
             let from = folder.as_slice().as_ptr()
@@ -177,16 +198,21 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
             }
         }
         if !(dialog.kind is .Folder) {
-            set_filters(heap, made, dialog)
+            set_filters(heap, made, dialog)?
         }
     }
+    Ok(())
 }
 
-unsafe fn set_filters(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
+unsafe fn set_filters(
+    heap: Heap,
+    made: *mut IFileDialog,
+    dialog: &FileDialog,
+) -> Result<(), OutOfMemory> {
     mut texts = Vec<(name: Vec<u16>, patterns: Vec<u16>)>.new(heap)
     for filter in dialog.filters {
-        let patterns = patterns_of(heap, filter.extensions)
-        texts.push((name: wide(heap, filter.name), patterns: wide(heap, &patterns)))
+        let patterns = patterns_of(heap, filter.extensions)?
+        texts.push((name: wide(heap, filter.name)?, patterns: wide(heap, &patterns)?))?
     }
     mut filters = Vec<COMDLG_FILTERSPEC>.new(heap)
     for (name:, patterns:) in &texts {
@@ -195,37 +221,39 @@ unsafe fn set_filters(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
                 pszName: name.as_slice().as_ptr(),
                 pszSpec: patterns.as_slice().as_ptr(),
             ),
-        )
+        )?
     }
-    let first = dialog.filters.first() else { return }
+    let first = dialog.filters.first() else { return Ok(()) }
     unsafe {
         let table = (*made).lpVtbl
         let count = u32.from(filters.len())
         ((*table).SetFileTypes)(made, count, filters.as_slice().as_ptr()).drop()
         // From then on it goes by the filter that the person picked.
         if first.extensions.first() is Some(extension) {
-            let extension = wide(heap, *extension)
+            let extension = wide(heap, *extension)?
             ((*table).SetDefaultExtension)(made, extension.as_slice().as_ptr()).drop()
         }
     }
+    Ok(())
 }
 
-fn patterns_of(heap: Heap, extensions: &[&Str]) -> String {
+fn patterns_of(heap: Heap, extensions: &[&Str]) -> Result<String, OutOfMemory> {
     if extensions.is_empty() {
         return String.from(heap, "*.*")
     }
     mut all = String.new(heap)
     for extension in extensions {
         if !all.is_empty() {
-            all.append(";")
+            all.append(";")?
         }
-        all.append("*.${*extension}")
+        all.append("*.${*extension}")?
     }
-    all
+    Ok(all.move())
 }
 
-test "extensions are patterns of Windows" fn(heap: Heap) {
-    assert(patterns_of(heap, &[]).as_str() == "*.*")
-    assert(patterns_of(heap, &["png"]).as_str() == "*.png")
-    assert(patterns_of(heap, &["png", "jpg"]).as_str() == "*.png;*.jpg")
+test "extensions are patterns of Windows" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    assert(patterns_of(heap, &[])?.as_str() == "*.*")
+    assert(patterns_of(heap, &["png"])?.as_str() == "*.png")
+    assert(patterns_of(heap, &["png", "jpg"])?.as_str() == "*.png;*.jpg")
+    Ok(())
 }

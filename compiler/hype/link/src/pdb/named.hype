@@ -9,18 +9,18 @@ use pdb.numbers.{ADDED_FILES, AGE, LINK_INFO, NAMES, RULES}
 local comptime ID_AT: usize = 12
 
 /// That stream: the id, zeros here, and the streams found by their names.
-local fn info_stream(heap: Heap) -> File {
+local fn info_stream(heap: Heap) -> Result<File, OutOfMemory> {
     mut file = File.new(heap)
     // `VC70`; no time, so two builds of one program are one file.
-    file.put_u32(20_000_404)
-    file.put_u32(0)
-    file.put_u32(AGE)
+    file.put_u32(20_000_404)?
+    file.put_u32(0)?
+    file.put_u32(AGE)?
     assert(file.len() == ID_AT)
-    file.pad_to(ID_AT + ID_LEN)
+    file.pad_to(ID_AT + ID_LEN)?
 
     mut names = File.new(heap)
     // A hash table of eight places, each a name's offset among the names, and its stream.
-    mut places = Vec.filled(heap, 8, NO_NAME)
+    mut places = Vec.filled(heap, 8, NO_NAME)?
     let named = [
         (name: "/LinkInfo", stream: LINK_INFO),
         (name: "/names", stream: NAMES),
@@ -34,12 +34,12 @@ local fn info_stream(heap: Heap) -> File {
             place = (place + 1) % places.len()
         }
         places[place] = Some(NamedStream(name: names.len(), stream: *stream))
-        names.put_text(*name)
+        names.put_text(*name)?
     }
-    file.put_u32(names.len())
-    file.put_bytes(&names.bytes)
-    file.put_u32(named.len())
-    file.put_u32(places.len())
+    file.put_u32(names.len())?
+    file.put_bytes(&names.bytes)?
+    file.put_u32(named.len())?
+    file.put_u32(places.len())?
     // Which places are taken, in one word, and which had a name that was removed, in none.
     mut taken = 0_usize
     for nth in 0..places.len() {
@@ -47,19 +47,19 @@ local fn info_stream(heap: Heap) -> File {
             taken |= 1 << nth
         }
     }
-    file.put_u32(1)
-    file.put_u32(taken)
-    file.put_u32(0)
+    file.put_u32(1)?
+    file.put_u32(taken)?
+    file.put_u32(0)?
     for place in &places {
         if *place is Some(named) {
-            file.put_u32(named.name)
-            file.put_u32(named.stream)
+            file.put_u32(named.name)?
+            file.put_u32(named.stream)?
         }
     }
-    file.put_u32(0)
+    file.put_u32(0)?
     // `VC140`: there is a stream of ids beside the one of types.
-    file.put_u32(20_140_508)
-    file
+    file.put_u32(20_140_508)?
+    Ok(file.move())
 }
 
 /// A name by its offset among the names, and the number of the stream it is.
@@ -70,32 +70,32 @@ comptime NO_NAME: Option<NamedStream> = None
 
 /// What the PDB holds of files beside the program's, by their names among the strings: `file` alone, as LLVM's linker
 /// [writes it](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/PDBFileBuilder.cpp).
-local fn added_files(heap: Heap, bytes: &[u8], name: usize) -> File {
+local fn added_files(heap: Heap, bytes: &[u8], name: usize) -> Result<File, OutOfMemory> {
     mut file = File.new(heap)
-    file.put_u32(ADDED_FILES_VERSION)
+    file.put_u32(ADDED_FILES_VERSION)?
     // The length of the stream, and no time.
-    file.put_u32(128)
-    file.put_u64(0)
-    file.put_u32(AGE)
-    file.pad_to(64)
+    file.put_u32(128)?
+    file.put_u64(0)?
+    file.put_u32(AGE)?
+    file.pad_to(64)?
     // A hash table with one of its two places taken, that of the name, and no place that was.
-    file.put_u32(1)
-    file.put_u32(2)
-    file.put_u32(1)
-    file.put_u32(1 << name % 2)
-    file.put_u32(0)
-    file.put_u32(name)
-    file.put_u32(40)
-    file.put_u32(ADDED_FILES_VERSION)
-    file.put_u32(usize.from(record_hash(bytes)))
-    file.put_u32(bytes.len())
+    file.put_u32(1)?
+    file.put_u32(2)?
+    file.put_u32(1)?
+    file.put_u32(1 << name % 2)?
+    file.put_u32(0)?
+    file.put_u32(name)?
+    file.put_u32(40)?
+    file.put_u32(ADDED_FILES_VERSION)?
+    file.put_u32(usize.from(record_hash(bytes)))?
+    file.put_u32(bytes.len())?
     // Its name, that of what it was added by, the string after the empty one, and the name its stream has.
-    file.put_u32(name)
-    file.put_u32(1)
-    file.put_u32(name)
+    file.put_u32(name)?
+    file.put_u32(1)?
+    file.put_u32(name)?
     // As it is, and no part of it made.
-    file.pad_to(128)
-    file
+    file.pad_to(128)?
+    Ok(file.move())
 }
 
 comptime ADDED_FILES_VERSION: usize = 19_980_827

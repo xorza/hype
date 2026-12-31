@@ -4,12 +4,21 @@ export enum LinkError {
     /// A jump or an address past what its instruction reaches, or more of something than
     /// the executable's format holds.
     TooLarge,
+    /// There is no more memory to give.
+    OutOfMemory,
 }
 
 impl Show for LinkError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
             .TooLarge => out.put("the program is too large for one executable"),
+            .OutOfMemory => OutOfMemory().show(out),
         }
+    }
+}
+
+impl From<OutOfMemory> for LinkError {
+    fn from(_error: OutOfMemory) -> LinkError {
+        LinkError.OutOfMemory
     }
 }

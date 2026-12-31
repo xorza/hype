@@ -161,37 +161,37 @@ pub enum ResolveError {
 }
 
 impl ResolveError {
-    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .GlobalBinding(at) => (
                 message: String.from(
                     program.heap,
                     "a binding outside a function is `comptime`: a program has no global state",
-                ),
+                )?,
                 location: at,
             ),
             .ReservedName(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is the language's name, and a program cannot declare it",
-                ),
+                )?,
                 location: at,
             ),
             .NeedsNoUse(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` needs no `use`: every file sees it",
-                ),
+                )?,
                 location: at,
             ),
             .Redeclared(at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "`${text_at(program, at)}` is already declared",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -199,61 +199,61 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text",
-                ),
+                )?,
                 location: at,
             ),
             .UnresolvedPath(at) => (
-                message: String.from(program.heap, "no module or item is at this path"),
+                message: String.from(program.heap, "no module or item is at this path")?,
                 location: at,
             ),
             .Unresolved(at) => {
                 if program.sources.module_of(at.file) is Some(from) &&
-                        named(program, at).note(program, from) is Some(brought) {
-                    notes.push(brought.move())
+                        named(program, at)?.note(program, from)? is Some(brought) {
+                    notes.push(brought.move())?
                 }
-                (message: not_declared(program, at), location: at)
+                (message: not_declared(program, at)?, location: at)
             },
-            .NotInModule(at) => (message: not_declared(program, at), location: at),
+            .NotInModule(at) => (message: not_declared(program, at)?, location: at),
             .Unseen(at:, declared:, seen:) => {
-                notes = note(program, "declared here", declared)
-                let private = private_to(program, seen)
-                let message = String.from(program.heap, "`${text_at(program, at)}` ${private}")
+                notes = note(program, "declared here", declared)?
+                let private = private_to(program, seen)?
+                let message = String.from(program.heap, "`${text_at(program, at)}` ${private}")?
                 (message: message.move(), location: at)
             },
             .NotKnownThere(at:, declared:, needed:) => {
-                notes = note(program, "declared here", declared)
-                let needed = program.conditions.text(needed)
+                notes = note(program, "declared here", declared)?
+                let needed = program.conditions.text(needed)?
                 let name = text_at(program, at)
                 let message = String.from(
                     program.heap,
                     "`${name}` is there only where `${needed}` holds, which is not known here",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .WhenOfPart(at) => (
                 message: String.from(
                     program.heap,
                     "an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition",
-                ),
+                )?,
                 location: at,
             ),
             .WhenOfLanguage(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is there in every build, as the language names it, and takes no condition",
-                ),
+                )?,
                 location: at,
             ),
             .UnseenField(name:, at:, declared:, seen:) => {
-                notes = note(program, "declared here", declared)
+                notes = note(program, "declared here", declared)?
                 let name = &program.symbols[name]
-                let private = private_to(program, seen)
-                let message = String.from(program.heap, "the field `${name}` ${private}")
+                let private = private_to(program, seen)?
+                let message = String.from(program.heap, "the field `${name}` ${private}")?
                 (message: message.move(), location: at)
             },
             .SeenByFewer(def:, at:, seen:, audience:) => {
-                notes = note(program, "declared here", program.def_location(def))
-                let private = private_to(program, seen)
+                notes = note(program, "declared here", program.def_location(def))?
+                let private = private_to(program, seen)?
                 let named_by = match audience {
                     .Module => panic("a module's own names whatever it sees"),
                     .Under(_) => "what is `local`",
@@ -263,42 +263,42 @@ impl ResolveError {
                 let message = String.from(
                     program.heap,
                     "`${program.name(def)}` ${private}, and ${named_by} names it",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .LocalAtTop(at) => (
                 message: String.from(
                     program.heap,
                     "no module is above this one, so `local` is `pub`: write that",
-                ),
+                )?,
                 location: at,
             ),
             .SelfOutsideImpl(at) => (
                 message: String.from(
                     program.heap,
                     "`Self` is the type of an `impl` block, and this is in none",
-                ),
+                )?,
                 location: at,
             ),
             .SelfInMarker(at) => (
                 message: String.from(
                     program.heap,
                     "a marker is a value of its module, which has no `Self`: the type is written itself",
-                ),
+                )?,
                 location: at,
             ),
             .Receiver(at) => (
                 message: String.from(
                     program.heap,
                     "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`",
-                ),
+                )?,
                 location: at,
             ),
             .ExternAsync(at) => (
                 message: String.from(
                     program.heap,
                     "an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns",
-                ),
+                )?,
                 location: at,
             ),
             .Expected(what:, at:) => {
@@ -312,36 +312,36 @@ impl ResolveError {
                     .Name => "a name",
                     .Pattern => "a pattern",
                 }
-                (message: String.from(program.heap, "expected ${what}"), location: at)
+                (message: String.from(program.heap, "expected ${what}")?, location: at)
             },
             .LayoutField(at) => (
                 message: String.from(
                     program.heap,
                     "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct",
-                ),
+                )?,
                 location: at,
             ),
             .ExternLetType(at) => (
                 message: String.from(
                     program.heap,
                     "a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct",
-                ),
+                )?,
                 location: at,
             ),
             .VariadicOwn(at) => (
                 message: String.from(
                     program.heap,
                     "only a function of a library takes more arguments, past `...`",
-                ),
+                )?,
                 location: at,
             ),
             .WrittenTwice(at:, first:) => {
-                notes = note(program, "the first is here", first)
+                notes = note(program, "the first is here", first)?
                 (
                     message: String.from(
                         program.heap,
                         "`${text_at(program, at)}` is written twice",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -349,51 +349,51 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "this package does not allow unsafe code: its manifest does not say `has_unsafe: true`",
-                ),
+                )?,
                 location: at,
             ),
             .ExternGeneric(at) => (
                 message: String.from(
                     program.heap,
                     "a function that C calls has no generic parameters: its address is that of one",
-                ),
+                )?,
                 location: at,
             ),
             .SafeExtern(at) => (
                 message: String.from(
                     program.heap,
                     "an external function is written `unsafe extern fn`, and one that C calls has a body",
-                ),
+                )?,
                 location: at,
             ),
             .SafeExternLet(at) => (
                 message: String.from(
                     program.heap,
                     "a variable of a library is written `unsafe extern let`",
-                ),
+                )?,
                 location: at,
             ),
             .MissingBody(at) =>
-                (message: String.from(program.heap, "this function has no body"), location: at),
+                (message: String.from(program.heap, "this function has no body")?, location: at),
             .ExternBody(at) => (
                 message: String.from(
                     program.heap,
                     "a function of a library has no body, and one of the program that C calls names no library",
-                ),
+                )?,
                 location: at,
             ),
             .Cycle(def:, at:) => (
                 message: String.from(
                     program.heap,
                     "this field makes `${&program.symbols[program.defs[def].name]}` hold itself",
-                ),
+                )?,
                 location: at,
             ),
             .ExternType(at) => (
                 message: String.from(
                     program.heap,
                     "an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct",
-                ),
+                )?,
                 location: at,
             ),
             .GenericArgCount(def:, found:, at:) => {
@@ -416,20 +416,20 @@ impl ResolveError {
                     }
                 }
                 let takes = match least, most {
-                    1, 1 => String.from(program.heap, "1 generic argument"),
+                    1, 1 => String.from(program.heap, "1 generic argument")?,
                     least, most => if least == most {
-                        String.from(program.heap, "${most} generic arguments")
+                        String.from(program.heap, "${most} generic arguments")?
                     } else {
-                        String.from(program.heap, "${least} to ${most} generic arguments")
+                        String.from(program.heap, "${least} to ${most} generic arguments")?
                     },
                 }
                 let written = match found {
-                    1 => String.from(program.heap, "1 is written"),
-                    found => String.from(program.heap, "${found} are written"),
+                    1 => String.from(program.heap, "1 is written")?,
+                    found => String.from(program.heap, "${found} are written")?,
                 }
                 let name = item_name(program, def)
                 (
-                    message: String.from(program.heap, "`${name}` takes ${takes}, and ${written}"),
+                    message: String.from(program.heap, "`${name}` takes ${takes}, and ${written}")?,
                     location: at,
                 )
             },
@@ -443,47 +443,47 @@ impl ResolveError {
                     message: String.from(
                         program.heap,
                         "expected a `${ty_name(program, ty)}`: ${literal}, a value parameter of the type, or a comptime value of it",
-                    ),
+                    )?,
                     location: at,
                 )
             },
             .Misplaced(ty:, fault: .MustCloseArg(.Param(def:, name:)), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is must-close, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
-                ),
+                    "${ty_phrase(program, ty)?} is must-close, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
+                )?,
                 location: at,
             ),
             .Misplaced(ty:, fault: .MustCloseArg(.Element), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is must-close, and an array holds no must-close values: no pattern takes one apart",
-                ),
+                    "${ty_phrase(program, ty)?} is must-close, and an array holds no must-close values: no pattern takes one apart",
+                )?,
                 location: at,
             ),
             .Misplaced(ty:, fault: .UnsizedArg(.Param(def:, name:)), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} has no size of its own, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
-                ),
+                    "${ty_phrase(program, ty)?} has no size of its own, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
+                )?,
                 location: at,
             ),
             .Misplaced(ty:, fault: .UnsizedArg(.Element), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} has no size of its own, and an array's values each have one: it holds references to such values",
-                ),
+                    "${ty_phrase(program, ty)?} has no size of its own, and an array's values each have one: it holds references to such values",
+                )?,
                 location: at,
             ),
             .NotGeneric(at) | .Misplaced(fault: .Named, at:, ..) => (
-                message: String.from(program.heap, "this takes no generic arguments"),
+                message: String.from(program.heap, "this takes no generic arguments")?,
                 location: at,
             ),
             .Misplaced(ty:, fault: .UnsizedValue, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} has no size of its own, so it is held behind a reference or a pointer",
-                ),
+                    "${ty_phrase(program, ty)?} has no size of its own, so it is held behind a reference or a pointer",
+                )?,
                 location: at,
             ),
             .ArrayArgs(found:, at:) => {
@@ -492,48 +492,48 @@ impl ResolveError {
                     message: String.from(
                         program.heap,
                         "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ${found} ${shown} written",
-                    ),
+                    )?,
                     location: at,
                 )
             },
             .DefaultCycle(at) =>
-                (message: String.from(program.heap, "this default needs itself"), location: at),
+                (message: String.from(program.heap, "this default needs itself")?, location: at),
             .TypeNameCycle(def:, at:) => (
                 message: String.from(
                     program.heap,
                     "the type `${program.name(def)}` names needs itself",
-                ),
+                )?,
                 location: at,
             ),
             .TypeNamePlace(at) => (
                 message: String.from(
                     program.heap,
                     "a name for a type is declared in a module, outside its functions and its `impl` blocks",
-                ),
+                )?,
                 location: at,
             ),
             .ConstantOfParams(at:, declared:) => {
-                notes = note(program, "declared here", declared)
+                notes = note(program, "declared here", declared)?
                 let message = String.from(
                     program.heap,
                     "this is computed for the arguments of its `impl` block, so it is no argument of a type",
-                )
+                )?
                 (message: message.move(), location: at)
             },
             .DefaultRefused(at) => (
                 message: String.from(
                     program.heap,
                     "only a struct's or an enum's type parameter takes a default: a function's argument left out is inferred",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultNotLast(at:, default:) => {
-                notes = note(program, "a default is given here", default)
+                notes = note(program, "a default is given here", default)?
                 (
                     message: String.from(
                         program.heap,
                         "a parameter after one with a default has one too",
-                    ),
+                    )?,
                     location: at,
                 )
             },
@@ -541,147 +541,147 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "expected a trait, and this names a type: a value parameter has the language's own name after its colon, as `N: u32`",
-                ),
+                )?,
                 location: at,
             ),
             .ValueParamType(at) => (
                 message: String.from(
                     program.heap,
                     "a value parameter is of an integer type, or a `&Str` of a function",
-                ),
+                )?,
                 location: at,
             ),
             .TextParam(at) => (
                 message: String.from(
                     program.heap,
                     "a `&Str` is a value parameter of a function alone, and none of a type",
-                ),
+                )?,
                 location: at,
             ),
             .TypeTooLarge(at) => (
                 message: String.from(
                     program.heap,
                     "the type of this is written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
-                ),
+                )?,
                 location: at,
             ),
             .WrittenTypeTooLarge(at) => (
                 message: String.from(
                     program.heap,
                     "this type is written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
-                ),
+                )?,
                 location: at,
             ),
             .TypeReadTooDeep(at) => (
                 message: String.from(
                     program.heap,
                     "more than ${READ_DEPTH_MAX} types, names for types and defaults lead to this type, each to the next",
-                ),
+                )?,
                 location: at,
             ),
             .PubInVariant(at) => (
                 message: String.from(
                     program.heap,
                     "a variant's fields are seen wherever its enum is, and take no `pub`",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultInVariant(at) => (
                 message: String.from(
                     program.heap,
                     "a variant's field takes no default: a struct's alone does",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultInDerived(at) => (
                 message: String.from(
                     program.heap,
                     "a field takes no default in a struct whose fields a `comptime` block writes",
-                ),
+                )?,
                 location: at,
             ),
             .NoModule(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter",
-                ),
+                )?,
                 location: at,
             ),
             .NothingAfterDot(at) => (
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has",
-                ),
+                )?,
                 location: at,
             ),
             .SelfOfNoAdt(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`Self` is ${ty_phrase(program, ty)} here, and names a struct or an enum alone where a value is: the type is written itself",
-                ),
+                    "`Self` is ${ty_phrase(program, ty)?} here, and names a struct or an enum alone where a value is: the type is written itself",
+                )?,
                 location: at,
             ),
             .NamelessType(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`${text_at(program, at)}` names ${ty_phrase(program, ty)}, which is no struct and no enum: a value of it is written with no name, and it has no functions",
-                ),
+                    "`${text_at(program, at)}` names ${ty_phrase(program, ty)?}, which is no struct and no enum: a value of it is written with no name, and it has no functions",
+                )?,
                 location: at,
             ),
             .TypesInBrackets(at) => (
                 message: String.from(
                     program.heap,
                     "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
-                ),
+                )?,
                 location: at,
             ),
             .TypesOfValue(at) => (
                 message: String.from(
                     program.heap,
                     "a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`",
-                ),
+                )?,
                 location: at,
             ),
             .AssocOfKnown(at) => (
                 message: String.from(
                     program.heap,
                     "an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself",
-                ),
+                )?,
                 location: at,
             ),
             .AssocInHeader(at) => (
                 message: String.from(
                     program.heap,
                     "the header of an `impl` and a bound name no associated type, as they are read before what gives one",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultInHeader(at) => (
                 message: String.from(
                     program.heap,
                     "this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument",
-                ),
+                )?,
                 location: at,
             ),
             .ValueInHeader(at) => (
                 message: String.from(
                     program.heap,
                     "the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number",
-                ),
+                )?,
                 location: at,
             ),
             .DefaultHoldsFn(at) => (
                 message: String.from(
                     program.heap,
                     "a default of `${text_at(program, at)}` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out",
-                ),
+                )?,
                 location: at,
             ),
             .EmptyEnum(at) => (
                 message: String.from(
                     program.heap,
                     "an enum has a variant: `Never` is the type with no value, and `struct Tag { }` one that only tells two types apart",
-                ),
+                )?,
                 location: at,
             ),
             .ItemPlace(holder:, at:) => {
@@ -697,10 +697,10 @@ impl ResolveError {
                     .Variant =>
                         "a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives",
                 }
-                (message: String.from(program.heap, what), location: at)
+                (message: String.from(program.heap, what)?, location: at)
             },
         }
-        told(message.move(), location, notes.move())
+        Ok(told(message.move(), location, notes.move()))
     }
 }
 
@@ -735,24 +735,24 @@ pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect, Name, Pat
 pub enum Holder { Module, Impl, ImplOfTrait, Trait, Effect, Variant }
 
 /// What keeps something from where it is named, that `seen` sees.
-fn private_to(program: &Program, seen: Audience) -> String {
+fn private_to(program: &Program, seen: Audience) -> Result<String, OutOfMemory> {
     match seen {
         .Module => String.from(program.heap, "is private to its module"),
         .Under(path) => {
-            mut text = String.from(program.heap, "is private to `")
+            mut text = String.from(program.heap, "is private to `")?
             mut separator = ""
             for part in &program.paths[path] {
-                text.append("${separator}${program.symbols[*part]}")
+                text.append("${separator}${program.symbols[*part]}")?
                 separator = "."
             }
-            text.append("` and the modules under it")
-            text.move()
+            text.append("` and the modules under it")?
+            Ok(text.move())
         },
         .Package => String.from(program.heap, "is private to its package"),
         .Everyone => panic("every module sees what is `export`"),
     }
 }
 
-fn not_declared(program: &Program, at: Location) -> String {
+fn not_declared(program: &Program, at: Location) -> Result<String, OutOfMemory> {
     String.from(program.heap, "`${text_at(program, at)}` is not declared")
 }

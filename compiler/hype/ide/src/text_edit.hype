@@ -11,15 +11,20 @@ export struct TextEdit { export at: Span, export text: String }
 ///
 /// The lines that stay before the first change and after the last are left out, so what an editor
 /// keeps for a line there, as its cursor, stays.
-export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option<TextEdit> {
-    let formatted = format_tree.format(heap, name, ast, text)
+export fn format(
+    heap: Heap,
+    name: &Str,
+    ast: &Ast,
+    text: &Str,
+) -> Result<Option<TextEdit>, OutOfMemory> {
+    let formatted = format_tree.format(heap, name, ast, text)?
     difference(heap, text, &formatted)
 }
 
 /// The lines of `old` that `new` has others for. `None` where they are the same.
-pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option<TextEdit> {
+pub fn difference(heap: Heap, old: &Str, new: &Str) -> Result<Option<TextEdit>, OutOfMemory> {
     if old == new {
-        return None
+        return Ok(None)
     }
     let a = old.as_bytes()
     let b = new.as_bytes()
@@ -44,12 +49,19 @@ pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option<TextEdit> {
         }
     }
     let end = old.len() - kept
-    Some(TextEdit(at: Span.new(start, end), text: String.from(heap, &new[start..new.len() - kept])))
+    Ok(
+        Some(
+            TextEdit(
+                at: Span.new(start, end),
+                text: String.from(heap, &new[start..new.len() - kept])?,
+            ),
+        ),
+    )
 }
 
 comptime LINE_END: u8 = 0x0a
 
-test "a change is of the lines that differ" fn(heap: Heap) {
+test "a change is of the lines that differ" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         // `b` alone, the second line.
         (old: "a\nb\nc\n", new: "a\nd\nc\n", start: 2_usize, end: 4_usize, text: "d\n"),
@@ -65,17 +77,19 @@ test "a change is of the lines that differ" fn(heap: Heap) {
         (old: "é\n", new: "è\n", start: 0, end: 3, text: "è\n"),
     ]
     for case in &cases {
-        let edit = difference(heap, case.old, case.new) else { panic("they differ") }
+        let edit = difference(heap, case.old, case.new)? else { panic("they differ") }
         assert(edit.at == Span.new(case.start, case.end))
         assert(edit.text.as_str() == case.text)
     }
-    assert(difference(heap, "a\n", "a\n") is None)
+    assert(difference(heap, "a\n", "a\n")? is None)
+    Ok(())
 }
 
-test "a text is brought into the one style" fn(heap: Heap) {
+test "a text is brought into the one style" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let text = "fn a() { }\nfn b( ) { }\nfn c() { }\n"
-    let edit = format(heap, "a", &Ast.parse(heap, text), text) else { panic("it changes") }
+    let edit = format(heap, "a", &Ast.parse(heap, text)?, text)? else { panic("it changes") }
     // The second line alone.
     assert(edit.at == Span.new(11, 23))
     assert(edit.text.as_str() == "fn b() { }\n")
+    Ok(())
 }

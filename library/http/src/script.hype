@@ -33,14 +33,15 @@ pub async fn follow{Net, Tasks}(heap: Heap, tcp: &Stream, steps: &[Step]) -> usi
         done += 1
         match steps[done - 1] {
             .Hear(text) => {
-                let text = text.replace(heap, "DATE", "date: Sat, 01 Jan 2000 00:00:00 GMT\r\n")
+                let date = "date: Sat, 01 Jan 2000 00:00:00 GMT\r\n"
+                let text = there(text.replace(heap, "DATE", date))
                 let heard = heard(heap, tcp, text.len()).await()
                 if heard != text {
                     panic("said ${said}\nexpected ${text}\nheard ${heard}")
                 }
             },
             .Say(text) => {
-                said.append(text)
+                there(said.append(text))
                 tcp.write{Net}(text.as_bytes()).await().drop()
             },
             .Send(bytes) => tcp.write{Net}(bytes).await().drop(),
@@ -59,11 +60,16 @@ pub async fn follow{Net, Tasks}(heap: Heap, tcp: &Stream, steps: &[Step]) -> usi
     done
 }
 
+/// What asking for memory gave, which a test has. A handler of requests says nothing of it itself.
+pub fn there<@must_close T>(asked: Result<T, OutOfMemory>) -> T {
+    asked.move() catch _ { panic("a test has memory") }
+}
+
 /// A message, or what is nearly one, of the pieces that `picks` names.
 pub fn mixed(heap: Heap, picks: &[u8]) -> String {
     mut text = String.new(heap)
     for pick in picks {
-        text.append(PIECES[usize.from(*pick) % PIECES.len()])
+        there(text.append(PIECES[usize.from(*pick) % PIECES.len()]))
     }
     text
 }
@@ -120,7 +126,7 @@ pub comptime BAD_CHUNKS: Array<(body: &Str, why: Malformed), 7> = [
 
 /// The next bytes, fewer only where the connection ended.
 pub async fn heard{Net}(heap: Heap, tcp: &Stream, length: usize) -> String {
-    mut bytes = Vec.filled(heap, length, 0_u8)
+    mut bytes = there(Vec.filled(heap, length, 0_u8))
     mut done = 0_usize
     while done < length {
         let count = tcp.read{Net}(&mut bytes[done..]).await() catch why {

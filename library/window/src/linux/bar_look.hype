@@ -263,16 +263,18 @@ test "a part of a color is a color between" {
 }
 
 @when(test)
-fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec<u32> {
+fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Result<Vec<u32>, OutOfMemory> {
     let size = Pixels(width:, height: 36 * scale)
-    mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)
+    mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)?
     look.paint(&mut pixels, size, f64.from(scale))
-    pixels.move()
+    Ok(pixels.move())
 }
 
-test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
+test "a bar has its color, and its buttons' at their middles" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let at = |pixels: &Vec<u32>, x: usize, y: usize| pixels[y * 200 + x]
-    let bar = painted(heap, PLAIN, 200, 1)
+    let bar = painted(heap, PLAIN, 200, 1)?
     assert(at(&bar, 0, 0) == 0xff2e_2e32)
     assert(at(&bar, 199, 35) == 0xff2e_2e32)
     // The middles are at 178, 142 and 106. The cross has its lines there, the square nothing, and the line is 3 below.
@@ -289,13 +291,14 @@ test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
     }
     mut look = PLAIN
     look.hovered = Some(.Maximize)
-    let hovered = painted(heap, look, 200, 1)
+    let hovered = painted(heap, look, 200, 1)?
     assert(at(&hovered, 142, 18) == 0xff58_585c)
     assert(at(&hovered, 106, 18) == 0xff43_4347)
     look = PLAIN
     look.is_active = false
-    assert(at(&painted(heap, look, 200, 1), 0, 0) == 0xff24_2428)
+    assert(at(&painted(heap, look, 200, 1)?, 0, 0) == 0xff24_2428)
     // A bar with no room for its buttons is painted as far as it goes.
-    assert(painted(heap, PLAIN, 20, 1)[0] == 0xff2e_2e32)
-    assert(painted(heap, PLAIN, 1, 2).len() == 72)
+    assert(painted(heap, PLAIN, 20, 1)?[0] == 0xff2e_2e32)
+    assert(painted(heap, PLAIN, 1, 2)?.len() == 72)
+    Ok(())
 }

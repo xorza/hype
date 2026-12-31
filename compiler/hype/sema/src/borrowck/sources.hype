@@ -9,14 +9,18 @@ use collections.groups.Groups
 local struct Sources { longs: Groups<RegionId> }
 
 impl Sources {
-    local fn new(heap: Heap, region_count: usize, constraints: &[Outlives]) -> Self {
+    local fn new(
+        heap: Heap,
+        region_count: usize,
+        constraints: &[Outlives],
+    ) -> Result<Self, OutOfMemory> {
         mut longs = Groups<RegionId>.new(heap)
         longs.fill(region_count, CONSTANT, |give| {
             for Outlives(long:, short:, ..) in constraints {
                 give(short.index(), *long)
             }
-        })
-        Sources(longs: longs.move())
+        })?
+        Ok(Sources(longs: longs.move()))
     }
 
     /// The regions a value in a place of any of `to` may have come through, those of the place among
@@ -26,29 +30,41 @@ impl Sources {
         heap: Heap,
         to: &[RegionId],
         is_passed: &fn(RegionId) -> bool,
-    ) -> BitSet<Region> {
-        mut found = BitSet<Region>.new(heap, self.longs.count())
+    ) -> Result<BitSet<Region>, OutOfMemory> {
+        mut found = BitSet<Region>.new(heap, self.longs.count())?
         mut open = Vec<RegionId>.new(heap)
         for region in to {
             found.insert(*region)
-            open.push(*region)
+            open.push(*region)?
         }
         loop {
             let short = open.pop() else { break }
             for long in self.longs.of(short.index()) {
                 if !found.contains(*long) && is_passed(*long) {
                     found.insert(*long)
-                    open.push(*long)
+                    open.push(*long)?
                 }
             }
         }
-        found
+        Ok(found.move())
     }
+}
+
+/// The regions that a value comes from to `to`, where nothing comes through `refused`.
+@when(test)
+fn found(
+    heap: Heap,
+    sources: &Sources,
+    to: &[RegionId],
+    refused: Option<usize>,
+) -> Result<Vec<usize>, OutOfMemory> {
+    let found = sources.of(heap, to, |long| Some(long.index()) != refused)?
+    found.iter().map(|region| region.index()).collect(heap)
 }
 
 test "a value comes through each region that outlives, and through none that is refused" fn(
     heap: Heap,
-) {
+) -> Result<(), OutOfMemory> {
     let region = |nth: usize| RegionId.new(nth)
     let outlives = |long: usize, short: usize| Outlives(
         long: region(long),
@@ -64,16 +80,13 @@ test "a value comes through each region that outlives, and through none that is 
         outlives(c, e),
         outlives(b, c),
     ]
-    let sources = Sources.new(heap, 5, &constraints)
-    let of = |to: &[RegionId], refused: Option<usize>| {
-        let found = sources.of(heap, to, |long| Some(long.index()) != refused)
-        found.iter().map(|region| region.index()).collect(heap)
-    }
-    assert(of(&[region(c)], None).as_slice() == &[a, b, c, d])
-    assert(of(&[region(c)], Some(b)).as_slice() == &[c, d])
-    assert(of(&[region(a)], None).as_slice() == &[a])
-    assert(of(&[region(a), region(d)], None).as_slice() == &[a, d])
-    assert(of(&[region(e)], None).as_slice() == &[a, b, c, d, e])
+    let sources = Sources.new(heap, 5, &constraints)?
+    assert(found(heap, &sources, &[region(c)], None)?.as_slice() == &[a, b, c, d])
+    assert(found(heap, &sources, &[region(c)], Some(b))?.as_slice() == &[c, d])
+    assert(found(heap, &sources, &[region(a)], None)?.as_slice() == &[a])
+    assert(found(heap, &sources, &[region(a), region(d)], None)?.as_slice() == &[a, d])
+    assert(found(heap, &sources, &[region(e)], None)?.as_slice() == &[a, b, c, d, e])
     // One asked for itself is among them, refused or not.
-    assert(of(&[region(b)], Some(b)).as_slice() == &[a, b])
+    assert(found(heap, &sources, &[region(b)], Some(b))?.as_slice() == &[a, b])
+    Ok(())
 }

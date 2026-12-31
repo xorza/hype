@@ -69,15 +69,20 @@ impl<A: Alloc + Copy> Extended<A> {
 }
 
 /// Puts a line behind `out`, which starts with how long it is, these digits too.
-pub fn write_line<A: Alloc + Copy>(out: &mut Vec<u8, A>, alloc: A, key: &Str, value: &Str) {
+pub fn write_line<A: Alloc + Copy>(
+    out: &mut Vec<u8, A>,
+    alloc: A,
+    key: &Str,
+    value: &Str,
+) -> Result<(), OutOfMemory> {
     // A space, a `=` and the end of the line.
     let others = key.len() + value.len() + 3
     mut len = others + 1
     while others + digits(len) != len {
         len = others + digits(len)
     }
-    out.push_all(String.from(alloc, "${len} ${key}=").as_str().as_bytes())
-    out.push_all(value.as_bytes())
+    out.push_all(String.from(alloc, "${len} ${key}=")?.as_str().as_bytes())?
+    out.push_all(value.as_bytes())?
     out.push(0x0a)
 }
 

@@ -26,6 +26,9 @@ export trait Sink {
         false
     }
 
+    /// Has the writing fail by `OutOfMemory`, as the type has no memory for what it is to write. What follows need not be whole.
+    fn lose(self: &mut Self)
+
     fn boolean(self: &mut Self, value: bool)
 
     fn byte(self: &mut Self, value: u8) {

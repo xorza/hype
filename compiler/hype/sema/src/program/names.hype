@@ -1,13 +1,12 @@
 //! What an error and a dump call a definition, an instance and a type.
 
 use program.Program
-use program.adt_region.region_count
 use program.def.{Def, DefId}
 use program.generic_param.TyDefault
 use program.goal.{Step, self_arg}
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.{Instance, specialized}
-use program.result_source.{NO_SOURCES, is_by_rule}
+use program.result_source.{NO_SOURCES, is_unsaid}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, NO_THREADS, TyId}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
@@ -64,32 +63,32 @@ pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
 }
 
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul<Vec2>` ``.
-local fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
+local fn trait_name(program: &Program, trait_ref: TraitRef) -> Result<String, OutOfMemory> {
     let of = TraitName(program:, of: trait_ref, naming: .Name)
     String.from(program.heap, "`${of}`")
 }
 
 /// What an error says of a step on the way to a trait not met.
-local fn step_note(program: &Program, step: Step) -> Note {
+local fn step_note(program: &Program, step: Step) -> Result<Note, OutOfMemory> {
     let (message:, location:) = match step {
         .Impl(block) => (
-            message: String.from(program.heap, "required by this impl"),
+            message: String.from(program.heap, "required by this impl")?,
             location: program.header_location(block),
         ),
         .Field(owner:, field:) => (
-            message: String.from(program.heap, "held by this field"),
+            message: String.from(program.heap, "held by this field")?,
             location: program.field_location(owner, &program.adts.fields[field]),
         ),
         .Captured(closure:, name:) => (
-            message: String.from(program.heap, "this closure captures `${program.symbols[name]}`"),
+            message: String.from(program.heap, "this closure captures `${program.symbols[name]}`")?,
             location: program.def_location(closure),
         ),
         .Shared(effect_def) => (
-            message: String.from(program.heap, "threads share what implements this effect"),
+            message: String.from(program.heap, "threads share what implements this effect")?,
             location: program.def_location(effect_def),
         ),
     }
-    Note(message: message.move(), location: Some(location))
+    Ok(Note(message: message.move(), location: Some(location)))
 }
 
 /// The type of the argument `nth` of `args`, which is a type's.
@@ -123,19 +122,23 @@ export fn ty_source(program: &Program, ty: TyId) -> TyName {
 
 /// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
 /// write that text, as that of a closure's type.
-export fn push_named(program: &Program, ty: TyId, out: &mut Vec<DefId>) -> bool {
+export fn push_named(
+    program: &Program,
+    ty: TyId,
+    out: &mut Vec<DefId>,
+) -> Result<bool, OutOfMemory> {
     let facts = program.types.facts(ty)
     if facts.holds_infer ||
             facts.holds_error ||
             facts.holds_closure ||
             facts.node_count > SAID_MAX {
-        return false
+        return Ok(false)
     }
-    push_defs(program, ty, out)
-    true
+    push_defs(program, ty, out)?
+    Ok(true)
 }
 
-fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) {
+fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) -> Result<(), OutOfMemory> {
     match program.types[ty] {
         .Bool |
         .Char |
@@ -151,35 +154,41 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) {
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) |
         .Ptr(pointee: inner, ..) |
-        .Ref(pointee: inner, ..) => push_defs(program, inner, out),
+        .Ref(pointee: inner, ..) => push_defs(program, inner, out)?,
         .Adt(def:, args:) => {
-            out.push(def)
+            out.push(def)?
             let args = &program.types.args[args]
-            push_args_defs(program, &args[..stated_count(program, def, args)], out)
+            push_args_defs(program, &args[..stated_count(program, def, args)], out)?
         },
         .Dyn(DynTy(def:, args:, ..)) => {
-            out.push(def)
-            push_args_defs(program, &program.types.args[args], out)
+            out.push(def)?
+            push_args_defs(program, &program.types.args[args], out)?
         },
-        .Assoc(AssocTy(args:, ..)) => push_args_defs(program, &program.types.args[args], out),
+        .Assoc(AssocTy(args:, ..)) => push_args_defs(program, &program.types.args[args], out)?,
         .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for param in &program.types.lists[params] {
-                push_defs(program, *param, out)
+                push_defs(program, *param, out)?
             }
-            push_defs(program, ret, out)
+            push_defs(program, ret, out)?
         },
         .Tuple(fields) => for field in &program.types.tuples[fields] {
-            push_defs(program, field.ty, out)
+            push_defs(program, field.ty, out)?
         },
     }
+    Ok(())
 }
 
-fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec<DefId>) {
+fn push_args_defs(
+    program: &Program,
+    args: &[Arg],
+    out: &mut Vec<DefId>,
+) -> Result<(), OutOfMemory> {
     for arg in args {
         if *arg is .Ty(ty) {
-            push_defs(program, ty, out)
+            push_defs(program, ty, out)?
         }
     }
+    Ok(())
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
@@ -207,7 +216,7 @@ pub fn is_fmt(program: &Program, ty: TyId) -> bool {
 
 /// The type as a sentence names it: in backticks, or a literal's that nothing states by
 /// what the literal is.
-pub fn ty_phrase(program: &Program, ty: TyId) -> String {
+pub fn ty_phrase(program: &Program, ty: TyId) -> Result<String, OutOfMemory> {
     match program.types[ty] {
         .Infer(var) => String.from(program.heap, match var.kind {
             .Int => "an integer",
@@ -504,10 +513,9 @@ impl Show for TyName {
                 let sources = &program.types.result_sources[named else NO_SOURCES]
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
+                // Where there is no memory to tell that, it is said, which is right as well.
                 let is_unsaid = if result_from is .Settled(_) {
-                    let is_given = region_count(program, ret) ==
-                        program.types.positions[given].len()
-                    is_given || is_by_rule(program, sources, params, ret, .Function)
+                    is_unsaid(program, sources, params, ret, given) catch _ { false }
                 } else {
                     named is None
                 }

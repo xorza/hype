@@ -22,7 +22,7 @@ impl CodePoint for ClientCertificateType {
 }
 
 impl Codec for ClientCertificateType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -53,7 +53,7 @@ impl CodePoint for Compression {
 }
 
 impl Codec for Compression {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -85,7 +85,7 @@ impl CodePoint for AlertLevel {
 }
 
 impl Codec for AlertLevel {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -142,7 +142,7 @@ impl CodePoint for ExtensionType {
 }
 
 impl Codec for ExtensionType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -166,7 +166,7 @@ impl CodePoint for ServerNameType {
 }
 
 impl Codec for ServerNameType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -193,7 +193,7 @@ impl CodePoint for NamedGroup {
 }
 
 impl Codec for NamedGroup {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -224,7 +224,7 @@ impl CodePoint for EcPointFormat {
 }
 
 impl Codec for EcPointFormat {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -255,7 +255,7 @@ impl CodePoint for EcCurveType {
 }
 
 impl Codec for EcCurveType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -280,7 +280,7 @@ impl CodePoint for PskKeyExchangeMode {
 }
 
 impl Codec for PskKeyExchangeMode {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -311,7 +311,7 @@ impl CodePoint for KeyUpdateRequest {
 }
 
 impl Codec for KeyUpdateRequest {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
@@ -335,7 +335,7 @@ impl CodePoint for CertificateStatusType {
 }
 
 impl Codec for CertificateStatusType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 

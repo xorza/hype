@@ -32,9 +32,9 @@ fn sum(modes: &[Mode]) -> i32 {
     total
 }
 
-fn owned(heap: Heap, given: Result<String, String>) -> String {
+fn owned(heap: Heap, given: Result<String, String>) -> Result<String, OutOfMemory> {
     let Err(why) = given.move() else { return String.from(heap, "none") }
-    why.move()
+    Ok(why.move())
 }
 
 fn grown(shape: &mut Shape) {
@@ -47,17 +47,19 @@ fn nested(pair: (a: Mode, b: i32)) -> i32 {
     x
 }
 
-fn made(heap: Heap, n: i32) -> Named {
-    Named(name: String.from(heap, "n${n}"), shape: if n > 0 {
-        Shape.Circle(n)
-    } else {
-        Shape.Empty
-    })
+fn made(heap: Heap, n: i32) -> Result<Named, OutOfMemory> {
+    Ok(
+        Named(name: String.from(heap, "n${n}")?, shape: if n > 0 {
+            Shape.Circle(n)
+        } else {
+            Shape.Empty
+        }),
+    )
 }
 
-fn parts(heap: Heap, n: i32) -> String {
-    let Named(name:, shape: .Circle(_)) = made(heap, n) else { return String.from(heap, "no") }
-    name.move()
+fn parts(heap: Heap, n: i32) -> Result<String, OutOfMemory> {
+    let Named(name:, shape: .Circle(_)) = made(heap, n)? else { return String.from(heap, "no") }
+    Ok(name.move())
 }
 
 @must_close
@@ -156,21 +158,21 @@ fn longest(messages: &[Message]) -> &Str {
     found
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(area(&Shape.Rect(w: 2, h: 3)))
     Out.print(area(&Shape.Empty))
     Out.print(level(.On(4)) + level(.Off))
     Out.print(sum(&[.On(1), .Off, .On(5), .Auto(9)]))
-    Out.print(owned(heap, Err(String.from(heap, "bad"))))
-    Out.print(owned(heap, Ok(String.from(heap, "fine"))))
+    Out.print(owned(heap, Err(String.from(heap, "bad")?))?)
+    Out.print(owned(heap, Ok(String.from(heap, "fine")?))?)
     mut shape = Shape.Circle(1)
     grown(&mut shape)
     let .Circle(r) = &shape else { panic("a circle") }
     Out.print(*r)
     Out.print(nested((a: .On(7), b: 3)))
     Out.print(nested((a: .On(7), b: 4)))
-    Out.print(parts(heap, 1))
-    Out.print(parts(heap, 0))
+    Out.print(parts(heap, 1)?)
+    Out.print(parts(heap, 0)?)
     Out.print(doors(.Open(Door(nth: 3))))
     Out.print(doors(.Lost))
     Out.print(closed(4))
@@ -187,8 +189,9 @@ fn main{Out}(heap: Heap) {
     Out.print(first(&[None, Some(4_i32), Some(5)], 0))
     let messages = [
         Message.Lost,
-        .Word(String.from(heap, "abc")),
-        .Pair(a: String.from(heap, "abcd"), b: String.from(heap, "ab")),
+        .Word(String.from(heap, "abc")?),
+        .Pair(a: String.from(heap, "abcd")?, b: String.from(heap, "ab")?),
     ]
     Out.print(longest(&messages))
+    Ok(())
 }

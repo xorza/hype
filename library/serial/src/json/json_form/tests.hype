@@ -15,8 +15,11 @@ impl Fields for Two {
     }
 }
 
-test "the fields that are written are as many as it says" fn(heap: Heap) {
-    let bytes = packed.write(heap, &LineFields(alloc: heap, of: &Two()), .ByRows)
+test "the fields that are written are as many as it says" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let bytes = packed.write(heap, &LineFields(alloc: heap, of: &Two()), .ByRows)?
     // Two entries: `b` and the second `a`, each a text and a byte.
     assert(bytes.as_slice() == &[2, 1, 0x62, 0, 1, 0x61, 0])
+    Ok(())
 }

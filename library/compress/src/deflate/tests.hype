@@ -10,13 +10,15 @@ use unpack_error.UnpackError
 
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
 fn by_parts(heap: Heap, format: Format, bytes: &[u8], len: usize) -> Result<Vec<u8>, UnpackError> {
-    mut unpacker = Unpacker.new(heap, format)
-    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)))
+    mut unpacker = Unpacker.new(heap, format)?
+    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)?))
 }
 
-test "what other programs packed is what it was, whole and in parts" fn(heap: Heap) {
+test "what other programs packed is what it was, whole and in parts" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     for packed in WHOLE {
-        let bytes = packed.bytes(heap)
+        let bytes = packed.bytes(heap)?
         let bytes = bytes.as_slice()
         let whole = Format.Zlib.unpack(heap, bytes, packed.len) catch _ { panic("${packed.name}") }
         assert(whole.len() == packed.len)
@@ -32,15 +34,17 @@ test "what other programs packed is what it was, whole and in parts" fn(heap: He
             assert(Format.Zlib.unpack(heap, bytes, packed.len - 1) is Err(.TooLarge))
         }
     }
+    Ok(())
 }
 
-test "what is cut anywhere is cut short" fn(heap: Heap) {
+test "what is cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for packed in WHOLE {
-        let bytes = packed.bytes(heap)
+        let bytes = packed.bytes(heap)?
         for len in 0..bytes.len() {
             assert(Format.Zlib.unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
     }
+    Ok(())
 }
 
 @cases(500)
@@ -49,26 +53,26 @@ test "whatever comes in whatever pieces, it is as the whole and an error stays" 
     pick: u8,
     edits: Vec<u32>,
     sizes: Vec<u16>,
-) {
-    let bytes = broken(heap, WHOLE, pick, &edits)
-    mut unpacker = Unpacker.new(heap, .Zlib)
+) -> Result<(), OutOfMemory> {
+    let bytes = broken(heap, WHOLE, pick, &edits)?
+    mut unpacker = Unpacker.new(heap, .Zlib)?
     hold(
         heap,
         &bytes,
         &sizes,
         true,
         |bytes, bytes_max| Format.Zlib.unpack(heap, bytes, bytes_max),
-        |part, given| Ok(taken(unpacker.step(part)?, given)),
+        |part, given| Ok(taken(unpacker.step(part)?, given)?),
     )
 }
 
-test "no bit that is another one gives another text" fn(heap: Heap) {
+test "no bit that is another one gives another text" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for packed in WHOLE {
         // The longest ones would take long, and have nothing that these have not.
         if packed.len > 2_000 {
             continue
         }
-        mut bytes = packed.bytes(heap)
+        mut bytes = packed.bytes(heap)?
         mut unseen = 0_u32
         for bit in 0..bytes.len() * 8 {
             let turned = 1_u8 << u8.from(bit % 8)
@@ -90,6 +94,7 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
         // Before the sum, and before what is stored or empty.
         assert(unseen < 15)
     }
+    Ok(())
 }
 
 test "streams that zlib takes are taken, and those it does not are not" fn(heap: Heap) {
@@ -109,26 +114,26 @@ test "streams that zlib takes are taken, and those it does not are not" fn(heap:
 }
 
 /// `text` stored as a gzip file, whose head has the flags and `more` after its first ten bytes.
-fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Vec<u8> {
+fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Result<Vec<u8>, OutOfMemory> {
     mut file = Vec<u8>.new(heap)
-    file.push_all(&[0x1f, 0x8b, 8, flags, 1, 2, 3, 4, 0, 255])
-    file.push_all(more)
+    file.push_all(&[0x1f, 0x8b, 8, flags, 1, 2, 3, 4, 0, 255])?
+    file.push_all(more)?
     let len = u8.from(text.len())
-    file.push_all(&[1, len, 0, !len, 255])
-    file.push_all(text.as_bytes())
+    file.push_all(&[1, len, 0, !len, 255])?
+    file.push_all(text.as_bytes())?
     mut crc = Crc32.new()
     crc.add(text.as_bytes())
     for at in 0_u32..4 {
-        file.push(u8.wrapping_from(crc.finish() >> at * 8))
+        file.push(u8.wrapping_from(crc.finish() >> at * 8))?
     }
-    file.push_all(&[len, 0, 0, 0])
-    file.move()
+    file.push_all(&[len, 0, 0, 0])?
+    Ok(file.move())
 }
 
-test "a gzip file has a head of many parts" fn(heap: Heap) {
+test "a gzip file has a head of many parts" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // The lowest flag says that it is a text, and then come a part of three bytes, a name and a comment.
     let more = [3_u8, 0, 9, 0, 9, 97, 0, 98, 99, 0]
-    let plain = gzip(heap, 0x1d, &more, "text")
+    let plain = gzip(heap, 0x1d, &more, "text")?
     for len in 1..plain.len() + 1 {
         let whole = by_parts(heap, .Gzip, &plain, len) catch _ { panic("${len}") }
         assert(whole.as_slice() == "text".as_bytes())
@@ -137,22 +142,25 @@ test "a gzip file has a head of many parts" fn(heap: Heap) {
     mut head = Crc32.new()
     head.add(&[0x1f, 0x8b, 8, 0x1f, 1, 2, 3, 4, 0, 255])
     head.add(&more)
-    mut summed = Vec<u8>.from_slice(heap, &more)
-    summed.push(u8.wrapping_from(head.finish()))
-    summed.push(u8.wrapping_from(head.finish() >> 8))
-    let right = gzip(heap, 0x1f, &summed, "text")
+    mut summed = Vec<u8>.from_slice(heap, &more)?
+    summed.push(u8.wrapping_from(head.finish()))?
+    summed.push(u8.wrapping_from(head.finish() >> 8))?
+    let right = gzip(heap, 0x1f, &summed, "text")?
     assert(
         Format.Gzip.unpack(heap, &right, 4) is Ok(whole) && whole.as_slice() == "text".as_bytes(),
     )
     summed[10] ^= 1
-    let wrong = gzip(heap, 0x1f, &summed, "text")
+    let wrong = gzip(heap, 0x1f, &summed, "text")?
     assert(Format.Gzip.unpack(heap, &wrong, 4) is Err(.WrongChecksum))
+    Ok(())
 }
 
-test "gzip files behind one another are one, and nothing else may follow" fn(heap: Heap) {
-    mut two = gzip(heap, 0, &[], "one ")
+test "gzip files behind one another are one, and nothing else may follow" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    mut two = gzip(heap, 0, &[], "one ")?
     let first = two.len()
-    two.push_all(&gzip(heap, 0, &[], "two"))
+    two.push_all(&gzip(heap, 0, &[], "two")?)?
     let whole = Format.Gzip.unpack(heap, &two, 7) catch _ { panic("both") }
     assert(whole.as_slice() == "one two".as_bytes())
     let parts = by_parts(heap, .Gzip, &two, 1) catch _ { panic("both") }
@@ -170,14 +178,18 @@ test "gzip files behind one another are one, and nothing else may follow" fn(hea
     let nothing = [0x78_u8, 0x9c, 3, 0, 0, 0, 0, 1, 0]
     assert(Format.Zlib.unpack(heap, &nothing[..8], 0) is Ok(whole) && whole.is_empty())
     assert(Format.Zlib.unpack(heap, &nothing, 0) is Err(.Malformed(at)) && at == 8)
+    Ok(())
 }
 
-test "a copy reaches into nothing that is not of its own file" fn(heap: Heap) {
+test "a copy reaches into nothing that is not of its own file" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     // A second file that starts with a copy of 3 from 1 before: `03` of the fixed code, 257 and a distance of 1.
-    mut two = gzip(heap, 0, &[], "aaaa")
-    two.push_all(&[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255, 0x03, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    mut two = gzip(heap, 0, &[], "aaaa")?
+    two.push_all(&[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255, 0x03, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])?
     assert(Format.Gzip.unpack(heap, &two, 100) is Err(.Malformed(_)))
     assert(by_parts(heap, .Gzip, &two, 100) is Err(.Malformed(_)))
+    Ok(())
 }
 
 test "the head of zlib is checked" fn(heap: Heap) {

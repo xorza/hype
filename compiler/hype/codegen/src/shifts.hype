@@ -18,7 +18,7 @@ impl Shifts {
     }
 
     /// Adds one, which is after the others or takes the place of the last one at the same byte.
-    pub fn push(self: &mut Self, at: usize, by: usize) {
+    pub fn push(self: &mut Self, at: usize, by: usize) -> Result<(), OutOfMemory> {
         self.list.push(Shift(at:, by:))
     }
 
@@ -29,14 +29,16 @@ impl Shifts {
     }
 }
 
-test "what was written is as far on as the last shift before it says" fn(heap: Heap) {
+test "what was written is as far on as the last shift before it says" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     mut shifts = Shifts.new(heap)
     assert(shifts.now(7) == 7)
-    shifts.push(6, 4)
-    shifts.push(16, 6)
+    shifts.push(6, 4)?
+    shifts.push(16, 6)?
     // Two at one byte: nothing is between them, and what follows is past both.
-    shifts.push(16, 1)
-    shifts.push(30, 5)
+    shifts.push(16, 1)?
+    shifts.push(30, 5)?
     for (at:, now:) in &[
         (at: 0_usize, now: 0_usize),
         (at: 5, now: 5),
@@ -49,4 +51,5 @@ test "what was written is as far on as the last shift before it says" fn(heap: H
     ] {
         assert(shifts.now(*at) == *now)
     }
+    Ok(())
 }

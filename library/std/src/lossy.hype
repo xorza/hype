@@ -21,18 +21,18 @@ pub fn shown_at(bytes: &[u8], at: usize) -> Shown {
 }
 
 /// The text of `bytes`, where they are one, and else what a person is shown of them.
-export fn shown<A: Alloc>(alloc: A, bytes: &[u8]) -> String<A> {
+export fn shown<A: Alloc>(alloc: A, bytes: &[u8]) -> Result<String<A>, OutOfMemory> {
     mut all = String.new(alloc.move())
     mut at = 0_usize
     while at < bytes.len() {
         let Shown(text:, end:) = shown_at(bytes, at)
-        all.append(text)
+        all.append(text)?
         at = end
     }
-    all.move()
+    Ok(all.move())
 }
 
-test "U+FFFD stands for what is no character" fn(heap: Heap) {
+test "U+FFFD stands for what is no character" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let cases = [
         (bytes: "".as_bytes(), text: ""),
         (bytes: "aé\u{10ffff}".as_bytes(), text: "aé\u{10ffff}"),
@@ -57,6 +57,7 @@ test "U+FFFD stands for what is no character" fn(heap: Heap) {
         (bytes: &[0x80, 0x80], text: "\u{fffd}\u{fffd}"),
     ]
     for case in &cases {
-        assert(shown(heap, case.bytes).as_str() == case.text)
+        assert(shown(heap, case.bytes)?.as_str() == case.text)
     }
+    Ok(())
 }

@@ -26,13 +26,15 @@ fn tower(level: u8) -> Tower {
     Tower(level:, pos: Vec2(x: 1.0, y: 2.0))
 }
 
-fn bag(heap: Heap, last: i32) -> Bag {
-    Bag(
-        name: String.from(heap, "bag"),
-        items: Vec.from(heap, [tower(1), tower(2)]),
-        best: Box.new(heap, tower(2)),
-        sides: [1, last],
-        tag: "t",
+fn bag(heap: Heap, last: i32) -> Result<Bag, OutOfMemory> {
+    Ok(
+        Bag(
+            name: String.from(heap, "bag")?,
+            items: Vec.from(heap, [tower(1), tower(2)])?,
+            best: Box.new(heap, tower(2))?,
+            sides: [1, last],
+            tag: "t",
+        ),
     )
 }
 
@@ -118,7 +120,7 @@ fn fields<T>{Out}() {
     }
 }
 
-fn main{Out}(heap: Heap) {
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     Out.print(a == a)
     Out.print(a == Tower(level: 1, pos: Vec2(x: 1.0, y: 2.5)))
@@ -128,12 +130,12 @@ fn main{Out}(heap: Heap) {
     Out.print(Pair(a: 1_i32, b: 2) == Pair(a: 1_i32, b: 2))
     Out.print(Unit())
     Out.print(Unit() == Unit())
-    Out.print(bag(heap, 2) == bag(heap, 2))
-    Out.print(bag(heap, 2) == bag(heap, 3))
+    Out.print(bag(heap, 2)? == bag(heap, 2)?)
+    Out.print(bag(heap, 2)? == bag(heap, 3)?)
     let lone = Lone.Only("a")
     let rect = Shape.Rect(min: Vec2(x: 1.0, y: 2.0), side: 3)
     Out.print("${Shape.Circle(2.0)} ${rect} ${Shape.Empty} ${lone}")
-    Out.print(Tree.Named(name: String.from(heap, "n"), of: rect))
+    Out.print(Tree.Named(name: String.from(heap, "n")?, of: rect))
     Out.print(rect == rect)
     Out.print(rect == Shape.Rect(min: Vec2(x: 1.0, y: 2.0), side: 4))
     Out.print(Shape.Circle(2.0) == Shape.Circle(2.5))
@@ -162,6 +164,7 @@ fn main{Out}(heap: Heap) {
     fields<Kept<Player>>()
     fields<Kept<Tower>>()
     fields<(a: i32)>()
+    Ok(())
 }
 //- src/markers.hype
 pub struct Range { pub min: i32, pub max: i32 }

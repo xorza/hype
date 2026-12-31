@@ -39,13 +39,13 @@ impl Pads {
         name: String,
         reading: &PadReading,
         events: &mut EventQueue,
-    ) -> PadId {
+    ) -> Result<PadId, OutOfMemory> {
         let id = PadId(number: self.number_next)
         self.number_next += 1
-        self.list.push(Pad(id:, queued: *reading, told: PadReading()))
+        self.list.push(Pad(id:, queued: *reading, told: PadReading()))?
         events.push(.PadPlugged(pad: id, name: name.move()))
         push_places(id, reading, events)
-        id
+        Ok(id)
     }
 
     pub fn unplug(self: &mut Self, id: PadId, events: &mut EventQueue) {
@@ -133,14 +133,14 @@ fn push_places(id: PadId, reading: &PadReading, events: &mut EventQueue) {
 
 /// What of the queue is told.
 @when(test)
-fn drain(heap: Heap, pads: &mut Pads, events: &mut EventQueue) -> Vec<Event> {
+fn drain(heap: Heap, pads: &mut Pads, events: &mut EventQueue) -> Result<Vec<Event>, OutOfMemory> {
     mut told = Vec<Event>.new(heap)
     while events.pop() is Some(event) {
         if pads.hear(&event, events) {
-            told.push(event.move())
+            told.push(event.move())?
         }
     }
-    told
+    Ok(told.move())
 }
 
 @when(test)
@@ -148,7 +148,9 @@ fn focused(window: WindowId, is_focused: bool) -> Event {
     Event.Focused(window:, is_focused:)
 }
 
-test "a gamepad is told while a window has the keys, and each change of it once" fn(heap: Heap) {
+test "a gamepad is told while a window has the keys, and each change of it once" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
     let window = WindowId(number: 7)
     mut pads = Pads.new(heap)
     mut events = EventQueue.new(heap)
@@ -156,24 +158,24 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     // The stick is held to the right, and the south button down, as it is plugged in.
     reading.places[0] = 0.5
     reading.are_down[0] = true
-    let id = pads.plug(String.from(heap, "a pad"), &reading, &mut events)
-    let plugged = Event.PadPlugged(pad: id, name: String.from(heap, "a pad"))
-    assert(drain(heap, &mut pads, &mut events).as_slice() == &[plugged.move()])
+    let id = pads.plug(String.from(heap, "a pad")?, &reading, &mut events)?
+    let plugged = Event.PadPlugged(pad: id, name: String.from(heap, "a pad")?)
+    assert(drain(heap, &mut pads, &mut events)?.as_slice() == &[plugged.move()])
     // The keys come. The button is not told as pressed, and that it goes up is no news.
     let moved = |to: f32| { Event.PadMoved(pad: id, axis: .LeftX, to:) }
     events.push(focused(window, true))
-    let told = drain(heap, &mut pads, &mut events)
+    let told = drain(heap, &mut pads, &mut events)?
     assert(told.as_slice() == &[focused(window, true), moved(0.5)])
     reading.are_down[0] = false
     pads.read(id, &reading, &mut events)
-    assert(drain(heap, &mut pads, &mut events).is_empty())
+    assert(drain(heap, &mut pads, &mut events)?.is_empty())
     // Both changes of one reading, and nothing where nothing changed.
     reading.are_down[14] = true
     reading.places[0] = -1.0
     pads.read(id, &reading, &mut events)
     pads.read(id, &reading, &mut events)
     let pressed = |is_down: bool| { Event.PadPressed(pad: id, button: .Guide, is_down:) }
-    assert(drain(heap, &mut pads, &mut events).as_slice() == &[pressed(true), moved(-1.0)])
+    assert(drain(heap, &mut pads, &mut events)?.as_slice() == &[pressed(true), moved(-1.0)])
     // The keys go and come back within one turn, and it moves between the two and after them.
     events.push(focused(window, false))
     reading.places[0] = 0.25
@@ -183,13 +185,13 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     pads.read(id, &reading, &mut events)
     reading.are_down[14] = false
     pads.read(id, &reading, &mut events)
-    let told = drain(heap, &mut pads, &mut events)
+    let told = drain(heap, &mut pads, &mut events)?
     assert(told.as_slice() == &[focused(window, false), focused(window, true), moved(0.75)])
     // Another window that loses them is not the one that has them.
     events.push(focused(WindowId(number: 8), false))
     reading.places[0] = 0.0
     pads.read(id, &reading, &mut events)
-    let told = drain(heap, &mut pads, &mut events)
+    let told = drain(heap, &mut pads, &mut events)?
     assert(told.as_slice() == &[focused(WindowId(number: 8), false), moved(0.0)])
     // The window is closed.
     pads.forget(window)
@@ -197,8 +199,9 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     pads.read(id, &reading, &mut events)
     pads.unplug(id, &mut events)
     pads.unplug(id, &mut events)
-    assert(drain(heap, &mut pads, &mut events).as_slice() == &[.PadUnplugged(id)])
+    assert(drain(heap, &mut pads, &mut events)?.as_slice() == &[.PadUnplugged(id)])
     // A number is given once.
-    let next = pads.plug(String.new(heap), &PadReading(), &mut events)
+    let next = pads.plug(String.new(heap), &PadReading(), &mut events)?
     assert(next.number == id.number + 1)
+    Ok(())
 }
