@@ -41,7 +41,7 @@ static char *wide_text(System *io, Word address) {
     }
     const Text units = terminated_text(io->storage, address, 2);
     const unsigned char *data = (const unsigned char *)units.data;
-    Buffer path = {.arena = &io->scratch};
+    Buffer path = {.arena = &io->scratch.arena};
     for (size_t offset = 0; offset < units.length; offset += 2) {
         uint32_t code = unit_at(data + offset);
         if (code >= 0xd800U && code <= 0xdfffU) {
@@ -128,7 +128,7 @@ static uint64_t create_file(System *io, const Word *args) {
     if (flags & 0x2000000U && action == 3) {
         return inspect_path(io, path);
     }
-    const PathKind kind = path_kind(&io->scratch, path);
+    const PathKind kind = path_kind(&io->scratch.arena, path);
     if (kind == PATH_DIRECTORY) {
         return fail_call(io, IO_IS_FOLDER);
     }
@@ -172,10 +172,10 @@ static void next_entry(System *io, const Word *args, bool first) {
         return;
     }
     HostInfo info = {0};
-    if (!path_info(io, join(&io->scratch, inspected_path(io, file), name), &info)) {
+    if (!path_info(io, join(&io->scratch.arena, inspected_path(io, file), name), &info)) {
         return;
     }
-    Buffer out = {.arena = &io->scratch};
+    Buffer out = {.arena = &io->scratch.arena};
     repeat(&out, 0, 104);
     append_wide(&out, name);
     if (out.length > length) {
@@ -220,7 +220,7 @@ static void change_information(System *io, const Word *args) {
     }
     const char *path = inspected_path(io, file);
     if (path && what == 21 && length == 4 && read_bits(bytes, 4) == 0x13 &&
-        path_kind(&io->scratch, path) != PATH_DIRECTORY) {
+        path_kind(&io->scratch.arena, path) != PATH_DIRECTORY) {
         change_path(io, path, DELETE_FILE);
     } else {
         fail_call(io, IO_UNKNOWN);
@@ -239,7 +239,7 @@ static uint64_t give_path(System *io, const char *path, Word dest, Word length) 
     if (refused(io)) {
         return 0;
     }
-    Buffer out = {.arena = &io->scratch};
+    Buffer out = {.arena = &io->scratch.arena};
     append_wide(&out, path);
     repeat(&out, 0, 2);
     if (out.length / 2 > capacity) {
@@ -334,7 +334,7 @@ bool windows_call(System *io, External call, Word *result) {
             const char *path = wide_text(io, a[0]);
             if (path) {
                 const char *whole =
-                    null_device(path) ? "\\\\.\\NUL" : absolute_path(&io->scratch, path);
+                    null_device(path) ? "\\\\.\\NUL" : absolute_path(&io->scratch.arena, path);
                 result->bits = whole ? give_path(io, whole, a[2], a[1]) : fail_call(io, IO_INVALID);
             }
         } else {

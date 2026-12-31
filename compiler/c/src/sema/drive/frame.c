@@ -29,7 +29,7 @@ struct PathStep {
 typedef struct {
     Checked *checked;
     Arena *arena;
-    Arena scratch;
+    Scratch scratch;
     PathStep *step;
     // Nothing is told: another walk finds what is wrong.
     bool quiet;
@@ -312,7 +312,8 @@ static void add_room(Placing *p, Room room) {
 
 static bool place_locals(Frames *frames, Placing *p, Function *f) {
     RunFrame *run = p->run;
-    const Local **locals = (const Local **)NEW(&frames->scratch, const Local *, f->mir->count);
+    const Local **locals =
+        (const Local **)NEW(&frames->scratch.arena, const Local *, f->mir->count);
     for (const Local *l = f->mir->locals; l; l = l->next) {
         locals[l->slot] = l;
     }
@@ -453,13 +454,13 @@ static bool make_frame(Frames *frames, Function *f) {
             run->waits[nth++] = (Wait){.block = b};
         }
     }
-    const Held held = held_over_waits(&frames->scratch, f);
+    const Held held = held_over_waits(&frames->scratch.arena, f);
     const size_t count = mir->count + run->wait_count;
     Placing p = {.run = run,
                  .held = &held,
                  .whole = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES),
-                 .rooms = NEW(&frames->scratch, Room, count),
-                 .taken = NEW(&frames->scratch, Room, count + 1)};
+                 .rooms = NEW(&frames->scratch.arena, Room, count),
+                 .taken = NEW(&frames->scratch.arena, Room, count + 1)};
     Room result = {.kind = ROOM_RESULT, .layout = layout_of(f->result)};
     if (!extend_frame(&p.whole, result.layout, &result.start)) {
         return too_large(frames, f);
@@ -501,12 +502,12 @@ static bool frame(Frames *frames, Function *f) {
     *mir->run = (RunFrame){0};
     PathStep step = {.outer = frames->step, .function = f, .at = f->node};
     frames->step = &step;
-    const ArenaMark mark = arena_mark(&frames->scratch);
+    const ScratchMark mark = scratch_mark(&frames->scratch);
     const bool ok = make_frame(frames, f);
     if (!ok) {
         mir->run->layout.state = TOO_LARGE;
     }
-    arena_rewind(&frames->scratch, mark);
+    scratch_rewind(&frames->scratch, mark);
     frames->step = step.outer;
     return ok;
 }
@@ -579,7 +580,7 @@ void lay_out_frames(Checked *checked) {
     Arena *arena = checked->program->arena;
     Frames frames = {.checked = checked,
                      .arena = arena,
-                     .scratch = {.memory = arena->memory},
+                     .scratch.arena = {.memory = arena->memory},
                      .quiet = checked->several};
     frames.settled_tail = &frames.settled;
     bool right = true;
@@ -603,7 +604,7 @@ void lay_out_frames(Checked *checked) {
                 }
             }
         }
-        arena_clear(&frames.scratch);
+        arena_clear(&frames.scratch.arena);
         return;
     }
     for (Function *f = checked->reached; f; f = f->next_reached) {
@@ -627,5 +628,5 @@ void lay_out_frames(Checked *checked) {
             set_table_layout(checked, t);
         }
     }
-    arena_clear(&frames.scratch);
+    arena_clear(&frames.scratch.arena);
 }

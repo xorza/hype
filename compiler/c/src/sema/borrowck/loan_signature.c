@@ -253,7 +253,7 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
             return;
         }
     }
-    Violation *v = NEW(loans->arena, Violation, 1);
+    Violation *v = NEW(loans->scratch, Violation, 1);
     *v = (Violation){.from = from,
                      .owner = owner,
                      .hidden = hidden,
@@ -413,12 +413,11 @@ static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
 
 typedef struct {
     Signature signature;
-    Arena *scratch;
     ClosureTie *ties;
 } ClosureTies;
 static void tie(ClosureTies *t, ClosureRegion longer, ClosureRegion shorter) {
     const ClosureTie *next = t->ties;
-    t->ties = NEW(t->scratch, ClosureTie, 1);
+    t->ties = NEW(t->signature.loans->scratch, ClosureTie, 1);
     *t->ties = (ClosureTie){.longer = longer, .shorter = shorter, .next = next};
 }
 static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
@@ -445,9 +444,8 @@ static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
 
 // How the closure relates its regions, and what it hides there, for the body it is written in: that
 // one says what each is of, and its signature has to show it.
-const ClosureTie *given_ties(Loans *loans, Arena *scratch) {
-    ClosureTies t = {.signature = {.loans = loans, .contract = body_contract(loans->function)},
-                     .scratch = scratch};
+const ClosureTie *given_ties(Loans *loans) {
+    ClosureTies t = {.signature = {.loans = loans, .contract = body_contract(loans->function)}};
     for (size_t i = 0; i <= loans->function->arity; ++i) {
         for (size_t j = 0; j < loans->locals[i].count; ++j) {
             Lifetime *region = &loans->locals[i].regions[j];
@@ -488,7 +486,7 @@ static void result_reaches(Signature s, const Violation *told, const Reached **p
             return;
         }
     }
-    Reached *reached = NEW(loans->arena, Reached, 1);
+    Reached *reached = NEW(loans->scratch, Reached, 1);
     *reached = (Reached){.region = shorter, .owner = owner, .next = *prior};
     *prior = reached;
     const char *text =

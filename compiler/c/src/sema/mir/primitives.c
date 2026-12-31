@@ -22,12 +22,12 @@
 #include <string.h>
 
 static Operand literal_text(Builder *b, const Expr *call, Type type, Text text) {
-    Expr *e = new_expr(b->arena, call->node, LITERAL, type, NULL);
+    Expr *e = new_expr(b->storage, call->node, LITERAL, type, NULL);
     e->value.text = text;
     return operand(b, e);
 }
 static Operand panic_place(Builder *b, const Expr *call, Type type) {
-    Buffer text = {.arena = b->arena};
+    Buffer text = {.arena = b->storage};
     write_location(&text, b->function, call);
     write_string(&text, ": panic: ");
     return literal_text(b, call, type, (Text){.data = text.data, .length = text.length});
@@ -37,7 +37,7 @@ static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand sid
     emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){side}, .dest = copy, .at = call});
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, side.type);
     const size_t slot = local(b, ref, NULL);
-    const Expr *at = new_expr(b->arena, call->node, BORROW, ref, source);
+    const Expr *at = new_expr(b->storage, call->node, BORROW, ref, source);
     emit(b, (Instruction){.kind = ADDRESS,
                           .args = (Operand[1]){{.type = side.type, .slot = copy}},
                           .dest = slot,
@@ -53,16 +53,16 @@ static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand si
         side = lent_copy(b, call, source, side);
     }
     Trait *show = object_bound(*element_of(target))->trait;
-    Bound goal = {.trait = show, .args = fresh_arguments(b->arena, show->generics)};
+    Bound goal = {.trait = show, .args = fresh_arguments(b->storage, show->generics)};
     goal.args.args[0].type = shown;
     if (select_impl(b->checked->program->arena, &goal).kind == MISSING) {
-        const char *name = combine(b->arena, "`", compared.name, "`, which has no `Show`");
+        const char *name = combine(b->storage, "`", compared.name, "`, which has no `Show`");
         const Type str = reference_to(b->checked->program->arena, SHARED_REF, primitive("Str"));
         side = lent_copy(b, call, source,
                          literal_text(b, call, str, (Text){.data = name, .length = strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
-    const Expr *at = new_expr(b->arena, call->node, ERASE, target, source);
+    const Expr *at = new_expr(b->storage, call->node, ERASE, target, source);
     emit(b, (Instruction){.kind = ERASE_TYPE, .args = (Operand[1]){side}, .dest = slot, .at = at});
     return (Operand){.type = target, .slot = slot};
 }
@@ -84,7 +84,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     const size_t holds = local(b, cond->type, NULL);
     Operand *sides = NULL;
     if (left->kind == TAKE || right->kind == TAKE) {
-        sides = NEW(b->arena, Operand, 2);
+        sides = NEW(b->storage, Operand, 2);
         sides[0] = in_temp(b, left);
         sides[1] = in_temp(b, right);
     } else {
@@ -117,7 +117,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     Cleanup *mark = b->cleanup;
     static const char *const operators[] = {"==", "!=", "<", "<=", ">", ">="};
     const char *name = operators[op - V_EQ];
-    Operand *args = NEW(b->arena, Operand, 4);
+    Operand *args = NEW(b->storage, Operand, 4);
     args[0] = panic_place(b, call, fail->params[0].type);
     args[1] =
         literal_text(b, call, fail->params[1].type, (Text){.data = name, .length = strlen(name)});
@@ -158,7 +158,7 @@ typedef struct {
 static void add_file(Builder *b, FileTexts *to, const char *path, Text source) {
     const Text parts[2] = {{.data = path, .length = strlen(path)}, source};
     for (size_t i = 0; i < 2; i++) {
-        Expr *part = new_expr(b->arena, to->call->node, LITERAL, to->text, NULL);
+        Expr *part = new_expr(b->storage, to->call->node, LITERAL, to->text, NULL);
         part->value.text = parts[i];
         *to->tail = part;
         to->tail = &part->next;
@@ -174,32 +174,33 @@ static Operand library_files(Builder *b, const Expr *call) {
         if (!p) {
             continue;
         }
-        const char *folder = combine(b->arena, library_label(which), "/", "");
-        add_file(b, &texts, combine(b->arena, folder, "package.hon", ""),
+        const char *folder = combine(b->storage, library_label(which), "/", "");
+        add_file(b, &texts, combine(b->storage, folder, "package.hon", ""),
                  p->manifest.syntax.file.text);
-        const char *source = combine(b->arena, folder, "src/", "");
+        const char *source = combine(b->storage, folder, "src/", "");
         for (const Module *m = p->modules; m; m = m->next) {
             // The options have the file of the manifest.
             if (m->syntax == &p->manifest.syntax) {
                 continue;
             }
-            add_file(b, &texts, combine(b->arena, source, m->name, ".hype"), m->syntax->file.text);
+            add_file(b, &texts, combine(b->storage, source, m->name, ".hype"),
+                     m->syntax->file.text);
         }
     }
     const Argument length = {.type = primitive("usize"), .bits = texts.count};
     Expr *array =
-        new_expr(b->arena, call->node, ARRAY, array_of(b->arena, texts.text, length), files);
-    Expr *lent = new_expr(b->arena, call->node, BORROW,
+        new_expr(b->storage, call->node, ARRAY, array_of(b->storage, texts.text, length), files);
+    Expr *lent = new_expr(b->storage, call->node, BORROW,
                           reference_to(b->checked->program->arena, SHARED_REF, array->type), array);
-    Expr *slice = new_expr(b->arena, call->node, UNSIZE, call->type, lent);
+    Expr *slice = new_expr(b->storage, call->node, UNSIZE, call->type, lent);
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, call->type);
     const size_t slot = local(b, ref, NULL);
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = new_expr(b->arena, call->node, BORROW, ref, slice),
+                          .at = new_expr(b->storage, call->node, BORROW, ref, slice),
                           .dest = slot,
                           .args = (Operand[1]){{.type = call->type, .slot = SIZE_MAX}},
                           .data.constant = promote(b->checked, slice)});
-    return pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
+    return pointed_to(b->storage, (Operand){.type = ref, .slot = slot});
 }
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
@@ -218,7 +219,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         const char *name = op == TARGET_OS ? os_variant(target.os) : arch_variant(target.arch);
         const Variant *variant = variant_named(record_if_any(expr->type), name);
         assert(variant && !variant->count);
-        Expr *value = new_expr(b->arena, expr->node, VARIANT, expr->type, NULL);
+        Expr *value = new_expr(b->storage, expr->node, VARIANT, expr->type, NULL);
         value->value.variant = variant;
         into(b, value, dest);
         return true;
@@ -268,17 +269,17 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         break;
     case SEQ_LEN:
         i.kind = LENGTH;
-        args[0] = pointed_to(b->arena, args[0]);
+        args[0] = pointed_to(b->storage, args[0]);
         break;
     case PTR_READ:
         i.kind = COPY;
-        args[0] = pointed_to(b->arena, args[0]);
+        args[0] = pointed_to(b->storage, args[0]);
         break;
     case PTR_DROP:
-        destroy(b, pointed_to(b->arena, args[0]), expr);
+        destroy(b, pointed_to(b->storage, args[0]), expr);
         return true;
     case PTR_WRITE: {
-        const Operand target = pointed_to(b->arena, args[0]);
+        const Operand target = pointed_to(b->storage, args[0]);
         args[0] = args[1];
         i.kind = COPY;
         i.dest = target.slot;
@@ -297,7 +298,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         return true;
     }
     case FORGET: {
-        const size_t slot = add_local(b->arena, b->mir, args[0].type, NULL);
+        const size_t slot = add_local(b->storage, b->mir, args[0].type, NULL);
         emit(b, (Instruction){.kind = LIVE, .dest = slot});
         emit(b,
              (Instruction){.kind = COPY, .args = (Operand[1]){args[0]}, .dest = slot, .at = expr});
@@ -309,7 +310,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         if (!panic || panic->invalid || panic->arity != 2) {
             return false;
         }
-        Operand *params = NEW(b->arena, Operand, 2);
+        Operand *params = NEW(b->storage, Operand, 2);
         params[0] = panic_place(b, expr, panic->params[0].type);
         params[1] = args[0];
         BasicBlock *next = fresh(b);

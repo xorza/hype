@@ -37,7 +37,6 @@ struct Outside {
 
 typedef struct {
     Loans *loans;
-    Arena *scratch;
     Outside *outside;
     ClosureUse *found, *told;
 } Withs;
@@ -48,7 +47,7 @@ static bool permitted(const Function *f, const Trait *effect) {
 
 static void through(Withs *w, Call *call, const Lifetime *region) {
     if (region && region != &w->loans->constant) {
-        Via *v = NEW(w->scratch, Via, 1);
+        Via *v = NEW(w->loans->scratch, Via, 1);
         *v = (Via){.region = region, .next = call->via};
         call->via = v;
     }
@@ -63,12 +62,12 @@ static void remember(Withs *w, const Trait *effect, Call call) {
         o = o->next;
     }
     if (!o) {
-        o = NEW(w->scratch, Outside, 1);
+        o = NEW(w->loans->scratch, Outside, 1);
         *o = (Outside){.effect = effect, .next = w->outside};
         w->outside = o;
     }
     call.next = o->calls;
-    o->calls = NEW(w->scratch, Call, 1);
+    o->calls = NEW(w->loans->scratch, Call, 1);
     *o->calls = call;
 }
 
@@ -84,7 +83,7 @@ static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t s
         if (arg.slot == SIZE_MAX) {
             continue;
         }
-        const EffectHold *held = effect_holds(w->scratch, loans->function, effect, arg.type);
+        const EffectHold *held = effect_holds(w->loans->scratch, loans->function, effect, arg.type);
         for (const EffectHold *h = held; h; h = h->next) {
             if (h->region == SIZE_MAX) {
                 call.parameter = true;
@@ -108,7 +107,7 @@ static void installed(Withs *w, const Installed *i) {
         }
         Call call = {.at = i->at};
         const Type type = i->binding->type;
-        const EffectHold *held = effect_holds(w->scratch, loans->function, effect, type);
+        const EffectHold *held = effect_holds(w->loans->scratch, loans->function, effect, type);
         for (const EffectHold *h = held; h; h = h->next) {
             if (h->region == SIZE_MAX) {
                 call.parameter = true;
@@ -191,7 +190,7 @@ static bool recorded(Withs *w, ClosureUse **list, ClosureUse use) {
         }
     }
     use.next = *list;
-    *list = NEW(w->scratch, ClosureUse, 1);
+    *list = NEW(w->loans->scratch, ClosureUse, 1);
     **list = use;
     return false;
 }
@@ -296,7 +295,7 @@ static void inputs(Withs *w, const Outside *o) {
         const bool captures = f->enclosing && !j;
         const Type type = captures ? without_reference(b->type) : b->type;
         const size_t offset = captures && reference(b->type) ? 1U : 0U;
-        const EffectHold *held = effect_holds(w->scratch, f, o->effect, type);
+        const EffectHold *held = effect_holds(w->loans->scratch, f, o->effect, type);
         for (const EffectHold *h = held; h; h = h->next) {
             if (h->region == SIZE_MAX) {
                 continue;
@@ -322,7 +321,7 @@ static void through_parameters(Withs *w, const Outside *o) {
     const ClosureUse param = {.kind = ASK_PARAMETER};
     for (Loan *loan = loans->first; loan; loan = loan->next) {
         const Operand arg = loan->made->instruction->args[0];
-        const EffectHold *held = effect_holds(w->scratch, f, o->effect, arg.type);
+        const EffectHold *held = effect_holds(w->loans->scratch, f, o->effect, arg.type);
         for (const EffectHold *h = held; h; h = h->next) {
             if (h->region == SIZE_MAX) {
                 trace(w, o, &loan->lifetime, param);
@@ -356,9 +355,9 @@ static void through_parameters(Withs *w, const Outside *o) {
     }
 }
 
-const ClosureUse *check_withs(Loans *loans, Arena *scratch) {
+const ClosureUse *check_withs(Loans *loans) {
     const Function *f = loans->function;
-    Withs w = {.loans = loans, .scratch = scratch};
+    Withs w = {.loans = loans};
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             loans->at = i;
@@ -373,9 +372,9 @@ const ClosureUse *check_withs(Loans *loans, Arena *scratch) {
         installed(&w, i);
     }
     for (Outside *o = w.outside; o; o = o->next) {
-        bool *holders = NEW(scratch, bool, f->mir->count);
+        bool *holders = NEW(loans->scratch, bool, f->mir->count);
         for (const Local *l = f->mir->locals; l; l = l->next) {
-            holders[l->slot] = effect_holds(scratch, f, o->effect, l->type) != NULL;
+            holders[l->slot] = effect_holds(loans->scratch, f, o->effect, l->type) != NULL;
         }
         o->holders = holders;
         inputs(&w, o);

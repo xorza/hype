@@ -394,7 +394,7 @@ static size_t hash_goal(Generics g) {
     return hash % CACHE_BUCKETS;
 }
 
-const Selection *known_solution(const Bound *goal) {
+static const Selection *known_solution(const Bound *goal) {
     const Trait *t = goal->trait;
     if (t->solutions) {
         for (const Solution *e = t->solutions[hash_goal(goal->args)]; e; e = e->next) {

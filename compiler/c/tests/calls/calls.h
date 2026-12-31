@@ -34,7 +34,7 @@ typedef struct {
     HostArguments arguments;
     HostRuntime host;
     FileSlot *files;
-    Arena scratch;
+    Scratch scratch;
     char *room;
     CallError error;
     Word mac_error;

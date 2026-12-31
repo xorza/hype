@@ -64,7 +64,7 @@ static void strings(Syntax *s, Grammar grammar, Buffer *out) {
     append(out, (Text){.data = found.data, .length = found.length});
 }
 
-static int answer_all(Arena *arena, const Buffer *input, Answer answer) {
+static int answer_all(Memory *memory, const Buffer *input, Answer answer) {
     for (size_t at = 0; at < input->length;) {
         const char *line = input->data + at;
         const char *end = memchr(line, '\n', input->length - at);
@@ -81,17 +81,17 @@ static int answer_all(Arena *arena, const Buffer *input, Answer answer) {
         if (length > input->length - at) {
             return EXIT_FAILURE;
         }
-        const ArenaMark mark = arena_mark(arena);
-        const char *name = copy_text(arena, (Text){.data = path, .length = (size_t)(end - path)});
+        Arena own = {.memory = memory};
+        const char *name = copy_text(&own, (Text){.data = path, .length = (size_t)(end - path)});
         Syntax s = {
-            .arena = arena,
-            .file = source_make(arena, name, (Text){.data = input->data + at, .length = length})};
-        Buffer out = {.arena = arena};
+            .arena = &own,
+            .file = source_make(&own, name, (Text){.data = input->data + at, .length = length})};
+        Buffer out = {.arena = &own};
         answer(&s, *line == 'h' ? HON : MODULE, &out);
         if (fwrite(out.data, 1, out.length, stdout) != out.length) {
             return EXIT_FAILURE;
         }
-        arena_rewind(arena, mark);
+        arena_clear(&own);
         at += length;
     }
     return fflush(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
     if (args.count == 2 && read_stream(stdin, &input) == INPUT_OK) {
         for (size_t i = 0; i < sizeof answers / sizeof *answers; ++i) {
             if (!strcmp(args.values[1], answers[i].name)) {
-                status = answer_all(&arena, &input, answers[i].answer);
+                status = answer_all(&memory, &input, answers[i].answer);
             }
         }
     }

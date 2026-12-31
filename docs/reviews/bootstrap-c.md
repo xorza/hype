@@ -71,19 +71,6 @@ Instruction ── at ──> Expr                          Instruction
 `Operand`, `Projection` and the switch are half tagged in the same way, and "nothing runs here" is said in two. From the last come blocks that Hype's MIR does not
 have.
 
-## 1.6 The arena of the program is scratch paper too
-
-Five passes mark the program's arena, work in it and take it back. What anybody interns in between would dangle, so whoever interns calls `arena_keep` first, which turns
-the taking back off with no word. Six places that keep something do not call it. None is reached inside a mark today, which took reading 15 files to see.
-
-It costs an answer already: `match_projection` may not ask the solver, so what a lifetime is depends on what the solver was asked before.
-
-```
-before                                              after
-Program ── owns Arena: results, caches, and         Program ── owns Arena: only grows
-           marks of five passes, `arena_keep`       Checked ── owns scratch: marked and taken back
-```
-
 ## 1.9 Work grows faster than the program
 
 Measured on `check`, in seconds. Both have the second.
@@ -157,13 +144,9 @@ BasicBlock *successor(const Instruction *end, size_t nth);
 Instruction *emit(Builder *b, Instruction value);             // asserts that a block is open
 ```
 
-### Base, source and code
+### Source and code
 
 ```c
-// base/arena.h: `arena_keep` and `kept` go. Only an arena that holds nothing lasting is marked.
-ArenaMark arena_mark(const Arena *scratch);
-void arena_rewind(Arena *scratch, ArenaMark mark);            // always takes back
-
 // source/diagnostic.h, out of `syntax/token.h`
 typedef struct { const Source *file; Span span; const char *text; } Note;
 typedef struct { …; Span span; const char *text; const Note *notes; size_t note_count; } Problem;   // `text` is never NULL
@@ -188,7 +171,6 @@ main
    ├─ owns Package ── owns Module ── owns Syntax ── owns Problem
    │  └─ borrows Manifest of a Node, which the graph keeps as long as the program
    └─ owns Checked
-      ├─ owns Arena scratch: marked and taken back
       ├─ owns Progress, and the lists that wait for a step
       ├─ owns Item ── owns Record | Trait | Constant | Function
       │  ├─ Constant, Parameter, Association ── own KeptType
@@ -249,14 +231,6 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 11: scratch arenas
-
-`base/arena.*`, `borrowck/`, `mir/{moves,lower}.c`, `check/{coverage,inference}.c`, `driver/`.
-
-- [ ] `Checked.scratch`, and each of the marks on it: `moves.c:462`, `lower.c:1195`, `inference.c:472`, `coverage.c:130`, `loans.c:385`, then `driver/program.c` and `driver/windows.c`.
-- [ ] `match_projection` asks the solver. `known_solution` goes, 3% of a check.
-- [ ] `arena_keep` goes. `arena_mark` asserts that the arena is no program's. `Builder.arena` is named `storage`.
-
 ## Batch 12: MIR says what it does
 
 `mir/`, and its readers in `borrowck/`, `machine/`, `drive/`, `codegen/`. The dumps stay the same, byte for byte.
@@ -270,7 +244,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 ## Batch 13: the inside of the borrow checker
 
-`borrowck/`, `types/regions.c`. After 11 and 12.
+`borrowck/`, `types/regions.c`. After 12.
 
 - [ ] Design where the regions of a type lie, which ten places write out by hand, and the graph's two lives: built, then asked.
 - [ ] A search has its own state, so asking changes no graph. `Loans.at` becomes an argument.
@@ -315,6 +289,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 ## Changed
 
+- **`Checked` has no scratch arena**: each pass has one of its own on the stack of who runs it, as five had already. One that is marked is a `Scratch`, so a mark on the program's arena does not compile, where the plan had an assert.
 - **The order of the folders of `sema` was found by a least cut** over what each function uses, with a price for each that moves and for each that is called from below: some 4,000 lines and eight functions called from below, where the plan had some 5,300 and ten. So `program` stands before `value`, as numbers have types here, the solver of `same_regions.c` and the makers of a program's start stay where they are, and computing a value lies in `drive/compute.c`, as it runs every stage.
 - **The data of the program is two headers, `program/ty.h` and `program/checked.h`**, as a trait, an item and a function hold one another: a header for each would leave half of them unknown to who includes one. The names of HIR's and MIR's types stand with these, so the data names them by their tags.
 - **clang-tidy holds each file to include what it uses**, by `misc-include-cleaner`, which the plan did not have. Without it an include that is brought by another hides which folder a file needs.

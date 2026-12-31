@@ -55,14 +55,14 @@ static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length
     if (!real) {
         return 0;
     }
-    const char *out = to_posix(&io->scratch, real);
+    const char *out = to_posix(&io->scratch.arena, real);
     const size_t size = strlen(out);
     const size_t bytes = size < length ? size : (size_t)length;
     fill_bytes(io, dest, (Text){.data = out, .length = bytes});
     return bytes;
 }
 static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
-    Buffer out = {.arena = &io->scratch};
+    Buffer out = {.arena = &io->scratch.arena};
     const char *name = next_name(io, file);
     for (; name; name = next_name(io, file)) {
         const size_t bytes = strlen(name);

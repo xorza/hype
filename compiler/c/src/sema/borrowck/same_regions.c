@@ -72,7 +72,7 @@ struct Composite {
     Composite *next;
 };
 typedef struct {
-    Arena *arena;
+    Arena *arena, *scratch;
     Composite *groups;
     size_t count;
     Goal *known, *pending;
@@ -85,7 +85,7 @@ typedef struct {
 enum { GOALS_MAX = 1024 };
 
 static Class *add(Classes *c) {
-    Class *p = NEW(c->arena, Class, 1);
+    Class *p = NEW(c->scratch, Class, 1);
     *p = (Class){.size = 1, .id = c->count++, .root = {.argument = SIZE_MAX}};
     *c->tail = p;
     c->tail = &p->next;
@@ -126,10 +126,10 @@ static bool merge(Class *a, Class *b) {
 }
 
 static Environment environment(Classes *c, Generics args) {
-    ArgumentRegions *regions = NEW(c->arena, ArgumentRegions, args.count);
+    ArgumentRegions *regions = NEW(c->scratch, ArgumentRegions, args.count);
     for (size_t i = 0; i < args.count; ++i) {
         const size_t count = region_count(args.args[i].type);
-        Class **items = (Class **)NEW(c->arena, Class *, count);
+        Class **items = (Class **)NEW(c->scratch, Class *, count);
         for (size_t j = 0; j < count; ++j) {
             items[j] = NULL;
         }
@@ -151,12 +151,12 @@ static Environment roots(Classes *c, Generics args) {
     return env;
 }
 
-static void include_part(Arena *arena, Part **set, Class *p) {
+static void include_part(Arena *scratch, Part **set, Class *p) {
     while (*set && (*set)->value->id < p->id) {
         set = &(*set)->next;
     }
     if (!*set || (*set)->value != p) {
-        Part *part = NEW(arena, Part, 1);
+        Part *part = NEW(scratch, Part, 1);
         *part = (Part){.value = p, .next = *set};
         *set = part;
     }
@@ -183,7 +183,7 @@ static Class *every(Classes *c, SourceRegion source, Part *parts) {
     Class *group = add(c);
     group->parts = parts;
     group->constant = !parts;
-    Composite *e = NEW(c->arena, Composite, 1);
+    Composite *e = NEW(c->scratch, Composite, 1);
     *e = (Composite){.parameter = source.parameter,
                      .type = source.associated,
                      .position = source.position,
@@ -203,7 +203,7 @@ static Class *from_region(Classes *c, Environment env, SourceRegion source, Goal
         p->at_impl = goal->use == ASSOCIATED;
         return p;
     }
-    SourceRegion found = mapped_region(c->arena, source, env.args);
+    SourceRegion found = mapped_region(c->scratch, source, env.args);
     Part *parts = NULL;
     for (const SourceRegion *p = &found; p; p = p->next) {
         if (!p->parameter) {
@@ -223,10 +223,10 @@ static Class *from_region(Classes *c, Environment env, SourceRegion source, Goal
         }
         if (part->parts) {
             for (const Part *q = part->parts; q; q = q->next) {
-                include_part(c->arena, &parts, q->value);
+                include_part(c->scratch, &parts, q->value);
             }
         } else {
-            include_part(c->arena, &parts, part);
+            include_part(c->scratch, &parts, part);
         }
     }
     return every(c, source, parts);
@@ -275,7 +275,7 @@ static Goal *instantiate(Classes *c, Environment env, const Bound *bound, Requir
             args.args[i].type = substitute(c->arena, env.args, a.type);
         }
     }
-    Goal *goal = NEW(c->arena, Goal, 1);
+    Goal *goal = NEW(c->scratch, Goal, 1);
     *goal = (Goal){.bound = *bound, .env = environment(c, args), .use = use};
     goal->bound.args = args;
     for (size_t i = 0; i < args.count; ++i) {
@@ -389,7 +389,7 @@ static void dynamic_goal(Classes *c, const Goal *goal, Type type) {
         for (size_t j = 1; j < args.count; ++j) {
             args.args[j] = object->args.args[j];
         }
-        Goal *held = NEW(c->arena, Goal, 1);
+        Goal *held = NEW(c->scratch, Goal, 1);
         *held = (Goal){.bound = *object, .env = environment(c, args), .use = ERASED};
         held->bound.args = args;
         const ArgumentRegions own = goal->env.regions[0];
@@ -492,12 +492,13 @@ static void report_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *
     diagnose(s, problem);
 }
 
-static void hold_regions(Arena *arena, const Implementation *impl, const Association *assoc) {
+static void hold_regions(Arena *arena, Arena *scratch, const Implementation *impl,
+                         const Association *assoc) {
     for (const Bound *bound = assoc->declared_bounds; bound; bound = bound->next) {
         if (bound->inherited) {
             continue;
         }
-        Classes classes = {.arena = arena, .remaining = GOALS_MAX};
+        Classes classes = {.arena = arena, .scratch = scratch, .remaining = GOALS_MAX};
         classes.tail = &classes.first;
         const Environment env = roots(&classes, impl->header.args);
         Goal *goal = instantiate(&classes, env, bound, REQUIRED, assoc->given.type);
@@ -510,13 +511,16 @@ static void hold_regions(Arena *arena, const Implementation *impl, const Associa
     }
 }
 void check_associated_regions(const Checked *checked) {
+    Arena *arena = checked->program->arena;
+    Arena scratch = {.memory = arena->memory};
     for (const Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
         for (const Association *a = impl->associated; a; a = a->next) {
             if (a->meets_bounds) {
-                hold_regions(checked->program->arena, impl, a);
+                hold_regions(arena, &scratch, impl, a);
             }
         }
     }
+    arena_clear(&scratch);
 }
 
 Contract body_contract(const Function *f) {
@@ -546,7 +550,7 @@ static void record(Plan *plan, Classes *classes, Environment env, const Instruct
         for (size_t pos = 0; pos < count; ++pos) {
             const Class *of = leader(env.regions[arg].items[pos]);
             if (of->constant || of->root.argument != arg || of->root.position != pos) {
-                RegionJoin *join = NEW(classes->arena, RegionJoin, 1);
+                RegionJoin *join = NEW(classes->scratch, RegionJoin, 1);
                 *join = (RegionJoin){.at = i,
                                      .left = of->root,
                                      .right = {.argument = arg, .position = pos},
@@ -569,7 +573,8 @@ static void plan_call(Plan *plan, Generics arguments, const Instruction *i) {
     if (!constrained) {
         return;
     }
-    Classes c = {.arena = plan->loans->arena, .remaining = GOALS_MAX};
+    Classes c = {
+        .arena = plan->loans->arena, .scratch = plan->loans->scratch, .remaining = GOALS_MAX};
     c.tail = &c.first;
     const Environment env = roots(&c, arguments);
     parameter_goals(&c, env, REQUIRED);
@@ -587,7 +592,8 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
         !object_bound(object)->trait->supers) {
         return;
     }
-    Classes c = {.arena = plan->loans->arena, .remaining = GOALS_MAX};
+    Classes c = {
+        .arena = plan->loans->arena, .scratch = plan->loans->scratch, .remaining = GOALS_MAX};
     c.tail = &c.first;
     Bound need = *object_bound(object);
     need.args = fresh_arguments(c.arena, object_bound(object)->args);
@@ -615,8 +621,6 @@ static bool made_record(const Instruction *i) {
     return (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) && !is_closure(type);
 }
 
-// Impl selection interns types in the program arena. Finish it before the
-// per-body lifetime graph starts using the arena as temporary storage.
 void plan_regions(Loans *loans) {
     Plan plan = {.loans = loans, .tail = &loans->joins};
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {

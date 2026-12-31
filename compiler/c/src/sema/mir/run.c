@@ -25,7 +25,7 @@ typedef struct {
 } Run;
 
 static Operand temp_slot(Run *r, Type type) {
-    return (Operand){.type = type, .slot = add_local(r->b.arena, r->b.mir, type, NULL)};
+    return (Operand){.type = type, .slot = add_local(r->b.storage, r->b.mir, type, NULL)};
 }
 
 static Operand number(Type type, uint64_t value) {
@@ -33,13 +33,13 @@ static Operand number(Type type, uint64_t value) {
 }
 
 static Operand part(Run *r, Operand base, size_t offset, Type type) {
-    Projection *path = NEW(r->b.arena, Projection, 1);
+    Projection *path = NEW(r->b.storage, Projection, 1);
     *path = (Projection){.kind = BYTE_PATH, .parent = base.field, .offset = offset};
     return (Operand){.slot = base.slot, .field = path, .type = type};
 }
 
 static Operand room(Run *r, Operand frame, size_t offset, Type type) {
-    return part(r, pointed_to(r->b.arena, frame), offset, type);
+    return part(r, pointed_to(r->b.storage, frame), offset, type);
 }
 
 static void assign(Run *r, Operand dest, Operand source) {
@@ -54,7 +54,7 @@ static void assign(Run *r, Operand dest, Operand source) {
 
 static Operand address(Run *r, Operand source) {
     const Type pointer = r->signature->params[0].type;
-    const Expr *at = new_expr(r->b.arena, r->at->node, BORROW, pointer, NULL);
+    const Expr *at = new_expr(r->b.storage, r->at->node, BORROW, pointer, NULL);
     Operand dest = temp_slot(r, pointer);
     emit(&r->b, (Instruction){.kind = ADDRESS, .dest = dest.slot, .args = &source, .at = at});
     return dest;
@@ -74,8 +74,8 @@ static Operand closure_room(Run *r, Operand job) {
                               .args = &job,
                               .at = r->at,
                               .data.constant = TABLE_ROOM});
-    Operand bytes = pointed_to(r->b.arena, part(r, job, 0, ptr));
-    Projection *index = NEW(r->b.arena, Projection, 1);
+    Operand bytes = pointed_to(r->b.storage, part(r, job, 0, ptr));
+    Projection *index = NEW(r->b.storage, Projection, 1);
     *index = (Projection){.kind = INDEX_PATH,
                           .parent = bytes.field,
                           .container = ptr,
@@ -97,7 +97,7 @@ static Operand virtual_job(Run *r, Type type, Operand frame, Operand table) {
 }
 
 static void poll(Run *r, Function *f, size_t method, Operand job, size_t dest) {
-    Operand *args = NEW(r->b.arena, Operand, 2);
+    Operand *args = NEW(r->b.storage, Operand, 2);
     args[0] = job;
     args[1] = r->task;
     BasicBlock *after = fresh(&r->b);
@@ -113,8 +113,8 @@ static void poll(Run *r, Function *f, size_t method, Operand job, size_t dest) {
 
 static void run_intrinsic(Run *r, Function *f) {
     Builder *b = &r->b;
-    r->at = new_expr(b->arena, f->node, CALL, f->result, NULL);
-    add_local(b->arena, b->mir, f->result, NULL);
+    r->at = new_expr(b->storage, f->node, CALL, f->result, NULL);
+    add_local(b->storage, b->mir, f->result, NULL);
     Operand job = temp_slot(r, f->params[0].type);
     if (f->intrinsic == RESUME) {
         r->task = temp_slot(r, f->params[1].type);
@@ -254,7 +254,7 @@ static const Projection *remap_path(Run *r, const Projection *root, const Projec
     if (!path) {
         return root;
     }
-    Projection *copy = NEW(r->b.arena, Projection, 1);
+    Projection *copy = NEW(r->b.storage, Projection, 1);
     *copy = *path;
     copy->parent = remap_path(r, root, path->parent);
     if (path->kind == INDEX_PATH || path->kind == RANGE_PATH) {
@@ -322,8 +322,8 @@ static void run_body(Run *r, const Mir *source) {
     RunFrame *run = source->run;
     b->mir->run = run;
     r->homes = NEW(&b->scratch, Operand, source->count);
-    r->at = new_expr(b->arena, b->function->node, CALL, r->signature->result, NULL);
-    add_local(b->arena, b->mir, r->signature->result, NULL);
+    r->at = new_expr(b->storage, b->function->node, CALL, r->signature->result, NULL);
+    add_local(b->storage, b->mir, r->signature->result, NULL);
     r->frame = temp_slot(r, r->signature->params[0].type);
     r->task = temp_slot(r, r->signature->params[1].type);
     for (const Local *local = source->locals; local; local = local->next) {
@@ -332,14 +332,14 @@ static void run_body(Run *r, const Mir *source) {
         if (spot.storage == IN_FRAME) {
             *home = room(r, r->frame, spot.offset, local->type);
         } else if (spot.storage == INDIRECT_PARAM || spot.storage == INDIRECT_ON_STACK) {
-            const Type pointer = reference_to(b->arena, MUT_REF, local->type);
+            const Type pointer = reference_to(b->storage, MUT_REF, local->type);
             const Operand at = spot.storage == INDIRECT_PARAM
                                    ? room(r, r->frame, spot.offset, pointer)
                                    : temp_slot(r, pointer);
-            *home = pointed_to(b->arena, at);
+            *home = pointed_to(b->storage, at);
         } else {
             *home = (Operand){.type = local->type,
-                              .slot = add_local(b->arena, b->mir, local->type, local->name)};
+                              .slot = add_local(b->storage, b->mir, local->type, local->name)};
         }
     }
     place(b, fresh(b));
@@ -351,7 +351,7 @@ static void run_body(Run *r, const Mir *source) {
         for (size_t j = 0; j < run->wait_count; ++j) {
             r->resumes[j] = fresh(b);
             if (j) {
-                *tail = NEW(b->arena, SwitchCase, 1);
+                *tail = NEW(b->storage, SwitchCase, 1);
                 **tail = (SwitchCase){.value = j + 1, .target = r->resumes[j]};
                 tail = &(*tail)->next;
             }
@@ -367,7 +367,7 @@ static void run_body(Run *r, const Mir *source) {
         const Spot spot = run->locals[j];
         const Operand home = r->homes[j];
         if (spot.storage == INDIRECT_ON_STACK) {
-            const Type pointer = reference_to(b->arena, MUT_REF, home.type);
+            const Type pointer = reference_to(b->storage, MUT_REF, home.type);
             assign(r, (Operand){.type = pointer, .slot = home.slot},
                    room(r, r->frame, spot.offset, pointer));
         } else if (!home.field) {
@@ -408,7 +408,7 @@ void lower_runs(Checked *checked) {
         }
         Mir *m = NEW(arena, Mir, 1);
         *m = (Mir){0};
-        Run r = {.b = {.arena = arena,
+        Run r = {.b = {.storage = arena,
                        .scratch = {.memory = arena->memory},
                        .mir = m,
                        .function = f,

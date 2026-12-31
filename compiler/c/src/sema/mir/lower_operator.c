@@ -29,7 +29,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3] = {0};
     for (size_t i = 0; i < 3; ++i) {
-        Expr *variant = new_expr(b->arena, call->at->node, VARIANT, result, NULL);
+        Expr *variant = new_expr(b->storage, call->at->node, VARIANT, result, NULL);
         variant->value.variant = &record_of(result)->variants[i];
         outcomes[i] = assign_operator(
             b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
@@ -37,7 +37,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     const Type boolean = primitive("bool");
     BasicBlock *otherwise = outcomes[2];
     for (size_t i = 2; i > 0; --i) {
-        const size_t slot = add_local(b->arena, b->mir, boolean, NULL);
+        const size_t slot = add_local(b->storage, b->mir, boolean, NULL);
         BasicBlock *test = fresh(b);
         place(b, test);
         emit(b, (Instruction){.kind = CALCULATE,
@@ -73,7 +73,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return lower_show(checked, mir, call);
     }
     const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
-    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
+    Builder builder = {.storage = arena, .mir = mir, .checked = checked};
     if (lang == LI_INTO_ITERATOR) {
         if (call->data.call->arity != 1 || !equals(name, "into_iter")) {
             return false;
@@ -126,7 +126,7 @@ void operator_method_body(Checked *checked, Function *f) {
     }
     Mir *mir = NEW(arena, Mir, 1);
     *mir = (Mir){0};
-    Builder b = {.arena = arena, .mir = mir, .checked = checked, .function = f};
+    Builder b = {.storage = arena, .mir = mir, .checked = checked, .function = f};
     add_local(arena, mir, f->result, NULL);
     Operand *args = NEW(arena, Operand, f->arity);
     for (size_t j = 0; j < f->arity; j++) {

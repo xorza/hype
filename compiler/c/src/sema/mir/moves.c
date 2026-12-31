@@ -102,7 +102,7 @@ static Effect *effect(Scan *scan, Path *path) {
     if (old && old->block->id >= scan->first_block) {
         return old;
     }
-    Effect *current = NEW(scan->flow->arena, Effect, 1);
+    Effect *current = NEW(scan->flow->scratch, Effect, 1);
     *current = (Effect){.block = scan->block, .previous = old};
     path->effects = current;
     return current;
@@ -211,8 +211,8 @@ static void write_place(Scan *scan, const Instruction *i) {
 }
 // A call or a drop ends a MIR block. Along a chain with one way in and out,
 // only the first read and the last change of each path reach another block.
-static const bool *chain_starts(Arena *arena, const Mir *mir) {
-    bool *starts = NEW(arena, bool, mir->block_count);
+static const bool *chain_starts(Arena *scratch, const Mir *mir) {
+    bool *starts = NEW(scratch, bool, mir->block_count);
     memset(starts, 0, mir->block_count * sizeof(bool));
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         const Instruction *end = b->last;
@@ -272,8 +272,8 @@ static void successors(Work *work, Edge edge) {
 static void propagate(Scan *scan) {
     Flow *flow = scan->flow;
     const Mir *mir = flow->function->mir;
-    Work work = {.entries = NEW(flow->arena, BlockState, mir->block_count),
-                 .queue = NEW(flow->arena, Edge, mir->block_count)};
+    Work work = {.entries = NEW(flow->scratch, BlockState, mir->block_count),
+                 .queue = NEW(flow->scratch, Edge, mir->block_count)};
     memset(work.entries, 0, mir->block_count * sizeof(BlockState));
     for (size_t index = 0; index < flow->count; ++index) {
         const size_t slot = flow->paths[index]->local->slot;
@@ -395,14 +395,12 @@ static void report_destroyed(const Function *f) {
 void check_moves(Flow *flow, FlowStage stage) {
     Function *f = flow->function;
     const Mir *mir = f->mir;
-    Arena *arena = flow->arena;
     const size_t before = f->module->syntax->error_count;
     if (stage != DROP_CHOSEN) {
         report_destroyed(f);
     }
     collect_paths(flow);
-    const ArenaMark mark = arena_mark(arena);
-    const bool *starts = chain_starts(arena, mir);
+    const bool *starts = chain_starts(flow->scratch, mir);
     Scan scan = {.flow = flow, .syntax = f->module->syntax};
     for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
         if (starts[scan.block->id]) {
@@ -411,7 +409,6 @@ void check_moves(Flow *flow, FlowStage stage) {
         scan_block(&scan);
     }
     propagate(&scan);
-    arena_rewind(arena, mark);
     if (stage != DROP_CHOSEN) {
         for (const MovedUse *use = scan.missing; use; use = use->next) {
             report_move(scan.syntax, use);

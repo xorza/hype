@@ -18,7 +18,8 @@ struct LoopTargets {
     Cleanup *mark;
 };
 typedef struct {
-    Arena *arena;
+    // Where the MIR lies, which may go before the program does.
+    Arena *storage;
     Arena scratch;
     Mir *mir;
     const Function *function;

@@ -20,7 +20,7 @@
 #include <assert.h>
 
 Lifetime *new_lifetimes(Loans *loans, size_t count) {
-    Lifetime *values = NEW(loans->arena, Lifetime, count);
+    Lifetime *values = NEW(loans->scratch, Lifetime, count);
     for (size_t i = 0; i < count; ++i) {
         values[i] = (Lifetime){.slot = SIZE_MAX, .position = i};
     }
@@ -29,7 +29,7 @@ Lifetime *new_lifetimes(Loans *loans, size_t count) {
 
 static void append_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter,
                               const Instruction *at) {
-    Constraint *edge = NEW(loans->arena, Constraint, 1);
+    Constraint *edge = NEW(loans->scratch, Constraint, 1);
     *edge = (Constraint){.shorter = shorter, .at = at};
     if (longer->last) {
         longer->last->next = edge;
@@ -47,7 +47,7 @@ void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Ins
         append_constraint(loans, longer, shorter, at);
         return;
     }
-    Constraint *promise = NEW(loans->arena, Constraint, 1);
+    Constraint *promise = NEW(loans->scratch, Constraint, 1);
     *promise = (Constraint){.shorter = shorter, .next = longer->guarantees};
     longer->guarantees = promise;
 }
@@ -66,7 +66,7 @@ Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, siz
     while (field && position != SIZE_MAX) {
         if (field->kind == FIELD_PATH) {
             const SourceRegion of =
-                field_regions(loans->arena, field->container, field->member, position);
+                field_regions(loans->scratch, field->container, field->member, position);
             position = of.position;
             if (of.next) {
                 Lifetime *first = place_lifetime(loans, slot, field->parent, position);
@@ -141,7 +141,7 @@ static void borrow_place(Loans *loans, Point *point) {
             field = p->parent;
         }
     }
-    Loan *loan = NEW(loans->arena, Loan, 1);
+    Loan *loan = NEW(loans->scratch, Loan, 1);
     *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point, .field = field};
     *loans->tail = loan;
     loans->tail = &loan->next;
@@ -374,7 +374,7 @@ static bool uses_references(const Mir *mir) {
 static void prepare(Loans *loans) {
     const Function *f = loans->function;
     const Mir *mir = f->mir;
-    loans->locals = NEW(loans->arena, LocalInfo, mir->count);
+    loans->locals = NEW(loans->scratch, LocalInfo, mir->count);
     for (const Local *l = mir->locals; l; l = l->next) {
         const size_t count = region_count(l->type);
         LocalInfo *info = &loans->locals[l->slot];
@@ -393,7 +393,7 @@ static void prepare(Loans *loans) {
         }
     }
     const Function *root = f->enclosing ? f->enclosing : f;
-    loans->params = NEW(loans->arena, ParamRegion, root->generics.count);
+    loans->params = NEW(loans->scratch, ParamRegion, root->generics.count);
     for (size_t k = 0; k < root->generics.count; ++k) {
         const Parameter *p = root->generics.params[k];
         if (!p->node || p->node->kind != N_TYPE_PARAM ||
@@ -407,7 +407,6 @@ static void prepare(Loans *loans) {
 
 void check_loans(const Flow *paths) {
     Function *f = paths->function;
-    Arena *arena = paths->arena;
     if (!f->body || (f->origin && !f->origin->reflecting)) {
         return;
     }
@@ -415,12 +414,14 @@ void check_loans(const Flow *paths) {
         f->facts = &no_facts;
         return;
     }
-    Loans loans = {
-        .arena = arena, .function = f, .syntax = f->module->syntax, .constant = {.slot = SIZE_MAX}};
+    Loans loans = {.arena = paths->arena,
+                   .scratch = paths->scratch,
+                   .function = f,
+                   .syntax = f->module->syntax,
+                   .constant = {.slot = SIZE_MAX}};
     loans.tail = &loans.first;
     const size_t before = loans.syntax->error_count;
     plan_regions(&loans);
-    const ArenaMark mark = arena_mark(arena);
     prepare(&loans);
     liveness(&loans, paths->drops);
     for (size_t j = 0; j < f->mir->block_count; ++j) {
@@ -430,16 +431,16 @@ void check_loans(const Flow *paths) {
             constrain(&loans, &block->points[n]);
         }
     }
-    const ClosureTie *ties = f->enclosing ? given_ties(&loans, paths->scratch) : NULL;
+    const ClosureTie *ties = f->enclosing ? given_ties(&loans) : NULL;
     check_signature(&loans);
-    const ClosureUse *uses = check_withs(&loans, paths->scratch);
+    const ClosureUse *uses = check_withs(&loans);
     assert(!loans.joins);
     check_access(&loans);
     check_kept_pointers(&loans);
     if (loans.syntax->error_count != before) {
         f->invalid = true;
     } else {
-        arena_rewind(arena, mark);
+        Arena *arena = paths->arena;
         ClosureFacts *facts = NEW(arena, ClosureFacts, 1);
         *facts = (ClosureFacts){0};
         for (const ClosureUse *use = uses; use; use = use->next) {

@@ -23,7 +23,7 @@
 static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next);
 
 static Operand temporary(Builder *b, Type type) {
-    const size_t slot = add_local(b->arena, b->mir, type, NULL);
+    const size_t slot = add_local(b->storage, b->mir, type, NULL);
     return (Operand){.type = type, .slot = slot};
 }
 static Operand count(size_t value) {
@@ -34,18 +34,18 @@ static BasicBlock *call_with_address(Builder *b, Function *callee, Type paramete
                                      BasicBlock *next) {
     BasicBlock *first = fresh(b);
     place(b, first);
-    Operand *arg = NEW(b->arena, Operand, 1);
-    const Type reference = reference_to(b->arena, MUT_REF, value.type);
+    Operand *arg = NEW(b->storage, Operand, 1);
+    const Type reference = reference_to(b->storage, MUT_REF, value.type);
     *arg = temporary(b, reference);
     arg->moving = true;
-    const Expr *borrow = new_expr(b->arena, b->body->node, BORROW, reference, NULL);
+    const Expr *borrow = new_expr(b->storage, b->body->node, BORROW, reference, NULL);
     emit(b, (Instruction){
                 .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
     if (parameter.kind == MUT_PTR) {
         Operand *lent = arg;
-        arg = NEW(b->arena, Operand, 1);
+        arg = NEW(b->storage, Operand, 1);
         *arg = temporary(b, parameter);
-        const Expr *at = new_expr(b->arena, b->body->node, TO_POINTER, parameter, NULL);
+        const Expr *at = new_expr(b->storage, b->body->node, TO_POINTER, parameter, NULL);
         emit(b, (Instruction){.kind = CAST, .args = lent, .at = at, .dest = arg->slot});
     }
     const Operand dest = temporary(b, callee->result);
@@ -95,10 +95,11 @@ static BasicBlock *end_part(Builder *b, Operand value, BasicBlock *next) {
     if (!drop || take_parts(value.type, &left)) {
         return end_value(b, value, next);
     }
-    const Generics g = fresh_arguments(b->arena, drop->generics);
+    Arena *arena = b->checked->program->arena;
+    const Generics g = fresh_arguments(arena, drop->generics);
     g.args[0].type = value.type;
-    return call_with_address(b, function_instance(b->arena, drop, g),
-                             reference_to(b->arena, MUT_PTR, value.type), value, next);
+    return call_with_address(b, function_instance(arena, drop, g),
+                             reference_to(b->storage, MUT_PTR, value.type), value, next);
 }
 static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     const Type sequence = values.type;
@@ -128,7 +129,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                           .args = (Operand[2]){index, count(1)},
                           .at = b->body});
     jump(b, test);
-    Projection *at = NEW(b->arena, Projection, 1);
+    Projection *at = NEW(b->storage, Projection, 1);
     *at = (Projection){
         .kind = INDEX_PATH, .container = sequence, .start = index.slot, .parent = values.field};
     branch->target =
@@ -152,7 +153,7 @@ static BasicBlock *end_fields(Builder *b, Operand value, size_t start, size_t le
     for (size_t j = start + length; j > start; j--) {
         const Member *field = &fields[j - 1];
         if (may_destroy(field->type)) {
-            Operand part = project(b->arena, value, field);
+            Operand part = project(b->storage, value, field);
             part.moving = false;
             next = end_part(b, part, next);
         }
@@ -173,7 +174,7 @@ static BasicBlock *end_variant(Builder *b, Operand value, BasicBlock *next) {
             end.target = then;
             end.data.branch->value = v->index;
         } else {
-            *tail = NEW(b->arena, SwitchCase, 1);
+            *tail = NEW(b->storage, SwitchCase, 1);
             **tail = (SwitchCase){.value = v->index, .target = then};
             tail = &(*tail)->next;
         }
@@ -200,10 +201,11 @@ static Function *destructor(Builder *b, Type type) {
     if (!trait || trait->generics.count != 1) {
         return NULL;
     }
+    Arena *arena = b->checked->program->arena;
     Argument arg = {.type = type};
     const Bound goal = {.trait = trait,
                         .args = {.params = trait->generics.params, .args = &arg, .count = 1}};
-    const Selection found = select_impl(b->arena, &goal);
+    const Selection found = select_impl(arena, &goal);
     if (!found.impl) {
         return NULL;
     }
@@ -216,7 +218,7 @@ static Function *destructor(Builder *b, Type type) {
         method->result.kind != UNIT || method->generics.count != found.args.count) {
         return NULL;
     }
-    return function_instance(b->arena, method, found.args);
+    return function_instance(arena, method, found.args);
 }
 static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
     const Type type = value.type;
@@ -230,10 +232,10 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
         }
         BasicBlock *first = fresh(b);
         place(b, first);
-        Operand *arg = NEW(b->arena, Operand, 1);
+        Operand *arg = NEW(b->storage, Operand, 1);
         if (value.field && value.field->kind == DEREF_PATH) {
             value.field = value.field->parent;
-            value.type = reference_to(b->arena, MUT_PTR, value.type);
+            value.type = reference_to(b->storage, MUT_PTR, value.type);
         }
         *arg = value;
         Function *method = b->checked->lang.items[LI_DESTROY]->value.trait->methods;
@@ -263,10 +265,10 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
 }
 void expand_destructors(Checked *checked, Function *f) {
     Mir *mir = f->mir;
-    Builder b = {.arena = checked->program->arena, .checked = checked, .function = f, .mir = mir};
+    Builder b = {.storage = checked->program->arena, .checked = checked, .function = f, .mir = mir};
     b.body = f->body;
     if (!b.body) {
-        b.body = new_expr(b.arena, f->node, BLOCK, f->result, NULL);
+        b.body = new_expr(b.storage, f->node, BLOCK, f->result, NULL);
     }
     BasicBlock *last = mir->end;
     for (BasicBlock *block = mir->blocks; block; block = block->next) {
@@ -285,7 +287,7 @@ void drop_method(Checked *checked, Function *drop) {
     Arena *arena = checked->program->arena;
     drop->mir = NEW(arena, Mir, 1);
     *drop->mir = (Mir){0};
-    Builder b = {.arena = arena, .checked = checked, .function = drop, .mir = drop->mir};
+    Builder b = {.storage = arena, .checked = checked, .function = drop, .mir = drop->mir};
     (void)temporary(&b, drop->result);
     const Operand ptr = temporary(&b, drop->params->type);
     place(&b, fresh(&b));

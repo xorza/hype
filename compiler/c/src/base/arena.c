@@ -84,14 +84,6 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
     return &c->data[c->remaining];
 }
 
-ArenaMark arena_mark(const Arena *arena) {
-    return (ArenaMark){.head = arena->head,
-                       .remaining = arena->head ? arena->head->remaining : 0,
-                       .kept = arena->kept};
-}
-void arena_keep(Arena *arena) {
-    ++arena->kept;
-}
 static void free_after(Arena *arena, const Chunk *last) {
     while (arena->head != last) {
         Chunk *previous = arena->head->previous;
@@ -115,11 +107,12 @@ void arena_adopt(Arena *to, Arena *from) {
 void arena_clear(Arena *arena) {
     free_after(arena, NULL);
 }
-void arena_rewind(Arena *arena, ArenaMark mark) {
-    if (arena->kept != mark.kept) {
-        return;
-    }
-    free_after(arena, mark.head);
+ScratchMark scratch_mark(const Scratch *scratch) {
+    const Chunk *head = scratch->arena.head;
+    return (ScratchMark){.head = scratch->arena.head, .remaining = head ? head->remaining : 0};
+}
+void scratch_rewind(Scratch *scratch, ScratchMark mark) {
+    free_after(&scratch->arena, mark.head);
     if (mark.head) {
         hide(&mark.head->data[mark.head->remaining], mark.remaining - mark.head->remaining);
         mark.head->remaining = mark.remaining;

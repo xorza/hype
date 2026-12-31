@@ -373,15 +373,15 @@ static void order_packages(Program *program) {
         bool ready;
     } Visit;
     typedef enum { NEW_PACKAGE, OPEN, DONE } State;
-    const ArenaMark mark = arena_mark(program->arena);
+    Arena scratch = {.memory = program->arena->memory};
     size_t capacity = program->package_count + LIBRARY_COUNT;
     for (const Package *p = program->packages; p; p = p->next) {
         for (const Import *edge = p->imports; edge; edge = edge->next) {
             ++capacity;
         }
     }
-    State *states = NEW(program->arena, State, program->package_count);
-    Visit *stack = NEW(program->arena, Visit, capacity);
+    State *states = NEW(&scratch, State, program->package_count);
+    Visit *stack = NEW(&scratch, Visit, capacity);
     size_t count = program->package_count;
     for (Package *p = program->packages; p; p = p->next) {
         states[p->index] = NEW_PACKAGE;
@@ -412,7 +412,7 @@ static void order_packages(Program *program) {
         }
     }
     *tail = NULL;
-    arena_rewind(program->arena, mark);
+    arena_clear(&scratch);
 }
 
 static int by_rank(const void *a, const void *b) {
@@ -432,8 +432,8 @@ static int by_rank(const void *a, const void *b) {
 
 // The order is `Rank`'s in `driver/src/package_texts.hype`, which says why it is so.
 static void rank_packages(Program *program) {
-    const ArenaMark mark = arena_mark(program->arena);
-    Package **ranked = (Package **)NEW(program->arena, Package *, program->package_count);
+    Arena scratch = {.memory = program->arena->memory};
+    Package **ranked = (Package **)NEW(&scratch, Package *, program->package_count);
     size_t count = 0;
     for (Package *p = program->packages; p; p = p->next) {
         ranked[count++] = p;
@@ -446,7 +446,7 @@ static void rank_packages(Program *program) {
         tail = &ranked[i]->next;
     }
     *tail = NULL;
-    arena_rewind(program->arena, mark);
+    arena_clear(&scratch);
 }
 
 static bool has_workspace(const Program *program, const Workspace *workspace) {

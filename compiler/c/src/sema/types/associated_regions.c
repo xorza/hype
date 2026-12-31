@@ -102,9 +102,9 @@ static SourceRegion through_object(SourceRegion source, Generics args) {
     return through_bound(param, source, owner, object_bound(of->type));
 }
 
-static bool match_projection(Arena *arena, const Parameter *param, Generics args,
-                             Selection *match) {
+static bool match_projection(const Parameter *param, Generics args, Selection *match) {
     Bound goal = *projection_goal(param);
+    Arena *arena = goal.trait->checked->program->arena;
     const Generics pattern = goal.args;
     goal.args = fresh_arguments(arena, pattern);
     for (size_t i = 0; i < pattern.count; ++i) {
@@ -119,23 +119,13 @@ static bool match_projection(Arena *arena, const Parameter *param, Generics args
         }
         goal.args.args[i] = *actual;
     }
-    const Selection *selected = known_solution(&goal);
-    if (selected && selected->impl) {
-        *match = *selected;
-        return true;
-    }
-    for (const Implementation *impl = goal.trait->impls; impl; impl = impl->next) {
-        if (same_arguments(impl->header.args, goal.args)) {
-            *match = (Selection){.impl = impl, .args = impl->generics};
-            return true;
-        }
-    }
-    return false;
+    *match = select_impl(arena, &goal);
+    return match->impl != NULL;
 }
 
 // Each reference written by an impl may come from any reference its header
 // writes. A substituted parameter instead keeps the position in its argument.
-static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, size_t depth) {
+static SourceRegion map_at(Arena *scratch, SourceRegion source, Generics args, size_t depth) {
     const Parameter *param = source.parameter;
     if (!param || !param->projection) {
         return source;
@@ -146,19 +136,19 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     }
     enum { PROJECTIONS_MAX = 32 };
     Selection match = {0};
-    if (depth == PROJECTIONS_MAX || !match_projection(arena, param, args, &match)) {
-        return without_impl(arena, source, args);
+    if (depth == PROJECTIONS_MAX || !match_projection(param, args, &match)) {
+        return without_impl(scratch, source, args);
     }
     const Association *binding = projection_binding(param, match.impl);
     if (!binding) {
-        return without_impl(arena, source, args);
+        return without_impl(scratch, source, args);
     }
     const SourceRegion part =
         declared_region(binding->given.type, source.associated, source.position);
-    const SourceRegion value = map_at(arena, part, match.args, depth + 1);
+    const SourceRegion value = map_at(scratch, part, match.args, depth + 1);
     const Generics header = match.impl->header.args;
     const Generics goal = projection_goal(param)->args;
-    Sources set = {.arena = arena, .first = {.position = SIZE_MAX}};
+    Sources set = {.arena = scratch, .first = {.position = SIZE_MAX}};
     for (size_t i = 0; i < header.count; ++i) {
         const Parameter *p = parameter_if_any(goal.args[i].type);
         if (!p) {
@@ -181,6 +171,6 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     }
     return set.first;
 }
-SourceRegion mapped_region(Arena *arena, SourceRegion source, Generics args) {
-    return map_at(arena, source, args, 0);
+SourceRegion mapped_region(Arena *scratch, SourceRegion source, Generics args) {
+    return map_at(scratch, source, args, 0);
 }

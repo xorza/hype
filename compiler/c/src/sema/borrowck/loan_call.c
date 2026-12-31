@@ -68,7 +68,7 @@ typedef struct {
 // through an invariant argument can therefore reach every other occurrence.
 static InstanceRegions instance_regions(Loans *loans, Contract contract, const Instruction *call) {
     const Generics args = contract.arguments;
-    Lifetime **groups = (Lifetime **)NEW(loans->arena, Lifetime *, args.count);
+    Lifetime **groups = (Lifetime **)NEW(loans->scratch, Lifetime *, args.count);
     for (size_t i = 0; i < args.count; ++i) {
         const size_t count = region_count(args.args[i].type);
         groups[i] = count ? new_lifetimes(loans, count) : NULL;
@@ -110,7 +110,7 @@ static void relate_declared(InstanceRegions instance, Type pattern, Operand oper
     const size_t count = region_count(operand.type);
     for (size_t j = 0; j < count; ++j) {
         const SourceRegion source =
-            mapped_region(loans->arena, declared_region(pattern, operand.type, j), args);
+            mapped_region(loans->scratch, declared_region(pattern, operand.type, j), args);
         const RegionInfo info = region_info(operand.type, j);
         Lifetime *own = argument_lifetime(loans, operand, j);
         if (!source.parameter && source.position != SIZE_MAX) {

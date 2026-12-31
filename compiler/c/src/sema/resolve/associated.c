@@ -1,5 +1,4 @@
 #include "associated.h"
-#include "base/arena.h"
 #include "checker.h"
 #include "circle.h"
 #include "context.h"
@@ -33,8 +32,6 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     }
     if (!kept->is_read) {
         Module *m = impl->module;
-        Arena *arena = m->syntax->arena;
-        arena_keep(arena);
         kept->name = assoc->name;
         kept->module = m;
         kept->at = token_of(assoc->node, R_NAME)->span;

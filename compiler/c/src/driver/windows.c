@@ -265,29 +265,30 @@ bool win_path_error(wchar_t *path, DWORD error) {
 }
 
 FILE *open_input(Arena *arena, const char *path) {
-    const ArenaMark mark = arena_mark(arena);
-    wchar_t *name = win_path(arena, path);
+    Arena scratch = {.memory = arena->memory};
+    wchar_t *name = win_path(&scratch, path);
     FILE *file = NULL;
     if (name && _wfopen_s(&file, name, L"rb") == ENOENT) {
         win_path_error(name, ERROR_PATH_NOT_FOUND);
     }
     const int saved = errno;
-    arena_rewind(arena, mark);
+    arena_clear(&scratch);
     errno = saved;
     return file;
 }
 
 PathKind path_kind(Arena *arena, const char *path) {
-    const ArenaMark mark = arena_mark(arena);
-    wchar_t *name = win_path(arena, path);
+    Arena scratch = {.memory = arena->memory};
+    wchar_t *name = win_path(&scratch, path);
     if (!name) {
+        arena_clear(&scratch);
         return PATH_ERROR;
     }
     const DWORD attrs = GetFileAttributesW(name);
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         win_path_error(name, GetLastError());
     }
-    arena_rewind(arena, mark);
+    arena_clear(&scratch);
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         return errno == ENOENT || errno == ENOTDIR ? PATH_MISSING : PATH_ERROR;
     }

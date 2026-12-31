@@ -51,7 +51,7 @@ static void hold(Keeping *k, size_t holder, const Instruction *lent) {
             return;
         }
     }
-    Held *held = NEW(k->loans->arena, Held, 1);
+    Held *held = NEW(k->loans->scratch, Held, 1);
     *held = (Held){.holder = holder, .lent = lent};
     *k->tail = held;
     k->tail = &held->next;
@@ -149,7 +149,8 @@ void check_kept_pointers(Loans *loans) {
         return;
     }
     Keeping k = {.loans = loans,
-                 .lent = (const Instruction **)NEW(loans->arena, const Instruction *, mir->count)};
+                 .lent =
+                     (const Instruction **)NEW(loans->scratch, const Instruction *, mir->count)};
     for (size_t j = 0; j < mir->count; j++) {
         k.lent[j] = NULL;
     }

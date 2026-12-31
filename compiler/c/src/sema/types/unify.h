@@ -35,7 +35,7 @@ Argument resolve_value(Argument arg);
 bool open_argument(Argument arg);
 bool open_arguments(Generics args);
 Type resolve_type(Arena *arena, Type type);
-bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
+bool overlapping_headers(Memory *memory, const Implementation *a, const Implementation *b);
 bool written_alike(Type a, Type b);
 bool equate(Arena *arena, Type left, Type right);
 bool holds_error(Type type, size_t depth);

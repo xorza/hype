@@ -3,4 +3,4 @@
 #include "regions.h"
 #include "sema/program/ty.h"
 
-SourceRegion mapped_region(Arena *arena, SourceRegion source, Generics args);
+SourceRegion mapped_region(Arena *scratch, SourceRegion source, Generics args);

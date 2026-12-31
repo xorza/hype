@@ -21,7 +21,7 @@ static void next_entry(System *io, const Word *args) {
     const uint64_t file = number(io, args[0]);
     const char *name = next_name(io, file);
     if (name) {
-        Buffer out = {.arena = &io->scratch};
+        Buffer out = {.arena = &io->scratch.arena};
         repeat(&out, 0, 20);
         repeat(&out, (int)posix_kind(io, file, name), 1);
         write_string(&out, name);
@@ -108,7 +108,7 @@ bool mac_call(System *io, External call, Word *result) {
     } else if (returns_integer(call, "usize") && named(call, "realpath", 2)) {
         const char *real = real_path(io, posix_path(io, a[0]));
         if (real) {
-            const char *path = to_posix(&io->scratch, real);
+            const char *path = to_posix(&io->scratch.arena, real);
             fill_bytes(io, a[1], (Text){.data = path, .length = strlen(path) + 1});
             result->bits = 1;
         }

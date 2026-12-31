@@ -82,7 +82,9 @@ typedef struct {
 } ParamRegion;
 
 typedef struct {
-    Arena *arena;
+    // What outlives the check lies in `arena`, types among it, and all that it works on in the
+    // other.
+    Arena *arena, *scratch;
     Function *function;
     LocalInfo *locals;
     Region *regions;

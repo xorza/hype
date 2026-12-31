@@ -141,7 +141,7 @@ static void check_overlap(Checker *c, const Implementation *impl) {
             named_record(owner)->item != named_record(peer)->item) {
             continue;
         }
-        if (overlapping_headers(c->arena, other, impl)) {
+        if (overlapping_headers(c->arena->memory, other, impl)) {
             diagnose(
                 c->syntax,
                 (Problem){.span = span_of(header->at),
@@ -161,7 +161,7 @@ static bool already_iterates(Checker *c, const Implementation *impl) {
     if (header->args.count == 1 && iterator && iterator->value.trait &&
         iterator->value.trait->generics.count == 1) {
         for (const Implementation *it = iterator->value.trait->impls; it; it = it->next) {
-            if (overlapping_headers(c->arena, it, impl)) {
+            if (overlapping_headers(c->arena->memory, it, impl)) {
                 diagnose(
                     c->syntax,
                     (Problem){
@@ -309,7 +309,7 @@ static void check_object_impl(Checker *c, const Implementation *impl) {
             for (size_t i = 1; b->trait == trait && i < own.header.args.count; ++i) {
                 own.header.args.args[i] = b->args.args[i];
             }
-            if (b->trait == trait && overlapping_headers(c->arena, impl, &own)) {
+            if (b->trait == trait && overlapping_headers(c->arena->memory, impl, &own)) {
                 const char *start = combine(c->arena, "`", owner.name, "` has `");
                 const char *name = copy_text(c->arena, span_text(c->syntax, span_of(at)));
                 check_error(c, at,

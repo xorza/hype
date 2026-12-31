@@ -65,7 +65,7 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     Arena *arena = checked->program->arena;
-    Builder b = {.arena = arena, .mir = mir, .checked = checked};
+    Builder b = {.storage = arena, .mir = mir, .checked = checked};
     BasicBlock *block = fresh(&b);
     place(&b, block);
     const Node *node = call->at->node;

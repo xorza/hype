@@ -245,7 +245,7 @@ static void access_place(Visit visit, size_t slot, const Projection *field, cons
         }
         tail = &(*tail)->next;
     }
-    *tail = NEW(visit.loans->arena, Conflict, 1);
+    *tail = NEW(visit.loans->scratch, Conflict, 1);
     **tail = (Conflict){.loan = visit.loan, .at = at, .how = how};
 }
 
@@ -365,7 +365,8 @@ void check_access(Loans *loans) {
     }
     // Only the initial visit starts inside a block. Each entry can be reached
     // first with a reservation and once more with the loan activated.
-    Point **queue = (Point **)NEW(loans->arena, Point *, 1 + 2 * loans->function->mir->block_count);
+    Point **queue =
+        (Point **)NEW(loans->scratch, Point *, 1 + 2 * loans->function->mir->block_count);
     for (Loan *loan = loans->first; loan; loan = loan->next) {
         lifetime(loans, loan);
         Visit v = {.loans = loans, .loan = loan, .made = loan->made->instruction};

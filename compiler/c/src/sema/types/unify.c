@@ -410,20 +410,20 @@ bool valid_header(const Implementation *impl) {
     return true;
 }
 
-bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b) {
+bool overlapping_headers(Memory *memory, const Implementation *a, const Implementation *b) {
     if (!valid_header(a) || !valid_header(b)) {
         return false;
     }
     // Both sides can bind a parameter, as in `Pair<T, u8>` and `Pair<i32, U>`.
-    const ArenaMark mark = arena_mark(arena);
+    Arena scratch = {.memory = memory};
     Interner unified = {0};
-    const Headers headers = {.left = open_header(arena, a->generics),
-                             .right = open_header(arena, b->generics),
+    const Headers headers = {.left = open_header(&scratch, a->generics),
+                             .right = open_header(&scratch, b->generics),
                              .unified = &unified,
-                             .arena = arena};
+                             .arena = &scratch};
     const Unification mode = {.action = ASSIGN_TYPES, .headers = &headers};
     const bool overlap = unify_arguments(a->header.args, b->header.args, 0, mode);
-    arena_rewind(arena, mark);
+    arena_clear(&scratch);
     return overlap;
 }
 

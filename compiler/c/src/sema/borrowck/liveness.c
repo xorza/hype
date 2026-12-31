@@ -88,7 +88,7 @@ static void uses(Loans *loans, Region *region, const BasicBlock *b, Following *f
             add(&f->scratch, &f->written_in[i->dest], b->id);
         }
     }
-    region->points = NEW(loans->arena, Point, region->count);
+    region->points = NEW(loans->scratch, Point, region->count);
     size_t index = 0;
     for (const Instruction *i = b->first; i; i = i->next) {
         if (i->kind == LIVE) {
@@ -139,7 +139,7 @@ static void follow(const Loans *loans, Following *f) {
 static void keep(Loans *loans, size_t slot, Point *begin, Point *end) {
     if (begin < end) {
         LocalInfo *local = &loans->locals[slot];
-        LiveRange *range = NEW(loans->arena, LiveRange, 1);
+        LiveRange *range = NEW(loans->scratch, LiveRange, 1);
         *range = (LiveRange){.begin = begin, .end = end, .next = local->live};
         local->live = range;
     }
@@ -174,9 +174,9 @@ static void ranges(Loans *loans, size_t id, const Following *f, Point **ends) {
 
 void liveness(Loans *loans, const Drop *drops) {
     const Mir *mir = loans->function->mir;
-    loans->regions = NEW(loans->arena, Region, mir->block_count);
+    loans->regions = NEW(loans->scratch, Region, mir->block_count);
     memset(loans->regions, 0, mir->block_count * sizeof(Region));
-    Following f = {.scratch = {.memory = loans->arena->memory}};
+    Following f = {.scratch = {.memory = loans->scratch->memory}};
     f.read_in = lists(&f.scratch, mir->count);
     f.written_in = lists(&f.scratch, mir->count);
     f.before = lists(&f.scratch, mir->block_count);

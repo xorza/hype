@@ -24,8 +24,8 @@
 #include "syntax/token.h"
 #include <string.h>
 
-static Operand storage(Builder *b, Type type) {
-    return (Operand){.type = type, .slot = add_local(b->arena, b->mir, type, NULL)};
+static Operand temporary(Builder *b, Type type) {
+    return (Operand){.type = type, .slot = add_local(b->storage, b->mir, type, NULL)};
 }
 static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name,
                        Type result) {
@@ -40,13 +40,13 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
                         .mir = NEW(arena, Mir, 1)};
     *start->mir = (Mir){0};
     enqueue(checked, start);
-    *b = (Builder){.arena = arena, .function = start, .mir = start->mir, .checked = checked};
-    (void)storage(b, start->result);
+    *b = (Builder){.storage = arena, .function = start, .mir = start->mir, .checked = checked};
+    (void)temporary(b, start->result);
     place(b, fresh(b));
     return start;
 }
 static Expr *source(Builder *b, ExprKind kind, Type type) {
-    return new_expr(b->arena, b->function->node, kind, type, NULL);
+    return new_expr(b->storage, b->function->node, kind, type, NULL);
 }
 static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlock *next) {
     Expr *at = source(b, CALL, f->result);
@@ -85,7 +85,7 @@ static void lend(Builder *b, Operand value, Operand dest) {
 }
 static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
     const Record *r = record_of(result.type);
-    Operand tag = storage(b, tag_type(r));
+    Operand tag = temporary(b, tag_type(r));
     emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){result}, .dest = tag.slot});
     BasicBlock *ok = fresh(b);
     BasicBlock *err = fresh(b);
@@ -94,19 +94,19 @@ static void fallible(Builder *b, Operand dest, Operand result, Function *failed)
                           .target = ok,
                           .data.branch = &(Branch){.other = err}});
     place(b, ok);
-    success(b, dest, project(b->arena, result, &r->members[0]));
+    success(b, dest, project(b->storage, result, &r->members[0]));
     place(b, err);
-    Operand error = project(b->arena, result, &r->members[1]);
+    Operand error = project(b->storage, result, &r->members[1]);
     error.moving = false;
-    Operand ref = storage(b, reference_to(b->arena, SHARED_REF, error.type));
+    Operand ref = temporary(b, reference_to(b->storage, SHARED_REF, error.type));
     lend(b, error, ref);
-    Operand *shown = NEW(b->arena, Operand, 1);
-    *shown = storage(b, failed->params[0].type);
+    Operand *shown = NEW(b->storage, Operand, 1);
+    *shown = temporary(b, failed->params[0].type);
     emit(b, (Instruction){.kind = ERASE_TYPE,
                           .args = (Operand[1]){ref},
                           .dest = shown->slot,
                           .at = source(b, ERASE, shown->type)});
-    Operand unit = storage(b, failed->result);
+    Operand unit = temporary(b, failed->result);
     BasicBlock *drop = fresh(b);
     invoke(b, failed, shown, unit.slot, drop);
     place(b, drop);
@@ -138,13 +138,13 @@ static Operand text_arg(Builder *b, const char *text, Type type) {
 }
 
 static Operand *one_arg(Builder *b, Operand value) {
-    Operand *arg = NEW(b->arena, Operand, 1);
+    Operand *arg = NEW(b->storage, Operand, 1);
     *arg = value;
     return arg;
 }
 
-static Operand moved_storage(Builder *b, Type type) {
-    Operand value = storage(b, type);
+static Operand moved_temporary(Builder *b, Type type) {
+    Operand value = temporary(b, type);
     value.moving = true;
     return value;
 }
@@ -163,12 +163,12 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     Function *all = begin(&b, checked, entry, name, primitive("u8"));
     Function *make = lang_function(checked, LI_TEST_CASES);
     Function *more = lang_function(checked, LI_NEXT_CASE);
-    const Operand held = storage(&b, make->result);
-    Operand changed = moved_storage(&b, more->params[0].type);
-    const Operand lent = storage(&b, once->params[0].type);
-    const Operand again = storage(&b, more->result);
-    Operand *args = NEW(b.arena, Operand, 3);
-    args[0] = moved_storage(&b, make->params[0].type);
+    const Operand held = temporary(&b, make->result);
+    Operand changed = moved_temporary(&b, more->params[0].type);
+    const Operand lent = temporary(&b, once->params[0].type);
+    const Operand again = temporary(&b, more->result);
+    Operand *args = NEW(b.storage, Operand, 3);
+    args[0] = moved_temporary(&b, make->params[0].type);
     args[1] = text_arg(&b, run->name, make->params[1].type);
     args[2] = (Operand){
         .type = make->params[2].type, .slot = SIZE_MAX, .value = run->count ? run->count : 1};
@@ -205,33 +205,33 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
 }
 
 static void start_call(Builder *b, Function *called, Operand cases, Operand value) {
-    Operand *args = NEW(b->arena, Operand, called->arity);
+    Operand *args = NEW(b->storage, Operand, called->arity);
     for (size_t j = 0; j < called->arity; j++) {
         const Binding *param = &called->params[j];
         const Type type = param->type;
-        args[j] = moved_storage(b, type);
+        args[j] = moved_temporary(b, type);
         if (param->effect) {
             if (cases.slot != SIZE_MAX && same_type(type, cases.type)) {
                 args[j] = cases;
             } else {
-                lend(b, storage(b, *element_of(type)), args[j]);
+                lend(b, temporary(b, *element_of(type)), args[j]);
             }
         } else if (!is_lang(type, LI_HEAP)) {
             Function *make = NULL;
             Operand *given = NULL;
             if (cases.slot != SIZE_MAX) {
                 Function *maker = lang_function(b->checked, LI_MADE_VALUE);
-                Generics types = fresh_arguments(b->arena, maker->generics);
+                Generics types = fresh_arguments(b->storage, maker->generics);
                 types.args[0].type = type;
                 make = instance(b->checked, maker, types);
-                given = NEW(b->arena, Operand, 3);
+                given = NEW(b->storage, Operand, 3);
                 given[1] = text_arg(b, param->name, make->params[1].type);
                 given[2] = cases;
             } else {
                 make = lang_function(b->checked, LI_BENCH_OF);
-                given = NEW(b->arena, Operand, 1);
+                given = NEW(b->storage, Operand, 1);
             }
-            given[0] = moved_storage(b, make->params[0].type);
+            given[0] = moved_temporary(b, make->params[0].type);
             BasicBlock *made = fresh(b);
             invoke(b, make, given, args[j].slot, made);
             place(b, made);
@@ -243,7 +243,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
 }
 
 static Operand start_job(Builder *b, Function *entry, Operand *cases) {
-    Arena *arena = b->arena;
+    Arena *arena = b->storage;
     Checked *checked = b->checked;
     Function *runtime = lang_function(checked, LI_RUNTIME_RUN);
     const Type status_type = primitive("u8");
@@ -278,21 +278,21 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     closure->arity = 1;
     closure->params = NEW(arena, Binding, 1);
     *closure->params = (Binding){.type = reference, .function = closure, .slot = 1};
-    const Operand input = storage(&body, reference);
+    const Operand input = temporary(&body, reference);
     const Operand captures = pointed_to(arena, input);
     const Operand result = project(arena, captures, &env->members[0]);
 
     Operand *fields = NEW(arena, Operand, count);
-    fields[0] = moved_storage(b, lent_status);
+    fields[0] = moved_temporary(b, lent_status);
     if (cases->slot != SIZE_MAX) {
         fields[1] = *cases;
         *cases = project(arena, captures, &env->members[1]);
         cases->moving = false;
     }
-    const Operand made = storage(b, ty);
-    const Operand borrowed = moved_storage(b, reference);
-    Operand *job = one_arg(b, moved_storage(b, runtime->params[0].type));
-    const Operand unit = storage(b, runtime->result);
+    const Operand made = temporary(b, ty);
+    const Operand borrowed = moved_temporary(b, reference);
+    Operand *job = one_arg(b, moved_temporary(b, runtime->params[0].type));
+    const Operand unit = temporary(b, runtime->result);
     const Operand status_value = {.slot = 0, .type = status_type};
     status(b, status_value, 0);
     lend(b, status_value, fields[0]);
@@ -354,7 +354,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
         run->name = combine(arena, module, ": ", copy_text(arena, text));
         if (run->count || run->draws) {
             const Type type = lang_function(checked, LI_MADE_VALUE)->params[2].type;
-            cases = storage(&b, type);
+            cases = temporary(&b, type);
             start->arity = 1;
             start->params = NEW(arena, Binding, 1);
             *start->params = (Binding){.type = type, .function = start, .slot = cases.slot};
@@ -364,7 +364,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (entry->waits) {
         dest = start_job(&b, entry, &cases);
     }
-    Operand value = storage(&b, called->result);
+    Operand value = temporary(&b, called->result);
     start_call(&b, called, cases, value);
     if (result) {
         fallible(&b, dest, value, failed);
@@ -400,7 +400,7 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
     }
     Builder b = {0};
     Function *start = begin(&b, checked, first, "tests.start", primitive("u8"));
-    Operand yes = storage(&b, select->result);
+    Operand yes = temporary(&b, select->result);
     BasicBlock *done = fresh(&b);
     for (size_t i = 0; i < count; ++i) {
         Function *test = runs[i].start;

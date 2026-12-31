@@ -20,7 +20,7 @@
 #include <stdlib.h>
 
 BasicBlock *fresh(Builder *b) {
-    BasicBlock *block = NEW(b->arena, BasicBlock, 1);
+    BasicBlock *block = NEW(b->storage, BasicBlock, 1);
     *block = (BasicBlock){.id = SIZE_MAX};
     return block;
 }
@@ -42,7 +42,7 @@ Instruction *emit(Builder *b, Instruction value) {
         assert(value.at);
         value.dest = local(b, value.at->type, NULL);
     }
-    Instruction *i = make_instruction(b->arena, b->block, value);
+    Instruction *i = make_instruction(b->storage, b->block, value);
     if (i->kind >= INVOKE) {
         b->block = NULL;
     }
@@ -66,7 +66,7 @@ void cleanup(Builder *b, const Local *storage, const Expr *defer) {
 }
 size_t local(Builder *b, Type type, const char *name) {
     assert(type.kind != UNKNOWN);
-    const size_t slot = add_local(b->arena, b->mir, type, name);
+    const size_t slot = add_local(b->storage, b->mir, type, name);
     emit(b, (Instruction){.kind = LIVE, .dest = slot});
     cleanup(b, b->mir->last, NULL);
     return slot;
@@ -137,7 +137,7 @@ static const Binding *place_binding(const Expr *e) {
 static Operand named_data(Builder *b, const Expr *e) {
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, e->type);
     size_t slot = local(b, ref, NULL);
-    Expr *address = NEW(b->arena, Expr, 1);
+    Expr *address = NEW(b->storage, Expr, 1);
     *address = *e;
     address->type = ref;
     emit(b, (Instruction){.kind = ADDRESS,
@@ -145,7 +145,7 @@ static Operand named_data(Builder *b, const Expr *e) {
                           .dest = slot,
                           .args = (Operand[1]){{.type = e->type, .slot = SIZE_MAX}},
                           .data.constant = e->named->offset});
-    Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
+    Operand stored = pointed_to(b->storage, (Operand){.type = ref, .slot = slot});
     return stored;
 }
 static Operand constant_operand(Builder *b, const Expr *e) {
@@ -175,7 +175,7 @@ static Operand pointee_operand(Builder *b, const Expr *e) {
     const ExprKind kind = e->first->kind;
     const bool apart = kind == TAKE || kind == LITERAL || kind == PARAM_VALUE;
     Operand base = apart ? in_temp(b, e->first) : place_operand(b, e->first);
-    base = pointed_to(b->arena, base);
+    base = pointed_to(b->storage, base);
     if (base.source.use) {
         base.source.use = e;
     }
@@ -183,7 +183,7 @@ static Operand pointee_operand(Builder *b, const Expr *e) {
 }
 static Operand member_operand(Builder *b, const Expr *e) {
     const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : place_operand(b, e->first);
-    Operand member = project(b->arena, base, e->value.member);
+    Operand member = project(b->storage, base, e->value.member);
     if (member.source.use) {
         member.source.use = e;
     }
@@ -193,16 +193,16 @@ static Operand captured_operand(Builder *b, const Expr *e) {
     const Type env = b->function->params[0].type;
     Operand base = {.slot = 1, .source.use = e, .type = env};
     if (reference(env)) {
-        base = pointed_to(b->arena, base);
+        base = pointed_to(b->storage, base);
     }
     const Member *m = record_of(base.type)->members;
     while (m->capture != e->value.binding) {
         ++m;
         assert(m < record_of(base.type)->members + record_of(base.type)->count);
     }
-    Operand value = project(b->arena, base, m);
+    Operand value = project(b->storage, base, m);
     if (!m->captured_by_value) {
-        value = pointed_to(b->arena, value);
+        value = pointed_to(b->storage, value);
     }
     value.moving = false;
     return value;
@@ -214,7 +214,7 @@ static Operand binding_operand(Builder *b, const Expr *e) {
     }
     if (binding->guard_slot) {
         const Type lent = reference_to(b->checked->program->arena, SHARED_REF, e->type);
-        return pointed_to(b->arena,
+        return pointed_to(b->storage,
                           (Operand){.type = lent, .slot = binding->guard_slot, .source.use = e});
     }
     return (Operand){
@@ -452,8 +452,8 @@ Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op)
     if (arity && holds_first(op, arg)) {
         plan.aside = arg;
     }
-    Operand *args = NEW(b->arena, Operand, arity);
-    LatePlace *late = plan.late ? NEW(b->arena, LatePlace, arity) : NULL;
+    Operand *args = NEW(b->storage, Operand, arity);
+    LatePlace *late = plan.late ? NEW(b->storage, LatePlace, arity) : NULL;
     const Expr *value = arg;
     for (size_t i = 0; i < arity; i++, value = value->next) {
         if (!late) {
@@ -551,7 +551,7 @@ static void assign_late(Builder *b, const Expr *expr) {
     const Expr *lhs = expr->first, *rhs = lhs->next;
     const LatePlace late = put_off(b, lhs);
     Instruction write = {.kind = COPY, .at = expr};
-    Operand *args = NEW(b->arena, Operand, 2);
+    Operand *args = NEW(b->storage, Operand, 2);
     write.args = args;
     Operand target = {0};
     if (expr->value.op == V_ASSIGN) {
@@ -751,7 +751,7 @@ static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
             select.target = arm;
             select.data.branch->value = count;
         } else {
-            *tail = NEW(b->arena, SwitchCase, 1);
+            *tail = NEW(b->storage, SwitchCase, 1);
             **tail = (SwitchCase){.value = count, .target = arm};
             tail = &(*tail)->next;
         }
@@ -779,22 +779,22 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
          (Instruction){.kind = COPY, .at = expr, .dest = whole.slot, .args = (Operand[1]){source}});
     const Member *from = record_of(whole.type)->members;
     const Member *to = record_of(expr->type)->members;
-    Operand *args = NEW(b->arena, Operand, 2);
+    Operand *args = NEW(b->storage, Operand, 2);
     args[0] = (Operand){.type = to[0].type, .slot = local(b, to[0].type, NULL)};
-    const Expr *cast = new_expr(b->arena, expr->node, expr->kind, to[0].type, NULL);
-    Operand pointer_value = project(b->arena, whole, &from[0]);
+    const Expr *cast = new_expr(b->storage, expr->node, expr->kind, to[0].type, NULL);
+    Operand pointer_value = project(b->storage, whole, &from[0]);
     pointer_value.moving = false;
     emit(b, (Instruction){.kind = expr->kind == ERASE ? ERASE_TYPE : TO_SLICE,
                           .at = cast,
                           .args = (Operand[1]){pointer_value},
                           .dest = args[0].slot});
     args[1] = (Operand){.type = to[1].type, .slot = local(b, to[1].type, NULL), .moving = true};
-    Operand alloc = project(b->arena, whole, &from[1]);
+    Operand alloc = project(b->storage, whole, &from[1]);
     alloc.moving = false;
     emit(b, (Instruction){
                 .kind = COPY, .at = expr, .args = (Operand[1]){alloc}, .dest = args[1].slot});
     emit(b, (Instruction){.kind = DEINIT, .dest = whole.slot, .at = expr});
-    const Expr *box = new_expr(b->arena, expr->node, STRUCT, expr->type, NULL);
+    const Expr *box = new_expr(b->storage, expr->node, STRUCT, expr->type, NULL);
     emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
 }
 // Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
@@ -974,14 +974,14 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
         const Type ref = reference_to(b->checked->program->arena, MUT_REF, arg->type);
         const size_t ptr = local(b, ref, NULL);
         const Expr *at =
-            new_expr(b->arena, arg->node, BORROW,
+            new_expr(b->storage, arg->node, BORROW,
                      reference_to(b->checked->program->arena, SHARED_REF, arg->type), expr->first);
         emit(b, (Instruction){.kind = ADDRESS,
                               .at = at,
                               .dest = ptr,
                               .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
                               .data.constant = promote(b->checked, arg)});
-        source = pointed_to(b->arena, (Operand){.slot = ptr, .type = ref});
+        source = pointed_to(b->storage, (Operand){.slot = ptr, .type = ref});
     } else if (expr->kind == OWN && arg->kind == TAKE) {
         source = in_temp(b, arg);
     } else {
@@ -999,7 +999,7 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
 static void lower_parts(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     Evaluation plan = evaluation(arg);
-    Operand *args = NEW(b->arena, Operand, field_count(expr));
+    Operand *args = NEW(b->storage, Operand, field_count(expr));
     size_t index = 0;
     for (const Expr *item = arg; item; item = item->next) {
         args[item->label ? item->label->index - field_start(expr) : index++] =
@@ -1173,8 +1173,7 @@ static void reach(BasicBlock **work, size_t *count, BasicBlock *block) {
 // Locals keep their declaration numbers even where a path to the end of a scope is dead.
 static void keep_reached(Builder *b) {
     Mir *mir = b->mir;
-    const ArenaMark mark = arena_mark(b->arena);
-    BasicBlock **work = (BasicBlock **)NEW(b->arena, BasicBlock *, mir->block_count);
+    BasicBlock **work = (BasicBlock **)NEW(&b->scratch, BasicBlock *, mir->block_count);
     size_t count = 0;
     reach(work, &count, mir->blocks);
     for (size_t j = 0; j < count; ++j) {
@@ -1185,7 +1184,6 @@ static void keep_reached(Builder *b) {
             reach(work, &count, arm->target);
         }
     }
-    arena_rewind(b->arena, mark);
     BasicBlock *block = mir->blocks;
     mir->block_count = 0;
     mir->blocks = mir->end = NULL;
@@ -1199,15 +1197,15 @@ static void keep_reached(Builder *b) {
     assert(mir->block_count == count);
 }
 static bool build_body(Function *f, Builder b) {
-    Arena *arena = b.arena;
-    f->mir = NEW(arena, Mir, 1);
+    Arena *storage = b.storage;
+    f->mir = NEW(storage, Mir, 1);
     *f->mir = (Mir){0};
     b.mir = f->mir;
-    b.scratch.memory = arena->memory;
-    (void)add_local(arena, b.mir, f->result, NULL);
+    b.scratch.memory = storage->memory;
+    (void)add_local(storage, b.mir, f->result, NULL);
     for (size_t i = 0; i < f->arity; i++) {
         const Type type = f->params[i].type;
-        (void)add_local(arena, b.mir, type, f->params[i].name);
+        (void)add_local(storage, b.mir, type, f->params[i].name);
         if (needs_drop(type)) {
             cleanup(&b, b.mir->last, NULL);
         }
@@ -1217,10 +1215,10 @@ static bool build_body(Function *f, Builder b) {
     unwind(&b, NULL, f->body);
     emit(&b, (Instruction){.kind = RET});
 
-    arena_clear(&b.scratch);
     if (b.may_skip) {
         keep_reached(&b);
     }
+    arena_clear(&b.scratch);
     return b.saw_choice;
 }
 void lower_body(Checked *checked, Function *f, Arena *storage) {
@@ -1236,7 +1234,8 @@ void lower_body(Checked *checked, Function *f, Arena *storage) {
     }
     const size_t start = checked->constants.length, first = f->module->syntax->problem_count;
     Relocation *references = checked->relocations;
-    Builder b = {.arena = storage, .function = f, .parameter_count = f->arity, .checked = checked};
+    Builder b = {
+        .storage = storage, .function = f, .parameter_count = f->arity, .checked = checked};
     if (build_body(f, b)) {
         Mir *all = f->mir;
         checked->constants.length = start;

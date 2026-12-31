@@ -43,7 +43,7 @@ typedef struct {
 } Parts;
 static void position(Builder *b, Parts *parts, const Expr *e) {
     parts->late->base_old = parts->late->base_old || !inert(e);
-    Position *added = NEW(b->arena, Position, 1);
+    Position *added = NEW(b->storage, Position, 1);
     *added = (Position){.value = in_temp(b, e)};
     *parts->tail = added;
     parts->tail = &added->next;
@@ -104,7 +104,7 @@ static Function *shared_lender(Builder *b, const Function *callee) {
 static Operand lend(Builder *b, Reach *r, const Expr *call, Operand from) {
     const Expr *lent = call->first;
     if (r->kind == SHARED_REF) {
-        Expr *shared = NEW(b->arena, Expr, 1), *borrow = NEW(b->arena, Expr, 1);
+        Expr *shared = NEW(b->storage, Expr, 1), *borrow = NEW(b->storage, Expr, 1);
         *borrow = *lent;
         borrow->type = reference_to(b->checked->program->arena, SHARED_REF, lent->first->type);
         borrow->value.reserved = false;
@@ -116,7 +116,7 @@ static Operand lend(Builder *b, Reach *r, const Expr *call, Operand from) {
         lent = borrow;
     }
     const size_t arity = call->value.callee->arity;
-    Operand *args = NEW(b->arena, Operand, arity);
+    Operand *args = NEW(b->storage, Operand, arity);
     args[0] = lend_place(b, lent, from);
     if (arity > 1) {
         args[1] = next_position(r);
@@ -131,14 +131,14 @@ static Operand reach_part(Builder *b, Reach *r, const Expr *e) {
     if (e->kind == DEREF && lending(of)) {
         const Expr *from = lent_from(of);
         const Operand base = from == r->late->from ? r->late->base : reach_part(b, r, from);
-        reached = pointed_to(b->arena, lend(b, r, of, base));
+        reached = pointed_to(b->storage, lend(b, r, of, base));
         reached.source.use = e;
     } else {
         const Operand base = reach_part(b, r, of);
         if (e->kind == DEREF) {
-            reached = pointed_to(b->arena, base);
+            reached = pointed_to(b->storage, base);
         } else if (e->kind == PROJECT) {
-            reached = project(b->arena, base, e->value.member);
+            reached = project(b->storage, base, e->value.member);
         } else {
             Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
             const Expr *at = of->next;
@@ -221,6 +221,6 @@ static bool uses(Arena *arena, Path from, const Expr *value) {
     return false;
 }
 bool used_in(Builder *b, const Expr *from, const Expr *value) {
-    const Path path = path_to(b->arena, from);
-    return path.root && uses(b->arena, path, value);
+    const Path path = path_to(b->storage, from);
+    return path.root && uses(b->storage, path, value);
 }

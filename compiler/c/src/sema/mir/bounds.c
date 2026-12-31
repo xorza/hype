@@ -34,7 +34,7 @@ static void check_bound(Builder *b, const Expr *at, Tag op, Operand left, Operan
     place(b, next);
 }
 static Operand part(Builder *b, Operand base, size_t start, size_t end, const Expr *at) {
-    Projection *path = NEW(b->arena, Projection, 1);
+    Projection *path = NEW(b->storage, Projection, 1);
     *path = (Projection){.kind = end == SIZE_MAX ? INDEX_PATH : RANGE_PATH,
                          .start = start,
                          .end = end,

@@ -553,7 +553,6 @@ void fill(Record *record) {
         return;
     }
     Arena *arena = master->item->module->syntax->arena;
-    arena_keep(arena);
     ++master->expanding;
     record->unfilled = false;
     record->state = READING;
@@ -599,7 +598,6 @@ static Record *intern_record(Arena *arena, Record *master, Generics args) {
     const uint64_t hash = arguments_hash(args);
     Record *r = master->instances ? interned(master->instances, hash, record_has, &args) : NULL;
     if (!r) {
-        arena_keep(arena);
         r = NEW(arena, Record, 1);
         *r = (Record){.item = master->item,
                       .generics = args,

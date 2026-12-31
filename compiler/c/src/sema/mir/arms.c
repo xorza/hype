@@ -59,14 +59,14 @@ static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
         return value;
     }
     const Member *member = &record_of(value.type)->members[field_start(p) + index];
-    Operand field = project(b->arena, value, member);
+    Operand field = project(b->storage, value, member);
     field.moving = value.moving;
     return field;
 }
 static Expr *loan_of(Builder *b, const Expr *site, Type type) {
-    Expr *place_expr = NEW(b->arena, Expr, 1);
+    Expr *place_expr = NEW(b->storage, Expr, 1);
     *place_expr = *site;
-    return new_expr(b->arena, site->node, BORROW, type, place_expr);
+    return new_expr(b->storage, site->node, BORROW, type, place_expr);
 }
 static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
     source.moving = false;
@@ -76,16 +76,16 @@ static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type
                           .args = (Operand[1]){source}});
 }
 static Operand matches_text(Builder *b, Operand value, const Expr *p) {
-    Operand *args = NEW(b->arena, Operand, 2);
+    Operand *args = NEW(b->storage, Operand, 2);
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, p->type);
-    args[0] = (Operand){.type = ref, .slot = add_local(b->arena, b->mir, ref, NULL)};
+    args[0] = (Operand){.type = ref, .slot = add_local(b->storage, b->mir, ref, NULL)};
     lend(b, value, args[0].slot, p, ref);
-    Expr *text = NEW(b->arena, Expr, 1);
+    Expr *text = NEW(b->storage, Expr, 1);
     *text = *p;
     text->type = ref;
     args[1] = operand(b, text);
     const Type boolean = primitive("bool");
-    Operand result = {.type = boolean, .slot = add_local(b->arena, b->mir, boolean, NULL)};
+    Operand result = {.type = boolean, .slot = add_local(b->storage, b->mir, boolean, NULL)};
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = result.slot,
@@ -100,7 +100,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
     const Expr *p = shape->pattern;
     value.moving = false;
     if (p->kind == DEREF) {
-        test(b, pointed_to(b->arena, value), shape->fields, fail);
+        test(b, pointed_to(b->storage, value), shape->fields, fail);
         return;
     }
     if (p->kind == VARIANT || p->kind == LITERAL) {
@@ -108,7 +108,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
         uint64_t bits = 0;
         if (p->kind == VARIANT) {
             const Type tag = tag_type(record_if_any(value.type));
-            key = (Operand){.slot = add_local(b->arena, b->mir, tag, NULL), .type = tag};
+            key = (Operand){.slot = add_local(b->storage, b->mir, tag, NULL), .type = tag};
             emit(b,
                  (Instruction){
                      .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = key.slot, .at = p});
@@ -118,7 +118,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             bits = 1;
         } else if (p->type.kind == FLOAT) {
             const Type boolean = primitive("bool");
-            key = (Operand){.slot = add_local(b->arena, b->mir, boolean, NULL), .type = boolean};
+            key = (Operand){.slot = add_local(b->storage, b->mir, boolean, NULL), .type = boolean};
             emit(b, (Instruction){.kind = CALCULATE,
                                   .data.op = V_EQ,
                                   .args = (Operand[2]){value, operand(b, p)},
@@ -150,7 +150,7 @@ static bool is_path(const Expr *e) {
 }
 static void protect(Builder *b, Subject *s) {
     const Type ty = reference_to(b->checked->program->arena, SHARED_REF, s->value.type);
-    s->loan = (Operand){.slot = add_local(b->arena, b->mir, ty, NULL), .type = ty};
+    s->loan = (Operand){.slot = add_local(b->storage, b->mir, ty, NULL), .type = ty};
     Operand held = s->value;
     held.moving = false;
     emit(b, (Instruction){.kind = ADDRESS,
@@ -163,7 +163,7 @@ static void release(Builder *b, Subjects subjects) {
     for (size_t j = 0; j < subjects.count; ++j) {
         Operand loan = subjects.items[j].loan;
         if (loan.type.kind != UNKNOWN) {
-            const size_t slot = add_local(b->arena, b->mir, loan.type, NULL);
+            const size_t slot = add_local(b->storage, b->mir, loan.type, NULL);
             emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){loan}, .dest = slot});
         }
     }
@@ -173,8 +173,8 @@ static Name **allocate_names(Builder *b, Name **tail, const Shape *shapes, size_
         const Expr *p = shapes[i].pattern;
         if (p->kind == BOUND) {
             Binding *binding = p->value.binding;
-            binding->slot = add_local(b->arena, b->mir, binding->type, binding->name);
-            *tail = NEW(b->arena, Name, 1);
+            binding->slot = add_local(b->storage, b->mir, binding->type, binding->name);
+            *tail = NEW(b->storage, Name, 1);
             **tail = (Name){.binding = binding, .storage = b->mir->last};
             tail = &(*tail)->next;
         } else if (shapes[i].fields) {
@@ -190,7 +190,7 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
         const bool by_ref = binds_loan(p);
         if (phase == TENTATIVE) {
             if (!name->guard_slot && !by_ref) {
-                value = pointed_to(b->arena, value);
+                value = pointed_to(b->storage, value);
             }
             const Type ty = reference_to(b->checked->program->arena, SHARED_REF, value.type);
             lend(b, value, name->guard_slot ? name->guard_slot : name->slot, p, ty);
@@ -202,12 +202,12 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
         }
     } else if (p->kind == DEREF) {
         if (value.moving && phase == FINAL) {
-            const size_t held = add_local(b->arena, b->mir, value.type, NULL);
+            const size_t held = add_local(b->storage, b->mir, value.type, NULL);
             emit(b,
                  (Instruction){.kind = COPY, .args = (Operand[1]){value}, .dest = held, .at = p});
             value = (Operand){.slot = held, .type = value.type};
         }
-        bind_fields(b, pointed_to(b->arena, value), shape->fields, phase);
+        bind_fields(b, pointed_to(b->storage, value), shape->fields, phase);
     } else if (shape->fields) {
         for (size_t i = 0; i < field_count(p); i++) {
             bind_fields(b, part(b, value, p, i), &shape->fields[i], phase);
@@ -352,7 +352,7 @@ static void choose_or_end(Builder *b, const Expr *test, Subjects of, const Name 
     Cleanup *temps = b->cleanup;
     const Operand value = of.items->value;
     if (value.moving) {
-        const Expr *rest = rest_of(b->arena, test);
+        const Expr *rest = rest_of(b->storage, test);
         BasicBlock *after = fresh(b);
         if (rest) {
             choose(b, rest, of, NULL, FINAL, NULL, after);
@@ -432,11 +432,11 @@ static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *na
     BasicBlock *look = fresh(b), *fail = fresh(b);
     for (const Name *n = names; n; n = n->next) {
         if (lent_in_arm(arm, values.count, n->binding)) {
-            n->binding->slot = add_local(b->arena, b->mir, n->binding->type, NULL);
+            n->binding->slot = add_local(b->storage, b->mir, n->binding->type, NULL);
         } else {
             const Type type =
                 reference_to(b->checked->program->arena, SHARED_REF, n->binding->type);
-            n->binding->guard_slot = add_local(b->arena, b->mir, type, NULL);
+            n->binding->guard_slot = add_local(b->storage, b->mir, type, NULL);
         }
     }
     choose(b, arm, values, names, TENTATIVE, next, look);
@@ -473,7 +473,7 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         }
         values = values->next;
     }
-    Subjects sources = {.items = NEW(b->arena, Subject, count), .count = count};
+    Subjects sources = {.items = NEW(b->storage, Subject, count), .count = count};
     const Expr *source = values;
     for (size_t i = 0; i < count; i++, source = source->next) {
         Subject *item = &sources.items[i];

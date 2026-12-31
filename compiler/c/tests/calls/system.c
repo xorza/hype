@@ -57,17 +57,17 @@ static CallError failure(int code) {
 static uint64_t path_error(System *io, const char *path) {
     CallError why = failure(errno);
     if ((why == IO_NO_ACCESS || why == IO_NOT_PERMITTED) &&
-        path_kind(&io->scratch, path) == PATH_DIRECTORY) {
+        path_kind(&io->scratch.arena, path) == PATH_DIRECTORY) {
         why = IO_IS_FOLDER;
     }
     if (why == IO_NOT_FOUND) {
-        char *parent = copy_text(&io->scratch, (Text){.data = path, .length = strlen(path)});
+        char *parent = copy_text(&io->scratch.arena, (Text){.data = path, .length = strlen(path)});
         for (size_t i = strlen(parent); i > 1; i--) {
             if (parent[i - 1] != '/' && parent[i - 1] != '\\') {
                 continue;
             }
             parent[i - 1] = 0;
-            const PathKind kind = path_kind(&io->scratch, parent);
+            const PathKind kind = path_kind(&io->scratch.arena, parent);
             if (kind == PATH_FILE || kind == PATH_OTHER) {
                 why = IO_NOT_FOLDER;
                 break;
@@ -126,7 +126,7 @@ const char *real_path(System *io, const char *path) {
     if (refused(io)) {
         return NULL;
     }
-    const char *real = canonical(&io->scratch, path);
+    const char *real = canonical(&io->scratch.arena, path);
     if (!real) {
         path_error(io, path);
     } else if (!utf8_valid((Text){.data = real, .length = strlen(real)})) {
@@ -138,8 +138,8 @@ bool change_path(System *io, const char *path, PathOperation op) {
     if (refused(io)) {
         return false;
     }
-    const bool ok =
-        op == MAKE_DIRECTORY ? host_mkdir(&io->scratch, path) : host_remove(&io->scratch, path);
+    const bool ok = op == MAKE_DIRECTORY ? host_mkdir(&io->scratch.arena, path)
+                                         : host_remove(&io->scratch.arena, path);
     if (!ok) {
         path_error(io, path);
     }
@@ -149,7 +149,7 @@ bool path_info(System *io, const char *path, HostInfo *info) {
     if (refused(io)) {
         return false;
     }
-    if (host_info(&io->scratch, path, info)) {
+    if (host_info(&io->scratch.arena, path, info)) {
         return true;
     }
     path_error(io, path);
@@ -242,7 +242,7 @@ const char *next_name(System *io, uint64_t file) {
 unsigned posix_kind(System *io, uint64_t file, const char *name) {
     const char *folder = inspected_path(io, file);
     HostInfo info = {0};
-    if (folder && host_info(&io->scratch, join(&io->scratch, folder, name), &info)) {
+    if (folder && host_info(&io->scratch.arena, join(&io->scratch.arena, folder, name), &info)) {
         return (unsigned)info.mode >> 12U;
     }
     return 10;
@@ -261,7 +261,7 @@ uint64_t open_file(System *io, const char *path, OpenMode mode) {
     if (!slot) {
         return 0;
     }
-    if (!host_open(&io->scratch, path, mode, &slot->as.file)) {
+    if (!host_open(&io->scratch.arena, path, mode, &slot->as.file)) {
         return path_error(io, path);
     }
     slot->kind = SLOT_FILE;
@@ -280,7 +280,7 @@ uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode)
     const uint64_t close_on_exec = mac ? 0x1000000U : 0x80000U;
     const uint64_t wanted = flags & ~close_on_exec;
     if (!wanted && (!mac || flags == close_on_exec) &&
-        path_kind(&io->scratch, path) == PATH_DIRECTORY) {
+        path_kind(&io->scratch.arena, path) == PATH_DIRECTORY) {
         return open_folder(io, path);
     }
     if (wanted & ~(create | truncate | append_flag | 1U)) {
@@ -336,7 +336,7 @@ static void end_system(System *io) {
             discard(&io->files[i]);
         }
     }
-    arena_clear(&io->scratch);
+    arena_clear(&io->scratch.arena);
     end_runtime(&io->host);
 }
 static HostFile handle(System *io, uint64_t file) {
@@ -393,10 +393,10 @@ uint64_t write_bytes(System *io, const Word *args) {
 static bool answer(void *context, External call, Word *result) {
     System *io = context;
     io->error = IO_OK;
-    if (!io->scratch.head) {
-        (void)NEW(&io->scratch, char, 1);
+    if (!io->scratch.arena.head) {
+        (void)NEW(&io->scratch.arena, char, 1);
     }
-    const ArenaMark mark = arena_mark(&io->scratch);
+    const ScratchMark mark = scratch_mark(&io->scratch);
     bool answered = false;
     if (call.function->intrinsic == SYSCALL) {
         answered = io->program->target.os == OS_LINUX && linux_call(io, call.args, result);
@@ -405,7 +405,7 @@ static bool answer(void *context, External call, Word *result) {
     } else if (io->program->target.os == OS_WINDOWS) {
         answered = windows_call(io, call, result);
     }
-    arena_rewind(&io->scratch, mark);
+    scratch_rewind(&io->scratch, mark);
     return answered && io->error != IO_UNKNOWN;
 }
 static void start(void *context, Storage *storage, Cells state) {

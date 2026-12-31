@@ -51,7 +51,7 @@ typedef struct {
     Checker *value;
     Reached *values, *last_value;
     Function *first, **tail;
-    Arena scratch;
+    Scratch scratch;
     // Whether something that is reached cannot run, which is told.
     bool broken;
     // The program has as many instances as one may, which is told.
@@ -336,7 +336,7 @@ void reach_program(Checked *checked) {
         }
     }
     checked->several = checked->built > 1;
-    Reach r = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
+    Reach r = {.checked = checked, .scratch.arena = {.memory = checked->program->arena->memory}};
     r.tail = &r.first;
     Function **next = &r.first;
     for (int is_backend = 0; is_backend < 2; ++is_backend) {
@@ -362,30 +362,30 @@ void reach_program(Checked *checked) {
             }
             // A check needs a concrete body through its last call and table. Keep the
             // bodies that a comptime call or the layout of a closure still needs.
-            const ArenaMark mark = arena_mark(&r.scratch);
+            const ScratchMark mark = scratch_mark(&r.scratch);
             if (f->origin && !f->origin->reflecting) {
-                f->mir = instance_mir(checked->program->arena, f, &r.scratch);
+                f->mir = instance_mir(checked->program->arena, f, &r.scratch.arena);
                 if (holds_too_large(f->mir)) {
                     f->mir = NULL;
                     f->invalid = true;
                     f->caller->invalid = true;
                     refuse_instance(checked->program->arena, f->caller, f->origin->name, f->caller,
                                     f->called_at, "` that holds a type " OVERSIZED);
-                    arena_rewind(&r.scratch, mark);
+                    scratch_rewind(&r.scratch, mark);
                     continue;
                 }
             } else {
-                lower_body(checked, f, &r.scratch);
+                lower_body(checked, f, &r.scratch.arena);
             }
             if (f->mir) {
-                reach_body(&r, f, &r.scratch);
+                reach_body(&r, f, &r.scratch.arena);
                 if (!f->mir->constant_ready && !holds_room(f->mir)) {
                     f->mir = NULL;
-                    arena_rewind(&r.scratch, mark);
+                    scratch_rewind(&r.scratch, mark);
                 }
             }
         }
     }
-    arena_adopt(checked->program->arena, &r.scratch);
+    arena_adopt(checked->program->arena, &r.scratch.arena);
     checked->reached = r.first;
 }

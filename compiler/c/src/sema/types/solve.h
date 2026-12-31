@@ -31,7 +31,6 @@ ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);
 // [`select_impl`], with what `need` states of the trait's associated types held as well.
 Selection select_bound(Arena *arena, const Bound *need);
-const Selection *known_solution(const Bound *goal);
 bool builtin_overlap(const Implementation *impl);
 const char *bound_name(Arena *arena, const Bound *bound);
 bool record_copy(Type type);

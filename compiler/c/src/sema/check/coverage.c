@@ -55,6 +55,7 @@ typedef struct {
     size_t steps, covered;
     // Whether an enum of another package may gain a variant.
     bool growing;
+    Scratch *scratch;
 } Query;
 typedef enum { REACHED, COVERED, TOO_COMPLEX } Outcome;
 typedef struct {
@@ -142,8 +143,8 @@ static size_t choices(const Type *type, size_t rows) {
 
 static Outcome useful(Query *q, Matrix m, Witness *out);
 static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
-    Arena *a = q->c->arena;
-    const ArenaMark mark = arena_mark(a);
+    Arena *a = &q->scratch->arena;
+    const ScratchMark mark = scratch_mark(q->scratch);
     const Column first = m.columns[0];
     const Type *ty = first.type;
     const size_t count = head ? field_total(ty, *head) : 0;
@@ -189,7 +190,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
             *out = (Witness){.type = ty, .bits = head->bits, .fields = count ? parts : NULL};
         }
     } else {
-        arena_rewind(a, mark);
+        scratch_rewind(q->scratch, mark);
     }
     return answer;
 }
@@ -374,7 +375,8 @@ static void check_reached(Checker *c, const Case *cases, size_t start, size_t en
     }
 }
 
-static void check_cases(Checker *c, Expr *expr) {
+static void check_cases(Checker *c, Expr *expr, Scratch *scratch) {
+    Arena *const a = &scratch->arena;
     const bool many = expr->kind == MATCH;
     const size_t arity = many ? expr->value.arity : 1;
     Expr *first = many ? expr->first : expr;
@@ -402,9 +404,8 @@ static void check_cases(Checker *c, Expr *expr) {
         }
         count += arm->value.arm->count;
     }
-    Matrix m = {
-        .rows = NEW(c->arena, Row, count), .width = arity, .columns = NEW(c->arena, Column, arity)};
-    Case *cases = NEW(c->arena, Case, count);
+    Matrix m = {.rows = NEW(a, Row, count), .width = arity, .columns = NEW(a, Column, arity)};
+    Case *cases = NEW(a, Case, count);
     const Expr *v = values;
     for (size_t j = 0; j < arity; ++j, v = v->next) {
         assert(v);
@@ -422,11 +423,11 @@ static void check_cases(Checker *c, Expr *expr) {
         const size_t before = m.height;
         for (size_t i = 0; i < arm->value.arm->count; ++i) {
             const Shape *patterns = arm->value.arm->rows[i];
-            const Shape **cells = (const Shape **)NEW(c->arena, const Shape *, arity);
+            const Shape **cells = (const Shape **)NEW(a, const Shape *, arity);
             for (size_t j = 0; j < arity; ++j) {
                 m.columns[j].pattern = cells[j] = &patterns[j];
             }
-            Query q = {.c = c, .growing = growing};
+            Query q = {.c = c, .growing = growing, .scratch = scratch};
             const Outcome answer = useful(&q, m, NULL);
             if (answer == TOO_COMPLEX) {
                 diagnose(c->syntax, complex);
@@ -448,8 +449,8 @@ static void check_cases(Checker *c, Expr *expr) {
     for (size_t j = 0; j < arity; ++j) {
         m.columns[j].pattern = NULL;
     }
-    Query q = {.c = c, .growing = growing};
-    Witness *out = NEW(c->arena, Witness, arity);
+    Query q = {.c = c, .growing = growing, .scratch = scratch};
+    Witness *out = NEW(a, Witness, arity);
     const Outcome missing = useful(&q, m, out);
     if (missing == TOO_COMPLEX) {
         diagnose(c->syntax, complex);
@@ -549,7 +550,9 @@ bool check_coverage(Checker *c) {
     const Function *root = c->function;
     const bool reported = is_reported(root);
     for (const Matched *m = reported ? NULL : c->body->matched; m; m = m->next) {
-        check_cases(c, m->expr);
+        Scratch scratch = {.arena = {.memory = c->arena->memory}};
+        check_cases(c, m->expr, &scratch);
+        arena_clear(&scratch.arena);
     }
     if (reported || holds_broken(root->body)) {
         return false;
