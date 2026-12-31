@@ -479,3 +479,33 @@ bool abstract_arguments(Generics args) {
     }
     return false;
 }
+
+size_t part_count(Type type) {
+    if (element_if_any(type)) {
+        return 1;
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        return 1 + signature_of(type)->arity;
+    }
+    if (type.kind == DYN_TYPE) {
+        return trait_arguments(object_bound(type)).count;
+    }
+    const Record *r = record_if_any(type) ? named_record(type) : NULL;
+    return !r ? 0 : type.kind == TUPLE_TYPE || r->closure ? r->count : r->generics.count;
+}
+Type type_part(Type type, size_t nth) {
+    assert(nth < part_count(type));
+    if (element_if_any(type)) {
+        return *element_of(type);
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = signature_of(type);
+        return nth ? f->params[nth - 1].type : f->result;
+    }
+    if (type.kind == DYN_TYPE) {
+        return trait_arguments(object_bound(type)).args[nth].type;
+    }
+    const Record *r = named_record(type);
+    return type.kind == TUPLE_TYPE || r->closure ? r->members[nth].type
+                                                 : r->generics.args[nth].type;
+}

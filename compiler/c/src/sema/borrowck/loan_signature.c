@@ -159,15 +159,11 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
 
 static const Binding *capture(Loans *loans, const Lifetime *region, const Lifetime *shorter) {
     const Type env = loans->locals[1].local->type;
-    const Record *r = record_of(without_reference(env));
-    size_t pos = reference(env) ? 1U : 0U;
-    for (size_t j = 0; j < r->count; ++j) {
-        const Member *field = &r->members[j];
-        const size_t end = pos + region_count(field->type);
-        if (region->position >= pos && region->position < end) {
-            return field->capture;
-        }
-        pos = end;
+    const size_t first = reference(env) ? 1U : 0U;
+    if (region->position >= first) {
+        const Type closure = without_reference(env);
+        const RegionPart in = region_part(closure, region->position - first);
+        return record_of(closure)->members[in.nth].capture;
     }
     for (const Lifetime *p = shorter; p && p != region; p = p->via) {
         const Instruction *i = p->blame;
@@ -349,16 +345,11 @@ static bool of_closure(Signature s, const Lifetime *region, ClosureRegion *of) {
     if (f->callable.kind != FUNCTION_TYPE) {
         return false;
     }
-    // A `fn` has the regions of its result first, then those of its parameters.
-    size_t position = region->position;
-    if (region->slot) {
-        position += region_count(f->result);
-        for (size_t i = 1; i + 1 < region->slot; ++i) {
-            position += region_count(f->params[i].type);
-        }
-    }
-    *of = (ClosureRegion){.kind = GIVEN_REGION, .position = position};
-    return given_region(signature_of(f->callable), position);
+    // The first parameter of a closure is what it captured, which its `fn` has not.
+    const Function *fn = signature_of(f->callable);
+    const size_t start = signature_start(fn, region->slot ? region->slot - 1 : 0);
+    *of = (ClosureRegion){.kind = GIVEN_REGION, .position = start + region->position};
+    return given_region(fn, of->position);
 }
 
 // How the regions of a closure that the body it is written in knows are related is held to where

@@ -53,9 +53,10 @@ static SourceRegion without_impl(Arena *arena, SourceRegion source, Generics arg
 // The region of what the trait of `object` states for the associated type `param`, or one that it
 // builds on: of none where two state another.
 static SourceRegion through_bound(const Parameter *param, SourceRegion source,
-                                  const Parameter *owner, const Bound *object) {
+                                  const Parameter *owner, Type object) {
     const Argument *stated = NULL;
-    for (const Bound *s = object->trait->supers; s; s = s->next) {
+    const Trait *trait = object_bound(object)->trait;
+    for (const Bound *s = trait->supers; s; s = s->next) {
         for (size_t i = 0; i < s->stated.count; ++i) {
             if (s->stated.params[i]->node == param->node) {
                 if (stated && !same_type(stated->type, s->stated.args[i].type)) {
@@ -69,14 +70,11 @@ static SourceRegion through_bound(const Parameter *param, SourceRegion source,
         return (SourceRegion){0};
     }
     const SourceRegion of = declared_region(stated->type, source.associated, source.position);
-    const Generics own = object->trait->generics;
-    // After the object's own.
-    size_t position = of.position + 1;
-    for (size_t i = 1; i < own.count; ++i) {
-        if (own.params[i] == of.parameter) {
-            return (SourceRegion){.parameter = owner, .position = position};
+    for (size_t i = 1; i < trait->generics.count; ++i) {
+        if (trait->generics.params[i] == of.parameter) {
+            return (SourceRegion){.parameter = owner,
+                                  .position = part_start(object, i - 1) + of.position};
         }
-        position += region_count(object->args.args[i].type);
     }
     return (SourceRegion){0};
 }
@@ -90,16 +88,14 @@ static SourceRegion through_object(SourceRegion source, Generics args) {
     if (!of || of->type.kind != DYN_TYPE) {
         return (SourceRegion){0};
     }
-    // After the object's own.
-    size_t position = source.position + 1;
     const Generics parts = trait_arguments(object_bound(of->type));
     for (size_t i = 0; i < parts.count; ++i) {
         if (parts.params[i]->node == param->node) {
-            return (SourceRegion){.parameter = owner, .position = position};
+            return (SourceRegion){.parameter = owner,
+                                  .position = part_start(of->type, i) + source.position};
         }
-        position += region_count(parts.args[i].type);
     }
-    return through_bound(param, source, owner, object_bound(of->type));
+    return through_bound(param, source, owner, of->type);
 }
 
 static bool match_projection(const Parameter *param, Generics args, Selection *match) {

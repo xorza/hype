@@ -5,7 +5,6 @@
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "type.h"
-#include <assert.h>
 
 bool declares_effect(const Function *f, const Trait *effect) {
     return names_effect(&f->effects, effect);
@@ -147,80 +146,51 @@ static size_t result_region(const Function *f, size_t first, size_t position) {
     return first;
 }
 
-static size_t walk(Holds *h, Type type, size_t first) {
+// Adds what a value of the type holds, whose regions start at `first`.
+static void walk(Holds *h, Type type, size_t first) {
     const EffectHold *stop = h->first;
     if (type.kind == TYPE_PARAM) {
         if (written(h->search.body, parameter_if_any(type))) {
             add(h, SIZE_MAX, SIZE_MAX);
         }
-        return first;
-    }
-    if (reference(type)) {
-        const size_t next = walk(h, *element_of(type), first + 1);
-        enclose(h, first, stop);
-        return next;
-    }
-    if (element_if_any(type)) {
-        return walk(h, *element_of(type), first);
+        return;
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = signature_of(type);
         Holds result = {.arena = h->arena, .search = h->search};
-        (void)walk(&result, f->result, 0);
+        walk(&result, f->result, 0);
         for (const EffectHold *v = result.first; v; v = v->next) {
             add(h, result_region(f, first, v->region), result_region(f, first, v->of));
         }
         enclose(h, first, stop);
-        return first + 1 + f->given_count;
+        return;
     }
-    if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        const Record *r = record_of(type);
-        for (size_t i = 0; i < r->count; i++) {
-            const Member *m = &r->members[i];
-            if (m->capture && m->capture->effect) {
-                first += region_count(m->type);
-            } else {
-                first = walk(h, m->type, first);
-            }
-        }
-        return first;
+    const bool closure = is_closure(type);
+    Record *r = record_if_any(type) && !closure && type.kind != TUPLE_TYPE
+                    ? record_of(type)->item->value.record
+                    : NULL;
+    const bool encloses = part_start(type, 0);
+    if (encloses && (type.kind == DYN_TYPE ? trait_asks(object_bound(type)->trait, asked(h->search))
+                                           : r && fields_hold(r, asked(h->search), false))) {
+        add(h, first, first);
     }
-    size_t next = first;
-    Generics args = {0};
-    if (type.kind == DYN_TYPE) {
-        const Bound *bound = object_bound(type);
-        args = trait_arguments(bound);
-        if (trait_asks(bound->trait, asked(h->search))) {
-            add(h, first, first);
+    size_t start = first + (encloses ? 1U : 0U);
+    for (size_t i = 0; i < part_count(type); ++i) {
+        const Type part = type_part(type, i);
+        const Binding *capture = closure ? record_of(type)->members[i].capture : NULL;
+        if (!capture || !capture->effect) {
+            walk(h, part, start);
         }
-        ++next;
-    } else if (record_if_any(type)) {
-        const Record *r = record_of(type);
-        args = r->generics;
-        if (own_region(type)) {
-            if (fields_hold(r->item->value.record, asked(h->search), false)) {
-                add(h, first, first);
-            }
-            ++next;
-        }
-    } else {
-        return first;
-    }
-    const bool encloses = next != first;
-    for (size_t i = 0; i < args.count; ++i) {
-        next = walk(h, args.args[i].type, next);
+        start += region_count(part);
     }
     if (encloses) {
         enclose(h, first, stop);
     }
-    return next;
 }
 
 const EffectHold *effect_holds(Arena *arena, const Function *body, const Trait *effect, Type type) {
     Holds h = {.arena = arena, .search = {.body = body, .effect = effect}};
-    const size_t count = walk(&h, type, 0);
-    assert(count == region_count(type));
-    (void)count;
+    walk(&h, type, 0);
     return h.first;
 }
 

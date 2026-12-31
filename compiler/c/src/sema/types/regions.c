@@ -7,47 +7,72 @@
 #include "sema/program/ty.h"
 #include "syntax/node.h"
 #include "type.h"
-#include <stdlib.h>
+#include <assert.h>
 
-// The references a record declaration writes share one lifetime. Its type arguments
-// retain theirs, even when two arguments are instantiated with the same type.
-bool own_region(Type type) {
+// The references that a struct or an enum writes share one. Its type arguments keep theirs, even
+// where two of them are one type.
+static bool own_region(Type type) {
+    if (reference(type) || type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE) {
+        return true;
+    }
     const Record *r = record_if_any(type);
     return r && r->item && r->item->value.record->holds_ref;
-}
-
-static Generics arguments_of(Type type) {
-    if (record_if_any(type)) {
-        return named_record(type)->generics;
-    }
-    if (type.kind == DYN_TYPE) {
-        return trait_arguments(object_bound(type));
-    }
-    return (Generics){0};
 }
 
 size_t region_count(Type type) {
     size_t count = 0;
     while (element_if_any(type)) {
-        if (reference(type)) {
-            ++count;
-        }
+        count += reference(type) ? 1U : 0U;
         type = *element_of(type);
     }
     if (type.kind == FUNCTION_TYPE) {
-        count += 1 + signature_of(type)->given_count;
-    } else if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        for (size_t i = 0; i < named_record(type)->count; i++) {
-            count += region_count(named_record(type)->members[i].type);
-        }
-    } else if (record_if_any(type) || type.kind == DYN_TYPE) {
-        count += type.kind == DYN_TYPE || own_region(type) ? 1U : 0U;
-        const Generics g = arguments_of(type);
-        for (size_t i = 0; i < g.count; i++) {
-            count += region_count(g.args[i].type);
-        }
+        return count + 1 + signature_of(type)->given_count;
     }
-    return count;
+    return count + part_start(type, part_count(type));
+}
+size_t part_start(Type type, size_t nth) {
+    assert(type.kind != FUNCTION_TYPE);
+    size_t start = own_region(type) ? 1U : 0U;
+    for (size_t i = 0; i < nth; ++i) {
+        start += region_count(type_part(type, i));
+    }
+    return start;
+}
+size_t given_start(Type type) {
+    return (type.kind == FUNCTION_TYPE ? 0 : part_start(type, 0)) + 1;
+}
+RegionPart region_part(Type type, size_t position) {
+    assert(type.kind != FUNCTION_TYPE);
+    if (own_region(type)) {
+        if (!position) {
+            return (RegionPart){.nth = SIZE_MAX};
+        }
+        --position;
+    }
+    size_t nth = 0;
+    for (size_t count = region_count(type_part(type, 0)); position >= count;
+         count = region_count(type_part(type, nth))) {
+        position -= count;
+        ++nth;
+    }
+    return (RegionPart){.nth = nth, .position = position};
+}
+size_t signature_start(const Function *f, size_t nth) {
+    size_t start = 0;
+    for (size_t i = 0; i < nth; ++i) {
+        start += region_count(i ? f->params[i - 1].type : f->result);
+    }
+    return start;
+}
+RegionPart signature_part(const Function *f, size_t position) {
+    size_t nth = 0;
+    for (size_t count = region_count(f->result); position >= count;
+         count = region_count(f->params[nth - 1].type)) {
+        position -= count;
+        ++nth;
+        assert(nth <= f->arity);
+    }
+    return (RegionPart){.nth = nth, .position = position};
 }
 
 bool in_doubt(Type type) {
@@ -104,70 +129,32 @@ bool holds_reference(Type type) {
 }
 
 SourceRegion declared_region(Type pattern, Type type, size_t position) {
-    while (element_if_any(pattern) && element_if_any(type)) {
-        if (reference(type)) {
-            if (!position) {
-                return (SourceRegion){0};
-            }
-            --position;
+    while (pattern.kind != INFER_TYPE && pattern.kind != TYPE_PARAM) {
+        if (pattern.kind != type.kind && !(element_if_any(pattern) && element_if_any(type))) {
+            return (SourceRegion){0};
         }
-        pattern = *element_of(pattern);
-        type = *element_of(type);
+        RegionPart in = {.nth = SIZE_MAX};
+        if (type.kind != FUNCTION_TYPE) {
+            in = region_part(type, position);
+        } else if (position) {
+            const Function *f = signature_of(type);
+            if (position > f->given_count) {
+                return (SourceRegion){.position = SIZE_MAX};
+            }
+            in = signature_part(f, f->given[position - 1]);
+        }
+        if (in.nth >= part_count(pattern)) {
+            return (SourceRegion){0};
+        }
+        pattern = type_part(pattern, in.nth);
+        type = type_part(type, in.nth);
+        position = in.position;
     }
     if (pattern.kind == INFER_TYPE) {
         return (SourceRegion){.position = SIZE_MAX};
     }
-    if (pattern.kind == TYPE_PARAM) {
-        return (SourceRegion){
-            .parameter = parameter_if_any(pattern), .position = position, .associated = type};
-    }
-    if (pattern.kind != type.kind) {
-        return (SourceRegion){0};
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count && i < named_record(pattern)->count; i++) {
-            const Type item = named_record(type)->members[i].type;
-            const size_t count = region_count(item);
-            if (position < count) {
-                return declared_region(named_record(pattern)->members[i].type, item, position);
-            }
-            position -= count;
-        }
-    } else if (type.kind == FUNCTION_TYPE) {
-        if (!position) {
-            return (SourceRegion){0};
-        }
-        const Function *a = signature_of(pattern), *b = signature_of(type);
-        if (position > b->given_count) {
-            return (SourceRegion){.position = SIZE_MAX};
-        }
-        position = b->given[position - 1];
-        for (size_t i = 0; i <= a->arity && i <= b->arity; i++) {
-            const Type item = i ? b->params[i - 1].type : b->result;
-            const size_t count = region_count(item);
-            if (position < count) {
-                Type from = i ? a->params[i - 1].type : a->result;
-                return declared_region(from, item, position);
-            }
-            position -= count;
-        }
-    } else if (record_if_any(type) || type.kind == DYN_TYPE) {
-        if (type.kind == DYN_TYPE || own_region(type)) {
-            if (!position) {
-                return (SourceRegion){0};
-            }
-            --position;
-        }
-        const Generics a = arguments_of(pattern), b = arguments_of(type);
-        for (size_t i = 0; i < a.count && i < b.count; i++) {
-            const size_t count = region_count(b.args[i].type);
-            if (position < count) {
-                return declared_region(a.args[i].type, b.args[i].type, position);
-            }
-            position -= count;
-        }
-    }
-    return (SourceRegion){0};
+    return (SourceRegion){
+        .parameter = parameter_if_any(pattern), .position = position, .associated = type};
 }
 
 bool given_region(const Function *f, size_t position) {
@@ -214,23 +201,18 @@ static size_t in_owner(Type owner, SourceRegion found) {
     if (!found.parameter) {
         return found.position;
     }
-    const Record *r = named_record(owner);
-    size_t offset = own_region(owner) ? 1U : 0U;
-    for (size_t j = 0; j < r->generics.count; j++) {
-        if (r->generics.params[j] == found.parameter) {
-            return offset + found.position;
+    const Generics own = named_record(owner)->generics;
+    for (size_t i = 0; i < own.count; ++i) {
+        if (own.params[i] == found.parameter) {
+            return part_start(owner, i) + found.position;
         }
-        offset += region_count(r->generics.args[j].type);
     }
     return 0;
 }
 SourceRegion field_regions(Arena *arena, Type owner, const Member *field, size_t position) {
     const Record *r = record_of(owner);
     if (owner.kind == TUPLE_TYPE || r->closure) {
-        for (size_t j = 0; j < field->index; j++) {
-            position += region_count(r->members[j].type);
-        }
-        return (SourceRegion){.position = position};
+        return (SourceRegion){.position = part_start(owner, field->index) + position};
     }
     if (r->derived) {
         const DerivedFields *fields = r->derived;
@@ -313,89 +295,55 @@ void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields)
         }
     }
 }
-static void info_at(Type type, size_t first, size_t position, RegionInfo *info) {
-    while (element_if_any(type)) {
+RegionInfo region_info(Type type, size_t position) {
+    RegionInfo info = {.outer = SIZE_MAX};
+    // Where the regions of `type` start among those of the one that is asked of.
+    size_t start = 0;
+    while (type.kind != FUNCTION_TYPE) {
+        const RegionPart in = region_part(type, position);
+        const bool dynamic = type.kind == DYN_TYPE;
+        const bool declared = record_if_any(type) && type.kind != TUPLE_TYPE && !is_closure(type);
+        const Record *r = declared ? named_record(type) : NULL;
+        if (in.nth == SIZE_MAX) {
+            info.of = type;
+            info.hides = dynamic || (r && r->item->value.record->hides);
+            info.invariant = info.invariant || (r && r->item->value.record->invariant);
+            return info;
+        }
+        const Type part = type_part(type, in.nth);
         if (reference(type)) {
-            if (position == first) {
-                info->of = type;
-                return;
-            }
-            info->outer = first++;
+            info.outer = start;
         }
         // Nothing replaces the value behind a `&mut dyn` or a `*mut fn`, whose size is not known,
         // so what it holds may be taken to live shorter.
-        if ((type.kind == MUT_REF || type.kind == MUT_PTR) && element_of(type)->kind != DYN_TYPE &&
-            element_of(type)->kind != FUNCTION_TYPE) {
-            info->invariant = true;
+        const bool replaces = (type.kind == MUT_REF || type.kind == MUT_PTR) &&
+                              part.kind != DYN_TYPE && part.kind != FUNCTION_TYPE;
+        info.invariant = info.invariant || replaces || dynamic;
+        if (r) {
+            const Parameter *p = r->generics.params[in.nth];
+            if (own_region(type) && p->lent) {
+                info.outer = start;
+            }
+            info.invariant = info.invariant || p->invariant;
         }
-        type = *element_of(type);
+        start += position - in.position;
+        position = in.position;
+        type = part;
     }
-    if (type.kind == FUNCTION_TYPE) {
-        const Function *f = signature_of(type);
-        info->of = type;
-        if (position == first) {
-            info->hides = true;
-        } else {
-            const size_t given = f->given[position - first - 1];
-            if (given >= region_count(f->result)) {
-                info->invariant = true;
-            } else {
-                const RegionInfo part = region_info(f->result, given);
-                info->invariant = info->invariant || part.invariant;
-                info->hides = part.hides;
-                info->of = part.of;
-            }
-        }
-        return;
+    const Function *f = signature_of(type);
+    info.of = type;
+    if (!position) {
+        info.hides = true;
+        return info;
     }
-    if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        for (size_t j = 0; j < named_record(type)->count; ++j) {
-            const Type item = named_record(type)->members[j].type;
-            const size_t end = first + region_count(item);
-            if (position < end) {
-                info_at(item, first, position, info);
-                return;
-            }
-            first = end;
-        }
-    } else if (record_if_any(type) || type.kind == DYN_TYPE) {
-        const size_t own = first;
-        const bool dynamic = type.kind == DYN_TYPE;
-        const bool has_region = dynamic || own_region(type);
-        if (has_region && position == first) {
-            info->of = type;
-            if (dynamic) {
-                info->hides = true;
-            } else {
-                const Record *r = named_record(type)->item->value.record;
-                info->invariant = info->invariant || r->invariant;
-                info->hides = r->hides;
-            }
-            return;
-        }
-        if (has_region) {
-            ++first;
-        }
-        const Generics args = arguments_of(type);
-        for (size_t i = 0; i < args.count; ++i) {
-            const Type item = args.args[i].type;
-            const size_t end = first + region_count(item);
-            if (position < end) {
-                const Parameter *p = args.params[i];
-                if (has_region && !dynamic && p->lent) {
-                    info->outer = own;
-                }
-                info->invariant = info->invariant || dynamic || p->invariant;
-                info_at(item, first, position, info);
-                return;
-            }
-            first = end;
-        }
+    const RegionPart in = signature_part(f, f->given[position - 1]);
+    if (in.nth) {
+        info.invariant = true;
+        return info;
     }
-    abort();
-}
-RegionInfo region_info(Type type, size_t position) {
-    RegionInfo info = {.outer = SIZE_MAX};
-    info_at(type, 0, position, &info);
+    const RegionInfo part = region_info(f->result, in.position);
+    info.invariant = info.invariant || part.invariant;
+    info.hides = part.hides;
+    info.of = part.of;
     return info;
 }

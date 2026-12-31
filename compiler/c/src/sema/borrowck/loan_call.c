@@ -153,26 +153,19 @@ static void indirect(Loans *loans, const Instruction *call, const Function *f) {
     if (called.slot == SIZE_MAX || !f->given_count) {
         return;
     }
-    const size_t begin = reference(called.type) ? 2U : 1U;
-    size_t next = 0;
-    for (size_t i = 0; i <= f->arity; ++i) {
-        const Type type = i ? f->params[i - 1].type : f->result;
-        const size_t end = next + region_count(type);
-        for (size_t k = 0; k < f->given_count; ++k) {
-            if (f->given[k] < next || f->given[k] >= end) {
-                continue;
-            }
-            const size_t pos = f->given[k] - next;
-            Lifetime *kept = argument_lifetime(loans, called, begin + k);
-            const bool invariant = region_info(type, pos).invariant;
-            if (i) {
-                relate(loans, argument_lifetime(loans, call->args[i], pos), kept, invariant, call);
-            } else {
-                Lifetime *out = place_lifetime(loans, call->dest, call->field, pos);
-                relate(loans, kept, out, invariant, call);
-            }
+    const size_t start = given_start(called.type);
+    for (size_t i = 0; i < f->given_count; ++i) {
+        const RegionPart in = signature_part(f, f->given[i]);
+        const Type type = in.nth ? f->params[in.nth - 1].type : f->result;
+        Lifetime *kept = argument_lifetime(loans, called, start + i);
+        const bool invariant = region_info(type, in.position).invariant;
+        if (in.nth) {
+            const Operand arg = call->args[in.nth];
+            relate(loans, argument_lifetime(loans, arg, in.position), kept, invariant, call);
+        } else {
+            Lifetime *out = place_lifetime(loans, call->dest, call->field, in.position);
+            relate(loans, kept, out, invariant, call);
         }
-        next = end;
     }
 }
 

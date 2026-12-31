@@ -394,11 +394,8 @@ static void dynamic_goal(Classes *c, const Goal *goal, Type type) {
         held->bound.args = args;
         const ArgumentRegions own = goal->env.regions[0];
         held->env.regions[0] = own;
-        size_t offset = 1;
         for (size_t i = 1; i < args.count; ++i) {
-            const size_t count = held->env.regions[i].count;
-            held->env.regions[i].items = own.items + offset;
-            offset += count;
+            held->env.regions[i].items = own.items + part_start(type, i - 1);
         }
         enqueue_goal(c, held);
     }
@@ -653,14 +650,9 @@ void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
     }
 }
 
-// The type's own region stands before those of its arguments.
 static Lifetime *made_region(Loans *loans, const Instruction *i, Position p) {
-    const Type type = i->type;
-    size_t pos = p.position + (own_region(type) ? 1U : 0U);
-    for (size_t j = 0; j < p.argument; ++j) {
-        pos += region_count(named_record(type)->generics.args[j].type);
-    }
-    return place_lifetime(loans, i->dest, i->field, pos);
+    const size_t position = part_start(i->type, p.argument) + p.position;
+    return place_lifetime(loans, i->dest, i->field, position);
 }
 
 void join_made(Loans *loans, const Instruction *i) {
@@ -675,16 +667,12 @@ void join_made(Loans *loans, const Instruction *i) {
 
 static Lifetime *erased_region(Loans *loans, const Instruction *i, Position p) {
     if (!p.argument) {
-        const size_t pos = p.position + (reference(i->args[0].type) ? 1U : 0U);
-        return argument_lifetime(loans, i->args[0], pos);
+        const size_t position = part_start(i->args[0].type, 0) + p.position;
+        return argument_lifetime(loans, i->args[0], position);
     }
-    const Type type = i->type;
-    const Type object = element_if_any(type) ? *element_of(type) : type;
-    size_t pos = p.position + (reference(type) ? 2U : 1U);
-    for (size_t j = 1; j < p.argument; ++j) {
-        pos += region_count(object_bound(object)->args.args[j].type);
-    }
-    return place_lifetime(loans, i->dest, i->field, pos);
+    const size_t object = part_start(i->type, 0);
+    const size_t position = object + part_start(*element_of(i->type), p.argument - 1) + p.position;
+    return place_lifetime(loans, i->dest, i->field, position);
 }
 
 void join_erasure(Loans *loans, const Instruction *i) {

@@ -35,6 +35,11 @@ uint64_t type_hash(Type type);
 // How many types `type` is written with, those that the closures in it captured among them: more
 // than `TYPE_NODES_MAX` where they are more.
 size_t written_types(Type type);
+// The types that one is made of: what a reference, a pointer or a sequence is of, the fields of a
+// tuple and of a closure, the arguments of a struct, an enum and a `dyn`, and what a function gives
+// before what it takes.
+size_t part_count(Type type);
+Type type_part(Type type, size_t nth);
 // Whether the same references of two signatures of one shape are given, and the same are of each
 // call alone.
 bool same_given(const Function *a, const Function *b);

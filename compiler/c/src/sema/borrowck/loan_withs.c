@@ -169,10 +169,10 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
     const Type type = taken->type;
     const Function *signature = function_inside(type);
     assert(signature);
-    const size_t given = region_count(signature->result) + position;
+    const size_t given = signature_start(signature, 1) + position;
     for (size_t j = 0; j < signature->given_count; j++) {
         if (signature->given[j] == given) {
-            const size_t index = (reference(type) ? 2U : 1U) + j;
+            const size_t index = given_start(type) + j;
             through(w, call, place_lifetime(loans, taken->dest, taken->field, index));
             return true;
         }

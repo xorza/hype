@@ -189,7 +189,7 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
     const Function *to = function_inside(type);
     assert(from);
     assert(to);
-    size_t offset = (reference(type) ? 1U : 0U) + 1;
+    const size_t offset = given_start(type);
     const size_t count = region_count(type);
     size_t next = 0;
     for (size_t j = 0; j < count; ++j) {
@@ -277,12 +277,12 @@ static void erase(Loans *loans, Point *point) {
     }
     const Type type = i->type;
     const size_t count = region_count(type);
-    const size_t start = reference(type) ? 1U : 0U;
     const Function *fn = function_inside(type);
-    size_t asked = start + 1;
+    const size_t given = given_start(type);
+    size_t asked = given;
     if (fn) {
         const size_t results = region_count(fn->result);
-        while (asked - start - 1 < fn->given_count && fn->given[asked - start - 1] < results) {
+        while (asked - given < fn->given_count && fn->given[asked - given] < results) {
             ++asked;
         }
     }
@@ -298,13 +298,12 @@ static void erase(Loans *loans, Point *point) {
     const Type erased = element_if_any(arg.type) ? *element_of(arg.type) : arg.type;
     const bool closure = fn && is_closure(erased);
     if (closure) {
-        tie_given(loans, i, named_record(erased)->closure, regions - region_count(erased),
-                  start + 1);
+        tie_given(loans, i, named_record(erased)->closure, regions - region_count(erased), given);
     }
     for (size_t k = 0; k < regions; ++k) {
         Lifetime *from = argument_lifetime(loans, arg, k);
         const bool apart = closure || (reference(arg.type) && !k);
-        const size_t end = apart && asked > start + 1 ? start + 1 : asked;
+        const size_t end = apart && asked > given ? given : asked;
         for (size_t j = owned ? 1U : 0U; j < end; ++j) {
             add_constraint(loans, from, dest(loans, i, j), i);
         }

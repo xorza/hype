@@ -19,9 +19,25 @@ typedef struct {
     Type of;
 } RegionInfo;
 
-RegionInfo region_info(Type type, size_t position);
-bool own_region(Type type);
+// The regions of a type stand in one order: its own first, where it is a reference, a `dyn`, a `fn`
+// or a struct that writes one, and then those of its parts, one part after another. Of a `fn` those
+// that each call gives alike take the place of its parts'.
 size_t region_count(Type type);
+// Where those of the part at `nth` start.
+size_t part_start(Type type, size_t nth);
+// Where those start that a `fn` gives alike, among those of `type`, which is, refers to or is a
+// `Box` of one.
+size_t given_start(Type type);
+// A region by the part that it is in, or by its own type, where `nth` is `SIZE_MAX`.
+typedef struct {
+    size_t nth, position;
+} RegionPart;
+RegionPart region_part(Type type, size_t position);
+// Those of what a function gives come first, then those of what it takes: where those of the part
+// at `nth` start, and which part has the one at `position`.
+size_t signature_start(const Function *f, size_t nth);
+RegionPart signature_part(const Function *f, size_t position);
+RegionInfo region_info(Type type, size_t position);
 // Whether what is wrong with a type leaves unknown what a value of it refers to.
 bool in_doubt(Type type);
 // Whether a value of the type refers to something, whatever is in doubt of it.
