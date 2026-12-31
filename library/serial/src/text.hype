@@ -1,0 +1,28 @@
+//! A text that is written one piece after another.
+
+use core.alloc.Alloc
+
+pub struct Text<A: Alloc = Heap> { text: String<A> }
+
+impl<A: Alloc + Copy> Text<A> {
+    pub fn new(alloc: A) -> Text<A> {
+        Text.after(String.new(alloc))
+    }
+
+    /// Writes after what is in `text`, in the room that has.
+    pub fn after(text: String<A>) -> Text<A> {
+        Text(text: text.move())
+    }
+
+    pub fn finish(self: Self) -> String<A> {
+        self.move().text.move()
+    }
+
+    pub fn as_str(self: &Self) -> &Str {
+        self.text.as_str()
+    }
+
+    pub fn append<T: Show>(self: &mut Self, value: T) {
+        self.text.append(value.move())
+    }
+}

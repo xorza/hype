@@ -47,7 +47,7 @@ impl<A: Alloc + Copy> HonSink<A> {
     }
 
     pub fn finish(self: Self) -> String<A> {
-        self.move().page.out.move()
+        self.move().page.out.move().finish()
     }
 }
 

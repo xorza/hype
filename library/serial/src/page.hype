@@ -4,6 +4,7 @@ use core.alloc.Alloc
 use core.cmp.min
 use core.mem.replace
 use layout.Layout
+use text.Text
 
 /// How far a list of numbers goes on one line.
 comptime COLUMNS_MAX: usize = 100
@@ -21,7 +22,7 @@ pub struct Style {
 
 /// A text as it is laid out.
 pub struct Page<A: Alloc = Heap> {
-    pub out: String<A>,
+    pub out: Text<A>,
     style: Style,
     pub layout: Layout,
     depth: usize,
@@ -33,12 +34,20 @@ pub struct Page<A: Alloc = Heap> {
 }
 
 /// The items of a list of numbers alone, with a comma and a space between, and how many characters they may take.
-struct Held<A: Alloc = Heap> { items: String<A>, room: usize }
+struct Held<A: Alloc = Heap> { items: Text<A>, room: usize }
 
 impl<A: Alloc + Copy> Page<A> {
     pub fn new(out: String<A>, layout: Layout, style: Style) -> Page<A> {
         let line_start = out.len()
-        Page(out: out.move(), style:, layout:, depth: 0, is_first: true, line_start:, held: None)
+        Page(
+            out: Text.after(out.move()),
+            style:,
+            layout:,
+            depth: 0,
+            is_first: true,
+            line_start:,
+            held: None,
+        )
     }
 
     /// Writes a number.
@@ -47,11 +56,11 @@ impl<A: Alloc + Copy> Page<A> {
             self.out.append(value.move())
             return
         }
-        if !held.items.is_empty() {
+        if !held.items.as_str().is_empty() {
             held.items.append(", ")
         }
         held.items.append(value.move())
-        if held.items.len() > held.room {
+        if held.items.as_str().len() > held.room {
             self.spill()
         }
     }
@@ -75,7 +84,7 @@ impl<A: Alloc + Copy> Page<A> {
             let column = self.out.as_str()[self.line_start..].chars().count()
             // The bracket after them and a comma.
             let room = COLUMNS_MAX - min(column + 2, COLUMNS_MAX)
-            self.held = Some(Held(items: String.new(alloc), room:))
+            self.held = Some(Held(items: Text.new(alloc), room:))
         }
     }
 
@@ -115,7 +124,7 @@ impl<A: Alloc + Copy> Page<A> {
     fn start_line(self: &mut Self) {
         if self.layout == .Pretty {
             self.out.append("\n")
-            self.line_start = self.out.len()
+            self.line_start = self.out.as_str().len()
             for _ in 0..self.depth * self.style.step {
                 self.out.append(" ")
             }
@@ -132,7 +141,7 @@ impl<A: Alloc + Copy> Page<A> {
 
     fn spill(self: &mut Self) {
         let held = replace(&mut self.held, None) else { return }
-        if held.items.is_empty() {
+        if held.items.as_str().is_empty() {
             return
         }
         for item in held.items.as_str().split(", ") {

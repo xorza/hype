@@ -1,6 +1,7 @@
 //! Values that are written as JSON.
 
 use core.alloc.Alloc
+use core.character.encode
 use json.value.Json
 use layout.Layout
 use name.Name
@@ -26,7 +27,7 @@ impl<A: Alloc + Copy> JsonSink<A> {
     /// What was written, and whether it is JSON.
     pub fn finish(self: Self) -> (out: String<A>, is_finite: bool) {
         let is_finite = self.is_finite
-        (out: self.move().page.out.move(), is_finite:)
+        (out: self.move().page.out.move().finish(), is_finite:)
     }
 
     fn number<T: Show>(self: &mut Self, value: T) {
@@ -101,8 +102,7 @@ impl<A: Alloc + Copy> Sink for JsonSink<A> {
     }
 
     fn character(self: &mut Self, value: char) {
-        let text = String.from(self.alloc, value)
-        self.quoted(&text)
+        self.quoted(encode(value, &mut [0_u8, 0, 0, 0]))
     }
 
     fn text(self: &mut Self, value: &Str) {
