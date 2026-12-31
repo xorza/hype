@@ -1,7 +1,6 @@
 #include "loan_withs.h"
 #include "base/arena.h"
 #include "loans.h"
-#include "sema/check/effects.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"

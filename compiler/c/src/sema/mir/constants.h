@@ -2,10 +2,13 @@
 #include "mir.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/ty.h"
 
-Expr *keep_result(Checked *checked, const Function *f);
 bool promotable(const Expr *e);
 size_t promote(Checked *checked, const Expr *e);
 Links sort_links(const Checked *checked);
 // The place of the first link at `offset` or after it.
 size_t first_link(Links links, size_t offset);
+
+Relocation *relocate(Checked *checked, size_t offset, size_t target, DataSource source,
+                     Layout layout);

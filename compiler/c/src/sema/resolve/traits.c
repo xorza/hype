@@ -4,11 +4,9 @@
 #include "context.h"
 #include "generics.h"
 #include "marker_kind.h"
+#include "on_demand.h"
 #include "path.h"
 #include "scope.h"
-#include "sema/check/effects.h"
-#include "sema/check/expr.h"
-#include "sema/check/methods.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
@@ -17,6 +15,7 @@
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
 #include "sema/types/solve.h"
+#include "sema/types/stated.h"
 #include "sema/types/type.h"
 #include "source/text.h"
 #include "stated_types.h"
@@ -27,11 +26,6 @@
 #include <assert.h>
 #include <string.h>
 
-Bound goal_for(Arena *arena, Trait *trait, Type owner) {
-    Generics args = fresh_arguments(arena, trait->generics);
-    args.args[0].type = owner;
-    return (Bound){.trait = trait, .args = args};
-}
 static const char *name_at(Checker *c, const Token *at) {
     return token_text(c->syntax, at);
 }
@@ -120,15 +114,6 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     }
     Bound bound = {.trait = trait, .args = args, .at = n, .module = c->module};
     return valid && read_stated(c, n, &bound) ? bound : (Bound){0};
-}
-Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
-    if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
-        type.threads = (uint8_t)marks;
-        type.name =
-            combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
-                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
-    }
-    return type;
 }
 bool thread_marks(Checker *c, const Node *n, ThreadMarks *out) {
     bool valid = true;
@@ -501,16 +486,6 @@ void nested_test(Checker *c, const Node *n) {
         (Problem){.span = token_of(n, R_NAME)->span,
                   .text = combine(c->arena, who, " stands in a module, and in no other item", "")});
 }
-const Node *trait_item(const Trait *trait, const char *name) {
-    const Item *item = trait->item;
-    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) && !extern_function(n) &&
-            equals(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
-            return n;
-        }
-    }
-    return NULL;
-}
 const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node) {
     const Text name = spelling(syntax, token_of(node, R_NAME));
     for (const Node *old = child(parent, R_ITEMS); old != node; old = old->next) {
@@ -578,15 +553,6 @@ void trait_items(Checker *c, Trait *trait) {
         *tail = f;
         tail = &f->next_method;
     }
-}
-
-Generics trait_arguments(const Bound *bound) {
-    Generics args = bound->args;
-    assert(args.count);
-    ++args.args;
-    ++args.params;
-    --args.count;
-    return args;
 }
 static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
     Implementation *impl = NEW(c->arena, Implementation, 1);

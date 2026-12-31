@@ -1,20 +1,19 @@
 #include "lang_shape.h"
 #include "declare.h"
 #include "lang.h"
-#include "scope.h"
-#include "sema/check/dispatch.h"
-#include "sema/check/methods.h"
+#include "on_demand.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/associated.h"
+#include "sema/types/instance.h"
 #include "sema/types/layout.h"
+#include "sema/types/method.h"
 #include "sema/types/type.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
-#include "traits.h"
 #include <assert.h>
 #include <string.h>
 
@@ -503,7 +502,7 @@ static bool projection(Type type, const char *name) {
            parameter(projection_owner(parameter_if_any(type)), 0) &&
            !strcmp(projection_name(parameter_if_any(type)), name);
 }
-static bool item_type(Type type, Lang item, size_t arguments) {
+static bool is_item_type(Type type, Lang item, size_t arguments) {
     return is_lang(type, item) && named_record(type)->generics.count == arguments;
 }
 static bool matches(Form form, Type type, size_t first) {
@@ -532,14 +531,14 @@ static bool matches(Form form, Type type, size_t first) {
         return type.kind == (form == VIEW_REF ? SHARED_REF : MUT_REF) &&
                projection(*element_of(type), "Of");
     case NEXT_ITEM:
-        return item_type(type, LI_OPTION, 1) &&
+        return is_item_type(type, LI_OPTION, 1) &&
                projection(named_record(type)->generics.args[0].type, "Item");
     case INTO_ITER:
         return projection(type, "IntoIter");
     case ORDERING:
-        return item_type(type, LI_ORDERING, 0);
+        return is_item_type(type, LI_ORDERING, 0);
     case HEAP_FORM:
-        return item_type(type, LI_HEAP, 0);
+        return is_item_type(type, LI_HEAP, 0);
     case CASES_FORM:
     case BENCH_FORM:
         return true;
@@ -559,14 +558,14 @@ static bool matches(Form form, Type type, size_t first) {
     case WORD_MUT:
         return type.kind == MUT_PTR && same_type(*element_of(type), primitive("u64"));
     case ALLOCATION:
-        return item_type(type, LI_OPTION, 1) &&
+        return is_item_type(type, LI_OPTION, 1) &&
                matches(BYTES_MUT, named_record(type)->generics.args[0].type, first);
     case VALUE_PTR:
         return type.kind == MUT_PTR && parameter(*element_of(type), 0);
     case BOX_REF:
     case BOX_MUT:
         return type.kind == (form == BOX_REF ? SHARED_REF : MUT_REF) &&
-               item_type(*element_of(type), LI_BOX, 2) &&
+               is_item_type(*element_of(type), LI_BOX, 2) &&
                parameter(named_record(*element_of(type))->generics.args[0].type, 0) &&
                parameter(named_record(*element_of(type))->generics.args[1].type, 1);
     case VALUE_REF:
@@ -574,7 +573,7 @@ static bool matches(Form form, Type type, size_t first) {
         return type.kind == (form == VALUE_REF ? SHARED_REF : MUT_REF) &&
                parameter(*element_of(type), 0) && unsized(*element_of(type));
     case WRITER_MUT:
-        return type.kind == MUT_REF && item_type(*element_of(type), LI_WRITER, 0);
+        return type.kind == MUT_REF && is_item_type(*element_of(type), LI_WRITER, 0);
     case JOB:
         return run_job(type);
     case SINK:
@@ -585,25 +584,25 @@ static bool matches(Form form, Type type, size_t first) {
                matches(TEXT, signature_of(*element_of(type))->params[0].type, first);
     case PIECES:
         return type.kind == SHARED_REF && element_of(type)->kind == SLICE_TYPE &&
-               item_type(*element_of(*element_of(type)), LI_PIECE, 0);
+               is_item_type(*element_of(*element_of(type)), LI_PIECE, 0);
     case PIECE_REF:
-        return type.kind == SHARED_REF && item_type(*element_of(type), LI_PIECE, 0);
+        return type.kind == SHARED_REF && is_item_type(*element_of(type), LI_PIECE, 0);
     case FILL:
-        return item_type(type, LI_FILL, 0);
+        return is_item_type(type, LI_FILL, 0);
     case FORMAT:
-        return item_type(type, LI_FMT, 0);
+        return is_item_type(type, LI_FMT, 0);
     case SHOWN:
         return type.kind == SHARED_REF && element_of(type)->kind == DYN_TYPE &&
                object_bound(*element_of(type))->trait->lang == LI_SHOW &&
                !trait_arguments(object_bound(*element_of(type))).count;
     case PARSED:
-        return item_type(type, LI_RESULT, 2) &&
+        return is_item_type(type, LI_RESULT, 2) &&
                parameter(named_record(type)->generics.args[0].type, 0) &&
                projection(named_record(type)->generics.args[1].type, "Error");
     case NUMBER_RESULT:
-        return item_type(type, LI_RESULT, 2) &&
+        return is_item_type(type, LI_RESULT, 2) &&
                parameter(named_record(type)->generics.args[0].type, 0) &&
-               item_type(named_record(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
+               is_item_type(named_record(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
     case ARGUMENT_REF:
         return type.kind == SHARED_REF && parameter(*element_of(type), 0);
     case HASHER_MUT:

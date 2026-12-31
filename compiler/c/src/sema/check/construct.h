@@ -17,12 +17,9 @@ typedef struct {
 
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access);
-const char *field_name(Checker *c, const Node *n);
 const char *declared_name(Type type);
 FoundMember find_member(Checker *c, Type type, const Token *at);
-void duplicate_field(Checker *c, Span at, const char *name);
 
-Type tuple_type_name(Checker *c, const Node *n);
 Expr *tuple_value(Checker *c, const Node *n, Type want);
 bool known_fields(Checker *c, const Node *at, Type type);
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);

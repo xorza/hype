@@ -3,8 +3,6 @@
 #include "check.h"
 #include "instantiate.h"
 #include "manifest/manifest.h"
-#include "sema/check/expr.h"
-#include "sema/check/fallible.h"
 #include "sema/check/methods.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/lower.h"
@@ -13,232 +11,18 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
-#include "sema/resolve/generics.h"
+#include "sema/resolve/entry.h"
 #include "sema/resolve/lang.h"
-#include "sema/resolve/marker_kind.h"
-#include "sema/resolve/scope.h"
-#include "sema/resolve/stated_types.h"
-#include "sema/resolve/traits.h"
+#include "sema/resolve/on_demand.h"
 #include "sema/resolve/when.h"
-#include "sema/types/callable.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
-#include "sema/types/solve.h"
 #include "sema/types/type.h"
-#include "sema/types/variance.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <string.h>
-
-typedef struct {
-    const char *name;
-    Function *start;
-    uint32_t count;
-    bool draws;
-} Test;
-typedef struct Start Start;
-struct Start {
-    Type *implementations;
-    Test test;
-};
-
-static void entry_error(Checker *c, const char *entry, Span at, Type error) {
-    const char *prefix = combine(c->arena, "the error ", entry, " returns is ");
-    const char *why = combine(c->arena, prefix, "printed by", "");
-    const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
-    if (!show || !require_lang(c->syntax, &c->checked->lang, LI_MAIN_FAILED, at, why)) {
-        return;
-    }
-    const char *message = NULL;
-    if (must_close(error)) {
-        message =
-            combine(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
-    } else {
-        const Bound goal = goal_for(c->arena, show->value.trait, error);
-        if (select_impl(c->arena, &goal).kind != MISSING) {
-            return;
-        }
-        message = combine(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
-    }
-    diagnose(c->syntax, (Problem){.span = at, .text = combine(c->arena, prefix, message, "")});
-}
-static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
-    for (const Node *a = child(test, R_ATTRIBUTES); a; a = a->next) {
-        if (marker_kind(c->syntax, a) != MARK_CASES) {
-            continue;
-        }
-        const Node *arg = child(required(a, R_VALUE), R_ARGS);
-        if (arg && !arg->next) {
-            Argument value = {0};
-            if (!read_generic_value(c, arg, primitive("u32"), &value)) {
-                return false;
-            }
-            if (value.bits) {
-                *count = (uint32_t)value.bits;
-                return true;
-            }
-        }
-        check_error(
-            c, a,
-            "`@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`");
-        return false;
-    }
-    return true;
-}
-
-static void value_is_made(Checker *c, const Node *param, Type type) {
-    const Function *make = lang_function(c->checked, LI_MADE_VALUE);
-    if (make->unread_signature || make->generics.count != 1) {
-        return;
-    }
-    Generics args = fresh_arguments(c->arena, make->generics);
-    args.args[0].type = type;
-    for (const Bound *bound = args.params[0]->bounds; bound; bound = bound->next) {
-        const Bound asked = asked_by(c->arena, bound, args);
-        if (select_bound(c->arena, &asked).kind == MISSING) {
-            const char *prefix =
-                combine(c->arena, "a test is given a value that is made and shown, and `",
-                        type.name, "` has no impl of `");
-            check_error(c, param, combine(c->arena, prefix, asked.trait->item->name, "`"));
-            return;
-        }
-    }
-}
-
-static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
-                     const Function *cases) {
-    Start *start = f->start;
-    start->implementations = NEW(c->arena, Type, f->effects.count);
-    bool whole = true;
-    for (size_t i = 0; i < f->effects.count; ++i) {
-        start->implementations[i] = (Type){0};
-        const UsedEffect *use = &f->effects.items[i];
-        const char *name = use->trait->item->name;
-        if (use->passing == TABLE_EFFECT) {
-            const char *prefix = combine(
-                c->arena, combine(c->arena, entry, " starts with one implementation of `", ""),
-                name, "`, and uses it as `impl ");
-            diagnose(c->syntax,
-                     (Problem){.span = at, .text = combine(c->arena, prefix, name, "`")});
-            whole = false;
-            continue;
-        }
-        if (cases) {
-            const Type type = cases->result;
-            const Bound goal = goal_for(c->arena, use->trait, type);
-            if (select_impl(c->arena, &goal).kind != MISSING) {
-                start->implementations[i] = type;
-                start->test.draws = true;
-                continue;
-            }
-        }
-        if (use->trait->initial) {
-            start->implementations[i] = use->trait->initial->header.args.args[0].type;
-        } else {
-            const char *prefix = combine(c->arena, combine(c->arena, entry, " uses `", name),
-                                         "`, and no impl of `", "");
-            diagnose(c->syntax,
-                     (Problem){.span = at,
-                               .text = combine(
-                                   c->arena, prefix, name,
-                                   "` is marked `@default`, which the program would start with")});
-            whole = false;
-        }
-    }
-    return whole;
-}
-
-void check_entry(Checker *c, Function *f, const Token *at) {
-    const bool main = f->node->kind != N_TEST;
-    const bool bench = !main && tag_of(f->node, R_KIND) == V_BENCH;
-    if (main) {
-        if (!require_unconditional(f->module, at)) {
-            return;
-        }
-        f->package->entry = f;
-    }
-    const LangItems *lang = &c->checked->lang;
-    const Function *timer = bench ? lang_function(c->checked, LI_BENCH_OF) : NULL;
-    if (bench && !timer) {
-        // Of the program, and so told once, whatever the bench is.
-        if (!c->checked->untimed) {
-            (void)require_lang(c->syntax, lang, LI_BENCH_OF, at->span,
-                               "what times a bench is made by");
-            c->checked->untimed = true;
-        }
-        return;
-    }
-    if (f->unread_signature || holds_unknown(f)) {
-        return;
-    }
-    if (f->waits && !require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
-                                  main    ? "a `main` that may wait is run by"
-                                  : bench ? "a bench that may wait is run by"
-                                          : "a test that may wait is run by")) {
-        return;
-    }
-    f->start = NEW(c->arena, Start, 1);
-    *f->start = (Start){0};
-    Test *run = &f->start->test;
-    if (!main && !bench && !stated_cases(c, f->node, &run->count)) {
-        return;
-    }
-    const char *entry = main ? "`main`" : bench ? "a bench" : "a test";
-    size_t timers = 0, heaps = 0;
-    for (size_t i = 0; i < f->arity; ++i) {
-        const Type ty = f->params[i].type;
-        if (timer && same_type(ty, timer->result)) {
-            ++timers;
-        } else if (is_lang(ty, LI_HEAP)) {
-            ++heaps;
-        }
-    }
-    const bool values = f->arity > timers + heaps;
-    const bool takes = heaps <= 1 && timers == (bench ? 1U : 0U) && (!values || run->count);
-    const bool result = is_lang(f->result, LI_RESULT);
-    const Type value = result ? success_type(f->result) : f->result;
-    const bool status = main && same_type(value, primitive("u8"));
-    const bool ends = status || value.kind == UNIT;
-    if (!takes || !ends) {
-        const char *why =
-            main    ? "`main` takes the heap, `heap: Heap`, or nothing, and "
-                      "returns nothing, a `u8` or a `Result` of either"
-            : bench ? "a bench takes what times it, `bench: Bench`, and may take the heap, "
-                      "`heap: Heap`, and returns nothing or a `Result` of nothing"
-                    : "a test takes the heap, `heap: Heap`, and values made by "
-                      "chance where `@cases(100)` stands above it, and "
-                      "returns nothing or a `Result` of nothing";
-        diagnose(c->syntax, (Problem){.span = at->span, .text = why});
-    }
-    if (ends && result) {
-        entry_error(c, entry, at->span, record_of(f->result)->members[1].type);
-    }
-    const Function *cases = !main && !bench ? lang_function(c->checked, LI_TEST_CASES) : NULL;
-    if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {
-        return;
-    }
-    const Lang needed[] = {LI_TEST_CASES, LI_NEXT_CASE, LI_MADE_VALUE};
-    for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
-        if (!require_lang(c->syntax, lang, needed[i], at->span, "the cases of a test are run by")) {
-            return;
-        }
-    }
-    const Node *p = child(f->node, R_PARAMS);
-    for (size_t i = 0; i < f->arity; ++i, p = p->next) {
-        if (!is_lang(f->params[i].type, LI_HEAP)) {
-            value_is_made(c, p, f->params[i].type);
-        }
-    }
-    if (!run->draws && !values && takes) {
-        diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = "each run of the test is alike: it takes no value "
-                                              "beside the heap, and names no `Random`"});
-    }
-}
 
 static Operand storage(Builder *b, Type type) {
     return (Operand){.type = type, .slot = add_local(b->arena, b->mir, type, NULL)};

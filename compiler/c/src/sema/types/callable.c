@@ -2,22 +2,14 @@
 #include "base/arena.h"
 #include "instance.h"
 #include "regions.h"
-#include "sema/check/effects.h"
-#include "sema/check/expr.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
-#include "sema/resolve/sources.h"
-#include "sema/resolve/traits.h"
-#include "sema/resolve/type_read.h"
+#include "solve.h"
 #include "source/text.h"
 #include "syntax/node.h"
-#include "syntax/token.h"
 #include "type.h"
 
-static void label(Buffer *out, size_t i) {
+void write_label(Buffer *out, size_t i) {
     repeat(out, 'p', 1);
     decimal(out, i);
 }
@@ -42,7 +34,7 @@ static void sources(Buffer *out, const Function *f, size_t count) {
         if (p->effect) {
             write_string(out, p->name);
         } else {
-            label(out, i);
+            write_label(out, i);
         }
         if (p->source == BORROW_INNER) {
             repeat(out, ')', 1);
@@ -87,7 +79,7 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
             write_string(&name, ", ");
         }
         if (stated && p->source != NO_BORROW) {
-            label(&name, i);
+            write_label(&name, i);
             write_string(&name, ": ");
         }
         write_string(&name, p->type.kind == UNKNOWN ? "{error}" : nested_type_name(p->type));
@@ -131,7 +123,7 @@ bool is_misread(const Function *f) {
     }
     return holds_unknown(f);
 }
-static void leave_open(OpenFns *open, Function *f) {
+void leave_open(OpenFns *open, Function *f) {
     f->open = open;
     f->next_open = NULL;
     if (open->last) {
@@ -140,61 +132,6 @@ static void leave_open(OpenFns *open, Function *f) {
         open->first = f;
     }
     open->last = f;
-}
-Type function_type(Checker *c, const Node *n) {
-    const Node *params = child(n, R_PARAMS);
-    Function *f = NEW(c->arena, Function, 1);
-    *f = (Function){.name = "this `fn`",
-                    .module = c->module,
-                    .node = n,
-                    .waits = n->kind == N_FN_TYPE && tag_of(n, R_ASYNCNESS) == V_ASYNC,
-                    .arity = node_count(params),
-                    .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
-    f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));
-    bool valid = f->result.kind != UNKNOWN;
-    if (n->kind == N_EXTERN_FN_TYPE && f->result.kind != UNIT && f->result.kind != NEVER) {
-        external_type(c, required(n, R_RET), f->result);
-    }
-    for (size_t i = 0; params; i++, params = params->next) {
-        const bool named = params->kind == N_PARAM;
-        const Token *at = named ? token_of(params, R_NAME) : params->first;
-        const char *name = NULL;
-        if (named) {
-            name = token_text(c->syntax, at);
-        } else {
-            Buffer id = {.arena = c->arena};
-            label(&id, i);
-            repeat(&id, 0, 1);
-            name = id.data;
-        }
-        Type type = read_type(c, named ? required(params, R_TY) : params);
-        if (n->kind == N_EXTERN_FN_TYPE) {
-            external_type(c, params, type);
-        }
-        f->params[i] =
-            (Binding){.at = at, .name = name, .type = type, .function = f, .slot = i + 1};
-        if (type.kind == UNKNOWN) {
-            valid = false;
-        }
-    }
-    if (n->kind == N_EXTERN_FN_TYPE) {
-        return valid ? signature_type(c->arena, f, NULL) : unknown_type();
-    }
-    read_effects(c, f);
-    effect_parameters(c, f);
-    ThreadMarks marks = LOCAL_ONLY;
-    if (!thread_marks(c, n, &marks) || f->unread_signature || !named_sources(c, f)) {
-        return unknown_type();
-    }
-    if (has_read(c->checked, REFERENCES_READ)) {
-        valid = held_sources(c, f) && valid;
-    } else {
-        leave_open(&c->checked->open_fns, f);
-    }
-    if (!valid || f->unread_signature) {
-        return unknown_type();
-    }
-    return thread_type(c->arena, signature_type(c->arena, f, NULL), marks);
 }
 // A function taking a fresh reference on every call can also accept a fixed one.
 // Every reference it gives, and every one it may keep, must still be permitted.

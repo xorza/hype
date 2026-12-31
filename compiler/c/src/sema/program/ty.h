@@ -1,6 +1,7 @@
 #pragma once
 #include "base/intern.h"
 #include "source/source.h"
+#include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <stdlib.h>

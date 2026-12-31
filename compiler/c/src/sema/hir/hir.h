@@ -2,54 +2,17 @@
 #include "base/arena.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "syntax/node.h"
-#include "syntax/token.h"
 
-typedef struct Binding Binding;
 typedef struct Shape Shape;
 typedef struct Choice Choice;
 typedef struct Expr Expr;
-
-typedef enum {
-    EXACT,
-    FITS,
-    WRAPPING,
-    WRAP_ADD,
-    WRAP_SUB,
-    WRAP_MUL,
-    COUNT_ONES,
-    LEADING_ZEROS,
-    TRAILING_ZEROS,
-    SQUARE_ROOT,
-    FLOOR,
-    CEIL,
-    TRUNC,
-    MUL_ADD,
-    BUILTIN_COUNT
-} Builtin;
-const char *builtin_name(Builtin op);
-size_t method_arity(Builtin op);
 // What is known where a condition holds and where it does not. NULL: nothing.
 typedef struct {
     const BuildCondition *taken, *missed;
 } BuildFacts;
-struct Binding {
-    const char *name;
-    Type type;
-    const Token *at;
-    bool mutable, guarded, invalid_name;
-    enum { IMPLICIT_NAME, UNREAD_NAME, READ_NAME } usage;
-    enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
-    const Node *from;
-    size_t slot, guard_slot;
-    size_t occurrence;
-    Constant *constant;
-    Function *function;
-    Trait *effect;
-    const struct Expr *payload;
-    Binding *outer, *previous;
-};
 struct Shape {
     const Expr *pattern;
     Shape *fields;
@@ -147,11 +110,6 @@ struct Expr {
     } value;
 };
 Type converted_type(const Expr *expr);
-void show_text(Buffer *out, Text text);
-void show_literal(Buffer *out, Type type, uint64_t bits);
-uint64_t mask_of(Type type);
-bool negative(Type type, uint64_t value);
-uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
 // Whether the name that `bound` binds, a pattern's `BOUND`, is a reference to what it matches.
 bool binds_loan(const Expr *bound);
@@ -160,4 +118,5 @@ bool binds_loan(const Expr *bound);
 Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first);
 Tag assignment_op(Tag op);
 const char *op_name(Tag op);
-void dump_hir(const Checked *checked, Buffer *out);
+
+void show_body(Buffer *out, const Function *f);

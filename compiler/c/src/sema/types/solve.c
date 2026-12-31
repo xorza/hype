@@ -3,22 +3,16 @@
 #include "dynamic.h"
 #include "instance.h"
 #include "layout.h"
-#include "sema/check/effects.h"
-#include "sema/check/expr.h"
-#include "sema/check/inference.h"
-#include "sema/check/methods.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/checker.h"
-#include "sema/resolve/generics.h"
-#include "sema/resolve/stated_types.h"
-#include "sema/resolve/traits.h"
 #include "source/text.h"
+#include "stated.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include "type.h"
+#include "unify.h"
 #include "variance.h"
 #include <assert.h>
 #include <string.h>
@@ -161,10 +155,10 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
     }
     return (Selection){.kind = IMPLEMENTED, .impl = impl, .args = args, .provisional = provisional};
 }
-static bool thread_trait(Lang lang) {
+bool thread_trait(Lang lang) {
     return lang == LI_SEND || lang == LI_SYNC;
 }
-static Bound thread_goal(Arena *arena, const Checked *checked, Lang lang, Type type) {
+Bound thread_goal(Arena *arena, const Checked *checked, Lang lang, Type type) {
     const Item *item = checked->lang.items[lang];
     if (!item || item->value.trait->generics.count != 1) {
         return (Bound){0};
@@ -173,18 +167,6 @@ static Bound thread_goal(Arena *arena, const Checked *checked, Lang lang, Type t
     Generics g = fresh_arguments(arena, trait->generics);
     g.args[0].type = type;
     return (Bound){.trait = trait, .args = g};
-}
-bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks) {
-    for (unsigned bit = CAN_SEND; bit <= CAN_SHARE; bit *= 2) {
-        if ((unsigned)marks & bit) {
-            Bound goal =
-                thread_goal(c->arena, c->checked, bit == CAN_SEND ? LI_SEND : LI_SYNC, type);
-            if (goal.trait && !check_requirement(c, n, &goal)) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 static Selection held_type(Arena *arena, const Checked *checked, Lang which, Type type,
                            size_t depth) {
@@ -542,98 +524,6 @@ bool builtin_overlap(const Implementation *impl) {
 const char *bound_name(Arena *arena, const Bound *bound) {
     return instance_name(arena, bound->trait->item->name, trait_arguments(bound));
 }
-
-bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
-    if (!inferred(bound->args)) {
-        return false;
-    }
-    const Selection result = select_bound(c->arena, bound);
-    if (result.kind != MISSING) {
-        return true;
-    }
-    const Bound *cause = result.cause;
-    const Bound *failed = cause ? cause : bound;
-    const Type type = failed->args.args[0].type;
-    if (error_among(failed->args, 0) ||
-        (type.kind == TYPE_PARAM && type_parameter(type)->invalid_bound)) {
-        return false;
-    }
-    const char *prefix = is_closure(type)
-                             ? "a closure does not implement `"
-                             : combine(c->arena, "`", type.name, "` does not implement `");
-    Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
-                                   ? token_of(n, R_NAME)->span
-                                   : span_of(n),
-                       .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`"),
-                       .more_notes = result.trace,
-                       .note_count = result.steps};
-    if (result.reason == STATES_OTHER) {
-        problem = stating_other(c, problem, result.other);
-    } else if (result.reason == CLOSE_ARGUMENT) {
-        problem.text = combine(
-            c->arena, problem.text,
-            ": a parameter of the impl is given a must-close type, and is not marked `@must_close`",
-            "");
-    } else if (result.reason != NO_PROOF) {
-        const char *start =
-            combine(c->arena, result.reason == OPEN_FIELDS ? "whether `" : "finding whether `",
-                    type.name, "` implements `");
-        const char *reason = result.reason == TOO_DEEP ? "` follows more than 128 impls"
-                             : result.reason == GOAL_TOO_LARGE
-                                 ? "` asks it of one " OVERSIZED
-                                 : "` is not known here: which fields it has, its arguments say";
-        problem.text = combine(c->arena, start, bound_name(c->arena, failed), reason);
-    } else if (thread_trait(failed->trait->lang) &&
-               (type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE)) {
-        problem.text = combine(c->arena, problem.text, ", as it does not end with `+ ",
-                               combine(c->arena, bound_name(c->arena, failed), "`", ""));
-    }
-    if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
-        problem.note_file = &bound->module->syntax->file;
-        if (bound->at->kind == N_EFFECT) {
-            problem.note_span = token_of(bound->at, R_NAME)->span;
-            problem.note = "threads share what implements this effect";
-        } else {
-            problem.note_span = span_of(bound->at);
-            problem.note = "required by this bound";
-        }
-    }
-    diagnose(c->syntax, problem);
-    return false;
-}
-typedef struct TypeUse TypeUse;
-struct TypeUse {
-    const Node *at;
-    Module *module;
-    Generics args;
-    bool named;
-    TypeUse *next;
-};
-bool satisfies_bounds(Checker *c, const Node *n, Generics args, size_t first) {
-    bool valid = true;
-    for (size_t i = first; i < args.count; ++i) {
-        const Parameter *p = args.params[i];
-        const Type type = args.args[i].type;
-        if (type.kind == UNKNOWN || unbound_number(type) ||
-            (type.kind == TYPE_PARAM && type_parameter(type)->invalid_bound)) {
-            continue;
-        }
-        for (const Bound *b = p->bounds; b; b = b->next) {
-            if (b->inherited) {
-                continue;
-            }
-            const Bound needed = asked_by(c->arena, b, args);
-            if (!check_requirement(c, n, &needed)) {
-                if (open_arguments(args)) {
-                    // The rest are asked of what is given up on here.
-                    return false;
-                }
-                valid = false;
-            }
-        }
-    }
-    return valid;
-}
 // Whether something gives the trait of `bound` to its type, by whatever arguments beside it.
 static bool given_to_type(Arena *arena, const Bound *bound) {
     Generics self = bound->args;
@@ -662,7 +552,7 @@ static bool given_to_type(Arena *arena, const Bound *bound) {
 }
 // Whether something may meet `bound`: an impl is for its type, whatever that impl asks in turn and
 // the arguments that are not known yet turn out to be, or the language gives the trait itself.
-static bool may_hold(Arena *arena, const Bound *bound) {
+bool bound_may_hold(Arena *arena, const Bound *bound) {
     const Lang lang = bound->trait->lang;
     Generics self = bound->args;
     self.count = 1;
@@ -678,74 +568,13 @@ static bool may_hold(Arena *arena, const Bound *bound) {
                                  : select_bound(arena, bound).reason != STATES_OTHER;
 }
 // Whether `bound` states an associated type as one of the parameters beside it.
-static bool states_parameter(const Bound *bound) {
+bool states_parameter(const Bound *bound) {
     for (size_t i = 0; i < bound->stated.count; ++i) {
         if (parameter_if_any(bound->stated.args[i].type)) {
             return true;
         }
     }
     return false;
-}
-// Whether each bound that is of arguments known already may hold, where others are open. One that
-// nothing meets, whatever those are, is told of in their place.
-bool known_bounds_hold(Checker *c, const Node *n, Generics args, AskedBounds asked) {
-    args = substitute_arguments(c->arena, (Generics){0}, args);
-    if (wrong_argument(args)) {
-        return true;
-    }
-    for (size_t i = 0; i < args.count; ++i) {
-        for (const Bound *b = args.params[i]->bounds; b; b = b->next) {
-            if (b->inherited || (asked == STATING_BOUNDS && !states_parameter(b))) {
-                continue;
-            }
-            const Bound needed = asked_by(c->arena, b, args);
-            if (!error_among(needed.args, 0) && !may_hold(c->arena, &needed) &&
-                !check_requirement(c, n, &needed)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-bool require_bounds(Checker *c, const Node *at, Generics args) {
-    if (c->layout && c->layout->derived) {
-        return true;
-    }
-    for (size_t i = 0; i < args.count; ++i) {
-        const Parameter *param = args.params[i];
-        if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
-            if (has_read(c->checked, IMPLS_READ)) {
-                return satisfies_bounds(c, at, args, 0);
-            }
-            // A type can mention a bound before its impl has been read.
-            TypeUse *use = NEW(c->arena, TypeUse, 1);
-            *use = (TypeUse){.at = at,
-                             .module = c->module,
-                             .args = args,
-                             .named = c->collect && c->collect->first,
-                             .next = c->checked->uses};
-            c->checked->uses = use;
-            return true;
-        }
-    }
-    return true;
-}
-void check_type_uses(Checker *c) {
-    Checker use = {.arena = c->arena, .checked = c->checked};
-    for (const TypeUse *p = c->checked->uses; p; p = p->next) {
-        use.module = p->module;
-        use.syntax = p->module->syntax;
-        Generics args = p->args;
-        if (p->named) {
-            args = substitute_arguments(c->arena, c->checked->named.values, args);
-            if (!inferred(args)) {
-                continue;
-            }
-        }
-        (void)satisfies_bounds(&use, p->at, args, 0);
-    }
-    c->checked->uses = NULL;
-    check_stated_uses(c);
 }
 // Whether a bound of one of `g` states `p` as an associated type.
 static bool stated_by_bound(Generics g, const Parameter *p) {
@@ -772,75 +601,19 @@ bool wrong_argument(Generics args) {
     }
     return false;
 }
-// Holds each type of `args` that is known to what its parameter of `function` takes: one with no
-// size, or one that is must-close.
-bool check_arguments(Checker *c, const Node *n, const Function *function, Generics args) {
-    // The type of an effect's implementation is held where `with` gives it, once for all that use
-    // it.
-    if (is_effect(function->trait)) {
-        return true;
-    }
-    args.count -= function->effects.direct;
-    bool valid = true;
-    // One that the call writes was held to its parameter as it was read.
-    const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    const Node *given = callee->kind == N_GENERIC ? child(callee, R_ARGS) : NULL;
-    const Node *path = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
-    const Node *base = path->kind == N_FIELD ? required(path, R_BASE) : NULL;
-    const size_t of_owner = base && base->kind == N_GENERIC ? node_count(child(base, R_ARGS)) : 0;
-    for (size_t i = 0; i < args.count; ++i) {
-        if (i >= function->impl_count && given) {
-            given = given->next;
-            continue;
-        }
-        const Parameter *p = args.params[i];
-        const Type type = args.args[i].type;
-        if (type.kind == UNKNOWN || type.open || holds_error(type, 0) || type.kind == UNBOUND_INT ||
-            type.kind == UNBOUND_FLOAT) {
-            continue;
-        }
-        const Node *at = function->impl_count ? n : callee;
-        const char *name = function->name;
-        if (i < function->impl_count && record_if_any(function->owner) && !function->trait) {
-            const Record *master = named_record(function->owner)->item->value.record;
-            const Generics g = named_record(function->owner)->generics;
-            const Parameter *declared = NULL;
-            bool is_read = false;
-            for (size_t j = 0; j < g.count; ++j) {
-                if (g.args[j].type.kind == TYPE_PARAM && parameter_if_any(g.args[j].type) == p) {
-                    declared = master->generics.params[j];
-                    is_read = j < of_owner;
-                    break;
-                }
-            }
-            // The `impl` may take less than the type does, as that of `Box.new`.
-            if (is_read && (p->unsized || !declared->unsized) &&
-                (p->must_close || !declared->must_close)) {
-                continue;
-            }
-            if (declared && (must_close(type) ? !declared->must_close : !declared->unsized)) {
-                if (has_receiver(function)) {
-                    continue;
-                }
-                name = named_record(function->owner)->item->name;
-                if (n->kind == N_CALL && base) {
-                    at = base;
-                }
-            }
-        }
-        // The first of a trait's is its `Self`.
-        if (!(function->trait && i <= of_owner) && !accepts_argument(c, at, name, p, type)) {
-            valid = false;
-        }
-    }
-    return valid;
+
+Bound goal_for(Arena *arena, Trait *trait, Type owner) {
+    Generics args = fresh_arguments(arena, trait->generics);
+    args.args[0].type = owner;
+    return (Bound){.trait = trait, .args = args};
 }
-bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
-    if (is_effect(function->trait)) {
-        return true;
+
+Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
+    if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
+        type.threads = (uint8_t)marks;
+        type.name =
+            combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
+                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
     }
-    const bool valid = check_arguments(c, n, function, args);
-    args.count -= function->effects.direct;
-    // Of one that is wrong, or that nothing states, the rest is not asked.
-    return (wrong_argument(args) || satisfies_bounds(c, n, args, 0)) && valid;
+    return type;
 }

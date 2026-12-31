@@ -6,19 +6,19 @@
 #include "dynamic.h"
 #include "layout.h"
 #include "regions.h"
-#include "sema/check/inference.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/declare.h"
-#include "sema/resolve/record.h"
-#include "sema/resolve/stated_types.h"
-#include "sema/resolve/traits.h"
+#include "sema/resolve/on_demand.h"
+#include "sema/value/literal.h"
+#include "solve.h"
 #include "source/text.h"
+#include "stated.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include "type.h"
+#include "unify.h"
 #include <assert.h>
 #include <string.h>
 
@@ -677,4 +677,29 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     }
     intern(arena, instances(arena, &master->instances), hash, f);
     return f;
+}
+
+Generics trait_arguments(const Bound *bound) {
+    Generics args = bound->args;
+    assert(args.count);
+    ++args.args;
+    ++args.params;
+    --args.count;
+    return args;
+}
+
+bool wraps(Type type, Lang lang) {
+    if (!is_lang(type, lang)) {
+        return false;
+    }
+    const Record *r = record_of(type);
+    return r->variant_count == 2 && r->variants[0].count == 1 &&
+           r->variants[1].count == (lang == LI_RESULT ? 1U : 0U);
+}
+
+Type success_type(Type result) {
+    if (wraps(result, LI_RESULT) || wraps(result, LI_OPTION)) {
+        return record_of(result)->members[0].type;
+    }
+    return result;
 }

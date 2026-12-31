@@ -1,7 +1,7 @@
 #pragma once
 #include "base/arena.h"
-#include "sema/check/reflection.h"
 #include "sema/program/checked.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 
 typedef struct SourceRegion SourceRegion;

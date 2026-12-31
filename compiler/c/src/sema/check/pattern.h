@@ -1,5 +1,6 @@
 #pragma once
 #include "sema/hir/hir.h"
+#include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "syntax/node.h"

@@ -176,35 +176,57 @@ const FOLDERS: [&str; 8] = [
     "base", "source", "target", "syntax", "manifest", "sema", "codegen", "driver",
 ];
 
+/// Those of `sema`, in the same way.
+const SEMA_FOLDERS: [&str; 10] = [
+    "program", "value", "types", "hir", "mir", "borrowck", "machine", "resolve", "check", "drive",
+];
+
+/// What every folder of `sema` may include. A type names a value, a function computes it, and a function has types: these are
+/// read and computed when a type first needs them.
+const ON_DEMAND: [&str; 2] = ["sema/resolve/on_demand.h", "sema/drive/compute.h"];
+
 #[test]
 fn a_folder_includes_from_those_before_it() {
     let root = repository().join("compiler/c/src");
-    let mut wrong = Vec::new();
-    for entry in fs::read_dir(&root).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        let place = |of: &str| FOLDERS.iter().position(|it| *it == of);
-        let mut folders = vec![root.join(&name)];
-        while let Some(folder) = folders.pop() {
-            for entry in fs::read_dir(folder).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    folders.push(path);
+    let (mut wrong, mut count) = (Vec::new(), 0);
+    let place = |path: &str| {
+        let mut parts = path.split('/');
+        let mut within = |folders: &[&str]| {
+            let part = parts.next().unwrap();
+            let place = folders.iter().position(|it| *it == part);
+            place.unwrap_or_else(|| panic!("the folder of {path} has no place"))
+        };
+        let folder = within(&FOLDERS);
+        let is_sema = FOLDERS[folder] == "sema";
+        (folder, if is_sema { within(&SEMA_FOLDERS) } else { 0 })
+    };
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+            let name = name.replace('\\', "/");
+            let text = fs::read_to_string(&path).unwrap();
+            for line in text.lines() {
+                let included = line.strip_prefix("#include \"");
+                let Some(of) = included.and_then(|it| it.strip_suffix('"')) else {
                     continue;
-                }
-                let at = place(&name).unwrap_or_else(|| panic!("{name} has no place"));
-                let text = fs::read_to_string(&path).unwrap();
-                for line in text.lines() {
-                    let included = line.strip_prefix("#include \"");
-                    let Some((of, _)) = included.and_then(|it| it.split_once('/')) else {
-                        continue;
-                    };
-                    if place(of).is_none_or(|of| of > at) {
-                        wrong.push(format!("{}: {line}", path.display()));
+                };
+                // One of its own folder is named by its file alone.
+                if of.contains('/') && !ON_DEMAND.contains(&of) {
+                    count += 1;
+                    if place(of) >= place(&name) {
+                        wrong.push(format!("{name}: {of}"));
                     }
                 }
             }
         }
     }
+    assert!(count > 1000, "{count} includes are found");
     assert_eq!(wrong, [""; 0]);
 }
 
@@ -220,8 +242,14 @@ fn declared(line: &str) -> Option<(&str, bool)> {
     (is_code && name.len() < head.len()).then(|| (name, head.starts_with("static ")))
 }
 
-/// Those of the system, which has a file for each, and the one that says what the tests may see of Windows'.
-const OF_OTHER_FILES: [&str; 3] = ["driver/host.h", "driver/windows_io.h", "target/platform.h"];
+/// Those of the system, which has a file for each, the one that says what the tests may see of Windows', and what the folders
+/// below `resolve` ask for.
+const OF_OTHER_FILES: [&str; 4] = [
+    "driver/host.h",
+    "driver/windows_io.h",
+    "target/platform.h",
+    "sema/resolve/on_demand.h",
+];
 
 /// So an include says whose functions a file calls.
 #[test]

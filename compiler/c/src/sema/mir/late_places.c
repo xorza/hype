@@ -3,12 +3,12 @@
 #include "bounds.h"
 #include "lower.h"
 #include "mir.h"
-#include "sema/check/dispatch.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
+#include "sema/types/method.h"
 #include "sema/types/type.h"
 #include "syntax/node.h"
 #include <assert.h>

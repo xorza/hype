@@ -1,105 +1,35 @@
 #include "methods.h"
 #include "base/arena.h"
 #include "comptime.h"
-#include "dispatch.h"
-#include "effects.h"
-#include "expr.h"
-#include "inference.h"
 #include "manifest/manifest.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
+#include "sema/resolve/constant.h"
+#include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang.h"
 #include "sema/resolve/marker_kind.h"
+#include "sema/resolve/member_constant.h"
+#include "sema/resolve/named_values.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
-#include "sema/types/named_values.h"
+#include "sema/types/method.h"
 #include "sema/types/type.h"
-#include "sema/types/type_pair.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <stdlib.h>
-#include <string.h>
 
-static bool builtin_owner(Type a, Type b) {
-    if (b.kind == TYPE_PARAM) {
-        return a.kind == SIGNED || a.kind == UNSIGNED;
-    }
-    if (a.kind != b.kind) {
-        return false;
-    }
-    return element_if_any(b) || same_type(a, b);
-}
-Function *associated_item(const Checked *checked, Type type, const char *name) {
-    const Record *record = record_if_any(type);
-    const bool nominal = record && record->item;
-    Function *head = nominal ? record->item->value.record->methods : checked->builtin_methods;
-    for (Function *f = head; f; f = f->next_method) {
-        if (!nominal && !builtin_owner(type, f->owner)) {
-            continue;
-        }
-        const Token *at = token_of(f->node, R_NAME);
-        if (equals(spelling(f->module->syntax, at), name)) {
-            return f;
-        }
-    }
-    return NULL;
-}
-
-bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g) {
-    const Type expected = substitute(c->arena, g, f->owner);
-    if (equate(c->arena, expected, owner)) {
-        return true;
-    }
-    const char *name = token_text(c->syntax, id);
-    const TypePair pair = type_pair(c->arena, c->checked, f->owner, resolve_type(c->arena, owner));
-    const char *start = combine(c->arena, "`", name, "` is declared for ");
-    const Problem problem = {
-        .span = id->span,
-        .text =
-            combine(c->arena, combine(c->arena, start, pair.first, ", not for "), pair.second, ""),
-        .note_file = &f->module->syntax->file,
-        .note_span = token_of(f->node, R_NAME)->span,
-        .note = "declared here"};
-    diagnose(c->syntax, with_note(c->arena, problem, pair.note));
-    return false;
-}
 Function *method_named(const Checked *checked, Type type, const char *name) {
     Function *f = associated_item(checked, type, name);
     return f && !f->constant ? f : NULL;
-}
-bool has_receiver(const Function *f) {
-    return f->owner.name && f->arity && !strcmp(f->params[0].name, "self");
-}
-void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
-    const Binding *b = &f->params[index];
-    if (!f->owner.name || strcmp(b->name, "self") != 0) {
-        return;
-    }
-    const Type ty = without_reference(b->type);
-    if (index ||
-        (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
-        f->unread_signature = true;
-        const char *message =
-            "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`";
-        diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
-                                      .text = message});
-    }
-}
-void enqueue(Checked *checked, Function *f) {
-    *checked->tail = f;
-    f->index = checked->count++;
-    checked->tail = &f->next;
 }
 void enqueue_instance(Checked *checked, Function *f) {
     ++checked->instance_count;

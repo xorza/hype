@@ -78,3 +78,9 @@ typedef struct {
     struct NamesInType *collect;
     bool in_unsafe;
 } Checker;
+
+void check_error(Checker *c, const Node *n, const char *message);
+Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
+size_t node_count(const Node *nodes);
+
+void name_error(Checker *c, const Token *at, const char *reason);

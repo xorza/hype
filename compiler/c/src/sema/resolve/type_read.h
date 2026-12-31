@@ -5,3 +5,5 @@
 
 Type type_expression(Checker *c, const Node *n);
 Type read_type(Checker *c, const Node *n);
+
+Type read_array(Checker *c, const Node *n);

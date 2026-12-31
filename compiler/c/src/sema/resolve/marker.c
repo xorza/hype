@@ -1,22 +1,17 @@
 #include "marker.h"
 #include "base/arena.h"
 #include "checker.h"
-#include "declare.h"
+#include "constant.h"
 #include "marker_kind.h"
-#include "sema/check/comptime.h"
-#include "sema/check/dispatch.h"
-#include "sema/check/expr.h"
-#include "sema/check/fallible.h"
-#include "sema/check/reflection.h"
-#include "sema/hir/hir.h"
+#include "sema/drive/compute.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
-#include "type_read.h"
 #include <string.h>
 
 typedef struct Marker Marker;
@@ -134,7 +129,7 @@ void validate_markers(Checker *c) {
 
 // The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says
 // so in `unread`.
-static Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread) {
+Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread) {
     if (!record_if_any(target.owner) || !named_record(target.owner)->item) {
         return NULL;
     }
@@ -158,28 +153,4 @@ static Constant *attached(Checker *c, Reflected target, Type wanted, const Node 
         }
     }
     return NULL;
-}
-
-Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg) {
-    const Node *base = required(callee, R_BASE);
-    const Reflected target = read_reflected(c, base);
-    const Token *id = token_of(callee, R_NAME);
-    if ((target.kind != REFLECT_TYPE && target.kind != REFLECT_FIELD &&
-         target.kind != REFLECT_VARIANT) ||
-        target.owner.kind == UNKNOWN ||
-        (target.kind == REFLECT_TYPE && bound_method(c, target.owner, id))) {
-        return NULL;
-    }
-    if (!known_right(c, n, callee)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
-    }
-    Type type = type_expression(c, arg);
-    if (type.kind != UNKNOWN) {
-        bool unread = false;
-        Constant *value = attached(c, target, type, n, &unread);
-        if (!unread) {
-            return option_value(c, n, type, value ? computed(c, value, n) : NULL, "`attr` gives");
-        }
-    }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

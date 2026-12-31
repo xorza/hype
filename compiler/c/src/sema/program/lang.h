@@ -1,4 +1,6 @@
 #pragma once
+#include "syntax/node.h"
+#include "target/platform.h"
 
 typedef enum {
     LI_NONE,
@@ -99,3 +101,7 @@ typedef struct {
 } Operator;
 
 typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL, INVALID_IMPL } ImplMark;
+
+const char *os_variant(Os os);
+const char *arch_variant(Arch arch);
+Operator operator_of(Tag op);

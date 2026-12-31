@@ -1,43 +1,45 @@
 #include "check.h"
+#include "compute.h"
 #include "entry.h"
+#include "finalize.h"
 #include "frame.h"
 #include "instantiate.h"
 #include "reach.h"
 #include "sema/borrowck/same_regions.h"
-#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
-#include "sema/check/effects.h"
 #include "sema/check/expect.h"
 #include "sema/check/expr.h"
 #include "sema/check/inference.h"
 #include "sema/check/methods.h"
 #include "sema/check/reflection.h"
 #include "sema/mir/lower.h"
-#include "sema/mir/moves.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"
+#include "sema/program/notes.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/circle.h"
 #include "sema/resolve/conformance.h"
 #include "sema/resolve/context.h"
 #include "sema/resolve/declare.h"
+#include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang_shape.h"
 #include "sema/resolve/marker.h"
+#include "sema/resolve/named_values.h"
+#include "sema/resolve/on_demand.h"
 #include "sema/resolve/packages.h"
 #include "sema/resolve/record.h"
+#include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/sources.h"
 #include "sema/resolve/traits.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/warnings.h"
 #include "sema/resolve/when.h"
-#include "sema/types/associated.h"
 #include "sema/types/instance.h"
-#include "sema/types/named_values.h"
-#include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
 #include "source/text.h"
@@ -306,17 +308,6 @@ void check_bodies(Checked *checked, Function *first) {
         if (!f->origin) {
             check_body(checked, f);
         }
-    }
-}
-void finish_body(Checked *checked, Function *f) {
-    *checked->body_tail = f;
-    checked->body_tail = &f->next_body;
-    for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-        if (f->invalid) {
-            inner->invalid = true;
-        }
-        *checked->body_tail = inner;
-        checked->body_tail = &inner->next_body;
     }
 }
 void check_body(Checked *checked, Function *f) {

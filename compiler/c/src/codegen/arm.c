@@ -13,6 +13,8 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "sema/value/builtin.h"
+#include "sema/value/integer.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "target/platform.h"

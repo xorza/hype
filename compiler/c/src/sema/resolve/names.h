@@ -1,7 +1,8 @@
 #pragma once
 #include "base/arena.h"
-#include "sema/hir/hir.h"
-#include "sema/resolve/checker.h"
+#include "checker.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 
@@ -27,3 +28,9 @@ void check_binding_name(Syntax *syntax, Binding *binding);
 void remember_binding(Checker *c, Binding *binding);
 
 Binding *local_binding(const Checker *c, const char *name);
+
+// Tells that nothing can read `b`, which a condition binds.
+void unread_name(Checker *c, const Binding *b);
+// Has the name at `at` stand for `constant` from here on. The body holds no binding for it.
+Binding *bind_constant(Checker *c, const Token *at, Constant *constant);
+Binding *new_binding(Checker *c, const Token *at, Type type);

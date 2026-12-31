@@ -2,17 +2,15 @@
 #include "base/arena.h"
 #include "expect.h"
 #include "expr.h"
-#include "inference.h"
 #include "overload.h"
 #include "place.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
-#include "sema/resolve/record.h"
-#include "sema/resolve/type_read.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
 #include "source/text.h"
 #include "syntax/node.h"
 
@@ -23,59 +21,6 @@ bool can_unsize(Arena *arena, Type want, Type found) {
     }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
            equate(arena, *element_of(want), *element_of(found));
-}
-Type read_array(Checker *c, const Node *n) {
-    if (n->kind == N_ARRAY) {
-        const Node *element = child(n, R_ITEMS);
-        if (!element || element->next) {
-            check_error(c, n, "expected a type");
-            return unknown_type();
-        }
-        const Type item = read_type(c, element);
-        check_element(c, n, item);
-        return slice_of(c->arena, item);
-    }
-    const Node *element = child(n, R_ARGS);
-    if (!element || !element->next || element->next->next) {
-        size_t count = 0;
-        for (const Node *p = element; p; p = p->next) {
-            ++count;
-        }
-        Buffer msg = {.arena = c->arena};
-        write_string(
-            &msg,
-            "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ");
-        decimal(&msg, count);
-        write_string(&msg, count == 1 ? " is written" : " are written");
-        repeat(&msg, 0, 1);
-        check_error(c, n, msg.data);
-        return unknown_type();
-    }
-    // What it needs of its values is known with their number.
-    const bool indirect = c->indirect;
-    c->indirect = true;
-    const Type item = read_type(c, element);
-    c->indirect = indirect;
-    check_element(c, element, item);
-    Argument length = {0};
-    if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
-        Type wrong = unknown_type();
-        if (length.type.kind != UNKNOWN) {
-            // However many it has, it holds values of its element.
-            Type *held = NEW(c->arena, Type, 1);
-            *held = item;
-            wrong.data.element = held;
-        }
-        return wrong;
-    }
-    if (!c->collect && item.kind == UNKNOWN) {
-        return item;
-    }
-    const Type array = array_of(c->arena, item, length);
-    if (!indirect) {
-        read_held(c, array);
-    }
-    return array;
 }
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *values = child(n, R_ITEMS);

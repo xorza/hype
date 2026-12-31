@@ -1,6 +1,5 @@
 #include "iteration.h"
 #include "coverage.h"
-#include "dispatch.h"
 #include "expect.h"
 #include "expr.h"
 #include "fallible.h"
@@ -13,12 +12,12 @@
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/on_demand.h"
 #include "sema/resolve/record.h"
-#include "sema/resolve/scope.h"
-#include "sema/resolve/traits.h"
+#include "sema/resolve/requirements.h"
 #include "sema/types/instance.h"
+#include "sema/types/method.h"
 #include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "source/text.h"
@@ -94,7 +93,7 @@ static Expr *field(Checker *c, const Node *n, Binding *range, size_t index) {
     e->value.member = m;
     return e;
 }
-static Expr *operation(Checker *c, const Node *n, Tag op, Expr *left, Expr *right) {
+static Expr *operator_expr(Checker *c, const Node *n, Tag op, Expr *left, Expr *right) {
     assert(!left->next);
     left->next = right;
     const Type type = op >= V_ASSIGN ? unit_type() : primitive("bool");
@@ -104,7 +103,7 @@ static Expr *operation(Checker *c, const Node *n, Tag op, Expr *left, Expr *righ
 }
 static Expr *comparison(Checker *c, const Node *n, Binding *range, Tag op) {
     Expr *left = field(c, n, range, 0);
-    return operation(c, n, op, left, field(c, n, range, 1));
+    return operator_expr(c, n, op, left, field(c, n, range, 1));
 }
 static Expr *increment(Checker *c, const Node *n, Expr *place) {
     const Type type = place->type;
@@ -112,7 +111,7 @@ static Expr *increment(Checker *c, const Node *n, Expr *place) {
     one->value.bits = 1;
     // The only nonzero value of i1 is -1.
     const Tag op = type.kind == SIGNED && type.bits == 1 ? V_SUB_ASSIGN : V_ADD_ASSIGN;
-    return operation(c, n, op, place, one);
+    return operator_expr(c, n, op, place, one);
 }
 static Expr *counter(Checker *c, const Node *n, Expr *value) {
     Binding *b = bind_name(c, n->first, value->type);
@@ -143,7 +142,7 @@ static Expr *count_range(Checker *c, const Node *n, Binding *range) {
     // Test before advancing so an inclusive loop can finish at the maximum integer.
     Expr *init = counter(c, n, comparison(c, n, range, V_LE));
     Binding *more = init->value.binding;
-    Expr *update = operation(c, n, V_ASSIGN, name(c, n, more), test);
+    Expr *update = operator_expr(c, n, V_ASSIGN, name(c, n, more), test);
     Expr *cond = name(c, n, more);
     cond->next = statements(c, n, step);
     update->next = make_expr(c, n, IF, unit_type(), cond);
@@ -155,7 +154,7 @@ static Expr *positions(Checker *c, const Node *n, Binding *array) {
     Expr *init = counter(c, n, make_expr(c, n, LITERAL, index_type, NULL));
     Binding *index = init->value.binding;
     Expr *length = make_expr(c, n, SEQUENCE_LENGTH, index_type, deref(c, n, name(c, n, array)));
-    Expr *cond = operation(c, n, V_LT, name(c, n, index), length);
+    Expr *cond = operator_expr(c, n, V_LT, name(c, n, index), length);
     Expr *seq = deref(c, n, name(c, n, array));
     seq->next = name(c, n, index);
     Expr *element = make_expr(c, n, INDEX, *element_of(seq->type), seq);

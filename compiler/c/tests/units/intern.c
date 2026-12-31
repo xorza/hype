@@ -1,6 +1,5 @@
 #include "base/intern.h"
 #include "base/arena.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"

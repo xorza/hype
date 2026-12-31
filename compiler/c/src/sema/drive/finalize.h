@@ -1,0 +1,8 @@
+#pragma once
+#include "base/arena.h"
+#include "sema/program/checked.h"
+
+// Checks what `f` moves and lends, and decides what it drops: once for a generic function, whose
+// instances drop what it does.
+void check_mir(Checked *checked, Function *f);
+void finalize_mir(Checked *checked, Function *f, Arena *storage);

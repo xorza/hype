@@ -1,5 +1,5 @@
 #pragma once
-#include "sema/hir/hir.h"
+#include "builtin.h"
 #include "sema/program/ty.h"
 #include "syntax/node.h"
 

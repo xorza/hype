@@ -1,10 +1,10 @@
 #include "operands.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/ty.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "sema/value/integer.h"
 #include "source/text.h"
 #include "storage.h"
 #include <assert.h>

@@ -1,16 +1,19 @@
 #include "match.h"
 #include "base/arena.h"
-#include "choose.h"
 #include "coverage.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
 #include "loop_frame.h"
 #include "pattern.h"
-#include "reflection.h"
 #include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/branches.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/names.h"
+#include "sema/resolve/reflection.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
 #include "source/source.h"
@@ -42,13 +45,6 @@ static const Binding *first_bound(const Expr *pat) {
         }
     }
     return NULL;
-}
-void unread_name(Checker *c, const Binding *b) {
-    diagnose(c->syntax,
-             (Problem){.span = b->at->span,
-                       .text = combine(c->arena, "nothing can read `", b->name,
-                                       "` here: what `is` binds holds after `&&`, and in the code "
-                                       "that an `if` or a `while` guards")});
 }
 Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (n->kind == N_PAREN) {

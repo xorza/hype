@@ -1,6 +1,6 @@
 #include "frame.h"
 #include "layout.h"
-#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
 #include "sema/program/ty.h"
 
 bool names_room(Type type) {
@@ -22,22 +22,6 @@ bool names_room(Type type) {
     if (type.kind == TUPLE_TYPE || r->closure) {
         for (size_t j = 0; j < r->count; ++j) {
             if (names_room(r->members[j].type)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool holds_room(const Mir *mir) {
-    for (const Local *l = mir->locals; l; l = l->next) {
-        if (names_room(l->type)) {
-            return true;
-        }
-    }
-    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
-        for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == QUERY_LAYOUT && names_room(i->args[0].type)) {
                 return true;
             }
         }

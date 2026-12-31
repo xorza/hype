@@ -1,8 +1,6 @@
 #include "intrinsic.h"
 #include "base/arena.h"
 #include "generics.h"
-#include "scope.h"
-#include "sema/check/methods.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"

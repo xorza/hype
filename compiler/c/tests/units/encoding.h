@@ -4,6 +4,7 @@
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "syntax/node.h"
 

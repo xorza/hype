@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "checker.h"
 #include "path.h"
-#include "scope.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -13,16 +12,6 @@
 #include "target/platform.h"
 #include <assert.h>
 #include <string.h>
-
-const char *os_variant(Os os) {
-    static const char *const names[] = {
-        [OS_LINUX] = "Linux", [OS_MACOS] = "Macos", [OS_WINDOWS] = "Windows"};
-    return names[os];
-}
-const char *arch_variant(Arch arch) {
-    static const char *const names[] = {[ARCH_AARCH64] = "Aarch64", [ARCH_X86_64] = "X86_64"};
-    return names[arch];
-}
 
 // One bit per combination of OS, architecture and test mode. An absent condition holds in all.
 // How many constants that name one another are followed: past them, as where they are in a circle,

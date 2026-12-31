@@ -231,36 +231,3 @@ const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span
     }
     return item;
 }
-
-static const Operator operators[V_SHR_ASSIGN + 1] = {
-    [V_ADD] = {.lang = LI_ADD, .name = "add"},
-    [V_SUB] = {.lang = LI_SUB, .name = "sub"},
-    [V_MUL] = {.lang = LI_MUL, .name = "mul"},
-    [V_DIV] = {.lang = LI_DIV, .name = "div"},
-    [V_REM] = {.lang = LI_REM, .name = "rem"},
-    [V_NEG] = {.lang = LI_NEG, .name = "neg"},
-    [V_BIT_AND] = {.lang = LI_BIT_AND, .name = "bit_and"},
-    [V_BIT_OR] = {.lang = LI_BIT_OR, .name = "bit_or"},
-    [V_BIT_XOR] = {.lang = LI_BIT_XOR, .name = "bit_xor"},
-    [V_SHL] = {.lang = LI_SHL, .name = "shl"},
-    [V_SHR] = {.lang = LI_SHR, .name = "shr"},
-    [V_NOT] = {.lang = LI_NOT, .name = "not"},
-    [V_BIT_AND_ASSIGN] = {.lang = LI_BIT_AND_ASSIGN, .name = "bit_and_assign"},
-    [V_BIT_OR_ASSIGN] = {.lang = LI_BIT_OR_ASSIGN, .name = "bit_or_assign"},
-    [V_BIT_XOR_ASSIGN] = {.lang = LI_BIT_XOR_ASSIGN, .name = "bit_xor_assign"},
-    [V_SHL_ASSIGN] = {.lang = LI_SHL_ASSIGN, .name = "shl_assign"},
-    [V_SHR_ASSIGN] = {.lang = LI_SHR_ASSIGN, .name = "shr_assign"},
-    [V_ADD_ASSIGN] = {.lang = LI_ADD_ASSIGN, .name = "add_assign"},
-    [V_SUB_ASSIGN] = {.lang = LI_SUB_ASSIGN, .name = "sub_assign"},
-    [V_MUL_ASSIGN] = {.lang = LI_MUL_ASSIGN, .name = "mul_assign"},
-    [V_DIV_ASSIGN] = {.lang = LI_DIV_ASSIGN, .name = "div_assign"},
-    [V_REM_ASSIGN] = {.lang = LI_REM_ASSIGN, .name = "rem_assign"},
-    [V_EQ] = {.lang = LI_EQ, .name = "eq"},
-    [V_NE] = {.lang = LI_EQ, .name = "ne"},
-    [V_LT] = {.lang = LI_ORD, .name = "lt"},
-    [V_GT] = {.lang = LI_ORD, .name = "gt"},
-    [V_LE] = {.lang = LI_ORD, .name = "le"},
-    [V_GE] = {.lang = LI_ORD, .name = "ge"}};
-Operator operator_of(Tag op) {
-    return operators[op];
-}

@@ -1,4 +1,5 @@
 #pragma once
+#include "base/arena.h"
 #include "base/intern.h"
 #include "intrinsic.h"
 #include "lang.h"
@@ -395,3 +396,37 @@ struct Checked {
 static inline bool has_read(const Checked *checked, Progress what) {
     return checked->progress >= what;
 }
+
+typedef struct Binding Binding;
+struct Binding {
+    const char *name;
+    Type type;
+    const Token *at;
+    bool mutable, guarded, invalid_name;
+    enum { IMPLICIT_NAME, UNREAD_NAME, READ_NAME } usage;
+    enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
+    const Node *from;
+    size_t slot, guard_slot;
+    size_t occurrence;
+    Constant *constant;
+    Function *function;
+    Trait *effect;
+    const struct Expr *payload;
+    Binding *outer, *previous;
+};
+static inline bool extern_function(const Node *n) {
+    return n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN;
+}
+
+bool is_effect(const Trait *trait);
+bool operation(const Function *f);
+void enqueue(Checked *checked, Function *f);
+bool has_receiver(const Function *f);
+void finish_body(Checked *checked, Function *f);
+const char *module_path(Arena *arena, const Module *module);
+const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
+                           const char *identifier);
+size_t name_hash(const char *name);
+
+bool is_lang(Type type, Lang kind);
+const Node *trait_item(const Trait *trait, const char *name);

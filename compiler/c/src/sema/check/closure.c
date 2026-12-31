@@ -1,29 +1,36 @@
 #include "closure.h"
+#include "array.h"
 #include "base/arena.h"
 #include "call.h"
-#include "comptime.h"
 #include "effects.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
-#include "methods.h"
-#include "names.h"
 #include "place.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
+#include "sema/resolve/constant.h"
+#include "sema/resolve/dynamic.h"
+#include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
+#include "sema/resolve/names.h"
+#include "sema/resolve/on_demand.h"
+#include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
-#include "sema/resolve/traits.h"
 #include "sema/resolve/type_read.h"
+#include "sema/resolve/variables.h"
 #include "sema/types/callable.h"
+#include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/regions.h"
 #include "sema/types/solve.h"
+#include "sema/types/stated.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
 #include "sema/types/variance.h"
 #include "source/text.h"
 #include "statement.h"
@@ -671,7 +678,7 @@ static void check_passing(Checker *c, const Node *n, const Function *f, TypeKind
                     "nothing: `&mut` lends it, as a `&mut fn`");
     }
 }
-Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
+static Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
     Function *f = named_record(closure)->closure;
     Type actual = f->callable;
     if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
@@ -1002,4 +1009,78 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         return make_expr(c, n, BLOCK, unknown_type(), closure);
     }
     return target && !boxed ? coerce_closure(c, n, closure, want) : closure;
+}
+
+Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
+    const Type from = value->type;
+    Type given = from, target = want;
+    const bool box = is_lang(want, LI_BOX);
+    if (box) {
+        given = boxed_type(from);
+        target = boxed_type(want);
+        if (!unsized(target) || given.kind == UNKNOWN ||
+            !equate(c->arena, box_allocator(want), box_allocator(from))) {
+            return value;
+        }
+    } else if (reference(want) && want.kind == from.kind) {
+        given = *element_of(from);
+        target = *element_of(want);
+    }
+    if (given.kind == target.kind && (given.kind == DYN_TYPE || given.kind == FUNCTION_TYPE)) {
+        if (!weaker(target, given)) {
+            if (target.kind == DYN_TYPE &&
+                object_bound(target)->trait != object_bound(given)->trait &&
+                may_upcast(target, given)) {
+                if (!check_threads(c, n, given, target.threads)) {
+                    c->function->invalid = true;
+                }
+                return make_expr(c, n, ERASE, want, value);
+            }
+            return value;
+        }
+        if (target.kind == FUNCTION_TYPE &&
+            signature_of(given)->given_count < signature_of(target)->given_count &&
+            accepts_regions(signature_of(given), signature_of(target))) {
+            return make_expr(c, n, UNMARK, want, value);
+        }
+        if (target.threads != given.threads) {
+            given.threads = target.threads;
+            if (same_type(given, target)) {
+                return make_expr(c, n, UNMARK, want, value);
+            }
+        }
+        if (target.kind == DYN_TYPE && bound_if_any(given) != bound_if_any(target) &&
+            object_bound(given)->trait != object_bound(target)->trait &&
+            has_supertrait(given, object_bound(target)->trait)) {
+            if (target.open) {
+                const Bound need = asked_behind(c->arena, target, given);
+                (void)stated_other(c->arena, &need);
+                want = resolve_type(c->arena, want);
+                target = box ? boxed_type(want) : *element_of(want);
+            }
+            if (!target.open && !may_upcast(target, given)) {
+                (void)check_erasure(c, n, target, given);
+                return make_expr(c, n, ERASE, unknown_type(), value);
+            }
+            return make_expr(c, n, ERASE, want, value);
+        }
+    }
+    if (!box) {
+        return value;
+    }
+    if (target.kind == SLICE_TYPE && given.kind == ARRAY_TYPE &&
+        can_unsize(c->arena, target, given)) {
+        return make_expr(c, n, UNSIZE, want, value);
+    }
+    if (target.kind == DYN_TYPE && given.kind != DYN_TYPE && !unsized(given)) {
+        if (!target.open && !given.open && !check_erasure(c, n, target, given)) {
+            c->function->invalid = true;
+        }
+        return make_expr(c, n, ERASE, want, value);
+    }
+    if (target.kind == FUNCTION_TYPE && is_closure(given)) {
+        (void)closure_as(c, n, given, target, SHARED_REF);
+        return make_expr(c, n, ERASE, want, value);
+    }
+    return value;
 }

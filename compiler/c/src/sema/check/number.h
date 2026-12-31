@@ -2,13 +2,12 @@
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/literal.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "syntax/node.h"
 
-typedef enum { POSITIVE, NEGATIVE } Sign;
-
 void finish_number(Checker *c, Expr *expr);
-bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits);
 Expr *number_literal(Checker *c, const Node *n, Type want, Sign sign);
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op);
 Builtin builtin_method(Text name);

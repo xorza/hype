@@ -9,55 +9,20 @@
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/literal.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
+#include "sema/value/builtin.h"
 #include "sema/value/decimal.h"
 #include "source/text.h"
 #include "syntax/node.h"
-#include "syntax/number_text.h"
-#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 
-typedef struct Number {
-    Type suffix;
-    NumberText text;
-} Number;
-static Number number(Checker *c, const Node *n) {
-    const NumberText text = number_text(spelling(c->syntax, n->first));
-    const Type suffix =
-        text.suffix.length ? primitive(copy_text(c->arena, text.suffix)) : unknown_type();
-    return (Number){.suffix = suffix, .text = text};
-}
-static bool integer_bits(Number number_value, Sign sign, Type type, uint64_t *bits) {
-    const uint64_t mask = mask_of(type);
-    const uint64_t limit = type.kind == SIGNED ? (mask >> 1U) + (sign == NEGATIVE ? 1U : 0U) : mask;
-    uint64_t magnitude = 0;
-    if (!whole_number(number_value.text, limit, &magnitude)) {
-        return false;
-    }
-    if (type.kind == UNSIGNED && sign == NEGATIVE && magnitude) {
-        return false;
-    }
-    *bits = sign == NEGATIVE ? (0 - magnitude) & mask : magnitude;
-    return true;
-}
-bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits) {
-    const bool negated = n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG;
-    const Node *num = negated ? required(n, R_OPERAND) : n;
-    if (num->kind != N_INT) {
-        return false;
-    }
-    const Number parsed = number(c, num);
-    if (parsed.suffix.kind != UNKNOWN && !same_type(parsed.suffix, type)) {
-        return false;
-    }
-    const Sign sign = negated ? NEGATIVE : POSITIVE;
-    return integer_bits(parsed, sign, type, bits);
-}
 static void convert_number(Checker *c, Expr *e, Number parsed);
 Expr *number_literal(Checker *c, const Node *n, Type want, Sign sign) {
     const Node *token = sign == NEGATIVE ? required(n, R_OPERAND) : n;
-    const Number parsed = number(c, token);
+    const Number parsed = number_token(c, token);
     const Type type = parsed.suffix.kind == UNKNOWN ? want : parsed.suffix;
     const bool floating = token->kind == N_FLOAT || parsed.suffix.kind == FLOAT;
     const Type inferred = floating ? (Type){.kind = UNBOUND_FLOAT, .bits = 0, .name = "a float"}

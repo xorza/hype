@@ -2,10 +2,8 @@
 #include "base/arena.h"
 #include "instance.h"
 #include "regions.h"
-#include "sema/check/effects.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/traits.h"
 #include "type.h"
 #include <assert.h>
 
@@ -224,4 +222,13 @@ const EffectHold *effect_holds(Arena *arena, const Function *body, const Trait *
     assert(count == region_count(type));
     (void)count;
     return h.first;
+}
+
+bool names_effect(const Effects *effects, const Trait *effect) {
+    for (size_t i = 0; i < effects->count; i++) {
+        if (effects->items[i].trait == effect) {
+            return true;
+        }
+    }
+    return false;
 }

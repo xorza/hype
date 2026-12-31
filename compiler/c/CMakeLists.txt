@@ -68,7 +68,6 @@ add_library(compiler OBJECT
     src/sema/check/array.c
     src/sema/check/call.c
     src/sema/check/choose.c
-    src/sema/check/circle.c
     src/sema/check/closure.c
     src/sema/check/comptime.c
     src/sema/check/construct.c
@@ -82,7 +81,6 @@ add_library(compiler OBJECT
     src/sema/check/iteration.c
     src/sema/check/match.c
     src/sema/check/methods.c
-    src/sema/check/names.c
     src/sema/check/number.c
     src/sema/check/operator.c
     src/sema/check/overload.c
@@ -92,12 +90,15 @@ add_library(compiler OBJECT
     src/sema/check/statement.c
     src/sema/check/variant.c
     src/sema/drive/check.c
+    src/sema/drive/compute.c
     src/sema/drive/entry.c
+    src/sema/drive/finalize.c
     src/sema/drive/frame.c
     src/sema/drive/instantiate.c
     src/sema/drive/reach.c
     src/sema/hir/hir.c
     src/sema/machine/interpret.c
+    src/sema/machine/kept.c
     src/sema/machine/operands.c
     src/sema/machine/storage.c
     src/sema/mir/arms.c
@@ -105,37 +106,61 @@ add_library(compiler OBJECT
     src/sema/mir/constants.c
     src/sema/mir/destructor.c
     src/sema/mir/drops.c
+    src/sema/mir/dump.c
+    src/sema/mir/frame.c
     src/sema/mir/held.c
     src/sema/mir/late_places.c
     src/sema/mir/lower.c
     src/sema/mir/lower_operator.c
+    src/sema/mir/lower_show.c
     src/sema/mir/mir.c
     src/sema/mir/moves.c
     src/sema/mir/paths.c
     src/sema/mir/primitives.c
     src/sema/mir/run.c
+    src/sema/mir/table.c
+    src/sema/program/checked.c
+    src/sema/program/lang.c
+    src/sema/program/notes.c
     src/sema/program/program.c
+    src/sema/program/reflected.c
+    src/sema/resolve/associated.c
+    src/sema/resolve/branches.c
     src/sema/resolve/brought.c
+    src/sema/resolve/checker.c
+    src/sema/resolve/circle.c
     src/sema/resolve/condition.c
     src/sema/resolve/conformance.c
+    src/sema/resolve/constant.c
     src/sema/resolve/context.c
     src/sema/resolve/declare.c
+    src/sema/resolve/dynamic.c
+    src/sema/resolve/effects.c
+    src/sema/resolve/entry.c
     src/sema/resolve/generics.c
     src/sema/resolve/intrinsic.c
     src/sema/resolve/lang.c
     src/sema/resolve/lang_shape.c
+    src/sema/resolve/literal.c
     src/sema/resolve/marker.c
     src/sema/resolve/marker_kind.c
+    src/sema/resolve/member_constant.c
+    src/sema/resolve/named_values.c
+    src/sema/resolve/names.c
     src/sema/resolve/options.c
     src/sema/resolve/packages.c
     src/sema/resolve/path.c
     src/sema/resolve/record.c
+    src/sema/resolve/reflection.c
+    src/sema/resolve/requirements.c
     src/sema/resolve/scope.c
     src/sema/resolve/sources.c
     src/sema/resolve/stated_types.c
     src/sema/resolve/traits.c
+    src/sema/resolve/tuple.c
     src/sema/resolve/type_name.c
     src/sema/resolve/type_read.c
+    src/sema/resolve/variables.c
     src/sema/resolve/warnings.c
     src/sema/resolve/when.c
     src/sema/types/associated.c
@@ -146,14 +171,19 @@ add_library(compiler OBJECT
     src/sema/types/frame.c
     src/sema/types/instance.c
     src/sema/types/layout.c
-    src/sema/types/named_values.c
+    src/sema/types/method.c
     src/sema/types/regions.c
     src/sema/types/solve.c
+    src/sema/types/stated.c
     src/sema/types/type.c
     src/sema/types/type_pair.c
+    src/sema/types/unify.c
     src/sema/types/variance.c
+    src/sema/value/builtin.c
     src/sema/value/decimal.c
     src/sema/value/float.c
+    src/sema/value/integer.c
+    src/sema/value/literal.c
     src/source/source.c
     src/source/text.c
     src/syntax/expression.c

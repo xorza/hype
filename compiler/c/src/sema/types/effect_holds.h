@@ -15,3 +15,5 @@ struct EffectHold {
 };
 
 const EffectHold *effect_holds(Arena *arena, const Function *body, const Trait *effect, Type type);
+
+bool names_effect(const Effects *effects, const Trait *effect);

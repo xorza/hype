@@ -1,6 +1,7 @@
 #pragma once
 #include "base/arena.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 
 Generics fresh_arguments(Arena *arena, Generics parameters);
@@ -43,3 +44,7 @@ static inline const Record *record_of(Type type) {
     (void)named_record(type);
     return whole_record(type);
 }
+
+Type success_type(Type result);
+Generics trait_arguments(const Bound *bound);
+bool wraps(Type type, Lang lang);

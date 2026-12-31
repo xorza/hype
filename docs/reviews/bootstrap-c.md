@@ -84,21 +84,6 @@ Program ── owns Arena: results, caches, and         Program ── owns Aren
            marks of five passes, `arena_keep`       Checked ── owns scratch: marked and taken back
 ```
 
-## 1.7 Nothing says where a function belongs
-
-All folders of `sema` need one another: 87 of its 94 files are one circle. `drive/check.h` declares 169 functions, three of them its own, and 74 files include it. So an
-include shows nothing, and the rule that folders do not need each other is held for the top of `src` alone.
-
-Hype has an order and 15 uses that go against it, each with its reason. The recursion between them is the language's: a type names a value, a function computes it, and a
-function has types. C goes against that order 389 times.
-
-```
-before                                              after
-types ──> drive/check.h <── resolve, check, mir     value < program < types < hir < mir < borrowck < machine < resolve < check < drive
-          (the top folder is under all)             each .h declares what its .c defines
-                                                    three headers go up, by name, in the harness's list
-```
-
 ## 1.9 Work grows faster than the program
 
 Measured on `check`, in seconds. Both have the second.
@@ -239,37 +224,9 @@ bootstrap-c build
 └─ executable(program, link) -> bool                              [I/O: one write]
 ```
 
-### Modules
-
-```
-base ← source ← syntax ← manifest ← sema ← codegen ← driver        as today
-
-value       the bits of numbers and texts
-program     the data above, `lang`, `builtin`, `exposure`; no Checker
-types       types, layouts, the solver, regions, `same_regions`; no Checker
-hir         Expr, and its dump
-mir         lowering, moves, drops, `builder`, `dump`, `start`, `tables`; no Checker
-borrowck    loans
-machine     the interpreter, and what is kept of its memory
-resolve     declarations, paths, conditions, what a type is read as
-check       bodies
-drive       the order of it all, `reach`, `finalize`, `entry`
-```
-
-What goes against the order, each a header that declares these functions and nothing else:
-
-| From | Header | Functions | Why |
-|---|---|---|---|
-| `types`, `mir` | `resolve/on_demand.h` | `signature`, `declared_type`, `derived_fields`, `impl_type`, `associated_bounds` | a declaration is read as it is met |
-| `resolve` | `check/on_demand.h` | `compute_item`, `computed`, `associated_value`, `no_member_constant` | a type names a value |
-| `check` | `drive/instantiate.h` | `reach` | a function computes the value |
-
 ## Decisions
 
 - **Hype's shape is the target where it has one**, as the two are held to the same words. A reader of one finds the other, and a place where they differ shows.
-- **The order of the folders is Hype's, with exceptions by name.** [Lakos](https://www.cs.unc.edu/~stotts/COMP204/lakos/major.html) asks for levels with no circle. Here a circle is the
-  language's, so the list says where.
-  - Refused: function pointers in `Checked` that a higher folder fills in. No include would go up, and the one thing a reader has to know would be hidden.
 - **A caller is held to what a body assumes**, which is the user's choice, as in Rust, where [RFC 2093](https://rust-lang.github.io/rfcs/2093-infer-outlives.html) infers it from the fields and each
   [caller checks it](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_trait_selection/traits/outlives_bounds/fn.implied_outlives_bounds.html).
   - Refused: a body that assumes nothing. A function over a `Linked<&i64>` would be refused where every caller is right, and Hype writes no lifetimes by which it could say so.
@@ -292,16 +249,6 @@ What goes against the order, each a header that declares these functions and not
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 10: the order of the folders (moves only)
-
-All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
-
-- [ ] `program/`: the data, then `is_lang`, `module_path`, `trait_item` and their like.
-- [ ] Questions with no `Checker` go down to `types/`: unification, what a bound states, `goal_for`. Readings go up to `resolve/`: `dynamic_type`, `function_type`, `check_requirement`, `named_values`.
-- [ ] `resolve/` gets from `check/` the collecting of declarations, the look-up of names, and what reads effects and reflection. `type_of_tuple` and `reflected_value` are split, as each does two things.
-- [ ] `drive/finalize.c` from `mir/moves.c`; `machine/kept.c` and `mir/dump.c` from `mir/`; `mir/start.c` from `drive/entry.c`; `lower_show` and `prepare_table` to `mir/`; the solver of `same_regions.c` to `types/`.
-- [ ] The three headers that go up, the order in `of_c.rs`, and the sentence of `AGENTS.md`.
-
 ## Batch 11: scratch arenas
 
 `base/arena.*`, `borrowck/`, `mir/{moves,lower}.c`, `check/{coverage,inference}.c`, `driver/`.
@@ -312,7 +259,7 @@ All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 ## Batch 12: MIR says what it does
 
-`mir/`, and its readers in `borrowck/`, `machine/`, `drive/`, `codegen/`. After 6 and 10. The dumps stay the same, byte for byte.
+`mir/`, and its readers in `borrowck/`, `machine/`, `drive/`, `codegen/`. The dumps stay the same, byte for byte.
 
 - [ ] Design the payload of each kind, by `Rvalue`, `Terminator` and `Callee` of Hype.
 - [ ] The switch first: one array of cases, `successor`. Then `Projection`.
@@ -331,7 +278,7 @@ All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 ## Batch 14: the inside of `check/`
 
-`check/`. After 10.
+`check/`.
 
 - [ ] Design `Expect` and what a call finds before it checks an argument, by `expect.hype` and `before_dot.hype`.
 - [ ] `Expect` takes in the six fields of `Checker`, `invalid_hint` last.
@@ -342,7 +289,7 @@ All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 ## Batch 15: the inside of `resolve/`
 
-`resolve/`. After 10.
+`resolve/`.
 
 - [ ] Design how the shape of a language item and of an intrinsic is written as its text in Hype, with one function that matches it.
 - [ ] `lang_shape.c`, `intrinsic.c` and the table of `lang.c`, 1,645 lines in two private languages, become that. What [`special-cases.md`](../proposals/special-cases.md) adds later is then text too.
@@ -360,7 +307,7 @@ All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 ## Batch 17: the emitters
 
-`codegen/`. After 5 and 12. The executables stay the same, byte for byte, for each target.
+`codegen/`. After 12. The executables stay the same, byte for byte, for each target.
 
 - [ ] `Sites`: the format converts an address once. `code_delta`, `ImageData.delta` and the test of which pointer it is go.
 - [ ] `Code`, and in it each rule that stands in both: how an argument is passed, when a check only counts, the text of a trap, what makes a callback.
@@ -368,6 +315,7 @@ All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 ## Changed
 
+- **The order of the folders of `sema` was found by a least cut** over what each function uses, with a price for each that moves and for each that is called from below: some 4,000 lines and eight functions called from below, where the plan had some 5,300 and ten. So `program` stands before `value`, as numbers have types here, the solver of `same_regions.c` and the makers of a program's start stay where they are, and computing a value lies in `drive/compute.c`, as it runs every stage.
 - **The data of the program is two headers, `program/ty.h` and `program/checked.h`**, as a trait, an item and a function hold one another: a header for each would leave half of them unknown to who includes one. The names of HIR's and MIR's types stand with these, so the data names them by their tags.
 - **clang-tidy holds each file to include what it uses**, by `misc-include-cleaner`, which the plan did not have. Without it an include that is brought by another hides which folder a file needs.
 - **Where a reference is live is found by each local**, from the blocks that read it back to those that write it, and not by a row of bits for each block: the rows took memory by the square of a long function, which `the_check_of_a_long_function_takes_memory_by_its_length` refuses.

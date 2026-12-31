@@ -1,7 +1,6 @@
 #pragma once
 #include "base/arena.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "source/source.h"
@@ -9,7 +8,6 @@
 #include "syntax/token.h"
 
 void resolve(Checked *checked);
-size_t name_hash(const char *name);
 const Item *item_named(const Module *module, const char *name);
 // Whether an item or a `use` of the file has the name, one that is wrong too.
 bool file_declares(const Module *module, const char *name);
@@ -18,9 +16,6 @@ void no_module(Syntax *s, const Node *base);
 void check_unsafe(Module *module, Span at);
 bool reserved_name(const char *name);
 bool check_name(Syntax *s, const Token *at, const char *name);
-static inline bool extern_function(const Node *n) {
-    return n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN;
-}
 // Whether a block or a trait declares no such member, which `check_member` tells.
 bool refused_member(Syntax *s, const Node *n);
 bool check_member(Syntax *s, const Node *n, const char *name);
@@ -36,5 +31,3 @@ const char *privacy(Arena *arena, const Module *owner, Tag visible);
 bool visible_from(const Module *from, const Module *owner, const Node *item);
 bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared);
-
-bool is_lang(Type type, Lang kind);

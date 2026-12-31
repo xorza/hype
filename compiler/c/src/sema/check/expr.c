@@ -13,7 +13,6 @@
 #include "inference.h"
 #include "iteration.h"
 #include "match.h"
-#include "names.h"
 #include "number.h"
 #include "operator.h"
 #include "overload.h"
@@ -26,11 +25,17 @@
 #include "sema/resolve/brought.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/condition.h"
-#include "sema/resolve/declare.h"
+#include "sema/resolve/constant.h"
+#include "sema/resolve/dynamic.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/literal.h"
+#include "sema/resolve/names.h"
+#include "sema/resolve/on_demand.h"
 #include "sema/resolve/path.h"
+#include "sema/resolve/reflection.h"
 #include "sema/resolve/scope.h"
+#include "sema/resolve/tuple.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/dynamic.h"
@@ -38,23 +43,16 @@
 #include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "sema/types/type_pair.h"
+#include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
-#include "variant.h"
 #include <assert.h>
 #include <string.h>
 
-void check_error(Checker *c, const Node *n, const char *message) {
-    diagnose(c->syntax, (Problem){.span = span_of(n), .text = message});
-}
-void name_error(Checker *c, const Token *at, const char *reason) {
-    diagnose(c->syntax,
-             (Problem){.span = at->span,
-                       .text = combine(c->arena, "`", token_text(c->syntax, at), reason)});
-}
 Expr *check_expr(Checker *c, const Node *n, Type want) {
     return check_as(c, n, want, GIVEN);
 }
@@ -139,16 +137,6 @@ void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
     const Problem problem = {.span = span_of(n),
                              .text = combine(c->arena, start, pair.second, made)};
     diagnose(c->syntax, with_note(c->arena, problem, pair.note));
-}
-size_t node_count(const Node *nodes) {
-    size_t total = 0;
-    for (const Node *n = nodes; n; n = n->next) {
-        total++;
-    }
-    return total;
-}
-Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first) {
-    return new_expr(c->arena, n, kind, type, first);
 }
 Expr *statements(Checker *c, const Node *n, Expr *first) {
     Expr *block = make_expr(c, n, BLOCK, unit_type(), first);

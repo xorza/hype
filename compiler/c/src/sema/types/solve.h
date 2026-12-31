@@ -1,17 +1,31 @@
 #pragma once
 #include "base/arena.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/checker.h"
-#include "sema/resolve/traits.h"
-#include "syntax/node.h"
+#include "stated.h"
+#include "syntax/token.h"
 
-bool known_bounds_hold(Checker *c, const Node *n, Generics args, AskedBounds asked);
+enum { SOLVE_DEPTH_MAX = 128 };
+typedef struct {
+    const Implementation *impl;
+    const Bound *cause;
+    const StatedOther *other;
+    bool provisional;
+    const Note *trace;
+    size_t steps;
+    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE, CLOSE_ARGUMENT, STATES_OTHER } reason;
+    Generics args;
+    enum { MISSING, BUILT_IN, ASSUMED, IMPLEMENTED } kind;
+} Selection;
+typedef struct {
+    const Implementation *impl;
+    Generics args;
+    bool explicit_impl;
+} ImplMatch;
+typedef enum { ALL_BOUNDS, STATING_BOUNDS } AskedBounds;
+
 bool wrong_argument(Generics args);
-// Whether the arguments hold their bounds, or are asked once each impl is read.
-bool require_bounds(Checker *c, const Node *at, Generics args);
-void check_type_uses(Checker *c);
-bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks);
 bool builtin_trait(const Bound *goal);
 ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);
@@ -20,11 +34,13 @@ Selection select_bound(Arena *arena, const Bound *need);
 const Selection *known_solution(const Bound *goal);
 bool builtin_overlap(const Implementation *impl);
 const char *bound_name(Arena *arena, const Bound *bound);
-bool check_requirement(Checker *c, const Node *n, const Bound *bound);
-// Whether each argument from the one at `first` on has what its parameter asks, which is told of.
-bool satisfies_bounds(Checker *c, const Node *n, Generics args, size_t first);
-bool check_arguments(Checker *c, const Node *n, const Function *function, Generics args);
-bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args);
 bool record_copy(Type type);
 // Whether no impl of `Copy` is for the struct or the enum `type`, whatever is still open in it.
 bool never_copied(Type type);
+
+Type thread_type(Arena *arena, Type type, ThreadMarks marks);
+Bound goal_for(Arena *arena, Trait *trait, Type owner);
+bool thread_trait(Lang lang);
+Bound thread_goal(Arena *arena, const Checked *checked, Lang lang, Type type);
+bool bound_may_hold(Arena *arena, const Bound *bound);
+bool states_parameter(const Bound *bound);

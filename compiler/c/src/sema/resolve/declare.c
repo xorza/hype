@@ -1,18 +1,16 @@
 #include "declare.h"
 #include "base/arena.h"
 #include "checker.h"
+#include "effects.h"
+#include "entry.h"
 #include "generics.h"
 #include "intrinsic.h"
 #include "manifest/manifest.h"
 #include "marker_kind.h"
+#include "names.h"
+#include "on_demand.h"
 #include "record.h"
 #include "scope.h"
-#include "sema/check/effects.h"
-#include "sema/check/expr.h"
-#include "sema/check/methods.h"
-#include "sema/check/names.h"
-#include "sema/drive/entry.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
@@ -21,7 +19,6 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
-#include "source/text.h"
 #include "sources.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -114,25 +111,21 @@ void read_signature(Checked *checked, Function *f) {
         check_binding_name(c.syntax, &f->params[i]);
     }
 }
-const char *module_path(Arena *arena, const Module *module) {
-    char *path = copy_text(arena, (Text){.data = module->name, .length = strlen(module->name)});
-    for (char *s = path; *s; s++) {
-        if (*s == '/') {
-            *s = '.';
-        }
+
+static void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
+    const Binding *b = &f->params[index];
+    if (!f->owner.name || strcmp(b->name, "self") != 0) {
+        return;
     }
-    return path;
-}
-static const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
-    const Package *package = module->scope->package;
-    const char *path = module_path(arena, module);
-    return !package->manifest.name || (checked->built == 1 && package->role == ROLE_BUILT)
-               ? path
-               : combine(arena, package->manifest.name, "/", path);
-}
-const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
-                           const char *identifier) {
-    return combine(arena, qualified_module(arena, checked, module), ".", identifier);
+    const Type ty = without_reference(b->type);
+    if (index ||
+        (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
+        f->unread_signature = true;
+        const char *message =
+            "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`";
+        diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
+                                      .text = message});
+    }
 }
 // Gives how many parameters it names, none where what is wrong leaves them unread.
 static size_t declare(Checker *c, Function *f) {

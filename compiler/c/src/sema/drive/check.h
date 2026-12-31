@@ -2,7 +2,6 @@
 #include "sema/program/checked.h"
 
 void check_body(Checked *checked, Function *f);
-void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
 
 // Reads what the program declares, before its bodies: false where nothing is left to check.

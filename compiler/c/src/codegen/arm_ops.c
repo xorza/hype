@@ -4,6 +4,7 @@
 #include "sema/mir/mir.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
+#include "sema/value/builtin.h"
 #include "sema/value/decimal.h"
 #include "sema/value/float.h"
 #include "syntax/node.h"

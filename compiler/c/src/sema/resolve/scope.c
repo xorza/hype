@@ -4,11 +4,12 @@
 #include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "options.h"
-#include "sema/check/reflection.h"
+#include "reflection.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -71,13 +72,6 @@ bool check_member(Syntax *s, const Node *n, const char *name) {
         return false;
     }
     return true;
-}
-size_t name_hash(const char *name) {
-    size_t hash = 0;
-    for (const char *s = name; *s; s++) {
-        hash = hash * 31U + (unsigned char)*s;
-    }
-    return hash;
 }
 static Item *slot(const Scope *scope, const char *name) {
     assert(scope->capacity);
@@ -573,13 +567,4 @@ void resolve(Checked *checked) {
                                        "package has no `fn main`"});
         }
     }
-}
-
-bool is_lang(Type type, Lang kind) {
-    if (!record_if_any(type) || !named_record(type)->item) {
-        return false;
-    }
-    const Item *item = named_record(type)->item;
-    const Scope *scope = item->module->scope;
-    return scope->lang->items[kind] == item;
 }

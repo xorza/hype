@@ -1,6 +1,7 @@
 #include "float.h"
+#include "builtin.h"
 #include "decimal.h"
-#include "sema/hir/hir.h"
+#include "integer.h"
 #include "sema/program/ty.h"
 #include "syntax/node.h"
 #include <math.h>

@@ -1,6 +1,5 @@
 #include "fallible.h"
 #include "comptime.h"
-#include "dispatch.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -12,28 +11,22 @@
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/declare.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/on_demand.h"
 #include "sema/resolve/record.h"
-#include "sema/resolve/scope.h"
+#include "sema/resolve/requirements.h"
 #include "sema/types/instance.h"
-#include "sema/types/solve.h"
+#include "sema/types/method.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <string.h>
 
-static bool wraps(Type type, Lang lang) {
-    if (!is_lang(type, lang)) {
-        return false;
-    }
-    const Record *r = record_of(type);
-    return r->variant_count == 2 && r->variants[0].count == 1 &&
-           r->variants[1].count == (lang == LI_RESULT ? 1U : 0U);
-}
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
     const Variant *v = &record_of(type)->variants[which];
     if (value) {
@@ -112,12 +105,6 @@ Expr *fail_expr(Checker *c, const Node *n) {
 }
 const char *wrapper(Type result) {
     return wraps(result, LI_RESULT) ? "Ok" : "Some";
-}
-Type success_type(Type result) {
-    if (wraps(result, LI_RESULT) || wraps(result, LI_OPTION)) {
-        return record_of(result)->members[0].type;
-    }
-    return result;
 }
 const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want) {
     want = resolve_type(c->arena, want);

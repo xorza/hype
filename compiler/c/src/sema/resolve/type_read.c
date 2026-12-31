@@ -1,27 +1,32 @@
 #include "type_read.h"
+#include "associated.h"
+#include "base/arena.h"
 #include "checker.h"
+#include "declare.h"
+#include "dynamic.h"
+#include "effects.h"
 #include "generics.h"
 #include "lang.h"
 #include "path.h"
 #include "record.h"
+#include "reflection.h"
 #include "scope.h"
-#include "sema/check/array.h"
-#include "sema/check/construct.h"
-#include "sema/check/expr.h"
-#include "sema/check/reflection.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
-#include "sema/types/associated.h"
 #include "sema/types/callable.h"
-#include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
+#include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "source/text.h"
+#include "sources.h"
 #include "stated_types.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include "traits.h"
+#include "tuple.h"
 #include "type_name.h"
 #include <assert.h>
 #include <string.h>
@@ -51,6 +56,62 @@ static Type behind(Checker *c, const Node *n, TypeKind outer) {
         return unknown_type();
     }
     return type;
+}
+
+static Type function_type(Checker *c, const Node *n) {
+    const Node *params = child(n, R_PARAMS);
+    Function *f = NEW(c->arena, Function, 1);
+    *f = (Function){.name = "this `fn`",
+                    .module = c->module,
+                    .node = n,
+                    .waits = n->kind == N_FN_TYPE && tag_of(n, R_ASYNCNESS) == V_ASYNC,
+                    .arity = node_count(params),
+                    .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
+    f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));
+    bool valid = f->result.kind != UNKNOWN;
+    if (n->kind == N_EXTERN_FN_TYPE && f->result.kind != UNIT && f->result.kind != NEVER) {
+        external_type(c, required(n, R_RET), f->result);
+    }
+    for (size_t i = 0; params; i++, params = params->next) {
+        const bool named = params->kind == N_PARAM;
+        const Token *at = named ? token_of(params, R_NAME) : params->first;
+        const char *name = NULL;
+        if (named) {
+            name = token_text(c->syntax, at);
+        } else {
+            Buffer id = {.arena = c->arena};
+            write_label(&id, i);
+            repeat(&id, 0, 1);
+            name = id.data;
+        }
+        Type type = read_type(c, named ? required(params, R_TY) : params);
+        if (n->kind == N_EXTERN_FN_TYPE) {
+            external_type(c, params, type);
+        }
+        f->params[i] =
+            (Binding){.at = at, .name = name, .type = type, .function = f, .slot = i + 1};
+        if (type.kind == UNKNOWN) {
+            valid = false;
+        }
+    }
+    if (n->kind == N_EXTERN_FN_TYPE) {
+        return valid ? signature_type(c->arena, f, NULL) : unknown_type();
+    }
+    read_effects(c, f);
+    effect_parameters(c, f);
+    ThreadMarks marks = LOCAL_ONLY;
+    if (!thread_marks(c, n, &marks) || f->unread_signature || !named_sources(c, f)) {
+        return unknown_type();
+    }
+    if (has_read(c->checked, REFERENCES_READ)) {
+        valid = held_sources(c, f) && valid;
+    } else {
+        leave_open(&c->checked->open_fns, f);
+    }
+    if (!valid || f->unread_signature) {
+        return unknown_type();
+    }
+    return thread_type(c->arena, signature_type(c->arena, f, NULL), marks);
 }
 static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     if (!n) {
@@ -234,4 +295,58 @@ Type read_type(Checker *c, const Node *n) {
         return unknown_type();
     }
     return type;
+}
+
+Type read_array(Checker *c, const Node *n) {
+    if (n->kind == N_ARRAY) {
+        const Node *element = child(n, R_ITEMS);
+        if (!element || element->next) {
+            check_error(c, n, "expected a type");
+            return unknown_type();
+        }
+        const Type item = read_type(c, element);
+        check_element(c, n, item);
+        return slice_of(c->arena, item);
+    }
+    const Node *element = child(n, R_ARGS);
+    if (!element || !element->next || element->next->next) {
+        size_t count = 0;
+        for (const Node *p = element; p; p = p->next) {
+            ++count;
+        }
+        Buffer msg = {.arena = c->arena};
+        write_string(
+            &msg,
+            "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ");
+        decimal(&msg, count);
+        write_string(&msg, count == 1 ? " is written" : " are written");
+        repeat(&msg, 0, 1);
+        check_error(c, n, msg.data);
+        return unknown_type();
+    }
+    // What it needs of its values is known with their number.
+    const bool indirect = c->indirect;
+    c->indirect = true;
+    const Type item = read_type(c, element);
+    c->indirect = indirect;
+    check_element(c, element, item);
+    Argument length = {0};
+    if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
+        Type wrong = unknown_type();
+        if (length.type.kind != UNKNOWN) {
+            // However many it has, it holds values of its element.
+            Type *held = NEW(c->arena, Type, 1);
+            *held = item;
+            wrong.data.element = held;
+        }
+        return wrong;
+    }
+    if (!c->collect && item.kind == UNKNOWN) {
+        return item;
+    }
+    const Type array = array_of(c->arena, item, length);
+    if (!indirect) {
+        read_held(c, array);
+    }
+    return array;
 }

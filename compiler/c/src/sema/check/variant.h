@@ -22,4 +22,3 @@ typedef struct {
 bool names_variant(Checker *c, const Node *id);
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 NamedField named_field(Checker *c, Constructor ctor, const Node *arg);
-void rest_outside_pattern(Checker *c, const Node *n);

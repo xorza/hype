@@ -3,14 +3,11 @@
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
+#include "sema/value/builtin.h"
 #include "syntax/node.h"
-#include "syntax/token.h"
 
-void check_error(Checker *c, const Node *n, const char *message);
-Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
 // The block of statements that gives no value.
 Expr *statements(Checker *c, const Node *n, Expr *first);
-size_t node_count(const Node *nodes);
 Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value);
 // `e` as a value of `want`, as what is taken in the place of one is made it, or as it is.
 Expr *coerce(Checker *c, const Node *n, Expr *e, Type want);
@@ -22,7 +19,6 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect);
 // Whether `n` names a binding or a generic parameter, where one of a type is told of as a value.
 bool stands_for_value(const Checker *c, const Node *n);
 
-void name_error(Checker *c, const Token *at, const char *reason);
 Expr *check_expr(Checker *c, const Node *n, Type want);
 void mismatch(Checker *c, const Node *n, Type want, const char *found);
 Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect);

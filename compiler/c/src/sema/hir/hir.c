@@ -1,27 +1,15 @@
 #include "hir.h"
 #include "base/arena.h"
-#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
-#include "sema/value/decimal.h"
-#include "source/source.h"
+#include "sema/value/builtin.h"
+#include "sema/value/literal.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include <assert.h>
-#include <stdio.h>
 #include <stdlib.h>
-
-uint64_t mask_of(Type type) {
-    return type.bits == 64 ? UINT64_MAX : ((UINT64_C(1) << type.bits) - 1);
-}
-uint64_t stored_bits(Type type, uint64_t value) {
-    return negative(type, value) ? value | ~mask_of(type) : value;
-}
-bool negative(Type type, uint64_t value) {
-    return type.kind == SIGNED && value > (mask_of(type) >> 1U);
-}
 
 bool is_place(const Expr *value) {
     return value->kind == BINDING || value->kind == PROJECT || value->kind == DEREF ||
@@ -64,81 +52,6 @@ const char *op_name(Tag op) {
         [V_ASSIGN] = "Assign"};
     return names[op];
 }
-
-static void escaped(Buffer *out, uint32_t code, char quote) {
-    if (code == (uint32_t)quote) {
-        repeat(out, '\\', 1);
-        repeat(out, quote, 1);
-        return;
-    }
-    switch (code) {
-    case '\0':
-        write_string(out, "\\0");
-        break;
-    case '\t':
-        write_string(out, "\\t");
-        break;
-    case '\r':
-        write_string(out, "\\r");
-        break;
-    case '\n':
-        write_string(out, "\\n");
-        break;
-    case '\\':
-        write_string(out, "\\\\");
-        break;
-    default:
-        if (hidden(code) || !cells(code)) {
-            char s[12] = {0};
-            const int n = snprintf(s, sizeof s, "\\u{%x}", (unsigned)code);
-            if (n < 0 || (size_t)n >= sizeof s) {
-                abort();
-            }
-            write_string(out, s);
-        } else {
-            write_scalar(out, code);
-        }
-    }
-}
-void show_text(Buffer *out, Text text) {
-    repeat(out, '"', 1);
-    for (size_t i = 0; i < text.length;) {
-        const uint32_t code = scalar(text.data, &i);
-        if (code == '$' && i < text.length && text.data[i] == '{') {
-            repeat(out, '\\', 1);
-        }
-        escaped(out, code, '"');
-    }
-    repeat(out, '"', 1);
-}
-void show_literal(Buffer *out, Type type, uint64_t bits) {
-    switch (type.kind) {
-    case UNIT:
-        write_string(out, "()");
-        break;
-    case BOOLEAN:
-        write_string(out, bits ? "true" : "false");
-        break;
-    case CHARACTER:
-        repeat(out, '\'', 1);
-        escaped(out, (uint32_t)bits, '\'');
-        repeat(out, '\'', 1);
-        break;
-    case FLOAT:
-        show_float(out, type.bits, bits);
-        break;
-    case SIGNED:
-    case UNSIGNED:
-        if (negative(type, bits)) {
-            repeat(out, '-', 1);
-            bits = (0 - bits) & mask_of(type);
-        }
-        decimal(out, (size_t)bits);
-        break;
-    default:
-        abort();
-    }
-}
 static void show_binding(Buffer *out, const Binding *binding) {
     write_string(out, binding->name);
     if (binding->occurrence) {
@@ -149,29 +62,6 @@ static void show_binding(Buffer *out, const Binding *binding) {
 
 Type converted_type(const Expr *expr) {
     return expr->value.operation.op == FITS ? *expr->value.operation.target : expr->type;
-}
-const char *builtin_name(Builtin op) {
-    static const char *const names[BUILTIN_COUNT] = {[EXACT] = "Exact",
-                                                     [FITS] = "Fits",
-                                                     [WRAPPING] = "Wrapping",
-                                                     [WRAP_ADD] = "AddWrapping",
-                                                     [WRAP_SUB] = "SubWrapping",
-                                                     [WRAP_MUL] = "MulWrapping",
-                                                     [COUNT_ONES] = "CountOnes",
-                                                     [LEADING_ZEROS] = "LeadingZeros",
-                                                     [TRAILING_ZEROS] = "TrailingZeros",
-                                                     [SQUARE_ROOT] = "Sqrt",
-                                                     [FLOOR] = "Floor",
-                                                     [CEIL] = "Ceil",
-                                                     [TRUNC] = "Trunc",
-                                                     [MUL_ADD] = "MulAdd"};
-    return names[op];
-}
-size_t method_arity(Builtin op) {
-    if (op == MUL_ADD) {
-        return 2;
-    }
-    return op >= WRAP_ADD && op <= WRAP_MUL ? 1 : 0;
 }
 static void binding_name(Buffer *out, const Binding *b) {
     if (b->mutable &&
@@ -350,7 +240,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         show(out, expr->first, indent + 2, "");
     }
 }
-static void show_body(Buffer *out, const Function *f) {
+void show_body(Buffer *out, const Function *f) {
     if (!f->body || (f->origin && !f->reflecting)) {
         return;
     }
@@ -388,18 +278,4 @@ static void show_body(Buffer *out, const Function *f) {
         }
     }
     show(out, f->body, 2, "");
-}
-static void dump_body(const Dumped *dumped, Buffer *out, const Function *f) {
-    (void)dumped;
-    if (f->enclosing) {
-        return;
-    }
-    show_body(out, f);
-    for (const Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-        show_body(out, inner);
-    }
-}
-void dump_hir(const Checked *checked, Buffer *out) {
-    const Dumped dumped = {.checked = checked};
-    dump_bodies(&dumped, out, dump_body);
 }

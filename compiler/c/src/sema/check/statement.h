@@ -10,8 +10,6 @@
 // Whether a call that a `defer` runs later is around the place, which no jump leaves.
 bool in_deferred(const Checker *c);
 Binding *bind_name(Checker *c, const Token *at, Type type);
-// Has the name at `at` stand for `constant` from here on. The body holds no binding for it.
-Binding *bind_constant(Checker *c, const Token *at, Constant *constant);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
 

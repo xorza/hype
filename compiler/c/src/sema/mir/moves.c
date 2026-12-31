@@ -1,19 +1,11 @@
 #include "moves.h"
 #include "base/arena.h"
-#include "destructor.h"
-#include "drops.h"
-#include "lower.h"
-#include "lower_operator.h"
 #include "mir.h"
 #include "paths.h"
-#include "sema/borrowck/loans.h"
-#include "sema/drive/instantiate.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
-#include "sema/types/layout.h"
-#include "sema/types/type.h"
 #include "sema/types/variance.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -257,7 +249,7 @@ typedef struct {
     size_t count, stamp;
     BlockState *entries;
 } Work;
-static void enqueue(Work *work, Edge edge) {
+static void enqueue_edge(Work *work, Edge edge) {
     BlockState *entry = &work->entries[edge.block->id];
     if (entry->visited != work->stamp) {
         entry->visited = work->stamp;
@@ -267,13 +259,13 @@ static void enqueue(Work *work, Edge edge) {
 static void successors(Work *work, Edge edge) {
     const Instruction *end = edge.block->last;
     if (end->target) {
-        enqueue(work, (Edge){.block = end->target, .moved = edge.moved});
+        enqueue_edge(work, (Edge){.block = end->target, .moved = edge.moved});
     }
     if (other_target(end)) {
-        enqueue(work, (Edge){.block = other_target(end), .moved = edge.moved});
+        enqueue_edge(work, (Edge){.block = other_target(end), .moved = edge.moved});
     }
     for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-        enqueue(work, (Edge){.block = arm->target, .moved = edge.moved});
+        enqueue_edge(work, (Edge){.block = arm->target, .moved = edge.moved});
     }
 }
 // The two possible states of a path each reach a block at most once.
@@ -312,7 +304,7 @@ static void propagate(Scan *scan) {
             work.count = 0;
             work.stamp++;
             if (initial == state) {
-                enqueue(&work, (Edge){.block = mir->blocks});
+                enqueue_edge(&work, (Edge){.block = mir->blocks});
             }
             for (const Effect *s = effects; s; s = s->previous) {
                 if (s->final == state) {
@@ -391,94 +383,6 @@ static void check_closing(Scan *scan) {
                                " is must-close, and is neither closed nor passed on here", "")});
     }
 }
-// Where an error of the whole function is told: a closure has no name but that of what it is in.
-static Span name_span(const Function *f) {
-    while (f->enclosing) {
-        f = f->enclosing;
-    }
-    return token_of(f->node, R_NAME)->span;
-}
-// Tells once for a type and a function where a value of the type is too large. What a struct of no
-// arguments holds is told of where the struct is, and so is a type with an error in it.
-static void require_layout(Function *f, Type type) {
-    if (incomplete_layout(type)) {
-        f->invalid = true;
-        return;
-    }
-    if (layout_of(type).state != TOO_LARGE) {
-        return;
-    }
-    f->invalid = true;
-    if (told_too_large(type)) {
-        return;
-    }
-    Syntax *s = f->module->syntax;
-    const Span span = name_span(f);
-    const char *text = combine(s->arena, "this function uses ", type_phrase(s->arena, type),
-                               ", which is too large: a value has less than 2^63 bytes");
-    for (size_t i = 0; i < s->problem_count; ++i) {
-        const Problem *prior = &s->problems[i];
-        if (prior->span.start == span.start && prior->text && !strcmp(prior->text, text)) {
-            return;
-        }
-    }
-    diagnose(s, (Problem){.span = span, .text = text});
-}
-static void require_path(Function *f, const Projection *path) {
-    for (; path; path = path->parent) {
-        const bool steps = path->kind == INDEX_PATH || path->kind == RANGE_PATH;
-        require_layout(f, steps && path->container.kind == SLICE_TYPE ? *element_of(path->container)
-                                                                      : path->container);
-    }
-}
-// What is held, what is measured, what a place_of leads through, and what a pointer steps over or a
-// table tells the size of. A reference that is only passed on needs no size.
-static void require_layouts(Function *f) {
-    for (const Local *l = f->mir->locals; l; l = l->next) {
-        require_layout(f, l->type);
-    }
-    for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
-        for (const Instruction *i = b->first; i; i = i->next) {
-            require_path(f, i->field);
-            const size_t count = operand_count(i);
-            for (size_t j = 0; j < count; ++j) {
-                const Type type = i->args[j].type;
-                require_path(f, i->args[j].field);
-                if (i->kind == QUERY_LAYOUT) {
-                    require_layout(f, type);
-                } else if ((i->kind == OFFSET || i->kind == ERASE_TYPE) &&
-                           (pointer(type) || reference(type))) {
-                    require_layout(f, *element_of(type));
-                }
-            }
-        }
-    }
-}
-void prepare_frame(Function *f, Arena *arena) {
-    Mir *mir = f->mir;
-    mir->frame_size = 0;
-    if (!mir->offsets) {
-        mir->offsets = NEW(arena, size_t, mir->count + 1);
-        mir->layouts = NEW(arena, Layout, mir->count);
-    }
-    for (const Local *l = mir->locals; l; l = l->next) {
-        const Layout layout = layout_of(l->type);
-        if (mir->frame_size <= INT64_MAX) {
-            mir->frame_size = align_up(mir->frame_size, layout.alignment);
-        }
-        mir->offsets[l->slot] = mir->frame_size;
-        mir->layouts[l->slot] = layout;
-        if (mir->frame_size > INT64_MAX || layout.size > INT64_MAX - mir->frame_size) {
-            mir->frame_size = SIZE_MAX;
-        } else {
-            mir->frame_size += layout.size;
-        }
-    }
-    if (mir->frame_size <= INT64_MAX) {
-        mir->frame_size = align_up(mir->frame_size, 16);
-    }
-    mir->offsets[mir->count] = mir->frame_size;
-}
 static void report_destroyed(const Function *f) {
     Syntax *s = f->module->syntax;
     for (const DestroyedMove *move = f->destroyed_moves; move; move = move->next) {
@@ -488,8 +392,7 @@ static void report_destroyed(const Function *f) {
                                               "so no part of it is moved out")});
     }
 }
-typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
-static void check_moves(Flow *flow, FlowStage stage) {
+void check_moves(Flow *flow, FlowStage stage) {
     Function *f = flow->function;
     const Mir *mir = f->mir;
     Arena *arena = flow->arena;
@@ -520,74 +423,4 @@ static void check_moves(Flow *flow, FlowStage stage) {
     if (scan.syntax->error_count != before) {
         f->invalid = true;
     }
-}
-static void check_flow(Function *f, Arena *arena, FlowStage stage) {
-    const Mir *mir = f->mir;
-    Arena scratch = {.memory = arena->memory};
-    Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
-    const size_t first = f->module->syntax->problem_count;
-    if (mir->has_moves) {
-        check_moves(&flow, stage);
-    }
-    if (stage != DROP_CHOSEN) {
-        check_loans(&flow);
-        note_declaration(f, first);
-        if (f->origin) {
-            note_instance(f, first);
-        }
-    }
-    if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
-        elaborate_drops(&flow);
-    }
-    arena_clear(&scratch);
-}
-// What the borrows of a body are held to hangs on what each closure in it asks and ties together.
-static void finalize_closures(Checked *checked, const Function *f) {
-    Arena *arena = checked->program->arena;
-    for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-        if (!inner->facts) {
-            lower_body(checked, inner, arena);
-            finalize_mir(checked, inner, arena);
-        }
-    }
-}
-void check_mir(Checked *checked, Function *f) {
-    if (!f->mir || f->invalid || f->mir->is_checked || f->mir->offsets) {
-        return;
-    }
-    Arena *arena = checked->program->arena;
-    finalize_closures(checked, f);
-    Mir *chosen = f->mir;
-    if (chosen->all_branches) {
-        // Discarded alternatives are checked with all the closures they contain.
-        f->mir = chosen->all_branches;
-        check_flow(f, arena, CHECK_ALTERNATIVES);
-        f->mir = chosen;
-        if (!f->invalid && chosen->has_moves) {
-            check_flow(f, arena, DROP_CHOSEN);
-        }
-    } else {
-        check_flow(f, arena, CHECK_BODY);
-    }
-    chosen->is_checked = true;
-}
-void finalize_mir(Checked *checked, Function *f, Arena *storage) {
-    if (!f->mir || f->invalid || f->mir->offsets) {
-        return;
-    }
-    check_mir(checked, f);
-    if (f->invalid) {
-        return;
-    }
-    if (!f->generics.count || f->origin) {
-        for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
-            Instruction *call = b->last;
-            if (call->kind == INVOKE && call->data.call->callee->trait && !indirect_call(call)) {
-                (void)lower_operator(checked, f->mir, call);
-            }
-        }
-        expand_destructors(checked, f);
-    }
-    require_layouts(f);
-    prepare_frame(f, storage);
 }

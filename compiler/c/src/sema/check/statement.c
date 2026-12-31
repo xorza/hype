@@ -1,5 +1,4 @@
 #include "statement.h"
-#include "base/arena.h"
 #include "call.h"
 #include "comptime.h"
 #include "construct.h"
@@ -10,24 +9,26 @@
 #include "inference.h"
 #include "loop_frame.h"
 #include "match.h"
-#include "names.h"
 #include "pattern.h"
-#include "reflection.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/lang.h"
 #include "sema/resolve/marker.h"
+#include "sema/resolve/names.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
+#include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -67,21 +68,6 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     c->bindings = outer;
     c->turn = saved_turn;
     return block;
-}
-static Binding *new_binding(Checker *c, const Token *at, Type type) {
-    Binding *b = NEW(c->arena, Binding, 1);
-    *b = (Binding){.function = c->function,
-                   .name = token_text(c->syntax, at),
-                   .at = at,
-                   .type = type,
-                   .outer = c->bindings};
-    c->bindings = b;
-    return b;
-}
-Binding *bind_constant(Checker *c, const Token *at, Constant *constant) {
-    Binding *b = new_binding(c, at, constant->value ? constant->type : unknown_type());
-    b->constant = constant;
-    return b;
 }
 Binding *bind_name(Checker *c, const Token *at, Type type) {
     Binding *b = new_binding(c, at, type);

@@ -15,4 +15,3 @@ const char *lang_label(Lang kind);
 Lang implicit_type(const char *name);
 Lang implicit_variant(Text name);
 const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use);
-Operator operator_of(Tag op);

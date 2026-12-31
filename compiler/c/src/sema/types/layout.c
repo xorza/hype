@@ -2,9 +2,9 @@
 #include "base/bytes.h"
 #include "frame.h"
 #include "instance.h"
+#include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/scope.h"
 #include "type.h"
 #include <assert.h>
 

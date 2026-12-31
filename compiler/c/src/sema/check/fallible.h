@@ -9,7 +9,6 @@ void bare_exit(Checker *c, const Node *n);
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value);
 Type result_type(const Checker *c);
 bool told_result(const Checker *c);
-Type success_type(Type result);
 // How `e` is written for a place of the type `want`, an `Option` or a `Result` that holds such a
 // value, as `` `Some(x)` ``: NULL where it would not fit so either.
 const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want);

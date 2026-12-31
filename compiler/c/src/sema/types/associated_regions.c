@@ -5,7 +5,6 @@
 #include "regions.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/traits.h"
 #include "solve.h"
 #include "type.h"
 

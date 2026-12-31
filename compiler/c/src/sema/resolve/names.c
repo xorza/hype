@@ -1,10 +1,11 @@
 #include "names.h"
 #include "base/arena.h"
-#include "expr.h"
+#include "checker.h"
 #include "reflection.h"
-#include "sema/hir/hir.h"
-#include "sema/resolve/checker.h"
-#include "sema/resolve/scope.h"
+#include "scope.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <assert.h>
@@ -135,4 +136,29 @@ void remember_binding(Checker *c, Binding *binding) {
     }
     binding->previous = c->history;
     c->history = binding;
+}
+
+void unread_name(Checker *c, const Binding *b) {
+    diagnose(c->syntax,
+             (Problem){.span = b->at->span,
+                       .text = combine(c->arena, "nothing can read `", b->name,
+                                       "` here: what `is` binds holds after `&&`, and in the code "
+                                       "that an `if` or a `while` guards")});
+}
+
+Binding *new_binding(Checker *c, const Token *at, Type type) {
+    Binding *b = NEW(c->arena, Binding, 1);
+    *b = (Binding){.function = c->function,
+                   .name = token_text(c->syntax, at),
+                   .at = at,
+                   .type = type,
+                   .outer = c->bindings};
+    c->bindings = b;
+    return b;
+}
+
+Binding *bind_constant(Checker *c, const Token *at, Constant *constant) {
+    Binding *b = new_binding(c, at, constant->value ? constant->type : unknown_type());
+    b->constant = constant;
+    return b;
 }

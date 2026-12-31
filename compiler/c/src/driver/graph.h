@@ -1,7 +1,4 @@
 #pragma once
-
-// The packages that a command may need and their workspaces, by their manifests alone: each folder
-// has one place here, however many paths lead to it, and its manifest is read once.
 #include "files.h"
 #include "manifest/manifest.h"
 #include "sema/program/program.h"

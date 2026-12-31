@@ -1,15 +1,15 @@
 #include "variant.h"
 #include "call.h"
 #include "construct.h"
-#include "expr.h"
-#include "methods.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/member_constant.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
+#include "sema/resolve/tuple.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/warnings.h"
 #include "sema/types/instance.h"
@@ -108,9 +108,6 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         return (Constructor){.type = unknown_type(), .base = base};
     }
     return (Constructor){.type = type, .variant = variant, .base = base};
-}
-void rest_outside_pattern(Checker *c, const Node *n) {
-    check_error(c, n, "`..` stands for the fields a pattern leaves out, and this is none");
 }
 NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
     const Type type = ctor.type;
