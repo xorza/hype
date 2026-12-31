@@ -237,8 +237,8 @@ void warn_unread_results(Checker *c) {
         if (b->usage == UNREAD_NAME && is_lang(b->type, LI_RESULT) &&
             equals(spelling(c->syntax, b->at), b->name)) {
             const char *text =
-                TEXT(c->arena, "nothing reads the `Result` in `", b->name,
-                     "`, so an error in it is lost: `_` in its place loses it on purpose");
+                COMBINE(c->arena, "nothing reads the `Result` in `", b->name,
+                        "`, so an error in it is lost: `_` in its place loses it on purpose");
             warn(c->module, b->at->span, (Text){.data = text, .length = strlen(text)});
         }
     }
@@ -306,7 +306,7 @@ void warn_unread_imports(Module *m) {
     take_read(&unread, s, m->root);
     for (size_t i = 0; i < unread.count; ++i) {
         const Item *item = unread.items[i];
-        const char *text = TEXT(s->arena, "nothing in this file reads `", item->name, "`");
+        const char *text = COMBINE(s->arena, "nothing in this file reads `", item->name, "`");
         warn(m, item->at->span, (Text){.data = text, .length = strlen(text)});
     }
 }

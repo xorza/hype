@@ -58,11 +58,11 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     }
     const char *prefix = is_closure(type)
                              ? "a closure does not implement `"
-                             : TEXT(c->arena, "`", type.name, "` does not implement `");
+                             : COMBINE(c->arena, "`", type.name, "` does not implement `");
     Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
                                    ? token_of(n, R_NAME)->span
                                    : span_of(n),
-                       .text = TEXT(c->arena, prefix, bound_name(c->arena, failed), "`")};
+                       .text = COMBINE(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
         const Syntax *of = bound->module->syntax;
         problem = with_note(c->arena, problem,
@@ -75,21 +75,21 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     if (result.reason == STATES_OTHER) {
         problem = stating_other(c, problem, result.other);
     } else if (result.reason == CLOSE_ARGUMENT) {
-        problem.text = TEXT(c->arena, problem.text,
-                            ": a parameter of the impl is given a must-close type, and is not "
-                            "marked `@must_close`");
+        problem.text = COMBINE(c->arena, problem.text,
+                               ": a parameter of the impl is given a must-close type, and is not "
+                               "marked `@must_close`");
     } else if (result.reason != NO_PROOF) {
         const char *reason = result.reason == TOO_DEEP ? "` follows more than 128 impls"
                              : result.reason == GOAL_TOO_LARGE
                                  ? "` asks it of one " OVERSIZED
                                  : "` is not known here: which fields it has, its arguments say";
         problem.text =
-            TEXT(c->arena, result.reason == OPEN_FIELDS ? "whether `" : "finding whether `",
-                 type.name, "` implements `", bound_name(c->arena, failed), reason);
+            COMBINE(c->arena, result.reason == OPEN_FIELDS ? "whether `" : "finding whether `",
+                    type.name, "` implements `", bound_name(c->arena, failed), reason);
     } else if (thread_trait(failed->trait->lang) &&
                (type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE)) {
-        problem.text = TEXT(c->arena, problem.text, ", as it does not end with `+ ",
-                            bound_name(c->arena, failed), "`");
+        problem.text = COMBINE(c->arena, problem.text, ", as it does not end with `+ ",
+                               bound_name(c->arena, failed), "`");
     }
     diagnose(c->syntax, problem);
     return false;

@@ -135,7 +135,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
         }
         if (why) {
             diagnose(c->syntax, (Problem){.span = spec->span,
-                                          .text = TEXT(c->arena, why, original.name, "`")});
+                                          .text = COMBINE(c->arena, why, original.name, "`")});
             return NULL;
         }
     }
@@ -163,7 +163,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
             kind = P_FIXED;
         } else if (fmt.hex) {
             if (kind == P_SIGNED) {
-                const char *name = TEXT(c->arena, "u", value->type.name + 1);
+                const char *name = COMBINE(c->arena, "u", value->type.name + 1);
                 value = builtin_expr(c, n, WRAPPING, primitive(name), value);
             }
             kind = P_HEX;

@@ -327,9 +327,9 @@ const char *canonical(Arena *arena, const char *path) {
 }
 
 bool directory_entries(Arena *arena, const char *path, Directory *dir) {
-    wchar_t *glob = win_path(arena, TEXT(arena, path,
-                                         "/"
-                                         "*"));
+    wchar_t *glob = win_path(arena, COMBINE(arena, path,
+                                            "/"
+                                            "*"));
     if (!glob) {
         return false;
     }

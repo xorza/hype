@@ -462,9 +462,9 @@ void tell_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *declared)
     const char *name = bound_name(arena, narrow);
     Problem problem = {
         .span = at,
-        .text =
-            TEXT(arena, "`", narrow->args.args[0].type.name, "` implements `", name,
-                 "` for one reference alone, and a bound that writes a reference asks it of any")};
+        .text = COMBINE(
+            arena, "`", narrow->args.args[0].type.name, "` implements `", name,
+            "` for one reference alone, and a bound that writes a reference asks it of any")};
     if (declared) {
         problem = with_note(
             arena, problem,
@@ -527,7 +527,7 @@ static SameRegions answer(Arena *arena, Classes *classes, Environment env) {
 SameRegions same_regions(Arena *arena, Arena *scratch, Generics arguments) {
     bool constrained = false;
     for (size_t j = 0; j < arguments.count && !constrained; ++j) {
-        constrained = arguments.params[j]->bounds;
+        constrained = arguments.params[j]->bounds != NULL;
     }
     if (!constrained) {
         return (SameRegions){0};

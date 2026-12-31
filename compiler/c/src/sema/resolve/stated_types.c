@@ -86,13 +86,13 @@ static Declared declared_named(Checker *c, const Trait *trait, const Token *at) 
     for (const Reached *r = &list; r; r = r->next) {
         const Node *node = declaration(r->trait, name);
         if (node && found.node) {
-            diagnose(c->syntax,
-                     (Problem){.span = at->span,
-                               .text = TEXT(arena, "`", trait_path(c, trait),
-                                            "` has two associated types `", copy_text(arena, name),
-                                            "`, of `", trait_path(c, found.trait), "` and `",
-                                            trait_path(c, r->trait),
-                                            "`, and nothing tells which is meant")});
+            diagnose(c->syntax, (Problem){.span = at->span,
+                                          .text = COMBINE(arena, "`", trait_path(c, trait),
+                                                          "` has two associated types `",
+                                                          copy_text(arena, name), "`, of `",
+                                                          trait_path(c, found.trait), "` and `",
+                                                          trait_path(c, r->trait),
+                                                          "`, and nothing tells which is meant")});
             return (Declared){0};
         }
         if (node) {
@@ -112,9 +112,9 @@ static Declared declared_named(Checker *c, const Trait *trait, const Token *at) 
     if (!found.node) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
-                           .text = TEXT(arena, "`", trait_path(c, trait),
-                                        "` has no associated type `", copy_text(arena, name),
-                                        "`, and builds on no trait that has one")});
+                           .text = COMBINE(arena, "`", trait_path(c, trait),
+                                           "` has no associated type `", copy_text(arena, name),
+                                           "`, and builds on no trait that has one")});
     }
     return found;
 }
@@ -177,11 +177,12 @@ bool read_stated(Checker *c, const Node *n, Bound *bound) {
         }
         if (before) {
             const char *name = token_text(c->syntax, at);
-            diagnose(c->syntax, with_note(c->syntax->arena,
-                                          (Problem){.span = at->span,
-                                                    .text = TEXT(c->arena, "the associated type `",
-                                                                 name, "` is stated already")},
-                                          note_at(c->syntax, before->span, "stated here")));
+            diagnose(c->syntax,
+                     with_note(c->syntax->arena,
+                               (Problem){.span = at->span,
+                                         .text = COMBINE(c->arena, "the associated type `", name,
+                                                         "` is stated already")},
+                               note_at(c->syntax, before->span, "stated here")));
             valid = false;
             continue;
         }
@@ -209,13 +210,13 @@ Problem stating_other(Checker *c, Problem problem, const StatedOther *other) {
     const char *of = type_phrase(c->arena, other->owner);
     if (other->found.kind == TYPE_PARAM && found->projection &&
         !strcmp(projection_name(found), other->name)) {
-        problem.text = TEXT(c->arena, "nothing says what `", other->name, "` of ", of, " is, and ",
-                            type_phrase(c->arena, other->stated), " is stated");
+        problem.text = COMBINE(c->arena, "nothing says what `", other->name, "` of ", of,
+                               " is, and ", type_phrase(c->arena, other->stated), " is stated");
         return problem;
     }
     const TypePair pair = type_pair(c->arena, c->checked, other->stated, other->found);
-    problem.text = TEXT(c->arena, "`", other->name, "` of ", of, " is ", pair.second, ", and ",
-                        pair.first, " is stated");
+    problem.text = COMBINE(c->arena, "`", other->name, "` of ", of, " is ", pair.second, ", and ",
+                           pair.first, " is stated");
     return with_pair_note(c->arena, problem, &pair);
 }
 
@@ -245,10 +246,10 @@ static void hold(Checker *c, const Node *n, Type object) {
                 if (stated_by_trait(object, node).kind != UNKNOWN) {
                     diagnose(c->syntax,
                              (Problem){.span = token_of(arg, R_NAME)->span,
-                                       .text = TEXT(c->arena, "`",
-                                                    trait_path(c, object_bound(object)->trait),
-                                                    "` states its associated type `",
-                                                    copy_text(c->arena, name), "` itself")});
+                                       .text = COMBINE(c->arena, "`",
+                                                       trait_path(c, object_bound(object)->trait),
+                                                       "` states its associated type `",
+                                                       copy_text(c->arena, name), "` itself")});
                     continue;
                 }
                 const Type type = stated_type(object, node);
@@ -273,7 +274,7 @@ static void hold_bound(Checker *c, const Node *n, const Bound *bound, const Para
             if (region_count(own->type)) {
                 diagnose(c->syntax,
                          (Problem){.span = token_of(arg, R_NAME)->span,
-                                   .text = TEXT(
+                                   .text = COMBINE(
                                        c->arena, "`", own->type.name,
                                        "` holds a reference or a `dyn`, and nothing tells which "
                                        "value's a bound would state: a type parameter stands for "

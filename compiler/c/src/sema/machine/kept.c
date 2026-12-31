@@ -140,9 +140,9 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
         return;
     }
     if (!copyable(elem)) {
-        keep->reason =
-            TEXT(s->arena, "` refers to `", elem.name,
-                 "` that comptime code made, which is no data of the program, as it is not `Copy`");
+        keep->reason = COMBINE(
+            s->arena, "` refers to `", elem.name,
+            "` that comptime code made, which is no data of the program, as it is not `Copy`");
         return;
     }
     KeptBlock *saved = *to.saved;
@@ -274,7 +274,7 @@ static Expr *refuse_value(const Function *f, const Retention *keep) {
         const Item *item = f->constant->item;
         Syntax *syntax = f->module->syntax;
         diagnose(syntax, (Problem){.span = item->at->span,
-                                   .text = TEXT(syntax->arena, "`", item->name, keep->reason)});
+                                   .text = COMBINE(syntax->arena, "`", item->name, keep->reason)});
     }
     return NULL;
 }
@@ -339,8 +339,8 @@ Expr *keep_result(Checked *checked, const Function *f) {
         const Span span = constant->item->at->span;
         diagnose(syntax, with_note(syntax->arena,
                                    (Problem){.span = span,
-                                             .text = TEXT(arena, "computing `", name,
-                                                          "`: ", undefined_message(s->fault))},
+                                             .text = COMBINE(arena, "computing `", name,
+                                                             "`: ", undefined_message(s->fault))},
                                    note_at(constant->item->module->syntax, span, "here")));
         return NULL;
     }

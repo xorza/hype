@@ -172,7 +172,7 @@ bool next_item(Checker *c, ListCursor *cursor) {
         advance(&cursor->item);
     }
     cursor->is_begun = true;
-    const bool is_item = cursor->item.node;
+    const bool is_item = cursor->item.node != NULL;
     c->turn = is_item ? cursor->item.turn : cursor->turn;
     c->bindings = is_item ? cursor->item.bindings : cursor->bindings;
     c->frame = c->turn == cursor->turn ? cursor->unrolled.outer : &cursor->unrolled;

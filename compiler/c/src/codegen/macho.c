@@ -294,7 +294,7 @@ bool macho_executable(const Link *link, Buffer *image) {
         if (bytes >= 1U << 23U) {
             return false;
         }
-        api.names[i] = TEXT(image->arena, "_", api.names[i]);
+        api.names[i] = COMBINE(image->arena, "_", api.names[i]);
         bytes += strlen(api.names[i]) + 1;
     }
     const Sites unknown = {.data = UNPLACED,

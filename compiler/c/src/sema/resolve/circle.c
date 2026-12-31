@@ -18,7 +18,7 @@ const char *computed_name(Arena *arena, const Item *item) {
     if (n->kind == N_COMPTIME || n->kind == N_IF) {
         return "this condition";
     }
-    return TEXT(arena, "`", item->name, "`");
+    return COMBINE(arena, "`", item->name, "`");
 }
 void tell_circular(Syntax *syntax, const Item *item, const Node *at) {
     Constant *constant = item->value.constant;
@@ -29,8 +29,8 @@ void tell_circular(Syntax *syntax, const Item *item, const Node *at) {
     diagnose(syntax,
              with_note(syntax->arena,
                        (Problem){.span = span_of(at),
-                                 .text = TEXT(syntax->arena, computed_name(syntax->arena, item),
-                                              " needs its own value")},
+                                 .text = COMBINE(syntax->arena, computed_name(syntax->arena, item),
+                                                 " needs its own value")},
                        note_at(item->module->syntax, item->at->span, "declared here")));
 }
 static bool named_before(Step a, Step b) {
@@ -143,8 +143,8 @@ void type_cycle(Checked *checked, const RunningType *type) {
     }
     Syntax *syntax = first->module->syntax;
     diagnose(syntax, (Problem){.span = first->at,
-                               .text = first->name ? TEXT(syntax->arena, "the type `", first->name,
-                                                          "` names needs itself")
+                               .text = first->name ? COMBINE(syntax->arena, "the type `",
+                                                             first->name, "` names needs itself")
                                                    : "this default needs itself"});
 }
 void value_cycle(Checker *c, const Item *item, const Node *at) {

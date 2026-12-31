@@ -142,9 +142,9 @@ void remember_binding(Checker *c, Binding *binding) {
 void unread_name(Checker *c, const Binding *b) {
     diagnose(c->syntax,
              (Problem){.span = b->at->span,
-                       .text = TEXT(c->arena, "nothing can read `", b->name,
-                                    "` here: what `is` binds holds after `&&`, and in the code "
-                                    "that an `if` or a `while` guards")});
+                       .text = COMBINE(c->arena, "nothing can read `", b->name,
+                                       "` here: what `is` binds holds after `&&`, and in the code "
+                                       "that an `if` or a `while` guards")});
 }
 
 Binding *new_binding(Checker *c, const Token *at, Type type) {

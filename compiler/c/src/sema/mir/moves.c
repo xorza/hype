@@ -363,21 +363,21 @@ static void check_closing(Scan *scan) {
         const Expr *end = i->data.end;
         const char *name = flow->locals[i->dest]->local->name;
         const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
-        const char *what = name ? TEXT(flow->arena, "`", name, "`") : "this value";
+        const char *what = name ? COMBINE(flow->arena, "`", name, "`") : "this value";
         diagnose(
             scan->syntax,
             (Problem){.span = span,
-                      .text = TEXT(flow->arena, what,
-                                   " is must-close, and is neither closed nor passed on here")});
+                      .text = COMBINE(flow->arena, what,
+                                      " is must-close, and is neither closed nor passed on here")});
     }
 }
 static void report_destroyed(const Function *f) {
     Syntax *s = f->module->syntax;
     for (const DestroyedMove *move = f->destroyed_moves; move; move = move->next) {
         diagnose(s, (Problem){.span = span_of(move->at),
-                              .text = TEXT(s->arena, "`", move->owner.name,
-                                           "` has a destructor, which runs on the whole value, "
-                                           "so no part of it is moved out")});
+                              .text = COMBINE(s->arena, "`", move->owner.name,
+                                              "` has a destructor, which runs on the whole value, "
+                                              "so no part of it is moved out")});
     }
 }
 void check_moves(Flow *flow, FlowStage stage) {

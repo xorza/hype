@@ -156,8 +156,8 @@ void check_intrinsic(Function *f, const Package *core) {
         } else if (!accepts(f, spec)) {
             f->unread_signature = true;
             diagnose(s, (Problem){.span = at->span,
-                                  .text = TEXT(s->arena, "the compiler supplies `", name, "` as `",
-                                               spec->shape, "`")});
+                                  .text = COMBINE(s->arena, "the compiler supplies `", name,
+                                                  "` as `", spec->shape, "`")});
         } else {
             f->intrinsic = i;
         }
@@ -165,6 +165,6 @@ void check_intrinsic(Function *f, const Package *core) {
     }
     f->unread_signature = true;
     diagnose(s, (Problem){.span = at->span,
-                          .text = TEXT(s->arena, "the compiler supplies no function `", name,
-                                       "` here: `@intrinsic` marks one it does")});
+                          .text = COMBINE(s->arena, "the compiler supplies no function `", name,
+                                          "` here: `@intrinsic` marks one it does")});
 }

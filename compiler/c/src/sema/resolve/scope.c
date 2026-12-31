@@ -22,13 +22,13 @@
 #include <string.h>
 
 static void named(Syntax *s, const Token *at, const char *name, const char *reason) {
-    diagnose(s, (Problem){.span = at->span, .text = TEXT(s->arena, "`", name, reason)});
+    diagnose(s, (Problem){.span = at->span, .text = COMBINE(s->arena, "`", name, reason)});
 }
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous) {
     diagnose(s, with_note(s->arena,
                           (Problem){.span = at->span,
-                                    .text = TEXT(s->arena, "`", name, "` is already declared")},
+                                    .text = COMBINE(s->arena, "`", name, "` is already declared")},
                           note_at(other, previous->span, "the first is here")));
 }
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
@@ -152,7 +152,7 @@ const char *privacy(Arena *arena, const Module *owner, Tag visible) {
                 *p = '.';
             }
         }
-        return TEXT(arena, "` is private to `", name, "` and the modules under it");
+        return COMBINE(arena, "` is private to `", name, "` and the modules under it");
     }
     return "` is private to its module";
 }
@@ -213,9 +213,9 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
     const char *name = exposed == V_EXPORTED ? "export" : exposed == V_PACKAGE ? "pub" : "local";
     diagnose(s, with_note(s->arena,
                           (Problem){.span = at->span,
-                                    .text = TEXT(s->arena, "`", item->name,
-                                                 privacy(s->arena, item->module, own),
-                                                 ", and what is `", name, "` names it")},
+                                    .text = COMBINE(s->arena, "`", item->name,
+                                                    privacy(s->arena, item->module, own),
+                                                    ", and what is `", name, "` names it")},
                           note_at(item->module->syntax, token_of(item->node, R_NAME)->span,
                                   "declared here")));
 }
@@ -240,8 +240,8 @@ bool check_visibility(Module *from, const Token *at, const Module *owner, const 
     Syntax *s = from->syntax;
     diagnose(s, with_note(s->arena,
                           (Problem){.span = at->span,
-                                    .text = TEXT(s->arena, "`", token_text(s, at),
-                                                 privacy(s->arena, owner, visible))},
+                                    .text = COMBINE(s->arena, "`", token_text(s, at),
+                                                    privacy(s->arena, owner, visible))},
                           note_at(owner->syntax, declared->span, "declared here")));
     return false;
 }
@@ -258,8 +258,9 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
 void no_module(Syntax *s, const Node *base) {
     const Span span = span_of(base);
     const char *prefix = copy_text(s->arena, span_text(s, span));
-    diagnose(s, (Problem){.span = span,
-                          .text = TEXT(s->arena, "`", prefix,
+    diagnose(s,
+             (Problem){.span = span,
+                       .text = COMBINE(s->arena, "`", prefix,
                                        "` is no module: a type, a trait or a value is named after "
                                        "one here, and an associated type after a type parameter")});
 }
@@ -330,8 +331,8 @@ static void imports(Program *program, Module *m) {
         if (other && other->module == parent && other->node) {
             diagnose(parent->syntax,
                      (Problem){.span = other->at->span,
-                               .text = TEXT(s->arena, "`", last, "` is also the module in `",
-                                            s->file.path, "`")});
+                               .text = COMBINE(s->arena, "`", last, "` is also the module in `",
+                                               s->file.path, "`")});
         }
     }
     for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {

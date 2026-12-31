@@ -42,6 +42,6 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
 
 void cannot_infer(Checker *c, const Node *site, const char *name) {
     diagnose(c->syntax, (Problem){.span = span_of(site),
-                                  .text = TEXT(c->arena, "nothing here states the argument of `",
-                                               name, "`: a call states it in `< >`")});
+                                  .text = COMBINE(c->arena, "nothing here states the argument of `",
+                                                  name, "`: a call states it in `< >`")});
 }

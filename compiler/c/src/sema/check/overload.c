@@ -351,7 +351,8 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         return make_expr(c, n, CALL, whatever_operands(tag_of(n, R_OP), unknown_type()), left);
     }
     if (!op.name) {
-        check_error(c, left->node, TEXT(c->arena, "this operator does not take `", type.name, "`"));
+        check_error(c, left->node,
+                    COMBINE(c->arena, "this operator does not take `", type.name, "`"));
         left->next = check_as(c, rhs, expects(unknown_type(), PLACE));
         return make_expr(c, n, CALL, unknown_type(), left);
     }

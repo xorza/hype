@@ -59,10 +59,10 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
             c->syntax,
             with_note(
                 c->syntax->arena,
-                (Problem){
-                    .span = token_of(at, R_NAME)->span,
-                    .text = TEXT(c->arena, "`", type.name, "` has no size of its own, and `", name,
-                                 "` is no such type: one that may be is declared `@unsized type`")},
+                (Problem){.span = token_of(at, R_NAME)->span,
+                          .text = COMBINE(
+                              c->arena, "`", type.name, "` has no size of its own, and `", name,
+                              "` is no such type: one that may be is declared `@unsized type`")},
                 note_at(m->syntax, token_of(decl, R_NAME)->span, "declared here")));
     }
     bool valid = true;
@@ -81,12 +81,12 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
 void refuse_must_close(Checker *c, Type type, const Node *at) {
     if (must_close(type)) {
         const Token *name = token_of(at, R_NAME);
-        diagnose(
-            c->syntax,
-            (Problem){.span = name->span,
-                      .text = TEXT(c->arena, "`", token_text(c->syntax, name), "` is `", type.name,
-                                   ("`, which is must-close, and a body generic over the "
-                                    "trait may drop it"))});
+        diagnose(c->syntax,
+                 (Problem){.span = name->span,
+                           .text = COMBINE(c->arena, "`", token_text(c->syntax, name), "` is `",
+                                           type.name,
+                                           ("`, which is must-close, and a body generic over the "
+                                            "trait may drop it"))});
     }
 }
 
@@ -161,11 +161,11 @@ Type associated_type(Checker *c, Type base, const Node *path) {
                 if (found) {
                     diagnose(c->syntax,
                              (Problem){.span = at->span,
-                                       .text = TEXT(c->arena, "two bounds of `", base.name,
-                                                    "` have an associated type `", name, "`, `",
-                                                    bound_name(c->arena, found), "` and `",
-                                                    bound_name(c->arena, b),
-                                                    "`, and nothing tells which is meant")});
+                                       .text = COMBINE(c->arena, "two bounds of `", base.name,
+                                                       "` have an associated type `", name, "`, `",
+                                                       bound_name(c->arena, found), "` and `",
+                                                       bound_name(c->arena, b),
+                                                       "`, and nothing tells which is meant")});
                     return unknown_type();
                 }
                 found = b;
@@ -188,7 +188,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
     }
     diagnose(c->syntax,
              (Problem){.span = at->span,
-                       .text = TEXT(c->arena, "`", base.name, "` has no associated type `", name,
-                                    "` of its bounds")});
+                       .text = COMBINE(c->arena, "`", base.name, "` has no associated type `", name,
+                                       "` of its bounds")});
     return unknown_type();
 }

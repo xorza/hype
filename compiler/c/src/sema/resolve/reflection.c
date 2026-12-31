@@ -79,8 +79,9 @@ static Reflected reflected_base(Checker *c, const Node *n) {
 static Reflected no_property(Checker *c, const Node *n, const char *subject, const char *why) {
     const Token *at = token_of(n, R_NAME);
     const char *name = token_text(c->syntax, at);
-    diagnose(c->syntax, (Problem){.span = at->span,
-                                  .text = TEXT(c->arena, subject, " has no `", name, "`: ", why)});
+    diagnose(c->syntax,
+             (Problem){.span = at->span,
+                       .text = COMBINE(c->arena, subject, " has no `", name, "`: ", why)});
     return (Reflected){.kind = INVALID_REFLECTION};
 }
 
@@ -134,7 +135,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
                     c->syntax,
                     (Problem){
                         .span = token_of(n, R_NAME)->span,
-                        .text = TEXT(
+                        .text = COMBINE(
                             c->arena, "`", type.name,
                             "` is an enum: which fields a value of it has, its variant says")});
                 return (Reflected){.kind = INVALID_REFLECTION};
@@ -266,8 +267,8 @@ Turns turns(Checker *c, const Node *loop) {
     const size_t count = list_count(list);
     if (count > TURNS_MAX - c->body->turn_count) {
         check_error(c, iterable,
-                    TEXT(c->arena, "the `comptime for` loops of one body take more than ",
-                         numeral(c->arena, TURNS_MAX), " turns"));
+                    COMBINE(c->arena, "the `comptime for` loops of one body take more than ",
+                            numeral(c->arena, TURNS_MAX), " turns"));
         return (Turns){0};
     }
     c->body->turn_count += count;

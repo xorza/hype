@@ -76,14 +76,15 @@ static const Binding *find(const Binding *head, const Binding *outer, const char
 }
 static void constant_pattern(Checker *c, Span span, const Module *module, Span declared) {
     const char *name = copy_text(c->arena, span_text(c->syntax, span));
-    diagnose(c->syntax,
-             with_note(c->syntax->arena,
-                       (Problem){.span = span,
-                                 .text = TEXT(c->arena, "`", name,
-                                              ("` is a constant, and a name in a pattern "
-                                               "is a new one: compare with it, as `n if n == "),
-                                              name, "` does, or give what is bound another name")},
-                       note_at(module->syntax, declared, "declared here")));
+    diagnose(
+        c->syntax,
+        with_note(c->syntax->arena,
+                  (Problem){.span = span,
+                            .text = COMBINE(c->arena, "`", name,
+                                            ("` is a constant, and a name in a pattern "
+                                             "is a new one: compare with it, as `n if n == "),
+                                            name, "` does, or give what is bound another name")},
+                  note_at(module->syntax, declared, "declared here")));
 }
 static bool shadows_constant(Checker *c, const Token *at) {
     const char *name = token_text(c->syntax, at);
@@ -117,11 +118,12 @@ static Type bound_type(Pattern p, const Node *n, Type type) {
     }
     const Type held = reference_to(p.c->arena, p.via, type);
     if (n->kind == N_MUT_BIND) {
-        diagnose(p.c->syntax,
-                 (Problem){.span = name_token(n)->span,
-                           .text = TEXT(p.c->arena, "the pattern binds this name as a `", held.name,
-                                        "` to a part of what it matches, and takes no `mut` "
-                                        "there")});
+        diagnose(
+            p.c->syntax,
+            (Problem){.span = name_token(n)->span,
+                      .text = COMBINE(p.c->arena, "the pattern binds this name as a `", held.name,
+                                      "` to a part of what it matches, and takes no `mut` "
+                                      "there")});
     }
     return held;
 }
@@ -157,8 +159,8 @@ static Binding *side_binding(Pattern p, const Node *n, Type held, bool *fits) {
     if (!first) {
         if (held.kind != UNKNOWN) {
             diagnose(c->syntax, (Problem){.span = at->span,
-                                          .text = TEXT(c->arena, "this side of `|` binds `", name,
-                                                       "`, and the first does not")});
+                                          .text = COMBINE(c->arena, "this side of `|` binds `",
+                                                          name, "`, and the first does not")});
         }
         return NULL;
     }
@@ -170,8 +172,8 @@ static Binding *side_binding(Pattern p, const Node *n, Type held, bool *fits) {
     Binding *b = first->binding;
     if (b->mutable != (n->kind == N_MUT_BIND)) {
         diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = TEXT(c->arena, "the sides of `|` bind `", name,
-                                                   "` as `mut` and not")});
+                                      .text = COMBINE(c->arena, "the sides of `|` bind `", name,
+                                                      "` as `mut` and not")});
     }
     if (b->type.kind == NEVER) {
         // No value comes by the sides before, so this one says what the name is.
@@ -199,11 +201,12 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
     }
     const bool named_as_type = name[0] >= 'A' && name[0] <= 'Z';
     if (named_as_type) {
-        diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = TEXT(c->arena, "a pattern binds `", name,
-                                                   "` to any value: a variant is `.", name,
-                                                   ("`, and a name for a value starts with a small "
-                                                    "letter"))});
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .text = COMBINE(c->arena, "a pattern binds `", name,
+                                           "` to any value: a variant is `.", name,
+                                           ("`, and a name for a value starts with a small "
+                                            "letter"))});
         c->function->invalid = true;
     }
     const Type held = bound_type(p, n, type);
@@ -260,8 +263,8 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
         for (const SideName *name = sides.are_named ? sides.names : NULL; name; name = name->next) {
             if (!name->seen) {
                 check_error(c, arms[i],
-                            TEXT(c->arena, "the first side of `|` binds `", name->binding->name,
-                                 "`, and this one does not"));
+                            COMBINE(c->arena, "the first side of `|` binds `", name->binding->name,
+                                    "`, and this one does not"));
             }
         }
         sides.are_named = true;
@@ -399,8 +402,9 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         whole = false;
         check_error(
             c, n,
-            TEXT(c->arena, "`", named_record(type)->item->name,
-                 "` is of another package, which may give it a field: its pattern ends in `..`"));
+            COMBINE(
+                c->arena, "`", named_record(type)->item->name,
+                "` is of another package, which may give it a field: its pattern ends in `..`"));
     }
     const bool complete = rest || !labeled || foreign;
     const ExprKind kind = p.never                   ? STRUCT
@@ -506,9 +510,9 @@ static Expr *payload_pattern(Pattern p, const Node *n, Type type, const Turn *tu
         if (p.sides) {
             diagnose(c->syntax,
                      (Problem){.span = at->span,
-                               .text = TEXT(c->arena, "`", token_text(c->syntax, at),
-                                            "` stands for all that one variant holds, and the "
-                                            "sides of `|` bind the same names")});
+                               .text = COMBINE(c->arena, "`", token_text(c->syntax, at),
+                                               "` stands for all that one variant holds, and the "
+                                               "sides of `|` bind the same names")});
             return make_expr(c, n, WILD, unknown_type(), NULL);
         }
         if (shadows_constant(c, at)) {
@@ -637,8 +641,8 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             return aggregate(p, n, type, NULL);
         }
         check_error(c, n,
-                    TEXT(c->arena, type_phrase(c->arena, type),
-                         " is no tuple, and this pattern matches one"));
+                    COMBINE(c->arena, type_phrase(c->arena, type),
+                            " is no tuple, and this pattern matches one"));
         return read_pattern(p, n, unknown_type());
     }
     if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
@@ -652,8 +656,8 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                     return patterns_alone(p, n);
                 }
                 check_error(c, callee,
-                            TEXT(c->arena, "this names a variant of what is matched, which is ",
-                                 type_phrase(c->arena, type), ", and no enum"));
+                            COMBINE(c->arena, "this names a variant of what is matched, which is ",
+                                    type_phrase(c->arena, type), ", and no enum"));
             } else {
                 const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
                 if (id != callee && names_variant(c, id)) {
@@ -672,8 +676,8 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                         }
                     } else if (n->kind != N_CALL) {
                         check_error(c, n,
-                                    TEXT(c->arena, "`", named_record(named)->item->name,
-                                         "` is a struct, written with its fields in `()`"));
+                                    COMBINE(c->arena, "`", named_record(named)->item->name,
+                                            "` is a struct, written with its fields in `()`"));
                     } else {
                         return named_pattern(p, n, type,
                                              (Constructor){.type = named, .base = callee});

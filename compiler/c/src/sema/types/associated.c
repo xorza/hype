@@ -87,7 +87,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
     a->value = (Parameter){.node = node,
                            .index = SIZE_MAX,
                            .projection = a,
-                           .name = TEXT(arena, type.name, ".", name)};
+                           .name = COMBINE(arena, type.name, ".", name)};
     trait->projections = a;
     const Type projected = {.name = a->value.name,
                             .kind = TYPE_PARAM,

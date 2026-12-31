@@ -194,7 +194,7 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
             diagnose(s,
                      (Problem){
                          .span = span,
-                         .text = TEXT(
+                         .text = COMBINE(
                              s->arena, "the compiler has no marker `",
                              copy_text(s->arena, span_text(s, span)),
                              "`, and one of the program's own is a struct, named with a capital")});
@@ -206,11 +206,11 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
             continue;
         } else if (firsts[kind]) {
             const char *mark = copy_text(s->arena, span_text(s, span));
-            diagnose(s,
-                     with_note(s->arena,
-                               (Problem){.span = span,
-                                         .text = TEXT(s->arena, "`", mark, "` is written twice")},
-                               note_at(s, span_of(firsts[kind]), "the first is here")));
+            diagnose(
+                s, with_note(s->arena,
+                             (Problem){.span = span,
+                                       .text = COMBINE(s->arena, "`", mark, "` is written twice")},
+                             note_at(s, span_of(firsts[kind]), "the first is here")));
         } else {
             firsts[kind] = a;
         }

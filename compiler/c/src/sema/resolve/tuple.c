@@ -48,9 +48,9 @@ const char *field_name(Checker *c, const Node *n) {
 }
 
 void duplicate_field(Checker *c, Span at, const char *name) {
-    diagnose(
-        c->syntax,
-        (Problem){.span = at, .text = TEXT(c->arena, "the field `", name, "` is written twice")});
+    diagnose(c->syntax,
+             (Problem){.span = at,
+                       .text = COMBINE(c->arena, "the field `", name, "` is written twice")});
 }
 
 static int member_order(const void *a, const void *b) {

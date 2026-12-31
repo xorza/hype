@@ -108,7 +108,7 @@ static const char *symbol_path(Arena *arena, const Function *f, const Checked *p
     if (f->enclosing) {
         const Function *parent = f->enclosing;
         const char *suffix = f->qualified + strlen(parent->qualified);
-        return TEXT(arena, symbol_name(arena, parent, program), suffix);
+        return COMBINE(arena, symbol_name(arena, parent, program), suffix);
     }
     const char *full = f->qualified;
     if (f->implementation) {
@@ -120,7 +120,7 @@ static const char *symbol_path(Arena *arena, const Function *f, const Checked *p
             trait_arguments(bound), TYPE_SYMBOL);
         const char *name = copy_text(arena, spelling(f->module->syntax, token_of(f->node, R_NAME)));
         full = qualified_name(arena, program, f->module,
-                              TEXT(arena, "<", self, " as ", trait, ">.", name));
+                              COMBINE(arena, "<", self, " as ", trait, ">.", name));
     }
     return full;
 }
@@ -201,7 +201,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
     if (!bound_if_any(type)) {
         return name;
     }
-    type.name = TEXT(arena, "dyn ", name);
+    type.name = COMBINE(arena, "dyn ", name);
     return thread_type(arena, type, type.threads).name;
 }
 const char *instance_name(Arena *arena, const char *name, Generics g) {
@@ -209,7 +209,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         return name;
     }
     if (oversized_list(argument_types(g))) {
-        return TEXT(arena, name, "<…>");
+        return COMBINE(arena, name, "<…>");
     }
     Buffer out = {.arena = arena};
     write_string(&out, name);
@@ -449,8 +449,8 @@ static bool holds_itself(Arena *arena, Record *master, Record *record, size_t in
         field_layout(field->type, 0) == PROJECTED_LAYOUT) {
         field->cycle_reported = true;
         const char *message =
-            TEXT(arena, "this field makes `", record->name,
-                 "` hold itself, by what an `impl` gives for its associated type");
+            COMBINE(arena, "this field makes `", record->name,
+                    "` hold itself, by what an `impl` gives for its associated type");
         diagnose(master->item->module->syntax, (Problem){.span = field->at->span, .text = message});
     }
     return true;
@@ -517,8 +517,8 @@ static void needs_itself(Record *record) {
     record->layout = (Layout){.alignment = 1};
     const Module *m = record->item->module;
     diagnose(m->syntax, (Problem){.span = record->item->at->span,
-                                  .text = TEXT(m->syntax->arena, "which fields `", record->name,
-                                               "` has hangs on its own fields")});
+                                  .text = COMBINE(m->syntax->arena, "which fields `", record->name,
+                                                  "` has hangs on its own fields")});
 }
 void fill(Record *record) {
     if (record->state == DERIVING) {

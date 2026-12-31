@@ -71,7 +71,8 @@ void check_aside(Checker *c, const Node *n, Expect expect) {
     set_aside(c, check_as(c, n, expect));
 }
 void mismatch(Checker *c, const Node *n, Type want, const char *found) {
-    check_error(c, n, TEXT(c->arena, "expected ", type_phrase(c->arena, want), ", found ", found));
+    check_error(c, n,
+                COMBINE(c->arena, "expected ", type_phrase(c->arena, want), ", found ", found));
 }
 bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (actual.kind == UNKNOWN) {
@@ -136,7 +137,7 @@ void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
     const char *made = is_lang(actual, LI_FMT) ? ", whose text `String.from` makes" : "";
     const Problem problem = {
         .span = span_of(n),
-        .text = TEXT(c->arena, "expected ", pair.first, ", found ", pair.second, made)};
+        .text = COMBINE(c->arena, "expected ", pair.first, ", found ", pair.second, made)};
     diagnose(c->syntax, with_pair_note(c->arena, problem, &pair));
 }
 Expr *statements(Checker *c, const Node *n, Expr *first) {
@@ -254,9 +255,9 @@ static Expr *field_value(Checker *c, const Node *n, Expect expect) {
     }
     if (n->last->kind == T_MOVE || n->last->kind == T_DROP) {
         const char *written = copy_text(c->arena, span_text(c->syntax, span_of(n)));
-        check_error(
-            c, n,
-            TEXT(c->arena, "`", token_text(c->syntax, n->last), "` is called: `", written, "()`"));
+        check_error(c, n,
+                    COMBINE(c->arena, "`", token_text(c->syntax, n->last), "` is called: `",
+                            written, "()`"));
         return wrong_expr(c, n, NULL);
     }
     Expr *constant = associated_value(c, n);
@@ -345,9 +346,9 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
     }
     if (b->payload) {
         check_error(c, n,
-                    TEXT(c->arena, "`", b->name,
-                         "` is no value: it stands for all that a variant holds, read by `",
-                         b->name, ".field<name>()`"));
+                    COMBINE(c->arena, "`", b->name,
+                            "` is no value: it stands for all that a variant holds, read by `",
+                            b->name, ".field<name>()`"));
         return wrong_expr(c, n, NULL);
     }
     Expr *e = make_expr(c, n, BINDING, b->type, NULL);
@@ -370,9 +371,9 @@ static const char *wait_refusal(Checker *c) {
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, token_of(f->node, R_NAME)));
     if (f->node->kind == N_TEST) {
-        name = TEXT(c->arena, "\"", name, "\"");
+        name = COMBINE(c->arena, "\"", name, "\"");
     }
-    return TEXT(c->arena, "`", name, "`, which calls it, is not");
+    return COMBINE(c->arena, "`", name, "`, which calls it, is not");
 }
 
 static Expr *wait_call(Checker *c, const Node *node, Expect expect) {
@@ -413,10 +414,10 @@ static Expr *wait_call(Checker *c, const Node *node, Expect expect) {
         }
         const Function *def = callee->origin ? callee->origin : callee;
         const char *name =
-            value->kind == CALL_FN ? "this `fn`" : TEXT(c->arena, "`", def->name, "`");
+            value->kind == CALL_FN ? "this `fn`" : COMBINE(c->arena, "`", def->name, "`");
         check_error(c, node,
-                    TEXT(c->arena, name,
-                         callee->waits ? " is `async`, and " : " is not `async`, and ", why));
+                    COMBINE(c->arena, name,
+                            callee->waits ? " is `async`, and " : " is not `async`, and ", why));
     }
     return wrong_expr(c, node, NULL);
 }
@@ -617,7 +618,7 @@ static Expr *fitted(Checker *c, const Node *n, const Node *at, Expr *e, Type wan
         const char *phrase = type_phrase(c->arena, found);
         const char *wrapped = wrapped_text(c, n, held, want);
         if (wrapped) {
-            mismatch(c, at, want, TEXT(c->arena, phrase, ": write ", wrapped));
+            mismatch(c, at, want, COMBINE(c->arena, phrase, ": write ", wrapped));
             abandon_inference(resolve_type(c->arena, want));
             abandon_inference(found);
             return NULL;

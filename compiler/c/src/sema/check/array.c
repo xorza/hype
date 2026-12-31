@@ -78,9 +78,9 @@ Expr *index_expr(Checker *c, const Node *n) {
             return index_trait(c, n, base, arg);
         }
         const char *subject =
-            unbound_number(type) ? type.name : TEXT(c->arena, "`", type.name, "`");
-        check_error(c, n,
-                    TEXT(c->arena, subject, " is no array or slice, and has no values to index"));
+            unbound_number(type) ? type.name : COMBINE(c->arena, "`", type.name, "`");
+        check_error(
+            c, n, COMBINE(c->arena, subject, " is no array or slice, and has no values to index"));
         return make_expr(c, n, INDEX, unknown_type(), base);
     }
     const Type position = primitive("usize");

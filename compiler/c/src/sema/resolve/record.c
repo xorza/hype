@@ -184,8 +184,8 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
             diagnose(c->syntax,
                      with_note(c->syntax->arena,
                                (Problem){.span = span_of(id),
-                                         .text = TEXT(c->arena, "the field `", name,
-                                                      "` is declared twice")},
+                                         .text = COMBINE(c->arena, "the field `", name,
+                                                         "` is declared twice")},
                                note_at(c->syntax, span_of(required(old->declaration, R_NAME)),
                                        "the first is here")));
         } else {
@@ -215,7 +215,7 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
         }
     } else if (given && !record->derived) {
         if (!fallback) {
-            const char *field = TEXT(c->arena, record->item->name, ".", name);
+            const char *field = COMBINE(c->arena, record->item->name, ".", name);
             fallback = constant_definition(c, d, token, field);
         }
         member->fallback = fallback;
@@ -423,8 +423,8 @@ static void order_layout(Checker *c, Record *record, Record **records, size_t *c
                    (held->field->type.kind != UNKNOWN || held->field->type.data.element)) {
             diagnose(top->record->item->module->syntax,
                      (Problem){.span = span_of(required(held->field->declaration, R_TY)),
-                               .text = TEXT(c->arena, "this field makes `",
-                                            held->record->item->name, "` hold itself")});
+                               .text = COMBINE(c->arena, "this field makes `",
+                                               held->record->item->name, "` hold itself")});
             // It holds nothing more, and nothing lays out what has no end.
             held->field->type = unknown_type();
         }

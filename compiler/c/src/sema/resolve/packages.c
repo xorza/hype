@@ -31,9 +31,9 @@ static void check_package_name(const Program *program, Package *p) {
                 &m->syntax,
                 with_note(m->syntax.arena,
                           (Problem){.span = m->name_span,
-                                    .text = TEXT(program->arena,
-                                                 "another package of this build has the name `",
-                                                 m->name, "`")},
+                                    .text = COMBINE(program->arena,
+                                                    "another package of this build has the name `",
+                                                    m->name, "`")},
                           note_at(&first->manifest.syntax, first->manifest.name_span,
                                   "the first is here")));
             break;
@@ -49,9 +49,9 @@ static void check_module_names(const Program *program, Package *p) {
             if (!strncmp(path, d->name, length) && (!path[length] || path[length] == '/')) {
                 diagnose(&m->syntax,
                          (Problem){.span = d->at,
-                                   .text = TEXT(program->arena, "the dependency `", d->name,
-                                                "` has the name the module in `",
-                                                module->syntax->file.path, "` starts with")});
+                                   .text = COMBINE(program->arena, "the dependency `", d->name,
+                                                   "` has the name the module in `",
+                                                   module->syntax->file.path, "` starts with")});
                 break;
             }
         }
@@ -335,8 +335,9 @@ static void unused_grants(const Taken *taken) {
             continue;
         }
         Arena *arena = rules->syntax.arena;
-        const char *text = TEXT(arena, "`", name, "` does not use `", list->name,
-                                "`: while it is listed, nothing tells of a version that starts to");
+        const char *text =
+            COMBINE(arena, "`", name, "` does not use `", list->name,
+                    "`: while it is listed, nothing tells of a version that starts to");
         diagnose(&rules->syntax,
                  (Problem){.span = span_of(entry->value), .text = text, .warning = true});
     }
@@ -400,9 +401,9 @@ static void check_module_name(const Module *m) {
             Arena *arena = m->syntax->arena;
             diagnose(m->syntax,
                      (Problem){.place = AT_FILE,
-                               .text = TEXT(arena, "`", copy_text(arena, part),
-                                            "` names no module: a file or a folder under `src` "
-                                            "is named as a name is written, and no keyword")});
+                               .text = COMBINE(arena, "`", copy_text(arena, part),
+                                               "` names no module: a file or a folder under `src` "
+                                               "is named as a name is written, and no keyword")});
         }
         name += n;
         if (*name) {

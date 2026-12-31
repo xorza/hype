@@ -62,7 +62,7 @@ static void convert_number(Checker *c, Expr *e, Number parsed) {
         fits = integer_bits(parsed, sign, type, &e->value.bits);
     }
     if (!fits) {
-        check_error(c, n, TEXT(c->arena, "this number does not fit `", type.name, "`"));
+        check_error(c, n, COMBINE(c->arena, "this number does not fit `", type.name, "`"));
     }
 }
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op) {
@@ -83,8 +83,9 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     if (to.kind == CHARACTER) {
         if (!integer(from) && from.kind != UNBOUND_INT) {
             check_error(c, arg,
-                        TEXT(c->arena, "a `char` is made of its number, an integer, and this is ",
-                             type_phrase(c->arena, from)));
+                        COMBINE(c->arena,
+                                "a `char` is made of its number, an integer, and this is ",
+                                type_phrase(c->arena, from)));
         }
     } else if (from.kind == CHARACTER) {
         if (op != EXACT || strcmp(to.name, "u32") != 0) {
@@ -94,15 +95,15 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
                (from.kind == FLOAT || from.kind == UNBOUND_FLOAT || to.kind == FLOAT)) {
         const bool target = to.kind == FLOAT;
         check_error(c, target ? base : arg,
-                    TEXT(c->arena, "`wrapping_from` keeps the low bits of an integer, and ",
-                         type_phrase(c->arena, target ? to : from), " is a float"));
+                    COMBINE(c->arena, "`wrapping_from` keeps the low bits of an integer, and ",
+                            type_phrase(c->arena, target ? to : from), " is a float"));
     } else if (!numeric(from) && !unbound_number(from)) {
         check_error(c, arg,
-                    TEXT(c->arena, "`",
-                         op == FITS       ? "checked_from"
-                         : op == WRAPPING ? "wrapping_from"
-                                          : "from",
-                         "` converts a number, and this is ", type_phrase(c->arena, from)));
+                    COMBINE(c->arena, "`",
+                            op == FITS       ? "checked_from"
+                            : op == WRAPPING ? "wrapping_from"
+                                             : "from",
+                            "` converts a number, and this is ", type_phrase(c->arena, from)));
     }
     if (before != c->syntax->problems.error_count) {
         return wrong_expr(c, n, NULL);

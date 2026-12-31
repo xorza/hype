@@ -61,7 +61,7 @@ const char *from_posix(const char *path) {
     return *path == '/' && drive_root(path + 1) ? path + 1 : path;
 }
 const char *to_posix(Arena *arena, const char *path) {
-    return drive_root(path) ? TEXT(arena, "/", host_path(arena, path)) : path;
+    return drive_root(path) ? COMBINE(arena, "/", host_path(arena, path)) : path;
 }
 const char *host_null_device(void) {
     return "\\\\.\\NUL";

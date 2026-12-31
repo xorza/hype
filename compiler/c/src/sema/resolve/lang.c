@@ -265,22 +265,22 @@ static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
                                : head.kind == N_FN     ? ")` marks a function"
                                                        : ")` marks a trait";
             diagnose(s, (Problem){.span = span_of(arg),
-                                  .text = TEXT(s->arena, "`@lang(", spec.marker, what)});
+                                  .text = COMBINE(s->arena, "`@lang(", spec.marker, what)});
             return LI_NONE;
         }
         const Token *at = token_of(n, R_NAME);
         if (!same_text(spelling(s, at), head.name)) {
             diagnose(s, (Problem){.span = at->span,
-                                  .text = TEXT(s->arena, "the item `@lang(", spec.marker,
-                                               ")` marks is named `",
-                                               copy_text(s->arena, head.name), "`")});
+                                  .text = COMBINE(s->arena, "the item `@lang(", spec.marker,
+                                                  ")` marks is named `",
+                                                  copy_text(s->arena, head.name), "`")});
             return LI_NONE;
         }
         return i;
     }
     diagnose(s, (Problem){.span = span_of(arg),
-                          .text = TEXT(s->arena, "`", copy_text(s->arena, name),
-                                       "` names no lang item")});
+                          .text = COMBINE(s->arena, "`", copy_text(s->arena, name),
+                                          "` names no lang item")});
     return LI_NONE;
 }
 Lang read_lang(Syntax *s, const Node *n) {
@@ -310,13 +310,13 @@ const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span
     const Item *item = items->items[kind];
     if (!item) {
         diagnose(s, (Problem){.span = span,
-                              .text = TEXT(s->arena, use,
-                                           shape_head(specs[kind].shape).kind == N_TRAIT &&
-                                                   kind != LI_SHOW
-                                               ? " the trait marked `@lang("
-                                               : " the item marked `@lang(",
-                                           specs[kind].marker,
-                                           ")`, which no package of the program declares")});
+                              .text = COMBINE(s->arena, use,
+                                              shape_head(specs[kind].shape).kind == N_TRAIT &&
+                                                      kind != LI_SHOW
+                                                  ? " the trait marked `@lang("
+                                                  : " the item marked `@lang(",
+                                              specs[kind].marker,
+                                              ")`, which no package of the program declares")});
     }
     return item;
 }

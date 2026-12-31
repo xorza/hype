@@ -54,8 +54,8 @@ bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, G
     const char *name = token_text(c->syntax, id);
     const TypePair pair = type_pair(c->arena, c->checked, f->owner, resolve_type(c->arena, owner));
     const Problem problem = {.span = id->span,
-                             .text = TEXT(c->arena, "`", name, "` is declared for ", pair.first,
-                                          ", not for ", pair.second)};
+                             .text = COMBINE(c->arena, "`", name, "` is declared for ", pair.first,
+                                             ", not for ", pair.second)};
     const Note declared =
         note_at(f->module->syntax, token_of(f->node, R_NAME)->span, "declared here");
     diagnose(c->syntax, with_pair_note(c->arena, with_note(c->arena, problem, declared), &pair));
@@ -148,9 +148,10 @@ MemberConstant member_constant(Checker *c, const Node *n) {
 
 void no_member_constant(Checker *c, const Node *n, const char *owner) {
     const Token *id = token_of(n, R_NAME);
-    diagnose(c->syntax, (Problem){.span = id->span,
-                                  .text = TEXT(c->arena, "`", owner, "` has no `comptime` value `",
-                                               token_text(c->syntax, id), "`")});
+    diagnose(c->syntax,
+             (Problem){.span = id->span,
+                       .text = COMBINE(c->arena, "`", owner, "` has no `comptime` value `",
+                                       token_text(c->syntax, id), "`")});
 }
 
 // Tells of `n`, which stands after a type or an effect that has no such constant: whether it does.

@@ -236,14 +236,14 @@ static bool known_right(Checker *c, const Node *n, const Node *callee) {
         return true;
     }
     check_error(c, n,
-                TEXT(c->arena, "what is known as the program is compiled stands in `< >`: `",
-                     token_text(c->syntax, token_of(callee, R_NAME)), "<",
-                     copy_text(c->arena, span_text(c->syntax, span_of(arg))), ">()`"));
+                COMBINE(c->arena, "what is known as the program is compiled stands in `< >`: `",
+                        token_text(c->syntax, token_of(callee, R_NAME)), "<",
+                        copy_text(c->arena, span_text(c->syntax, span_of(arg))), ">()`"));
     return false;
 }
 
 static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
-    return variant ? TEXT(arena, owner.name, ".", variant->name) : owner.name;
+    return variant ? COMBINE(arena, owner.name, ".", variant->name) : owner.name;
 }
 
 static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const char *name) {
@@ -257,8 +257,8 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
         }
     }
     check_error(c, asked_for(n),
-                TEXT(c->arena, "`", variant_name(c->arena, payload->type, variant),
-                     "` has no field `", name, "`"));
+                COMBINE(c->arena, "`", variant_name(c->arena, payload->type, variant),
+                        "` has no field `", name, "`"));
     return wrong_expr(c, n, NULL);
 }
 
@@ -283,7 +283,8 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) 
     value = owner_of_fields(c, value);
     const Member *field = member_of(value->type, name);
     if (!field) {
-        check_error(c, arg, TEXT(c->arena, "`", value->type.name, "` has no field `", name, "`"));
+        check_error(c, arg,
+                    COMBINE(c->arena, "`", value->type.name, "` has no field `", name, "`"));
         return wrong_expr(c, n, NULL);
     }
     return projection(c, n, value, field, span_of(arg));

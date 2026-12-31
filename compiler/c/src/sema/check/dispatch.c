@@ -104,15 +104,15 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
         }
         if (found) {
             const Item *one = found->trait->item, *other = trait->item;
-            const Note notes[] = {
+            const Note notes[2] = {
                 note_at(one->module->syntax, one->at->span, "one trait that gives it"),
                 note_at(other->module->syntax, other->at->span, "another")};
             diagnose(c->syntax,
                      with_notes(c->arena,
                                 (Problem){.span = at->span,
-                                          .text = TEXT(c->arena, "two traits give `", name,
-                                                       "`: name the one called, `Trait.", name,
-                                                       "(value)`")},
+                                          .text = COMBINE(c->arena, "two traits give `", name,
+                                                          "`: name the one called, `Trait.", name,
+                                                          "(value)`")},
                                 notes, 2));
             break;
         }
@@ -222,10 +222,10 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     const Item *trait = method->trait->item;
     const char *id = record_if_any(owner) ? named_record(owner)->item->name : owner.name;
-    const char *text = TEXT(c->arena, "`", id, "` has its own `", name, "`, and `", trait->name,
-                            "` gives it one: name the one called, `", id, ".", name,
-                            "(value)` or `", trait->name, ".", name, "(value)`");
-    const Note notes[] = {
+    const char *text = COMBINE(c->arena, "`", id, "` has its own `", name, "`, and `", trait->name,
+                               "` gives it one: name the one called, `", id, ".", name,
+                               "(value)` or `", trait->name, ".", name, "(value)`");
+    const Note notes[2] = {
         note_at(own->module->syntax, token_of(own->node, R_NAME)->span, "the type's own"),
         note_at(trait->module->syntax, trait->at->span, "the trait that gives another")};
     diagnose(c->syntax, with_notes(c->arena, (Problem){.span = at->span, .text = text}, notes, 2));

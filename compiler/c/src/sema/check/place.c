@@ -61,8 +61,8 @@ static const char *const out_of_reference =
 static void taken_in_guard(Checker *c, Span at, const Binding *b) {
     diagnose(c->syntax,
              (Problem){.span = at,
-                       .text = TEXT(c->arena, "a guard reads what its arm binds, and `", b->name,
-                                    "` is taken here: it is the arm's once the guard holds")});
+                       .text = COMBINE(c->arena, "a guard reads what its arm binds, and `", b->name,
+                                       "` is taken here: it is the arm's once the guard holds")});
 }
 bool cannot_take(Checker *c, const Expr *place, PlaceReach reach) {
     const Expr *base = place, *destroyed = NULL;
@@ -92,11 +92,11 @@ void refuse_bound(Checker *c, Span at, Type type, PlaceReach reach) {
                        .text = reach.kind == INDEXED            ? out_of_array
                                : reach.kind == BEHIND_POINTER   ? out_of_pointer
                                : reach.kind == BEHIND_REFERENCE ? out_of_reference
-                                                                : TEXT(c->arena, "`", type.name,
-                                                                       "` is not copyable, and "
-                                                                       "is taken out only of a "
-                                                                       "value given with "
-                                                                       "`.move()`")});
+                                                                : COMBINE(c->arena, "`", type.name,
+                                                                          "` is not copyable, and "
+                                                                          "is taken out only of a "
+                                                                          "value given with "
+                                                                          "`.move()`")});
 }
 static Function *box_access(Checker *c, const Item *access, Expr *lent) {
     Function *f = access->value.function;
@@ -205,8 +205,8 @@ static void change_from(Checker *c, Expr *place, Change change, bool indirect, c
     }
     if (base->kind == BINDING && base->value.binding->guarded) {
         check_error(c, at,
-                    TEXT(c->arena, "a guard reads what its arm binds, and `",
-                         base->value.binding->name, "` is changed here"));
+                    COMBINE(c->arena, "a guard reads what its arm binds, and `",
+                            base->value.binding->name, "` is changed here"));
         return;
     }
     if (indirect || (base->type.kind == UNKNOWN && !changed_by_none(base->kind))) {
@@ -215,9 +215,9 @@ static void change_from(Checker *c, Expr *place, Change change, bool indirect, c
     if (base->named || base->kind == PARAM_VALUE) {
         const char *name = copy_text(c->arena, span_text(c->syntax, span_of(base->node)));
         check_error(c, base->node,
-                    TEXT(c->arena, "`", name,
-                         "` is known at compile time and never changes: `mut copy = ", name,
-                         "` makes a value that does"));
+                    COMBINE(c->arena, "`", name,
+                            "` is known at compile time and never changes: `mut copy = ", name,
+                            "` makes a value that does"));
         return;
     }
     if (base->kind != BINDING) {
@@ -230,8 +230,8 @@ static void change_from(Checker *c, Expr *place, Change change, bool indirect, c
     if (!b->mutable && change != RUN_CLOSURE) {
         diagnose(c->syntax, with_note(c->syntax->arena,
                                       (Problem){.span = span_of(at),
-                                                .text = TEXT(c->arena, "`", b->name,
-                                                             "` is not declared `mut`")},
+                                                .text = COMBINE(c->arena, "`", b->name,
+                                                                "` is not declared `mut`")},
                                       note_at(c->syntax, b->at->span, "declared here")));
     }
 }
@@ -243,9 +243,9 @@ void lent_through(Checker *c, Expr *holder, const Node *at) {
 }
 void dyn_value(Checker *c, const Node *at, Type object) {
     check_error(c, at,
-                TEXT(c->arena, "`", object.name,
-                     "` is reached through a reference alone, and a function that takes `self` "
-                     "by value is not called through one"));
+                COMBINE(c->arena, "`", object.name,
+                        "` is reached through a reference alone, and a function that takes `self` "
+                        "by value is not called through one"));
 }
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
     if (kind == MUT_REF) {
@@ -288,7 +288,7 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
         type = *element_of(type);
     } else if (type.kind != UNKNOWN) {
         check_error(c, value->node,
-                    TEXT(c->arena, "this operator does not take ", type_phrase(c->arena, type)));
+                    COMBINE(c->arena, "this operator does not take ", type_phrase(c->arena, type)));
         // No place, so that what is around it changes nothing.
         return wrong_expr(c, n, NULL);
     }
@@ -369,8 +369,9 @@ Expr *given(Checker *c, Expr *value, Type want, Use use) {
         check_error(c, value->node,
                     "a closure is not copyable: `&` lends it, and `.move()` gives it away");
     } else {
-        check_error(c, value->node,
-                    TEXT(c->arena, "`", type.name, "` is not copyable: `.move()` gives it away"));
+        check_error(
+            c, value->node,
+            COMBINE(c->arena, "`", type.name, "` is not copyable: `.move()` gives it away"));
     }
     // What it leaves open its place may have stated.
     abandon_inference(type);

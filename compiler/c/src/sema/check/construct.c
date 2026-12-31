@@ -55,8 +55,8 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
         const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
         diagnose(s, with_note(s->arena,
                               (Problem){.span = at,
-                                        .text = TEXT(s->arena, prefix, field->name,
-                                                     privacy(s->arena, owner, visible))},
+                                        .text = COMBINE(s->arena, prefix, field->name,
+                                                        privacy(s->arena, owner, visible))},
                               note_at(owner->syntax, field->at->span, "declared here")));
         return false;
     }
@@ -67,7 +67,7 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
     if (is_closure(type)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
-                           .text = TEXT(c->arena, "a closure has no field `", name, "`")});
+                           .text = COMBINE(c->arena, "a closure has no field `", name, "`")});
         return (FoundMember){0};
     }
     // Which it has is known before each is read.
@@ -82,9 +82,10 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
         is_seen = check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
-                                 ? TEXT(c->arena, type.name, " has no field `")
-                                 : TEXT(c->arena, "`", declared_name(type), "` has no field `");
-        diagnose(c->syntax, (Problem){.span = at->span, .text = TEXT(c->arena, prefix, name, "`")});
+                                 ? COMBINE(c->arena, type.name, " has no field `")
+                                 : COMBINE(c->arena, "`", declared_name(type), "` has no field `");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span, .text = COMBINE(c->arena, prefix, name, "`")});
     }
     return (FoundMember){.member = field, .is_seen = is_seen};
 }
@@ -136,7 +137,7 @@ Expr *tuple_value(Checker *c, const Node *n, Expect expect) {
 static void fields_unknown(Checker *c, const Node *n, const char *name) {
     check_error(
         c, n,
-        TEXT(c->arena, "which fields `", name, "` has is known once each of its arguments is"));
+        COMBINE(c->arena, "which fields `", name, "` has is known once each of its arguments is"));
 }
 bool known_fields(Checker *c, const Node *at, Type type) {
     const Record *record = whole_record(type);
@@ -151,9 +152,9 @@ bool known_fields(Checker *c, const Node *at, Type type) {
 }
 void self_is_no_struct(Checker *c, const Node *at, Type self) {
     check_error(c, at,
-                TEXT(c->arena, "`Self` is `", self.name,
-                     "` here, and names a struct or an enum alone where a value is: the type is "
-                     "written itself"));
+                COMBINE(c->arena, "`Self` is `", self.name,
+                        "` here, and names a struct or an enum alone where a value is: the type is "
+                        "written itself"));
 }
 // The value at `n` that is told of, with what is written in its parentheses.
 static Expr *wrong_value(Checker *c, const Node *n) {
@@ -368,15 +369,16 @@ Expr *constructed_value(Checker *c, const Node *n, Expect expect) {
         return construct(c, n, ctor, expect);
     }
     if (head->kind == N_VARIANT_NAME) {
-        const char *name = TEXT(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
+        const char *name =
+            COMBINE(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
         if (expect.want.kind != UNKNOWN) {
             check_error(c, head,
-                        TEXT(c->arena, name, " names a variant of an enum, and its place takes ",
-                             type_phrase(c->arena, expect.want)));
+                        COMBINE(c->arena, name, " names a variant of an enum, and its place takes ",
+                                type_phrase(c->arena, expect.want)));
         } else if (expect.state == SOUND) {
             check_error(c, head,
-                        TEXT(c->arena, "nothing here states the enum of ", name,
-                             ": it is written with it, as `Shape.Circle`"));
+                        COMBINE(c->arena, "nothing here states the enum of ", name,
+                                ": it is written with it, as `Shape.Circle`"));
         }
         return wrong_value(c, n);
     }

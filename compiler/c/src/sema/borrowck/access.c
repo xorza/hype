@@ -97,7 +97,7 @@ static const char *lent_name(const Loans *loans, const Instruction *loan) {
     const char *name = of->kind == BOUND && local->name
                            ? local->name
                            : node_text(loans->arena, loans->syntax, of->node);
-    return strchr(name, '\n') ? "this value" : TEXT(loans->arena, "`", name, "`");
+    return strchr(name, '\n') ? "this value" : COMBINE(loans->arena, "`", name, "`");
 }
 static void message(const Loans *loans, const Instruction *loan, const Node *at, Access how) {
     static const char *const reason[] = {[READ] = "reads it",
@@ -121,12 +121,13 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
     }
     Arena *arena = loans->arena;
     const char *lent = loan->type.kind == MUT_REF ? " is lent as `&mut`" : " is lent";
-    diagnose(loans->syntax,
-             with_note(loans->syntax->arena,
-                       (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
-                                 .text = TEXT(arena, lent_name(loans, loan), lent,
-                                              ", and the loan is still used: this ", reason[how])},
-                       note_at(loans->syntax, span_of(loan->at->node), "lent here")));
+    diagnose(
+        loans->syntax,
+        with_note(loans->syntax->arena,
+                  (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
+                            .text = COMBINE(arena, lent_name(loans, loan), lent,
+                                            ", and the loan is still used: this ", reason[how])},
+                  note_at(loans->syntax, span_of(loan->at->node), "lent here")));
 }
 void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
     const Local *local = loans->locals[loan->args[0].slot].local;
@@ -135,13 +136,14 @@ void ended_value(const Loans *loans, const Instruction *loan, Escape escape, con
     const char *name = loan->kind == ERASE_TYPE ? "this value" : lent_name(loans, loan);
     const char *text =
         escape == OUTLIVES_CONSTANT
-            ? TEXT(loans->arena, name,
-                   " ends, and a reference to it is given for a type that an `impl` gives as "
-                   "one to constant data")
-        : result ? TEXT(loans->arena, "the result refers to ", name, ", which ends with the call")
+            ? COMBINE(loans->arena, name,
+                      " ends, and a reference to it is given for a type that an `impl` gives as "
+                      "one to constant data")
+        : result
+            ? COMBINE(loans->arena, "the result refers to ", name, ", which ends with the call")
         : escape == OUTLIVES_POINTER
-            ? TEXT(loans->arena, name, " ends while a raw pointer to it is kept")
-            : TEXT(loans->arena, name, " ends while a reference to it is still used");
+            ? COMBINE(loans->arena, name, " ends while a raw pointer to it is kept")
+            : COMBINE(loans->arena, name, " ends while a reference to it is still used");
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;
@@ -163,7 +165,7 @@ void ended_value(const Loans *loans, const Instruction *loan, Escape escape, con
                (base->kind == GLOBAL || promotable(of))) {
         problem = with_note(
             loans->arena, problem,
-            (Note){.text = TEXT(
+            (Note){.text = COMBINE(
                        loans->arena,
                        "a constant lives as long as the program where its type is `Copy`, and `",
                        local->type.name, "` is not")});

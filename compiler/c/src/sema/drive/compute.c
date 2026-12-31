@@ -55,7 +55,7 @@ static Note stopped(const Execution *result, const char *text) {
 }
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
-    const char *name = TEXT(c->arena, "computing ", computed_name(c->arena, item), " ");
+    const char *name = COMBINE(c->arena, "computing ", computed_name(c->arena, item), " ");
     Problem problem = {.span = item->at->span};
     const Instruction *i = result.at;
     switch (result.status) {
@@ -64,7 +64,8 @@ static void failed(Checker *c, Execution result) {
         return;
     case NO_EXTERNAL:
         if (i->data.call.callee->intrinsic == SYSCALL) {
-            problem.text = TEXT(c->arena, name, "asks the system, which runs only in the program");
+            problem.text =
+                COMBINE(c->arena, name, "asks the system, which runs only in the program");
         } else {
             const Function *function = i->data.call.callee;
             problem = with_note(c->arena, problem,
@@ -75,31 +76,32 @@ static void failed(Checker *c, Execution result) {
                 variable ? "`, a variable of a library, which is there only in the program"
                          : "`, an `extern fn`, which runs only in the program";
             problem.text =
-                TEXT(c->arena, name, variable ? "reads `" : "calls `", function->name, reason);
+                COMBINE(c->arena, name, variable ? "reads `" : "calls `", function->name, reason);
         }
         break;
     case PANICKED:
-        problem.text = TEXT(c->arena, name, "panicked: ",
-                            result.trap == FINISH_PANIC
-                                ? one_line(c->arena, (Text){.data = result.message.data,
-                                                            .length = result.message.length})
-                                : trap_message(result.trap));
+        problem.text = COMBINE(c->arena, name, "panicked: ",
+                               result.trap == FINISH_PANIC
+                                   ? one_line(c->arena, (Text){.data = result.message.data,
+                                                               .length = result.message.length})
+                                   : trap_message(result.trap));
         problem = with_note(c->arena, problem, stopped(&result, "panicked here"));
         break;
     case OUT_OF_STEPS:
-        problem.text =
-            TEXT(c->arena, name, "takes more than ", numeral(c->arena, CONSTANT_STEPS), " steps");
+        problem.text = COMBINE(c->arena, name, "takes more than ",
+                               numeral(c->arena, CONSTANT_STEPS), " steps");
         break;
     case CALL_LIMIT:
-        problem.text = TEXT(c->arena, name, "makes more than ", numeral(c->arena, CONSTANT_CALLS),
-                            " calls inside one another, or more than ",
-                            numeral(c->arena, STACK_BYTES / MIB), " MiB of their locals");
+        problem.text =
+            COMBINE(c->arena, name, "makes more than ", numeral(c->arena, CONSTANT_CALLS),
+                    " calls inside one another, or more than ",
+                    numeral(c->arena, STACK_BYTES / MIB), " MiB of their locals");
         problem = with_note(c->arena, problem, stopped(&result, "called here"));
         break;
     case INVALID_REFERENCE: {
         const Text before = {.data = name, .length = strlen(name) - 1};
         problem.text =
-            TEXT(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
+            COMBINE(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
         problem = with_note(c->arena, problem, stopped(&result, "here"));
         break;
     }
@@ -234,16 +236,16 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     assert(has_read(c->checked, NAMES_READ));
     if (c->checked->constant_depth > CONSTANT_DEPTH) {
         check_error(c, at,
-                    TEXT(c->arena, "more than ", numeral(c->arena, CONSTANT_DEPTH),
-                         " comptime values wait on this one"));
+                    COMBINE(c->arena, "more than ", numeral(c->arena, CONSTANT_DEPTH),
+                            " comptime values wait on this one"));
         return;
     }
     const size_t height = item->node->height;
     if (c->checked->constant_levels + height > HEIGHT_MAX) {
         check_error(c, at,
-                    TEXT(c->arena,
-                         "this comptime value and those that wait on it nest deeper than ",
-                         numeral(c->arena, HEIGHT_MAX), " levels together"));
+                    COMBINE(c->arena,
+                            "this comptime value and those that wait on it nest deeper than ",
+                            numeral(c->arena, HEIGHT_MAX), " levels together"));
         return;
     }
     collect_constant(c->checked, item);

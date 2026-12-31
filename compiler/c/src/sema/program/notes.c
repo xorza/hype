@@ -31,10 +31,10 @@ Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *count) {
             ++i;
         }
         if (i == *count) {
-            chain[(*count)++] =
-                (Note){.file = file,
-                       .span = span,
-                       .text = TEXT(arena, "an instance of `", at->origin->name, "` is made here")};
+            chain[(*count)++] = (Note){
+                .file = file,
+                .span = span,
+                .text = COMBINE(arena, "an instance of `", at->origin->name, "` is made here")};
         }
     }
     return chain;
@@ -54,7 +54,7 @@ void note_instance(const Function *f, size_t first) {
     }
     size_t count = 0;
     Note *chain = call_chain(s->arena, f->caller, 1, &count);
-    chain[0] = (Note){.text = TEXT(s->arena, "found in the instance `", f->name, "`")};
+    chain[0] = (Note){.text = COMBINE(s->arena, "found in the instance `", f->name, "`")};
     if (f->caller) {
         chain[0].file = &f->caller->module->syntax->file;
         chain[0].span = span_of(f->called_at);

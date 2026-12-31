@@ -58,8 +58,8 @@ bool check_impl_parameters(Checker *c, Generics used) {
         const Node *param = used.params[i]->node;
         const char *declaration = copy_text(c->arena, span_text(c->syntax, span_of(param)));
         check_error(c, param,
-                    TEXT(c->arena, "`", declaration,
-                         "` is a parameter of the impl that its header does not name"));
+                    COMBINE(c->arena, "`", declaration,
+                            "` is a parameter of the impl that its header does not name"));
         whole = false;
     }
     return whole;
@@ -125,9 +125,9 @@ Argument literal_argument(Checker *c, const Expr *e) {
     return (Argument){.type = e->type, .bits = known->at, .text = &known->text};
 }
 const char *expected_value(Arena *arena, Type type) {
-    return TEXT(arena, "expected a `", type.name,
-                "`: ", is_text(type) ? "a text" : "an integer literal",
-                ", a value parameter of the type, or a comptime value of it");
+    return COMBINE(arena, "expected a `", type.name,
+                   "`: ", is_text(type) ? "a text" : "an integer literal",
+                   ", a value parameter of the type, or a comptime value of it");
 }
 Generics parameters(Checker *c, Generics outer, const Node *owner) {
     const Node *list = child_if_any(owner, R_GENERICS);
@@ -492,10 +492,10 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
                          size_t written) {
     check_error(
         c, at,
-        TEXT(c->arena, "`", name, "` takes ", min < max ? numeral(c->arena, min) : "",
-             min < max ? " to " : "", numeral(c->arena, max),
-             max == 1 && min == max ? " generic argument, and " : " generic arguments, and ",
-             numeral(c->arena, written), written == 1 ? " is written" : " are written"));
+        COMBINE(c->arena, "`", name, "` takes ", min < max ? numeral(c->arena, min) : "",
+                min < max ? " to " : "", numeral(c->arena, max),
+                max == 1 && min == max ? " generic argument, and " : " generic arguments, and ",
+                numeral(c->arena, written), written == 1 ? " is written" : " are written"));
 }
 typedef enum { USED_AS_ARGUMENT, USED_AS_ELEMENT, USED_AS_VALUE, USED_AS_GENERIC } TypeUse;
 typedef struct ArgumentUse ArgumentUse;
@@ -528,8 +528,8 @@ void refuse_unsized(Checker *c, const Node *at, Type type) {
         return;
     }
     check_error(c, at,
-                TEXT(c->arena, "`", type.name,
-                     "` has no size of its own, so it is held behind a reference or a pointer"));
+                COMBINE(c->arena, "`", type.name,
+                        "` has no size of its own, so it is held behind a reference or a pointer"));
 }
 void refuse_generic(Checker *c, const Node *at, Type type) {
     // A wrong length may yet be why the name is no struct's.
@@ -553,12 +553,12 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
         return true;
     }
     check_error(c, at,
-                TEXT(c->arena, "`", type.name,
-                     too_large ? "` has no size of its own, and `" : "` is must-close, and `",
-                     p->name, "` of `", name,
-                     too_large
-                         ? "` takes no such type: a parameter marked `@unsized` does"
-                         : "` takes no must-close type: a parameter marked `@must_close` does"));
+                COMBINE(c->arena, "`", type.name,
+                        too_large ? "` has no size of its own, and `" : "` is must-close, and `",
+                        p->name, "` of `", name,
+                        too_large
+                            ? "` takes no such type: a parameter marked `@unsized` does"
+                            : "` takes no must-close type: a parameter marked `@must_close` does"));
     return false;
 }
 // Holds what an array or a slice holds to what its values are.
@@ -573,14 +573,14 @@ void check_element(Checker *c, const Node *at, Type type) {
     }
     if (!sized) {
         check_error(c, at,
-                    TEXT(c->arena, "`", type.name,
-                         "` has no size of its own, and an array's values each have one: it "
-                         "holds references to such values"));
+                    COMBINE(c->arena, "`", type.name,
+                            "` has no size of its own, and an array's values each have one: it "
+                            "holds references to such values"));
     } else if (must_close(type)) {
         check_error(c, at,
-                    TEXT(c->arena, "`", type.name,
-                         "` is must-close, and an array holds no must-close values: no pattern "
-                         "takes one apart"));
+                    COMBINE(c->arena, "`", type.name,
+                            "` is must-close, and an array holds no must-close values: no pattern "
+                            "takes one apart"));
     }
 }
 bool accepts_arguments(Checker *c, const Node *at, Type type) {
@@ -744,9 +744,9 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         if (c->field && gives_parameter(ty)) {
             const char *name = copy_text(c->arena, span_text(c->syntax, span_of(n)));
             check_error(c, n,
-                        TEXT(c->arena, "a default of `", name,
-                             "` is a `fn` that gives or takes a parameter of the type, and a "
-                             "field's type writes such an argument out"));
+                        COMBINE(c->arena, "a default of `", name,
+                                "` is a `fn` that gives or takes a parameter of the type, and a "
+                                "field's type writes such an argument out"));
             return unknown_type();
         }
         args.args[i].type = substitute(c->arena, args, ty);

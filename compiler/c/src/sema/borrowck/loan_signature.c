@@ -129,21 +129,21 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
                                ? "`, and a method's result depends on `self` alone"
                                : "`, and the result of a method that takes `self` by value depends "
                                  "on what that refers to alone";
-        return TEXT(s.loans->arena, rule, unless);
+        return COMBINE(s.loans->arena, rule, unless);
     }
     for (size_t i = 0; i < f->arity; ++i) {
         assert(f->params);
         if (f->params[i].source != NO_BORROW) {
-            return TEXT(
+            return COMBINE(
                 s.loans->arena,
                 "`, and a function's result depends on its one parameter that holds a reference",
                 unless);
         }
     }
-    return TEXT(s.loans->arena,
-                "`, and a result with no parameter that holds a reference refers to the "
-                "program's constant data alone",
-                unless);
+    return COMBINE(s.loans->arena,
+                   "`, and a result with no parameter that holds a reference refers to the "
+                   "program's constant data alone",
+                   unless);
 }
 
 static const Binding *capture(Signature s, const Lifetime *region, const Lifetime *shorter) {
@@ -252,19 +252,19 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
     const char *name = hidden ? hidden->name : name_of(loans, from);
     const char *message = NULL;
     if (constant) {
-        message = TEXT(loans->arena, "a reference from `", name,
-                       "` is given for a type that an `impl` gives as one to constant data");
+        message = COMBINE(loans->arena, "a reference from `", name,
+                          "` is given for a type that an `impl` gives as one to constant data");
     } else if (!owner) {
-        message = TEXT(loans->arena, "the result refers to `", name,
-                       result_rule(s, shorter->position, hidden));
+        message = COMBINE(loans->arena, "the result refers to `", name,
+                          result_rule(s, shorter->position, hidden));
     } else {
         const char *why =
             loans->function->enclosing
                 ? "` reaches, which no `fn` type can show: the closure returns a new value instead"
                 : "` reaches, which no signature can show: the function returns a new value "
                   "instead";
-        message = TEXT(loans->arena, "a reference from `", name, "` is stored in what `",
-                       name_of(loans, owner), why);
+        message = COMBINE(loans->arena, "a reference from `", name, "` is stored in what `",
+                          name_of(loans, owner), why);
     }
     diagnose(loans->syntax, (Problem){.span = span_of(node), .text = message});
 }
@@ -480,7 +480,8 @@ static void result_reaches(Signature s, const Violation *told, const Reached **p
         text = "the result reaches constant data, through which a caller could store a shorter "
                "reference there, and no signature can show that";
     } else if (owner) {
-        text = TEXT(loans->arena, "the result reaches what `", name_of(loans, owner),
+        text =
+            COMBINE(loans->arena, "the result reaches what `", name_of(loans, owner),
                     "` holds, through which a caller could store a shorter reference there, and no "
                     "signature can show that");
     }

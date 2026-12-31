@@ -56,7 +56,7 @@ void tell_function(Program *p, const Function *of, const char *level, Text messa
 }
 void refuse_function(Program *p, const Function *of, const char *before, const char *name,
                      const char *after) {
-    const char *text = TEXT(p->arena, before, name, after);
+    const char *text = COMBINE(p->arena, before, name, after);
     const Text message = {.data = text, .length = strlen(text)};
     tell_function(p, of, "error", message);
 }

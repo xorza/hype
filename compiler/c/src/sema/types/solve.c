@@ -224,11 +224,11 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
             Selection failed = held_type(arena, checked, which, held, depth);
             if (failed.kind == MISSING) {
                 if (field->capture && r->closure) {
-                    failed = explain(
-                        arena, failed,
-                        (Note){.file = &r->closure->module->syntax->file,
-                               .span = r->closure->node->first->span,
-                               .text = TEXT(arena, "this closure captures `", field->name, "`")});
+                    failed = explain(arena, failed,
+                                     (Note){.file = &r->closure->module->syntax->file,
+                                            .span = r->closure->node->first->span,
+                                            .text = COMBINE(arena, "this closure captures `",
+                                                            field->name, "`")});
                 } else if (field->declaration && r->item) {
                     failed = explain(arena, failed,
                                      (Note){.file = &r->item->module->syntax->file,
@@ -613,8 +613,8 @@ Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
     if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
         type.threads = (uint8_t)marks;
         type.name =
-            TEXT(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
-                 (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
+            COMBINE(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
+                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
     }
     return type;
 }

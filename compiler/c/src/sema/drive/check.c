@@ -153,8 +153,8 @@ static void finish_declaration(Checker *c, Item *item) {
     if (declares_record(item) && item->value.record->size_report == AT_DECLARATION) {
         diagnose(c->syntax,
                  (Problem){.span = item->at->span,
-                           .text = TEXT(c->arena, "`", item->name,
-                                        "` is too large: a value has less than 2^63 bytes")});
+                           .text = COMBINE(c->arena, "`", item->name,
+                                           "` is too large: a value has less than 2^63 bytes")});
     }
     if (c->module->scope->package->role != ROLE_EMBEDDED && item->node->kind == N_COMPTIME_LET &&
         type_name(item)) {

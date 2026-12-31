@@ -320,10 +320,10 @@ Type read_array(Checker *c, const Node *n) {
     if (!element || !element->next || element->next->next) {
         const size_t count = node_count(element);
         check_error(c, n,
-                    TEXT(c->arena,
-                         "`Array` takes the type of its values and their number, as "
-                         "`Array<u8, 64>`, and ",
-                         numeral(c->arena, count), count == 1 ? " is written" : " are written"));
+                    COMBINE(c->arena,
+                            "`Array` takes the type of its values and their number, as "
+                            "`Array<u8, 64>`, and ",
+                            numeral(c->arena, count), count == 1 ? " is written" : " are written"));
         return unknown_type();
     }
     // What it needs of its values is known with their number.

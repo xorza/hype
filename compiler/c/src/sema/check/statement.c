@@ -302,8 +302,8 @@ Expr *return_expr(Checker *c, const Node *n) {
         value = check_as(c, v, returned);
     } else if (result.kind != UNIT && success_type(result).kind == UNIT) {
         check_error(c, n,
-                    TEXT(c->arena, "expected `", result.name, "`, found `()`: write `return ",
-                         wrapper(result), "(())`"));
+                    COMBINE(c->arena, "expected `", result.name, "`, found `()`: write `return ",
+                            wrapper(result), "(())`"));
     } else {
         require_type(c, n, result, unit_type());
     }

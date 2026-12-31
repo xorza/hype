@@ -147,9 +147,9 @@ static void tell_open_names(Checker *c) {
         if (!type.open && !holds_error(type, 0)) {
             diagnose(c->syntax,
                      (Problem){.span = it->binding->at->span,
-                               .text = TEXT(c->arena, "the type of `", it->binding->name,
-                                            "` is not known here, and what follows makes it `",
-                                            type.name, "`: state it")});
+                               .text = COMBINE(c->arena, "the type of `", it->binding->name,
+                                               "` is not known here, and what follows makes it `",
+                                               type.name, "`: state it")});
             it->binding->function->invalid = true;
         }
     }

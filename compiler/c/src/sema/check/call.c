@@ -60,10 +60,10 @@ static bool argument_count(Checker *c, const Node *n, size_t arity, Arity mode) 
         return true;
     }
     check_error(c, n,
-                TEXT(c->arena, mode == VARARGS ? "expected at least " : "expected ",
-                     numeral(c->arena, arity),
-                     arity == 1 ? " argument, found " : " arguments, found ",
-                     numeral(c->arena, actual)));
+                COMBINE(c->arena, mode == VARARGS ? "expected at least " : "expected ",
+                        numeral(c->arena, arity),
+                        arity == 1 ? " argument, found " : " arguments, found ",
+                        numeral(c->arena, actual)));
     return false;
 }
 bool arguments(Checker *c, const Node *n, size_t arity) {
@@ -114,7 +114,7 @@ static Expr *failed_beside(Checker *c, const Node *n, Expr *taken) {
     return wrong_expr(c, n, taken);
 }
 static void has_no_method(Checker *c, const char *owner, const Token *at, const Brought *found) {
-    const char *text = TEXT(c->arena, owner, " has no method `", token_text(c->syntax, at), "`");
+    const char *text = COMBINE(c->arena, owner, " has no method `", token_text(c->syntax, at), "`");
     diagnose_brought(c->syntax, at->span, text, found);
 }
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
@@ -126,15 +126,15 @@ static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     if (field && (field->type.kind == FUNCTION_TYPE ||
                   (reference(field->type) && element_of(field->type)->kind == FUNCTION_TYPE))) {
         diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = TEXT(c->arena, "`", field->name,
-                                                   "` is a field, which is called as `(value.",
-                                                   field->name, ")()`")});
+                                      .text = COMBINE(c->arena, "`", field->name,
+                                                      "` is a field, which is called as `(value.",
+                                                      field->name, ")()`")});
         return failed_call(c, n);
     }
     if (type.kind != UNKNOWN && !(type.kind == TYPE_PARAM && type_parameter(type)->invalid_bound)) {
         const Record *record = record_if_any(type);
         const char *owner = record && record->item && !is_closure(type)
-                                ? TEXT(c->arena, "`", record->item->name, "`")
+                                ? COMBINE(c->arena, "`", record->item->name, "`")
                                 : type_phrase(c->arena, type);
         const Brought found = traits_brought(c, type, at);
         has_no_method(c, owner, at, &found);
@@ -199,11 +199,11 @@ static void check_variadic(Checker *c, const Expr *arg) {
         !(integer(extra) && (extra.bits == 32 || extra.bits == 64)) &&
         !(extra.kind == FLOAT && extra.bits == 64) && !c_pointer(extra)) {
         check_error(c, arg->node,
-                    TEXT(c->arena,
-                         "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, "
-                         "`isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an "
-                         "`Option` of one, not `",
-                         extra.name, "`"));
+                    COMBINE(c->arena,
+                            "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, "
+                            "`isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an "
+                            "`Option` of one, not `",
+                            extra.name, "`"));
     }
 }
 // Of the arguments `g` of `f` those that a call states or leaves open. The type of an effect's
@@ -516,9 +516,9 @@ static Expr *given_receiver(Checker *c, Expr *place, const char *method, Type se
     }
     const char *written = node_text(c->arena, c->syntax, place->node);
     check_error(c, place->node,
-                TEXT(c->arena, "`", method, "` takes ", type_phrase(c->arena, type),
-                     ", which is not copyable: `", strchr(written, '\n') ? "" : written,
-                     ".move()` gives it away"));
+                COMBINE(c->arena, "`", method, "` takes ", type_phrase(c->arena, type),
+                        ", which is not copyable: `", strchr(written, '\n') ? "" : written,
+                        ".move()` gives it away"));
     abandon_inference(type);
     place->type = unknown_type();
     return place;
@@ -561,7 +561,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
                 with_note(
                     c->syntax->arena,
                     (Problem){.span = at->span,
-                              .text = TEXT(
+                              .text = COMBINE(
                                   c->arena, "`", token_text(c->syntax, at),
                                   "` takes no `self`: it is called on the type, and on no value")},
                     note_at(f->module->syntax, token_of(f->node, R_NAME)->span, "declared here")));
@@ -649,8 +649,8 @@ static Expr *end_place(Checker *c, const Node *n, const Node *base, bool drop) {
     if (drop && must_close(value->type)) {
         check_error(
             c, n,
-            TEXT(c->arena, "`", value->type.name,
-                 "` is must-close: it ends by being closed, and `.drop()` does not close it"));
+            COMBINE(c->arena, "`", value->type.name,
+                    "` is must-close: it ends by being closed, and `.drop()` does not close it"));
         value->type = unknown_type();
     } else if (reach.kind == INDEXED &&
                (value->type.kind == SLICE_TYPE || value->type.kind == STR_TYPE)) {
@@ -687,7 +687,7 @@ static Expr *effect_call(Checker *c, const Node *n, const Item *of, const Token 
     }
     Function *operation_fn = method_of(trait, member);
     if (!operation_fn) {
-        has_no_method(c, TEXT(c->arena, "`", of->name, "`"), at, &(Brought){0});
+        has_no_method(c, COMBINE(c->arena, "`", of->name, "`"), at, &(Brought){0});
         return failed_call(c, n);
     }
     signature(c->checked, operation_fn);
@@ -722,7 +722,7 @@ static Expr *number_call(Checker *c, const Node *n, Builtin op, Type type, Expr 
             return failed_call(c, n);
         }
         if (type.kind == SIGNED) {
-            type = primitive(TEXT(c->arena, "u", type.name + 1));
+            type = primitive(COMBINE(c->arena, "u", type.name + 1));
             value = builtin_expr(c, n, WRAPPING, type, value);
         }
         Expr *result = builtin_expr(c, n, op, type, value);
@@ -821,7 +821,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
         if (f) {
             return call_method(c, n, f, at, (CallSite){.expect = expect, .trait = base});
         }
-        has_no_method(c, TEXT(c->arena, "`", before.item->name, "`"), at, &(Brought){0});
+        has_no_method(c, COMBINE(c->arena, "`", before.item->name, "`"), at, &(Brought){0});
         return failed_call(c, n);
     }
     case VALUE_BEFORE:

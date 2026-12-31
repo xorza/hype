@@ -325,7 +325,7 @@ void declare_defaults(Checker *c, Record *record) {
         if (prior != d) {
             continue;
         }
-        const char *field = TEXT(c->arena, record->item->name, ".", name);
+        const char *field = COMBINE(c->arena, record->item->name, ".", name);
         *tail = constant_decl(c, d, id->first, field);
         collect_constant(c->checked, *tail);
         tail = &(*tail)->next;
@@ -396,7 +396,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
         return wrong_expr(c, n, NULL);
     }
     if (oversized_list(argument_types(g))) {
-        check_error(c, n, TEXT(c->arena, "`", f->name, "` is asked here of a type " OVERSIZED));
+        check_error(c, n, COMBINE(c->arena, "`", f->name, "` is asked here of a type " OVERSIZED));
         return wrong_expr(c, n, NULL);
     }
     Function *instance = function_instance(c->arena, f, g);

@@ -77,7 +77,7 @@ Type object_type(Arena *arena, Bound bound) {
     ObjectType *p = NEW(arena, ObjectType, 1);
     *p = (ObjectType){.bound = bound, .next = trait->objects};
     p->type = (Type){.kind = DYN_TYPE,
-                     .name = TEXT(arena, "dyn ", bound_name(arena, &bound)),
+                     .name = COMBINE(arena, "dyn ", bound_name(arena, &bound)),
                      .data.dynamic = &p->bound,
                      .nested = argument_types(bound.args),
                      .open = open_arguments(bound.args)};

@@ -60,7 +60,7 @@ static Operand shown_side(Lowering *l, const Expr *call, Expr *source, Operand s
     Bound goal = {.trait = show, .args = fresh_arguments(l->b.storage, show->generics)};
     goal.args.args[0].type = shown;
     if (select_impl(l->b.checked->program->arena, &goal).kind == MISSING) {
-        const char *name = TEXT(l->b.storage, "`", compared.name, "`, which has no `Show`");
+        const char *name = COMBINE(l->b.storage, "`", compared.name, "`, which has no `Show`");
         const Type str = reference_to(l->b.checked->program->arena, SHARED_REF, primitive("Str"));
         side = lent_copy(l, call, source,
                          literal_text(l, call, str, (Text){.data = name, .length = strlen(name)}));
@@ -178,16 +178,17 @@ static Operand library_files(Lowering *l, const Expr *call) {
         if (!p) {
             continue;
         }
-        const char *folder = TEXT(l->b.storage, library_label(which), "/");
-        add_file(l, &texts, TEXT(l->b.storage, folder, "package.hon"),
+        const char *folder = COMBINE(l->b.storage, library_label(which), "/");
+        add_file(l, &texts, COMBINE(l->b.storage, folder, "package.hon"),
                  p->manifest.syntax.file.text);
-        const char *source = TEXT(l->b.storage, folder, "src/");
+        const char *source = COMBINE(l->b.storage, folder, "src/");
         for (const Module *m = p->modules; m; m = m->next) {
             // The options have the file of the manifest.
             if (m->syntax == &p->manifest.syntax) {
                 continue;
             }
-            add_file(l, &texts, TEXT(l->b.storage, source, m->name, ".hype"), m->syntax->file.text);
+            add_file(l, &texts, COMBINE(l->b.storage, source, m->name, ".hype"),
+                     m->syntax->file.text);
         }
     }
     const Argument length = {.type = primitive("usize"), .bits = texts.count};

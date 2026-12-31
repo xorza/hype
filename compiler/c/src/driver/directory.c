@@ -19,7 +19,7 @@ const char *join(Arena *arena, const char *base, const char *part) {
     const size_t n = own.length ? above.volume : strlen(base);
     const bool bare = own.length || (base[0] != '/' && n == above.volume);
     const char *between = bare || base[n - 1] == '/' ? "" : "/";
-    return TEXT(arena, copy_text(arena, (Text){.data = base, .length = n}), between, part);
+    return COMBINE(arena, copy_text(arena, (Text){.data = base, .length = n}), between, part);
 }
 
 char *plain_path(Arena *arena, const char *path) {

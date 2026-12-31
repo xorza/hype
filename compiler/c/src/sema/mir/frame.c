@@ -53,8 +53,8 @@ static void require_layout(Function *f, Type type) {
     }
     Syntax *s = f->module->syntax;
     const Span span = name_span(f);
-    const char *text = TEXT(s->arena, "this function uses ", type_phrase(s->arena, type),
-                            ", which is too large: a value has less than 2^63 bytes");
+    const char *text = COMBINE(s->arena, "this function uses ", type_phrase(s->arena, type),
+                               ", which is too large: a value has less than 2^63 bytes");
     for (size_t i = 0; i < s->problems.count; ++i) {
         const Problem *prior = &s->problems.items[i];
         if (prior->span.start == span.start && prior->text && !strcmp(prior->text, text)) {

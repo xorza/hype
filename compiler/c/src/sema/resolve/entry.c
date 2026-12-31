@@ -22,8 +22,8 @@
 #include "when.h"
 
 static void entry_error(Checker *c, const char *entry, Span at, Type error) {
-    const char *prefix = TEXT(c->arena, "the error ", entry, " returns is ");
-    const char *why = TEXT(c->arena, prefix, "printed by");
+    const char *prefix = COMBINE(c->arena, "the error ", entry, " returns is ");
+    const char *why = COMBINE(c->arena, prefix, "printed by");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
     if (!show || !require_lang(c->syntax, &c->checked->lang, LI_MAIN_FAILED, at, why)) {
         return;
@@ -31,15 +31,15 @@ static void entry_error(Checker *c, const char *entry, Span at, Type error) {
     const char *message = NULL;
     if (must_close(error)) {
         message =
-            TEXT(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
+            COMBINE(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
     } else {
         const Bound goal = goal_for(c->arena, show->value.trait, error);
         if (select_impl(c->arena, &goal).kind != MISSING) {
             return;
         }
-        message = TEXT(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
+        message = COMBINE(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
     }
-    diagnose(c->syntax, (Problem){.span = at, .text = TEXT(c->arena, prefix, message)});
+    diagnose(c->syntax, (Problem){.span = at, .text = COMBINE(c->arena, prefix, message)});
 }
 
 static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
@@ -77,8 +77,8 @@ static void value_is_made(Checker *c, const Node *param, Type type) {
         const Bound asked = asked_by(c->arena, bound, args);
         if (select_bound(c->arena, &asked).kind == MISSING) {
             check_error(c, param,
-                        TEXT(c->arena, "a test is given a value that is made and shown, and `",
-                             type.name, "` has no impl of `", asked.trait->item->name, "`"));
+                        COMBINE(c->arena, "a test is given a value that is made and shown, and `",
+                                type.name, "` has no impl of `", asked.trait->item->name, "`"));
             return;
         }
     }
@@ -94,10 +94,11 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
         const UsedEffect *use = &f->effects.items[i];
         const char *name = use->trait->item->name;
         if (use->passing == TABLE_EFFECT) {
-            diagnose(c->syntax,
-                     (Problem){.span = at,
-                               .text = TEXT(c->arena, entry, " starts with one implementation of `",
-                                            name, "`, and uses it as `impl ", name, "`")});
+            diagnose(
+                c->syntax,
+                (Problem){.span = at,
+                          .text = COMBINE(c->arena, entry, " starts with one implementation of `",
+                                          name, "`, and uses it as `impl ", name, "`")});
             whole = false;
             continue;
         }
@@ -115,7 +116,7 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
         } else {
             diagnose(c->syntax,
                      (Problem){.span = at,
-                               .text = TEXT(
+                               .text = COMBINE(
                                    c->arena, entry, " uses `", name, "`, and no impl of `", name,
                                    "` is marked `@default`, which the program would start with")});
             whole = false;

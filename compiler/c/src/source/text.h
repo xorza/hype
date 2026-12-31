@@ -16,7 +16,7 @@ typedef struct {
 
 const char *combine(Arena *arena, const char *const *parts, size_t count);
 // The strings given, one after another, as one.
-#define TEXT(arena, ...)                                                                           \
+#define COMBINE(arena, ...)                                                                        \
     combine((arena), (const char *const[]){__VA_ARGS__},                                           \
             sizeof((const char *const[]){__VA_ARGS__}) / sizeof(const char *))
 // The path of `part` in the folder `base`.

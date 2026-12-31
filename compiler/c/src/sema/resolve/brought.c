@@ -109,5 +109,5 @@ void not_declared(Module *here, const Token *at) {
             }
         }
     }
-    diagnose_brought(s, at->span, TEXT(s->arena, "`", name, "` is not declared"), &found);
+    diagnose_brought(s, at->span, COMBINE(s->arena, "`", name, "` is not declared"), &found);
 }
