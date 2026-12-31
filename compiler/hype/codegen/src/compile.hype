@@ -4,6 +4,7 @@
 //! the bytes. One folder an architecture, which implements `Machine`.
 
 use aarch64.assembler.A64Assembler
+use alike.{Alike, WrittenInstance}
 use core.cmp.min
 use core.marker.Send
 use core.sync.Atomic
@@ -81,14 +82,15 @@ fn object_of<M: Machine + Send>{Threads}(
             places.insert(functions[index].item, (writer:, index:))
         }
     }
-    mut symbols = Symbols.new(heap, system)
+    let alike = Alike.find(heap, &all_written(heap, program, &writers)?)
+    mut symbols = Symbols.new(heap, system, &alike)
     mut parts = FunctionParts()
     for writer in &writers {
         writer.count(&mut parts)
     }
     symbols.reserve(parts)
     symbols.function(.Start).drop()
-    // A function is named once, so this ends after the program's functions and the few of the runtime.
+    // A function is there once, so this ends after the program's functions and the few of the runtime.
     while symbols.next() is Some(item) {
         let (writer:, index:) = match places.get(&item) {
             Some(place) => *place,
@@ -100,6 +102,23 @@ fn object_of<M: Machine + Send>{Threads}(
         symbols.add(program, writers[writer].function(index)?)
     }
     Ok(symbols.move().finish(program))
+}
+
+/// The instances that the writers wrote.
+fn all_written<M: Machine>(
+    heap: Heap,
+    program: &Program,
+    writers: &Vec<Writer<M>>,
+) -> Result<Vec<WrittenInstance>, CodegenError> from writers {
+    mut all = Vec<WrittenInstance>.new(heap)
+    for writer in writers {
+        for index in 0..writer.functions.len() {
+            let .Instance(instance) = writer.functions[index].item else { continue }
+            let def = program.instances[instance].def
+            all.push(WrittenInstance(instance:, def:, function: writer.function(index)?))
+        }
+    }
+    Ok(all.move())
 }
 
 /// Has several threads write the functions of a program, each those that no other took.

@@ -1,3 +1,4 @@
+use alike.Alike
 use collections.id.{Id, Run}
 use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.File
@@ -32,7 +33,11 @@ use written.{CodeLine, LinePlace, NamedSpan, VariableAt, WrittenFunction}
 pub struct Symbols {
     heap: Heap,
     object: Object,
+    alike: &Alike,
+    /// Those named that are the same as no other.
     functions: Map<Item, FunctionId>,
+    /// The one in place of each set of those that are the same, once one of it is named.
+    stands: Vec<Option<FunctionId>>,
     /// The functions named, in the order they were.
     queue: Vec<Item>,
     /// How many of them the object holds: the first ones.
@@ -69,12 +74,14 @@ pub struct Symbols {
 }
 
 impl Symbols {
-    pub fn new(heap: Heap, system: Os) -> Self {
+    pub fn new(heap: Heap, system: Os, alike: &Alike) -> Self {
         Symbols(
             heap:,
             object: Object.new(heap),
             system: system.library(),
+            alike:,
             functions: Map.new(heap),
+            stands: Vec.filled(heap, alike.count, None),
             queue: Vec.new(heap),
             written: 0,
             lines: Map.new(heap),
@@ -100,15 +107,27 @@ impl Symbols {
         self.object.reserve(parts)
     }
 
-    /// The id a function has in the object, or will have when it is written.
+    /// The id a function has in the object, or will have when it is written: that of the first one named of those that are
+    /// the same.
     pub fn function(self: &mut Self, item: Item) -> FunctionId {
-        if self.functions.get(&item) is Some(id) {
-            return *id
+        if self.named(item) is Some(id) {
+            return id
         }
-        let id = FunctionId.new(self.functions.len())
-        self.functions.insert(item, id)
+        let id = FunctionId.new(self.queue.len())
         self.queue.push(item)
+        match self.alike.set(item) {
+            Some(set) => self.stands[set] = Some(id),
+            None => self.functions.insert(item, id).drop(),
+        }
         id
+    }
+
+    /// The id of a function that is named already.
+    fn named(self: &Self, item: Item) -> Option<FunctionId> {
+        match self.alike.set(item) {
+            Some(set) => self.stands[set],
+            None => self.functions.get(&item).map(|id| *id),
+        }
     }
 
     /// The function or the variable of a library, or of the system's where that is `None`, of the name C
@@ -257,7 +276,7 @@ impl Symbols {
     /// named it before something of the code was left out.
     fn base(self: &Self, name: Name) -> Option<Base> {
         Some(match name {
-            .Function(instance) => .Function(*self.functions.get(&Item.Instance(instance))?),
+            .Function(instance) => .Function(self.named(.Instance(instance))?),
             .Text(id) => .Datum(*self.texts.get(&id)?),
             .Global(id) => .Datum(*self.globals.get(&id)?),
             .Table(id) => .Datum(*self.tables.get(&id)?),
@@ -458,7 +477,8 @@ fn in_object(first: usize, scope: Option<Id<CodeScope>>) -> Option<Id<Scope>> {
 }
 
 test "what names no library is of the system's, also where another names that" fn(heap: Heap) {
-    mut symbols = Symbols.new(heap, .Windows)
+    let alike = Alike.none(heap)
+    mut symbols = Symbols.new(heap, .Windows, &alike)
     let first = symbols.import("GetLastError", None)
     assert(symbols.import("GetLastError", Some(KERNEL32)) == first)
     assert(symbols.import("GetLastError", Some("ntdll.dll")) != first)
