@@ -133,28 +133,14 @@ static void check_receiver(Checker *c, Function *f, const Node *param, size_t in
                                       .text = message});
     }
 }
-// What a `comptime fn` cannot be beside it, where `f` is that.
-static const char *comptime_fn_error(const Checked *checked, const Function *f) {
-    const Node *n = f->node;
-    if (f->trait || f->implementation) {
-        return "a function of a trait or an effect is no `comptime fn`, as a call does not say "
-               "which one runs";
-    }
-    if (tag_of(n, R_LINKAGE) == V_EXTERN) {
-        return "a `comptime fn` is no `extern` one, as another language is met only in a program";
-    }
-    if (tag_of(n, R_ASYNCNESS) == V_ASYNC) {
-        return "a `comptime fn` is no `async` one, as nothing waits while a program is compiled";
-    }
-    if (child(n, R_EFFECTS)) {
-        return "a `comptime fn` uses no effect, as what runs while a program is compiled has none";
-    }
+// Whether a program runs `f` with no call of it in the source.
+static bool started_by_program(const Checked *checked, const Function *f) {
     bool started = main_function(f);
     for (size_t i = 0; i < LI_COUNT; ++i) {
         const Item *item = checked->lang.items[i];
-        started = started || (item && item->node == n);
+        started = started || (item && item->node == f->node);
     }
-    return started ? "a program runs this function, so it is no `comptime fn`" : NULL;
+    return started;
 }
 // Gives how many parameters it names, none where what is wrong leaves them unread.
 static size_t declare(Checker *c, Function *f) {
@@ -178,9 +164,10 @@ static size_t declare(Checker *c, Function *f) {
                                        : "an external function is written `unsafe extern fn`, "
                                          "and one that C calls has a body"});
     }
-    const char *refused = comptime_fn(f) ? comptime_fn_error(c->checked, f) : NULL;
-    if (refused) {
-        diagnose(c->syntax, (Problem){.span = at->span, .text = refused});
+    if (comptime_fn(f) && started_by_program(c->checked, f)) {
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .text = "a program runs this function, so it is no `comptime fn`"});
     }
     if (variable) {
         check_unsafe(f->module, at->span);

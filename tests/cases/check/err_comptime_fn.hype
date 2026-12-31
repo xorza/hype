@@ -38,3 +38,13 @@ struct Point { x: i32 }
 impl Named for Point { comptime fn name(self: &Self) -> i32 { 1 } }
 impl Show for Point { comptime fn show(self: &Self, out: &mut Writer) { } }
 comptime fn main() { }
+
+// Each is told of where it is declared a second time, and where what it is in is none.
+comptime async fn waits() { }
+effect Log { comptime fn note(self: &Self) }
+impl Never for Point { comptime fn show(self: &Self) { } }
+impl Point {
+    comptime async fn later() { }
+    comptime async fn later() { }
+    comptime extern fn elsewhere() { }
+}

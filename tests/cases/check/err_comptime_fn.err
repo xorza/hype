@@ -46,3 +46,39 @@ impl Show for Point { comptime fn show(self: &Self, out: &mut Writer) { } }
 src/main.hype:37:13: error: a program runs this function, so it is no `comptime fn`
 comptime fn main() { }
             ^^^^
+src/main.hype:40:19: error: `waits` is already declared
+comptime async fn waits() { }
+                  ^^^^^
+src/main.hype:29:19: note: the first is here
+comptime async fn waits() { }
+                  ^^^^^
+src/main.hype:40:19: error: a `comptime fn` is no `async` one, as nothing waits while a program is compiled
+comptime async fn waits() { }
+                  ^^^^^
+src/main.hype:41:8: error: `Log` is already declared
+effect Log { comptime fn note(self: &Self) }
+       ^^^
+src/main.hype:32:8: note: the first is here
+effect Log { comptime fn note(self: &Self) }
+       ^^^
+src/main.hype:42:6: error: expected a trait or an effect
+impl Never for Point { comptime fn show(self: &Self) { } }
+     ^^^^^
+src/main.hype:42:36: error: a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs
+impl Never for Point { comptime fn show(self: &Self) { } }
+                                   ^^^^
+src/main.hype:44:23: error: a `comptime fn` is no `async` one, as nothing waits while a program is compiled
+    comptime async fn later() { }
+                      ^^^^^
+src/main.hype:45:23: error: `later` is already declared
+    comptime async fn later() { }
+                      ^^^^^
+src/main.hype:44:23: note: the first is here
+    comptime async fn later() { }
+                      ^^^^^
+src/main.hype:45:23: error: a `comptime fn` is no `async` one, as nothing waits while a program is compiled
+    comptime async fn later() { }
+                      ^^^^^
+src/main.hype:46:24: error: an `impl` block holds no `extern` function: it is written beside the block
+    comptime extern fn elsewhere() { }
+                       ^^^^^^^^^
