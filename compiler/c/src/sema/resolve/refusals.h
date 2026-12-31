@@ -1,5 +1,5 @@
 #pragma once
-#include "checker.h"
+#include "sema/resolve/checker.h"
 #include "source/source.h"
 #include "syntax/node.h"
 
