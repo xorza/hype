@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/signer.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/sign.rs
 
+use core.alloc.Alloc
 use core.mem.Secret
 use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
 use enums.SignatureScheme
@@ -94,12 +95,12 @@ impl SigningKey {
     }
 
     /// Signs `message` using the scheme that `choose_scheme` gave, or gives `None` where the numbers of a key of RSA are of no key.
-    pub fn sign{Random}(
+    pub fn sign<A: Alloc>{Random}(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         scheme: SignatureScheme,
         message: &[u8],
-    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
+    ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
         match self {
             .Rsa(key) => {
                 let signature = match scheme {
@@ -123,7 +124,7 @@ impl SigningKey {
                     }),
                     _ => panic("a key of RSA signs by no other scheme"),
                 }
-                Ok(Some(Vec.from_slice(heap, signature.as_slice())?))
+                Ok(Some(Vec.from_slice(alloc, signature.as_slice())?))
             },
             .Ecdsa(key) => {
                 let signature = match key.public_key().curve() {
@@ -131,9 +132,9 @@ impl SigningKey {
                     .P384 => key.sign{Random}(&sha512.sum384(message)),
                     _ => panic("no scheme is of another curve"),
                 }
-                Ok(Some(Vec.from_slice(heap, signature.as_slice())?))
+                Ok(Some(Vec.from_slice(alloc, signature.as_slice())?))
             },
-            .Ed25519(key) => Ok(Some(Vec.from_slice(heap, &key.sign(message))?)),
+            .Ed25519(key) => Ok(Some(Vec.from_slice(alloc, &key.sign(message))?)),
         }
     }
 }

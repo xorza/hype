@@ -6,6 +6,7 @@
 use check.inappropriate_message
 use client.handy.MAX_TLS13_TICKETS_PER_SERVER
 use common_state.CommonState
+use core.alloc.Alloc
 use core.deque.Deque
 use error.Error
 use msgs.enums.KeyUpdateRequest
@@ -36,10 +37,10 @@ pub struct Tickets {
 }
 
 impl Traffic {
-    pub fn handle{Clock}(
+    pub fn handle<A: Alloc>{Clock}(
         self: &mut Self,
-        common: &mut CommonState,
-        m: &Message,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
     ) -> Result<(), Error> {
         match &m.payload {
             .ApplicationData(payload) => common.take_received_plaintext(*payload)?,
@@ -55,9 +56,9 @@ impl Traffic {
         return Ok(())
     }
 
-    fn handle_key_update(
+    fn handle_key_update<A: Alloc>(
         self: &mut Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
         key_update_request: KeyUpdateRequest,
     ) -> Result<(), Error> {
         // Mustn't be interleaved with other handshake messages.
@@ -72,9 +73,9 @@ impl Traffic {
         return Ok(())
     }
 
-    pub fn send_key_update_request(
+    pub fn send_key_update_request<A: Alloc>(
         self: &mut Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> Result<(), OutOfMemory> {
         self.key_schedule.request_key_update_and_update_encrypter(common)
     }
@@ -100,10 +101,10 @@ impl Tickets {
         )
     }
 
-    fn receive{Clock}(
+    fn receive<A: Alloc>{Clock}(
         self: &mut Self,
-        common: &CommonState,
-        nst: &NewSessionTicketPayloadTls13,
+        common: &CommonState<A>,
+        nst: &NewSessionTicketPayloadTls13<A>,
     ) -> Result<(), OutOfMemory> {
         // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
         if nst.lifetime == 0 {

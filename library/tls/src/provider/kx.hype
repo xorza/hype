@@ -5,6 +5,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/hybrid.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/mlkem.rs
 
+use core.alloc.Alloc
 use crypto.{ecdh, mlkem}
 use crypto.ecdh.Curve
 use crypto.mlkem.{DecapsulationKey, SharedKey}
@@ -61,32 +62,35 @@ impl KxGroup {
     ///
     /// The default is to start one, and to complete it. A hybrid one is another for the two sides, of which this is the
     /// server's.
-    pub fn start_and_complete{Random}(
+    pub fn start_and_complete<A: Alloc>{Random}(
         self: Self,
-        heap: Heap,
+        alloc: A,
         peer_pub_key: &[u8],
-    ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
+    ) -> Result<(pub_key: Vec<u8, A>, secret: SecretBlock), Error> {
         let curve = match self {
-            .X25519MlKem768 => return start_and_complete_hybrid(heap, peer_pub_key),
+            .X25519MlKem768 => return start_and_complete_hybrid(alloc, peer_pub_key),
             .X25519 => Curve.X25519,
             .Secp256r1 => .P256,
             .Secp384r1 => .P384,
         }
         let key = ecdh.PrivateKey.generate{Random}(curve)
         let secret = agree(&key, peer_pub_key)?
-        Ok((pub_key: Vec.from_slice(heap, key.public_key().as_bytes())?, secret: secret.move()))
+        Ok((pub_key: Vec.from_slice(alloc, key.public_key().as_bytes())?, secret: secret.move()))
     }
 
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
     /// key. The key exchange can be completed by calling `ActiveKeyExchange.complete()` or discarded.
-    pub fn start{Random}(self: Self, heap: Heap) -> Result<ActiveKeyExchange, OutOfMemory> {
+    pub fn start<A: Alloc>{Random}(
+        self: Self,
+        alloc: A,
+    ) -> Result<ActiveKeyExchange<A>, OutOfMemory> {
         let generate = |curve: Curve| ActiveKeyExchange.Ecdh(
             ecdh.PrivateKey.generate{Random}(curve),
         )
         match self {
             .X25519MlKem768 => Ok(
                 .Hybrid(
-                    post_quantum: Box.new(heap, DecapsulationKey.generate{Random}())?,
+                    post_quantum: Box.new(alloc, DecapsulationKey.generate{Random}())?,
                     classical: ecdh.PrivateKey.generate{Random}(.X25519),
                 ),
             ),
@@ -98,19 +102,19 @@ impl KxGroup {
 }
 
 /// An in-progress key exchange originating from a `KxGroup`.
-pub enum ActiveKeyExchange {
+pub enum ActiveKeyExchange<A: Alloc = Heap> {
     Ecdh(key: ecdh.PrivateKey),
     /// X25519MLKEM768, by [the draft](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/), section 4.
-    Hybrid(post_quantum: Box<DecapsulationKey>, classical: ecdh.PrivateKey),
+    Hybrid(post_quantum: Box<DecapsulationKey, A>, classical: ecdh.PrivateKey),
 }
 
-impl ActiveKeyExchange {
+impl<A: Alloc> ActiveKeyExchange<A> {
     /// The public key being used: what the other side is sent.
-    pub fn pub_key(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
+    pub fn pub_key(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
         match self {
-            .Ecdh(key) => Vec.from_slice(heap, key.public_key().as_bytes()),
+            .Ecdh(key) => Vec.from_slice(alloc, key.public_key().as_bytes()),
             .Hybrid(post_quantum:, classical:) => {
-                mut share = Vec.from_slice(heap, &post_quantum.encapsulation_key().bytes())?
+                mut share = Vec.from_slice(alloc, &post_quantum.encapsulation_key().bytes())?
                 share.push_all(classical.public_key().as_bytes())?
                 Ok(share.move())
             },
@@ -172,10 +176,10 @@ impl ActiveKeyExchange {
     }
 }
 
-fn start_and_complete_hybrid{Random}(
-    heap: Heap,
+fn start_and_complete_hybrid<A: Alloc>{Random}(
+    alloc: A,
     peer_pub_key: &[u8],
-) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
+) -> Result<(pub_key: Vec<u8, A>, secret: SecretBlock), Error> {
     let invalid = Error.PeerMisbehaved(.InvalidKeyShare)
     if peer_pub_key.len() != mlkem.ENCAPSULATION_KEY_SIZE + X25519_LEN {
         fail invalid
@@ -187,7 +191,7 @@ fn start_and_complete_hybrid{Random}(
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
     let (shared_key:, ciphertext:) = post_quantum.encapsulate{Random}()
     let secret = joined(&shared_key, &agreed)
-    mut pub_key = Vec.from_slice(heap, &ciphertext)?
+    mut pub_key = Vec.from_slice(alloc, &ciphertext)?
     pub_key.push_all(classical.public_key().as_bytes())?
     Ok((pub_key: pub_key.move(), secret: secret.move()))
 }

@@ -5,6 +5,7 @@
 @when(target.os == .Macos) module
 
 use certificate_error.CertificateError
+use core.alloc.Alloc
 use core.ops.Destroy
 use core.target
 use std.time.Time
@@ -88,8 +89,8 @@ comptime kCFAbsoluteTimeIntervalSince1970 = 978_307_200_i64
 
 /// `host` is the server's name or its address, with no `.` at its end. The certificates of `extra_roots` are trusted beside those the
 /// system trusts.
-pub fn verify_certificate(
-    heap: Heap,
+pub fn verify_certificate<A: Alloc>(
+    alloc: A,
     end_entity: &[u8],
     intermediates: &[&[u8]],
     extra_roots: &[&[u8]],
@@ -97,7 +98,7 @@ pub fn verify_certificate(
     ocsp_response: &[u8],
     now: Time,
 ) -> Result<(), CertificateError> {
-    mut certificates = Vec<Object>.new(heap)
+    mut certificates = Vec<Object>.new(alloc)
     certificates.push(Object.certificate(end_entity)?)?
     for cert in intermediates {
         certificates.push(Object.certificate(*cert)?)?
@@ -130,7 +131,7 @@ pub fn verify_certificate(
     // always place the end-entity certificate at the start.
     //
     // Ref: https://developer.apple.com/documentation/security/1401555-sectrustcreatewithcertificates
-    let certificates = Object.array(heap, &certificates)?
+    let certificates = Object.array(alloc, &certificates)?
     mut trust: Option<*mut u8> = None
     done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
     let trust = Object.made(trust)
@@ -148,11 +149,11 @@ pub fn verify_certificate(
     // If any extra roots were provided by the user, provide them to the trust
     // evaluation regardless of their system trust settings or status.
     if extra_roots.len() > 0 {
-        mut anchors = Vec<Object>.new(heap)
+        mut anchors = Vec<Object>.new(alloc)
         for root in extra_roots {
             anchors.push(Object.certificate(*root)?)?
         }
-        let anchors = Object.array(heap, &anchors)?
+        let anchors = Object.array(alloc, &anchors)?
         done(unsafe { SecTrustSetAnchorCertificates(trust.at, anchors.at) })?
         // We want to trust both the system-installed and the extra roots. This must be set
         // since calling `SecTrustSetAnchorCertificates` "disables the trusting of any
@@ -208,8 +209,8 @@ impl Object {
     }
 
     /// The array keeps what is in it.
-    fn array(heap: Heap, objects: &[Object]) -> Result<Object, OutOfMemory> {
-        mut values = Vec<usize>.new(heap)
+    fn array<A: Alloc>(alloc: A, objects: &[Object]) -> Result<Object, OutOfMemory> {
+        mut values = Vec<usize>.new(alloc)
         for object in objects {
             values.push(object.at.address())?
         }

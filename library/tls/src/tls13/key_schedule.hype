@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/tls13/key_schedule.rs
 
 use common_state.{CommonState, Side}
+use core.alloc.Alloc
 use crypto.aead.Aead
 use msgs.message.PlainMessage
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
@@ -63,10 +64,10 @@ impl KeySchedulePreHandshake {
 pub struct KeyScheduleHandshakeStart { ks: KeySchedule }
 
 impl KeyScheduleHandshakeStart {
-    pub fn derive_client_handshake_secrets(
+    pub fn derive_client_handshake_secrets<A: Alloc>(
         self: Self,
         hs_hash: &Output,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> KeyScheduleHandshake {
         assert(common.side == .Client)
         let new = self.move().into_handshake(hs_hash)
@@ -77,10 +78,10 @@ impl KeyScheduleHandshakeStart {
     }
 
     /// What the client sends is not opened yet: `set_handshake_decrypter` has it so.
-    pub fn derive_server_handshake_secrets(
+    pub fn derive_server_handshake_secrets<A: Alloc>(
         self: Self,
         hs_hash: &Output,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> KeyScheduleHandshake {
         assert(common.side == .Server)
         let new = self.move().into_handshake(hs_hash)
@@ -121,10 +122,10 @@ impl KeyScheduleHandshake {
     }
 
     /// `early_data_len_max` is the most of early data that is passed over, where the client asked to send any.
-    pub fn set_handshake_decrypter(
+    pub fn set_handshake_decrypter<A: Alloc>(
         self: &Self,
         early_data_len_max: Option<usize>,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) {
         assert(common.side == .Server)
         self.ks.set_decrypter(&self.client_handshake_traffic_secret, common)
@@ -133,10 +134,10 @@ impl KeyScheduleHandshake {
         }
     }
 
-    pub fn into_traffic_with_client_finished_pending(
+    pub fn into_traffic_with_client_finished_pending<A: Alloc>(
         self: Self,
         hs_hash: &Output,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> KeyScheduleTrafficWithClientFinishedPending {
         assert(common.side == .Server)
         let KeyScheduleHandshake(ks:, client_handshake_traffic_secret:, ..) = self.move()
@@ -221,9 +222,9 @@ impl KeyScheduleBeforeFinished {
 pub struct KeyScheduleClientBeforeFinished { before_finished: KeyScheduleBeforeFinished }
 
 impl KeyScheduleClientBeforeFinished {
-    pub fn into_traffic(
+    pub fn into_traffic<A: Alloc>(
         self: Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
         hs_hash: &Output,
     ) -> (key_schedule: KeyScheduleTraffic, resumption: KeyScheduleResumption) {
         let next = self.before_finished.move()
@@ -243,11 +244,11 @@ pub struct KeyScheduleTrafficWithClientFinishedPending {
 
 impl KeyScheduleTrafficWithClientFinishedPending {
     /// The schedule after the client's Finished, where `verify_data` is what it has to finish with.
-    pub fn verify_client_finish(
+    pub fn verify_client_finish<A: Alloc>(
         self: Self,
         hs_hash: &Output,
         verify_data: &[u8],
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> Option<KeyScheduleBeforeFinished> {
         assert(common.side == .Server)
         let KeyScheduleTrafficWithClientFinishedPending(
@@ -273,9 +274,9 @@ pub struct KeyScheduleTraffic {
 }
 
 impl KeyScheduleTraffic {
-    pub fn update_encrypter_and_notify(
+    pub fn update_encrypter_and_notify<A: Alloc>(
         self: &mut Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> Result<(), OutOfMemory> {
         let secret = self.next_application_traffic_secret(common.side)
         common.enqueue_key_update_notification()?
@@ -283,18 +284,18 @@ impl KeyScheduleTraffic {
         Ok(())
     }
 
-    pub fn request_key_update_and_update_encrypter(
+    pub fn request_key_update_and_update_encrypter<A: Alloc>(
         self: &mut Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
     ) -> Result<(), OutOfMemory> {
-        common.send_msg(&PlainMessage.build_key_update(common.heap, .UpdateRequested)?)?
+        common.send_msg(&PlainMessage.build_key_update(common.alloc, .UpdateRequested)?)?
         let secret = self.next_application_traffic_secret(common.side)
         self.suite.set_encrypter(&secret, common)
         common.refresh_traffic_keys_pending = false
         Ok(())
     }
 
-    pub fn update_decrypter(self: &mut Self, common: &mut CommonState) {
+    pub fn update_decrypter<A: Alloc>(self: &mut Self, common: &mut CommonState<A>) {
         let secret = self.next_application_traffic_secret(common.side.peer())
         self.suite.set_decrypter(&secret, common)
     }
@@ -368,11 +369,11 @@ impl KeySchedule {
         self.derive(kind, self.suite.suite.hash().hash(&[]).as_slice())
     }
 
-    fn set_encrypter(self: &Self, secret: &SecretBlock, common: &mut CommonState) {
+    fn set_encrypter<A: Alloc>(self: &Self, secret: &SecretBlock, common: &mut CommonState<A>) {
         self.suite.set_encrypter(secret, common)
     }
 
-    fn set_decrypter(self: &Self, secret: &SecretBlock, common: &mut CommonState) {
+    fn set_decrypter<A: Alloc>(self: &Self, secret: &SecretBlock, common: &mut CommonState<A>) {
         self.suite.set_decrypter(secret, common)
     }
 
@@ -387,7 +388,7 @@ impl KeySchedule {
 struct KeyScheduleSuite { suite: Tls13CipherSuite }
 
 impl KeyScheduleSuite {
-    fn set_encrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
+    fn set_encrypter<A: Alloc>(self: Self, secret: &SecretBlock, common: &mut CommonState<A>) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_encrypter(
             .Tls13(
@@ -400,7 +401,7 @@ impl KeyScheduleSuite {
         )
     }
 
-    fn set_decrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
+    fn set_decrypter<A: Alloc>(self: Self, secret: &SecretBlock, common: &mut CommonState<A>) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_decrypter(
             .Tls13(

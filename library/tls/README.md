@@ -69,6 +69,7 @@ defer stream.move().close{Net}()
 ```
 
 - **The settings and who is trusted are made once** and lent to each connection.
+- **A connection takes its memory from the allocator that `connect` or `accept` is given**, such as an arena that ends with it.
 - **A connection that ends without the other end's word is an error**, `TlsError.CutOff`, as anybody on the way can cut it. Some servers never say it,
   Google's among them, so a protocol that tells the length of what it sends, as HTTP does, goes by that and asks for no more.
 - **`connect` does so over a connection that there is**, for a protocol that starts another way, and takes the name as `ServerName.parse` gives it.
@@ -132,6 +133,9 @@ The files, the functions, their names and their order are those of the sources, 
 - **A message that was read has its bytes**, where rustls borrows from the buffer, and the bytes of an application are borrowed. A buffer's part is told
   by its place, `MessageSpan`.
 - **The extensions of a hello are a struct that is written and read by reflection**, for rustls' macro, and a random number sets their order, as there.
+- **What a connection holds is on an allocator that it is given**, where Rust has one for the program, so each type of a message names it.
+- **The settings are lent to a state with each message**, where each state of rustls holds a reference to them, and the certificate of a client is chosen as
+  it is sent, where rustls chooses it as it is asked for.
 - **What waits to be sent or read is one block of bytes**, `ByteQueue`, for rustls' list of records.
 - **A server looks at a client's certificate at once**, and again each time that the client goes on with a session, and a client's sessions end seven days
   after the server showed its certificate.

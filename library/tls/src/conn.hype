@@ -4,7 +4,7 @@
 
 use authorities.Authorities
 use certificate_error.CertificateError
-use client.common.Sessions
+use client.common.{Sessions, TrustQuestion}
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
@@ -21,7 +21,7 @@ use server.hs.{ExpectClientHello, ServerState}
 use server_config.ServerConfig
 use server_name.ServerName
 use state.{Handler, State, Traffic}
-use std.clock.{Clock, Duration}
+use std.clock.Clock
 use std.clock.set_clock.SetClock
 use std.random.Random
 use std.time.Time
@@ -31,12 +31,12 @@ use tls13.key_schedule.LABEL_LEN_MAX
 use trust.{NETWORK_TIME_MAX, Trust}
 
 /// A connection without the bytes that it received.
-pub struct ConnectionCore<S> {
+pub struct ConnectionCore<S, A: Alloc = Heap> {
     pub state: S,
     /// Why it failed, after which it takes nothing more.
     error: Option<Error>,
-    pub common_state: CommonState,
-    hs_deframer: HandshakeDeframer,
+    pub common_state: CommonState<A>,
+    hs_deframer: HandshakeDeframer<A>,
     /// We limit consecutive empty fragments to avoid a route for the peer to send us significant but fruitless traffic.
     seen_consecutive_empty_fragments: u8,
 }
@@ -55,9 +55,12 @@ pub enum ReadOutcome {
 /// <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls_record.cc#L124-L128>
 comptime ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX = 32_u8
 
-impl ConnectionCore<State> {
-    fn new(state: State, common_state: CommonState) -> Result<ConnectionCore<State>, OutOfMemory> {
-        let hs_deframer = HandshakeDeframer.new(common_state.heap)?
+impl<A: Alloc> ConnectionCore<State<A>, A> {
+    fn new(
+        state: State<A>,
+        common_state: CommonState<A>,
+    ) -> Result<ConnectionCore<State<A>, A>, OutOfMemory> {
+        let hs_deframer = HandshakeDeframer.new(common_state.alloc)?
         Ok(
             ConnectionCore(
                 state: state.move(),
@@ -70,7 +73,9 @@ impl ConnectionCore<State> {
     }
 
     /// What is left to do of it once both sides agreed on keys, and for a client where the sessions go that are made later.
-    pub fn into_traffic(self: Self) -> (core: ConnectionCore<Traffic>, sessions: Option<Sessions>) {
+    pub fn into_traffic(
+        self: Self,
+    ) -> (core: ConnectionCore<Traffic, A>, sessions: Option<Sessions<A>>) {
         let ConnectionCore(
             state:,
             error:,
@@ -89,15 +94,11 @@ impl ConnectionCore<State> {
         (core: core.move(), sessions: sessions.move())
     }
 
-    /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
-    fn verify_certificate{Clock, Random}(
-        self: &mut Self,
-        network_time: Duration,
-    ) -> Result<(), Error> {
-        self.check_error()?
+    /// What to ask about the certificate that waits for a verdict. The answer is for `handle_verdict`, and so is an error here, as the
+    /// other side is to be told of either.
+    pub fn trust_question(self: &Self) -> Result<TrustQuestion, CertificateError> {
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
-        let heap = self.common_state.heap
-        self.handle_verdict(awaiting.verify_certificate(heap, Clock.time(), network_time))
+        Ok(awaiting.question()?)
     }
 
     pub fn handle_verdict{Clock, Random}(
@@ -111,7 +112,7 @@ impl ConnectionCore<State> {
     }
 }
 
-impl<S: Handler> ConnectionCore<S> {
+impl<S: Handler<A>, A: Alloc> ConnectionCore<S, A> {
     /// Whether a message was received in part, of which the rest is in records that come.
     pub fn is_in_handshake_message(self: &Self) -> bool {
         !self.hs_deframer.is_aligned()
@@ -140,7 +141,7 @@ impl<S: Handler> ConnectionCore<S> {
     /// Where this fails, `sendable_tls` may hold an alert that tells the other side why.
     pub fn process_new_packets{Clock, Random}(
         self: &mut Self,
-        deframer_buffer: &mut DeframerVecBuffer,
+        deframer_buffer: &mut DeframerVecBuffer<A>,
     ) -> Result<(), Error> {
         self.check_error()?
         mut buffer_progress = self.hs_deframer.progress()
@@ -371,7 +372,7 @@ impl<S: Handler> ConnectionCore<S> {
         }
 
         // Now we can fully parse the message payload.
-        let msg = Message.read(common.heap, msg) catch e {
+        let msg = Message.read(common.alloc, msg) catch e {
             fail common.send_fatal_alert(alert_of_message(e), Error.from(e))
         }
 
@@ -396,7 +397,7 @@ impl<S: Handler> ConnectionCore<S> {
     /// error are read first.
     pub fn read{Clock, Random}(
         self: &mut Self,
-        deframer_buffer: &mut DeframerVecBuffer,
+        deframer_buffer: &mut DeframerVecBuffer<A>,
         into: &mut [u8],
     ) -> Result<ReadOutcome, Error> {
         let processed = if self.common_state.received_plaintext.is_empty() {
@@ -483,39 +484,50 @@ fn sealed_until(len: usize, error: Error) -> Result<usize, Error> {
 /// A program gives it what was received, by `room` and `received`, has it handled by `process`, and sends what `sendable`
 /// gives, until `is_handshaking` is no more. As `is_certificate_awaited`, by a client, it calls `verify_certificate`, before which
 /// nothing goes on: on macOS and Windows that may wait for the network, so a program with tasks calls it by `Tasks.blocking`.
-export struct Connection { pub core: ConnectionCore<State>, pub deframer_buffer: DeframerVecBuffer }
+export struct Connection<A: Alloc = Heap> {
+    pub core: ConnectionCore<State<A>, A>,
+    pub deframer_buffer: DeframerVecBuffer<A>,
+}
 
-impl Connection {
+impl<A: Alloc> Connection<A> {
     /// The side of a client, whose hello is there to be sent. It offers to speak `protocols`, such as `h2` and `http/1.1`, the
     /// first of them before the others. A name has 1 to 255 bytes.
     export fn client{Clock, Random}(
-        heap: Heap,
+        alloc: A,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
-    ) -> Result<Connection, OutOfMemory> from config {
-        mut common_state = CommonState.new(heap, .Client, protocols)?
-        let state = ClientHelloInput.new(heap, server_name, config)?
-            .start_handshake(&mut common_state)?
-        Connection.new(heap, .Client(state.move()), common_state.move())
+    ) -> Result<Connection<A>, OutOfMemory> from (alloc, config) {
+        mut common_state = CommonState.new(alloc, .Client, protocols)?
+        let state = ClientHelloInput.new(alloc, server_name, config)?
+            .start_handshake(config, &mut common_state)?
+        Connection.new(alloc, .Client(config:, state: state.move()), common_state.move())
     }
 
     /// The side of a server, which waits for the hello of a client. The first of `protocols` that the client offers is spoken, and a
     /// client that offers others alone is refused, unless there are none here.
     export fn server(
-        heap: Heap,
+        alloc: A,
         config: &ServerConfig,
         protocols: &[&Str],
-    ) -> Result<Connection, OutOfMemory> from config {
-        let state = ServerState.ExpectClientHello(ExpectClientHello.new(heap, config))
-        Connection.new(heap, .Server(state.move()), CommonState.new(heap, .Server, protocols)?)
+    ) -> Result<Connection<A>, OutOfMemory> from (alloc, config) {
+        let state = ServerState.ExpectClientHello(ExpectClientHello.new(alloc))
+        Connection.new(
+            alloc,
+            .Server(config:, state: state.move()),
+            CommonState.new(alloc, .Server, protocols)?,
+        )
     }
 
-    fn new(heap: Heap, state: State, common_state: CommonState) -> Result<Connection, OutOfMemory> {
+    fn new(
+        alloc: A,
+        state: State<A>,
+        common_state: CommonState<A>,
+    ) -> Result<Connection<A>, OutOfMemory> {
         Ok(
             Connection(
                 core: ConnectionCore.new(state.move(), common_state.move())?,
-                deframer_buffer: DeframerVecBuffer.new(heap),
+                deframer_buffer: DeframerVecBuffer.new(alloc),
             ),
         )
     }
@@ -543,20 +555,17 @@ impl Connection {
 
     /// Whether the certificate of the other side is to be looked at before anything else.
     export fn is_certificate_awaited(self: &Self) -> bool {
-        self.core.state.is_verdict_awaited()
+        self.core.state.awaited_verdict() is Some(_)
     }
 
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
     export fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
-        self.verify_certificate_within(NETWORK_TIME_MAX)
-    }
-
-    /// The same, where Windows gives up what it asks the network once that took `time`.
-    pub fn verify_certificate_within{Clock, Random}(
-        self: &mut Self,
-        time: Duration,
-    ) -> Result<(), Error> {
-        self.core.verify_certificate(time)
+        self.core.check_error()?
+        let verdict = match self.core.trust_question() {
+            Ok(question) => question.ask(Clock.time(), NETWORK_TIME_MAX),
+            Err(error) => Err(error),
+        }
+        self.core.handle_verdict(verdict)
     }
 
     /// The bytes to send to the other side, of which `sent` tells how many were.
@@ -603,10 +612,10 @@ impl Connection {
 
     /// The certificates that the other side showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc>(
+    export fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
         self.core.common_state.peer_certificates(alloc)
     }
 

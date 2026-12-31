@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/handshake.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/macros.rs
 
+use core.alloc.Alloc
 use enums.{CipherSuite, HandshakeType, ProtocolVersion, SignatureScheme}
 use error.InvalidMessage
 use msgs.base.{MaybeEmpty, NonEmpty, Payload, PayloadU16, PayloadU24, PayloadU8}
@@ -17,28 +18,22 @@ use server_name.{DnsName, ServerName}
 use std.random.Random
 
 /// An extension that a message may have.
-trait Slot {
-    fn is_used(self: &Self) -> bool
-
-    fn encode_to(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory>
+trait Slot<A: Alloc> {
+    fn encode_to(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory>
 
     /// Whether it was not there yet: `false` where it was read before.
-    fn read_once(self: &mut Self, r: &mut Reader) -> Result<bool, InvalidMessage>
+    fn read_once(self: &mut Self, r: &mut Reader<A>) -> Result<bool, InvalidMessage>
 }
 
-impl<T: Codec> Slot for Option<T> {
-    fn is_used(self: &Self) -> bool {
-        self is Some(_)
-    }
-
-    fn encode_to(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<T: Codec<A>, A: Alloc> Slot<A> for Option<T> {
+    fn encode_to(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         if self is Some(value) {
             value.encode(bytes)?
         }
         Ok(())
     }
 
-    fn read_once(self: &mut Self, r: &mut Reader) -> Result<bool, InvalidMessage> {
+    fn read_once(self: &mut Self, r: &mut Reader<A>) -> Result<bool, InvalidMessage> {
         if self is Some(_) {
             return Ok(false)
         }
@@ -52,10 +47,54 @@ pub trait ExtensionStruct {
     /// The type of the extension that a field holds, and `None` for a field that holds none.
     fn type_of(field: &Str) -> Option<ExtensionType>
 
+    /// The types of the extensions that are there.
+    fn collect_used<A: Alloc>(self: &Self, alloc: A) -> Result<Vec<ExtensionType, A>, OutOfMemory> {
+        mut r = Vec<ExtensionType>.new(alloc)
+        comptime for f in Self.fields {
+            comptime if Self.type_of(f.name) is Some(_) {
+                if Self.type_of(f.name) is Some(typ) && self.field<f.name>() is Some(_) {
+                    r.push(typ)?
+                }
+            }
+        }
+        Ok(r.move())
+    }
+
+    /// Whether every extension that is there is in `allowed`.
+    fn only_contains(self: &Self, allowed: &[ExtensionType]) -> bool {
+        comptime for f in Self.fields {
+            comptime if Self.type_of(f.name) is Some(_) {
+                if Self.type_of(f.name) is Some(typ) &&
+                        self.field<f.name>() is Some(_) &&
+                        !allowed.contains(&typ) {
+                    return false
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether any of `exts` is there.
+    fn contains_any(self: &Self, exts: &[ExtensionType]) -> bool {
+        comptime for f in Self.fields {
+            comptime if Self.type_of(f.name) is Some(_) {
+                if Self.type_of(f.name) is Some(typ) &&
+                        self.field<f.name>() is Some(_) &&
+                        exts.contains(&typ) {
+                    return true
+                }
+            }
+        }
+        false
+    }
+}
+
+/// How the extensions of a message are read and written. It is apart from what asks for no memory, as nothing would state an `A` there.
+trait ExtensionCodec<A: Alloc>: ExtensionStruct {
     /// Reads one extension, `typ`, and whether it is one that has a field here. The type is checked by the caller where it has none.
     fn read_one(
         self: &mut Self,
-        r: &mut Reader,
+        r: &mut Reader<A>,
     ) -> Result<(typ: ExtensionType, known: bool), InvalidMessage> {
         let typ = ExtensionType.read(r)?
         let len = usize.from(u16.read(r)?)
@@ -78,11 +117,11 @@ pub trait ExtensionStruct {
     fn encode_one(
         self: &Self,
         typ: ExtensionType,
-        output: &mut Vec<u8>,
+        output: &mut Vec<u8, A>,
     ) -> Result<(), OutOfMemory> {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) == Some(typ) && self.field<f.name>().is_used() {
+                if Self.type_of(f.name) == Some(typ) && self.field<f.name>() is Some(_) {
                     typ.encode(output)?
                     let body = LengthPrefixedBuffer.new(.U16, output)?
                     self.field<f.name>().encode_to(body.buf)?
@@ -93,7 +132,7 @@ pub trait ExtensionStruct {
     }
 
     /// Encodes every extension that is there, in the order of the fields, with the length of all before them.
-    fn encode_all(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+    fn encode_all(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let extensions = LengthPrefixedBuffer.new(.U16, bytes)?
         comptime for f in Self.fields {
             if Self.type_of(f.name) is Some(typ) {
@@ -101,47 +140,6 @@ pub trait ExtensionStruct {
             }
         }
         Ok(())
-    }
-
-    /// The types of the extensions that are there.
-    fn collect_used(self: &Self, heap: Heap) -> Result<Vec<ExtensionType>, OutOfMemory> {
-        mut r = Vec<ExtensionType>.new(heap)
-        comptime for f in Self.fields {
-            comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) is Some(typ) && self.field<f.name>().is_used() {
-                    r.push(typ)?
-                }
-            }
-        }
-        Ok(r.move())
-    }
-
-    /// Whether every extension that is there is in `allowed`.
-    fn only_contains(self: &Self, allowed: &[ExtensionType]) -> bool {
-        comptime for f in Self.fields {
-            comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>().is_used() &&
-                        !allowed.contains(&typ) {
-                    return false
-                }
-            }
-        }
-        true
-    }
-
-    /// Whether any of `exts` is there.
-    fn contains_any(self: &Self, exts: &[ExtensionType]) -> bool {
-        comptime for f in Self.fields {
-            comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>().is_used() &&
-                        exts.contains(&typ) {
-                    return true
-                }
-            }
-        }
-        false
     }
 }
 
@@ -158,12 +156,12 @@ pub comptime HELLO_RETRY_REQUEST_RANDOM: HelloRandom = HelloRandom(
 
 comptime ZERO_RANDOM: HelloRandom = HelloRandom(bytes: Array<u8, 32>.filled(0))
 
-impl Codec for HelloRandom {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for HelloRandom {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         bytes.push_all(&self.bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let bytes = r.take(32) else { fail .MissingData }
         mut opaque = Array<u8, 32>.filled(0)
         opaque.as_mut_slice().copy_from(bytes)
@@ -197,13 +195,13 @@ impl Eq for SessionId {
     }
 }
 
-impl Codec for SessionId {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for SessionId {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         bytes.push(u8.from(self.len))?
         bytes.push_all(self.as_slice())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let len = usize.from(u8.read(r)?)
         if len > 32 {
             fail .TrailingData
@@ -240,8 +238,8 @@ impl SessionId {
 @derive(Copy)
 pub struct SupportedEcPointFormats { pub uncompressed: bool }
 
-impl Codec for SupportedEcPointFormats {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for SupportedEcPointFormats {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let inner = LengthPrefixedBuffer.new(EcPointFormat.size_len(), bytes)?
 
         if self.uncompressed {
@@ -250,7 +248,7 @@ impl Codec for SupportedEcPointFormats {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         mut uncompressed = false
 
         for pf in TlsListIter<EcPointFormat>.new(r)? {
@@ -264,9 +262,9 @@ impl Codec for SupportedEcPointFormats {
 }
 
 /// RFC6066: `ServerName server_name_list<1..2^16-1>`
-pub enum ServerNamePayload {
+pub enum ServerNamePayload<A: Alloc = Heap> {
     /// A successfully decoded name:
-    SingleDnsName(name: String),
+    SingleDnsName(name: String<A>),
 
     /// A DNS name which was actually an IP address
     IpAddress,
@@ -285,8 +283,8 @@ comptime SERVER_NAMES: ListLength = .NonZeroU16(.IllegalEmptyList)
 /// - the spec (RFC6066) disallows multiple names for a given name type
 /// - name types other than ServerNameType::HostName are not defined, and they and any data
 ///   that follows them cannot be skipped over.
-impl Codec for ServerNamePayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerNamePayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let server_name_list = LengthPrefixedBuffer.new(SERVER_NAMES, bytes)?
 
         if self is .SingleDnsName(name) {
@@ -298,22 +296,22 @@ impl Codec for ServerNamePayload {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut found: Option<ServerNamePayload> = None
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut found: Option<ServerNamePayload<A>> = None
 
-        let heap = r.heap
+        let alloc = r.alloc
         let len = SERVER_NAMES.read(r)?
         mut sub = r.sub(len)?
 
         while sub.any_left() {
             if ServerNameType.read(&mut sub)? is .HostName {
-                let raw = PayloadU16<NonEmpty>.read(&mut sub)?
+                let raw = PayloadU16<NonEmpty, A>.read(&mut sub)?
                 // "The ServerNameList MUST NOT contain more than one name of the same name_type."
                 // - RFC6066
                 if found is Some(_) {
                     fail .InvalidServerName
                 }
-                found = Some(host_name(heap, &raw.bytes)?)
+                found = Some(host_name(alloc, &raw.bytes)?)
             } else {
                 // Consume remainder of extension bytes.  Since the length of the item is
                 // unknown, we cannot tell if there is a following item.
@@ -327,46 +325,46 @@ impl Codec for ServerNamePayload {
 }
 
 /// rustls' `HostNamePayload`.
-fn host_name(heap: Heap, raw: &[u8]) -> Result<ServerNamePayload, OutOfMemory> {
+fn host_name<A: Alloc>(alloc: A, raw: &[u8]) -> Result<ServerNamePayload<A>, OutOfMemory> {
     let text = Str.from_bytes(raw) else { return Ok(.Invalid) }
     match ServerName.parse(text) {
-        Ok(.DnsName(name)) => Ok(.SingleDnsName(String.from(heap, name.as_str())?)),
+        Ok(.DnsName(name)) => Ok(.SingleDnsName(String.from(alloc, name.as_str())?)),
         Ok(.IpAddress(_)) => Ok(.IpAddress),
         Err(_) => Ok(.Invalid),
     }
 }
 
-impl ServerNamePayload {
-    pub fn of(heap: Heap, name: DnsName) -> Result<ServerNamePayload, OutOfMemory> {
-        Ok(ServerNamePayload.SingleDnsName(String.from(heap, name.as_str())?))
+impl<A: Alloc> ServerNamePayload<A> {
+    pub fn of(alloc: A, name: DnsName) -> Result<ServerNamePayload<A>, OutOfMemory> {
+        Ok(ServerNamePayload.SingleDnsName(String.from(alloc, name.as_str())?))
     }
 }
 
-/// RFC7301: `opaque ProtocolName<1..2^8-1>;`
-pub comptime ProtocolName = PayloadU8<NonEmpty>
-
 /// The name `protocol`, which a program gave.
-pub fn protocol_name(heap: Heap, protocol: &Str) -> Result<ProtocolName, OutOfMemory> {
+pub fn protocol_name<A: Alloc>(
+    alloc: A,
+    protocol: &Str,
+) -> Result<PayloadU8<NonEmpty, A>, OutOfMemory> {
     assert(protocol.len() > 0)
     assert(protocol.len() <= 255)
-    Ok(ProtocolName.new(Vec.from_slice(heap, protocol.as_bytes())?))
+    Ok(PayloadU8<NonEmpty>.new(Vec.from_slice(alloc, protocol.as_bytes())?))
 }
 
 /// RFC7301 encodes a single protocol name as `Vec<ProtocolName>`
-pub struct SingleProtocolName { pub name: ProtocolName }
+pub struct SingleProtocolName<A: Alloc = Heap> { pub name: PayloadU8<NonEmpty, A> }
 
 /// RFC7301: `ProtocolName protocol_name_list<2..2^16-1>`
-impl Codec for SingleProtocolName {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
-        let body = LengthPrefixedBuffer.new(ProtocolName.size_len(), bytes)?
+impl<A: Alloc> Codec<A> for SingleProtocolName<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
+        let body = LengthPrefixedBuffer.new(PayloadU8<NonEmpty, A>.size_len(), bytes)?
         self.name.encode(body.buf)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let len = ProtocolName.size_len().read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let len = PayloadU8<NonEmpty, A>.size_len().read(r)?
         mut sub = r.sub(len)?
 
-        let name = ProtocolName.read(&mut sub)?
+        let name = PayloadU8<NonEmpty, A>.read(&mut sub)?
 
         sub.expect_empty()?
         Ok(SingleProtocolName(name: name.move()))
@@ -374,114 +372,111 @@ impl Codec for SingleProtocolName {
 }
 
 // --- TLS 1.3 Key shares ---
-pub struct KeyShareEntry { pub group: NamedGroup, pub payload: PayloadU16<NonEmpty> }
+pub struct KeyShareEntry<A: Alloc = Heap> {
+    pub group: NamedGroup,
+    pub payload: PayloadU16<NonEmpty, A>,
+}
 
-impl KeyShareEntry {
+impl<A: Alloc> KeyShareEntry<A> {
     pub fn new(
-        heap: Heap,
+        alloc: A,
         group: NamedGroup,
         payload: &[u8],
-    ) -> Result<KeyShareEntry, OutOfMemory> {
-        Ok(KeyShareEntry(group:, payload: PayloadU16.new(Vec.from_slice(heap, payload)?)))
+    ) -> Result<KeyShareEntry<A>, OutOfMemory> {
+        Ok(KeyShareEntry(group:, payload: PayloadU16.new(Vec.from_slice(alloc, payload)?)))
     }
 }
 
-impl Codec for KeyShareEntry {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for KeyShareEntry<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.group.encode(bytes)?
         self.payload.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let group = NamedGroup.read(r)?
         Ok(KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?))
     }
 }
 
 // --- TLS 1.3 PresharedKey offers ---
-pub struct PresharedKeyIdentity {
+pub struct PresharedKeyIdentity<A: Alloc = Heap> {
     /// RFC8446: `opaque identity<1..2^16-1>;`
-    pub identity: PayloadU16<NonEmpty>,
+    pub identity: PayloadU16<NonEmpty, A>,
     pub obfuscated_ticket_age: u32,
 }
 
-impl Codec for PresharedKeyIdentity {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for PresharedKeyIdentity<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.identity.encode(bytes)?
         self.obfuscated_ticket_age.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let identity = PayloadU16<NonEmpty>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let identity = PayloadU16<NonEmpty, A>.read(r)?
         Ok(PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?))
     }
 }
 
 /// RFC8446: `PskIdentity identities<7..2^16-1>;`
-impl TlsListElement for PresharedKeyIdentity {
+impl<A: Alloc> TlsListElement for PresharedKeyIdentity<A> {
     fn size_len() -> ListLength {
         ListLength.NonZeroU16(.IllegalEmptyList)
     }
 }
 
-/// RFC8446: `opaque PskBinderEntry<32..255>;`
-pub comptime PresharedKeyBinder = PayloadU8<NonEmpty>
-
-pub struct PresharedKeyOffer {
-    pub identities: Vec<PresharedKeyIdentity>,
-    pub binders: Vec<PresharedKeyBinder>,
+pub struct PresharedKeyOffer<A: Alloc = Heap> {
+    pub identities: Vec<PresharedKeyIdentity<A>, A>,
+    pub binders: Vec<PayloadU8<NonEmpty, A>, A>,
 }
 
-impl PresharedKeyOffer {
+impl<A: Alloc> PresharedKeyOffer<A> {
     /// Make a new one with one entry.
     pub fn new(
-        heap: Heap,
-        id: PresharedKeyIdentity,
-        binder: PresharedKeyBinder,
-    ) -> Result<PresharedKeyOffer, OutOfMemory> {
+        alloc: A,
+        id: PresharedKeyIdentity<A>,
+        binder: PayloadU8<NonEmpty, A>,
+    ) -> Result<PresharedKeyOffer<A>, OutOfMemory> {
         Ok(
             PresharedKeyOffer(
-                identities: Vec.from(heap, [id.move()])?,
-                binders: Vec.from(heap, [binder.move()])?,
+                identities: Vec.from(alloc, [id.move()])?,
+                binders: Vec.from(alloc, [binder.move()])?,
             ),
         )
     }
 }
 
-impl Codec for PresharedKeyOffer {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for PresharedKeyOffer<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.identities.encode(bytes)?
         self.binders.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let identities = Vec<PresharedKeyIdentity>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let identities = Vec<PresharedKeyIdentity<A>, A>.read(r)?
         Ok(
             PresharedKeyOffer(
                 identities: identities.move(),
-                binders: Vec<PresharedKeyBinder>.read(r)?,
+                binders: Vec<PayloadU8<NonEmpty, A>>.read(r)?,
             ),
         )
     }
 }
 
-/// --- RFC6066 certificate status request ---
-pub comptime ResponderId = PayloadU16<MaybeEmpty>
-
-pub struct OcspCertificateStatusRequest {
-    pub responder_ids: Vec<ResponderId>,
-    pub extensions: PayloadU16,
+pub struct OcspCertificateStatusRequest<A: Alloc = Heap> {
+    pub responder_ids: Vec<PayloadU16<MaybeEmpty, A>, A>,
+    pub extensions: PayloadU16<MaybeEmpty, A>,
 }
 
-impl Codec for OcspCertificateStatusRequest {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for OcspCertificateStatusRequest<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         CertificateStatusType.Ocsp.encode(bytes)?
         self.responder_ids.encode(bytes)?
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let responder_ids = Vec<ResponderId>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let responder_ids = Vec<PayloadU16<MaybeEmpty, A>, A>.read(r)?
         Ok(
             OcspCertificateStatusRequest(
                 responder_ids: responder_ids.move(),
@@ -491,13 +486,13 @@ impl Codec for OcspCertificateStatusRequest {
     }
 }
 
-pub enum CertificateStatusRequest {
-    Ocsp(request: OcspCertificateStatusRequest),
-    Unknown(typ: CertificateStatusType, payload: Payload),
+pub enum CertificateStatusRequest<A: Alloc = Heap> {
+    Ocsp(request: OcspCertificateStatusRequest<A>),
+    Unknown(typ: CertificateStatusType, payload: Payload<A>),
 }
 
-impl Codec for CertificateStatusRequest {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateStatusRequest<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         match self {
             .Ocsp(r) => r.encode(bytes)?,
             .Unknown(typ:, payload:) => {
@@ -508,7 +503,7 @@ impl Codec for CertificateStatusRequest {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let typ = CertificateStatusType.read(r)?
 
         if typ is .Ocsp {
@@ -518,12 +513,12 @@ impl Codec for CertificateStatusRequest {
     }
 }
 
-impl CertificateStatusRequest {
-    pub fn build_ocsp(heap: Heap) -> CertificateStatusRequest {
+impl<A: Alloc> CertificateStatusRequest<A> {
+    pub fn build_ocsp(alloc: A) -> CertificateStatusRequest<A> {
         CertificateStatusRequest.Ocsp(
             OcspCertificateStatusRequest(
-                responder_ids: Vec.new(heap),
-                extensions: PayloadU16.new(Vec.new(heap)),
+                responder_ids: Vec.new(alloc),
+                extensions: PayloadU16.new(Vec.new(alloc)),
             ),
         )
     }
@@ -533,8 +528,8 @@ impl CertificateStatusRequest {
 @derive(Copy)
 pub struct PskKeyExchangeModes { pub psk_dhe: bool, pub psk: bool }
 
-impl Codec for PskKeyExchangeModes {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for PskKeyExchangeModes {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let inner = LengthPrefixedBuffer.new(PskKeyExchangeMode.size_len(), bytes)?
         if self.psk_dhe {
             PskKeyExchangeMode.PskDheKe.encode(inner.buf)?
@@ -545,7 +540,7 @@ impl Codec for PskKeyExchangeModes {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         mut psk_dhe = false
         mut psk = false
 
@@ -562,7 +557,7 @@ impl Codec for PskKeyExchangeModes {
 }
 
 /// RFC8446: `KeyShareEntry client_shares<0..2^16-1>;`
-impl TlsListElement for KeyShareEntry {
+impl<A: Alloc> TlsListElement for KeyShareEntry<A> {
     fn size_len() -> ListLength {
         ListLength.U16
     }
@@ -576,8 +571,8 @@ impl TlsListElement for KeyShareEntry {
 @derive(Copy)
 pub struct SupportedProtocolVersions { pub tls13: bool, pub tls12: bool }
 
-impl Codec for SupportedProtocolVersions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for SupportedProtocolVersions {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let inner = LengthPrefixedBuffer.new(ProtocolVersion.size_len(), bytes)?
         if self.tls13 {
             ProtocolVersion.Tls13.encode(inner.buf)?
@@ -588,7 +583,7 @@ impl Codec for SupportedProtocolVersions {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         mut tls12 = false
         mut tls13 = false
 
@@ -605,33 +600,33 @@ impl Codec for SupportedProtocolVersions {
 }
 
 /// A representation of extensions present in a `ClientHello` message
-pub struct ClientExtensions {
+pub struct ClientExtensions<A: Alloc = Heap> {
     /// Requested server name indication (RFC6066)
-    pub server_name: Option<ServerNamePayload>,
+    pub server_name: Option<ServerNamePayload<A>>,
 
     /// Certificate status is requested (RFC6066)
-    pub certificate_status_request: Option<CertificateStatusRequest>,
+    pub certificate_status_request: Option<CertificateStatusRequest<A>>,
 
     /// Supported groups (RFC4492/RFC8446)
-    pub named_groups: Option<Vec<NamedGroup>>,
+    pub named_groups: Option<Vec<NamedGroup, A>>,
 
     /// Supported EC point formats (RFC4492)
     pub ec_point_formats: Option<SupportedEcPointFormats>,
 
     /// Supported signature schemes (RFC5246/RFC8446)
-    pub signature_schemes: Option<Vec<SignatureScheme>>,
+    pub signature_schemes: Option<Vec<SignatureScheme, A>>,
 
     /// Offered ALPN protocols (RFC6066)
-    pub protocols: Option<Vec<ProtocolName>>,
+    pub protocols: Option<Vec<PayloadU8<NonEmpty, A>, A>>,
 
     /// Extended master secret is requested (RFC7627)
     pub extended_master_secret_request: Option<()>,
 
     /// Session ticket offer or request (RFC5077/RFC8446)
-    pub session_ticket: Option<ClientSessionTicket>,
+    pub session_ticket: Option<ClientSessionTicket<A>>,
 
     /// Offered preshared keys (RFC8446)
-    pub preshared_key_offer: Option<PresharedKeyOffer>,
+    pub preshared_key_offer: Option<PresharedKeyOffer<A>>,
 
     /// Early data is requested (RFC8446)
     pub early_data_request: Option<()>,
@@ -640,25 +635,27 @@ pub struct ClientExtensions {
     pub supported_versions: Option<SupportedProtocolVersions>,
 
     /// Stateless HelloRetryRequest cookie (RFC8446)
-    pub cookie: Option<PayloadU16<NonEmpty>>,
+    pub cookie: Option<PayloadU16<NonEmpty, A>>,
 
     /// Offered preshared key modes (RFC8446)
     pub preshared_key_modes: Option<PskKeyExchangeModes>,
 
     /// Certificate authority names (RFC8446)
-    pub certificate_authority_names: Option<Vec<DistinguishedName>>,
+    pub certificate_authority_names: Option<Vec<PayloadU16<NonEmpty, A>, A>>,
 
     /// Offered key exchange shares (RFC8446)
-    pub key_shares: Option<Vec<KeyShareEntry>>,
+    pub key_shares: Option<Vec<KeyShareEntry<A>, A>>,
 
     /// Secure renegotiation (RFC5746)
-    pub renegotiation_info: Option<PayloadU8>,
+    pub renegotiation_info: Option<PayloadU8<MaybeEmpty, A>>,
 
     /// Randomize encoding order of extensions.
     pub order_seed: u16,
 }
 
-impl ExtensionStruct for ClientExtensions {
+impl<A: Alloc> ExtensionCodec<A> for ClientExtensions<A> { }
+
+impl<A: Alloc> ExtensionStruct for ClientExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "server_name" => Some(.ServerName),
@@ -682,10 +679,15 @@ impl ExtensionStruct for ClientExtensions {
     }
 }
 
-impl ClientExtensions {
-    comptime FIELD_COUNT: usize = Self.fields.len()
+/// As many as there are on any allocator.
+comptime CLIENT_EXTENSION_COUNT_MAX: usize = field_count<ClientExtensions>()
 
-    pub fn empty() -> ClientExtensions {
+fn field_count<T>() -> usize {
+    T.fields.len()
+}
+
+impl<A: Alloc> ClientExtensions<A> {
+    pub fn empty() -> ClientExtensions<A> {
         ClientExtensions(
             server_name: None,
             certificate_status_request: None,
@@ -710,15 +712,15 @@ impl ClientExtensions {
     /// The extensions that are there into `bytes`: those that may stand anywhere in an order by `order_seed`, and last that which must be.
     ///
     /// We are free to randomize the order of the others, which prevents servers and middleboxes from relying on it.
-    fn encode_in_order(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
-        mut order = Array<(key: u32, ext: ExtensionType), Self.FIELD_COUNT>.filled(
+    fn encode_in_order(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
+        mut order = Array<(key: u32, ext: ExtensionType), CLIENT_EXTENSION_COUNT_MAX>.filled(
             (key: 0, ext: .PreSharedKey),
         )
         mut count = 0_usize
         comptime for f in Self.fields {
-            comptime if ClientExtensions.type_of(f.name) is Some(_) {
-                if ClientExtensions.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>().is_used() &&
+            comptime if ClientExtensions<A>.type_of(f.name) is Some(_) {
+                if Self.type_of(f.name) is Some(typ) &&
+                        self.field<f.name>() is Some(_) &&
                         typ != .PreSharedKey {
                     let seed = (u32.from(self.order_seed) << 16) | u32.from(typ.number())
                     order[count] = (key: low_quality_integer_hash(seed), ext: typ)
@@ -735,8 +737,8 @@ impl ClientExtensions {
     }
 }
 
-impl Codec for ClientExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ClientExtensions<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         // extensions length can be absent if no extensions
         let start = bytes.len()
         {
@@ -749,15 +751,15 @@ impl Codec for ClientExtensions {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut out = ClientExtensions.empty()
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut out = ClientExtensions<A>.empty()
 
         // extensions length can be absent if no extensions
         if !r.any_left() {
             return Ok(out.move())
         }
 
-        mut checker = DuplicateExtensionChecker.new(r.heap)
+        mut checker = DuplicateExtensionChecker.new(r.alloc)
 
         let len = usize.from(u16.read(r)?)
         mut sub = r.sub(len)?
@@ -778,10 +780,10 @@ impl Codec for ClientExtensions {
     }
 }
 
-pub enum ClientSessionTicket { Request, Offer(ticket: Payload) }
+pub enum ClientSessionTicket<A: Alloc = Heap> { Request, Offer(ticket: Payload<A>) }
 
-impl Codec for ClientSessionTicket {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ClientSessionTicket<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         match self {
             .Request => { },
             .Offer(p) => p.encode(bytes)?,
@@ -789,7 +791,7 @@ impl Codec for ClientSessionTicket {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if r.left() == 0 {
             return Ok(.Request)
         }
@@ -798,7 +800,7 @@ impl Codec for ClientSessionTicket {
 }
 
 /// A representation of extensions present in a `ServerHello` or `EncryptedExtensions` message
-pub struct ServerExtensions {
+pub struct ServerExtensions<A: Alloc = Heap> {
     /// Supported EC point formats (RFC4492)
     pub ec_point_formats: Option<SupportedEcPointFormats>,
 
@@ -807,13 +809,13 @@ pub struct ServerExtensions {
 
     /// Session ticket acknowledgement (RFC5077)
     pub session_ticket_ack: Option<()>,
-    pub renegotiation_info: Option<PayloadU8>,
+    pub renegotiation_info: Option<PayloadU8<MaybeEmpty, A>>,
 
     /// Selected ALPN protocol (RFC7301)
-    pub selected_protocol: Option<SingleProtocolName>,
+    pub selected_protocol: Option<SingleProtocolName<A>>,
 
     /// Key exchange server share (RFC8446)
-    pub key_share: Option<KeyShareEntry>,
+    pub key_share: Option<KeyShareEntry<A>>,
 
     /// Selected preshared key index (RFC8446)
     pub preshared_key: Option<u16>,
@@ -831,10 +833,12 @@ pub struct ServerExtensions {
     pub early_data_ack: Option<()>,
 
     /// The types of those that have no field here.
-    pub unknown_extensions: Set<u16>,
+    pub unknown_extensions: Set<u16, A>,
 }
 
-impl ExtensionStruct for ServerExtensions {
+impl<A: Alloc> ExtensionCodec<A> for ServerExtensions<A> { }
+
+impl<A: Alloc> ExtensionStruct for ServerExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "ec_point_formats" => Some(.EcPointFormats),
@@ -853,8 +857,8 @@ impl ExtensionStruct for ServerExtensions {
     }
 }
 
-impl ServerExtensions {
-    pub fn empty(heap: Heap) -> ServerExtensions {
+impl<A: Alloc> ServerExtensions<A> {
+    pub fn empty(alloc: A) -> ServerExtensions<A> {
         ServerExtensions(
             ec_point_formats: None,
             server_name_ack: None,
@@ -867,19 +871,19 @@ impl ServerExtensions {
             certificate_status_request_ack: None,
             selected_version: None,
             early_data_ack: None,
-            unknown_extensions: Set.new(heap),
+            unknown_extensions: Set.new(alloc),
         )
     }
 }
 
-impl Codec for ServerExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerExtensions<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut out = ServerExtensions.empty(r.heap)
-        mut checker = DuplicateExtensionChecker.new(r.heap)
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut out = ServerExtensions.empty(r.alloc)
+        mut checker = DuplicateExtensionChecker.new(r.alloc)
 
         let len = usize.from(u16.read(r)?)
         mut sub = r.sub(len)?
@@ -896,22 +900,22 @@ impl Codec for ServerExtensions {
     }
 }
 
-pub struct ClientHelloPayload {
+pub struct ClientHelloPayload<A: Alloc = Heap> {
     pub client_version: ProtocolVersion,
     pub random: HelloRandom,
     pub session_id: SessionId,
-    pub cipher_suites: Vec<CipherSuite>,
-    pub compression_methods: Vec<Compression>,
-    pub extensions: ClientExtensions,
+    pub cipher_suites: Vec<CipherSuite, A>,
+    pub compression_methods: Vec<Compression, A>,
+    pub extensions: ClientExtensions<A>,
 }
 
-impl ClientHelloPayload {
+impl<A: Alloc> ClientHelloPayload<A> {
     pub fn has_keyshare_extension_with_duplicates(
         self: &Self,
-        heap: Heap,
+        alloc: A,
     ) -> Result<bool, OutOfMemory> {
         if &self.extensions.key_shares is Some(entries) {
-            mut seen = Set<u16>.new(heap)
+            mut seen = Set<u16>.new(alloc)
             for kse in entries {
                 if !seen.insert(kse.group.number())? {
                     return Ok(true)
@@ -922,8 +926,8 @@ impl ClientHelloPayload {
     }
 }
 
-impl Codec for ClientHelloPayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ClientHelloPayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.client_version.encode(bytes)?
         self.random.encode(bytes)?
         self.session_id.encode(bytes)?
@@ -932,13 +936,13 @@ impl Codec for ClientHelloPayload {
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let client_version = ProtocolVersion.read(r)?
         let random = HelloRandom.read(r)?
         let session_id = SessionId.read(r)?
-        let cipher_suites = Vec<CipherSuite>.read(r)?
-        let compression_methods = Vec<Compression>.read(r)?
-        let extensions = ClientExtensions.read(r)?
+        let cipher_suites = Vec<CipherSuite, A>.read(r)?
+        let compression_methods = Vec<Compression, A>.read(r)?
+        let extensions = ClientExtensions<A>.read(r)?
         r.expect_empty()?
 
         Ok(
@@ -955,18 +959,20 @@ impl Codec for ClientHelloPayload {
 }
 
 /// A representation of extensions present in a `HelloRetryRequest` message
-pub struct HelloRetryRequestExtensions {
+pub struct HelloRetryRequestExtensions<A: Alloc = Heap> {
     /// (RFC8446)
     pub key_share: Option<NamedGroup>,
 
     /// (RFC8446)
-    pub cookie: Option<PayloadU16<NonEmpty>>,
+    pub cookie: Option<PayloadU16<NonEmpty, A>>,
 
     /// (RFC8446)
     pub supported_versions: Option<ProtocolVersion>,
 }
 
-impl ExtensionStruct for HelloRetryRequestExtensions {
+impl<A: Alloc> ExtensionCodec<A> for HelloRetryRequestExtensions<A> { }
+
+impl<A: Alloc> ExtensionStruct for HelloRetryRequestExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "key_share" => Some(.KeyShare),
@@ -977,13 +983,13 @@ impl ExtensionStruct for HelloRetryRequestExtensions {
     }
 }
 
-impl Codec for HelloRetryRequestExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for HelloRetryRequestExtensions<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut out = HelloRetryRequestExtensions(
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut out: HelloRetryRequestExtensions<A> = HelloRetryRequestExtensions(
             key_share: None,
             cookie: None,
             supported_versions: None,
@@ -1002,15 +1008,15 @@ impl Codec for HelloRetryRequestExtensions {
     }
 }
 
-pub struct HelloRetryRequest {
+pub struct HelloRetryRequest<A: Alloc = Heap> {
     pub legacy_version: ProtocolVersion,
     pub session_id: SessionId,
     pub cipher_suite: CipherSuite,
-    pub extensions: HelloRetryRequestExtensions,
+    pub extensions: HelloRetryRequestExtensions<A>,
 }
 
-impl Codec for HelloRetryRequest {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for HelloRetryRequest<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.legacy_version.encode(bytes)?
         HELLO_RETRY_REQUEST_RANDOM.encode(bytes)?
         self.session_id.encode(bytes)?
@@ -1020,7 +1026,7 @@ impl Codec for HelloRetryRequest {
     }
 
     /// The version is read by the caller, before it is known to be one.
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let session_id = SessionId.read(r)?
         let cipher_suite = CipherSuite.read(r)?
         let compression = Compression.read(r)?
@@ -1040,17 +1046,17 @@ impl Codec for HelloRetryRequest {
     }
 }
 
-pub struct ServerHelloPayload {
+pub struct ServerHelloPayload<A: Alloc = Heap> {
     pub legacy_version: ProtocolVersion,
     pub random: HelloRandom,
     pub session_id: SessionId,
     pub cipher_suite: CipherSuite,
     pub compression_method: Compression,
-    pub extensions: ServerExtensions,
+    pub extensions: ServerExtensions<A>,
 }
 
-impl Codec for ServerHelloPayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerHelloPayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.legacy_version.encode(bytes)?
         self.random.encode(bytes)?
         self.session_id.encode(bytes)?
@@ -1060,7 +1066,7 @@ impl Codec for ServerHelloPayload {
     }
 
     /// minus version and random, which have already been read.
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let session_id = SessionId.read(r)?
         let suite = CipherSuite.read(r)?
         let compression = Compression.read(r)?
@@ -1072,7 +1078,7 @@ impl Codec for ServerHelloPayload {
         let extensions = if r.any_left() {
             ServerExtensions.read(r)?
         } else {
-            ServerExtensions.empty(r.heap)
+            ServerExtensions.empty(r.alloc)
         }
         r.expect_empty()?
 
@@ -1089,9 +1095,6 @@ impl Codec for ServerHelloPayload {
     }
 }
 
-/// A certificate, in DER.
-pub comptime CertificateDer = PayloadU24<MaybeEmpty>
-
 /// RFC8446: `CertificateEntry certificate_list<0..2^24-1>;`
 /// RFC5246: `ASN.1Cert certificate_list<0..2^24-1>;`
 comptime CERTIFICATE_LIST: ListLength = .U24(
@@ -1099,13 +1102,14 @@ comptime CERTIFICATE_LIST: ListLength = .U24(
     error: .CertificatePayloadTooLarge,
 )
 
-/// The certificates of a peer, its own first.
-pub comptime CertificateChain = Vec<CertificateDer>
-
-pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> Result<CertificateChain, OutOfMemory> {
-    mut copy = Vec<PayloadU24<MaybeEmpty>>.new(heap)
+/// A copy on `alloc`, wherever the chain itself is.
+pub fn clone_chain<A: Alloc, B: Alloc>(
+    alloc: A,
+    chain: &[PayloadU24<B>],
+) -> Result<Vec<PayloadU24<A>, A>, OutOfMemory> {
+    mut copy = Vec<PayloadU24<A>>.new(alloc)
     for certificate in chain {
-        copy.push(certificate.clone(heap)?)?
+        copy.push(certificate.clone(alloc)?)?
     }
     Ok(copy.move())
 }
@@ -1118,9 +1122,11 @@ pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> Result<CertificateCh
 pub comptime CERTIFICATE_MAX_SIZE_LIMIT = 0x1_0000_usize
 
 /// A representation of extensions present in a TLS1.3 `Certificate` message
-pub struct CertificateExtensions { pub status: Option<CertificateStatus> }
+pub struct CertificateExtensions<A: Alloc = Heap> { pub status: Option<CertificateStatus<A>> }
 
-impl ExtensionStruct for CertificateExtensions {
+impl<A: Alloc> ExtensionCodec<A> for CertificateExtensions<A> { }
+
+impl<A: Alloc> ExtensionStruct for CertificateExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "status" => Some(.StatusRequest),
@@ -1129,13 +1135,13 @@ impl ExtensionStruct for CertificateExtensions {
     }
 }
 
-impl Codec for CertificateExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateExtensions<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut out = CertificateExtensions(status: None)
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut out: CertificateExtensions<A> = CertificateExtensions(status: None)
 
         let len = usize.from(u16.read(r)?)
         mut sub = r.sub(len)?
@@ -1150,70 +1156,76 @@ impl Codec for CertificateExtensions {
     }
 }
 
-pub struct CertificateEntry { pub cert: CertificateDer, pub extensions: CertificateExtensions }
+pub struct CertificateEntry<A: Alloc = Heap> {
+    pub cert: PayloadU24<A>,
+    pub extensions: CertificateExtensions<A>,
+}
 
-impl Codec for CertificateEntry {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateEntry<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.cert.encode(bytes)?
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let cert = CertificateDer.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let cert = PayloadU24<A>.read(r)?
         Ok(CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?))
     }
 }
 
-impl TlsListElement for CertificateEntry {
+impl<A: Alloc> TlsListElement for CertificateEntry<A> {
     fn size_len() -> ListLength {
         CERTIFICATE_LIST
     }
 }
 
-pub struct CertificatePayloadTls13 { pub context: PayloadU8, pub entries: Vec<CertificateEntry> }
+pub struct CertificatePayloadTls13<A: Alloc = Heap> {
+    pub context: PayloadU8<MaybeEmpty, A>,
+    pub entries: Vec<CertificateEntry<A>, A>,
+}
 
-impl Codec for CertificatePayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificatePayloadTls13<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.context.encode(bytes)?
         self.entries.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let context = PayloadU8<MaybeEmpty>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let context = PayloadU8<MaybeEmpty, A>.read(r)?
         Ok(
             CertificatePayloadTls13(
                 context: context.move(),
-                entries: Vec<CertificateEntry>.read(r)?,
+                entries: Vec<CertificateEntry<A>>.read(r)?,
             ),
         )
     }
 }
 
-impl CertificatePayloadTls13 {
+impl<A: Alloc> CertificatePayloadTls13<A> {
     /// A message with these certificates. Nobody asks for one after the handshake, so there is no context to tell what for.
-    pub fn new(
-        heap: Heap,
-        certs: &[CertificateDer],
-    ) -> Result<CertificatePayloadTls13, OutOfMemory> {
-        mut entries = Vec<CertificateEntry>.new(heap)
+    pub fn new<B: Alloc>(
+        alloc: A,
+        certs: &[PayloadU24<B>],
+    ) -> Result<CertificatePayloadTls13<A>, OutOfMemory> {
+        mut entries = Vec<CertificateEntry<A>>.new(alloc)
         for cert in certs {
             entries.push(
                 CertificateEntry(
-                    cert: cert.clone(heap)?,
+                    cert: cert.clone(alloc)?,
                     extensions: CertificateExtensions(status: None),
                 ),
             )?
         }
-        Ok(CertificatePayloadTls13(context: PayloadU8.new(Vec.new(heap)), entries: entries.move()))
+        Ok(CertificatePayloadTls13(context: PayloadU8.new(Vec.new(alloc)), entries: entries.move()))
     }
 
     /// The certificates, and the answer of OCSP that came with the first, empty where none did.
     pub fn into_certificate_chain(
         self: Self,
-        heap: Heap,
-    ) -> Result<(chain: CertificateChain, ocsp: Vec<u8>), OutOfMemory> {
-        mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
-        mut ocsp = Vec<u8>.new(heap)
+        alloc: A,
+    ) -> Result<(chain: Vec<PayloadU24<A>, A>, ocsp: Vec<u8, A>), OutOfMemory> {
+        mut chain = Vec<PayloadU24<A>>.new(alloc)
+        mut ocsp = Vec<u8>.new(alloc)
         for entry in self.entries.move() {
             let CertificateEntry(cert:, extensions:) = entry.move()
             if chain.is_empty() {
@@ -1228,16 +1240,19 @@ impl CertificatePayloadTls13 {
 }
 
 /// The parameters of a server's key exchange. We only support curves by their names.
-pub struct ServerEcdhParams { pub named_group: NamedGroup, pub public: PayloadU8<NonEmpty> }
+pub struct ServerEcdhParams<A: Alloc = Heap> {
+    pub named_group: NamedGroup,
+    pub public: PayloadU8<NonEmpty, A>,
+}
 
-impl Codec for ServerEcdhParams {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerEcdhParams<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         EcCurveType.NamedCurve.encode(bytes)?
         self.named_group.encode(bytes)?
         self.public.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if EcCurveType.read(r)? != .NamedCurve {
             fail .UnsupportedCurveType
         }
@@ -1247,64 +1262,61 @@ impl Codec for ServerEcdhParams {
     }
 }
 
-pub struct ServerKeyExchange { pub params: ServerEcdhParams, pub dss: DigitallySignedStruct }
+pub struct ServerKeyExchange<A: Alloc = Heap> {
+    pub params: ServerEcdhParams<A>,
+    pub dss: DigitallySignedStruct<A>,
+}
 
-impl Codec for ServerKeyExchange {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerKeyExchange<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.params.encode(bytes)?
         self.dss.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let params = ServerEcdhParams.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let params = ServerEcdhParams<A>.read(r)?
         Ok(ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?))
     }
 }
 
-/// A `DistinguishedName` is a `Vec<u8>` wrapped in internal types.
-///
-/// It contains the DER or BER encoded [`Subject` field from RFC 5280](https://datatracker.ietf.org/doc/html/rfc5280#section-4.1.2.6)
-/// for a single certificate.
-///
-/// RFC5246: `opaque DistinguishedName<1..2^16-1>;`
-pub comptime DistinguishedName = PayloadU16<NonEmpty>
-
-pub struct CertificateRequestPayload {
-    pub certtypes: Vec<ClientCertificateType>,
-    pub sigschemes: Vec<SignatureScheme>,
-    pub canames: Vec<DistinguishedName>,
+pub struct CertificateRequestPayload<A: Alloc = Heap> {
+    pub certtypes: Vec<ClientCertificateType, A>,
+    pub sigschemes: Vec<SignatureScheme, A>,
+    pub canames: Vec<PayloadU16<NonEmpty, A>, A>,
 }
 
-impl Codec for CertificateRequestPayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateRequestPayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.certtypes.encode(bytes)?
         self.sigschemes.encode(bytes)?
         self.canames.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let certtypes = Vec<ClientCertificateType>.read(r)?
-        let sigschemes = Vec<SignatureScheme>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let certtypes = Vec<ClientCertificateType, A>.read(r)?
+        let sigschemes = Vec<SignatureScheme, A>.read(r)?
         Ok(
             CertificateRequestPayload(
                 certtypes: certtypes.move(),
                 sigschemes: sigschemes.move(),
-                canames: Vec<DistinguishedName>.read(r)?,
+                canames: Vec<PayloadU16<NonEmpty, A>>.read(r)?,
             ),
         )
     }
 }
 
 /// A representation of extensions present in a `CertificateRequest` message
-pub struct CertificateRequestExtensions {
+pub struct CertificateRequestExtensions<A: Alloc = Heap> {
     /// `SignatureScheme supported_signature_algorithms<2..2^16-2>` (RFC8446)
-    pub signature_algorithms: Option<Vec<SignatureScheme>>,
+    pub signature_algorithms: Option<Vec<SignatureScheme, A>>,
 
     /// `DistinguishedName authorities<3..2^16-1>` (RFC8446)
-    pub authority_names: Option<Vec<DistinguishedName>>,
+    pub authority_names: Option<Vec<PayloadU16<NonEmpty, A>, A>>,
 }
 
-impl ExtensionStruct for CertificateRequestExtensions {
+impl<A: Alloc> ExtensionCodec<A> for CertificateRequestExtensions<A> { }
+
+impl<A: Alloc> ExtensionStruct for CertificateRequestExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "signature_algorithms" => Some(.SignatureAlgorithms),
@@ -1314,14 +1326,17 @@ impl ExtensionStruct for CertificateRequestExtensions {
     }
 }
 
-impl Codec for CertificateRequestExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateRequestExtensions<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut out = CertificateRequestExtensions(signature_algorithms: None, authority_names: None)
-        mut checker = DuplicateExtensionChecker.new(r.heap)
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut out: CertificateRequestExtensions<A> = CertificateRequestExtensions(
+            signature_algorithms: None,
+            authority_names: None,
+        )
+        mut checker = DuplicateExtensionChecker.new(r.alloc)
 
         let len = usize.from(u16.read(r)?)
         mut sub = r.sub(len)?
@@ -1337,19 +1352,19 @@ impl Codec for CertificateRequestExtensions {
     }
 }
 
-pub struct CertificateRequestPayloadTls13 {
-    pub context: PayloadU8,
-    pub extensions: CertificateRequestExtensions,
+pub struct CertificateRequestPayloadTls13<A: Alloc = Heap> {
+    pub context: PayloadU8<MaybeEmpty, A>,
+    pub extensions: CertificateRequestExtensions<A>,
 }
 
-impl Codec for CertificateRequestPayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateRequestPayloadTls13<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.context.encode(bytes)?
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let context = PayloadU8<MaybeEmpty>.read(r)?
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let context = PayloadU8<MaybeEmpty, A>.read(r)?
         Ok(
             CertificateRequestPayloadTls13(
                 context: context.move(),
@@ -1360,15 +1375,18 @@ impl Codec for CertificateRequestPayloadTls13 {
 }
 
 /// RFC5077: `opaque ticket<0..2^16-1>;`
-pub struct NewSessionTicketPayload { pub lifetime_hint: u32, pub ticket: PayloadU16 }
+pub struct NewSessionTicketPayload<A: Alloc = Heap> {
+    pub lifetime_hint: u32,
+    pub ticket: PayloadU16<MaybeEmpty, A>,
+}
 
-impl Codec for NewSessionTicketPayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for NewSessionTicketPayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.lifetime_hint.encode(bytes)?
         self.ticket.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let lifetime_hint = u32.read(r)?
         Ok(NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?))
     }
@@ -1376,6 +1394,8 @@ impl Codec for NewSessionTicketPayload {
 
 /// A representation of extensions present in a `NewSessionTicket` message
 pub struct NewSessionTicketExtensions { pub max_early_data_size: Option<u32> }
+
+impl<A: Alloc> ExtensionCodec<A> for NewSessionTicketExtensions { }
 
 impl ExtensionStruct for NewSessionTicketExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
@@ -1386,14 +1406,14 @@ impl ExtensionStruct for NewSessionTicketExtensions {
     }
 }
 
-impl Codec for NewSessionTicketExtensions {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for NewSessionTicketExtensions {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         mut out = NewSessionTicketExtensions(max_early_data_size: None)
-        mut checker = DuplicateExtensionChecker.new(r.heap)
+        mut checker = DuplicateExtensionChecker.new(r.alloc)
 
         let len = usize.from(u16.read(r)?)
         mut sub = r.sub(len)?
@@ -1409,16 +1429,16 @@ impl Codec for NewSessionTicketExtensions {
     }
 }
 
-pub struct NewSessionTicketPayloadTls13 {
+pub struct NewSessionTicketPayloadTls13<A: Alloc = Heap> {
     pub lifetime: u32,
     pub age_add: u32,
-    pub nonce: PayloadU8,
-    pub ticket: PayloadU16<NonEmpty>,
+    pub nonce: PayloadU8<MaybeEmpty, A>,
+    pub ticket: PayloadU16<NonEmpty, A>,
     pub extensions: NewSessionTicketExtensions,
 }
 
-impl Codec for NewSessionTicketPayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for NewSessionTicketPayloadTls13<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.lifetime.encode(bytes)?
         self.age_add.encode(bytes)?
         self.nonce.encode(bytes)?
@@ -1426,12 +1446,12 @@ impl Codec for NewSessionTicketPayloadTls13 {
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let lifetime = u32.read(r)?
         let age_add = u32.read(r)?
-        let nonce = PayloadU8<MaybeEmpty>.read(r)?
+        let nonce = PayloadU8<MaybeEmpty, A>.read(r)?
         // nb. RFC8446: `opaque ticket<1..2^16-1>;`
-        let ticket = PayloadU16<NonEmpty>.read(r) catch e {
+        let ticket = PayloadU16<NonEmpty, A>.read(r) catch e {
             fail match e {
                 .IllegalEmptyValue => .EmptyTicketValue,
                 _ => e,
@@ -1453,36 +1473,44 @@ impl Codec for NewSessionTicketPayloadTls13 {
 // -- RFC6066 certificate status types
 
 /// Only supports OCSP
-pub struct CertificateStatus {
+pub struct CertificateStatus<A: Alloc = Heap> {
     /// `opaque OCSPResponse<1..2^24-1>;`
-    pub ocsp_response: PayloadU24<NonEmpty>,
+    pub ocsp_response: PayloadU24<A>,
 }
 
-impl Codec for CertificateStatus {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CertificateStatus<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         CertificateStatusType.Ocsp.encode(bytes)?
         self.ocsp_response.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if CertificateStatusType.read(r)? is .Ocsp {
-            return Ok(CertificateStatus(ocsp_response: PayloadU24<NonEmpty>.read(r)?))
+            let ocsp_response = PayloadU24<A>.read(r)?
+            if ocsp_response.bytes.is_empty() {
+                fail .IllegalEmptyList
+            }
+            return Ok(CertificateStatus(ocsp_response: ocsp_response.move()))
         }
         fail .InvalidCertificateStatusType
     }
 }
 
-impl CertificateStatus {
-    pub fn new(heap: Heap, ocsp: &[u8]) -> Result<CertificateStatus, OutOfMemory> {
-        Ok(CertificateStatus(ocsp_response: PayloadU24.new(Vec.from_slice(heap, ocsp)?)))
+impl<A: Alloc> CertificateStatus<A> {
+    pub fn new(alloc: A, ocsp: &[u8]) -> Result<CertificateStatus<A>, OutOfMemory> {
+        assert(!ocsp.is_empty())
+        Ok(CertificateStatus(ocsp_response: PayloadU24.new(Vec.from_slice(alloc, ocsp)?)))
     }
 }
 
 /// This type combines a `SignatureScheme` and a signature payload produced with that scheme.
-pub struct DigitallySignedStruct { pub scheme: SignatureScheme, sig: PayloadU16 }
+pub struct DigitallySignedStruct<A: Alloc = Heap> {
+    pub scheme: SignatureScheme,
+    sig: PayloadU16<MaybeEmpty, A>,
+}
 
-impl DigitallySignedStruct {
-    pub fn new(scheme: SignatureScheme, sig: Vec<u8>) -> DigitallySignedStruct {
+impl<A: Alloc> DigitallySignedStruct<A> {
+    pub fn new(scheme: SignatureScheme, sig: Vec<u8, A>) -> DigitallySignedStruct<A> {
         DigitallySignedStruct(scheme:, sig: PayloadU16.new(sig.move()))
     }
 
@@ -1492,44 +1520,44 @@ impl DigitallySignedStruct {
     }
 }
 
-impl Codec for DigitallySignedStruct {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for DigitallySignedStruct<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.scheme.encode(bytes)?
         self.sig.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let scheme = SignatureScheme.read(r)?
         Ok(DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?))
     }
 }
 
-pub enum HandshakePayload {
+pub enum HandshakePayload<A: Alloc = Heap> {
     HelloRequest,
-    ClientHello(message: ClientHelloPayload),
-    ServerHello(message: ServerHelloPayload),
-    HelloRetryRequest(message: HelloRetryRequest),
-    Certificate(message: CertificateChain),
-    CertificateTls13(message: CertificatePayloadTls13),
+    ClientHello(message: ClientHelloPayload<A>),
+    ServerHello(message: ServerHelloPayload<A>),
+    HelloRetryRequest(message: HelloRetryRequest<A>),
+    Certificate(message: Vec<PayloadU24<A>, A>),
+    CertificateTls13(message: CertificatePayloadTls13<A>),
     /// `ServerKeyExchange`, whose shape depends on the suite.
-    ServerKeyExchange(message: Payload),
-    CertificateRequest(message: CertificateRequestPayload),
-    CertificateRequestTls13(message: CertificateRequestPayloadTls13),
-    CertificateVerify(message: DigitallySignedStruct),
+    ServerKeyExchange(message: Payload<A>),
+    CertificateRequest(message: CertificateRequestPayload<A>),
+    CertificateRequestTls13(message: CertificateRequestPayloadTls13<A>),
+    CertificateVerify(message: DigitallySignedStruct<A>),
     ServerHelloDone,
     EndOfEarlyData,
-    ClientKeyExchange(message: Payload),
-    NewSessionTicket(message: NewSessionTicketPayload),
-    NewSessionTicketTls13(message: NewSessionTicketPayloadTls13),
-    EncryptedExtensions(message: ServerExtensions),
+    ClientKeyExchange(message: Payload<A>),
+    NewSessionTicket(message: NewSessionTicketPayload<A>),
+    NewSessionTicketTls13(message: NewSessionTicketPayloadTls13<A>),
+    EncryptedExtensions(message: ServerExtensions<A>),
     KeyUpdate(request: KeyUpdateRequest),
-    Finished(message: Payload),
-    CertificateStatus(message: CertificateStatus),
-    MessageHash(message: Payload),
-    Unknown(typ: HandshakeType, message: Payload),
+    Finished(message: Payload<A>),
+    CertificateStatus(message: CertificateStatus<A>),
+    MessageHash(message: Payload<A>),
+    Unknown(typ: HandshakeType, message: Payload<A>),
 }
 
-impl HandshakePayload {
+impl<A: Alloc> HandshakePayload<A> {
     pub fn handshake_type(self: &Self) -> HandshakeType {
         match self {
             .HelloRequest => .HelloRequest,
@@ -1562,9 +1590,9 @@ impl HandshakePayload {
     }
 
     pub fn read_version(
-        r: &mut Reader,
+        r: &mut Reader<A>,
         vers: ProtocolVersion,
-    ) -> Result<HandshakePayload, InvalidMessage> {
+    ) -> Result<HandshakePayload<A>, InvalidMessage> {
         let typ = HandshakeType.read(r)?
         let len = usize.from(U24.read(r)?.value)
         mut sub = r.sub(len)?
@@ -1578,18 +1606,18 @@ impl HandshakePayload {
                 let random = HelloRandom.read(&mut sub)?
 
                 if random == HELLO_RETRY_REQUEST_RANDOM {
-                    mut hrr = HelloRetryRequest.read(&mut sub)?
+                    mut hrr = HelloRetryRequest<A>.read(&mut sub)?
                     hrr.legacy_version = version
                     HandshakePayload.HelloRetryRequest(hrr.move())
                 } else {
-                    mut shp = ServerHelloPayload.read(&mut sub)?
+                    mut shp = ServerHelloPayload<A>.read(&mut sub)?
                     shp.legacy_version = version
                     shp.random = random
                     HandshakePayload.ServerHello(shp.move())
                 }
             },
             .Certificate if is_tls13 => .CertificateTls13(CertificatePayloadTls13.read(&mut sub)?),
-            .Certificate => .Certificate(CertificateChain.read(&mut sub)?),
+            .Certificate => .Certificate(Vec<PayloadU24<A>>.read(&mut sub)?),
             .ServerKeyExchange => .ServerKeyExchange(Payload.read(&mut sub)?),
             .ServerHelloDone => {
                 sub.expect_empty()?
@@ -1620,30 +1648,30 @@ impl HandshakePayload {
         Ok(payload.move())
     }
 
-    pub fn encoding_for_binder_signing(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
-        mut ret = self.get_encoding(heap)?
-        ret.truncate(ret.len() - self.total_binder_length(heap)?)
+    pub fn encoding_for_binder_signing(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
+        mut ret = self.get_encoding(alloc)?
+        ret.truncate(ret.len() - self.total_binder_length(alloc)?)
         Ok(ret.move())
     }
 
     /// How many bytes the binders take, which stand last.
-    pub fn total_binder_length(self: &Self, heap: Heap) -> Result<usize, OutOfMemory> {
+    pub fn total_binder_length(self: &Self, alloc: A) -> Result<usize, OutOfMemory> {
         if self is .ClientHello(ch) {
             if &ch.extensions.preshared_key_offer is Some(offer) {
-                return Ok(offer.binders.get_encoding(heap)?.len())
+                return Ok(offer.binders.get_encoding(alloc)?.len())
             }
         }
         Ok(0)
     }
 
-    pub fn build_handshake_hash(heap: Heap, hash: &[u8]) -> Result<HandshakePayload, OutOfMemory> {
-        Ok(HandshakePayload.MessageHash(Payload(bytes: Vec.from_slice(heap, hash)?)))
+    pub fn build_handshake_hash(alloc: A, hash: &[u8]) -> Result<HandshakePayload<A>, OutOfMemory> {
+        Ok(HandshakePayload.MessageHash(Payload(bytes: Vec.from_slice(alloc, hash)?)))
     }
 }
 
 /// rustls' `HandshakeMessagePayload`: the type and the length before what is in it.
-impl Codec for HandshakePayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for HandshakePayload<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         // encode type, length, and encoding of payload
         self.wire_handshake_type().encode(bytes)?
 
@@ -1673,16 +1701,16 @@ impl Codec for HandshakePayload {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         HandshakePayload.read_version(r, .Tls12)
     }
 }
 
-struct DuplicateExtensionChecker { seen: Set<u16> }
+struct DuplicateExtensionChecker<A: Alloc = Heap> { seen: Set<u16, A> }
 
-impl DuplicateExtensionChecker {
-    fn new(heap: Heap) -> DuplicateExtensionChecker {
-        DuplicateExtensionChecker(seen: Set.new(heap))
+impl<A: Alloc> DuplicateExtensionChecker<A> {
+    fn new(alloc: A) -> DuplicateExtensionChecker<A> {
+        DuplicateExtensionChecker(seen: Set.new(alloc))
     }
 
     fn check(self: &mut Self, typ: ExtensionType) -> Result<(), InvalidMessage> {

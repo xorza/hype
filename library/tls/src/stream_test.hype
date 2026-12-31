@@ -5,6 +5,8 @@
 use authorities.Authorities
 use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
+use core.alloc.Alloc
+use core.arena.Arena
 use core.sync.Atomic
 use enums.{AlertDescription, ProtocolVersion}
 use error.Error
@@ -92,13 +94,15 @@ fn meet_by{Clock, Random, Tasks}(
     }
 }
 
+/// The server, whose connection lies on an arena of its own, as that of a task may.
 async fn serve{Clock, Net, Random, Tasks}(
     heap: Heap,
     tcp: Stream,
     config: &ServerConfig,
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
-    let tls = TlsStream.accept(heap, tcp.move(), config, protocols, TIME).await()?
+    let arena = Arena.new(heap) catch _ { panic("no memory for a test") }
+    let tls = TlsStream.accept(&arena, tcp.move(), config, protocols, TIME).await()?
     defer tls.move().close()
     let text = read_all(heap, &tls).await()?
     tls.write("the answer".as_bytes()).await()?
@@ -114,7 +118,8 @@ async fn ask{Clock, Net, Random, Tasks}(
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
     let name = named(name)
-    let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
+    let arena = Arena.new(heap) catch _ { panic("no memory for a test") }
+    let tls = TlsStream.connect(&arena, tcp.move(), config, name, protocols, TIME).await()?
     defer tls.move().close()
     tls.write("the question".as_bytes()).await()?
     tls.finish().await()?
@@ -122,7 +127,7 @@ async fn ask{Clock, Net, Random, Tasks}(
     Ok(seen(heap, &tls, text.move())?)
 }
 
-fn seen(heap: Heap, tls: &TlsStream, text: String) -> Result<Seen, OutOfMemory> {
+fn seen<A: Alloc>(heap: Heap, tls: &TlsStream<A>, text: String) -> Result<Seen, OutOfMemory> {
     let certificates = tls.peer_certificates(heap)?
     Ok(
         Seen(
@@ -140,12 +145,18 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Result<Seen, OutOfMemory> 
     )
 }
 
-async fn read_all{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<String, TlsError> {
+async fn read_all<A: Alloc>{Clock, Net, Random}(
+    heap: Heap,
+    tls: &TlsStream<A>,
+) -> Result<String, TlsError> {
     let all = read_bytes(heap, tls).await()?
     Ok(String.from_bytes(all.move()) else { panic("no text") })
 }
 
-async fn read_bytes{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<Vec<u8>, TlsError> {
+async fn read_bytes<A: Alloc>{Clock, Net, Random}(
+    heap: Heap,
+    tls: &TlsStream<A>,
+) -> Result<Vec<u8>, TlsError> {
     mut all = Vec<u8>.new(heap)
     mut some = Array<u8, 4096>.filled(0)
     loop {

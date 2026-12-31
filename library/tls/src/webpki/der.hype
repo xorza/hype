@@ -2,6 +2,7 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/der.rs
 
+use core.alloc.Alloc
 use webpki.error.Error
 use webpki.reader.Reader
 
@@ -80,10 +81,10 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from 
 }
 
 /// A sequence of what is in `contents`: rustls' `wrap_in_sequence`.
-pub fn sequence(heap: Heap, contents: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
+pub fn sequence<A: Alloc>(alloc: A, contents: &[u8]) -> Result<Vec<u8, A>, OutOfMemory> {
     let len = contents.len()
     assert(len < TWO_BYTE_DER_SIZE)
-    mut all = Vec.from(heap, [SEQUENCE])?
+    mut all = Vec.from(alloc, [SEQUENCE])?
     if len > LONG_FORM_LEN_ONE_BYTE_MAX {
         all.push_all(&[LONG_FORM_LEN_TWO_BYTES, u8.from(len >> 8), u8.wrapping_from(len)])?
     } else if len >= usize.from(SHORT_FORM_LEN_MAX) {

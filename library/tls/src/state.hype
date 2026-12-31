@@ -5,10 +5,13 @@
 use certificate_error.CertificateError
 use client.common.{AwaitedVerdict, Sessions}
 use client.hs.ClientState
+use client_config.ClientConfig
 use common_state.CommonState
+use core.alloc.Alloc
 use error.Error
 use msgs.message.Message
 use server.hs.ServerState
+use server_config.ServerConfig
 use std.clock.Clock
 use std.random.Random
 use tls12.ConnectionSecrets
@@ -16,12 +19,12 @@ use tls12.handshake.receive_traffic
 use tls13.traffic
 
 /// What takes the messages of a connection.
-pub trait Handler {
+pub trait Handler<A: Alloc> {
     /// Takes the next message.
     fn handle{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
-        m: Message,
+        common: &mut CommonState<A>,
+        m: Message<A>,
     ) -> Result<(), Error>
 
     /// Whether a certificate waits for a verdict, before which no message is handled.
@@ -38,11 +41,11 @@ pub trait Handler {
 /// the very time that they are lent for.
 pub enum Traffic { Tls12(secrets: ConnectionSecrets), Tls13(traffic: traffic.Traffic) }
 
-impl Handler for Traffic {
+impl<A: Alloc> Handler<A> for Traffic {
     fn handle{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
-        m: Message,
+        common: &mut CommonState<A>,
+        m: Message<A>,
     ) -> Result<(), Error> {
         match self {
             .Tls12(_) => receive_traffic(common, &m),
@@ -62,48 +65,61 @@ impl Handler for Traffic {
 }
 
 /// What a connection waits for from its first message on.
-pub enum State { Client(state: ClientState), Server(state: ServerState) }
+///
+/// The settings stand here alone, and are lent to each state: one that held them could not take the place of the one before it in a
+/// connection on any allocator, as what a method makes of a state may refer to all that the state does.
+pub enum State<A: Alloc = Heap> {
+    Client(config: &ClientConfig, state: ClientState<A>),
+    Server(config: &ServerConfig, state: ServerState<A>),
+}
 
-impl State {
+impl<A: Alloc> State<A> {
     /// The certificate that waits for a verdict. A server asks no system about one, which might wait for the network, so it looks at
     /// it as it comes.
-    pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict> {
+    pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict<A>> {
         match self {
-            .Client(state) => state.awaited_verdict(),
-            .Server(_) => None,
+            .Client(config:, state:) => state.awaited_verdict(*config),
+            .Server(..) => None,
         }
     }
 
     pub fn handle_verdict{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
         verdict: Result<(), CertificateError>,
     ) -> Result<(), Error> {
         match self {
-            .Client(state) => state.handle_verdict(common, verdict),
-            .Server(_) => unreachable(),
+            .Client(config:, state:) => state.handle_verdict(*config, common, verdict),
+            .Server(..) => unreachable(),
         }
     }
 
     /// What there is once both sides agreed on keys, and for a client where the sessions go that are made later.
-    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option<Sessions>) {
+    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option<Sessions<A>>) {
         match self.move() {
-            .Client(state) => state.move().into_traffic(),
-            .Server(state) => (traffic: state.move().into_traffic(), sessions: None),
+            .Client(config:, state:) => {
+                let (traffic:, server_name:) = state.move().into_traffic()
+                let sessions = match server_name.move() {
+                    Some(server_name) => Some(Sessions(config:, server_name: server_name.move())),
+                    None => None,
+                }
+                (traffic: traffic.move(), sessions: sessions.move())
+            },
+            .Server(state:, ..) => (traffic: state.move().into_traffic(), sessions: None),
         }
     }
 }
 
-impl Handler for State {
+impl<A: Alloc> Handler<A> for State<A> {
     /// Becomes what waits for the message after it.
     fn handle{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
-        m: Message,
+        common: &mut CommonState<A>,
+        m: Message<A>,
     ) -> Result<(), Error> {
         match self {
-            .Client(state) => state.handle(common, m.move()),
-            .Server(state) => state.handle(common, m.move()),
+            .Client(config:, state:) => state.handle(*config, common, m.move()),
+            .Server(config:, state:) => state.handle(*config, common, m.move()),
         }
     }
 
@@ -113,15 +129,15 @@ impl Handler for State {
 
     fn traffic(self: &mut Self) -> Option<&mut Traffic> {
         match self {
-            .Client(state) => state.traffic(),
-            .Server(state) => state.traffic(),
+            .Client(state:, ..) => state.traffic(),
+            .Server(state:, ..) => state.traffic(),
         }
     }
 
     fn handle_decrypt_error(self: &Self) {
         match self {
-            .Client(state) => state.handle_decrypt_error(),
-            .Server(_) => { },
+            .Client(config:, state:) => state.handle_decrypt_error(*config),
+            .Server(..) => { },
         }
     }
 }

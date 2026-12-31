@@ -1,8 +1,9 @@
 //! The authorities that a program lists by itself.
 
 use certificate_error.CertificateError
+use core.alloc.Alloc
+use msgs.base.{NonEmpty, PayloadU16, PayloadU24}
 use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
-use msgs.handshake.{CertificateChain, DistinguishedName}
 use pki_types.pem.{Error, SliceIter}
 use std.log.logged.Logged
 use std.time.Time
@@ -59,27 +60,27 @@ impl Authorities {
     }
 
     /// Whether these certificates of a client, its own first, are by an authority trusted here.
-    pub fn verify_client(
+    pub fn verify_client<A: Alloc>(
         self: &Self,
-        heap: Heap,
-        chain: &CertificateChain,
+        alloc: A,
+        chain: &Vec<PayloadU24<A>, A>,
         now: Time,
     ) -> Result<(), CertificateError> {
-        webpki.verify_client_cert(heap, &self.roots, chain, now)
+        webpki.verify_client_cert(alloc, &self.roots, chain, now)
     }
 
     /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
     /// request for one.
-    pub fn root_hint_subjects(
+    pub fn root_hint_subjects<A: Alloc>(
         self: &Self,
-        heap: Heap,
-    ) -> Result<Vec<DistinguishedName>, OutOfMemory> {
-        let names = self.roots.subjects(heap)?
+        alloc: A,
+    ) -> Result<Vec<PayloadU16<NonEmpty, A>, A>, OutOfMemory> {
+        let names = self.roots.subjects(alloc)?
         mut size = 0_usize
         for name in &names {
             size += 2 + name.bytes.len()
         }
-        Ok(if size > HINTS_SIZE_MAX { Vec.new(heap) } else { names.move() })
+        Ok(if size > HINTS_SIZE_MAX { Vec.new(alloc) } else { names.move() })
     }
 }
 

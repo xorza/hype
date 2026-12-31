@@ -4,6 +4,7 @@
 
 use authorities.Authorities
 use conn.Connection
+use core.alloc.Alloc
 use core.cmp.min
 use error.Error
 use server_config.ServerConfig
@@ -59,10 +60,10 @@ pub struct Joined { pub client: Result<(), Error>, pub server: Result<(), Error>
 
 /// Carries to each end what the other sends until neither has more, and has `change` see it on its way. An end that failed takes
 /// nothing more, and why it did is still sent.
-pub fn joined{Clock, Random}(
+pub fn joined<A: Alloc>{Clock, Random}(
     heap: Heap,
-    client: &mut Connection,
-    server: &mut Connection,
+    client: &mut Connection<A>,
+    server: &mut Connection<A>,
     change: &mut fn(&mut Vec<u8>),
 ) -> Result<Joined, OutOfMemory> {
     mut ends = Joined(client: Ok(()), server: Ok(()))
@@ -73,10 +74,10 @@ pub fn joined{Clock, Random}(
     Ok(ends.move())
 }
 
-fn carry{Clock, Random}(
+fn carry<A: Alloc>{Clock, Random}(
     heap: Heap,
-    from_end: &mut Connection,
-    to_end: &mut Connection,
+    from_end: &mut Connection<A>,
+    to_end: &mut Connection<A>,
     change: &mut fn(&mut Vec<u8>),
     result: &mut Result<(), Error>,
 ) -> Result<(), OutOfMemory> {
@@ -92,7 +93,10 @@ fn carry{Clock, Random}(
 }
 
 /// Has a connection take `bytes`, in pieces of the room it has.
-pub fn given{Clock, Random}(connection: &mut Connection, bytes: &[u8]) -> Result<(), Error> {
+pub fn given<A: Alloc>{Clock, Random}(
+    connection: &mut Connection<A>,
+    bytes: &[u8],
+) -> Result<(), Error> {
     mut done = 0_usize
     while done < bytes.len() {
         let room = connection.room()? else { panic("it wants more, and has no room for it") }

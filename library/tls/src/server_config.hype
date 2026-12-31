@@ -5,6 +5,7 @@
 
 use authorities.Authorities
 use certified_key.CertifiedKey
+use core.alloc.Alloc
 use core.mem.wipe
 use enums.{ProtocolVersion, SignatureScheme}
 use msgs.codec.Codec
@@ -67,25 +68,25 @@ impl ServerConfig {
     }
 
     /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
-    pub fn seal_session{Clock, Random}(
+    pub fn seal_session<A: Alloc>{Clock, Random}(
         self: &Self,
-        heap: Heap,
-        session: &ServerSessionValue,
-    ) -> Result<Option<Vec<u8>>, OutOfMemory> {
-        mut plain = session.get_encoding(heap)?
-        let ticket = self.ticketer.encrypt(heap, &plain)?
+        alloc: A,
+        session: &ServerSessionValue<A>,
+    ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
+        mut plain = session.get_encoding(alloc)?
+        let ticket = self.ticketer.encrypt(alloc, &plain)?
         wipe(&mut plain)
         Ok(ticket.move())
     }
 
     /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
-    pub fn open_session{Clock, Random}(
+    pub fn open_session<A: Alloc>{Clock, Random}(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         ticket: &[u8],
-    ) -> Result<Option<ServerSessionValue>, OutOfMemory> {
-        mut plain = self.ticketer.decrypt(heap, ticket)? else { return Ok(None) }
-        let session = ServerSessionValue.read_bytes(heap, &plain)
+    ) -> Result<Option<ServerSessionValue<A>>, OutOfMemory> {
+        mut plain = self.ticketer.decrypt(alloc, ticket)? else { return Ok(None) }
+        let session = ServerSessionValue<A>.read_bytes(alloc, &plain)
         wipe(&mut plain)
         match session.move() {
             Ok(session) => Ok(Some(session.move())),
@@ -95,13 +96,17 @@ impl ServerConfig {
     }
 
     /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.
-    pub fn may_resume{Clock}(self: &Self, heap: Heap, session: &ServerSessionValue) -> bool {
+    pub fn may_resume<A: Alloc>{Clock}(
+        self: &Self,
+        alloc: A,
+        session: &ServerSessionValue<A>,
+    ) -> bool {
         // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
         // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
         let client_auth = self.client_auth.as_ref() else { return true }
         match session.client_cert_chain.as_ref() {
             Some(chain) =>
-                client_auth.authorities.verify_client(heap, chain, Clock.time()) is Ok(_),
+                client_auth.authorities.verify_client(alloc, chain, Clock.time()) is Ok(_),
             // It is of before certificates were asked for.
             None => client_auth.need != .Required,
         }

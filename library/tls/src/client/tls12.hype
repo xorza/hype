@@ -8,11 +8,12 @@ use client.common.{AwaitedVerdict, ClientAuthDetails, ServerCertDetails}
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.CommonState
+use core.alloc.Alloc
 use core.mem.replace
-use enums.AlertDescription
+use enums.{AlertDescription, SignatureScheme}
 use error.Error
 use hash_hs.HandshakeHash
-use msgs.base.{MaybeEmpty, NonEmpty, Payload, PayloadU24, PayloadU8}
+use msgs.base.{NonEmpty, Payload, PayloadU24, PayloadU8}
 use msgs.codec.Codec
 use msgs.handshake.{
     DigitallySignedStruct, NewSessionTicketPayload, ServerExtensions, ServerHelloPayload,
@@ -30,25 +31,26 @@ use tls12.handshake.{emit, emit_ccs_and_finished, receive_ccs, receive_finished,
 use verification.webpki.verify_tls12_signature
 
 /// What a client waits for once the server chose TLS 1.2.
-pub enum Tls12State {
-    ExpectCertificate(state: ExpectCertificate),
-    ExpectServerKx(state: ExpectServerKx),
-    ExpectServerDone(state: ExpectServerDone),
-    AwaitVerdict(state: ExpectServerDone),
-    ExpectNewTicket(state: Ending),
-    ExpectCcs(state: ExpectCcs),
-    ExpectFinished(state: ExpectCcs),
+pub enum Tls12State<A: Alloc = Heap> {
+    ExpectCertificate(state: ExpectCertificate<A>),
+    ExpectServerKx(state: ExpectServerKx<A>),
+    ExpectServerDone(state: ExpectServerDone<A>),
+    AwaitVerdict(state: ExpectServerDone<A>),
+    ExpectNewTicket(state: Ending<A>),
+    ExpectCcs(state: ExpectCcs<A>),
+    ExpectFinished(state: ExpectCcs<A>),
     ExpectTraffic(traffic: Traffic),
     /// Nothing, as a message was an error.
     Failed,
 }
 
-impl Tls12State {
+impl<A: Alloc> Tls12State<A> {
     /// Takes the next message, and becomes what waits for the one after it.
     pub fn handle{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
-        m: Message,
+        config: &ClientConfig,
+        common: &mut CommonState<A>,
+        m: Message<A>,
     ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
@@ -59,26 +61,30 @@ impl Tls12State {
             .ExpectServerDone(state) => state.move().handle(common, &m)?,
             .ExpectNewTicket(state) => state.move().handle_new_ticket(m.move())?,
             .ExpectCcs(state) => state.move().handle_ccs(common, &m)?,
-            .ExpectFinished(state) => state.move().handle_finished(common, &m)?,
+            .ExpectFinished(state) => state.move().handle_finished(config, common, &m)?,
             .AwaitVerdict(_) | .ExpectTraffic(_) | .Failed => unreachable(),
         }
         return Ok(())
     }
 
-    pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict> {
+    pub fn awaited_verdict(
+        self: &Self,
+        config: &ClientConfig,
+    ) -> Option<AwaitedVerdict<A>> from (self, config) {
         match self {
-            .AwaitVerdict(state) => Some(state.awaited()),
+            .AwaitVerdict(state) => Some(state.awaited(config)),
             _ => None,
         }
     }
 
     pub fn handle_verdict{Clock, Random}(
         self: &mut Self,
-        common: &mut CommonState,
+        config: &ClientConfig,
+        common: &mut CommonState<A>,
         verdict: Result<(), CertificateError>,
     ) -> Result<(), Error> {
         *self = match replace(self, .Failed) {
-            .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
+            .AwaitVerdict(state) => state.move().handle_verdict(config, common, verdict)?,
             _ => unreachable(),
         }
         return Ok(())
@@ -86,9 +92,9 @@ impl Tls12State {
 
     /// Forgets the session that this side went on with where the server has another secret for it, for the next connection to begin
     /// one.
-    pub fn handle_decrypt_error(self: &Self) {
+    pub fn handle_decrypt_error(self: &Self, config: &ClientConfig) {
         if self is .ExpectFinished(state) && state.ending.resuming {
-            state.ending.config.sessions.remove_tls12_session(state.ending.server_name.as_ref())
+            config.sessions.remove_tls12_session(state.ending.server_name.as_ref())
         }
     }
 
@@ -108,25 +114,24 @@ impl Tls12State {
 }
 
 /// The states of a full handshake have this until there are keys.
-struct Handshake {
-    config: &ClientConfig,
-    server_name: OwnedServerName,
+struct Handshake<A: Alloc = Heap> {
+    server_name: OwnedServerName<A>,
     session_id: SessionId,
     randoms: ConnectionRandoms,
     using_ems: bool,
-    transcript: HandshakeHash,
+    transcript: HandshakeHash<A>,
     suite: Tls12CipherSuite,
     must_issue_new_ticket: bool,
 }
 
-pub fn handle_server_hello(
-    common: &mut CommonState,
-    server_hello: &ServerHelloPayload,
+pub fn handle_server_hello<A: Alloc>(
+    common: &mut CommonState<A>,
+    server_hello: &ServerHelloPayload<A>,
     suite: Tls12CipherSuite,
-    transcript: HandshakeHash,
-    input: ClientHelloInput,
-) -> Result<Tls12State, Error> from input {
-    let exts: &ServerExtensions = &server_hello.extensions
+    transcript: HandshakeHash<A>,
+    input: ClientHelloInput<A>,
+) -> Result<Tls12State<A>, Error> {
+    let exts: &ServerExtensions<A> = &server_hello.extensions
     let illegal = AlertDescription.IllegalParameter
     let randoms = ConnectionRandoms(client: input.random, server: server_hello.random)
 
@@ -136,7 +141,7 @@ pub fn handle_server_hello(
         fail common.misbehaved(illegal, .AttemptedDowngradeToTls12WhenTls13IsSupported)
     }
 
-    let ClientHelloInput(config:, session_id:, server_name:, resuming:, ..) = input.move()
+    let ClientHelloInput(session_id:, server_name:, resuming:, ..) = input.move()
 
     // If we didn't have an input session to resume, and we sent a session ID, that implies we sent a TLS 1.3 legacy_session_id for
     // compatibility purposes. In this instance since we're now continuing a TLS 1.2 handshake the server should not have echoed it
@@ -168,10 +173,9 @@ pub fn handle_server_hello(
         let Tls12ClientSessionValue(session_id:, common: known, ..) = session.move()
         let ClientSessionCommon(secret:, verified_s:, server_cert_chain:, ..) = known.move()
         // Since we're resuming, the certificates were looked at before.
-        common.peer_certificates = Some(server_cert_chain.move())
+        common.peer_certificates = Some(clone_chain(common.alloc, &server_cert_chain)?)
         common.handshake_kind = Some(.Resumed)
         let ending = Ending(
-            config:,
             server_name: server_name.move(),
             session_id:,
             transcript: transcript.move(),
@@ -192,7 +196,6 @@ pub fn handle_server_hello(
         .ExpectCertificate(
             ExpectCertificate(
                 hs: Handshake(
-                    config:,
                     server_name: server_name.move(),
                     session_id: server_hello.session_id,
                     randoms:,
@@ -207,10 +210,10 @@ pub fn handle_server_hello(
     )
 }
 
-pub struct ExpectCertificate { hs: Handshake, may_send_cert_status: bool }
+pub struct ExpectCertificate<A: Alloc = Heap> { hs: Handshake<A>, may_send_cert_status: bool }
 
-impl ExpectCertificate {
-    fn handle(self: Self, common: &CommonState, m: Message) -> Result<Tls12State, Error> {
+impl<A: Alloc> ExpectCertificate<A> {
+    fn handle(self: Self, common: &CommonState<A>, m: Message<A>) -> Result<Tls12State<A>, Error> {
         let ExpectCertificate(hs:, may_send_cert_status:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
@@ -226,7 +229,7 @@ impl ExpectCertificate {
                     hs: hs.move(),
                     server_cert: ServerCertDetails(
                         cert_chain: cert_chain.move(),
-                        ocsp_response: Vec.new(common.heap),
+                        ocsp_response: Vec.new(common.alloc),
                     ),
                     may_send_cert_status:,
                 ),
@@ -236,14 +239,18 @@ impl ExpectCertificate {
 }
 
 /// Waits for the key of the server, before which it may send the answer of OCSP for its certificate.
-pub struct ExpectServerKx {
-    hs: Handshake,
-    server_cert: ServerCertDetails,
+pub struct ExpectServerKx<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    server_cert: ServerCertDetails<A>,
     may_send_cert_status: bool,
 }
 
-impl ExpectServerKx {
-    fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<Tls12State, Error> {
+impl<A: Alloc> ExpectServerKx<A> {
+    fn handle(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: Message<A>,
+    ) -> Result<Tls12State<A>, Error> {
         let ExpectServerKx(hs:, server_cert:, may_send_cert_status:) = self.move()
         mut hs = hs.move()
         mut server_cert = server_cert.move()
@@ -268,7 +275,7 @@ impl ExpectServerKx {
         }
         hs.transcript.add(encoded)?
 
-        let kx = ServerKeyExchange.read_bytes(common.heap, &opaque_kx.bytes)
+        let kx = ServerKeyExchange<A>.read_bytes(common.alloc, &opaque_kx.bytes)
         let kx = kx.move() catch why {
             if why is .OutOfMemory {
                 fail .OutOfMemory
@@ -281,7 +288,7 @@ impl ExpectServerKx {
                     hs: hs.move(),
                     server_cert: server_cert.move(),
                     server_kx: kx.move(),
-                    client_auth: None,
+                    asked_schemes: None,
                 ),
             ),
         )
@@ -290,17 +297,22 @@ impl ExpectServerKx {
 
 /// Waits for the last message of the first flight of the server, before which it may ask for a certificate; and then for the program to
 /// say whether that of the server is right.
-pub struct ExpectServerDone {
-    hs: Handshake,
-    server_cert: ServerCertDetails,
-    server_kx: ServerKeyExchange,
-    client_auth: Option<ClientAuthDetails>,
+pub struct ExpectServerDone<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    server_cert: ServerCertDetails<A>,
+    server_kx: ServerKeyExchange<A>,
+    /// Those that the server takes a signature by, where it asks for a certificate.
+    asked_schemes: Option<Vec<SignatureScheme, A>>,
 }
 
-impl ExpectServerDone {
-    fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
+impl<A: Alloc> ExpectServerDone<A> {
+    fn handle(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
+    ) -> Result<Tls12State<A>, Error> {
         mut state = self.move()
-        let is_asked = state.client_auth is Some(_)
+        let is_asked = state.asked_schemes is Some(_)
         match &m.payload {
             .Handshake(parsed: .CertificateRequest(certreq), encoded:) if !is_asked => {
                 state.hs.transcript.add(*encoded)?
@@ -309,9 +321,7 @@ impl ExpectServerDone {
                 //
                 // We ignore certreq.certtypes as a result, since the information it contains is entirely duplicated in
                 // certreq.sigschemes.
-                state.client_auth = Some(
-                    ClientAuthDetails.resolve(state.hs.config, &certreq.sigschemes),
-                )
+                state.asked_schemes = Some(Vec.from_slice(common.alloc, &certreq.sigschemes)?)
                 return Ok(.ExpectServerDone(state.move()))
             },
             .Handshake(parsed: .ServerHelloDone, encoded:) => state.hs.transcript.add(*encoded)?,
@@ -324,9 +334,9 @@ impl ExpectServerDone {
         Ok(.AwaitVerdict(state.move()))
     }
 
-    fn awaited(self: &Self) -> AwaitedVerdict {
+    fn awaited(self: &Self, config: &ClientConfig) -> AwaitedVerdict<A> from (self, config) {
         AwaitedVerdict(
-            config: self.hs.config,
+            config:,
             server_name: self.hs.server_name.as_ref(),
             server_cert: &self.server_cert,
         )
@@ -334,12 +344,13 @@ impl ExpectServerDone {
 
     fn handle_verdict{Clock, Random}(
         self: Self,
-        common: &mut CommonState,
+        config: &ClientConfig,
+        common: &mut CommonState<A>,
         verdict: Result<(), CertificateError>,
-    ) -> Result<Tls12State, Error> {
+    ) -> Result<Tls12State<A>, Error> {
         // 1. Verify the cert chain.
         verdict catch error { fail common.send_cert_verify_error_alert(Error.from(error)) }
-        let ExpectServerDone(hs:, server_cert:, server_kx:, client_auth:) = self.move()
+        let ExpectServerDone(hs:, server_cert:, server_kx:, asked_schemes:) = self.move()
         let verified_s = Clock.time().unix_s()
 
         // 2. Verify that the top certificate signed their kx.
@@ -347,7 +358,6 @@ impl ExpectServerDone {
         common.peer_certificates = Some(server_cert.cert_chain.move())
 
         let Handshake(
-            config:,
             server_name:,
             session_id:,
             randoms:,
@@ -359,13 +369,14 @@ impl ExpectServerDone {
         mut transcript = transcript.move()
 
         // 3. If they asked for a client certificate, send one, even if that means none.
+        let client_auth = ClientAuthDetails.resolve(config, asked_schemes.as_ref())
         match client_auth.as_ref() {
             Some(.Verify(certified:, ..)) => {
-                let certs = clone_chain(common.heap, &certified.cert)?
+                let certs = clone_chain(common.alloc, &certified.cert)?
                 emit(common, &mut transcript, &.Certificate(certs.move()))?
             },
             Some(.Empty) => {
-                let certs = Vec<PayloadU24<MaybeEmpty>>.new(common.heap)
+                let certs = Vec<PayloadU24<A>>.new(common.alloc)
                 emit(common, &mut transcript, &.Certificate(certs.move()))?
             },
             // They won't be asked for.
@@ -378,10 +389,10 @@ impl ExpectServerDone {
         }
         common.kx_group = Some(group)
         let peer_pub_key = server_kx.params.public.bytes.as_slice()
-        let (pub_key:, secret:) = group.start_and_complete(common.heap, peer_pub_key) catch error {
+        let (pub_key:, secret:) = group.start_and_complete(common.alloc, peer_pub_key) catch error {
             fail common.send_fatal_alert(.IllegalParameter, error)
         }
-        mut client_kx = Vec<u8>.new(common.heap)
+        mut client_kx = Vec<u8>.new(common.alloc)
         PayloadU8<NonEmpty>.new(pub_key.move()).encode(&mut client_kx)?
         let client_kx = Payload(bytes: client_kx.move())
         emit(common, &mut transcript, &.ClientKeyExchange(client_kx.move()))?
@@ -392,7 +403,7 @@ impl ExpectServerDone {
         if client_auth is Some(.Verify(certified:, scheme:)) {
             // They are kept where there is a certificate.
             let messages = transcript.take_messages() else { unreachable() }
-            let sig = certified.key.sign(common.heap, scheme, &messages)? else {
+            let sig = certified.key.sign(common.alloc, scheme, &messages)? else {
                 fail common.send_fatal_alert(.InternalError, .SigningFailed)
             }
             let verify = DigitallySignedStruct.new(scheme, sig.move())
@@ -404,7 +415,6 @@ impl ExpectServerDone {
         emit_ccs_and_finished(common, &mut transcript, &secrets)?
         Ok(
             Ending(
-                config:,
                 server_name: server_name.move(),
                 session_id:,
                 transcript: transcript.move(),
@@ -417,17 +427,17 @@ impl ExpectServerDone {
 }
 
 /// Whether the key of the server is signed by that of its certificate, with what both sides made up.
-fn verify_server_kx(
-    common: &mut CommonState,
-    hs: &Handshake,
-    server_cert: &ServerCertDetails,
-    server_kx: &ServerKeyExchange,
+fn verify_server_kx<A: Alloc>(
+    common: &mut CommonState<A>,
+    hs: &Handshake<A>,
+    server_cert: &ServerCertDetails<A>,
+    server_kx: &ServerKeyExchange<A>,
 ) -> Result<(), Error> {
     // Check the signature is compatible with the ciphersuite.
     if !hs.suite.sign().contains(&server_kx.dss.scheme) {
         fail common.misbehaved(.IllegalParameter, .SignedKxWithWrongAlgorithm)
     }
-    let message = signed_server_kx(common.heap, &hs.randoms, &server_kx.params)?
+    let message = signed_server_kx(common.alloc, &hs.randoms, &server_kx.params)?
     let end_entity = server_cert.cert_chain[0].bytes.as_slice()
     verify_tls12_signature(&message, end_entity, &server_kx.dss) catch error {
         fail common.send_cert_verify_error_alert(error)
@@ -436,11 +446,10 @@ fn verify_server_kx(
 }
 
 /// The states at the end of a handshake, once there are keys, have this.
-pub struct Ending {
-    config: &ClientConfig,
-    server_name: OwnedServerName,
+pub struct Ending<A: Alloc = Heap> {
+    server_name: OwnedServerName<A>,
     session_id: SessionId,
-    transcript: HandshakeHash,
+    transcript: HandshakeHash<A>,
     secrets: ConnectionSecrets,
     /// When the server showed the certificates that it has here, in seconds since 1970.
     verified_s: i64,
@@ -448,10 +457,13 @@ pub struct Ending {
 }
 
 /// `ticket` is the new one of the server, if it sent one.
-pub struct ExpectCcs { ending: Ending, ticket: Option<NewSessionTicketPayload> }
+pub struct ExpectCcs<A: Alloc = Heap> {
+    ending: Ending<A>,
+    ticket: Option<NewSessionTicketPayload<A>>,
+}
 
-impl Ending {
-    fn next(self: Self, must_issue_new_ticket: bool) -> Tls12State {
+impl<A: Alloc> Ending<A> {
+    fn next(self: Self, must_issue_new_ticket: bool) -> Tls12State<A> {
         if must_issue_new_ticket {
             Tls12State.ExpectNewTicket(self.move())
         } else {
@@ -459,7 +471,7 @@ impl Ending {
         }
     }
 
-    fn handle_new_ticket(self: Self, m: Message) -> Result<Tls12State, Error> {
+    fn handle_new_ticket(self: Self, m: Message<A>) -> Result<Tls12State<A>, Error> {
         mut ending = self.move()
         let unexpected = inappropriate_message(&m)
         let (nst:, encoded:) = match m.payload.move() {
@@ -473,8 +485,9 @@ impl Ending {
     /// Keeps the session for other connections by the same settings.
     fn save_session{Clock}(
         self: &Self,
-        common: &CommonState,
-        ticket: Option<NewSessionTicketPayload>,
+        config: &ClientConfig,
+        common: &CommonState<A>,
+        ticket: Option<NewSessionTicketPayload<A>>,
     ) -> Result<(), OutOfMemory> {
         // "the client SHOULD NOT offer an abbreviated handshake to resume a session that does not use an extended master secret"
         // - RFC7627 5.3
@@ -482,7 +495,7 @@ impl Ending {
             return Ok(())
         }
         // It outlives the connection.
-        let heap = self.config.heap
+        let heap = config.heap
         mut kept = Vec<u8>.new(heap)
         mut lifetime_secs = 0_u32
         if ticket.as_ref() is Some(nst) {
@@ -506,25 +519,30 @@ impl Ending {
                 server_cert_chain: clone_chain(heap, chain)?,
             ),
         )
-        self.config.sessions.set_tls12_session(self.server_name.as_ref(), session.move())
+        config.sessions.set_tls12_session(self.server_name.as_ref(), session.move())
     }
 }
 
-impl ExpectCcs {
-    fn handle_ccs(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
+impl<A: Alloc> ExpectCcs<A> {
+    fn handle_ccs(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
+    ) -> Result<Tls12State<A>, Error> {
         receive_ccs(common, &self.ending.secrets, m)?
         Ok(.ExpectFinished(self.move()))
     }
 
     fn handle_finished{Clock}(
         self: Self,
-        common: &mut CommonState,
-        m: &Message,
-    ) -> Result<Tls12State, Error> {
+        config: &ClientConfig,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
+    ) -> Result<Tls12State<A>, Error> {
         let ExpectCcs(ending:, ticket:) = self.move()
         mut ending = ending.move()
         receive_finished(common, &mut ending.transcript, &ending.secrets, m)?
-        ending.save_session(common, ticket.move())?
+        ending.save_session(config, common, ticket.move())?
         if ending.resuming {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)?
         }

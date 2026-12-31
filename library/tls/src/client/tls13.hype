@@ -4,12 +4,11 @@
 
 use certificate_error.CertificateError
 use check.inappropriate_message
-use client.common.{
-    AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails, Sessions,
-}
+use client.common.{AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails}
 use client.hs.{ClientHelloInput, ClientState, process_alpn_protocol}
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeFlight}
+use core.alloc.Alloc
 use core.mem.replace
 use enums.SignatureScheme
 use error.Error
@@ -19,6 +18,7 @@ use msgs.enums.{ExtensionType, NamedGroup}
 use msgs.handshake.{
     CertificateRequestPayloadTls13, DigitallySignedStruct, ExtensionStruct, HandshakePayload,
     KeyShareEntry, PresharedKeyIdentity, PresharedKeyOffer, ServerExtensions, ServerHelloPayload,
+    clone_chain,
 }
 use msgs.message.{Message, PlainMessage}
 use msgs.persist.Tls13ClientSessionValue
@@ -52,24 +52,23 @@ comptime DISALLOWED_TLS13_EXTS: Array<ExtensionType, 4> = [
 ]
 
 /// The states that follow the hello of the server have this.
-struct Handshake {
-    config: &ClientConfig,
-    server_name: OwnedServerName,
+struct Handshake<A: Alloc = Heap> {
+    server_name: OwnedServerName<A>,
     suite: Tls13CipherSuite,
-    transcript: HandshakeHash,
+    transcript: HandshakeHash<A>,
     key_schedule: KeyScheduleHandshake,
     /// When the server showed the certificates that it has here, in seconds since 1970.
     verified_s: i64,
 }
 
-pub fn handle_server_hello(
-    common: &mut CommonState,
-    server_hello: &ServerHelloPayload,
+pub fn handle_server_hello<A: Alloc>(
+    common: &mut CommonState<A>,
+    server_hello: &ServerHelloPayload<A>,
     suite: Tls13CipherSuite,
-    transcript: HandshakeHash,
-    our_key_shares: KeyShares,
-    input: ClientHelloInput,
-) -> Result<ClientState, Error> from input {
+    transcript: HandshakeHash<A>,
+    our_key_shares: KeyShares<A>,
+    input: ClientHelloInput<A>,
+) -> Result<ClientState<A>, Error> {
     // "A client which receives a legacy_session_id_echo field that does not match what it sent in the ClientHello MUST abort the
     // handshake with an "illegal_parameter" alert."
     // <https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3>
@@ -87,8 +86,7 @@ pub fn handle_server_hello(
     let group = our_key_shares.group_of(their_key_share.group) else {
         fail common.misbehaved(.IllegalParameter, .WrongGroupForKeyShare)
     }
-    let ClientHelloInput(config:, sent_tls13_fake_ccs:, hello:, server_name:, resuming:, ..) =
-        input.move()
+    let ClientHelloInput(sent_tls13_fake_ccs:, hello:, server_name:, resuming:, ..) = input.move()
     // A session of 1.2 is not gone on with by 1.3.
     mut resuming: Option<Tls13ClientSessionValue> = match resuming.move() {
         Some(.Tls13(session)) => Some(session.move()),
@@ -134,7 +132,6 @@ pub fn handle_server_hello(
         .ExpectEncryptedExtensions(
             ExpectEncryptedExtensions(
                 hs: Handshake(
-                    config:,
                     server_name: server_name.move(),
                     suite:,
                     transcript: transcript.move(),
@@ -149,56 +146,58 @@ pub fn handle_server_hello(
 }
 
 /// The offer to go on with `session`, but for the binder, which `fill_in_psk_binder` puts in.
-pub fn prepare_resumption(
-    heap: Heap,
+pub fn prepare_resumption<A: Alloc>(
+    alloc: A,
     session: &Tls13ClientSessionValue,
     now_s: i64,
-) -> Result<PresharedKeyOffer, OutOfMemory> {
+) -> Result<PresharedKeyOffer<A>, OutOfMemory> {
     let identity = PresharedKeyIdentity(
-        identity: PayloadU16.new(Vec.from_slice(heap, &session.common.ticket)?),
+        identity: PayloadU16.new(Vec.from_slice(alloc, &session.common.ticket)?),
         obfuscated_ticket_age: session.obfuscated_ticket_age(now_s),
     )
-    let binder = PayloadU8<NonEmpty>.new(Vec.filled(heap, session.suite.hash().output_len(), 0_u8)?)
-    PresharedKeyOffer.new(heap, identity.move(), binder.move())
+    let binder = PayloadU8<NonEmpty>.new(
+        Vec.filled(alloc, session.suite.hash().output_len(), 0_u8)?,
+    )
+    PresharedKeyOffer.new(alloc, identity.move(), binder.move())
 }
 
 /// Shows that this side has the secret of the session that `hello` offers, by the hash of what is before the binder.
-pub fn fill_in_psk_binder(
-    heap: Heap,
+pub fn fill_in_psk_binder<A: Alloc>(
+    alloc: A,
     session: &Tls13ClientSessionValue,
-    transcript: &HandshakeHashBuffer,
-    hello: &mut HandshakePayload,
+    transcript: &HandshakeHashBuffer<A>,
+    hello: &mut HandshakePayload<A>,
 ) -> Result<(), OutOfMemory> {
-    let binder_plaintext = hello.encoding_for_binder_signing(heap)?
+    let binder_plaintext = hello.encoding_for_binder_signing(alloc)?
     let handshake_hash = transcript.hash_given(session.suite.hash(), &binder_plaintext)
     let key_schedule = KeyScheduleEarly.new(session.suite, session.common.secret.as_slice())
     let real_binder = key_schedule.resumption_psk_binder_key_and_sign_verify_data(&handshake_hash)
     if hello is .ClientHello(ch) && ch.extensions.preshared_key_offer.as_mut() is Some(offer) {
-        offer.binders[0] = PayloadU8.new(Vec.from_slice(heap, real_binder.as_slice())?)
+        offer.binders[0] = PayloadU8.new(Vec.from_slice(alloc, real_binder.as_slice())?)
     }
     Ok(())
 }
 
 /// The key exchange that a hello offers, with the classical half of it by itself too where that is offered.
-pub struct KeyShares { kx: ActiveKeyExchange, offers_component: bool }
+pub struct KeyShares<A: Alloc = Heap> { kx: ActiveKeyExchange<A>, offers_component: bool }
 
-impl KeyShares {
+impl<A: Alloc> KeyShares<A> {
     /// That of a first hello, which any server that knows X25519 takes one of.
-    pub fn initial{Random}(heap: Heap) -> Result<KeyShares, OutOfMemory> {
-        Ok(KeyShares(kx: KxGroup.X25519MlKem768.start(heap)?, offers_component: true))
+    pub fn initial{Random}(alloc: A) -> Result<KeyShares<A>, OutOfMemory> {
+        Ok(KeyShares(kx: KxGroup.X25519MlKem768.start(alloc)?, offers_component: true))
     }
 
     /// A single key exchange, that a server asked for.
-    pub fn single{Random}(heap: Heap, group: KxGroup) -> Result<KeyShares, OutOfMemory> {
-        Ok(KeyShares(kx: group.start(heap)?, offers_component: false))
+    pub fn single{Random}(alloc: A, group: KxGroup) -> Result<KeyShares<A>, OutOfMemory> {
+        Ok(KeyShares(kx: group.start(alloc)?, offers_component: false))
     }
 
-    pub fn entries(self: &Self, heap: Heap) -> Result<Vec<KeyShareEntry>, OutOfMemory> {
-        mut entries = Vec<KeyShareEntry>.new(heap)
-        let pub_key = self.kx.pub_key(heap)?
-        entries.push(KeyShareEntry.new(heap, self.kx.group().name(), &pub_key)?)?
+    pub fn entries(self: &Self, alloc: A) -> Result<Vec<KeyShareEntry<A>, A>, OutOfMemory> {
+        mut entries = Vec<KeyShareEntry<A>>.new(alloc)
+        let pub_key = self.kx.pub_key(alloc)?
+        entries.push(KeyShareEntry.new(alloc, self.kx.group().name(), &pub_key)?)?
         if self.offers_component && self.kx.hybrid_component() is Some(component) {
-            entries.push(KeyShareEntry.new(heap, component.group.name(), component.pub_key)?)?
+            entries.push(KeyShareEntry.new(alloc, component.group.name(), component.pub_key)?)?
         }
         Ok(entries.move())
     }
@@ -229,22 +228,22 @@ impl KeyShares {
     }
 }
 
-pub fn emit_fake_ccs(
+pub fn emit_fake_ccs<A: Alloc>(
     sent_tls13_fake_ccs: &mut bool,
-    common: &mut CommonState,
+    common: &mut CommonState<A>,
 ) -> Result<(), OutOfMemory> {
     if replace(sent_tls13_fake_ccs, true) {
         return Ok(())
     }
-    common.send_msg(&PlainMessage.build_change_cipher_spec(common.heap)?)
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.alloc)?)
 }
 
-fn validate_encrypted_extensions(
-    common: &mut CommonState,
-    hello: &ClientHelloDetails,
-    exts: &ServerExtensions,
+fn validate_encrypted_extensions<A: Alloc>(
+    common: &mut CommonState<A>,
+    hello: &ClientHelloDetails<A>,
+    exts: &ServerExtensions<A>,
 ) -> Result<(), Error> {
-    if hello.server_sent_unsolicited_extensions(common.heap, exts, &[])? {
+    if hello.server_sent_unsolicited_extensions(common.alloc, exts, &[])? {
         fail common.misbehaved(.UnsupportedExtension, .UnsolicitedEncryptedExtension)
     }
     if exts.contains_any(&ALLOWED_PLAINTEXT_EXTS) || exts.contains_any(&DISALLOWED_TLS13_EXTS) {
@@ -253,14 +252,18 @@ fn validate_encrypted_extensions(
     return Ok(())
 }
 
-pub struct ExpectEncryptedExtensions {
-    hs: Handshake,
+pub struct ExpectEncryptedExtensions<A: Alloc = Heap> {
+    hs: Handshake<A>,
     resuming: Option<Tls13ClientSessionValue>,
-    hello: ClientHelloDetails,
+    hello: ClientHelloDetails<A>,
 }
 
-impl ExpectEncryptedExtensions {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error> {
+impl<A: Alloc> ExpectEncryptedExtensions<A> {
+    pub fn handle(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
+    ) -> Result<ClientState<A>, Error> {
         let ExpectEncryptedExtensions(hs:, resuming:, hello:) = self.move()
         mut hs = hs.move()
         let (exts:, encoded:) = match &m.payload {
@@ -284,8 +287,10 @@ impl ExpectEncryptedExtensions {
             // security policy.
             common.handshake_kind = Some(.Resumed)
             hs.verified_s = session.common.verified_s
-            common.peer_certificates = Some(session.move().common.server_cert_chain.move())
-            return Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: None)))
+            common.peer_certificates = Some(
+                clone_chain(common.alloc, &session.common.server_cert_chain)?,
+            )
+            return Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: None)))
         }
         if common.handshake_kind is None {
             common.handshake_kind = Some(.Full)
@@ -294,27 +299,31 @@ impl ExpectEncryptedExtensions {
     }
 }
 
-pub struct ExpectCertificateOrCertReq { hs: Handshake }
+pub struct ExpectCertificateOrCertReq<A: Alloc = Heap> { hs: Handshake<A> }
 
-impl ExpectCertificateOrCertReq {
-    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<ClientState, Error> {
+impl<A: Alloc> ExpectCertificateOrCertReq<A> {
+    pub fn handle(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: Message<A>,
+    ) -> Result<ClientState<A>, Error> {
         let hs = self.hs.move()
         if &m.payload is .Handshake(parsed: .CertificateRequestTls13(certreq), encoded:) {
             return hs.move().handle_certificate_request(common, certreq, *encoded)
         }
-        ExpectCertificate(hs: hs.move(), client_auth: None).handle(common, m.move())
+        ExpectCertificate(hs: hs.move(), asked_schemes: None).handle(common, m.move())
     }
 }
 
-impl Handshake {
+impl<A: Alloc> Handshake<A> {
     // TLS1.3 version of CertificateRequest handling.  We then move to expecting the server Certificate. Unfortunately the
     // CertificateRequest type changed in an annoying way in TLS1.3.
     fn handle_certificate_request(
         self: Self,
-        common: &mut CommonState,
-        certreq: &CertificateRequestPayloadTls13,
+        common: &mut CommonState<A>,
+        certreq: &CertificateRequestPayloadTls13<A>,
         encoded: &[u8],
-    ) -> Result<ClientState, Error> {
+    ) -> Result<ClientState<A>, Error> {
         mut hs = self.move()
         hs.transcript.add(encoded)?
 
@@ -325,7 +334,7 @@ impl Handshake {
             fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.InvalidCertRequest))
         }
 
-        mut compatible = Vec<SignatureScheme>.new(common.heap)
+        mut compatible = Vec<SignatureScheme>.new(common.alloc)
         if certreq.extensions.signature_algorithms.as_ref() is Some(schemes) {
             for scheme in schemes {
                 if scheme.supported_in_tls13() {
@@ -340,20 +349,27 @@ impl Handshake {
             )
         }
 
-        let client_auth = ClientAuthDetails.resolve(hs.config, &compatible)
         Ok(
             .ExpectCertificate(
-                ExpectCertificate(hs: hs.move(), client_auth: Some(client_auth.move())),
+                ExpectCertificate(hs: hs.move(), asked_schemes: Some(compatible.move())),
             ),
         )
     }
 }
 
-pub struct ExpectCertificate { hs: Handshake, client_auth: Option<ClientAuthDetails> }
+/// `asked_schemes` are those that the server takes a signature by, where it asks for a certificate.
+pub struct ExpectCertificate<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    asked_schemes: Option<Vec<SignatureScheme, A>>,
+}
 
-impl ExpectCertificate {
-    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<ClientState, Error> {
-        let ExpectCertificate(hs:, client_auth:) = self.move()
+impl<A: Alloc> ExpectCertificate<A> {
+    pub fn handle(
+        self: Self,
+        common: &mut CommonState<A>,
+        m: Message<A>,
+    ) -> Result<ClientState<A>, Error> {
+        let ExpectCertificate(hs:, asked_schemes:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_chain:, encoded:) = match m.payload.move() {
@@ -368,7 +384,7 @@ impl ExpectCertificate {
             fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.InvalidCertRequest))
         }
 
-        let (chain:, ocsp:) = cert_chain.move().into_certificate_chain(common.heap)?
+        let (chain:, ocsp:) = cert_chain.move().into_certificate_chain(common.alloc)?
         Ok(
             .ExpectCertificateVerify(
                 ExpectCertificateVerify(
@@ -377,22 +393,22 @@ impl ExpectCertificate {
                         cert_chain: chain.move(),
                         ocsp_response: ocsp.move(),
                     ),
-                    client_auth: client_auth.move(),
+                    asked_schemes: asked_schemes.move(),
                 ),
             ),
         )
     }
 }
 
-pub struct ExpectCertificateVerify {
-    hs: Handshake,
-    server_cert: ServerCertDetails,
-    client_auth: Option<ClientAuthDetails>,
+pub struct ExpectCertificateVerify<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    server_cert: ServerCertDetails<A>,
+    asked_schemes: Option<Vec<SignatureScheme, A>>,
 }
 
-impl ExpectCertificateVerify {
-    pub fn handle(self: Self, m: Message) -> Result<ClientState, Error> {
-        let ExpectCertificateVerify(hs:, server_cert:, client_auth:) = self.move()
+impl<A: Alloc> ExpectCertificateVerify<A> {
+    pub fn handle(self: Self, m: Message<A>) -> Result<ClientState<A>, Error> {
+        let ExpectCertificateVerify(hs:, server_cert:, asked_schemes:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_verify:, encoded:) = match m.payload.move() {
@@ -410,7 +426,7 @@ impl ExpectCertificateVerify {
                 AwaitVerdict(
                     hs: hs.move(),
                     server_cert: server_cert.move(),
-                    client_auth: client_auth.move(),
+                    asked_schemes: asked_schemes.move(),
                     cert_verify: cert_verify.move(),
                     signed:,
                 ),
@@ -421,19 +437,19 @@ impl ExpectCertificateVerify {
 
 /// Waits for the program to say whether the certificate is the server's by one that it trusts. The signature is looked at
 /// once it is, as rustls does, so it is the certificate that a program is told of where both are wrong.
-pub struct AwaitVerdict {
-    hs: Handshake,
-    server_cert: ServerCertDetails,
-    client_auth: Option<ClientAuthDetails>,
-    cert_verify: DigitallySignedStruct,
+pub struct AwaitVerdict<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    server_cert: ServerCertDetails<A>,
+    asked_schemes: Option<Vec<SignatureScheme, A>>,
+    cert_verify: DigitallySignedStruct<A>,
     /// What `cert_verify` is a signature of.
     signed: VerifyMessage,
 }
 
-impl AwaitVerdict {
-    pub fn awaited(self: &Self) -> AwaitedVerdict {
+impl<A: Alloc> AwaitVerdict<A> {
+    pub fn awaited(self: &Self, config: &ClientConfig) -> AwaitedVerdict<A> from (self, config) {
         AwaitedVerdict(
-            config: self.hs.config,
+            config:,
             server_name: self.hs.server_name.as_ref(),
             server_cert: &self.server_cert,
         )
@@ -441,11 +457,11 @@ impl AwaitVerdict {
 
     pub fn handle_verdict{Clock}(
         self: Self,
-        common: &mut CommonState,
+        common: &mut CommonState<A>,
         verdict: Result<(), CertificateError>,
-    ) -> Result<ClientState, Error> {
+    ) -> Result<ClientState<A>, Error> {
         verdict catch error { fail common.send_cert_verify_error_alert(Error.from(error)) }
-        let AwaitVerdict(hs:, server_cert:, client_auth:, cert_verify:, signed:) = self.move()
+        let AwaitVerdict(hs:, server_cert:, asked_schemes:, cert_verify:, signed:) = self.move()
         mut hs = hs.move()
         hs.verified_s = Clock.time().unix_s()
         let end_entity = server_cert.cert_chain[0].bytes.as_slice()
@@ -453,21 +469,24 @@ impl AwaitVerdict {
             fail common.send_cert_verify_error_alert(error)
         }
         common.peer_certificates = Some(server_cert.cert_chain.move())
-        Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: client_auth.move())))
+        Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: asked_schemes.move())))
     }
 }
 
-pub struct ExpectFinished { hs: Handshake, client_auth: Option<ClientAuthDetails> }
+pub struct ExpectFinished<A: Alloc = Heap> {
+    hs: Handshake<A>,
+    asked_schemes: Option<Vec<SignatureScheme, A>>,
+}
 
-impl ExpectFinished {
+impl<A: Alloc> ExpectFinished<A> {
     pub fn handle{Random}(
         self: Self,
-        common: &mut CommonState,
-        m: &Message,
-    ) -> Result<ClientState, Error> {
-        let ExpectFinished(hs:, client_auth:) = self.move()
-        let Handshake(config:, server_name:, suite:, transcript:, key_schedule:, verified_s:) =
-            hs.move()
+        config: &ClientConfig,
+        common: &mut CommonState<A>,
+        m: &Message<A>,
+    ) -> Result<ClientState<A>, Error> {
+        let ExpectFinished(hs:, asked_schemes:) = self.move()
+        let Handshake(server_name:, suite:, transcript:, key_schedule:, verified_s:) = hs.move()
         mut transcript = transcript.move()
         let (finished:, encoded:) = match &m.payload {
             .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
@@ -490,14 +509,14 @@ impl ExpectFinished {
         let hash_after_handshake = transcript.current_hash()
 
         // Send our authentication/finished messages.  These are still encrypted with our handshake keys.
-        mut flight = HandshakeFlight.new(common.heap, .Tls13)
-        match client_auth {
+        mut flight = HandshakeFlight.new(common.alloc, .Tls13)
+        match ClientAuthDetails.resolve(config, asked_schemes.as_ref()) {
             Some(.Verify(certified:, scheme:)) => {
                 let certs = certified.cert.as_slice()
-                emit_certificate(common.heap, &mut flight, &mut transcript, certs)?
+                emit_certificate(common.alloc, &mut flight, &mut transcript, certs)?
                 let message = construct_client_verify_message(&transcript.current_hash())
                 emit_certificate_verify(
-                    common.heap,
+                    common.alloc,
                     &mut flight,
                     &mut transcript,
                     &certified.key,
@@ -505,14 +524,15 @@ impl ExpectFinished {
                     &message,
                 ) catch error { fail common.send_fatal_alert(.InternalError, error) }
             },
-            Some(.Empty) => emit_certificate(common.heap, &mut flight, &mut transcript, &[])?,
+            Some(.Empty) =>
+                emit_certificate<A, A>(common.alloc, &mut flight, &mut transcript, &[])?,
             None => { },
         }
 
         let (key_schedule:, verify_data:) = key_schedule
             .move()
             .into_pre_finished_client_traffic(&hash_after_handshake, &transcript.current_hash())
-        let finished = Payload(bytes: Vec.from_slice(common.heap, verify_data.as_slice())?)
+        let finished = Payload(bytes: Vec.from_slice(common.alloc, verify_data.as_slice())?)
         flight.add(&mut transcript, &.Finished(finished.move()))?
         flight.move().finish(common)?
 
@@ -524,11 +544,6 @@ impl ExpectFinished {
         common.start_traffic()
         let tickets = Tickets.new(config.heap, suite, resumption.move(), verified_s)
         let traffic = Traffic(key_schedule: key_schedule.move(), tickets: Some(tickets.move()))
-        Ok(
-            .ExpectTraffic(
-                traffic: .Tls13(traffic.move()),
-                sessions: Sessions(config:, server_name: server_name.move()),
-            ),
-        )
+        Ok(.ExpectTraffic(traffic: .Tls13(traffic.move()), server_name: server_name.move()))
     }
 }

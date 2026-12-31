@@ -2,6 +2,7 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/end_entity.rs
 
+use core.alloc.Alloc
 use server_name.ServerName
 use std.time.Time
 use webpki.algs.Algorithm
@@ -48,16 +49,16 @@ impl EndEntityCert {
     /// * `trust_anchors` is the list of root CAs to trust in the built path.
     /// * `intermediate_certs` is the sequence of intermediate certificates that a peer sent for the purpose of path building.
     /// * `time` is the time for which the validation is effective (usually the current time).
-    pub fn verify_for_usage(
+    pub fn verify_for_usage<A: Alloc>(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         supported_sig_algs: &[Algorithm],
         trust_anchors: &[TrustAnchor],
         intermediate_certs: &[&[u8]],
         time: Time,
         usage: KeyUsage,
     ) -> Result<(), Error> {
-        mut intermediates = Vec<Result<Cert, Error>>.new(heap)
+        mut intermediates = Vec<Result<Cert, Error>>.new(alloc)
         for cert in intermediate_certs {
             intermediates.push(Cert.from_der(*cert))?
         }

@@ -107,13 +107,13 @@ impl ClientSessionMemoryCache {
         })
     }
 
-    /// A copy of the session, with which other connections go on too.
+    /// A copy of the session, on the heap of the settings as it is, with which other connections go on too.
     pub fn tls12_session(
         self: &Self,
-        heap: Heap,
         server_name: ServerName,
     ) -> Result<Option<Tls12ClientSessionValue>, OutOfMemory> {
         self.servers.lock(|servers| {
+            let heap = servers.heap
             let session = (servers.find(server_name) else { return Ok(None) }).tls12.as_ref() else {
                 return Ok(None)
             }
@@ -187,7 +187,7 @@ fn ticket_of(
     cache: &ClientSessionMemoryCache,
     name: ServerName,
 ) -> Result<Vec<u8>, OutOfMemory> {
-    Ok(some(cache.tls12_session(heap, name)?).common.ticket.move())
+    Ok(some(cache.tls12_session(name)?).common.ticket.move())
 }
 
 test "a session of 1.2 is there for each connection until it is removed or another comes" fn(
@@ -196,7 +196,7 @@ test "a session of 1.2 is there for each connection until it is removed or anoth
     let cache = ClientSessionMemoryCache.new(heap)
     let name = named("example.com")
     let ticket = || ticket_of(heap, &cache, name)
-    assert(cache.tls12_session(heap, name)? is None)
+    assert(cache.tls12_session(name)? is None)
     cache.set_tls12_session(name, session_of_tls12(heap, &[1])?)?
     assert(ticket()?.as_slice() == &[1])
     assert(ticket()?.as_slice() == &[1])
@@ -205,7 +205,7 @@ test "a session of 1.2 is there for each connection until it is removed or anoth
     cache.remove_tls12_session(named("example.org"))
     assert(ticket()?.as_slice() == &[2])
     cache.remove_tls12_session(name)
-    assert(cache.tls12_session(heap, name)? is None)
+    assert(cache.tls12_session(name)? is None)
     Ok(())
 }
 

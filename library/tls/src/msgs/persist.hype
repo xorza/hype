@@ -2,12 +2,13 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/persist.rs
 
+use core.alloc.Alloc
 use core.cmp.min
 use enums.CipherSuite
 use error.InvalidMessage
-use msgs.base.{MaybeEmpty, PayloadU8}
+use msgs.base.{MaybeEmpty, PayloadU24, PayloadU8}
 use msgs.codec.{Codec, Reader}
-use msgs.handshake.{CertificateChain, CertificateDer, SessionId, clone_chain}
+use msgs.handshake.{SessionId, clone_chain}
 use provider.secret.{SECRET_BLOCK_MAX, SecretBlock}
 use tls12.{TLS12_CIPHER_SUITES, Tls12CipherSuite}
 use tls13.Tls13CipherSuite
@@ -23,7 +24,7 @@ pub struct ClientSessionCommon {
     pub lifetime_secs: u32,
     /// When the server showed the certificates, in seconds since 1970.
     pub verified_s: i64,
-    pub server_cert_chain: CertificateChain,
+    pub server_cert_chain: Vec<PayloadU24>,
 }
 
 /// What a client has of a session of TLS 1.3.
@@ -103,19 +104,17 @@ impl Tls12ClientSessionValue {
     }
 }
 
-// --- Server types ---
-
 /// What a server knows of a session, which the client keeps for it as a ticket that only the server opens.
-pub struct ServerSessionValue {
-    pub sni: Option<String>,
+pub struct ServerSessionValue<A: Alloc = Heap> {
+    pub sni: Option<String<A>>,
     /// Of which the version is one too.
     pub cipher_suite: CipherSuite,
     pub master_secret: SecretBlock,
-    pub client_cert_chain: Option<CertificateChain>,
+    pub client_cert_chain: Option<Vec<PayloadU24<A>, A>>,
 }
 
-impl Codec for ServerSessionValue {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ServerSessionValue<A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         match &self.sni {
             Some(sni) => {
                 1_u8.encode(bytes)?
@@ -135,13 +134,13 @@ impl Codec for ServerSessionValue {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let heap = r.heap
-        mut sni: Option<String> = None
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        let alloc = r.alloc
+        mut sni: Option<String<A>> = None
         if u8.read(r)? == 1 {
-            let bytes = PayloadU8<MaybeEmpty>.read(r)?
+            let bytes = PayloadU8<MaybeEmpty, A>.read(r)?
             let name = Str.from_bytes(&bytes.bytes) else { fail .InvalidServerName }
-            sni = Some(String.from(heap, name)?)
+            sni = Some(String.from(alloc, name)?)
         }
         let cipher_suite = CipherSuite.read(r)?
         let len = usize.from(u8.read(r)?)
@@ -150,9 +149,9 @@ impl Codec for ServerSessionValue {
         }
         let secret = r.take(len) else { fail .MissingData }
         let master_secret = SecretBlock.from_slice(secret)
-        mut client_cert_chain: Option<CertificateChain> = None
+        mut client_cert_chain: Option<Vec<PayloadU24<A>, A>> = None
         if u8.read(r)? == 1 {
-            client_cert_chain = Some(CertificateChain.read(r)?)
+            client_cert_chain = Some(Vec<PayloadU24<A>>.read(r)?)
         }
         r.expect_empty()?
         Ok(
@@ -241,13 +240,13 @@ test "what a server knows of a session is read back, and is refused where it is 
         cipher_suite: .Tls13Aes256GcmSha384,
         master_secret: SecretBlock.from_slice(&Array<u8, 48>.filled(7)),
         client_cert_chain: Some(
-            Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3])?)])?,
+            Vec.from(heap, [PayloadU24(bytes: Vec.from(heap, [1_u8, 2, 3])?)])?,
         ),
     )
     let bytes = session.get_encoding(heap)?
     // Of the name 1 + 1 + 11, of the suite 2, of the secret 1 + 48, and of the certificates 1 + 3 + 3 + 3.
     assert(bytes.len() == 74)
-    let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
+    let read = ServerSessionValue<Heap>.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni.as_ref() is Some(name) && name.as_str() == "example.com")
     assert(read.cipher_suite == session.cipher_suite)
     assert(read.master_secret.as_slice() == session.master_secret.as_slice())
@@ -255,13 +254,13 @@ test "what a server knows of a session is read back, and is refused where it is 
     assert(chain.len() == 1)
     assert(chain[0].bytes.as_slice() == &[1, 2, 3])
     for len in 0..bytes.len() {
-        assert(ServerSessionValue.read_bytes(heap, &bytes[..len]) is Err(_))
+        assert(ServerSessionValue<Heap>.read_bytes(heap, &bytes[..len]) is Err(_))
     }
 
     session.sni = None
     session.client_cert_chain = None
     let bytes = session.get_encoding(heap)?
-    let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
+    let read = ServerSessionValue<Heap>.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni is None)
     assert(read.client_cert_chain is None)
     Ok(())

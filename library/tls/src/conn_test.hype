@@ -7,6 +7,8 @@ use client.hs.COOKIE_SIZE_MAX
 use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
+use core.alloc.Alloc
+use core.arena.Arena
 use core.cmp.min
 use enums.{ContentType, ProtocolVersion}
 use error.{Error, PeerMisbehaved}
@@ -15,6 +17,7 @@ use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
 use msgs.message.PlainMessage
 use msgs.persist.{session, session_of_tls12}
 use provider.kx.{KX_GROUPS, KxGroup}
+use server_config.ServerConfig
 use std.clock.Clock
 use std.clock.set_clock.SetClock
 use std.random.Random
@@ -67,38 +70,57 @@ test "both ends agree, and each opens what the other seals" fn{Random}(
 ) -> Result<(), OutOfMemory> {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
-    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         for highest in &[ProtocolVersion.Tls13, .Tls12] {
-            let by_client = ClientConfig.new(heap, &trust)
-            mut by_server = cast.server("example.com", 2)?
-            by_server.highest = *highest
-            for kind in &[HandshakeKind.Full, .Resumed] {
-                mut client = Connection.client(heap, &by_client, name, &[])?
-                mut server = Connection.server(heap, &by_server, &[])?
-                let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
-                    if bytes[0] == 22 && bytes[5] == 2 {
-                        let is_tls13 = place_of(bytes, &IS_TLS13) is Some(_)
-                        assert(is_tls13 == (*highest == .Tls13))
+            for is_on_arena in &[false, true] {
+                let by_client = ClientConfig.new(heap, &trust)
+                mut by_server = cast.server("example.com", 2)?
+                by_server.highest = *highest
+                for kind in &[HandshakeKind.Full, .Resumed] {
+                    if *is_on_arena {
+                        // It ends with the connections, and the session that they leave does not.
+                        let arena = Arena.new(heap)?
+                        agree(heap, &arena, &by_client, &by_server, *kind)?
+                    } else {
+                        agree(heap, heap, &by_client, &by_server, *kind)?
                     }
-                })?
-                assert(ends.client == Ok(()))
-                assert(ends.server == Ok(()))
-                assert(!client.is_handshaking())
-                assert(!server.is_handshaking())
-                assert(client.handshake_kind() == Some(*kind))
-                assert(server.handshake_kind() == Some(*kind))
-                assert(client.write(&[7]) == Ok(1))
-                assert(server.write(&[8]) == Ok(1))
-                joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())?.drop()
-                mut room = [0_u8, 0]
-                assert(server.read(&mut room) == 1)
-                assert(room[0] == 7)
-                assert(client.read(&mut room) == 1)
-                assert(room[0] == 8)
+                }
             }
         }
     }
+    Ok(())
+}
+
+/// Holds two ends whose memory is `alloc`'s to a handshake of `kind`, and to what each writes after it.
+fn agree<A: Alloc>{Clock, Random}(
+    heap: Heap,
+    alloc: A,
+    by_client: &ClientConfig,
+    by_server: &ServerConfig,
+    kind: HandshakeKind,
+) -> Result<(), OutOfMemory> {
+    mut client = Connection.client(alloc, by_client, named("example.com"), &[])?
+    mut server = Connection.server(alloc, by_server, &[])?
+    let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
+        if bytes[0] == 22 && bytes[5] == 2 {
+            let is_tls13 = place_of(bytes, &IS_TLS13) is Some(_)
+            assert(is_tls13 == (by_server.highest == .Tls13))
+        }
+    })?
+    assert(ends.client == Ok(()))
+    assert(ends.server == Ok(()))
+    assert(!client.is_handshaking())
+    assert(!server.is_handshaking())
+    assert(client.handshake_kind() == Some(kind))
+    assert(server.handshake_kind() == Some(kind))
+    assert(client.write(&[7]) == Ok(1))
+    assert(server.write(&[8]) == Ok(1))
+    joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())?.drop()
+    mut room = [0_u8, 0]
+    assert(server.read(&mut room) == 1)
+    assert(room[0] == 7)
+    assert(client.read(&mut room) == 1)
+    assert(room[0] == 8)
     Ok(())
 }
 
@@ -232,7 +254,7 @@ fn kept{Random}(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Result<Kept, OutOf
         Ok(
             Kept(
                 group: sessions.kx_hint(name),
-                has_old_session: sessions.tls12_session(heap, name)? is Some(_),
+                has_old_session: sessions.tls12_session(name)? is Some(_),
                 ends: ends.move(),
             ),
         )

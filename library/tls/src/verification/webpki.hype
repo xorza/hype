@@ -6,9 +6,11 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/mod.rs
 
 use certificate_error.CertificateError
+use core.alloc.Alloc
 use enums.SignatureScheme
 use error.Error
-use msgs.handshake.{CertificateChain, DigitallySignedStruct}
+use msgs.base.PayloadU24
+use msgs.handshake.DigitallySignedStruct
 use server_name.ServerName
 use std.time.Time
 use verification.roots.RootCertStore
@@ -22,8 +24,8 @@ use webpki.error
 /// - Valid for DNS entry
 ///
 /// Depending on the verifier's configuration revocation status is not checked.
-pub fn verify_server_cert(
-    heap: Heap,
+pub fn verify_server_cert<A: Alloc>(
+    alloc: A,
     roots: &RootCertStore,
     end_entity: &[u8],
     intermediates: &[&[u8]],
@@ -31,9 +33,9 @@ pub fn verify_server_cert(
     now: Time,
 ) -> Result<(), CertificateError> {
     let cert = EndEntityCert.from_der(end_entity) catch error { fail CertificateError.of(error) }
-    let anchors = roots.anchors(heap)?
+    let anchors = roots.anchors(alloc)?
     let _ = cert.verify_for_usage(
-        heap,
+        alloc,
         &SUPPORTED_SIG_ALGS,
         &anchors,
         intermediates,
@@ -47,22 +49,22 @@ pub fn verify_server_cert(
 }
 
 /// Whether the first of these is the certificate of a client, by one of `roots` and the others.
-pub fn verify_client_cert(
-    heap: Heap,
+pub fn verify_client_cert<A: Alloc>(
+    alloc: A,
     roots: &RootCertStore,
-    chain: &CertificateChain,
+    chain: &Vec<PayloadU24<A>, A>,
     now: Time,
 ) -> Result<(), CertificateError> {
     let cert = EndEntityCert.from_der(&chain[0].bytes) catch error {
         fail CertificateError.of(error)
     }
-    mut intermediates = Vec<&[u8]>.new(heap)
+    mut intermediates = Vec<&[u8]>.new(alloc)
     for certificate in &chain[1..] {
         intermediates.push(&certificate.bytes)?
     }
-    let anchors = roots.anchors(heap)?
+    let anchors = roots.anchors(alloc)?
     cert.verify_for_usage(
-        heap,
+        alloc,
         &SUPPORTED_SIG_ALGS,
         &anchors,
         &intermediates,
@@ -73,10 +75,10 @@ pub fn verify_client_cert(
 }
 
 /// Whether `dss` is a signature of `msg` by the holder of the certificate `cert`.
-pub fn verify_tls13_signature(
+pub fn verify_tls13_signature<A: Alloc>(
     msg: &[u8],
     cert: &[u8],
-    dss: &DigitallySignedStruct,
+    dss: &DigitallySignedStruct<A>,
 ) -> Result<(), Error> {
     let alg = if dss.scheme.supported_in_tls13() { algorithm_of(dss.scheme) } else { None }
     let alg = alg else { fail UNADVERTISED }
@@ -86,10 +88,10 @@ pub fn verify_tls13_signature(
 }
 
 /// As `verify_tls13_signature`, by the schemes of TLS 1.2, where ECDSA is by any curve with the hash that is named.
-pub fn verify_tls12_signature(
+pub fn verify_tls12_signature<A: Alloc>(
     msg: &[u8],
     cert: &[u8],
-    dss: &DigitallySignedStruct,
+    dss: &DigitallySignedStruct<A>,
 ) -> Result<(), Error> {
     let alg = algorithm_of(dss.scheme) else { fail UNADVERTISED }
     let cert = EndEntityCert.from_der(cert) catch error { fail refused(error) }

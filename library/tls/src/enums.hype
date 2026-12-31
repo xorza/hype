@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/enums.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/macros.rs
 
+use core.alloc.Alloc
 use error.InvalidMessage
 use msgs.codec.{CodePoint, Codec, ListLength, Reader, TlsListElement}
 
@@ -93,12 +94,12 @@ impl CodePoint for AlertDescription {
     }
 }
 
-impl Codec for AlertDescription {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for AlertDescription {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(AlertDescription.of(u8.read(r)?))
     }
 }
@@ -159,12 +160,12 @@ impl CodePoint for HandshakeType {
     }
 }
 
-impl Codec for HandshakeType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for HandshakeType {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(HandshakeType.of(u8.read(r)?))
     }
 }
@@ -195,12 +196,12 @@ impl CodePoint for ContentType {
     }
 }
 
-impl Codec for ContentType {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ContentType {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(ContentType.of(u8.read(r)?))
     }
 }
@@ -238,12 +239,12 @@ impl CodePoint for ProtocolVersion {
     }
 }
 
-impl Codec for ProtocolVersion {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for ProtocolVersion {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(ProtocolVersion.of(u16.read(r)?))
     }
 }
@@ -289,12 +290,12 @@ impl CodePoint for CipherSuite {
     }
 }
 
-impl Codec for CipherSuite {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for CipherSuite {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(CipherSuite.of(u16.read(r)?))
     }
 }
@@ -339,12 +340,12 @@ impl CodePoint for SignatureScheme {
     }
 }
 
-impl Codec for SignatureScheme {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for SignatureScheme {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         Ok(SignatureScheme.of(u16.read(r)?))
     }
 }

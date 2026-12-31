@@ -2,6 +2,7 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/server_name.rs
 
+use core.alloc.Alloc
 use core.hash.Hasher
 use core.number.Parse
 use std.log.logged.Logged
@@ -75,12 +76,12 @@ impl Show for ServerName {
 }
 
 /// A `ServerName` with its own text, for what outlives the text it was read from.
-pub enum OwnedServerName { DnsName(text: String), IpAddress(address: Ip) }
+pub enum OwnedServerName<A: Alloc = Heap> { DnsName(text: String<A>), IpAddress(address: Ip) }
 
-impl OwnedServerName {
-    pub fn from(heap: Heap, name: ServerName) -> Result<OwnedServerName, OutOfMemory> {
+impl<A: Alloc> OwnedServerName<A> {
+    pub fn from(alloc: A, name: ServerName) -> Result<OwnedServerName<A>, OutOfMemory> {
         match name {
-            .DnsName(name) => Ok(.DnsName(String.from(heap, name.text)?)),
+            .DnsName(name) => Ok(.DnsName(String.from(alloc, name.text)?)),
             .IpAddress(address) => Ok(.IpAddress(address)),
         }
     }

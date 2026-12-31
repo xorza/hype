@@ -2,9 +2,9 @@
 
 use authorities.{AddError, Authorities, BAD_PEM, anchor_of, certificates_of}
 use certificate_error.CertificateError
+use core.alloc.Alloc
 use core.io_error.IoError
 use msgs.base.PayloadU24
-use msgs.handshake.CertificateChain
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
 use server_name.ServerName
 use std.clock.Duration
@@ -108,9 +108,9 @@ impl Trust {
     /// `intermediates` are what the server sent with it, and `ocsp_response` what it sent of its being revoked, or nothing.
     ///
     /// On macOS and Windows a call may wait for the network, where this is `Trust.system`.
-    export fn verify_server(
+    export fn verify_server<A: Alloc>(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         end_entity: &[u8],
         intermediates: &[&[u8]],
         server_name: ServerName,
@@ -118,7 +118,7 @@ impl Trust {
         now: Time,
     ) -> Result<(), CertificateError> {
         self.verify_server_within(
-            heap,
+            alloc,
             end_entity,
             intermediates,
             server_name,
@@ -129,9 +129,9 @@ impl Trust {
     }
 
     /// The same, where Windows waits for the network no longer than `network_time`. macOS takes no such limit.
-    pub fn verify_server_within(
+    pub fn verify_server_within<A: Alloc>(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         end_entity: &[u8],
         intermediates: &[&[u8]],
         server_name: ServerName,
@@ -142,10 +142,10 @@ impl Trust {
         match &self.judge {
             .WebPki(authorities) => {
                 let roots = &authorities.roots
-                webpki.verify_server_cert(heap, roots, end_entity, intermediates, server_name, now)
+                webpki.verify_server_cert(alloc, roots, end_entity, intermediates, server_name, now)
             },
             .System(extra_roots:, ..) => system.verify_server_cert(
-                heap,
+                alloc,
                 extra_roots,
                 end_entity,
                 intermediates,
@@ -309,7 +309,7 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(
         let der = certificate(heap, &someone, &root, Params.new(&extensions))?
         let verified = trust.verify_server(heap, &der, &[], name, &[], now)
         assert(verified == *as_server)
-        let chain = CertificateChain.from(heap, [PayloadU24.new(der.move())])?
+        let chain = Vec<PayloadU24>.from(heap, [PayloadU24.new(der.move())])?
         assert(authorities.verify_client(heap, &chain, now) == *as_client)
     }
     Ok(())

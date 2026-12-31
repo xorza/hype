@@ -5,78 +5,102 @@
 use certificate_error.CertificateError
 use certified_key.CertifiedKey
 use client_config.ClientConfig
+use core.alloc.Alloc
 use enums.SignatureScheme
+use msgs.base.PayloadU24
 use msgs.codec.CodePoint
 use msgs.enums.ExtensionType
-use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
+use msgs.handshake.{ExtensionStruct, ServerExtensions}
 use server_name.{OwnedServerName, ServerName}
 use state.Traffic
 use std.clock.Duration
 use std.time.Time
 
 /// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
-pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec<u8> }
+pub struct ServerCertDetails<A: Alloc = Heap> {
+    pub cert_chain: Vec<PayloadU24<A>, A>,
+    pub ocsp_response: Vec<u8, A>,
+}
 
 /// A certificate that waits for the program to say whether it is the server's by one that it trusts.
 @derive(Copy)
-pub struct AwaitedVerdict {
+pub struct AwaitedVerdict<A: Alloc = Heap> {
     pub config: &ClientConfig,
     pub server_name: ServerName,
-    pub server_cert: &ServerCertDetails,
+    pub server_cert: &ServerCertDetails<A>,
 }
 
-impl AwaitedVerdict {
-    /// Asks the authorities that are trusted, as `Trust.verify_server_within` does.
-    pub fn verify_certificate(
-        self: &Self,
-        heap: Heap,
-        now: Time,
-        network_time: Duration,
-    ) -> Result<(), CertificateError> {
+impl<A: Alloc> AwaitedVerdict<A> {
+    pub fn question(self: Self) -> Result<TrustQuestion, OutOfMemory> {
         let chain = &self.server_cert.cert_chain
-        mut intermediates = Vec<&[u8]>.new(heap)
+        mut intermediates = Vec<&[u8]>.new(self.config.heap)
         for certificate in &chain[1..] {
             intermediates.push(&certificate.bytes)?
         }
+        Ok(
+            TrustQuestion(
+                config: self.config,
+                server_name: self.server_name,
+                end_entity: &chain[0].bytes,
+                intermediates: intermediates.move(),
+                ocsp_response: &self.server_cert.ocsp_response,
+            ),
+        )
+    }
+}
+
+/// What is asked about a certificate. It has nothing of the connection's allocator, which may be of one thread alone, so another
+/// thread may ask it.
+pub struct TrustQuestion {
+    config: &ClientConfig,
+    server_name: ServerName,
+    end_entity: &[u8],
+    intermediates: Vec<&[u8]>,
+    ocsp_response: &[u8],
+}
+
+impl TrustQuestion {
+    /// Asks the authorities that are trusted, as `Trust.verify_server_within` does.
+    pub fn ask(self: &Self, now: Time, network_time: Duration) -> Result<(), CertificateError> {
         self.config.trust.verify_server_within(
-            heap,
-            &chain[0].bytes,
-            &intermediates,
+            self.config.heap,
+            self.end_entity,
+            &self.intermediates,
             self.server_name,
-            &self.server_cert.ocsp_response,
+            self.ocsp_response,
             now,
             network_time,
         )
     }
 }
 
-/// Where a client keeps the sessions of a server.
-pub struct Sessions { pub config: &ClientConfig, pub server_name: OwnedServerName }
+/// Where a client keeps the sessions of a server, once the connection has no handshake left that knows it.
+pub struct Sessions<A: Alloc = Heap> {
+    pub config: &ClientConfig,
+    pub server_name: OwnedServerName<A>,
+}
 
-impl Sessions {
-    /// Keeps those of the tickets that came, for other connections by the same settings. One that there is no memory for is lost, which
-    /// costs a later connection a whole handshake, and this one nothing.
-    pub fn keep(self: &Self, traffic: &mut Traffic) {
-        if traffic is .Tls13(traffic) && traffic.tickets.as_mut() is Some(tickets) {
-            while tickets.take() is Some(session) {
-                let sessions = &self.config.sessions
-                sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move()).drop()
-            }
+/// Keeps the sessions of the tickets that came, for other connections by the same settings. One that there is no memory for is lost,
+/// which costs a later connection a whole handshake, and this one nothing.
+pub fn keep_sessions(config: &ClientConfig, server_name: ServerName, traffic: &mut Traffic) {
+    if traffic is .Tls13(traffic) && traffic.tickets.as_mut() is Some(tickets) {
+        while tickets.take() is Some(session) {
+            config.sessions.insert_tls13_ticket(server_name, session.move()).drop()
         }
     }
 }
 
 /// What the hello of this side offered.
-pub struct ClientHelloDetails { pub sent_extensions: Vec<ExtensionType> }
+pub struct ClientHelloDetails<A: Alloc = Heap> { pub sent_extensions: Vec<ExtensionType, A> }
 
-impl ClientHelloDetails {
+impl<A: Alloc> ClientHelloDetails<A> {
     pub fn server_sent_unsolicited_extensions(
         self: &Self,
-        heap: Heap,
-        received_exts: &ServerExtensions,
+        alloc: A,
+        received_exts: &ServerExtensions<A>,
         allowed_unsolicited: &[ExtensionType],
     ) -> Result<bool, OutOfMemory> {
-        mut extensions = received_exts.collect_used(heap)?
+        mut extensions = received_exts.collect_used(alloc)?
         for number in &received_exts.unknown_extensions {
             extensions.push(ExtensionType.of(*number))?
         }
@@ -99,12 +123,14 @@ pub enum ClientAuthDetails {
 }
 
 impl ClientAuthDetails {
-    pub fn resolve(
+    /// `asked_schemes` are those that the server takes, and there is no answer where it asks for no certificate.
+    pub fn resolve<A: Alloc>(
         config: &ClientConfig,
-        schemes: &[SignatureScheme],
-    ) -> ClientAuthDetails from config {
-        let certified = config.certified.as_ref() else { return .Empty }
-        let scheme = certified.key.choose_scheme(schemes) else { return .Empty }
-        ClientAuthDetails.Verify(certified:, scheme:)
+        asked_schemes: Option<&Vec<SignatureScheme, A>>,
+    ) -> Option<ClientAuthDetails> from config {
+        let asked_schemes = asked_schemes?
+        let certified = config.certified.as_ref() else { return Some(.Empty) }
+        let scheme = certified.key.choose_scheme(asked_schemes) else { return Some(.Empty) }
+        Some(.Verify(certified:, scheme:))
     }
 }

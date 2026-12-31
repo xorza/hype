@@ -2,10 +2,11 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/check.rs
 
+use core.alloc.Alloc
 use error.Error
 use msgs.message.Message
 
-pub fn inappropriate_message(message: &Message) -> Error {
+pub fn inappropriate_message<A: Alloc>(message: &Message<A>) -> Error {
     match &message.payload {
         .Handshake(parsed:, ..) => .InappropriateHandshakeMessage(parsed.handshake_type()),
         _ => .InappropriateMessage(message.content_type()),

@@ -1,6 +1,6 @@
 //! TLS over a connection of `Net`.
 
-use client.common.Sessions
+use client.common.{Sessions, keep_sessions}
 use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
@@ -26,17 +26,17 @@ use trust.NETWORK_TIME_MAX
 use vecbuf.ByteQueue
 
 /// A connection whose bytes nobody between the two ends reads or changes: what one end writes the other reads. One task may
-/// read while another writes, and of two that read, or write, at once, one waits for the other.
+/// read while another writes, and of two that read, or write, at once, one waits for the other. What it holds is on its allocator.
 @must_close
-export struct TlsStream {
+export struct TlsStream<A: Alloc = Heap> {
     stream: Stream,
-    core: Mutex<ConnectionCore<Traffic>>,
+    core: Mutex<ConnectionCore<Traffic, A>>,
     /// Where the sessions of a client go.
-    sessions: Option<Sessions>,
+    sessions: Option<Sessions<A>>,
     /// What was received and not handled. Who took it out is the one that reads.
-    reading: Channel<DeframerVecBuffer>,
+    reading: Channel<DeframerVecBuffer<A>, A>,
     /// What was sealed and not sent. Who took it out is the one that writes, so records go out by their numbers.
-    writing: Channel<ByteQueue>,
+    writing: Channel<ByteQueue<A>, A>,
 }
 
 /// Why a connection is of no more use, or a task did not wait for it to be.
@@ -71,7 +71,7 @@ impl Show for TlsVersion {
 
 impl TlsStream {
     /// Connects to the port of a name, or of an address as a text, as `Net.connect`, and has who is there show that it is that server,
-    /// as `connect`. All of it takes no longer than `time`.
+    /// as `connect`. All of it takes no longer than `time`. A connection on another allocator is `connect` over what `Net.connect` gave.
     export async fn connect_by_name{Clock, Net, Random, Tasks}(
         heap: Heap,
         name: &Str,
@@ -89,49 +89,51 @@ impl TlsStream {
         let left = time - (Clock.now() - since)
         TlsStream.connect(heap, stream.move(), config, server_name, protocols, left).await()
     }
+}
 
+impl<A: Alloc> TlsStream<A> {
     /// Has the server that `stream` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
     /// keys. It offers to speak `protocols`, such as `h2` and `http/1.1`, the first of them before the others, and `protocol` tells
     /// which it is. `stream` is closed where that fails, or takes longer than `time`.
     export async fn connect{Clock, Net, Random, Tasks}(
-        heap: Heap,
+        alloc: A,
         stream: Stream,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, stream) {
-        let connection = Connection.client(heap, config, server_name, protocols) catch _ {
+    ) -> Result<TlsStream<A>, TlsError> from (alloc, config, stream) {
+        let connection = Connection.client(alloc, config, server_name, protocols) catch _ {
             stream.move().close{Net}()
             fail .OutOfMemory
         }
-        TlsStream.over(heap, stream.move(), connection.move(), time).await()
+        TlsStream.over(alloc, stream.move(), connection.move(), time).await()
     }
 
     /// Shows the client that `stream` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
     /// that the client offers is spoken, and one that offers others alone is refused, unless there are none here. `stream` is closed
     /// where that fails, or takes longer than `time`, as with a client that says nothing.
     export async fn accept{Clock, Net, Random, Tasks}(
-        heap: Heap,
+        alloc: A,
         stream: Stream,
         config: &ServerConfig,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, stream) {
-        let connection = Connection.server(heap, config, protocols) catch _ {
+    ) -> Result<TlsStream<A>, TlsError> from (alloc, config, stream) {
+        let connection = Connection.server(alloc, config, protocols) catch _ {
             stream.move().close{Net}()
             fail .OutOfMemory
         }
-        TlsStream.over(heap, stream.move(), connection.move(), time).await()
+        TlsStream.over(alloc, stream.move(), connection.move(), time).await()
     }
 
     async fn over{Clock, Net, Random, Tasks}(
-        heap: Heap,
+        alloc: A,
         stream: Stream,
-        connection: Connection,
+        connection: Connection<A>,
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (connection, stream) {
-        let (reading:, writing:) = turns(heap) catch _ {
+    ) -> Result<TlsStream<A>, TlsError> from (alloc, connection, stream) {
+        let (reading:, writing:) = turns(alloc) catch _ {
             stream.move().close{Net}()
             fail .OutOfMemory
         }
@@ -148,7 +150,7 @@ impl TlsStream {
         let Connection(core:, deframer_buffer:) = connection.move()
         let (core:, sessions:) = core.move().into_traffic()
         reading.try_send(deframer_buffer.move()).drop()
-        writing.try_send(ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT)).drop()
+        writing.try_send(ByteQueue.new(alloc, DEFAULT_BUFFER_LIMIT)).drop()
         Ok(
             TlsStream(
                 stream: stream.move(),
@@ -175,10 +177,10 @@ impl TlsStream {
     }
 
     /// The DNS name by which the client asked for the server, at either end, or `None` where it asked for none, as for an address.
-    export fn server_name<A: Alloc>(
+    export fn server_name<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Option<String<A>>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Option<String<B>>, OutOfMemory> {
         self.core.lock(|core| match core.common_state.server_name.as_ref() {
             Some(name) => Ok(Some(String.from(alloc, name)?)),
             None => Ok(None),
@@ -194,15 +196,15 @@ impl TlsStream {
 
     /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc>(
+    export fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
         self.core.lock(|core| core.common_state.peer_certificates(alloc))
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
-    export fn protocol<A: Alloc>(self: &Self, alloc: A) -> Result<Option<String<A>>, OutOfMemory> {
+    export fn protocol<B: Alloc>(self: &Self, alloc: B) -> Result<Option<String<B>>, OutOfMemory> {
         self.core.lock(|core| {
             Ok(match core.common_state.protocol() {
                 Some(name) => Some(String.from(alloc, name)?),
@@ -225,7 +227,7 @@ impl TlsStream {
 
     async fn read_in_turn{Clock, Net, Random}(
         self: &Self,
-        buffer: &mut DeframerVecBuffer,
+        buffer: &mut DeframerVecBuffer<A>,
         into: &mut [u8],
     ) -> Result<usize, TlsError> {
         if into.is_empty() {
@@ -235,7 +237,7 @@ impl TlsStream {
             let handled = self.core.lock(|core| {
                 let handled = core.read(buffer, into)
                 if self.sessions.as_ref() is Some(sessions) {
-                    sessions.keep(&mut core.state)
+                    keep_sessions(sessions.config, sessions.server_name.as_ref(), &mut core.state)
                 }
                 handled
             })
@@ -272,7 +274,7 @@ impl TlsStream {
 
     async fn write_in_turn{Net}(
         self: &Self,
-        queue: &mut ByteQueue,
+        queue: &mut ByteQueue<A>,
         bytes: &[u8],
     ) -> Result<(), TlsError> {
         mut done = 0_usize
@@ -298,7 +300,7 @@ impl TlsStream {
 
     async fn write_some_in_turn{Net}(
         self: &Self,
-        queue: &mut ByteQueue,
+        queue: &mut ByteQueue<A>,
         bytes: &[u8],
     ) -> Result<usize, TlsError> {
         self.send(queue).await()?
@@ -318,7 +320,7 @@ impl TlsStream {
         result
     }
 
-    async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), TlsError> {
+    async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue<A>) -> Result<(), TlsError> {
         self.core.lock(|core| core.common_state.send_close_notify(.Finished))?
         self.write_in_turn(queue, &[]).await()?
         self.stream.finish{Net}()?
@@ -346,17 +348,17 @@ impl TlsStream {
 
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
     /// else is to be sent.
-    fn seal(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result<usize, Error> {
+    fn seal(self: &Self, queue: &mut ByteQueue<A>, bytes: &[u8]) -> Result<usize, Error> {
         self.core.lock(|core| {
             let count = if bytes.is_empty() { Ok(0) } else { core.send_plaintext(bytes) }
-            let empty = replace(queue, ByteQueue.new(core.common_state.heap, DEFAULT_BUFFER_LIMIT))
+            let empty = replace(queue, ByteQueue.new(core.common_state.alloc, DEFAULT_BUFFER_LIMIT))
             *queue = replace(&mut core.common_state.sendable_tls, empty.move())
             count
         })
     }
 
     /// Ends the turn to write, and sends what this end had to say meanwhile, which whoever found that left to this one.
-    fn give_back{Net}(self: &Self, queue: ByteQueue) {
+    fn give_back{Net}(self: &Self, queue: ByteQueue<A>) {
         self.writing.try_send(queue.move()).drop()
         self.send_left()
     }
@@ -377,7 +379,7 @@ impl TlsStream {
 
     /// Sends what `queue` has, or what else is to be sent where it has nothing, and gives whether that is all gone. It waits for
     /// nothing.
-    fn send_now{Net}(self: &Self, queue: &mut ByteQueue) -> bool {
+    fn send_now{Net}(self: &Self, queue: &mut ByteQueue<A>) -> bool {
         if queue.is_empty() {
             self.seal(queue, &[]).drop()
         }
@@ -412,7 +414,7 @@ impl TlsStream {
         let done: Result<(), OutOfMemory> = self.core.lock(|core| {
             let common = &mut core.common_state
             // `HelloRequest`, which has nothing but its header.
-            let payload = Vec.from_slice(common.heap, &[0_u8, 0, 0, 0])?
+            let payload = Vec.from_slice(common.alloc, &[0_u8, 0, 0, 0])?
             common.send_msg(
                 &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
             )
@@ -422,13 +424,13 @@ impl TlsStream {
     }
 
     /// Sends what tells the other end of an error, if it is still there, and gives the error.
-    async fn told{Net}(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError {
+    async fn told{Net}(self: &Self, queue: &mut ByteQueue<A>, error: Error) -> TlsError {
         self.send(queue).await().drop()
         TlsError.from(error)
     }
 
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
-    async fn send{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError> {
+    async fn send{Net}(self: &Self, queue: &mut ByteQueue<A>) -> Result<(), NetError> {
         while !queue.is_empty() {
             let count = self.stream.write_some{Net}(queue.peek()).await()?
             queue.consume(count)
@@ -438,15 +440,18 @@ impl TlsStream {
 }
 
 /// What a task takes its turn to read by, and to write, of which none has one yet.
-fn turns(
-    heap: Heap,
-) -> Result<(reading: Channel<DeframerVecBuffer>, writing: Channel<ByteQueue>), OutOfMemory> {
-    Ok((reading: Channel.new(heap, 1)?, writing: Channel.new(heap, 1)?))
+fn turns<A: Alloc>(
+    alloc: A,
+) -> Result<
+    (reading: Channel<DeframerVecBuffer<A>, A>, writing: Channel<ByteQueue<A>, A>),
+    OutOfMemory,
+> {
+    Ok((reading: Channel.new(alloc, 1)?, writing: Channel.new(alloc, 1)?))
 }
 
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so. It has `time` from `since` on.
-async fn shake_hands{Clock, Net, Random, Tasks}(
-    connection: &mut Connection,
+async fn shake_hands<A: Alloc>{Clock, Net, Random, Tasks}(
+    connection: &mut Connection<A>,
     stream: &Stream,
     since: Instant,
     time: Duration,
@@ -476,8 +481,8 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
 }
 
 /// Handles what has come.
-async fn shake_on{Clock, Random, Tasks}(
-    connection: &mut Connection,
+async fn shake_on<A: Alloc>{Clock, Random, Tasks}(
+    connection: &mut Connection<A>,
     since: Instant,
     time: Duration,
 ) -> Result<(), Error> {
@@ -486,7 +491,12 @@ async fn shake_on{Clock, Random, Tasks}(
         // The system may ask the network, which holds up no other task on a thread of its own.
         // Nothing stops it there, so it is told how long it may ask.
         let left = min(time - (Clock.now() - since), NETWORK_TIME_MAX)
-        Tasks.blocking(|| connection.verify_certificate_within(left)).await()?
+        let now = Clock.time()
+        let verdict = match connection.core.trust_question() {
+            Ok(question) => Tasks.blocking(|| question.ask(now, left)).await(),
+            Err(error) => Err(error),
+        }
+        connection.core.handle_verdict(verdict)?
         connection.process()?
     }
     return Ok(())

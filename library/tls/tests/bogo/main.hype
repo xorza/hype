@@ -375,7 +375,7 @@ async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Q
         }
         // The tests are of a client that does not remember which group the server chose.
         let session = config.sessions.take_tls13_ticket(server_name)
-        let session_of_tls12 = config.sessions.tls12_session(heap, server_name)?
+        let session_of_tls12 = config.sessions.tls12_session(server_name)?
         config.sessions = ClientSessionMemoryCache.new(heap)
         if session_of_tls12.move() is Some(session) {
             config.sessions.set_tls12_session(server_name, session.move())?
@@ -572,7 +572,7 @@ impl Exchange {
     }
 
     fn pending_heap(self: &Self) -> Heap {
-        self.session.core.common_state.heap
+        self.session.core.common_state.alloc
     }
 
     /// Whether what both sides agreed on is what the options say.

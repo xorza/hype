@@ -2,27 +2,31 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/codec.rs
 
+use core.alloc.Alloc
 use core.ops.Destroy
 use error.InvalidMessage
 
 /// Wrapper over a slice of bytes that allows reading chunks from with the current position state held using a cursor.
-pub struct Reader {
+pub struct Reader<A: Alloc = Heap> {
     /// For what is read and kept.
-    pub heap: Heap,
+    pub alloc: A,
     buffer: &[u8],
     cursor: usize,
 }
 
-impl Reader {
-    pub fn init(heap: Heap, bytes: &[u8]) -> Reader {
-        Reader(heap:, buffer: bytes, cursor: 0)
+impl<A: Alloc> Reader<A> {
+    pub fn init(alloc: A, bytes: &[u8]) -> Reader<A> {
+        Reader(alloc:, buffer: bytes, cursor: 0)
     }
 
     /// Attempts to create a new Reader on a sub section of this reader's bytes by taking a slice of the provided `length`.
-    pub fn sub(self: &mut Self, length: usize) -> Result<Reader, InvalidMessage> from inner(self) {
-        let heap = self.heap
+    pub fn sub(
+        self: &mut Self,
+        length: usize,
+    ) -> Result<Reader<A>, InvalidMessage> from inner(self) {
+        let alloc = self.alloc
         let bytes = self.take(length) else { fail .MessageTooShort }
-        Ok(Reader.init(heap, bytes))
+        Ok(Reader.init(alloc, bytes))
     }
 
     /// Borrows a slice of all the remaining bytes that appear after the cursor position. Moves the cursor to the end.
@@ -60,35 +64,35 @@ impl Reader {
 }
 
 /// Trait for implementing encoding and decoding functionality on something. What is read owns its bytes.
-pub trait Codec {
+pub trait Codec<A: Alloc> {
     /// Encodes itself by appending itself to the provided vec of bytes.
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory>
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory>
 
     /// Decodes itself by fallibly reading from the provided reader.
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage>
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage>
 
     /// Encodes itself into a new vec.
-    fn get_encoding(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
-        mut bytes = Vec<u8>.new(heap)
+    fn get_encoding(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
+        mut bytes = Vec<u8>.new(alloc)
         self.encode(&mut bytes)?
         Ok(bytes.move())
     }
 
     /// Reads itself from bytes, and fails if any are left over.
-    fn read_bytes(heap: Heap, bytes: &[u8]) -> Result<Self, InvalidMessage> {
-        mut reader = Reader.init(heap, bytes)
+    fn read_bytes(alloc: A, bytes: &[u8]) -> Result<Self, InvalidMessage> {
+        mut reader = Reader.init(alloc, bytes)
         let read = Self.read(&mut reader)?
         reader.expect_empty()?
         Ok(read.move())
     }
 }
 
-impl Codec for u8 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for u8 {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         bytes.push(*self)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(1) else { fail .MissingData }
         Ok(taken[0])
     }
@@ -99,14 +103,14 @@ pub fn put_u16(v: u16, out: &mut [u8]) {
     out[1] = u8.wrapping_from(v)
 }
 
-impl Codec for u16 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for u16 {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         mut b16 = [0_u8, 0]
         put_u16(*self, &mut b16)
         bytes.push_all(&b16)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(2) else { fail .MissingData }
         Ok((u16.from(taken[0]) << 8) | u16.from(taken[1]))
     }
@@ -116,25 +120,25 @@ impl Codec for u16 {
 @derive(Copy)
 pub struct U24 { pub value: u32 }
 
-impl Codec for U24 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for U24 {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let v = self.value
         bytes.push_all(&[u8.wrapping_from(v >> 16), u8.wrapping_from(v >> 8), u8.wrapping_from(v)])
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(3) else { fail .MissingData }
         Ok(U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2])))
     }
 }
 
-impl Codec for u32 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for u32 {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         u16.wrapping_from(*self >> 16).encode(bytes)?
         u16.wrapping_from(*self).encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if r.left() < 4 {
             fail .MissingData
         }
@@ -149,14 +153,14 @@ pub fn put_u64(v: u64, bytes: &mut [u8]) {
     }
 }
 
-impl Codec for u64 {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for u64 {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         mut b64 = Array<u8, 8>.filled(0)
         put_u64(*self, &mut b64)
         bytes.push_all(&b64)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if r.left() < 8 {
             fail .MissingData
         }
@@ -168,8 +172,8 @@ impl Codec for u64 {
 /// Implement `Codec` for lists of elements that implement `TlsListElement`.
 ///
 /// `TlsListElement` provides the size of the length prefix for the list.
-impl<T: Codec + TlsListElement> Codec for Vec<T> {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<T: Codec<A> + TlsListElement, A: Alloc> Codec<A> for Vec<T, A> {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let nest = LengthPrefixedBuffer.new(T.size_len(), bytes)?
         for i in self {
             i.encode(nest.buf)?
@@ -177,8 +181,8 @@ impl<T: Codec + TlsListElement> Codec for Vec<T> {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut ret = Vec<T>.new(r.heap)
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
+        mut ret = Vec<T>.new(r.alloc)
         for item in TlsListIter<T>.new(r)? {
             ret.push(item.move()?)?
         }
@@ -189,16 +193,16 @@ impl<T: Codec + TlsListElement> Codec for Vec<T> {
 /// An iterator over a vector of `TlsListElements`.
 ///
 /// All uses _MUST_ exhaust the iterator, as errors may be delayed until the last element.
-pub struct TlsListIter<T> { sub: Reader }
+pub struct TlsListIter<T, A: Alloc = Heap> { sub: Reader<A> }
 
-impl<T: Codec + TlsListElement> TlsListIter<T> {
-    pub fn new(r: &mut Reader) -> Result<TlsListIter<T>, InvalidMessage> from inner(r) {
+impl<T: Codec<A> + TlsListElement, A: Alloc> TlsListIter<T, A> {
+    pub fn new(r: &mut Reader<A>) -> Result<TlsListIter<T, A>, InvalidMessage> from inner(r) {
         let len = T.size_len().read(r)?
         Ok(TlsListIter(sub: r.sub(len)?))
     }
 }
 
-impl<T: Codec> Iterator for TlsListIter<T> {
+impl<T: Codec<A>, A: Alloc> Iterator for TlsListIter<T, A> {
     type Item = Result<T, InvalidMessage>
 
     fn next(self: &mut Self) -> Option<Result<T, InvalidMessage>> {
@@ -210,12 +214,12 @@ impl<T: Codec> Iterator for TlsListIter<T> {
 }
 
 /// An extension with nothing in it.
-impl Codec for () {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for () {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         Ok(())
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         r.expect_empty()
     }
 }
@@ -231,7 +235,7 @@ pub trait TlsListElement {
 /// A number of the protocol that stands for something: an enum with a variant for each that has a name here, and the last,
 /// `Unknown(number)`, for every other.
 pub trait CodePoint {
-    type Number: Codec + Copy + Eq
+    type Number: Copy + Eq
 
     fn number(self: Self) -> Self.Number
 
@@ -269,7 +273,7 @@ pub enum ListLength {
 }
 
 impl ListLength {
-    pub fn read(self: Self, r: &mut Reader) -> Result<usize, InvalidMessage> {
+    pub fn read<A: Alloc>(self: Self, r: &mut Reader<A>) -> Result<usize, InvalidMessage> {
         match self {
             .NonZeroU8(empty_error) => {
                 let len = usize.from(u8.read(r)?)
@@ -307,23 +311,27 @@ impl ListLength {
 }
 
 /// Tracks encoding a length-delimited structure in a single pass. The length is written as it ends.
-pub struct LengthPrefixedBuffer { pub buf: &mut Vec<u8>, len_offset: usize, size_len: ListLength }
+pub struct LengthPrefixedBuffer<A: Alloc = Heap> {
+    pub buf: &mut Vec<u8, A>,
+    len_offset: usize,
+    size_len: ListLength,
+}
 
-impl LengthPrefixedBuffer {
+impl<A: Alloc> LengthPrefixedBuffer<A> {
     /// Inserts a dummy length into `buf`, and remembers where it went.
     ///
     /// After this, the body of the length-delimited structure should be appended to `LengthPrefixedBuffer.buf`.
     pub fn new(
         size_len: ListLength,
-        buf: &mut Vec<u8>,
-    ) -> Result<LengthPrefixedBuffer, OutOfMemory> {
+        buf: &mut Vec<u8, A>,
+    ) -> Result<LengthPrefixedBuffer<A>, OutOfMemory> {
         let len_offset = buf.len()
         buf.push_all(&[0xff_u8, 0xff, 0xff][..size_len.size()])?
         Ok(LengthPrefixedBuffer(buf:, len_offset:, size_len:))
     }
 }
 
-impl Destroy for LengthPrefixedBuffer {
+impl<A: Alloc> Destroy for LengthPrefixedBuffer<A> {
     /// Goes back and corrects the length previously inserted at the start of the structure.
     fn destroy(self: &mut Self) {
         let size = self.size_len.size()

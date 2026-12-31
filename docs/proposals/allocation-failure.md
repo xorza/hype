@@ -1,6 +1,6 @@
 # A failed allocation is an error
 
-A program survives any allocation that fails. Whatever asks for memory gives a `Result` now. A program cannot yet say how much it may take, and the library's connections take the heap alone.
+A program survives any allocation that fails. Whatever asks for memory gives a `Result` now. A program cannot yet say how much it may take, and a connection of `http` takes the heap alone.
 
 ## What it looks like
 
@@ -67,7 +67,7 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 
 What is left, the change itself being made.
 
-1. **What a library exports takes any allocator**, so a program may give it an arena, and a `Limited` once there is one. Each exported function and type that holds a `Heap` is looked at, those of `crypto`, `gpu` and `window` first, and what a connection of `tls` or `http` holds too, which `library/AGENTS.md` keeps on the heap today. Two reasons remain for a `Heap`: an operation of an effect or of a `dyn`, whose table has one function for all, and what `Decode` or `Args` fills, as the type that is read names its allocator itself.
+1. **What a library exports takes any allocator**, so a program may give it an arena, and a `Limited` once there is one. What a connection of `http` holds is left. The reasons that remain for a `Heap` are in `library/AGENTS.md`.
 2. **`Limited`, and the heap's limit**, and with it that of the language server.
 3. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The writers of `serial` and of `archive` and the unpackers of `compress` are run by it already. The containers and what batch 1 has take any allocator come next, and with them what a sweep of the heap found and no test holds yet:
    - An answer of HTTP/1.1 whose head finds no memory is given up, and nothing goes out behind it.

@@ -2,8 +2,8 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
+use core.alloc.Alloc
 use msgs.base.{NonEmpty, PayloadU16}
-use msgs.handshake.DistinguishedName
 use webpki.der
 use webpki.trust_anchor.TrustAnchor
 
@@ -62,19 +62,22 @@ impl RootCertStore {
     }
 
     /// The names of the roots, each in DER.
-    pub fn subjects(self: &Self, heap: Heap) -> Result<Vec<DistinguishedName>, OutOfMemory> {
-        mut subjects = Vec<PayloadU16<NonEmpty>>.new(heap)
+    pub fn subjects<A: Alloc>(
+        self: &Self,
+        alloc: A,
+    ) -> Result<Vec<PayloadU16<NonEmpty, A>, A>, OutOfMemory> {
+        mut subjects = Vec<PayloadU16<NonEmpty, A>>.new(alloc)
         for root in &self.roots {
-            let subject = der.sequence(heap, &self.bytes[root.start..root.subject_end])?
-            subjects.push(DistinguishedName.new(subject.move()))?
+            let subject = der.sequence(alloc, &self.bytes[root.start..root.subject_end])?
+            subjects.push(PayloadU16<NonEmpty>.new(subject.move()))?
         }
         Ok(subjects.move())
     }
 
     /// The roots, as webpki takes them.
-    pub fn anchors(self: &Self, heap: Heap) -> Result<Vec<TrustAnchor>, OutOfMemory> {
+    pub fn anchors<A: Alloc>(self: &Self, alloc: A) -> Result<Vec<TrustAnchor, A>, OutOfMemory> {
         let bytes = self.bytes.as_slice()
-        mut anchors = Vec<TrustAnchor>.new(heap)
+        mut anchors = Vec<TrustAnchor>.new(alloc)
         anchors.reserve(self.roots.len())?
         for root in self.roots.iter() {
             mut name_constraints: Option<&[u8]> = None

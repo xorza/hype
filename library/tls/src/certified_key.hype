@@ -4,8 +4,7 @@
 
 use certificate_error.CertificateError
 use core.mem.wipe
-use msgs.base.{MaybeEmpty, PayloadU24}
-use msgs.handshake.{CertificateChain, CertificateDer}
+use msgs.base.PayloadU24
 use pki_types.pem.{Error, SliceIter}
 use provider.sign.SigningKey
 use std.log.logged.Logged
@@ -15,7 +14,7 @@ use webpki.test_pki.{Party, authority, pem_of}
 /// The certificate that an end shows of itself, those between it and an authority, and its key.
 export struct CertifiedKey {
     /// The end's own is the first.
-    pub cert: CertificateChain,
+    pub cert: Vec<PayloadU24>,
     pub key: SigningKey,
 }
 
@@ -48,11 +47,11 @@ impl CertifiedKey {
         certificates: &[u8],
         key: &[u8],
     ) -> Result<CertifiedKey, KeyError> {
-        mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
+        mut chain = Vec<PayloadU24>.new(heap)
         for section in SliceIter.new(heap, certificates) {
             mut section = section.move()?
             if section.kind == .Certificate {
-                chain.push(CertificateDer(bytes: section.der.move()))?
+                chain.push(PayloadU24(bytes: section.der.move()))?
             } else {
                 wipe(&mut section.der)
             }
@@ -75,16 +74,16 @@ impl CertifiedKey {
         certificates: &[&[u8]],
         key: &[u8],
     ) -> Result<CertifiedKey, KeyError> {
-        mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
+        mut chain = Vec<PayloadU24>.new(heap)
         for certificate in certificates {
-            chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)?))?
+            chain.push(PayloadU24(bytes: Vec.from_slice(heap, *certificate)?))?
         }
         let key = SigningKey.parse(.PrivateKey, key) else { fail .PrivateKey }
         CertifiedKey.new(chain.move(), key.move())
     }
 
     /// Verify the consistency of this `CertifiedKey`'s public and private keys.
-    fn new(cert: CertificateChain, key: SigningKey) -> Result<CertifiedKey, KeyError> {
+    fn new(cert: Vec<PayloadU24>, key: SigningKey) -> Result<CertifiedKey, KeyError> {
         if cert.is_empty() {
             fail .NoCertificate
         }

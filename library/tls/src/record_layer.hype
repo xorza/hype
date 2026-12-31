@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/record_layer.rs
 
+use core.alloc.Alloc
 use core.cmp.min
 use enums.{ContentType, ProtocolVersion}
 use error.Error
@@ -118,12 +119,12 @@ impl RecordLayer {
     /// Writes the record of a TLS message to the end of `out`, encrypted once there is a key.
     ///
     /// `payload` is a TLS message that has been fragmented. This panics if the key was used as often as it may be.
-    pub fn encrypt_outgoing(
+    pub fn encrypt_outgoing<A: Alloc>(
         self: &mut Self,
         typ: ContentType,
         version: ProtocolVersion,
         payload: &[u8],
-        out: &mut Vec<u8>,
+        out: &mut Vec<u8, A>,
     ) -> Result<(), OutOfMemory> {
         let encrypter = self.message_encrypter.as_ref()
         // The one message that both versions send in the clear, whatever the keys are.

@@ -1,6 +1,7 @@
 //! Whether the system finds that a certificate is a server's: the one place that tells macOS, Windows and Linux apart.
 
 use certificate_error.CertificateError
+use core.alloc.Alloc
 use core.target
 use server_name.ServerName
 use std.clock.Duration
@@ -22,8 +23,8 @@ pub fn write_code(code: i32, out: &mut Writer) {
 
 /// Whether `end_entity` is the certificate of `server_name` by who the system trusts, or by the authority of one of `extra_roots`.
 /// Where nobody is asked, it is not to be called.
-pub fn verify_server_cert(
-    heap: Heap,
+pub fn verify_server_cert<A: Alloc>(
+    alloc: A,
     extra_roots: &[Vec<u8>],
     end_entity: &[u8],
     intermediates: &[&[u8]],
@@ -32,16 +33,16 @@ pub fn verify_server_cert(
     now: Time,
     network_time: Duration,
 ) -> Result<(), CertificateError> {
-    mut roots = Vec<&[u8]>.new(heap)
+    mut roots = Vec<&[u8]>.new(alloc)
     for root in extra_roots {
         roots.push(root)?
     }
-    let host = String.from(heap, server_name)?
+    let host = String.from(alloc, server_name)?
     let host = host.as_str()
     let result = comptime match target.os {
         .Linux => unreachable(),
         .Macos => apple.verify_certificate(
-            heap,
+            alloc,
             end_entity,
             intermediates,
             &roots,
@@ -50,7 +51,7 @@ pub fn verify_server_cert(
             now,
         ),
         .Windows => windows.verify_certificate(
-            heap,
+            alloc,
             end_entity,
             intermediates,
             &roots,

@@ -7,10 +7,10 @@ use core.cmp.min
 use enums.{AlertDescription, HandshakeType, ProtocolVersion}
 use error.{Error, PeerMisbehaved, alert_of_certificate}
 use hash_hs.HandshakeHash
-use msgs.base.{NonEmpty, PayloadU8}
+use msgs.base.{NonEmpty, PayloadU24, PayloadU8}
 use msgs.codec.Codec
 use msgs.enums.{AlertLevel, KeyUpdateRequest}
-use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName, protocol_name}
+use msgs.handshake.{HandshakePayload, protocol_name}
 use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use provider.kx.KxGroup
@@ -22,8 +22,8 @@ use tls13.Tls13CipherSuite
 use vecbuf.ByteQueue
 
 /// Connection state common to both client and server connections.
-pub struct CommonState {
-    pub heap: Heap,
+pub struct CommonState<A: Alloc = Heap> {
+    pub alloc: A,
     pub negotiated_version: Option<ProtocolVersion>,
     pub handshake_kind: Option<HandshakeKind>,
     pub side: Side,
@@ -32,21 +32,21 @@ pub struct CommonState {
     /// The group that keys were exchanged by.
     pub kx_group: Option<KxGroup>,
     /// The protocols that this side offers to speak, or takes, the first one before the others.
-    pub offered_protocols: Vec<ProtocolName>,
-    pub alpn_protocol: Option<ProtocolName>,
+    pub offered_protocols: Vec<PayloadU8<NonEmpty, A>, A>,
+    pub alpn_protocol: Option<PayloadU8<NonEmpty, A>>,
     /// The DNS name of the server, if the client sent one.
-    pub server_name: Option<String>,
+    pub server_name: Option<String<A>>,
     pub aligned_handshake: bool,
     pub may_send_application_data: bool,
     pub may_receive_application_data: bool,
     last_alert: Option<LastAlert>,
     pub has_received_close_notify: bool,
-    pub peer_certificates: Option<CertificateChain>,
-    pub received_plaintext: ByteQueue,
-    pub sendable_tls: ByteQueue,
+    pub peer_certificates: Option<Vec<PayloadU24<A>, A>>,
+    pub received_plaintext: ByteQueue<A>,
+    pub sendable_tls: ByteQueue<A>,
     /// A record that is sent before any other, and only with one, so that who asks for keys and reads nothing fills no
     /// memory.
-    queued_key_update_message: Option<Vec<u8>>,
+    queued_key_update_message: Option<Vec<u8, A>>,
     temper_counters: TemperCounters,
     pub refresh_traffic_keys_pending: bool,
 }
@@ -94,15 +94,15 @@ impl Side {
 /// The most bytes of records that wait to be sent before a program's are taken.
 pub comptime DEFAULT_BUFFER_LIMIT = 64 * 1024_usize
 
-impl CommonState {
-    pub fn new(heap: Heap, side: Side, protocols: &[&Str]) -> Result<CommonState, OutOfMemory> {
-        mut offered_protocols = Vec<PayloadU8<NonEmpty>>.new(heap)
+impl<A: Alloc> CommonState<A> {
+    pub fn new(alloc: A, side: Side, protocols: &[&Str]) -> Result<CommonState<A>, OutOfMemory> {
+        mut offered_protocols = Vec<PayloadU8<NonEmpty, A>>.new(alloc)
         for protocol in protocols {
-            offered_protocols.push(protocol_name(heap, *protocol)?)?
+            offered_protocols.push(protocol_name(alloc, *protocol)?)?
         }
         Ok(
             CommonState(
-                heap:,
+                alloc:,
                 negotiated_version: None,
                 handshake_kind: None,
                 side:,
@@ -118,8 +118,8 @@ impl CommonState {
                 last_alert: None,
                 has_received_close_notify: false,
                 peer_certificates: None,
-                received_plaintext: ByteQueue.new(heap, MAX_FRAGMENT_LEN),
-                sendable_tls: ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT),
+                received_plaintext: ByteQueue.new(alloc, MAX_FRAGMENT_LEN),
+                sendable_tls: ByteQueue.new(alloc, DEFAULT_BUFFER_LIMIT),
                 queued_key_update_message: None,
                 temper_counters: TemperCounters.new(),
                 refresh_traffic_keys_pending: false,
@@ -139,11 +139,11 @@ impl CommonState {
     }
 
     /// Copies of the certificates that the peer showed.
-    pub fn peer_certificates<A: Alloc>(
+    pub fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
-        mut copies = Vec<Vec<u8, A>>.new(alloc)
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
+        mut copies = Vec<Vec<u8, B>>.new(alloc)
         if self.peer_certificates.as_ref() is Some(chain) {
             for certificate in chain {
                 copies.push(Vec.from_slice(alloc, &certificate.bytes)?)?
@@ -232,7 +232,7 @@ impl CommonState {
 
     /// Fragment `m`, encrypt the fragments once there is a key, and then queue the encrypted fragments for sending: all of them, or
     /// none where there is no memory for them.
-    pub fn send_msg(self: &mut Self, m: &PlainMessage) -> Result<(), OutOfMemory> {
+    pub fn send_msg(self: &mut Self, m: &PlainMessage<A>) -> Result<(), OutOfMemory> {
         self.perhaps_write_key_update()?
         let payload = m.payload.as_slice()
         self.sendable_tls.bytes.reserve(sealed_len_max(payload.len()))?
@@ -264,7 +264,7 @@ impl CommonState {
         level: AlertLevel,
         desc: AlertDescription,
     ) -> Result<(), OutOfMemory> {
-        self.send_msg(&PlainMessage.build_alert(self.heap, level, desc)?)
+        self.send_msg(&PlainMessage.build_alert(self.alloc, level, desc)?)
     }
 
     pub fn process_alert(self: &mut Self, alert: AlertMessagePayload) -> Result<(), Error> {
@@ -349,8 +349,8 @@ impl CommonState {
     }
 
     pub fn enqueue_key_update_notification(self: &mut Self) -> Result<(), OutOfMemory> {
-        let message = PlainMessage.build_key_update(self.heap, .UpdateNotRequested)?
-        mut record = Vec<u8>.new(self.heap)
+        let message = PlainMessage.build_key_update(self.alloc, .UpdateNotRequested)?
+        mut record = Vec<u8>.new(self.alloc)
         self.record_layer.encrypt_outgoing(
             message.typ,
             message.version,
@@ -362,7 +362,7 @@ impl CommonState {
     }
 
     /// Whether `m` asks for another handshake by TLS 1.2, for which this side has told that there is none.
-    pub fn refuses_renegotiation(self: &mut Self, m: &Message) -> Result<bool, Error> {
+    pub fn refuses_renegotiation(self: &mut Self, m: &Message<A>) -> Result<bool, Error> {
         if !self.may_receive_application_data || self.is_tls13() {
             return Ok(false)
         }
@@ -447,24 +447,24 @@ fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result<(), Error> {
 }
 
 /// Messages of a handshake that are sent together, in as few records as they fit in.
-pub struct HandshakeFlight { version: ProtocolVersion, body: Vec<u8>, heap: Heap }
+pub struct HandshakeFlight<A: Alloc = Heap> { version: ProtocolVersion, body: Vec<u8, A>, alloc: A }
 
-impl HandshakeFlight {
-    pub fn new(heap: Heap, version: ProtocolVersion) -> HandshakeFlight {
-        HandshakeFlight(version:, body: Vec.new(heap), heap:)
+impl<A: Alloc> HandshakeFlight<A> {
+    pub fn new(alloc: A, version: ProtocolVersion) -> HandshakeFlight<A> {
+        HandshakeFlight(version:, body: Vec.new(alloc), alloc:)
     }
 
     pub fn add(
         self: &mut Self,
-        transcript: &mut HandshakeHash,
-        hs: &HandshakePayload,
+        transcript: &mut HandshakeHash<A>,
+        hs: &HandshakePayload<A>,
     ) -> Result<(), OutOfMemory> {
         let start_len = self.body.len()
         hs.encode(&mut self.body)?
         transcript.add(&self.body[start_len..])
     }
 
-    pub fn finish(self: Self, common: &mut CommonState) -> Result<(), OutOfMemory> {
+    pub fn finish(self: Self, common: &mut CommonState<A>) -> Result<(), OutOfMemory> {
         let HandshakeFlight(version:, body:, ..) = self.move()
         common.send_msg(&PlainMessage(typ: .Handshake, version:, payload: body.move()))
     }

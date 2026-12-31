@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls12.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/cipher.rs
 
+use core.alloc.Alloc
 use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}
 use enums.{ContentType, ProtocolVersion}
 use error.Error
@@ -53,13 +54,13 @@ pub struct Tls12MessageEncrypter {
 
 impl Tls12MessageEncrypter {
     /// Writes the record that `payload` is sent in to the end of `out`.
-    pub fn encrypt(
+    pub fn encrypt<A: Alloc>(
         self: &Self,
         typ: ContentType,
         version: ProtocolVersion,
         payload: &[u8],
         seq: u64,
-        out: &mut Vec<u8>,
+        out: &mut Vec<u8, A>,
     ) -> Result<(), OutOfMemory> {
         let total_len = self.explicit_nonce_len + payload.len() + TAG_SIZE
         let nonce = self.iv.nonce(seq)

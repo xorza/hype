@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/hash_hs.rs
 
+use core.alloc.Alloc
 use core.mem.replace
 use crypto.hash.Hash
 use msgs.codec.Codec
@@ -13,11 +14,11 @@ use provider.hash.{HashAlgorithm, HashContext, Output}
 /// Before we know the hash algorithm to use to verify the handshake, we just buffer the messages. During the handshake, we
 /// may restart the transcript due to a HelloRetryRequest, reverting from the `HandshakeHash` to a `HandshakeHashBuffer`
 /// again.
-pub struct HandshakeHashBuffer { buffer: Vec<u8> }
+pub struct HandshakeHashBuffer<A: Alloc = Heap> { buffer: Vec<u8, A> }
 
-impl HandshakeHashBuffer {
-    pub fn new(heap: Heap) -> HandshakeHashBuffer {
-        HandshakeHashBuffer(buffer: Vec.new(heap))
+impl<A: Alloc> HandshakeHashBuffer<A> {
+    pub fn new(alloc: A) -> HandshakeHashBuffer<A> {
+        HandshakeHashBuffer(buffer: Vec.new(alloc))
     }
 
     /// Hash/buffer a handshake message, by its encoding.
@@ -34,14 +35,14 @@ impl HandshakeHashBuffer {
     }
 
     /// We now know what hash function the verify_data will use.
-    pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
+    pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash<A> {
         mut context = algorithm.start()
         context.write(&self.buffer)
         HandshakeHash(algorithm:, context: context.move(), messages: None)
     }
 
     /// As `start_hash`, where a client may show a certificate by TLS 1.2: it signs the messages themselves then, by a hash of its own.
-    pub fn start_hash_and_keep(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
+    pub fn start_hash_and_keep(self: Self, algorithm: HashAlgorithm) -> HandshakeHash<A> {
         mut context = algorithm.start()
         context.write(&self.buffer)
         HandshakeHash(algorithm:, context: context.move(), messages: Some(self.buffer.move()))
@@ -50,14 +51,14 @@ impl HandshakeHashBuffer {
 
 /// This deals with keeping a running hash of the handshake payloads.  This is computed by buffering initially.  Once we know
 /// what hash function we need to use we switch to incremental hashing.
-pub struct HandshakeHash {
+pub struct HandshakeHash<A: Alloc = Heap> {
     algorithm: HashAlgorithm,
     context: HashContext,
     /// The messages, where they are kept.
-    messages: Option<Vec<u8>>,
+    messages: Option<Vec<u8, A>>,
 }
 
-impl HandshakeHash {
+impl<A: Alloc> HandshakeHash<A> {
     /// Hash a handshake message, by its encoding.
     pub fn add(self: &mut Self, encoded: &[u8]) -> Result<(), OutOfMemory> {
         self.context.write(encoded)
@@ -68,18 +69,18 @@ impl HandshakeHash {
     }
 
     /// The messages until now, which are kept no longer.
-    pub fn take_messages(self: &mut Self) -> Option<Vec<u8>> {
+    pub fn take_messages(self: &mut Self) -> Option<Vec<u8, A>> {
         replace(&mut self.messages, None)
     }
 
     /// What stands for the messages before a HelloRetryRequest, which is their hash.
-    pub fn into_hrr_buffer(self: Self, heap: Heap) -> Result<HandshakeHashBuffer, OutOfMemory> {
+    pub fn into_hrr_buffer(self: Self, alloc: A) -> Result<HandshakeHashBuffer<A>, OutOfMemory> {
         let old_hash = self.current_hash()
         let old_handshake_hash_msg = HandshakePayload.build_handshake_hash(
-            heap,
+            alloc,
             old_hash.as_slice(),
         )?
-        Ok(HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(heap)?))
+        Ok(HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(alloc)?))
     }
 
     /// Get the hash value if we were to hash `extra` too.

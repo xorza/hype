@@ -7,6 +7,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/ccs.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/fragmenter.rs
 
+use core.alloc.Alloc
 use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
 use error.InvalidMessage
 use msgs.codec.{CodePoint, Codec, Reader, put_u16}
@@ -17,13 +18,13 @@ use msgs.handshake.HandshakePayload
 @derive(Copy, Eq)
 pub struct AlertMessagePayload { pub level: AlertLevel, pub description: AlertDescription }
 
-impl Codec for AlertMessagePayload {
-    fn encode(self: &Self, bytes: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+impl<A: Alloc> Codec<A> for AlertMessagePayload {
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.level.encode(bytes)?
         self.description.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+    fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let level = AlertLevel.read(r)?
         let description = AlertDescription.read(r)?
         r.expect_empty()?
@@ -32,23 +33,23 @@ impl Codec for AlertMessagePayload {
 }
 
 /// What the other side sent, by its type. The bytes are those of its record.
-pub enum MessagePayload {
+pub enum MessagePayload<A: Alloc = Heap> {
     Alert(payload: AlertMessagePayload),
     // one handshake message, parsed
-    Handshake(parsed: HandshakePayload, encoded: &[u8]),
+    Handshake(parsed: HandshakePayload<A>, encoded: &[u8]),
     ChangeCipherSpec,
     ApplicationData(payload: &[u8]),
 }
 
 /// A message with decoded payload
-pub struct Message { pub version: ProtocolVersion, pub payload: MessagePayload }
+pub struct Message<A: Alloc = Heap> { pub version: ProtocolVersion, pub payload: MessagePayload<A> }
 
-impl Message {
+impl<A: Alloc> Message<A> {
     pub fn read(
-        heap: Heap,
+        alloc: A,
         plain: &InboundPlainMessage,
-    ) -> Result<Message, InvalidMessage> from inner(plain) {
-        mut r = Reader.init(heap, plain.payload)
+    ) -> Result<Message<A>, InvalidMessage> from inner(plain) {
+        mut r = Reader.init(alloc, plain.payload)
         let payload = match plain.typ {
             .ApplicationData => MessagePayload.ApplicationData(plain.payload),
             .Alert => .Alert(AlertMessagePayload.read(&mut r)?),
@@ -114,40 +115,44 @@ pub struct MessageSpan {
 }
 
 /// A message that this side sends, encoded and in no record yet.
-pub struct PlainMessage { pub typ: ContentType, pub version: ProtocolVersion, pub payload: Vec<u8> }
+pub struct PlainMessage<A: Alloc = Heap> {
+    pub typ: ContentType,
+    pub version: ProtocolVersion,
+    pub payload: Vec<u8, A>,
+}
 
-impl PlainMessage {
+impl<A: Alloc> PlainMessage<A> {
     pub fn build_alert(
-        heap: Heap,
+        alloc: A,
         level: AlertLevel,
         description: AlertDescription,
-    ) -> Result<PlainMessage, OutOfMemory> {
+    ) -> Result<PlainMessage<A>, OutOfMemory> {
         Ok(
             PlainMessage(
                 typ: .Alert,
                 version: .Tls12,
-                payload: AlertMessagePayload(level:, description:).get_encoding(heap)?,
+                payload: AlertMessagePayload(level:, description:).get_encoding(alloc)?,
             ),
         )
     }
 
     pub fn build_handshake(
-        heap: Heap,
+        alloc: A,
         version: ProtocolVersion,
-        parsed: &HandshakePayload,
-    ) -> Result<PlainMessage, OutOfMemory> {
-        Ok(PlainMessage(typ: .Handshake, version:, payload: parsed.get_encoding(heap)?))
+        parsed: &HandshakePayload<A>,
+    ) -> Result<PlainMessage<A>, OutOfMemory> {
+        Ok(PlainMessage(typ: .Handshake, version:, payload: parsed.get_encoding(alloc)?))
     }
 
-    pub fn build_change_cipher_spec(heap: Heap) -> Result<PlainMessage, OutOfMemory> {
-        Ok(PlainMessage(typ: .ChangeCipherSpec, version: .Tls12, payload: Vec.from(heap, [1])?))
+    pub fn build_change_cipher_spec(alloc: A) -> Result<PlainMessage<A>, OutOfMemory> {
+        Ok(PlainMessage(typ: .ChangeCipherSpec, version: .Tls12, payload: Vec.from(alloc, [1])?))
     }
 
     pub fn build_key_update(
-        heap: Heap,
+        alloc: A,
         request: KeyUpdateRequest,
-    ) -> Result<PlainMessage, OutOfMemory> {
-        PlainMessage.build_handshake(heap, .Tls13, &.KeyUpdate(request))
+    ) -> Result<PlainMessage<A>, OutOfMemory> {
+        PlainMessage.build_handshake(alloc, .Tls13, &.KeyUpdate(request))
     }
 }
 

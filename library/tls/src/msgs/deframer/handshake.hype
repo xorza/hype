@@ -3,14 +3,15 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/handshake.rs
 
+use core.alloc.Alloc
 use enums.ProtocolVersion
 use error.InvalidMessage
 use msgs.deframer.buffers.{BufferProgress, MAX_HANDSHAKE_SIZE}
 use msgs.message.MessageSpan
 
-pub struct HandshakeDeframer {
+pub struct HandshakeDeframer<A: Alloc = Heap> {
     /// Spans covering individual handshake payloads, in order of receipt.
-    spans: Vec<FragmentSpan>,
+    spans: Vec<FragmentSpan, A>,
 
     /// Discard value, tracking the rightmost extent of the last message in `spans`.
     outer_discard: usize,
@@ -33,10 +34,10 @@ struct FragmentSpan {
 /// A handshake message's type and length.
 comptime HANDSHAKE_HEADER_LEN = 1_usize + 3
 
-impl HandshakeDeframer {
-    pub fn new(heap: Heap) -> Result<HandshakeDeframer, OutOfMemory> {
+impl<A: Alloc> HandshakeDeframer<A> {
+    pub fn new(alloc: A) -> Result<HandshakeDeframer<A>, OutOfMemory> {
         // capacity: a typical upper limit on handshake messages in a single flight
-        mut spans = Vec<FragmentSpan>.new(heap)
+        mut spans = Vec<FragmentSpan>.new(alloc)
         spans.reserve(16)?
         Ok(HandshakeDeframer(spans: spans.move(), outer_discard: 0))
     }
@@ -205,8 +206,8 @@ impl FragmentSpan {
 }
 
 /// Accepts the bytes from `start` to `end` as the text of a record that ends with them.
-fn add_bytes(
-    hs: &mut HandshakeDeframer,
+fn add_bytes<A: Alloc>(
+    hs: &mut HandshakeDeframer<A>,
     within: &[u8],
     start: usize,
     end: usize,

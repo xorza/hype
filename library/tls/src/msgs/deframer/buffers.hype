@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/buffers.rs
 
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use msgs.message.MAX_WIRE_SIZE
 
@@ -42,17 +43,17 @@ pub comptime MAX_HANDSHAKE_SIZE = 0xffff_usize
 comptime FIRST_ROOM = 4096_usize
 
 /// The bytes that were received, in a room.
-pub struct DeframerVecBuffer {
-    heap: Heap,
+pub struct DeframerVecBuffer<A: Alloc = Heap> {
+    alloc: A,
     /// The room, of which the bytes from `start` to `end` were received and are not discarded.
-    buf: Vec<u8>,
+    buf: Vec<u8, A>,
     start: usize,
     end: usize,
 }
 
-impl DeframerVecBuffer {
-    pub fn new(heap: Heap) -> DeframerVecBuffer {
-        DeframerVecBuffer(heap:, buf: Vec.new(heap), start: 0, end: 0)
+impl<A: Alloc> DeframerVecBuffer<A> {
+    pub fn new(alloc: A) -> DeframerVecBuffer<A> {
+        DeframerVecBuffer(alloc:, buf: Vec.new(alloc), start: 0, end: 0)
     }
 
     /// Discards `taken` bytes from the front.
@@ -89,7 +90,7 @@ impl DeframerVecBuffer {
             return Ok(None)
         }
         if self.end == 0 && self.buf.len() > MAX_WIRE_SIZE {
-            self.buf = Vec.new(self.heap)
+            self.buf = Vec.new(self.alloc)
         }
         let room = self.buf.len()
         if self.end == room {
