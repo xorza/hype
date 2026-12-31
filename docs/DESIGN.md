@@ -242,7 +242,7 @@ fn main{Fs}(heap: Heap) -> Result<(), IoError> { // the heap comes in as an argu
 export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> Result<String<A>, OutOfMemory> { ... }
 ```
 
-- **There is no global allocator. A function allocates only by an allocator that it is given, or by one that a value it is given holds**, as `names.push(x)` by that of `names`. A container remembers its own, as it is freed at the end of its block, where there is nowhere else to get one from. A program makes no `Heap`: `main`, a test and comptime code are given it. The runtime of `std` alone asks for memory with none, in `unsafe` code, for what the system wants of it.
+- **There is no global allocator. A function allocates only by an allocator that it is given, or by one that a value it is given holds**, as `names.push(x)` by that of `names`. A container remembers its own, as it is freed at the end of its block, where there is nowhere else to get one from. A program makes no `Heap`: `main` and a test are given it, and a `comptime` value [asks for it](#comptime). The runtime of `std` alone asks for memory with none, in `unsafe` code, for what the system wants of it.
   - Refused: `Vec.new()` on a heap that nothing names, as Rust's, by which no declaration tells; an effect `{Heap}`, which `with` could not replace, as a `Vec` would be freed by another heap than made it, and which leaves out `push` or stands on a third of all functions.
 - **A library's function takes any allocator, and a program may name its own.** The first has `<A: Alloc>`, and a type that holds memory has `A: Alloc = Heap` last, so who uses the heap writes no more for it, and `main` or a test gives another, one that counts or an arena. As [Zig advises](https://ziglang.org/documentation/master/#Choosing-an-Allocator) of a library and a program. An operation of an effect has no type parameters, so it takes a `Heap`, or fills a buffer of its caller's, and what calls it with a heap takes a `Heap` too.
   - Refused: `&dyn Alloc`, as C++'s [`std::pmr`](https://en.cppreference.com/w/cpp/memory/polymorphic_allocator), 16 bytes in each container and an indirect call at each allocation; one choice for a program, as Rust's [`#[global_allocator]`](https://doc.rust-lang.org/std/alloc/index.html), by which a test chooses for no call of its own.
@@ -646,7 +646,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
   - a control character but a tab and a line end, a carriage return alone among them;
   - a byte order mark. `hype fmt` takes one at the start away, and leaves the others, which may be part of what a text says.
   - Cost: a comment in Arabic or Hebrew does without them.
-- **There are no semicolons**: a statement ends at the end of a line whose last token can end one: a name, a literal, `)`, `]`, `}`, `?`, `break`, `continue` or `return`. A line that ends with anything else continues: an operator, a comma, `=`, `=>`, `->`, `:` or an open bracket. A line that starts with `.`, `)`, `]` or `>` continues the one before it, the last as it closes a list of types on a line of its own. An `else` starts no line: it follows its `}`.
+- **There are no semicolons**: a statement ends at the end of a line whose last token can end one: a name, a literal, `)`, `]`, `}`, `?`, `break`, `continue` or `return`. A line that ends with anything else continues: an operator, a comma, `=`, `=>`, `->`, `:` or an open bracket. A line that starts with `.`, `)`, `]` or `>` continues the one before it, the last as it closes a list of types on a line of its own. An `else` starts no line: it follows its `}`. The `fn` or `async fn` of a [test or a bench](#tests-and-benches) may start the line after its name, and one with a name of its own is the next item.
   - Refused: [Go's rule](https://go.dev/ref/spec#Semicolons) alone, where the last argument of a call closed on its own line needs a comma.
 - **A comment runs from `//` to the end of its line.** Lines of exactly three slashes, `///`, document the item, field or variant that follows them, above its attributes, and `//!` lines at the top of a file the module. Their text is Markdown, and each stands on a line of its own. A `///` with nothing to document is an error.
   - Refused: `/* */`, where a missing end hides the rest of the file.
@@ -708,7 +708,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 - **They are not overloaded**: a module, an `impl` or a trait declares one function of a name, so a search for the name finds what a call runs, and the name alone is a value, as in `items.each(check)`.
   - Refused: a function for each number of arguments, as Swift and Java have, by which a reader counts them to know which one runs, and an import, an error and a value of a `fn` type each speak of a set.
-- The words before `fn` stand in one order, `pub async unsafe extern fn`, and a closure's as `async move ||`.
+- The words before `fn` stand in one order, `pub async unsafe extern fn`, and a closure's as `async move ||`. The `comptime` of [a function that runs in no program](#comptime) stands where `async` does, as no function has both.
 
 ### Formatting
 
@@ -1306,7 +1306,7 @@ open(path, .Read)                                         // the parameter says 
 - **A variant of one field is written without its name**, `Shape.Circle(2.0)`, in a value and in a pattern, and in no other way, so `Some(x)`, `Ok(x)` and `Err(e)` are no exception. A `comptime for` in its value names the fields still, as how many there are is not known where it is written.
   - Refused: structs too, which are read by their fields' names.
 - **A variant is named by `.Circle` where the place states its enum, in a pattern and in a value**, and by `Shape.Circle` anywhere: `kind == .Comma`, `open(path, .Read)`, `fail .NotFound`. As [Swift](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/enumerations/) and [Zig](https://ziglang.org/documentation/master/#Enum-Literals).
-  - A value's place states it where its type is written, and of `==` by the left side; `fail` goes by the error of the function, and by no `From`. `let k = .Comma` is an error, as nothing says [its type](#bindings).
+  - A value's place states it where its type is written, and of `==` by the left side; `fail` goes by the error of the function, and by no `From`, so in a test and a `comptime` value, which [state none](#errors), it names the enum. `let k = .Comma` is an error, as nothing says [its type](#bindings).
   - No statement starts with one, as a line that starts with `.` continues the one before, so a block that ends in a variant alone names its enum.
   - `hype fmt` leaves either as written, as shortening one may leave a `use` that nothing reads.
 - **An enum has a variant at least.** `Never` is the type with no value, and `struct Tag { }` a type that only tells two others apart, as in `Id<Tag>`.
@@ -1675,7 +1675,7 @@ apply(if is_fast { add } else { slow_add })
 
 **Leaving one**
 
-- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and what a closure ends in is `Ok(x)` and no `Err(e)`, as what a function does: `apply(|| Ok(parse(text)? + 1)) catch _ { 0 }` handles the error in the function around it.
+- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and what a closure ends in is `Ok(x)` and no `Err(e)`, as what a function does: `apply(|| Ok(parse(text)? + 1)) catch _ { 0 }` handles the error in the function around it. What they do in a test, a bench and a `comptime` value is said [there](#errors).
   - Refused: a closure that runs to its last expression, by which each `?` of a task or a thread needs a function; a `return` that leaves the function around it, as in [Kotlin's inline functions](https://kotlinlang.org/docs/inline-functions.html#returns), which a stored closure cannot do.
 - **A closure may state what it returns, `|x: i32| -> Result<i32, Error> { … }`, and its body is a block then**, whose brace is where the type ends, as in [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html). Where its place states a result too, both are one type. A reference in it is to what the closure is lent, or, where that is nothing, to what it captured.
   - Refused: `let f: &fn(i32) -> R = |x| …` for one that captures, by which a reference is to a value with no name.
@@ -1737,6 +1737,9 @@ if world.find(id) is Some(p) { Out.print(p.hp) }
   - Refused: a value that is wrapped by itself, as in [Kotlin](https://kotlinlang.org/docs/null-safety.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types#conversion-from-a-nullable-value-type-to-an-underlying-type), by which the signature alone tells.
 - **An error is returned by `fail e` alone**: an `Err(e)` written as what the function or the closure returns is an error. The `v(…)` of a [loop over the variants](#reflection) is none, as one `return` is written for them all. A whole `Result` is handed on as it is, and an `Err(e)` is a value anywhere else.
 - **`?` after an expression propagates the error or the absence upward.** On an `Option` it works only in a function that returns `Option`. It converts an error of a different type by itself where the conversion is declared through `From`.
+- **In a [test, a bench](#tests-and-benches) and a [`comptime` value](#comptime), which state no result, `?` and `fail` end it with the error, which only has to be shown.** So one body may end by an `IoError` and by an `OutOfMemory`, and no `From` is asked for. As in [Zig](https://ziglang.org/documentation/master/#Zig-Test), where a test's result is `anyerror!void` and never written.
+  - A `?` on an `Option` is an error there, as a `None` tells nothing: `else { fail "no such row" }` does.
+  - Cost: in a function, the `?` of a `comptime` binding stops the build, and that of the next line returns from the function.
 - **`else` takes no `Result` and `catch` no `Option`**, as [Zig](https://ziglang.org/documentation/master/#catch) has `orelse` and `catch`, so a default for what failed is never taken for one of what is not there. Both bind loosest, above assignment alone. An error is dropped by `catch _`, by `.drop()` or by `let _ =`, [each on purpose](#syntax), and one that is must-close is not dropped so.
   - Refused: `else` for both, where a file with a mistake in it reads as a file that is not there; `catch _` as the one way to drop an error, by which one search finds each that a program ignores.
 - **There is no `unwrap_or`**, as `else` and `catch` do it and make the default only where it is needed.
@@ -1794,7 +1797,7 @@ struct Matrix<T, R: usize, C: usize> { ... }
 
 **Where it stands**
 
-- **`comptime` appears in only four positions: a binding, `if`, `for` and `match`.**
+- **`comptime` appears in only five positions: before a binding, an `if`, a `for`, a `match`, and the `fn` of a function that runs in no program.**
 - **A `comptime` value can be used in types, and a `let` value cannot.** The type of a field names any, as that of a parameter does: `cells: Array<u8, WIDE>`, and `size_of<Header>()` as well as a number. One that needs the size of the struct it is a field of is an error, as it needs its own value.
   - Refused: only a value that names no function and no type, by which a constant works and the same constant computed by a call does not.
 - **`comptime _ = assert(size_of<Node>() == 32)` checks as the program is compiled, and names nothing.** It stands in a module or a body, gives no value, and in a generic body is computed for each instance. As any `comptime` value it is computed in every build, so an `@when` lets it name what is there under the condition, and does not leave it out.
@@ -1814,7 +1817,11 @@ struct Matrix<T, R: usize, C: usize> { ... }
 
 - **One function runs as the program is compiled or as it runs, by where it is called**, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions).
   - Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says: a signature shows effects, so one with none may, but for `unsafe` code that asks the system, and a binding beside the function, `comptime CHECKED = table()`, holds it to that.
-  - Refused too, until a function needs it: a mark on one that runs in no program, as C++'s [`consteval`](https://en.cppreference.com/w/cpp/language/consteval).
+- **A `comptime fn` runs in no program**, as `export comptime fn at_comptime() -> Heap` of `core`. It is called, and named, only in what the compiler computes, a closure there among it, and in the body of another `comptime fn`: anywhere else is an error. As C++'s [`consteval`](https://en.cppreference.com/w/cpp/language/consteval).
+  - What the compiler computes is a `comptime` binding, a check, the condition of a `comptime if` and what a `comptime match` goes by, a field's default and what a marker is given.
+  - It is a function of a module or of a type's own `impl`. The word is an error with `async`, `extern` or an effect, which run at no compile time, on a function of a trait or an effect, where the call does not say which runs, and on what the program is started by, `main` or a function under `@lang`.
+  - Refused: a marker, `@comptime_only`, a second way beside a word that the language has; the call allowed anywhere, and an error where the program would run it, which is told far from its cause.
+  - Cost: who takes the word to mean "may run at compile time", which any function may, writes one that no program can call. The error at such a call says so.
 - **It ends, with the heap too**: one value takes 100,000,000 steps, 10,000 calls inside one another, 8 MiB of their locals and 1 GiB of the heap at most, and 128 others at most wait on it, whose trees and its own nest 16,384 levels together. More is an error at the value, the same on every machine.
   - Refused: a time, by which a fast machine alone compiles a program.
 - **It has no effects**: calling a function that has any is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into.
@@ -1823,22 +1830,28 @@ struct Matrix<T, R: usize, C: usize> { ... }
 **With the heap**
 
 ```
-comptime WORD_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+comptime SQUARES: &[i64] = squares(Heap.at_comptime(), 5)?
+
+comptime WORD_COUNT = {
+    let heap = Heap.at_comptime()
     mut seen = Map<&Str, ()>.new(heap)
     for word in &WORDS { seen.insert(*word, ())? }
-    Ok(seen.len())
+    seen.len()
 }
+
+comptime PORT = parse_port("8080")?     // may fail, and needs no heap
 ```
 
-- **A `comptime` binding is given the heap by a function's body, and its value is what the function returns.** The function takes `heap: Heap` and nothing else, or is an error, as a block says what one with no parameter would, and has no effects, in a module and in a body alike. The body tells it from the name of a type, `comptime Count = fn(heap: Heap) -> usize`.
-  - Refused: a heap that comptime code finds by a name, `comptime.heap`, a value from nowhere in a language with no global.
-- **Where it returns a `Result`, the binding holds the value, and an error is one of the compiler**, by what it shows, as `main` and a test [end by the error they return](#tests-and-benches). So what may fail is written with `?`, as anywhere. A `Result` of an expression that is no such function is a value as any other.
-  - Cost: such a function gives its binding no `Result` to hold.
-- **It states its result, and no type stands after the binding's name**, as `comptime A: T = fn(heap: Heap) -> T` would say one thing twice. Nor has it a `from`: what it gives can refer to nothing but the program's data.
-- **What it allocates ends with it**, but for what its result refers to: `found.move().into_box()?.leak()` is the program's data, each block written there once, however many refer to it. That is what `leak` says as a program runs too, so one function serves both.
+- **`Heap.at_comptime()` gives a `comptime` value the heap**, by an ordinary call. It is a `comptime fn`, so what allocates says so where it is declared, by its `heap: Heap` or by the word `comptime`. A binding has neither a caller nor a signature, and says it by the call.
+  - Refused: `comptime.heap` for any code that the compiler runs, by which a function allocates and its signature does not tell; a name `heap` that nothing declares.
+  - Refused: `comptime X = fn(heap: Heap) -> T { … }`, which reads as a name for a function and is what the function returns; `comptime(heap: Heap) X = …`, which reads as a function; `comptime X fn(heap: Heap) -> T { … }`, a binding with no `=`; `= with heap: Heap { … }`, a second meaning of `with`.
+- **No `comptime` value holds a `Heap`**, by itself or in a struct, a variant, an empty `Vec` or what it refers to: by the name of one, any function would allocate and none would say so.
+- **A `comptime` value is what its expression gives, a `Result` too**: `comptime A = f()` holds the `Result`, and `comptime A = f()?` what is in it.
+- **An error that [leaves it](#errors) is one of the compiler**, at the value's name, with a note at the `?` or the `fail`.
+- **`return` in one is an error**, as `break` outside a loop is: there is no function around it. One that has its answer early is a function that the binding calls.
+- **What it allocates ends with it**, but for what it refers to: `found.move().into_box()?.leak()` is the program's data, each block written there once, however many refer to it. That is what `leak` says as a program runs too, so one function serves both.
   - Refused: a function for compile time beside it, as Rust's [`const_make_global`](https://doc.rust-lang.org/std/vec/struct.Vec.html).
-- **A result holds no `Vec`, `Map` or `Box`**, whose destructor would free, as the program runs, what no allocator gave. What it refers to in the heap is of types that are `Copy`, or texts, as [all such data](#data-known-at-compile-time): an `Atomic` there would be changed in memory that is only read.
-- **Any other `comptime` value has no function around it**, so `return`, `fail` and `?` in one are errors, as `break` outside a loop is: one that needs an early way out is written as such a function.
+- **It holds no `Vec`, `Map` or `Box`**, whose destructor would free, as the program runs, what no allocator gave. What it refers to in the heap is of types that are `Copy`, or texts, as [all such data](#data-known-at-compile-time): an `Atomic` there would be changed in memory that is only read.
 
 ### Data known at compile time
 
@@ -1863,7 +1876,7 @@ sort(&mut PRIMES)                               // an error: `PRIMES` never chan
 - **A `&` to a value parameter of a generic is of a copy**, as its data would be each instance's own.
 - **`&mut NAME` is an error**, and so is a method that takes `NAME` by `&mut`: it would change a copy that nobody sees. `mut mine = NAME` makes a copy to change, and `&mut [1, 2]` is a new value.
   - Refused: a warning, as Rust's [`const_item_mutation`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#const-item-mutation), after which the change is still lost.
-- **A `comptime` value may hold references** to texts, to other such data and to constants in place, and to a block of the heap that [a function computed](#comptime), and none to a `fn` or a `dyn`. One to a local of the run is an error that says what ended.
+- **A `comptime` value may hold references** to texts, to other such data and to constants in place, and to a block of the heap that [its computing leaked](#comptime), and none to a `fn` or a `dyn`. One to a local of the run is an error that says what ended.
 - **Whether two of them have one address is not said**, as of [Rust's constants](https://doc.rust-lang.org/reference/items/constant-items.html), so equal data may be written once.
 
 ### Code under a condition
@@ -2134,9 +2147,9 @@ struct Tower { level: u8, pos: Vec2 }
 ### Tests and benches
 
 ```
-test "two and two are four" { assert(add(2, 2) == 4) }
+test "two and two are four" fn() { assert(add(2, 2) == 4) }
 
-test "a file is moved" fn{Fs}(heap: Heap) -> Result<(), IoError> { ... }
+test "a file is moved" fn{Fs}(heap: Heap) { ... }
 
 @cases(100)
 test "a sum has no order" fn(a: i32, b: i32) { assert(add(a, b) == add(b, a)) }
@@ -2156,8 +2169,12 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
 **Tests**
 
 - **A test is an item of any module, beside the code it tests**, and stands in no other item. Every command checks it, `hype test` alone runs it, and no program holds it. It fails by a panic or an error, and the tests after it still run. `test` is a word of the language only at the start of an item, before a text, and in a [condition](#code-under-a-condition), so a module `test` keeps its name.
-- **What a test takes, returns and uses is written as a function's, after its name.** It may take what `main` may, `heap: Heap` and effects that have a `@default`, and values made by chance, and it returns nothing or a `Result` of nothing. It may be an `async fn`. One that needs none of it is its name and its body, short for `fn()`.
-  - Refused: `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which reads as a call of a text and has no place for `async` but before `test`; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
+- **What a test takes and uses is written as a function's, after its name, and `fn` always is**: `fn()` where it is given nothing. It may take what `main` may, `heap: Heap` and effects that have a `@default`, and values made by chance. It may be an `async fn`.
+  - Refused: `test "a row is read" { … }`, a second way to write `fn()`; `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which leaves out the word that says what it is; `test(heap: Heap) "a row is read"`, by which the names stand in different columns; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
+- **It states no result, and one that is written is an error**: an error that [leaves it](#errors) fails it, whatever its type. So a bare `return` ends one that has passed, and a `Result` that it ends in takes a `?`. `main` keeps its result, as what it returns is the program's status.
+  - Refused: `-> Result<(), OutOfMemory>`, which seven tests of ten stated, and an `Ok(())` at the end for it alone.
+  - Cost: in this a test is unlike a function.
+- **An error is told where it left the test, and then the test's values end**, `src/main.hype:4:18: error: not right`. So the error may refer to them, and a test that fails still removes the folder it made.
 - **Its name is a sentence, as no code calls a test**: a text of one line, not empty, with no `${}` and no `\`, one of a kind in its module, so what is written, what is printed and what `--only` takes are one text. It takes no name of the module's, so a function may have the same. In a path, as a debugger shows one, it stands in quotes, `world.map."a row is read"`.
   - Refused: a mark on a function, as Rust's, `@test fn a_row_is_as_wide_as_the_map()`, a sentence written as a name.
 - **`@cases(100)` runs it a hundred times, each with other values**, which are its parameters, `test "an order reads back" fn(heap: Heap, order: Order)`: a type is made by `Made` and shown by `Show`, which `@derive` gives. One that fails is made smaller, and printed with each value by its name. As [jqwik](https://jqwik.net/docs/current/user-guide.html)'s `@Property(tries = n)`, and the parameters as Go's [`f.Fuzz`](https://go.dev/doc/security/fuzz/).
@@ -2175,7 +2192,7 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
 
 **Benches**
 
-- **A bench has the rules of a test**: where it stands, its name, its effects, that every command checks it and no program holds it. `hype bench` alone runs it. The tests and the benches of a module share their names, so one name says one thing in a path. It takes no marker but `@when`, and `bench` is a word of the language where `test` is.
+- **A bench has the rules of a test**: where it stands, its name, its `fn` with no result, its effects, that every command checks it and no program holds it. `hype bench` alone runs it. The tests and the benches of a module share their names, so one name says one thing in a path. It takes no marker but `@when`, and `bench` is a word of the language where `test` is.
 - **The body prepares, and what `bench.move().run(|| …)` is given is timed.** What the closure returns counts as used, so the work stays. As Rust's [`Bencher::iter`](https://doc.rust-lang.org/nightly/unstable-book/library-features/test.html), and [MoonBit](https://docs.moonbitlang.com/en/latest/language/benchmarks.html), which has a call beside it for what stays.
   - Refused: a loop, as Go's [`b.Loop()`](https://pkg.go.dev/testing#B.Loop), for which the compiler needs a rule about that loop.
 - **A bench takes one `Bench`, and `heap: Heap` where it needs it**, and no values made by chance, as one name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile, and the bench is given with `.move()`.
