@@ -2,17 +2,13 @@
 #include "base/arena.h"
 #include "codegen/abi.h"
 #include "codegen/data.h"
+#include "codegen/imports.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"
 #include "source/text.h"
 #include "target/platform.h"
 
-typedef struct {
-    const char **names, **libraries;
-    size_t count, library_count;
-    size_t *by_index, *library;
-} Imports;
 typedef struct {
     const Checked *checked;
     const bool *reachable;
@@ -26,8 +22,6 @@ typedef struct {
 #define UNPLACED SIZE_MAX
 size_t *unplaced(Arena *arena, size_t count);
 size_t placed(size_t at);
-const char *library_file(Target target, const char *library);
-void linked_entries(const Checked *checked, size_t *entries, const bool *reachable);
 static inline bool external_function(const Function *f) {
     return !f->mir && f->intrinsic == NO_INTRINSIC;
 }
@@ -67,7 +61,6 @@ typedef struct {
 
 enum { SEGMENT_ALIGN = 65536, HEAP_OFFSET = START_WORDS * 8, STATE_SIZE = HEAP_OFFSET + 8 };
 const Function *language_function(const Checked *checked, Lang item);
-const Function *runtime_function(const Checked *checked, Intrinsic op);
 void little(Buffer *out, uint64_t value, size_t bytes);
 void patch(Buffer *out, size_t at, uint64_t value, size_t bytes);
 typedef struct {

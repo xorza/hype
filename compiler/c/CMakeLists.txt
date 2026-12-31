@@ -44,8 +44,10 @@ add_library(compiler OBJECT
     src/codegen/elf.c
     src/codegen/elf_dynamic.c
     src/codegen/image.c
+    src/codegen/imports.c
     src/codegen/macho.c
     src/codegen/pe.c
+    src/codegen/reach.c
     src/driver/directory.c
     src/driver/files.c
     src/driver/folder.c
@@ -215,7 +217,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang$")
     set_source_files_properties(src/sema/value/float.c PROPERTIES COMPILE_OPTIONS -Wno-float-equal)
 endif()
 # Apart from the rest, as the test of what they encode is built with their files.
-add_library(encoders OBJECT src/codegen/arm.c src/codegen/arm_ops.c src/codegen/x86.c)
+add_library(encoders OBJECT src/codegen/arm.c src/codegen/arm_ops.c src/codegen/x86.c
+    src/codegen/x86_ops.c)
 foreach(library IN ITEMS compiler encoders)
     target_link_libraries(${library} PUBLIC checks)
     if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "TinyCC")

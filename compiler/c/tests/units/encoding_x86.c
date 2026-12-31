@@ -12,8 +12,10 @@
 #include <assert.h>
 #include <string.h>
 
-// What encodes one instruction is the file's own.
+// What encodes one instruction is the files' own.
 #include "codegen/x86.c" // NOLINT(bugprone-suspicious-include)
+#include "codegen/x86.h"
+#include "codegen/x86_ops.c" // NOLINT(bugprone-suspicious-include)
 
 // Leaves out how the operands come to their registers, which is as long for each constant.
 static void without_loads(const Emitter *e, size_t count) {
@@ -27,14 +29,14 @@ static void calculated(Emitter *e, Tag op, const char *type) {
     tested_operator(&t, op, type);
     // What it checks is then as short as where a conversion is asked if it fits.
     e->is_asked = true;
-    calculate(e, &t.instruction);
+    x86_calculate(e, &t.instruction);
     e->is_asked = false;
     without_loads(e, op == V_NEG || op == V_NOT ? 1 : 2);
 }
 static void built_in(Emitter *e, Builtin op, const char *type) {
     Tested t = {0};
     tested_builtin(&t, op, type, type);
-    intrinsic(e, &t.instruction);
+    x86_intrinsic(e, &t.instruction);
     // The other two of `mul_add` go from RAX to the registers of floats.
     without_loads(e, 1 + method_arity(op));
     if (op == MUL_ADD) {
@@ -59,7 +61,7 @@ static void body_of(Emitter *e, Intrinsic op) {
 }
 static void jumped(const Emitter *e, size_t to) {
     BYTES(e->code, "\xe9");
-    resolve(e->code, displacement(e->code), to);
+    set_displacement(e->code, displacement(e->code), to);
 }
 
 static void places(Emitter *e) {
@@ -176,15 +178,15 @@ static void places(Emitter *e) {
     load_memory(out, near_place, 8);
     IS(e->code,
        "\x48\x8b\x85\x01\xf0\xff\xff"); // mov rax, qword ptr [rbp - 4095]
-    load(e, (Operand){.type = primitive("i17"), .slot = NEAR});
+    x86_load(e, (Operand){.type = primitive("i17"), .slot = NEAR});
     IS(e->code,
        "\x8b\x85\x01\xf0\xff\xff" // mov eax, dword ptr [rbp - 4095]
        "\x48\xc1\xe0\x2f"         // shl rax, 47
        "\x48\xc1\xf8\x2f");       // sar rax, 47
-    load(e, constant("i7", 0x7f));
+    x86_load(e, constant("i7", 0x7f));
     IS(e->code,
        "\x48\xb8\xff\xff\xff\xff\xff\xff\xff\xff"); // movabs rax, -1
-    load(e, constant("u7", 0x7f));
+    x86_load(e, constant("u7", 0x7f));
     IS(e->code,
        "\x48\xb8\x7f\x00\x00\x00\x00\x00\x00\x00"); // movabs rax, 0x7f
     store(e, NEAR, NULL, 0, 1);
@@ -860,7 +862,7 @@ static void conversions(Emitter *e) {
        "\xf2\x48\x0f\x2c\xc0");                   // cvttsd2si rax, xmm0
 }
 static void panics(Emitter *e) {
-    trap_if(e, &(Instruction){.kind = ASSERT_VALUE}, 0x84, FINISH_PANIC);
+    x86_trap(e, &(Instruction){.kind = ASSERT_VALUE}, 0x84, FINISH_PANIC);
     IS(e->code,
        "\x0f\x85\x27\x00\x00\x00"     // jne .+45
        "\xb8\x01\x00\x00\x00"         // mov eax, 1

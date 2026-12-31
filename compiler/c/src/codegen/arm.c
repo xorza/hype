@@ -4,6 +4,7 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
+#include "reach.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"

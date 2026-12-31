@@ -2,6 +2,7 @@
 #include "base/arena.h"
 #include "elf.h"
 #include "image.h"
+#include "imports.h"
 #include "source/text.h"
 #include "target/platform.h"
 #include <string.h>

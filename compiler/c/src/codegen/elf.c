@@ -4,6 +4,7 @@
 #include "data.h"
 #include "elf_dynamic.h"
 #include "image.h"
+#include "imports.h"
 #include "sema/program/checked.h"
 #include "sema/types/layout.h"
 #include "source/text.h"

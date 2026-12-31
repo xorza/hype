@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
+#include "reach.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
@@ -11,32 +12,28 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
-#include "sema/value/builtin.h"
-#include "sema/value/decimal.h"
-#include "sema/value/float.h"
 #include "sema/value/integer.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "target/platform.h"
+#include "x86_ops.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define BYTES(out, code) append((out), (Text){.data = (code), .length = sizeof(code) - 1})
-
 // A number of an instruction, which most of them extend by its sign.
-static void imm32(Buffer *out, uint64_t value) {
+void imm32(Buffer *out, uint64_t value) {
     if (value > INT32_MAX) {
         abort();
     }
     little(out, value, 4);
 }
-static size_t displacement(Buffer *out) {
+size_t displacement(Buffer *out) {
     const size_t at = out->length;
     little(out, 0, 4);
     return at;
 }
-static void resolve(Buffer *out, size_t at, size_t to) {
+void set_displacement(Buffer *out, size_t at, size_t to) {
     patch(out, at, to - (at + 4), 4);
 }
 static void relative(Emitter *e, const size_t *to) {
@@ -71,10 +68,10 @@ static void panic_exit(Emitter *e, Text message) {
     }
     const size_t start = out->length;
     append(out, message);
-    resolve(out, address, start);
+    set_displacement(out, address, start);
     patch(out, length, out->length - start, 4);
 }
-static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
+void x86_trap(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
     Buffer *out = e->code;
     if (e->is_asked) {
         // R8B accumulates the conjunction of the conversion's checks.
@@ -93,7 +90,7 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     e->message.length = 0;
     trap_text(&e->message, e->function, i->at, trap);
     panic_exit(e, (Text){.data = e->message.data, .length = e->message.length});
-    resolve(out, skip, out->length);
+    set_displacement(out, skip, out->length);
 }
 
 enum { RAX = 0, RCX = 1, RSP = 4, RBP = 5, RSI = 6, RDI = 7, R10 = 10, R11 = 11 };
@@ -194,7 +191,7 @@ static Place place(const Emitter *e, size_t slot, const Projection *field) {
     return (Place){.base = R11, .offset = offset};
 }
 
-static void normalize(Buffer *out, Type type) {
+void x86_normalize(Buffer *out, Type type) {
     const unsigned shift = 64 - type.bits;
     if (!shift) {
         return;
@@ -227,7 +224,7 @@ static void load_memory(Buffer *out, Place at, size_t width) {
         abort();
     }
 }
-static void load(const Emitter *e, Operand value) {
+void x86_load(const Emitter *e, Operand value) {
     Buffer *out = e->code;
     if (value.slot == SIZE_MAX) {
         BYTES(out, "\x48\xb8");
@@ -236,7 +233,7 @@ static void load(const Emitter *e, Operand value) {
     }
     load_memory(out, place(e, value.slot, value.field), layout_of(value.type).size);
     if (value.type.kind == SIGNED || value.type.kind == UNSIGNED) {
-        normalize(out, value.type);
+        x86_normalize(out, value.type);
     }
 }
 static void discriminant(const Emitter *e, Operand value) {
@@ -293,392 +290,6 @@ static void store(const Emitter *e, size_t slot, const Projection *field, size_t
 }
 static void store_result(const Emitter *e, const Instruction *i) {
     store(e, i->dest, i->field, 0, layout_of(i->type).size);
-}
-
-static void divide(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
-    const bool rem = i->data.op == V_REM;
-    BYTES(out, "\x48\x85\xc9");
-    trap_if(e, i, 0x84, ZERO_DIVISION);
-    if (i->args[0].type.kind == SIGNED) {
-        BYTES(out, "\x48\x83\xf9\xff\x0f\x85");
-        const size_t normal = displacement(out);
-        if (rem) {
-            BYTES(out, "\x31\xd2");
-        } else {
-            BYTES(out, "\x48\xf7\xd8");
-            trap_if(e, i, 0x80, OVERFLOW);
-        }
-        BYTES(out, "\xe9");
-        const size_t end = displacement(out);
-        resolve(out, normal, out->length);
-        BYTES(out, "\x48\x99\x48\xf7\xf9");
-        resolve(out, end, out->length);
-    } else {
-        BYTES(out, "\x31\xd2\x48\xf7\xf1");
-    }
-    if (rem) {
-        BYTES(out, "\x48\x89\xd0");
-    }
-}
-
-static void widen_halves(Buffer *out, size_t count) {
-    for (size_t reg = 0; reg < count; ++reg) {
-        BYTES(out, "\xc4\xe2\x79\x13");
-        little(out, 0xc0 + reg * 9, 1);
-    }
-}
-
-static void to_half(Buffer *out, unsigned from) {
-    if (from == 64) {
-        // Round to odd at 24 bits so that rounding again to 11 preserves which side of
-        // a midpoint the double was on. See docs/research/2026-12-25-f16.md.
-        BYTES(out, "\x66\x48\x0f\x7e\xc0\xa9\xff\xff\xff\x1f\x0f\x95\xc1\xc1\xe1\x1d");
-        BYTES(out, "\x48\x25\x00\x00\x00\xe0\x48\x09\xc8\x66\x48\x0f\x6e\xc0\xf2\x0f\x5a\xc0");
-    }
-    BYTES(out, "\xc4\xe3\x79\x1d\xc0\x00\x66\x0f\xc5\xc0\x00");
-}
-
-static void floating(Buffer *out, Tag op, unsigned width) {
-    if (op == V_NEG) {
-        BYTES(out, "\x48\x0f\xba\xf8");
-        little(out, width - 1, 1);
-        return;
-    }
-    const bool comparison = op >= V_EQ && op <= V_GE;
-    if (op == V_GT || op == V_GE) {
-        BYTES(out, "\x48\x91");
-    }
-    BYTES(out, "\x66\x48\x0f\x6e\xc0\x66\x48\x0f\x6e\xc9");
-    if (width == 16) {
-        widen_halves(out, 2);
-    }
-    little(out, width == 64 ? 0xf2U : 0xf3U, 1);
-    BYTES(out, "\x0f");
-    if (comparison) {
-        static const unsigned predicates[] = {0, 4, 1, 2, 1, 2};
-        BYTES(out, "\xc2\xc1");
-        little(out, predicates[op - V_EQ], 1);
-        BYTES(out, "\x66\x0f\x7e\xc0\x83\xe0\x01");
-        return;
-    }
-    switch (op) {
-    case V_ADD:
-        BYTES(out, "\x58");
-        break;
-    case V_SUB:
-        BYTES(out, "\x5c");
-        break;
-    case V_MUL:
-        BYTES(out, "\x59");
-        break;
-    case V_DIV:
-        BYTES(out, "\x5e");
-        break;
-    default:
-        abort();
-    }
-    BYTES(out, "\xc1");
-    if (width == 16) {
-        to_half(out, 32);
-    } else {
-        BYTES(out, "\x66\x48\x0f\x7e\xc0");
-    }
-}
-static void checked_width(Emitter *e, const Instruction *i, Type to) {
-    if (to.bits == 64) {
-        return;
-    }
-    Buffer *out = e->code;
-    BYTES(out, "\x48\x89\xc1");
-    normalize(out, to);
-    BYTES(out, "\x48\x39\xc8");
-    trap_if(e, i, 0x85, OVERFLOW);
-}
-
-static void calculate(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
-    const Type type = i->args[0].type;
-    const bool sign = type.kind == SIGNED;
-    if (i->data.op != V_NEG && i->data.op != V_NOT) {
-        load(e, i->args[1]);
-        BYTES(out, "\x48\x89\xc1");
-    }
-    load(e, i->args[0]);
-    if (type.kind == FLOAT) {
-        floating(out, i->data.op, type.bits);
-        return;
-    }
-    if (i->data.op >= V_EQ && i->data.op <= V_GE) {
-        static const unsigned signed_codes[] = {0x94, 0x95, 0x9c, 0x9e, 0x9f, 0x9d};
-        static const unsigned unsigned_codes[] = {0x94, 0x95, 0x92, 0x96, 0x97, 0x93};
-        BYTES(out, "\x48\x39\xc8\x0f");
-        little(out, (sign ? signed_codes : unsigned_codes)[i->data.op - V_EQ], 1);
-        BYTES(out, "\xc0\x0f\xb6\xc0");
-        return;
-    }
-    switch (i->data.op) {
-    case V_NEG:
-        BYTES(out, "\x48\xf7\xd8");
-        break;
-    case V_NOT:
-        BYTES(out, "\x48\xf7\xd0");
-        normalize(out, type);
-        return;
-    case V_ADD:
-        BYTES(out, "\x48\x01\xc8");
-        break;
-    case V_SUB:
-        BYTES(out, "\x48\x29\xc8");
-        break;
-    case V_MUL:
-        if (sign) {
-            BYTES(out, "\x48\x0f\xaf\xc1");
-        } else {
-            BYTES(out, "\x48\xf7\xe1");
-        }
-        break;
-    case V_DIV:
-    case V_REM:
-        divide(e, i);
-        break;
-    case V_BIT_AND:
-        BYTES(out, "\x48\x21\xc8");
-        return;
-    case V_BIT_OR:
-        BYTES(out, "\x48\x09\xc8");
-        return;
-    case V_BIT_XOR:
-        BYTES(out, "\x48\x31\xc8");
-        return;
-    case V_SHL:
-    case V_SHR:
-        BYTES(out, "\x48\x83\xf9");
-        little(out, type.bits, 1);
-        trap_if(e, i, 0x83, OVERFLOW);
-        BYTES(out, "\x48\xd3");
-        little(out, i->data.op == V_SHL ? 0xe0U : sign ? 0xf8U : 0xe8U, 1);
-        normalize(out, type);
-        return;
-    default:
-        abort();
-    }
-    if (i->data.op != V_DIV && i->data.op != V_REM) {
-        trap_if(e, i, sign ? 0x80U : 0x82U, OVERFLOW);
-    }
-    checked_width(e, i, type);
-}
-
-static void int_to_float(Buffer *out, Type from, unsigned width) {
-    const unsigned prefix = width == 32 ? 0xf3U : 0xf2U;
-    size_t done = 0;
-    if (from.kind == UNSIGNED && from.bits == 64) {
-        // For the unsigned upper half, retain any lost bit in the low bit
-        // of the half so that conversion rounds once, then double exactly.
-        BYTES(out, "\x48\x85\xc0\x0f\x89");
-        const size_t low = displacement(out);
-        BYTES(out, "\x48\x89\xc1\x83\xe1\x01\x48\xd1\xe8\x48\x09\xc8");
-        little(out, prefix, 1);
-        BYTES(out, "\x48\x0f\x2a\xc0");
-        little(out, prefix, 1);
-        BYTES(out, "\x0f\x58\xc0\xe9");
-        done = displacement(out);
-        resolve(out, low, out->length);
-    }
-    little(out, prefix, 1);
-    BYTES(out, "\x48\x0f\x2a\xc0");
-    if (done) {
-        resolve(out, done, out->length);
-    }
-    BYTES(out, "\x66\x48\x0f\x7e\xc0");
-}
-static void compare_double(Buffer *out, uint64_t limit) {
-    BYTES(out, "\x48\xb8");
-    little(out, limit, 8);
-    BYTES(out, "\x66\x48\x0f\x6e\xc8\x66\x0f\x2e\xc1");
-}
-static void float_to_int(Emitter *e, const Instruction *i, Type to) {
-    Buffer *out = e->code;
-    if (i->args[0].type.bits < 64) {
-        BYTES(out, "\xf3\x0f\x5a\xc0");
-    }
-    // The lower comparison also rejects unordered inputs. A negative
-    // fraction greater than -1 truncates to unsigned zero.
-    if (to.kind == UNSIGNED) {
-        compare_double(out, UINT64_C(0xbff0000000000000));
-        trap_if(e, i, 0x86, OVERFLOW);
-    } else {
-        compare_double(out, UINT64_C(0xc3e0000000000000));
-        trap_if(e, i, 0x82, OVERFLOW);
-    }
-    size_t done = 0;
-    if (to.kind == UNSIGNED && to.bits == 64) {
-        compare_double(out, UINT64_C(0x43f0000000000000));
-        trap_if(e, i, 0x83, OVERFLOW);
-        compare_double(out, UINT64_C(0x43e0000000000000));
-        BYTES(out, "\x0f\x82");
-        const size_t low = displacement(out);
-        BYTES(out, "\xf2\x0f\x5c\xc1\xf2\x48\x0f\x2c\xc0\x48\x0f\xba\xe8\x3f\xe9");
-        done = displacement(out);
-        resolve(out, low, out->length);
-    } else {
-        compare_double(out, UINT64_C(0x43e0000000000000));
-        trap_if(e, i, 0x83, OVERFLOW);
-    }
-    BYTES(out, "\xf2\x48\x0f\x2c\xc0");
-    if (done) {
-        resolve(out, done, out->length);
-    }
-    checked_width(e, i, to);
-}
-static void convert(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
-    const Type from = i->args[0].type, to = converted_to(i);
-    if (i->data.builtin.op == WRAPPING) {
-        normalize(out, to);
-    } else if (to.kind == CHARACTER) {
-        BYTES(out, "\x48\x3d\xff\xff\x10\x00");
-        trap_if(e, i, 0x87, NOT_CHAR);
-        BYTES(out, "\x48\x8d\x88\x00\x28\xff\xff\x48\x81\xf9\x00\x08\x00\x00");
-        trap_if(e, i, 0x82, NOT_CHAR);
-    } else if (from.kind == FLOAT) {
-        if (to.kind == FLOAT && to.bits == from.bits) {
-            return;
-        }
-        BYTES(out, "\x66\x48\x0f\x6e\xc0");
-        if (from.bits == 16) {
-            widen_halves(out, 1);
-        }
-        if (to.kind != FLOAT) {
-            float_to_int(e, i, to);
-            return;
-        }
-        if (from.bits > to.bits) {
-            // The interval ends before infinity, so infinities and NaNs pass through.
-            const FloatOverflow overflow = float_overflow(from.bits, to.bits);
-            BYTES(out, "\x48\x0f\xba\xf0");
-            little(out, from.bits - 1U, 1);
-            BYTES(out, "\x48\xb9");
-            little(out, overflow.first, 8);
-            BYTES(out, "\x48\x29\xc8\x48\xb9");
-            little(out, overflow.infinity - overflow.first, 8);
-            BYTES(out, "\x48\x39\xc8");
-            trap_if(e, i, 0x82, OVERFLOW);
-        }
-        if (to.bits == 16) {
-            to_half(out, from.bits);
-        } else if (to.bits == 64) {
-            BYTES(out, "\xf3\x0f\x5a\xc0\x66\x48\x0f\x7e\xc0");
-        } else {
-            if (from.bits == 64) {
-                BYTES(out, "\xf2\x0f\x5a\xc0");
-            }
-            BYTES(out, "\x66\x0f\x7e\xc0");
-        }
-    } else if (to.kind == FLOAT && to.bits == 16) {
-        if (from.kind == SIGNED) {
-            BYTES(out, "\x48\x8d\x88");
-            imm32(out, HALF_LIMIT - 1);
-            BYTES(out, "\x48\x81\xf9");
-            imm32(out, UINT64_C(2) * (HALF_LIMIT - 1));
-        } else {
-            BYTES(out, "\x48\x3d");
-            imm32(out, HALF_LIMIT - 1);
-        }
-        trap_if(e, i, 0x87, OVERFLOW);
-        BYTES(out, "\xf3\x48\x0f\x2a\xc0");
-        to_half(out, 32);
-    } else if (to.kind == FLOAT) {
-        int_to_float(out, from, to.bits);
-    } else {
-        if ((from.kind == SIGNED) != (to.kind == SIGNED)) {
-            BYTES(out, "\x48\x85\xc0");
-            trap_if(e, i, 0x88, OVERFLOW);
-        }
-        checked_width(e, i, to);
-    }
-}
-static void intrinsic(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
-    const Builtin op = i->data.builtin.op;
-    const Type type = i->args[0].type;
-    if (op == MUL_ADD) {
-        load(e, i->args[2]);
-        BYTES(out, "\x66\x48\x0f\x6e\xd0");
-        load(e, i->args[1]);
-        BYTES(out, "\x66\x48\x0f\x6e\xc8");
-    } else if (method_arity(op)) {
-        load(e, i->args[1]);
-        BYTES(out, "\x48\x89\xc1");
-    }
-    load(e, i->args[0]);
-    switch (op) {
-    case FITS:
-        BYTES(out, "\x41\xb8\x01\0\0\0");
-        e->is_asked = true;
-        convert(e, i);
-        e->is_asked = false;
-        BYTES(out, "\x44\x89\xc0");
-        return;
-    case EXACT:
-    case WRAPPING:
-        convert(e, i);
-        return;
-    case WRAP_ADD:
-    case WRAP_SUB:
-    case WRAP_MUL:
-        if (op == WRAP_ADD) {
-            BYTES(out, "\x48\x01\xc8");
-        } else if (op == WRAP_SUB) {
-            BYTES(out, "\x48\x29\xc8");
-        } else {
-            BYTES(out, "\x48\x0f\xaf\xc1");
-        }
-        normalize(out, type);
-        return;
-    case COUNT_ONES:
-        BYTES(out, "\xf3\x48\x0f\xb8\xc0");
-        return;
-    case LEADING_ZEROS:
-        BYTES(out, "\xf3\x48\x0f\xbd\xc0\x83\xe8");
-        little(out, 64 - type.bits, 1);
-        return;
-    case TRAILING_ZEROS:
-        if (type.bits < 64) {
-            BYTES(out, "\x48\x0f\xba\xe8");
-            little(out, type.bits, 1);
-        }
-        BYTES(out, "\xf3\x48\x0f\xbc\xc0");
-        return;
-    default:
-        break;
-    }
-    BYTES(out, "\x66\x48\x0f\x6e\xc0");
-    const unsigned width = type.bits == 16 ? (op == MUL_ADD ? 64U : 32U) : type.bits;
-    if (type.bits == 16) {
-        widen_halves(out, i->arg_count);
-        if (op == MUL_ADD) {
-            BYTES(out, "\xf3\x0f\x5a\xc0\xf3\x0f\x5a\xc9\xf3\x0f\x5a\xd2");
-        }
-    }
-    if (op == SQUARE_ROOT) {
-        little(out, width == 32 ? 0xf3U : 0xf2U, 1);
-        BYTES(out, "\x0f\x51\xc0");
-    } else if (op == MUL_ADD) {
-        BYTES(out, "\xc4\xe2");
-        little(out, width == 32 ? 0x71U : 0xf1U, 1);
-        BYTES(out, "\xa9\xc2");
-    } else {
-        BYTES(out, "\x66\x0f\x3a");
-        little(out, width == 32 ? 0x0aU : 0x0bU, 1);
-        BYTES(out, "\xc0");
-        little(out, (unsigned)(op - FLOOR) + 1U, 1);
-    }
-    if (type.bits == 16) {
-        to_half(out, width);
-    } else {
-        BYTES(out, "\x66\x48\x0f\x7e\xc0");
-    }
 }
 
 static void jump(Emitter *e, const BasicBlock *block) {
@@ -738,8 +349,8 @@ static void copy_bytes(Buffer *out, Place from, Place to, size_t bytes) {
 }
 static Place data_place(const Emitter *e, size_t offset) {
     BYTES(e->code, "\x4c\x8d\x1d");
-    resolve(e->code, displacement(e->code),
-            e->data + data_offset(e->values, offset) - code_delta(e->values));
+    set_displacement(e->code, displacement(e->code),
+                     e->data + data_offset(e->values, offset) - code_delta(e->values));
     return (Place){.base = R11};
 }
 static Place operand_place(const Emitter *e, Operand arg) {
@@ -759,7 +370,7 @@ static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Op
         }
         copy_bytes(e->code, from, after(place(e, i->dest, i->field), offset), size);
     } else {
-        load(e, arg);
+        x86_load(e, arg);
         store(e, i->dest, i->field, offset, size);
     }
 }
@@ -845,7 +456,7 @@ static void external_call(Emitter *e, const Instruction *i) {
             continue;
         }
         if (!indirect(args[j].type)) {
-            load(e, args[j]);
+            x86_load(e, args[j]);
             to_stack(out, arg.offset);
             continue;
         }
@@ -857,7 +468,7 @@ static void external_call(Emitter *e, const Instruction *i) {
         copy_bytes(out, operand_place(e, args[j]), to, arg.size);
     }
     if (by_pointer) {
-        load(e, i->args[0]);
+        x86_load(e, i->args[0]);
         BYTES(out, "\x49\x89\xc3");
     }
     c_inputs(e, &call, TO_REGISTERS);
@@ -909,7 +520,7 @@ static void callback_result(const Emitter *e) {
     const CArgument result = e->callback->result;
     const Type type = e->function->result;
     if (result.size && fills_register(type)) {
-        load(e, (Operand){.type = type, .slot = 0});
+        x86_load(e, (Operand){.type = type, .slot = 0});
     } else if (result.size) {
         Place to = on_stack(result.offset);
         if (result.by_address) {
@@ -1005,14 +616,15 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case QUERY_LAYOUT:
-        load(e, (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
+        x86_load(e,
+                 (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
         store_result(e, i);
         break;
     case OFFSET: {
         const Intrinsic op = i->data.step;
-        load(e, i->args[1]);
+        x86_load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
-        load(e, i->args[0]);
+        x86_load(e, i->args[0]);
         BYTES(out, "\x48\xba");
         little(out, layout_of(*element_of(i->args[0].type)).size, 8);
         if (op == PTR_DISTANCE) {
@@ -1044,14 +656,14 @@ static void emit(Emitter *e, const Instruction *i) {
         if (i->data.erased.owned) {
             take_address(out, RAX, operand_place(e, i->args[0]));
         } else {
-            load(e, i->args[0]);
+            x86_load(e, i->args[0]);
         }
         store(e, i->dest, i->field, 0, 8);
         take_address(out, RAX, data_place(e, i->data.erased.table->offset));
         store(e, i->dest, i->field, 8, 8);
         break;
     case TO_SLICE:
-        load(e, i->args[0]);
+        x86_load(e, i->args[0]);
         store(e, i->dest, i->field, 0, 8);
         BYTES(out, "\x48\xb8");
         little(out, array_length(*element_of(i->args[0].type)), 8);
@@ -1072,7 +684,7 @@ static void emit(Emitter *e, const Instruction *i) {
             const Record *r = record_of(i->type);
             uint64_t tag = 0;
             if (tag_bits(r, i->data.variant->index, &tag)) {
-                load(e, (Operand){.type = primitive("u64"), .slot = SIZE_MAX, .value = tag});
+                x86_load(e, (Operand){.type = primitive("u64"), .slot = SIZE_MAX, .value = tag});
                 store(e, i->dest, i->field, r->tag.offset, r->tag.width);
             }
         }
@@ -1093,12 +705,12 @@ static void emit(Emitter *e, const Instruction *i) {
             little(out, i->data.op == V_EQ ? 0x94U : 0x95U, 1);
             BYTES(out, "\xc0\x0f\xb6\xc0");
         } else {
-            calculate(e, i);
+            x86_calculate(e, i);
         }
         store_result(e, i);
         break;
     case INTRINSIC:
-        intrinsic(e, i);
+        x86_intrinsic(e, i);
         store_result(e, i);
         break;
     case INVOKE: {
@@ -1119,7 +731,7 @@ static void emit(Emitter *e, const Instruction *i) {
             if (indirect(arg.type)) {
                 take_address(out, RAX, operand_place(e, arg));
             } else {
-                load(e, arg);
+                x86_load(e, arg);
             }
             BYTES(out, "\x50");
             ++pushed;
@@ -1153,13 +765,13 @@ static void emit(Emitter *e, const Instruction *i) {
         jump(e, i->target);
         break;
     case ASSERT_VALUE:
-        load(e, i->args[0]);
+        x86_load(e, i->args[0]);
         BYTES(out, "\x48\x85\xc0");
-        trap_if(e, i, 0x84, i->data.trap);
+        x86_trap(e, i, 0x84, i->data.trap);
         jump(e, i->target);
         break;
     case SWITCH: {
-        load(e, i->args[0]);
+        x86_load(e, i->args[0]);
         const Switch *branch = &i->data.branch;
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (arm->value) {
@@ -1189,7 +801,7 @@ static void emit(Emitter *e, const Instruction *i) {
         } else if (e->function->result.kind == UNIT) {
             BYTES(out, "\x31\xc0");
         } else {
-            load(e, (Operand){.type = e->function->result, .slot = 0});
+            x86_load(e, (Operand){.type = e->function->result, .slot = 0});
         }
         epilogue(e);
         break;
@@ -1357,13 +969,13 @@ static void require_equal(Emitter *e, const char *message) {
     BYTES(e->code, "\x0f\x84");
     const size_t ok = displacement(e->code);
     panic_exit(e, (Text){.data = message, .length = strlen(message)});
-    resolve(e->code, ok, e->code->length);
+    set_displacement(e->code, ok, e->code->length);
 }
 static void linux_entry(Emitter *e) {
     Buffer *out = e->code;
     if (e->start.moved) {
         BYTES(out, "\x4c\x8d\x05");
-        resolve(out, displacement(out), e->start.moved - e->start.code_base);
+        set_displacement(out, displacement(out), e->start.moved - e->start.code_base);
         move_data(out);
         require_equal(e, NOT_MOVED);
     }
@@ -1374,9 +986,9 @@ static void linux_entry(Emitter *e) {
         BYTES(out, "\x48\x89\xce\x48\x8d\x54\x24\x08\x31\xc9\x45\x31\xc0\x48\x8d\x3d");
         const size_t main_at = displacement(out);
         BYTES(out, "\x50\x54\xff\x15");
-        resolve(out, displacement(out), e->start.libc_start - e->start.code_base);
+        set_displacement(out, displacement(out), e->start.libc_start - e->start.code_base);
         BYTES(out, "\x0f\x0b");
-        resolve(out, main_at, out->length);
+        set_displacement(out, main_at, out->length);
         prologue(out);
     }
 }
@@ -1473,7 +1085,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     }
     patch_tables(image, e->values, e->data, e->entries);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
-        resolve(image, fix->at, placed(*fix->destination));
+        set_displacement(image, fix->at, placed(*fix->destination));
     }
     return true;
 }

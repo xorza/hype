@@ -2,6 +2,7 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
+#include "imports.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
 #include "sema/types/layout.h"

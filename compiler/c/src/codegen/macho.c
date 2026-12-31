@@ -5,6 +5,7 @@
 #include "base/sha256.h"
 #include "data.h"
 #include "image.h"
+#include "imports.h"
 #include "manifest/manifest.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
