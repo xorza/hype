@@ -365,7 +365,8 @@ void check_body(Checked *checked, Function *f) {
     }
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
     const size_t before = c->syntax->problems.error_count;
-    Expect returned = expects(f->result, f->result.kind == UNIT ? DISCARD : RETURNED);
+    const Use use = f->result.kind == UNIT ? DISCARD : RETURNED;
+    Expect returned = expects(f->result, use);
     returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
     f->body = check_as(c, body, returned);
     const bool is_whole = settle_body(c);

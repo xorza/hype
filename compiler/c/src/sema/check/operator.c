@@ -59,7 +59,8 @@ Expr *binary_expr(Checker *c, const Node *n, Expect expect) {
     // The operand beside it states a number's type.
     const bool stated = logic || (!assign && lhs->type.kind == NEVER);
     const bool beside_wrong = !stated && lhs->type.kind == UNKNOWN;
-    Expect beside = expects(stated ? expected : lhs->type, op == V_ASSIGN ? GIVEN : PLACE);
+    const Use use = op == V_ASSIGN ? GIVEN : PLACE;
+    Expect beside = expects(stated ? expected : lhs->type, use);
     beside.state = beside_wrong ? MISPLACED : SOUND;
     Expr *rhs = infer_expression(c, right, beside);
     if (overloaded && mixed_operator(c, op, lhs->type, rhs->type)) {
