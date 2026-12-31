@@ -85,10 +85,9 @@ static bool part_apart(Differing *of) {
 
 static TypePair paths(Arena *arena, const Checked *checked, Differing of) {
     return (TypePair){
-        .first =
-            combine(arena, "`", qualified_type(arena, checked, of.first, TYPE_DIAGNOSTIC), "`"),
+        .first = TEXT(arena, "`", qualified_type(arena, checked, of.first, TYPE_DIAGNOSTIC), "`"),
         .second =
-            combine(arena, "`", qualified_type(arena, checked, of.second, TYPE_DIAGNOSTIC), "`")};
+            TEXT(arena, "`", qualified_type(arena, checked, of.second, TYPE_DIAGNOSTIC), "`")};
 }
 // The names of two types, with the modules of what they name where the last names are the same.
 // False where the types read the same so too.
@@ -118,8 +117,7 @@ TypePair type_pair(Arena *arena, const Checked *checked, Type first, Type second
         "each call alone, and one that a type parameter stands for is the same at every call";
     TypePair part = {0};
     if (told_apart(arena, checked, inner, &part)) {
-        const char *start = combine(arena, part.second, " stands where ", part.first);
-        note = combine(arena, start, " is asked for", "");
+        note = TEXT(arena, part.second, " stands where ", part.first, " is asked for");
     }
     pair = paths(arena, checked, whole);
     pair.note = note;

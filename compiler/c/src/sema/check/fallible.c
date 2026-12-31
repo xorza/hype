@@ -124,8 +124,8 @@ const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want) {
         return NULL;
     }
     const char *text = is_unit ? "()" : node_text(c->arena, c->syntax, e->node);
-    const char *start = combine(c->arena, "`", wrapper(want), "(");
-    return combine(c->arena, start, strchr(text, '\n') ? "…" : text, is_given ? ".move())`" : ")`");
+    return TEXT(c->arena, "`", wrapper(want), "(", strchr(text, '\n') ? "…" : text,
+                is_given ? ".move())`" : ")`");
 }
 // The library's `Option` of a `type`, which what `gives` names does at `n`: unknown where it is
 // none, which is told.
@@ -179,8 +179,8 @@ static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const 
     if (!at) {
         if (must_close(type)) {
             check_error(c, n,
-                        combine(c->arena, "`catch _` drops the error, and `", type.name,
-                                "` is must-close: `catch e` names it"));
+                        TEXT(c->arena, "`catch _` drops the error, and `", type.name,
+                             "` is must-close: `catch e` names it"));
         }
         return make_expr(c, n, WILD, type, NULL);
     }
@@ -210,7 +210,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
                              : wraps(type, LI_OPTION) ? ", which `else` takes"
                                                       : "";
         check_error(c, required(n, R_VALUE),
-                    combine(c->arena, message, type_phrase(c->arena, type), suffix));
+                    TEXT(c->arena, message, type_phrase(c->arena, type), suffix));
     }
     const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {
@@ -250,8 +250,9 @@ static Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held)
             return held;
         }
     }
-    const char *head = combine(c->arena, "`", expected.name, "` does not implement `From<");
-    check_error(c, n, combine(c->arena, head, held->type.name, ">`"));
+    check_error(
+        c, n,
+        TEXT(c->arena, "`", expected.name, "` does not implement `From<", held->type.name, ">`"));
     return held;
 }
 static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {

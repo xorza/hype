@@ -22,8 +22,8 @@
 #include "when.h"
 
 static void entry_error(Checker *c, const char *entry, Span at, Type error) {
-    const char *prefix = combine(c->arena, "the error ", entry, " returns is ");
-    const char *why = combine(c->arena, prefix, "printed by", "");
+    const char *prefix = TEXT(c->arena, "the error ", entry, " returns is ");
+    const char *why = TEXT(c->arena, prefix, "printed by");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
     if (!show || !require_lang(c->syntax, &c->checked->lang, LI_MAIN_FAILED, at, why)) {
         return;
@@ -31,15 +31,15 @@ static void entry_error(Checker *c, const char *entry, Span at, Type error) {
     const char *message = NULL;
     if (must_close(error)) {
         message =
-            combine(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
+            TEXT(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
     } else {
         const Bound goal = goal_for(c->arena, show->value.trait, error);
         if (select_impl(c->arena, &goal).kind != MISSING) {
             return;
         }
-        message = combine(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
+        message = TEXT(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
     }
-    diagnose(c->syntax, (Problem){.span = at, .text = combine(c->arena, prefix, message, "")});
+    diagnose(c->syntax, (Problem){.span = at, .text = TEXT(c->arena, prefix, message)});
 }
 
 static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
@@ -76,10 +76,9 @@ static void value_is_made(Checker *c, const Node *param, Type type) {
     for (const Bound *bound = args.params[0]->bounds; bound; bound = bound->next) {
         const Bound asked = asked_by(c->arena, bound, args);
         if (select_bound(c->arena, &asked).kind == MISSING) {
-            const char *prefix =
-                combine(c->arena, "a test is given a value that is made and shown, and `",
-                        type.name, "` has no impl of `");
-            check_error(c, param, combine(c->arena, prefix, asked.trait->item->name, "`"));
+            check_error(c, param,
+                        TEXT(c->arena, "a test is given a value that is made and shown, and `",
+                             type.name, "` has no impl of `", asked.trait->item->name, "`"));
             return;
         }
     }
@@ -95,11 +94,10 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
         const UsedEffect *use = &f->effects.items[i];
         const char *name = use->trait->item->name;
         if (use->passing == TABLE_EFFECT) {
-            const char *prefix = combine(
-                c->arena, combine(c->arena, entry, " starts with one implementation of `", ""),
-                name, "`, and uses it as `impl ");
             diagnose(c->syntax,
-                     (Problem){.span = at, .text = combine(c->arena, prefix, name, "`")});
+                     (Problem){.span = at,
+                               .text = TEXT(c->arena, entry, " starts with one implementation of `",
+                                            name, "`, and uses it as `impl ", name, "`")});
             whole = false;
             continue;
         }
@@ -115,12 +113,10 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
         if (use->trait->initial) {
             start->implementations[i] = use->trait->initial->header.args.args[0].type;
         } else {
-            const char *prefix = combine(c->arena, combine(c->arena, entry, " uses `", name),
-                                         "`, and no impl of `", "");
             diagnose(c->syntax,
                      (Problem){.span = at,
-                               .text = combine(
-                                   c->arena, prefix, name,
+                               .text = TEXT(
+                                   c->arena, entry, " uses `", name, "`, and no impl of `", name,
                                    "` is marked `@default`, which the program would start with")});
             whole = false;
         }

@@ -211,15 +211,19 @@ void append_visible(Buffer *out, Text text, const char *tab) {
     }
 }
 
-const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
-    const size_t first = strlen(a), second = strlen(b), last = strlen(c) + 1;
-    if (second > SIZE_MAX - first || last > SIZE_MAX - first - second) {
-        longjmp(arena->memory->exhausted, 1);
+const char *combine(Arena *arena, const char *const *parts, size_t count) {
+    size_t size = 1;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t length = strlen(parts[i]);
+        if (length > SIZE_MAX - size) {
+            longjmp(arena->memory->exhausted, 1);
+        }
+        size += length;
     }
-    const size_t size = first + second + last;
-    Buffer joined = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};
-    append(&joined, (Text){.data = a, .length = first});
-    append(&joined, (Text){.data = b, .length = second});
-    append(&joined, (Text){.data = c, .length = last});
-    return joined.data;
+    Buffer out = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};
+    for (size_t i = 0; i < count; ++i) {
+        write_string(&out, parts[i]);
+    }
+    repeat(&out, 0, 1);
+    return out.data;
 }

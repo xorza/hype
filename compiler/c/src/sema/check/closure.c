@@ -194,16 +194,15 @@ bool by_value(const Function *f) {
 
 static void moved_capture(Checker *c, const Node *at, const Binding *b) {
     check_error(c, at,
-                combine(c->arena, "the closure captures `", b->name,
-                        "` by reference, and nothing is moved out of one: `move` captures it by "
-                        "value"));
+                TEXT(c->arena, "the closure captures `", b->name,
+                     "` by reference, and nothing is moved out of one: `move` captures it by "
+                     "value"));
 }
 
 static void moved_once(Checker *c, const Node *at, const Binding *b) {
-    check_error(
-        c, at,
-        combine(c->arena, "the closure moves `", b->name,
-                "` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`"));
+    check_error(c, at,
+                TEXT(c->arena, "the closure moves `", b->name,
+                     "` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`"));
 }
 bool owns_captured(const Function *f) {
     return by_value(f) && !f->called_again;
@@ -226,9 +225,9 @@ static Expr *capture_value(Checker *c, Expr *value) {
     }
     if (must_close(value->type)) {
         check_error(c, at,
-                    combine(arena, "`", value->type.name,
-                            "` is must-close, and a closure that takes it may never be called: it "
-                            "is lent to the closure, or given as an argument of its call"));
+                    TEXT(arena, "`", value->type.name,
+                         "` is must-close, and a closure that takes it may never be called: it "
+                         "is lent to the closure, or given as an argument of its call"));
     }
     const PlaceReach reach = reach_of(c, value);
     if (!copyable(value->type) && !(reach.kind == GUARDED && cannot_take(c, value, reach))) {
@@ -299,8 +298,8 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
             passing = FUNCTION_TYPE;
         } else if (it->access == CHANGE_CAPTURE && f->called_again && want.kind == SHARED_REF) {
             check_error(c, at,
-                        combine(arena, "the closure changes `", b->name,
-                                "`, and is taken as `&fn`, which changes nothing: `&mut fn` does"));
+                        TEXT(arena, "the closure changes `", b->name,
+                             "`, and is taken as `&fn`, which changes nothing: `&mut fn` does"));
         } else if (it->access == CHANGE_CAPTURE && passing == SHARED_REF) {
             passing = MUT_REF;
         }
@@ -431,14 +430,11 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
             other_function(inner, f->node, named, target);
             return false;
         }
-        Buffer error = {.arena = inner->arena};
-        write_string(&error, "the closure takes ");
-        decimal(&error, count);
-        write_string(&error, count == 1 ? " parameter where its `fn` takes "
-                                        : " parameters where its `fn` takes ");
-        decimal(&error, target->arity - target->effects.passed);
-        repeat(&error, 0, 1);
-        check_error(inner, f->node, error.data);
+        check_error(inner, f->node,
+                    TEXT(inner->arena, "the closure takes ", numeral(inner->arena, count),
+                         count == 1 ? " parameter where its `fn` takes "
+                                    : " parameters where its `fn` takes ",
+                         numeral(inner->arena, target->arity - target->effects.passed)));
         return false;
     }
     f->arity = count + 1;

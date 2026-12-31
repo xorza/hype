@@ -130,8 +130,7 @@ static void add_use(Checker *c, Effects *effects, UsedEffect use) {
         ++i;
     }
     if (i < effects->count && effects->items[i].trait == trait) {
-        check_error(c, use.at,
-                    combine(c->arena, "`", trait->item->name, "` is already in the list"));
+        check_error(c, use.at, TEXT(c->arena, "`", trait->item->name, "` is already in the list"));
         return;
     }
     memmove(&effects->items[i + 1], &effects->items[i],
@@ -156,9 +155,9 @@ bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects) {
         const bool passed = of == OF_FUNCTION || of == OF_FN_TYPE;
         if (of == OF_FN_TYPE && !dyn) {
             check_error(c, use,
-                        combine(c->arena, "the effect of a `fn` type is a `dyn`, `fn{dyn ",
-                                token_text(c->syntax, use->last),
-                                "}()`, as its code is reached through a table"));
+                        TEXT(c->arena, "the effect of a `fn` type is a `dyn`, `fn{dyn ",
+                             token_text(c->syntax, use->last),
+                             "}()`, as its code is reached through a table"));
             dyn = true;
         }
         if (!passed && dyn) {
@@ -273,7 +272,7 @@ void read_impl_effects(Checker *c, Implementation *impl) {
 }
 
 static Type direct_type(Checker *c, Generics *g, const UsedEffect *use) {
-    const char *name = combine(c->arena, "impl ", use->trait->item->name, "");
+    const char *name = TEXT(c->arena, "impl ", use->trait->item->name);
     Parameter *p = NEW(c->arena, Parameter, 1);
     *p = (Parameter){.name = name,
                      .node = use->at,

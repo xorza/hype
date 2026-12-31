@@ -191,10 +191,13 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
                        .span = span,
                        .text = "a test takes no marker but `@cases(100)`, how many times it runs"});
         } else if (kind == MARK_UNKNOWN) {
-            const char *start = combine(
-                s->arena, "the compiler has no marker `", copy_text(s->arena, span_text(s, span)),
-                "`, and one of the program's own is a struct, named with a capital");
-            diagnose(s, (Problem){.span = span, .text = start});
+            diagnose(s,
+                     (Problem){
+                         .span = span,
+                         .text = TEXT(
+                             s->arena, "the compiler has no marker `",
+                             copy_text(s->arena, span_text(s, span)),
+                             "`, and one of the program's own is a struct, named with a capital")});
         } else if (!takes_marker(kind, n, parent)) {
             misplaced_marker(s, a);
         } else if (kind == MARK_DERIVE || kind == MARK_LANG || kind == MARK_OWN) {
@@ -203,11 +206,11 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
             continue;
         } else if (firsts[kind]) {
             const char *mark = copy_text(s->arena, span_text(s, span));
-            diagnose(
-                s, with_note(s->arena,
-                             (Problem){.span = span,
-                                       .text = combine(s->arena, "`", mark, "` is written twice")},
-                             note_at(s, span_of(firsts[kind]), "the first is here")));
+            diagnose(s,
+                     with_note(s->arena,
+                               (Problem){.span = span,
+                                         .text = TEXT(s->arena, "`", mark, "` is written twice")},
+                               note_at(s, span_of(firsts[kind]), "the first is here")));
         } else {
             firsts[kind] = a;
         }

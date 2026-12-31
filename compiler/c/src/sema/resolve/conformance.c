@@ -44,20 +44,20 @@ static void check_copy(Checker *c, const Implementation *impl) {
     if (!record || !record->item) {
         check_error(
             c, at,
-            combine(c->arena,
-                    "`Copy` is implemented for a struct or an enum: the language decides whether `",
-                    type.name, "` is copied"));
+            TEXT(c->arena,
+                 "`Copy` is implemented for a struct or an enum: the language decides whether `",
+                 type.name, "` is copied"));
         return;
     }
     if (must_close(type)) {
         check_error(c, at,
-                    combine(c->arena, "`", type.name,
-                            "` is must-close, and a must-close value is not copied"));
+                    TEXT(c->arena, "`", type.name,
+                         "` is must-close, and a must-close value is not copied"));
         return;
     }
     if (has_destructor(type)) {
         check_error(c, at,
-                    combine(c->arena, "`", type.name, "` has a destructor, so it is not copied"));
+                    TEXT(c->arena, "`", type.name, "` has a destructor, so it is not copied"));
         return;
     }
     const size_t count = record->derived ? record->derived->count : record->count;
@@ -72,7 +72,7 @@ static void check_copy(Checker *c, const Implementation *impl) {
                 c->syntax,
                 with_note(c->syntax->arena,
                           (Problem){.span = span_of(at),
-                                    .text = combine(
+                                    .text = TEXT(
                                         c->arena,
                                         "`Copy` is implemented where every field is copied, and `",
                                         held.name, "` is not")},
@@ -122,8 +122,8 @@ static bool allowed(Checker *c, const Implementation *impl) {
     }
     if (builtin_overlap(impl)) {
         check_error(c, at,
-                    combine(c->arena, "this impl of `", bound_name(c->arena, header),
-                            "` fits a number or a `bool`, which has the trait from the language"));
+                    TEXT(c->arena, "this impl of `", bound_name(c->arena, header),
+                         "` fits a number or a `bool`, which has the trait from the language"));
         return false;
     }
     return true;
@@ -147,9 +147,8 @@ static void check_overlap(Checker *c, const Implementation *impl) {
                 with_note(
                     c->syntax->arena,
                     (Problem){.span = span_of(header->at),
-                              .text =
-                                  combine(c->arena, "this impl of `", bound_name(c->arena, header),
-                                          "` overlaps another: some type fits both")},
+                              .text = TEXT(c->arena, "this impl of `", bound_name(c->arena, header),
+                                           "` overlaps another: some type fits both")},
                     note_at(other->module->syntax, span_of(other->header.at), "the other impl")));
             break;
         }
@@ -254,7 +253,7 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
     const Item *item = named_record(type)->item;
     const Generics given = named_record(type)->generics;
     const Generics declared = item->value.record->generics;
-    const char *every = combine(c->arena, "a destructor runs for every `", item->name, "`, ");
+    const char *every = TEXT(c->arena, "a destructor runs for every `", item->name, "`, ");
     Generics own = fresh_arguments(c->arena, impl->generics);
     const Node *written = required(impl->node, R_TY);
     const Node *arg = written->kind == N_GENERIC ? child(written, R_ARGS) : NULL;
@@ -262,17 +261,17 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
         const Parameter *mine = header_parameter(own, &given.args[i]);
         if (!mine || own.args[mine->index].type.kind != UNKNOWN) {
             check_error(c, arg ? arg : written,
-                        combine(c->arena, every,
-                                "so each argument here is a parameter of the impl's, ",
-                                "written once"));
+                        TEXT(c->arena, every,
+                             "so each argument here is a parameter of the impl's, "
+                             "written once"));
             return;
         }
         own.args[mine->index] = declared.args[i];
         const Parameter *asked = declared.params[i];
         if ((asked->unsized && !mine->unsized) || (asked->must_close && !mine->must_close)) {
-            const char *text =
-                combine(c->arena, every, "so this parameter is marked as the one of `", item->name);
-            destructor_error(c, mine->node, item, combine(c->arena, text, "` is", ""));
+            destructor_error(c, mine->node, item,
+                             TEXT(c->arena, every, "so this parameter is marked as the one of `",
+                                  item->name, "` is"));
             return;
         }
         arg = arg ? arg->next : NULL;
@@ -286,10 +285,10 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
                 continue;
             }
             if (select_bound(c->arena, &need).kind == MISSING) {
-                const char *text = combine(c->arena, every, "which does not state that `",
-                                           bound->args.args[0].type.name);
-                text = combine(c->arena, text, "` implements `", bound_name(c->arena, bound));
-                destructor_error(c, bound->at, item, combine(c->arena, text, "`", ""));
+                const char *text = TEXT(c->arena, every, "which does not state that `",
+                                        bound->args.args[0].type.name);
+                text = TEXT(c->arena, text, "` implements `", bound_name(c->arena, bound));
+                destructor_error(c, bound->at, item, TEXT(c->arena, text, "`"));
                 return;
             }
         }
@@ -312,11 +311,10 @@ static void check_object_impl(Checker *c, const Implementation *impl) {
                 own.header.args.args[i] = b->args.args[i];
             }
             if (b->trait == trait && overlapping_headers(c->arena->memory, impl, &own)) {
-                const char *start = combine(c->arena, "`", owner.name, "` has `");
                 const char *name = copy_text(c->arena, span_text(c->syntax, span_of(at)));
                 check_error(c, at,
-                            combine(c->arena, start, name,
-                                    "` from what is behind it, and takes no impl of it"));
+                            TEXT(c->arena, "`", owner.name, "` has `", name,
+                                 "` from what is behind it, and takes no impl of it"));
                 return;
             }
         }
@@ -325,10 +323,10 @@ static void check_object_impl(Checker *c, const Implementation *impl) {
             if (n->kind == N_ASSOC_TYPE && has_dyn(c, trait)) {
                 const Text name = spelling(trait->item->module->syntax, token_of(n, R_NAME));
                 const char *item = copy_text(c->arena, name);
-                const char *start = combine(c->arena, "`", owner.name, "` may be a `dyn` ");
-                const char *states = combine(c->arena, "of the trait, which states its own `", item,
-                                             "`: a parameter with no `@unsized` is none");
-                check_error(c, at, combine(c->arena, start, states, ""));
+                check_error(c, at,
+                            TEXT(c->arena, "`", owner.name,
+                                 "` may be a `dyn` of the trait, which states its own `", item,
+                                 "`: a parameter with no `@unsized` is none"));
                 return;
             }
         }
@@ -340,12 +338,12 @@ static void check_destroy(Checker *c, const Implementation *impl) {
     if (owner.kind != STRUCT_TYPE && owner.kind != ENUM_TYPE) {
         check_error(
             c, at,
-            combine(c->arena, "a destructor is a struct's or an enum's, not `", owner.name, "`'s"));
+            TEXT(c->arena, "a destructor is a struct's or an enum's, not `", owner.name, "`'s"));
     } else if (must_close(owner)) {
         check_error(c, at,
-                    combine(c->arena, "`", owner.name,
-                            "` is must-close, so it has no destructor: it is closed by a call "
-                            "written for it"));
+                    TEXT(c->arena, "`", owner.name,
+                         "` is must-close, so it has no destructor: it is closed by a call "
+                         "written for it"));
     } else {
         check_destructor(c, impl, owner);
     }
@@ -359,15 +357,15 @@ static void check_header(Checker *c, const Implementation *impl) {
     if (unsafe_impl != (!is_effect(trait) && tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
         check_error(c, at,
                     unsafe_impl ? "an `unsafe impl` is of an `unsafe trait` alone"
-                                : combine(c->arena, "`", trait->item->name,
-                                          "` is an `unsafe trait`, implemented by an `unsafe "
-                                          "impl`: no check finds that what it asks holds"));
+                                : TEXT(c->arena, "`", trait->item->name,
+                                       "` is an `unsafe trait`, implemented by an `unsafe "
+                                       "impl`: no check finds that what it asks holds"));
     } else if ((trait->lang == LI_SEND || trait->lang == LI_SYNC) && owner.kind != STRUCT_TYPE &&
                owner.kind != ENUM_TYPE) {
         check_error(c, at,
-                    combine(c->arena,
-                            "`Send` and `Sync` are implemented for a struct or an enum: what `",
-                            owner.name, "` holds says whether it is so"));
+                    TEXT(c->arena,
+                         "`Send` and `Sync` are implemented for a struct or an enum: what `",
+                         owner.name, "` holds says whether it is so"));
     } else if (unsafe_impl) {
         check_unsafe(c->module, span_of(at));
     }
@@ -380,16 +378,15 @@ static void check_header(Checker *c, const Implementation *impl) {
     }
     if (trait->lang != LI_COPY && trait->lang != LI_DESTROY && must_close(owner) &&
         !trait->generics.params[0]->must_close) {
-        const char *prefix = combine(c->arena, "`", owner.name, "` is must-close, and `");
         trait_error(c, trait, span_of(at),
-                    combine(c->arena, prefix, trait->item->name,
-                            "` takes none: a trait that does is marked `@must_close`"));
+                    TEXT(c->arena, "`", owner.name, "` is must-close, and `", trait->item->name,
+                         "` takes none: a trait that does is marked `@must_close`"));
     }
     if (unsized(owner) && !trait->generics.params[0]->unsized) {
-        const char *prefix = combine(c->arena, "`", owner.name, "` has no size of its own, and `");
         trait_error(c, trait, span_of(at),
-                    combine(c->arena, prefix, trait->item->name,
-                            "` takes no such type: a trait that does is marked `@unsized`"));
+                    TEXT(c->arena, "`", owner.name, "` has no size of its own, and `",
+                         trait->item->name,
+                         "` takes no such type: a trait that does is marked `@unsized`"));
     }
     check_object_impl(c, impl);
     for (const Bound *s = trait->supers; s; s = s->next) {
@@ -531,8 +528,8 @@ static void check_method(Checker *c, Function *f) {
     if (!decl) {
         trait_error(
             c, trait, token->span,
-            combine(c->arena, "`", name,
-                    is_effect(trait) ? "` is no item of the effect" : "` is no item of the trait"));
+            TEXT(c->arena, "`", name,
+                 is_effect(trait) ? "` is no item of the effect" : "` is no item of the trait"));
         return;
     }
     signature(c->checked, decl);
@@ -559,7 +556,7 @@ static void check_method(Checker *c, Function *f) {
         const bool matches =
             in_error ? same_form(f, decl) : implements_signature(c->arena, f, decl);
         if (!matches || (!in_error && !same_sources(c, f, decl))) {
-            message = combine(
+            message = TEXT(
                 c->arena, "`", name,
                 is_effect(trait)
                     ? "` is not of the shape its effect declares, with the impl's arguments put in"
@@ -612,7 +609,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
             diagnose(c->syntax,
                      with_note(c->syntax->arena,
                                (Problem){.span = span_of(impl->header.at),
-                                         .text = combine(
+                                         .text = TEXT(
                                              c->arena, "the impl lacks `", name,
                                              is_effect(trait)
                                                  ? "`, which the effect declares"
@@ -624,9 +621,9 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         const Node *decl = trait_item(trait, a->name);
         if (!decl || decl->kind != N_ASSOC_TYPE) {
             trait_error(c, trait, token_of(a->node, R_NAME)->span,
-                        combine(c->arena, "`", a->name,
-                                is_effect(trait) ? "` is no item of the effect"
-                                                 : "` is no item of the trait"));
+                        TEXT(c->arena, "`", a->name,
+                             is_effect(trait) ? "` is no item of the effect"
+                                              : "` is no item of the trait"));
         }
         const Type type = impl_type(impl, a);
         if (header == VALID_HEADER && decl && decl->kind == N_ASSOC_TYPE) {

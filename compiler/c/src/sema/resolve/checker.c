@@ -14,9 +14,8 @@ void check_error(Checker *c, const Node *n, const char *message) {
 }
 
 void name_error(Checker *c, const Token *at, const char *reason) {
-    diagnose(c->syntax,
-             (Problem){.span = at->span,
-                       .text = combine(c->arena, "`", token_text(c->syntax, at), reason)});
+    diagnose(c->syntax, (Problem){.span = at->span,
+                                  .text = TEXT(c->arena, "`", token_text(c->syntax, at), reason)});
 }
 
 size_t node_count(const Node *nodes) {

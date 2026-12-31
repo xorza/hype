@@ -127,9 +127,9 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     }
     if (!effect && !record_if_any(owner) && !builtin) {
         check_error(c, ty,
-                    combine(c->arena, "`", owner.name,
-                            "` takes a method through a trait alone: an `impl` block with no trait "
-                            "is for a struct or an enum of its own module"));
+                    TEXT(c->arena, "`", owner.name,
+                         "` takes a method through a trait alone: an `impl` block with no trait "
+                         "is for a struct or an enum of its own module"));
         return false;
     }
     const Item *item = effect                 ? effect->item
@@ -157,15 +157,15 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         return false;
     }
     if (item && c->module != item->module) {
-        diagnose(c->syntax,
-                 with_note(c->syntax->arena,
-                           (Problem){.span = span_of(ty),
-                                     .text = combine(
-                                         c->arena,
-                                         "the functions of a type or an effect are written in "
-                                         "the module that declares it, and `",
-                                         item->name, "` is declared in another")},
-                           note_at(item->module->syntax, item->at->span, "declared here")));
+        diagnose(
+            c->syntax,
+            with_note(c->syntax->arena,
+                      (Problem){.span = span_of(ty),
+                                .text = TEXT(c->arena,
+                                             "the functions of a type or an effect are written in "
+                                             "the module that declares it, and `",
+                                             item->name, "` is declared in another")},
+                      note_at(item->module->syntax, item->at->span, "declared here")));
         return false;
     }
     Generics used = fresh_arguments(c->arena, c->generics);
@@ -218,7 +218,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         }
         Function *f = NEW(c->arena, Function, 1);
         *f = (Function){.index = SIZE_MAX,
-                        .name = combine(c->arena, owner_name, ".", name),
+                        .name = TEXT(c->arena, owner_name, ".", name),
                         .generics = c->generics,
                         .impl_count = c->generics.count,
                         .package = c->module->scope->package,
@@ -320,7 +320,7 @@ static void collect_test(Checker *c, Package *p, const Node *n) {
     }
     Function *test = NEW(c->arena, Function, 1);
     *test = (Function){
-        .name = combine(c->arena, "\"", name, "\""), .package = p, .module = c->module, .node = n};
+        .name = TEXT(c->arena, "\"", name, "\""), .package = p, .module = c->module, .node = n};
     enqueue(c->checked, test);
 }
 static void collect_item(const Checker *c, const Package *p, const Node *n) {

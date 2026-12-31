@@ -71,8 +71,9 @@ static void set_option(Syntax *s, Package *p, const Entry *option) {
     }
     const Span span = option->value->first->span;
     if (!entry_find(p->manifest.options, option->name)) {
-        const char *prefix = combine(s->arena, "`", p->manifest.name, "` has no option `");
-        diagnose(s, (Problem){.span = span, .text = combine(s->arena, prefix, option->name, "`")});
+        diagnose(s, (Problem){.span = span,
+                              .text = TEXT(s->arena, "`", p->manifest.name, "` has no option `",
+                                           option->name, "`")});
         return;
     }
     const Item *item = item_named(p->modules, option->name);
@@ -85,8 +86,8 @@ static void set_option(Syntax *s, Package *p, const Entry *option) {
         if (first->field != option->value) {
             diagnose(s, with_note(s->arena,
                                   (Problem){.span = span,
-                                            .text = combine(s->arena, "the option `", option->name,
-                                                            "` is set twice")},
+                                            .text = TEXT(s->arena, "the option `", option->name,
+                                                         "` is set twice")},
                                   note_at(first->syntax, first->field->first->span,
                                           "the first is here")));
         }

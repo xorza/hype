@@ -98,7 +98,7 @@ Constant *local_value(Checker *c, const Node *n, const Token *id) {
     if (dot) {
         const char *owner =
             copy_text(c->arena, (Text){.data = parent, .length = (size_t)(dot - parent)});
-        name = combine(c->arena, owner, ".", name);
+        name = TEXT(c->arena, owner, ".", name);
     }
     Constant *value = constant_definition(c, n, id, name);
     value->enclosing = function_around(c->function);

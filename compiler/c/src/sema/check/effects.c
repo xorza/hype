@@ -55,13 +55,12 @@ static bool declared_to_c(const Checker *c, const Trait *effect) {
     return c_function(f) && names_effect(&f->effects, effect);
 }
 static const char *callee_text(Checker *c, const Function *callee) {
-    return callee->node->kind == N_FN_TYPE ? "this `fn`"
-                                           : combine(c->arena, "`", callee->name, "`");
+    return callee->node->kind == N_FN_TYPE ? "this `fn`" : TEXT(c->arena, "`", callee->name, "`");
 }
 static void undeclared(Checker *c, const Node *n, const Trait *effect, const char *callee) {
-    const char *prefix = combine(c->arena, "`", c->function->name, "` does not declare `");
-    const char *suffix = combine(c->arena, "`, which ", callee, " uses");
-    check_error(c, n, combine(c->arena, prefix, effect->item->name, suffix));
+    check_error(c, n,
+                TEXT(c->arena, "`", c->function->name, "` does not declare `", effect->item->name,
+                     "`, which ", callee, " uses"));
 }
 static bool same_package(const Checker *c, const Function *callee) {
     return callee->package == c->module->scope->package;
@@ -82,12 +81,9 @@ static void ask(Checker *c, const Node *n, const Trait *effect, const Function *
                          .before = c->asked};
         c->asked = asked;
     } else if (allowed && callee->node->kind != N_FN_TYPE && !same_package(c, runs)) {
-        const char *start =
-            combine(c->arena, callee_text(c, callee), " uses `", effect->item->name);
         check_error(c, n,
-                    combine(c->arena, start,
-                            "`, which its name alone does not say: a closure that calls it does",
-                            ""));
+                    TEXT(c->arena, callee_text(c, callee), " uses `", effect->item->name,
+                         "`, which its name alone does not say: a closure that calls it does"));
     }
 }
 // What a call of `f` with the arguments `g` runs: for a trait's function of a type that is known,
@@ -153,12 +149,11 @@ void hold_to_named(Checker *c, const Node *call, const Asked *around, const Expr
     if (unnamed.length) {
         repeat(&unnamed, 0, 1);
         const Function *callee = last->callee;
-        const char *start = combine(c->arena, callee_text(c, callee), " uses `{", unnamed.data);
         const char *of =
             callee->node->kind == N_FN_TYPE
                 ? "}`, and a call of a value says so before its `(`"
                 : "}`, and a call of another package's function says so before its `(`";
-        check_error(c, call, combine(c->arena, start, of, ""));
+        check_error(c, call, TEXT(c->arena, callee_text(c, callee), " uses `{", unnamed.data, of));
     }
     for (size_t i = 0; i < named.count; i++) {
         const UsedEffect *use = &named.items[i];
@@ -169,14 +164,13 @@ void hold_to_named(Checker *c, const Node *call, const Asked *around, const Expr
             continue;
         }
         if (!asked) {
-            warn_at(c->module, use->at, combine(c->arena, "this call does not use `", name, "`"));
+            warn_at(c->module, use->at, TEXT(c->arena, "this call does not use `", name, "`"));
         } else if (asked->said) {
-            warn_at(c->module, use->at,
-                    combine(c->arena, "what is called says `", name, "` already"));
+            warn_at(c->module, use->at, TEXT(c->arena, "what is called says `", name, "` already"));
         } else if (!by_call(c, asked)) {
             warn_at(c->module, use->at,
-                    combine(c->arena, "a call within a package does not name what it uses: `", name,
-                            "` is left out"));
+                    TEXT(c->arena, "a call within a package does not name what it uses: `", name,
+                         "` is left out"));
         }
     }
 }
@@ -193,21 +187,18 @@ static Expr *implementation(Checker *c, const Node *n, const Trait *effect, cons
         body = body->enclosing;
     }
     if (body->constant) {
-        const char *prefix = combine(c->arena, callee, " uses `", "");
         check_error(c, n,
-                    combine(c->arena, prefix, name,
-                            "`, and what is computed as the program is compiled has no effects"));
+                    TEXT(c->arena, callee, " uses `", name,
+                         "`, and what is computed as the program is compiled has no effects"));
     } else if (keeper(c, effect) || declared_to_c(c, effect)) {
         note_effect_use(caller, effect->item, span_of(n));
-        const char *prefix = combine(c->arena, callee, " takes the implementation of `", name);
         const char *who = declared_to_c(c, effect)
                               ? "` that is in force, and C hands this function none: "
                               : "` that is in force, and an implementation is passed none: ";
         check_error(
             c, n,
-            combine(
-                c->arena, prefix, who,
-                "a `with` puts one in force, and a call through a reference to one takes none"));
+            TEXT(c->arena, callee, " takes the implementation of `", name, who,
+                 "a `with` puts one in force, and a call through a reference to one takes none"));
     } else {
         undeclared(c, n, effect, callee);
     }
@@ -219,10 +210,9 @@ static bool hold_effect(Checker *c, const Node *n, const char *callee, Trait *ef
     if (!installed && declared_to_c(c, effect)) {
         note_effect_use(c->function, effect->item, span_of(n));
         if (c->function->enclosing) {
-            check_error(
-                c, n,
-                combine(c->arena, "no `", effect->item->name,
-                        "` is in force in a function that C calls, for this closure to hold"));
+            check_error(c, n,
+                        TEXT(c->arena, "no `", effect->item->name,
+                             "` is in force in a function that C calls, for this closure to hold"));
             return false;
         }
         return true;
@@ -337,7 +327,7 @@ static bool hold_asked(Checker *c, const Node *n, Trait *effect, Type type, Effe
         return true;
     }
     *asks = impl->effects;
-    const char *callee = combine(c->arena, "this implementation of `", effect->item->name, "`");
+    const char *callee = TEXT(c->arena, "this implementation of `", effect->item->name, "`");
     bool held = true;
     for (size_t i = 0; i < asks->count; ++i) {
         held = hold_effect(c, n, callee, asks->items[i].trait) && held;

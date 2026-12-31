@@ -32,8 +32,8 @@ static bool members_of(Graph *graph, const Workspace *ws, Request **requests) {
             (node->package.workspace != ws ||
              strcmp(folder.real, join(arena, ws->folder.real, e->name)) != 0)) {
             return path_error(graph->told, ws->manifest.syntax.file.path,
-                              combine(arena, "the member `", e->name,
-                                      "` is behind a link, or in a workspace of its own"));
+                              TEXT(arena, "the member `", e->name,
+                                   "` is behind a link, or in a workspace of its own"));
         }
         *tail = NEW(arena, Request, 1);
         **tail = (Request){.folder = folder};
@@ -133,16 +133,11 @@ static bool is_alone(Graph *graph, const Package *package, const char *name) {
             return false;
         }
         if (has) {
-            Buffer reason = {.arena = graph->files->arena};
-            write_string(&reason, "the executables of `");
-            write_string(&reason, package->manifest.name);
-            write_string(&reason, "` and `");
-            write_string(&reason, other->manifest.name);
-            write_string(&reason, "` are both `");
-            write_string(&reason, name);
-            write_string(&reason, "`: an `executable` in the manifest of one names it another way");
-            repeat(&reason, 0, 1);
-            return path_error(graph->told, ws->manifest.syntax.file.path, reason.data);
+            const char *reason =
+                TEXT(graph->files->arena, "the executables of `", package->manifest.name, "` and `",
+                     other->manifest.name, "` are both `", name,
+                     "`: an `executable` in the manifest of one names it another way");
+            return path_error(graph->told, ws->manifest.syntax.file.path, reason);
         }
     }
     return true;
@@ -157,9 +152,9 @@ const char *destination(Graph *graph, const Package *package, Target target) {
         return NULL;
     }
     if (target.os == OS_WINDOWS) {
-        name = combine(arena, name, ".exe", "");
+        name = TEXT(arena, name, ".exe");
     }
-    const char *place = combine(arena, target_arch_name(target.arch), "-",
-                                target.libc == MUSL ? "linux-musl" : target_os_name(target.os));
+    const char *place = TEXT(arena, target_arch_name(target.arch), "-",
+                             target.libc == MUSL ? "linux-musl" : target_os_name(target.os));
     return join(arena, join(arena, join(arena, folder, "build"), place), name);
 }

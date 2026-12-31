@@ -31,9 +31,9 @@ bool refuse_arguments(Checker *c, const Node *n) {
 static void names_nothing(Checker *c, const Node *base) {
     const char *written = copy_text(c->arena, span_text(c->syntax, span_of(base)));
     check_error(c, base,
-                combine(c->arena, "`", written,
-                        "` has nothing that is named after it, as a module, a struct, an enum, a "
-                        "trait or an effect has"));
+                TEXT(c->arena, "`", written,
+                     "` has nothing that is named after it, as a module, a struct, an enum, a "
+                     "trait or an effect has"));
 }
 static BeforeDot of_type(Type type) {
     return (BeforeDot){.kind = type.kind == UNKNOWN ? WRONG_BEFORE : TYPE_BEFORE, .type = type};

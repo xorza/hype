@@ -460,12 +460,11 @@ static const Bound *solve(Classes *c) {
 void tell_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *declared) {
     Arena *arena = s->arena;
     const char *name = bound_name(arena, narrow);
-    const char *start = combine(arena, "`", narrow->args.args[0].type.name, "` implements `");
     Problem problem = {
         .span = at,
-        .text = combine(
-            arena, start, name,
-            "` for one reference alone, and a bound that writes a reference asks it of any")};
+        .text =
+            TEXT(arena, "`", narrow->args.args[0].type.name, "` implements `", name,
+                 "` for one reference alone, and a bound that writes a reference asks it of any")};
     if (declared) {
         problem = with_note(
             arena, problem,

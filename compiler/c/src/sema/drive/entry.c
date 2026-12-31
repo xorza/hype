@@ -111,7 +111,7 @@ static Operand moved_temporary(Builder *b, Type type) {
 
 static Function *start_cases(Checked *checked, Function *entry, Function *once) {
     const Test *run = &entry->start->test;
-    const char *name = combine(checked->program->arena, entry->name, ".cases", "");
+    const char *name = TEXT(checked->program->arena, entry->name, ".cases");
     Builder b = {0};
     Function *all = begin(&b, checked, entry, name, primitive("u8"));
     Function *make = lang_function(checked, LI_TEST_CASES);
@@ -199,7 +199,7 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     const Type lent_status = reference_to(arena, MUT_REF, status_type);
     Builder body = {0};
     Function *closure =
-        begin(&body, checked, entry, combine(arena, entry->name, ".{start}", ""), unit_type());
+        begin(&body, checked, entry, TEXT(arena, entry->name, ".{start}"), unit_type());
     closure->enclosing = entry;
     closure->waits = true;
     closure->callable = *element_of(runtime->params[0].type);
@@ -293,7 +293,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
                  tag_of(entry->node, R_KIND) != V_TEST)) {
         return NULL;
     }
-    const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
+    const char *name = test ? TEXT(arena, entry->name, ".start") : "start";
     Builder b = {0};
     Function *start = begin(&b, checked, entry, name, primitive("u8"));
     Operand cases = {.slot = SIZE_MAX};
@@ -301,7 +301,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
         const Text text = spelling(entry->module->syntax, token_of(entry->node, R_NAME));
         const char *module = module_path(arena, entry->module);
         Test *run = &entry->start->test;
-        run->name = combine(arena, module, ": ", copy_text(arena, text));
+        run->name = TEXT(arena, module, ": ", copy_text(arena, text));
         if (run->count || run->draws) {
             const Type type = lang_function(checked, LI_MADE_VALUE)->params[2].type;
             cases = temporary(&b, type);

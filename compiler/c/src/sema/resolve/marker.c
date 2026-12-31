@@ -74,7 +74,7 @@ static void collect_function_markers(Checked *checked, Holder holder) {
             const Item *item = a->value->item;
             collect_constant(checked, item);
             a->value->function->qualified = qualified_name(
-                arena, checked, f->module, combine(arena, copy_text(arena, block), item->name, ""));
+                arena, checked, f->module, TEXT(arena, copy_text(arena, block), item->name));
         }
     }
 }
@@ -115,13 +115,12 @@ void validate_markers(Checker *c) {
                     }
                 }
                 if (first) {
-                    diagnose(
-                        c->syntax,
-                        with_note(c->syntax->arena,
-                                  (Problem){.span = item->at->span,
-                                            .text = combine(c->arena, "two markers of the type `",
-                                                            type.name, "`")},
-                                  note_at(m->syntax, first->span, "the first is here")));
+                    diagnose(c->syntax,
+                             with_note(c->syntax->arena,
+                                       (Problem){.span = item->at->span,
+                                                 .text = TEXT(c->arena, "two markers of the type `",
+                                                              type.name, "`")},
+                                       note_at(m->syntax, first->span, "the first is here")));
                 }
             }
         }

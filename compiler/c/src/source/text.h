@@ -14,7 +14,11 @@ typedef struct {
     Arena *arena;
 } Buffer;
 
-const char *combine(Arena *arena, const char *a, const char *b, const char *c);
+const char *combine(Arena *arena, const char *const *parts, size_t count);
+// The strings given, one after another, as one.
+#define TEXT(arena, ...)                                                                           \
+    combine((arena), (const char *const[]){__VA_ARGS__},                                           \
+            sizeof((const char *const[]){__VA_ARGS__}) / sizeof(const char *))
 // The path of `part` in the folder `base`.
 char *copy_text(Arena *arena, Text text);
 bool same_text(Text a, Text b);

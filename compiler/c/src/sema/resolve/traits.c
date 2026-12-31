@@ -374,8 +374,8 @@ static void find_circles(Checker *c, const Traits *traits, Trait *trait) {
         doubt_bound(c, trait->generics.params[0]);
         diagnose(item->module->syntax,
                  (Problem){.span = item->at->span,
-                           .text = combine(c->arena, "`", item->name,
-                                           "` is bounded by itself, through its own bounds")});
+                           .text = TEXT(c->arena, "`", item->name,
+                                        "` is bounded by itself, through its own bounds")});
     }
 }
 static void cut_circles(Trait *trait) {
@@ -419,12 +419,11 @@ static void cut_long(Checker *c, const Traits *traits) {
             }
             found = true;
             const Item *item = trait->item;
-            diagnose(
-                item->module->syntax,
-                (Problem){.span = item->at->span,
-                          .text = combine(c->arena, "`", item->name,
-                                          "` builds on more than 1024 traits, one counted again "
-                                          "for each other argument it is given")});
+            diagnose(item->module->syntax,
+                     (Problem){.span = item->at->span,
+                               .text = TEXT(c->arena, "`", item->name,
+                                            "` builds on more than 1024 traits, one counted again "
+                                            "for each other argument it is given")});
             trait->supers = trait->generics.params[0]->bounds->next = NULL;
             doubt_bound(c, trait->generics.params[0]);
         }
@@ -479,7 +478,7 @@ static Function *new_method(Checker *c, const Node *n, const char *prefix, Gener
     const char *name = name_at(c, token_of(n, R_NAME));
     Function *f = NEW(c->arena, Function, 1);
     *f = (Function){.index = SIZE_MAX,
-                    .name = combine(c->arena, prefix, ".", name),
+                    .name = TEXT(c->arena, prefix, ".", name),
                     .module = c->module,
                     .package = c->module->scope->package,
                     .node = n,
@@ -493,10 +492,9 @@ static Function *new_method(Checker *c, const Node *n, const char *prefix, Gener
 }
 void nested_test(Checker *c, const Node *n) {
     const char *who = tag_of(n, R_KIND) == V_BENCH ? "a bench" : "a test";
-    diagnose(
-        c->syntax,
-        (Problem){.span = token_of(n, R_NAME)->span,
-                  .text = combine(c->arena, who, " stands in a module, and in no other item", "")});
+    diagnose(c->syntax,
+             (Problem){.span = token_of(n, R_NAME)->span,
+                       .text = TEXT(c->arena, who, " stands in a module, and in no other item")});
 }
 const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node) {
     const Text name = spelling(syntax, token_of(node, R_NAME));
@@ -553,8 +551,8 @@ void trait_items(Checker *c, Trait *trait) {
             if (child(n, R_TY)) {
                 diagnose(c->syntax,
                          (Problem){.span = at->span,
-                                   .text = combine(c->arena, "each impl states the type `",
-                                                   name_at(c, at), "` is, and the trait none")});
+                                   .text = TEXT(c->arena, "each impl states the type `",
+                                                name_at(c, at), "` is, and the trait none")});
             }
             // Its bounds are read, also where nothing asks for them.
             (void)project_type(g.params[0]->bounds, name_at(c, at), n);
@@ -599,7 +597,7 @@ bool implement(Checker *c, const Node *block) {
         return false;
     }
     const char *full = bound_name(c->arena, &header);
-    const char *prefix = combine(c->arena, combine(c->arena, "<", owner.name, " as "), full, ">");
+    const char *prefix = TEXT(c->arena, "<", owner.name, " as ", full, ">");
     Implementation *impl = register_impl(c, block, header);
     Function **tail = &impl->methods;
     Association **next_type = &impl->associated;
@@ -611,18 +609,20 @@ bool implement(Checker *c, const Node *block) {
             const Token *token = token_of(n, R_NAME);
             const char *id = name_at(c, token);
             if (child(n, R_BOUNDS) || child(n, R_ATTRIBUTES)) {
-                const char *start = combine(c->arena, "`", id,
-                                            "` is bounded and marked where its trait declares it, "
-                                            "and an impl states its type alone: `type ");
-                diagnose(c->syntax, (Problem){.span = token->span,
-                                              .text = combine(c->arena, start, id, " = ...`")});
+                diagnose(
+                    c->syntax,
+                    (Problem){.span = token->span,
+                              .text = TEXT(c->arena, "`", id,
+                                           ("` is bounded and marked where its trait declares it, "
+                                            "and an impl states its type alone: `type "),
+                                           id, " = ...`")});
             }
             const bool states = child(n, R_TY) != NULL;
             if (!states) {
-                const char *start =
-                    combine(c->arena, "`", id, "` of an impl states its type: `type ");
                 diagnose(c->syntax, (Problem){.span = token->span,
-                                              .text = combine(c->arena, start, id, " = ...`")});
+                                              .text = TEXT(c->arena, "`", id,
+                                                           "` of an impl states its type: `type ",
+                                                           id, " = ...`")});
             }
             Association *binding = NEW(c->arena, Association, 1);
             *binding = (Association){

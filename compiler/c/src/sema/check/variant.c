@@ -91,18 +91,17 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         if (record->invalid_fields) {
             return (Constructor){.type = unknown_type(), .base = base};
         }
-        const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
-        diagnose(c->syntax,
-                 (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
+        diagnose(c->syntax, (Problem){.span = token->span,
+                                      .text = TEXT(c->arena, "`", record->item->name,
+                                                   "` has no variant `", name, "`")});
         return (Constructor){.type = unknown_type(), .base = base};
     }
     note_use(c->module, token, record->item->module, variant->at, variant->name);
     if (use != MARKER_CONSTRUCTOR && (variant->count != 0) != (n->kind == N_CALL)) {
-        const char *full = combine(c->arena, record->item->name, ".", variant->name);
         check_error(c, n,
-                    combine(c->arena, "`", full,
-                            variant->count ? "` has fields, which a value of it sets, as a struct's"
-                                           : "` has no fields, and is written with no `()`"));
+                    TEXT(c->arena, "`", record->item->name, ".", variant->name,
+                         variant->count ? "` has fields, which a value of it sets, as a struct's"
+                                        : "` has no fields, and is written with no `()`"));
         return (Constructor){.type = unknown_type(), .base = base};
     }
     if (use == PATTERN_CONSTRUCTOR && variant->count == 1 && !arguments(c, n, 1)) {
@@ -142,8 +141,8 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
                                            IMPLICIT_FIELD);
                 return (NamedField){.field = m, .is_seen = is_seen, .named = true};
             }
-            const char *start = combine(c->arena, "`", declared_name(type), "` has no field `");
-            check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
+            check_error(c, required(arg, R_NAME),
+                        TEXT(c->arena, "`", declared_name(type), "` has no field `", name, "`"));
             return (NamedField){.named = true};
         }
         const FoundMember found = find_member(c, type, token_of(arg, R_NAME));
@@ -154,10 +153,9 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
     if (member) {
         note_use(c->module, label, named_record(type)->item->module, member->at, member->name);
     } else {
-        const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
-        const char *prefix = combine(c->arena, "`", owner, "` has no field `");
-        diagnose(c->syntax,
-                 (Problem){.span = label->span, .text = combine(c->arena, prefix, name, "`")});
+        diagnose(c->syntax, (Problem){.span = label->span,
+                                      .text = TEXT(c->arena, "`", declared_name(type), ".",
+                                                   variant->name, "` has no field `", name, "`")});
     }
     return (NamedField){.field = member, .is_seen = member != NULL, .named = true};
 }

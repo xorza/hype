@@ -66,15 +66,14 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
             return;
         }
     }
-    const char *start =
-        combine(s->arena, "`", token_text(owner->syntax, name), "` is there only where `");
-    diagnose(s,
-             with_note(s->arena,
-                       (Problem){.span = at->span,
-                                 .text = combine(s->arena, start, condition_text(s->arena, needed),
+    diagnose(s, with_note(s->arena,
+                          (Problem){.span = at->span,
+                                    .text = TEXT(s->arena, "`", token_text(owner->syntax, name),
+                                                 "` is there only where `",
+                                                 condition_text(s->arena, needed),
                                                  "` holds, which is not known here"),
-                                 .unavailable = true},
-                       note_at(owner->syntax, name->span, "declared here")));
+                                    .unavailable = true},
+                          note_at(owner->syntax, name->span, "declared here")));
 }
 
 bool require_unconditional(Module *m, const Token *at) {
@@ -83,9 +82,9 @@ bool require_unconditional(Module *m, const Token *at) {
     }
     Syntax *s = m->syntax;
     diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, "`", token_text(s, at),
-                                          "` is there in every build, as the language names "
-                                          "it, and takes no condition")});
+                          .text = TEXT(s->arena, "`", token_text(s, at),
+                                       "` is there in every build, as the language names "
+                                       "it, and takes no condition")});
     return false;
 }
 static void forbidden(Module *m, const Node *when) {

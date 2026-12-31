@@ -310,18 +310,12 @@ Type read_array(Checker *c, const Node *n) {
     }
     const Node *element = child(n, R_ARGS);
     if (!element || !element->next || element->next->next) {
-        size_t count = 0;
-        for (const Node *p = element; p; p = p->next) {
-            ++count;
-        }
-        Buffer msg = {.arena = c->arena};
-        write_string(
-            &msg,
-            "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ");
-        decimal(&msg, count);
-        write_string(&msg, count == 1 ? " is written" : " are written");
-        repeat(&msg, 0, 1);
-        check_error(c, n, msg.data);
+        const size_t count = node_count(element);
+        check_error(c, n,
+                    TEXT(c->arena,
+                         "`Array` takes the type of its values and their number, as "
+                         "`Array<u8, 64>`, and ",
+                         numeral(c->arena, count), count == 1 ? " is written" : " are written"));
         return unknown_type();
     }
     // What it needs of its values is known with their number.

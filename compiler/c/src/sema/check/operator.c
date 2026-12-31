@@ -19,8 +19,8 @@
 #include <assert.h>
 
 void wrong_operand(Checker *c, const Node *n, Type type) {
-    const char *name = unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
-    check_error(c, n, combine(c->arena, "this operator does not take ", name, ""));
+    const char *name = unbound_number(type) ? type.name : TEXT(c->arena, "`", type.name, "`");
+    check_error(c, n, TEXT(c->arena, "this operator does not take ", name));
 }
 // Whether the language's own operator, a comparison or of numbers, takes operands of `type`. One
 // that is reported, or gives no value, is taken.
@@ -72,9 +72,8 @@ Expr *binary_expr(Checker *c, const Node *n, Expect expect) {
         if ((lhs->kind == DEREF || lhs->kind == SLICE) && unsized(lhs->type)) {
             check_error(
                 c, left,
-                combine(
-                    c->arena, "a `", lhs->type.name,
-                    "` behind a reference is not replaced: how much it takes there is not known"));
+                TEXT(c->arena, "a `", lhs->type.name,
+                     "` behind a reference is not replaced: how much it takes there is not known"));
         }
         if (op != V_ASSIGN && !takes(assignment_op(op), lhs->type)) {
             wrong_operand(c, left, lhs->type);

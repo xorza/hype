@@ -156,7 +156,7 @@ Mir *instance_mir(Arena *arena, Function *f, Arena *storage) {
 void refuse_instance(Arena *arena, const Function *caller, const char *name, const Function *last,
                      const Node *call, const char *reason) {
     Problem problem = {.span = span_of(call),
-                       .text = combine(arena, "this call makes an instance of `", name, reason)};
+                       .text = TEXT(arena, "this call makes an instance of `", name, reason)};
     problem.notes = call_chain(arena, last, 0, &problem.note_count);
     diagnose(caller->module->syntax, problem);
 }

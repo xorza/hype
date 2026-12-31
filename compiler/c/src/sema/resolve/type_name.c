@@ -191,10 +191,9 @@ Type named_owner(Checker *c, const Item *item, const Node *at) {
         type.kind == STR_TYPE || numeric(type)) {
         return type;
     }
-    const char *prefix = combine(c->arena, "`", item->name, "` names `");
     check_error(c, at,
-                combine(c->arena, prefix, type.name,
-                        "`, which is no struct and no enum: a value of it is written with no name, "
-                        "and it has no functions"));
+                TEXT(c->arena, "`", item->name, "` names `", type.name,
+                     ("`, which is no struct and no enum: a value of it is written with no name, "
+                      "and it has no functions")));
     return unknown_type();
 }

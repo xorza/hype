@@ -291,10 +291,10 @@ Expr *for_loop(Checker *c, const Node *n) {
         if (!next && type.kind != UNKNOWN) {
             check_error(
                 c, source,
-                combine(c->arena,
-                        "`for` takes a range of integers, a reference to an array or a slice, or a "
-                        "value whose type implements `Iterator` or `IntoIterator`, and this is ",
-                        type_phrase(c->arena, type), ""));
+                TEXT(c->arena,
+                     "`for` takes a range of integers, a reference to an array or a slice, or a "
+                     "value whose type implements `Iterator` or `IntoIterator`, and this is ",
+                     type_phrase(c->arena, type)));
         }
     }
     c->frame = frame.outer;

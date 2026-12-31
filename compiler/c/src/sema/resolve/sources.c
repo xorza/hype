@@ -77,20 +77,19 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
     }
     if (b) {
         if (b->from) {
-            const char *label = inner ? combine(c->arena, "inner(", b->name, ")") : b->name;
-            diagnose(
-                c->syntax,
-                with_note(c->syntax->arena,
-                          (Problem){.span = span_of(source),
-                                    .text = combine(c->arena, "`", label, "` is written twice")},
-                          note_at(c->syntax, span_of(b->from), "the first is here")));
+            const char *label = inner ? TEXT(c->arena, "inner(", b->name, ")") : b->name;
+            diagnose(c->syntax,
+                     with_note(c->syntax->arena,
+                               (Problem){.span = span_of(source),
+                                         .text = TEXT(c->arena, "`", label, "` is written twice")},
+                               note_at(c->syntax, span_of(b->from), "the first is here")));
             return false;
         }
         const bool self = b == f->params && has_receiver(f);
         if (b->effect && inner) {
             check_error(c, source,
-                        combine(c->arena, "`inner` names what a parameter refers to, and `",
-                                b->name, "` is an effect"));
+                        TEXT(c->arena, "`inner` names what a parameter refers to, and `", b->name,
+                             "` is an effect"));
             return false;
         }
         if (self && operation(f)) {
@@ -100,10 +99,9 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
             return false;
         }
         if (inner && b->type.kind != UNKNOWN && !reference(b->type)) {
-            check_error(
-                c, source,
-                combine(c->arena, "`", b->name,
-                        "` is given by value, and lends what it refers to with no `inner`"));
+            check_error(c, source,
+                        TEXT(c->arena, "`", b->name,
+                             "` is given by value, and lends what it refers to with no `inner`"));
             return false;
         }
         b->source = inner ? BORROW_INNER : BORROW_PARAM;
@@ -117,7 +115,7 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
         }
     }
     check_error(c, source,
-                combine(c->arena, "the function has no parameter `", copy_text(c->arena, id), "`"));
+                TEXT(c->arena, "the function has no parameter `", copy_text(c->arena, id), "`"));
     return false;
 }
 static void from_error(Checker *c, const Node *from, const char *text) {
@@ -170,9 +168,8 @@ static bool lends(Checker *c, const Function *f, const Binding *b) {
     if (open || in_doubt(ty) || region_count(ty) || depends_on_arguments(ty)) {
         return true;
     }
-    check_error(
-        c, b->from,
-        combine(c->arena, "`", ty.name, "` holds no reference for the result to borrow from"));
+    check_error(c, b->from,
+                TEXT(c->arena, "`", ty.name, "` holds no reference for the result to borrow from"));
     return false;
 }
 

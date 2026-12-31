@@ -145,12 +145,11 @@ static void tell_open_names(Checker *c) {
     for (const OpenName *it = first; it; it = it->next) {
         const Type type = resolve_type(c->arena, it->binding->type);
         if (!type.open && !holds_error(type, 0)) {
-            const char *follows =
-                combine(c->arena, "` is not known here, and what follows makes it `", type.name,
-                        "`: state it");
-            diagnose(c->syntax, (Problem){.span = it->binding->at->span,
-                                          .text = combine(c->arena, "the type of `",
-                                                          it->binding->name, follows)});
+            diagnose(c->syntax,
+                     (Problem){.span = it->binding->at->span,
+                               .text = TEXT(c->arena, "the type of `", it->binding->name,
+                                            "` is not known here, and what follows makes it `",
+                                            type.name, "`: state it")});
             it->binding->function->invalid = true;
         }
     }

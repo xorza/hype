@@ -107,15 +107,13 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
             const Note notes[] = {
                 note_at(one->module->syntax, one->at->span, "one trait that gives it"),
                 note_at(other->module->syntax, other->at->span, "another")};
-            diagnose(
-                c->syntax,
-                with_notes(c->arena,
-                           (Problem){.span = at->span,
-                                     .text = combine(c->arena,
-                                                     combine(c->arena, "two traits give `", name,
-                                                             "`: name the one called, `Trait."),
-                                                     name, "(value)`")},
-                           notes, 2));
+            diagnose(c->syntax,
+                     with_notes(c->arena,
+                                (Problem){.span = at->span,
+                                          .text = TEXT(c->arena, "two traits give `", name,
+                                                       "`: name the one called, `Trait.", name,
+                                                       "(value)`")},
+                                notes, 2));
             break;
         }
         found = f;
@@ -224,30 +222,12 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     const Item *trait = method->trait->item;
     const char *id = record_if_any(owner) ? named_record(owner)->item->name : owner.name;
-    Buffer msg = {.arena = c->arena};
-    const char *parts[] = {"`",
-                           id,
-                           "` has its own `",
-                           name,
-                           "`, and `",
-                           trait->name,
-                           "` gives it one: name the one called, `",
-                           id,
-                           ".",
-                           name,
-                           "(value)` or `",
-                           trait->name,
-                           ".",
-                           name,
-                           "(value)`"};
-    for (size_t i = 0; i < sizeof parts / sizeof *parts; ++i) {
-        write_string(&msg, parts[i]);
-    }
-    repeat(&msg, 0, 1);
+    const char *text = TEXT(c->arena, "`", id, "` has its own `", name, "`, and `", trait->name,
+                            "` gives it one: name the one called, `", id, ".", name,
+                            "(value)` or `", trait->name, ".", name, "(value)`");
     const Note notes[] = {
         note_at(own->module->syntax, token_of(own->node, R_NAME)->span, "the type's own"),
         note_at(trait->module->syntax, trait->at->span, "the trait that gives another")};
-    diagnose(c->syntax,
-             with_notes(c->arena, (Problem){.span = at->span, .text = msg.data}, notes, 2));
+    diagnose(c->syntax, with_notes(c->arena, (Problem){.span = at->span, .text = text}, notes, 2));
     return own;
 }

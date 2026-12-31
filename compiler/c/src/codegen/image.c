@@ -121,7 +121,7 @@ static void name_message(Program *p, const Function *of, const char *level, Text
 }
 static void refuse(Program *p, const Function *of, const char *before, const char *name,
                    const char *after) {
-    const char *text = combine(p->arena, before, name, after);
+    const char *text = TEXT(p->arena, before, name, after);
     const Text message = {.data = text, .length = strlen(text)};
     name_message(p, of, "error", message);
 }

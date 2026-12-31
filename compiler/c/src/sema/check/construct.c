@@ -54,8 +54,8 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
         const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
         diagnose(s, with_note(s->arena,
                               (Problem){.span = at,
-                                        .text = combine(s->arena, prefix, field->name,
-                                                        privacy(s->arena, owner, visible))},
+                                        .text = TEXT(s->arena, prefix, field->name,
+                                                     privacy(s->arena, owner, visible))},
                               note_at(owner->syntax, field->at->span, "declared here")));
         return false;
     }
@@ -66,7 +66,7 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
     if (is_closure(type)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
-                           .text = combine(c->arena, "a closure has no field `", name, "`")});
+                           .text = TEXT(c->arena, "a closure has no field `", name, "`")});
         return (FoundMember){0};
     }
     // Which it has is known before each is read.
@@ -81,10 +81,9 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
         is_seen = check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
-                                 ? combine(c->arena, type.name, " has no field `", "")
-                                 : combine(c->arena, "`", declared_name(type), "` has no field `");
-        diagnose(c->syntax,
-                 (Problem){.span = at->span, .text = combine(c->arena, prefix, name, "`")});
+                                 ? TEXT(c->arena, type.name, " has no field `")
+                                 : TEXT(c->arena, "`", declared_name(type), "` has no field `");
+        diagnose(c->syntax, (Problem){.span = at->span, .text = TEXT(c->arena, prefix, name, "`")});
     }
     return (FoundMember){.member = field, .is_seen = is_seen};
 }
@@ -140,17 +139,17 @@ bool known_fields(Checker *c, const Node *at, Type type) {
     }
     if (depends_on_arguments(type)) {
         check_error(c, at,
-                    combine(c->arena, "which fields `", type.name,
-                            "` has is known once each of its arguments is"));
+                    TEXT(c->arena, "which fields `", type.name,
+                         "` has is known once each of its arguments is"));
         return false;
     }
     return true;
 }
 void self_is_no_struct(Checker *c, const Node *at, Type self) {
     check_error(c, at,
-                combine(c->arena, "`Self` is `", self.name,
-                        "` here, and names a struct or an enum alone where a value is: the type is "
-                        "written itself"));
+                TEXT(c->arena, "`Self` is `", self.name,
+                     "` here, and names a struct or an enum alone where a value is: the type is "
+                     "written itself"));
 }
 // The value at `n` that is told of, with what is written in its parentheses.
 static Expr *wrong_value(Checker *c, const Node *n) {
@@ -199,9 +198,8 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
         infer(g, type, expect.want);
         if (!inferred(g)) {
             check_error(c, n,
-                        combine(c->arena, "which fields `",
-                                instance_name(c->arena, declared->name, g),
-                                "` has is known once each of its arguments is"));
+                        TEXT(c->arena, "which fields `", instance_name(c->arena, declared->name, g),
+                             "` has is known once each of its arguments is"));
             return wrong_value(c, n);
         }
         type = record_instance(c->arena, declared->value.record, g);
@@ -297,7 +295,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
             const Member *field = &record->members[start + i];
             if (!seen[i] && !field->fallback) {
                 lacks = true;
-                check_error(c, n, combine(c->arena, "the field `", field->name, "` is missing"));
+                check_error(c, n, TEXT(c->arena, "the field `", field->name, "` is missing"));
             }
         }
     }
@@ -368,16 +366,15 @@ Expr *constructed_value(Checker *c, const Node *n, Expect expect) {
         return construct(c, n, ctor, expect);
     }
     if (head->kind == N_VARIANT_NAME) {
-        const char *name =
-            combine(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
+        const char *name = TEXT(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
         if (expect.want.kind != UNKNOWN) {
-            const char *start =
-                combine(c->arena, name, " names a variant of an enum, and its place takes ", "");
-            check_error(c, head, combine(c->arena, start, type_phrase(c->arena, expect.want), ""));
+            check_error(c, head,
+                        TEXT(c->arena, name, " names a variant of an enum, and its place takes ",
+                             type_phrase(c->arena, expect.want)));
         } else if (expect.state == SOUND) {
             check_error(c, head,
-                        combine(c->arena, "nothing here states the enum of ", name,
-                                ": it is written with it, as `Shape.Circle`"));
+                        TEXT(c->arena, "nothing here states the enum of ", name,
+                             ": it is written with it, as `Shape.Circle`"));
         }
         return wrong_value(c, n);
     }

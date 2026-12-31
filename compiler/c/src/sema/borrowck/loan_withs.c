@@ -199,10 +199,9 @@ static void needs_declaration(Withs *w, const ClosureUse *use) {
         return;
     }
     const Loans *loans = w->loans;
-    const char *start =
-        combine(loans->arena, "the `fn` type of this closure does not declare `dyn ",
-                use->effect->item->name, "`, and what `");
-    const char *text = combine(loans->arena, start, use->name, "` holds may ask its caller's");
+    const char *text =
+        TEXT(loans->arena, "the `fn` type of this closure does not declare `dyn ",
+             use->effect->item->name, "`, and what `", use->name, "` holds may ask its caller's");
     diagnose(loans->syntax, (Problem){.span = span_of(use->at), .text = text});
 }
 
@@ -257,16 +256,14 @@ static void found(Withs *w, const Outside *outside, const Call *call, ClosureUse
     Arena *arena = w->loans->arena;
     const char *effect = outside->effect->item->name;
     const char *what =
-        use.name ? combine(arena, "what `", use.name, "` holds") : "a value of a type parameter";
+        use.name ? TEXT(arena, "what `", use.name, "` holds") : "a value of a type parameter";
     const char *message = NULL;
     if (kept) {
-        const char *prefix =
-            combine(arena, "an implementation asks the `", effect, "` it keeps, and ");
-        message = combine(arena, prefix, what, " may ask its caller's");
+        message = TEXT(arena, "an implementation asks the `", effect, "` it keeps, and ", what,
+                       " may ask its caller's");
     } else {
-        const char *name = combine(arena, "`", f->name, "` does not declare `");
-        const char *prefix = combine(arena, name, effect, "`, and ");
-        message = combine(arena, prefix, what, " may ask its caller's, which no `with` replaces");
+        message = TEXT(arena, "`", f->name, "` does not declare `", effect, "`, and ", what,
+                       " may ask its caller's, which no `with` replaces");
     }
     diagnose(w->loans->syntax, (Problem){.span = span_of(call->at), .text = message});
 }

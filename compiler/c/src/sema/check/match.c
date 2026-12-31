@@ -88,13 +88,11 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
 }
 
 static void wrong_count(Checker *c, const Node *patterns, size_t arity) {
-    Buffer text = {.arena = c->arena};
-    write_string(&text, "an arm has a pattern for each value matched: ");
-    decimal(&text, arity);
-    write_string(&text, ", and this one has ");
-    decimal(&text, node_count(patterns));
-    repeat(&text, 0, 1);
-    diagnose(c->syntax, (Problem){.span = list_span(patterns), .text = text.data});
+    diagnose(c->syntax,
+             (Problem){.span = list_span(patterns),
+                       .text = TEXT(c->arena, "an arm has a pattern for each value matched: ",
+                                    numeral(c->arena, arity), ", and this one has ",
+                                    numeral(c->arena, node_count(patterns)))});
 }
 
 Expr *match_expr(Checker *c, const Node *n, Expect expect) {
@@ -195,9 +193,9 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
             for (const Binding *b = c->bindings; b != outer; b = b->outer) {
                 diagnose(c->syntax,
                          (Problem){.span = b->at->span,
-                                   .text = combine(c->arena, "`", b->name,
-                                                   "` would be a new name here, and an arm of a "
-                                                   "`comptime match` binds none")});
+                                   .text = TEXT(c->arena, "`", b->name,
+                                                "` would be a new name here, and an arm of a "
+                                                "`comptime match` binds none")});
             }
         }
         const Node *guard = child(arm, R_GUARD);

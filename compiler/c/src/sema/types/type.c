@@ -78,7 +78,7 @@ Type slice_of(Arena *arena, Type element) {
                   .data.element = inner_type(arena, element),
                   .open = element.open,
                   .nested = count_nested(0, element),
-                  .name = combine(arena, "[", nested_type_name(element), "]")};
+                  .name = TEXT(arena, "[", nested_type_name(element), "]")};
 }
 Type array_of(Arena *arena, Type element, Argument length) {
     Buffer name = {.arena = arena};
@@ -114,7 +114,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
                   .data.element = inner_type(arena, target),
                   .open = target.open,
                   .nested = count_nested(0, target),
-                  .name = combine(arena, reference_prefix(kind), nested_type_name(target), "")};
+                  .name = TEXT(arena, reference_prefix(kind), nested_type_name(target))};
 }
 const char *type_phrase(Arena *arena, Type type) {
     if (is_closure(type)) {
@@ -123,7 +123,7 @@ const char *type_phrase(Arena *arena, Type type) {
     if (type.kind == INFER_TYPE) {
         return "a type not known yet";
     }
-    return unbound_number(type) ? type.name : combine(arena, "`", type.name, "`");
+    return unbound_number(type) ? type.name : TEXT(arena, "`", type.name, "`");
 }
 bool copyable(Type type) {
     while (type.kind == ARRAY_TYPE) {

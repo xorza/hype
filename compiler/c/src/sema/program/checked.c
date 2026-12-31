@@ -40,12 +40,12 @@ static const char *qualified_module(Arena *arena, const Checked *checked, const 
     const char *path = module_path(arena, module);
     return !package->manifest.name || (checked->built == 1 && package->role == ROLE_BUILT)
                ? path
-               : combine(arena, package->manifest.name, "/", path);
+               : TEXT(arena, package->manifest.name, "/", path);
 }
 
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier) {
-    return combine(arena, qualified_module(arena, checked, module), ".", identifier);
+    return TEXT(arena, qualified_module(arena, checked, module), ".", identifier);
 }
 
 const Node *trait_item(const Trait *trait, const char *name) {

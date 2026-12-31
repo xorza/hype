@@ -92,7 +92,7 @@ const Item *item_at_path(Module *here, const Node *n, ItemPath path) {
             not_declared(here, at);
         } else {
             diagnose(s, (Problem){.span = at->span,
-                                  .text = combine(s->arena, "`", name, "` is not declared")});
+                                  .text = TEXT(s->arena, "`", name, "` is not declared")});
         }
         return NULL;
     }

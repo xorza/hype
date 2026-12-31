@@ -94,14 +94,13 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
     if (is_effect(trait)) {
         return (Refusal){0};
     }
-    const char *table =
-        combine(c->arena, of, " calls its trait's functions through a table, and `", "");
+    const char *table = TEXT(c->arena, of, " calls its trait's functions through a table, and `");
     if (gives_self(trait)) {
         const char *id = qualified_name(c->arena, c->checked, item->module, item->name);
-        return (Refusal){
-            .owner = item,
-            .name = token_of(item->node, R_NAME),
-            .text = combine(c->arena, table, id, "` asks a trait that is given its `Self`")};
+        return (Refusal){.owner = item,
+                         .name = token_of(item->node, R_NAME),
+                         .text =
+                             TEXT(c->arena, table, id, "` asks a trait that is given its `Self`")};
     }
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         // Any other item in a trait is an error of its own, and an `impl` has no name.
@@ -118,9 +117,8 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
             if (object.kind == UNKNOWN || stated_type(object, n).kind != UNKNOWN) {
                 continue;
             }
-            const char *text = combine(c->arena, of, " does not say what its `", id);
-            return (Refusal){
-                .owner = item, .name = name, .text = combine(c->arena, text, "` is", "")};
+            const char *text = TEXT(c->arena, of, " does not say what its `", id);
+            return (Refusal){.owner = item, .name = name, .text = TEXT(c->arena, text, "` is")};
         }
         Function *f = method_of(trait, id);
         if (f) {
@@ -133,9 +131,9 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
         const char *why = unavailable(item->module, n);
         if (why) {
             const char *qualified = qualified_name(c->arena, c->checked, item->module,
-                                                   combine(c->arena, item->name, ".", id));
+                                                   TEXT(c->arena, item->name, ".", id));
             return (Refusal){
-                .owner = item, .name = name, .text = combine(c->arena, table, qualified, why)};
+                .owner = item, .name = name, .text = TEXT(c->arena, table, qualified, why)};
         }
     }
     return (Refusal){0};
@@ -151,7 +149,7 @@ bool has_dyn(Checker *c, const Trait *trait) {
 
 // Whether the trait of `object` has one, which is told of where not.
 static bool check_declared(Checker *c, const Node *at, Type object) {
-    const char *of = combine(c->arena, "`dyn ", object_bound(object)->trait->item->name, "`");
+    const char *of = TEXT(c->arena, "`dyn ", object_bound(object)->trait->item->name, "`");
     for (const Bound *b = object_bound(object); b; b = b->next) {
         const Refusal found = refusal(c, b->trait, object, of);
         if (found.text) {
@@ -177,15 +175,14 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     const Type type = object_type(c->arena, behind_object(c->arena, &bound));
     if (is_effect(trait)) {
         if (outer != SHARED_REF) {
-            check_error(
-                c, n,
-                combine(c->arena, "`", type.name,
-                        "` stands behind a `&`, as what is in force for an effect is lent"));
+            check_error(c, n,
+                        TEXT(c->arena, "`", type.name,
+                             "` stands behind a `&`, as what is in force for an effect is lent"));
             return unknown_type();
         }
         if (marks) {
             check_error(c, n,
-                        combine(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
+                        TEXT(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
             return unknown_type();
         }
     }

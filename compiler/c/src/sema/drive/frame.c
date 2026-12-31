@@ -76,12 +76,12 @@ static bool cycle(Frames *frames, const Function *f) {
     for (const PathStep *p = frames->step; p != start; p = p->outer) {
         notes[--left] = (Note){.file = &p->function->module->syntax->file,
                                .span = span_of(p->at),
-                               .text = combine(arena, "`", item_name(p->function), "` waits here")};
+                               .text = TEXT(arena, "`", item_name(p->function), "` waits here")};
     }
     const char *reason = "` waits here for a run of itself, which its state would hold: that of an "
                          "`async` closure in a `Box` is on the heap";
     diagnose(f->module->syntax, (Problem){.span = span_of(start->at),
-                                          .text = combine(arena, "`", item_name(f), reason),
+                                          .text = TEXT(arena, "`", item_name(f), reason),
                                           .notes = notes,
                                           .note_count = count});
     return false;
@@ -97,11 +97,11 @@ static bool too_large(const Frames *frames, const Function *f) {
         at = f->node->first;
     }
     assert(at);
-    diagnose(s,
-             (Problem){.span = at->span,
-                       .text = combine(
-                           s->arena, "what `", copy_text(s->arena, spelling(s, at)),
-                           "` holds as it waits is too large: a value has less than 2^63 bytes")});
+    diagnose(
+        s, (Problem){
+               .span = at->span,
+               .text = TEXT(s->arena, "what `", copy_text(s->arena, spelling(s, at)),
+                            "` holds as it waits is too large: a value has less than 2^63 bytes")});
     return false;
 }
 
