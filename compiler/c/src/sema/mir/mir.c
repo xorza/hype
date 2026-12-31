@@ -15,14 +15,14 @@
 #include <string.h>
 
 size_t successor_count(const Instruction *end) {
-    return end->kind == SWITCH ? end->data.branch->count + 1 : end->target ? 1 : 0;
+    return end->kind == SWITCH ? end->data.branch.count + 1 : end->target ? 1 : 0;
 }
 BasicBlock *successor(const Instruction *end, size_t nth) {
     assert(nth < successor_count(end));
     if (end->kind != SWITCH) {
         return end->target;
     }
-    const Switch *branch = end->data.branch;
+    const Switch *branch = &end->data.branch;
     return nth < branch->count ? branch->cases[nth].target : branch->other;
 }
 Operand pointed_to(Arena *arena, Operand base) {
@@ -116,20 +116,14 @@ size_t field_offset(Type type, size_t index) {
     return type.kind == ARRAY_TYPE ? index * layout_of(*element_of(type)).size
                                    : record_of(type)->members[index].offset;
 }
-size_t input_count(const Instruction *i) {
+// Of an instruction that states no count, by its kind and its operator.
+static size_t made_of(const Instruction *i) {
     switch (i->kind) {
-    case ASSEMBLE:
-        return field_count(i->at);
-    case INVOKE:
-        return i->data.call->arity;
     case INTRINSIC:
         return 1 + method_arity(i->at->value.operation.op);
     case OFFSET:
     case MAKE_SLICE:
         return 2;
-    case FUNCTION_REF:
-    case QUERY_LAYOUT:
-        return 0;
     case CALCULATE:
         return i->data.op == V_NEG || i->data.op == V_NOT ? 1 : 2;
     case COPY:
@@ -145,6 +139,11 @@ size_t input_count(const Instruction *i) {
     case ASSERT_VALUE:
     case SWITCH:
         return 1;
+    case ASSEMBLE:
+    case INVOKE:
+        return i->arg_count;
+    case FUNCTION_REF:
+    case QUERY_LAYOUT:
     case LIVE:
     case DEAD:
     case DEINIT:
@@ -157,46 +156,37 @@ size_t input_count(const Instruction *i) {
 }
 size_t operand_count(const Instruction *i) {
     // The drop and layout queries carry a type without reading a value.
-    return i->kind == DESTROY || i->kind == QUERY_LAYOUT ? 1 : input_count(i);
-}
-Instruction *copy_instruction(Arena *arena, const Instruction *source) {
-    Instruction *i = NEW(arena, Instruction, 1);
-    *i = *source;
-    if (i->kind == INVOKE) {
-        i->data.call = NEW(arena, Invocation, 1);
-        *i->data.call = *source->data.call;
-    } else if (i->kind == SWITCH) {
-        const Switch *of = source->data.branch;
-        i->data.branch = NEW(arena, Switch, 1);
-        *i->data.branch = *of;
-        i->data.branch->cases = NEW(arena, SwitchCase, of->count);
-        memcpy(i->data.branch->cases, of->cases, of->count * sizeof(SwitchCase));
-    }
-    return i;
+    return i->kind == DESTROY || i->kind == QUERY_LAYOUT ? 1 : i->arg_count;
 }
 Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value) {
-    Instruction *i = copy_instruction(arena, &value);
+    value.arg_count = made_of(&value);
     // Constructors and calls assemble their variable-length argument lists in the arena.
     if (value.args && value.kind != ASSEMBLE && value.kind != INVOKE) {
-        const size_t count = operand_count(i);
-        i->args = NEW(arena, Operand, count);
-        memcpy(i->args, value.args, count * sizeof(Operand));
+        const Operand *args = value.args;
+        const size_t count = operand_count(&value);
+        value.args = NEW(arena, Operand, count);
+        memcpy(value.args, args, count * sizeof(Operand));
     }
+    Instruction *i = NEW(arena, Instruction, 1);
+    *i = value;
     append_instruction(block, i);
     return i;
 }
 Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
                          size_t count, BasicBlock *other) {
     assert(count);
-    Switch branch = {.cases = NEW(arena, SwitchCase, count), .count = count, .other = other};
-    memcpy(branch.cases, cases, count * sizeof(SwitchCase));
-    return make_instruction(arena, block,
-                            (Instruction){.kind = SWITCH, .args = &key, .data.branch = &branch});
+    SwitchCase *kept = NEW(arena, SwitchCase, count);
+    memcpy(kept, cases, count * sizeof(SwitchCase));
+    return make_instruction(
+        arena, block,
+        (Instruction){.kind = SWITCH,
+                      .args = &key,
+                      .data.branch = {.cases = kept, .count = count, .other = other}});
 }
 
 Type written_type(const Instruction *i) {
     if (i->kind == INVOKE) {
-        return i->data.call->callee->result;
+        return i->data.call.callee->result;
     }
     if (i->kind == DISCRIMINANT) {
         return tag_type(record_if_any(i->args[0].type));

@@ -49,10 +49,11 @@ CCall c_call(Arena *arena, Target target, const Function *f, const Operand *args
 CCall foreign_layout(Arena *arena, Target target, const Instruction *i);
 
 static inline const Operand *foreign_arguments(const Instruction *i) {
-    return calls_address(i) ? i->args + 1 : i->args;
+    return i->data.call.kind == CALL_ADDRESS ? i->args + 1 : i->args;
 }
 static inline bool foreign_call(const Instruction *i) {
-    const Function *f = i->data.call->callee;
-    return calls_address(i) || (!i->data.call->method_slot &&
-                                (c_function(f) || (!f->mir && f->intrinsic == NO_INTRINSIC)));
+    const Function *f = i->data.call.callee;
+    return i->data.call.kind == CALL_ADDRESS ||
+           (i->data.call.kind == CALL_DIRECT &&
+            (c_function(f) || (!f->mir && f->intrinsic == NO_INTRINSIC)));
 }

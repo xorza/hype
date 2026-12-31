@@ -59,7 +59,7 @@ static void floating(Arm *a, const Instruction *i) {
     const Tag op = i->data.op;
     const unsigned bits = i->args[0].type.bits;
     const uint32_t width = float_width(bits);
-    float_args(a, bits, input_count(i));
+    float_args(a, bits, i->arg_count);
     if (op >= V_EQ && op <= V_GE) {
         // Unordered comparisons set C and V and clear N and Z.
         static const Condition conditions[] = {EQ, NE, MI, LS, GT, GE};
@@ -108,7 +108,7 @@ void arm_calculate(Arm *a, const Instruction *i) {
         return;
     }
     arm_load(a, 0, i->args[0]);
-    if (input_count(i) == 2) {
+    if (i->arg_count == 2) {
         arm_load(a, 1, i->args[1]);
     }
     if (type.kind == FLOAT) {
@@ -245,7 +245,7 @@ static void convert(Arm *a, const Instruction *i) {
 void arm_intrinsic(Arm *a, const Instruction *i) {
     const Builtin op = i->at->value.operation.op;
     const Type type = i->args[0].type;
-    const size_t count = input_count(i);
+    const size_t count = i->arg_count;
     for (size_t reg = 0; reg < count; ++reg) {
         arm_load(a, (unsigned)reg, i->args[reg]);
     }

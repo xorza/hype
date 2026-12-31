@@ -44,9 +44,9 @@ PieceKind piece_kind(Type type) {
 }
 
 bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
-    Function *f = call->data.call->callee;
+    Function *f = call->data.call.callee;
     Function *render = lang_function(checked, LI_SHOW_PIECE);
-    if (!render || call->data.call->arity != 2 || f->arity != 2 || !reference(f->params[0].type)) {
+    if (!render || call->arg_count != 2 || f->arity != 2 || !reference(f->params[0].type)) {
         return false;
     }
     if (render->invalid || render->arity != 2 || !reference(render->params[0].type)) {
@@ -93,7 +93,11 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
         emit(&b, (Instruction){.kind = ASSEMBLE, .at = made, .dest = spaces});
         fields[2] = (Operand){.type = fill, .slot = spaces};
     }
-    emit(&b, (Instruction){.kind = ASSEMBLE, .at = part_expr, .args = fields, .dest = slot});
+    emit(&b, (Instruction){.kind = ASSEMBLE,
+                           .at = part_expr,
+                           .args = fields,
+                           .arg_count = v->count,
+                           .dest = slot});
     const size_t address = add_local(arena, mir, ref, NULL);
     Expr *borrowed = new_expr(arena, node, BORROW, ref, part_expr);
     emit(&b, (Instruction){.kind = ADDRESS,
@@ -108,7 +112,8 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
                            .args = args,
                            .dest = call->dest,
                            .target = call->target,
-                           .data.call = &(Invocation){.callee = render, .arity = 2}});
+                           .arg_count = 2,
+                           .data.call.callee = render});
     *call = (Instruction){.kind = GOTO, .target = block};
     return true;
 }

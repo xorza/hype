@@ -205,7 +205,7 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
                            size_t position) {
     Lifetime *into = place_lifetime(loans, call->dest, call->field, position);
     const RegionInfo result = region_info(f->result, position);
-    const size_t start = call->at->kind == CALL_FN ? 1U : 0U;
+    const size_t start = call_by_value(call) ? 1U : 0U;
     for (size_t i = 0; i < f->arity; ++i) {
         const Binding *b = &f->params[i];
         if (b->source == NO_BORROW) {
@@ -236,8 +236,8 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
 }
 
 void constrain_call(Loans *loans, const Instruction *call) {
-    const Function *f = call->data.call->callee;
-    const bool by_value = call->at->kind == CALL_FN;
+    const Function *f = call->data.call.callee;
+    const bool by_value = call_by_value(call);
     if (by_value) {
         indirect(loans, call, f);
     } else if (f->origin) {

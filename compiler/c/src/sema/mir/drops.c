@@ -92,7 +92,7 @@ static void set_flags(const Flow *flow, BasicBlock *block, const Path *p, bool v
     }
 }
 static void moved_flags(const Flow *flow, BasicBlock *block, const Instruction *i) {
-    for (size_t index = 0; index < input_count(i); index++) {
+    for (size_t index = 0; index < i->arg_count; index++) {
         const Operand arg = i->args[index];
         if (arg.moving && arg.slot != SIZE_MAX) {
             set_flags(flow, block, find_path(flow->locals[arg.slot], arg.field).path, false);

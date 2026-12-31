@@ -56,7 +56,8 @@ static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlo
                           .args = args,
                           .at = at,
                           .target = next,
-                          .data.call = &(Invocation){.callee = f, .arity = f->arity}});
+                          .arg_count = f->arity,
+                          .data.call.callee = f});
 }
 static void status(Builder *b, Operand dest, uint64_t value) {
     emit(b, (Instruction){.kind = COPY,
@@ -286,8 +287,11 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     const Operand status_value = {.slot = 0, .type = status_type};
     status(b, status_value, 0);
     lend(b, status_value, fields[0]);
-    emit(b, (Instruction){
-                .kind = ASSEMBLE, .dest = made.slot, .args = fields, .at = source(b, CLOSURE, ty)});
+    emit(b, (Instruction){.kind = ASSEMBLE,
+                          .dest = made.slot,
+                          .args = fields,
+                          .arg_count = count,
+                          .at = source(b, CLOSURE, ty)});
     lend(b, made, borrowed);
     emit(b, (Instruction){.kind = ERASE_TYPE,
                           .dest = job->slot,

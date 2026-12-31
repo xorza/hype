@@ -230,12 +230,12 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         if (i->at->kind == VARIANT) {
             repeat(out, '.', 1);
             write_string(out, i->at->value.variant->name);
-            if (!input_count(i)) {
+            if (!i->arg_count) {
                 break;
             }
         }
         repeat(out, tuple ? '(' : '[', 1);
-        for (size_t j = 0; j < input_count(i); j++) {
+        for (size_t j = 0; j < i->arg_count; j++) {
             if (j) {
                 write_string(out, ", ");
             }
@@ -304,22 +304,23 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         break;
     }
     case INVOKE: {
-        const bool table = i->data.call->method_slot && (!caller->generics.count || caller->origin);
-        const bool waits = i->data.call->callee->waits && (table || !indirect_call(i));
+        const bool direct = i->data.call.kind == CALL_DIRECT;
+        const bool table = call_by_table(i) && (!caller->generics.count || caller->origin);
+        const bool waits = i->data.call.callee->waits && (table || direct);
         write_string(out, waits ? "await " : "call ");
-        if (indirect_call(i)) {
+        if (!direct) {
             if (table) {
                 write_string(out, "slot ");
-                decimal(out, i->data.call->method_slot - first_method(checked));
+                decimal(out, i->data.call.method_slot - first_method(checked));
                 write_string(out, " of ");
             }
             value(out, i->args[0]);
         } else {
-            write_string(out, symbol_name(out->arena, i->data.call->callee, checked));
+            write_string(out, symbol_name(out->arena, i->data.call.callee, checked));
         }
         write_string(out, "(");
-        const size_t first = indirect_call(i) ? 1 : 0;
-        for (size_t a = first; a < i->data.call->arity; a++) {
+        const size_t first = direct ? 0 : 1;
+        for (size_t a = first; a < i->arg_count; a++) {
             if (a != first) {
                 write_string(out, ", ");
             }
@@ -351,7 +352,7 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         write_string(out, "switch ");
         value(out, i->args[0]);
         write_string(out, " [");
-        const Switch *branch = i->data.branch;
+        const Switch *branch = &i->data.branch;
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (i->args[0].type.kind == SIGNED) {
                 show_literal(out, i->args[0].type, arm->value);

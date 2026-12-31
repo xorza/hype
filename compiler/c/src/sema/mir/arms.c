@@ -92,7 +92,8 @@ static Operand matches_text(Builder *b, Operand value, const Expr *p) {
                           .args = args,
                           .target = next,
                           .at = p,
-                          .data.call = &(Invocation){.callee = b->checked->text_eq, .arity = 2}});
+                          .arg_count = 2,
+                          .data.call.callee = b->checked->text_eq});
     place(b, next);
     return result;
 }

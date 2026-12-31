@@ -75,7 +75,7 @@ static void assign(Keeping *k, const Instruction *i) {
     const size_t holder = derefs(i->field) ? 0 : i->dest;
     const Operand *from = i->args;
     if (i->kind == ASSEMBLE || i->kind == REPEAT_VALUE) {
-        for (size_t j = 0; j < input_count(i); j++) {
+        for (size_t j = 0; j < i->arg_count; j++) {
             if (from[j].slot != SIZE_MAX) {
                 pass_on(k, from[j].slot, holder);
             }
@@ -161,7 +161,7 @@ void check_kept_pointers(Loans *loans) {
                 end(&k, i);
             } else if (i->kind >= COPY && i->kind <= INVOKE) {
                 assign(&k, i);
-                for (size_t j = 0; j < input_count(i); j++) {
+                for (size_t j = 0; j < i->arg_count; j++) {
                     if (i->args[j].slot != SIZE_MAX) {
                         use(&k, i->args[j].slot);
                     }

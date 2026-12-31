@@ -230,7 +230,7 @@ static const bool *chain_starts(Arena *scratch, const Mir *mir) {
 }
 static void scan_block(Scan *scan) {
     for (const Instruction *i = scan->block->first; i; i = i->next) {
-        for (size_t j = 0; j < input_count(i); j++) {
+        for (size_t j = 0; j < i->arg_count; j++) {
             use_operand(scan, i->args[j]);
         }
         if (i->kind <= DESTROY && i->dest != SIZE_MAX) {

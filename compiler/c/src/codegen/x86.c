@@ -655,7 +655,7 @@ static void intrinsic(Emitter *e, const Instruction *i) {
     BYTES(out, "\x66\x48\x0f\x6e\xc0");
     const unsigned width = type.bits == 16 ? (op == MUL_ADD ? 64U : 32U) : type.bits;
     if (type.bits == 16) {
-        widen_halves(out, input_count(i));
+        widen_halves(out, i->arg_count);
         if (op == MUL_ADD) {
             BYTES(out, "\xf3\x0f\x5a\xc0\xf3\x0f\x5a\xc9\xf3\x0f\x5a\xd2");
         }
@@ -827,8 +827,8 @@ static void to_stack(Buffer *out, size_t offset) {
 }
 static void external_call(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Function *callee = i->data.call->callee;
-    const bool by_pointer = calls_address(i);
+    const Function *callee = i->data.call.callee;
+    const bool by_pointer = i->data.call.kind == CALL_ADDRESS;
     const Operand *args = foreign_arguments(i);
     const CCall call = foreign_layout(out->arena, x86_target(e), i);
     const CArgument result = call.result;
@@ -1075,7 +1075,7 @@ static void emit(Emitter *e, const Instruction *i) {
                 store(e, i->dest, i->field, r->tag.offset, r->tag.width);
             }
         }
-        for (size_t j = 0; j < input_count(i); j++) {
+        for (size_t j = 0; j < i->arg_count; j++) {
             copy_value(e, i, field_offset(i->at->type, field_start(i->at) + j), i->args[j]);
         }
         break;
@@ -1105,14 +1105,14 @@ static void emit(Emitter *e, const Instruction *i) {
             external_call(e, i);
             break;
         }
-        const bool by_address = indirect(i->data.call->callee->result);
-        size_t pushed = (i->data.call->arity + (by_address ? 1U : 0U)) % 2;
+        const bool by_address = indirect(i->data.call.callee->result);
+        size_t pushed = (i->arg_count + (by_address ? 1U : 0U)) % 2;
         if (pushed) {
             BYTES(out, "\x50");
         }
-        for (size_t a = i->data.call->arity; a; a--) {
+        for (size_t a = i->arg_count; a; a--) {
             Operand arg = i->args[a - 1];
-            if (a == 1 && i->data.call->method_slot) {
+            if (a == 1 && call_by_table(i)) {
                 arg.type = primitive("usize");
             }
             if (indirect(arg.type)) {
@@ -1128,14 +1128,14 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x50");
             ++pushed;
         }
-        if (i->data.call->method_slot) {
+        if (call_by_table(i)) {
             access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
             BYTES(out, "\x48\x03\x80");
-            imm32(out, i->data.call->method_slot * 8);
+            imm32(out, i->data.call.method_slot * 8);
             BYTES(out, "\xff\xd0");
         } else {
             BYTES(out, "\xe8");
-            relative(e, &e->entries[i->data.call->callee->index]);
+            relative(e, &e->entries[i->data.call.callee->index]);
         }
         if (pushed) {
             BYTES(out, "\x48\x81\xc4");
@@ -1159,7 +1159,7 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case SWITCH: {
         load(e, i->args[0]);
-        const Switch *branch = i->data.branch;
+        const Switch *branch = &i->data.branch;
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (arm->value) {
                 BYTES(out, "\x48\xb9");

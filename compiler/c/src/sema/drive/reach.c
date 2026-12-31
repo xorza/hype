@@ -228,13 +228,14 @@ static bool runs_in_compiler(const Function *f) {
     }
     return true;
 }
-static void reach_call(Reach *r, Function *caller, const Instruction *at) {
+static void reach_call(Reach *r, Function *caller, Instruction *at) {
     Checked *checked = r->checked;
-    Invocation *call = at->data.call;
+    Invocation *call = &at->data.call;
     Function *callee = call->callee;
     if (callee && callee->trait) {
         call->method_slot = method_slot(callee);
         if (call->method_slot) {
+            call->kind = CALL_METHOD;
             return;
         }
         Function **pending = checked->tail;
@@ -278,7 +279,7 @@ static void reach_body(Reach *r, Function *caller, Arena *storage) {
         return;
     }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
-        if (b->last->kind == INVOKE && !indirect_call(b->last)) {
+        if (b->last->kind == INVOKE && b->last->data.call.kind == CALL_DIRECT) {
             reach_call(r, caller, b->last);
         }
     }

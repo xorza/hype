@@ -50,13 +50,13 @@ static size_t inputs(const Region *region, const Instruction *i) {
     if (i->kind == DESTROY) {
         return region->destroying ? 1U : 0U;
     }
-    return input_count(i) + (through_reference(i->field) ? 1U : 0U);
+    return i->arg_count + (through_reference(i->field) ? 1U : 0U);
 }
 static size_t read_slot(const Instruction *i, size_t index) {
     if (i->kind == RET) {
         return 0;
     }
-    if (index == input_count(i)) {
+    if (index == i->arg_count) {
         return i->dest;
     }
     return i->args[index].slot;

@@ -59,12 +59,14 @@ static void with_constants(Tested *t, const char *type) {
     t->instruction.dest = SIZE_MAX;
 }
 void tested_operator(Tested *t, InstructionKind kind, Tag op, const char *type) {
-    *t = (Tested){.instruction = {.kind = kind, .data.op = op},
+    const size_t count = op == V_NEG || op == V_NOT ? 1 : 2;
+    *t = (Tested){.instruction = {.kind = kind, .arg_count = count, .data.op = op},
                   .expr = {.value.operation.op = FITS}};
     with_constants(t, type);
 }
 void tested_builtin(Tested *t, Builtin op, const char *from, const char *to) {
-    *t = (Tested){.instruction = {.kind = INTRINSIC}, .to = primitive(to)};
+    *t = (Tested){.instruction = {.kind = INTRINSIC, .arg_count = 1 + method_arity(op)},
+                  .to = primitive(to)};
     t->expr = (Expr){.type = t->to, .value.operation = {.op = op, .target = &t->to}};
     with_constants(t, from);
 }
@@ -74,7 +76,7 @@ static Instruction sample(Arena *arena, InstructionKind kind, size_t count, Type
     for (size_t i = 0; i < count; i++) {
         args[i] = (Operand){.type = type, .slot = i ? FAR : NEAR};
     }
-    return (Instruction){.kind = kind, .args = args, .dest = SIZE_MAX};
+    return (Instruction){.kind = kind, .args = args, .arg_count = count, .dest = SIZE_MAX};
 }
 static Instruction moved(Arena *arena, Intrinsic op) {
     const Type element = *element_of(tested_numbers(arena));
@@ -98,8 +100,9 @@ static Instruction called(Arena *arena, size_t arity, size_t slot, Type result) 
     Instruction i = sample(arena, INVOKE, 2, primitive("usize"));
     Function *callee = NEW(arena, Function, 1);
     *callee = (Function){.arity = 1, .result = result};
-    i.data.call = NEW(arena, Invocation, 1);
-    *i.data.call = (Invocation){.callee = callee, .arity = arity, .method_slot = slot};
+    i.arg_count = arity;
+    i.data.call = (Invocation){
+        .kind = slot ? CALL_METHOD : CALL_DIRECT, .callee = callee, .method_slot = slot};
     return i;
 }
 static Samples samples_for(Arena *arena, BasicBlock *target) {
@@ -125,8 +128,7 @@ static Samples samples_for(Arena *arena, BasicBlock *target) {
     SwitchCase *cases = NEW(arena, SwitchCase, 2);
     cases[0] = (SwitchCase){.value = 0, .target = target};
     cases[1] = (SwitchCase){.value = 5, .target = target};
-    s.select.data.branch = NEW(arena, Switch, 1);
-    *s.select.data.branch = (Switch){.cases = cases, .count = 2, .other = target};
+    s.select.data.branch = (Switch){.cases = cases, .count = 2, .other = target};
     s.external.args[0] = constant("f64", 0);
     s.external.args[1] = constant("u32", 7);
     s.external.target = s.method.target = target;

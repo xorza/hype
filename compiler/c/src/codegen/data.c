@@ -79,7 +79,7 @@ static void roots(ImageData *data, const Mir *mir) {
             if (i->kind == ERASE_TYPE && i->data.table) {
                 include(data, i->data.table->offset, table_layout(i->data.table->object));
             }
-            const size_t count = input_count(i);
+            const size_t count = i->arg_count;
             for (size_t j = 0; j < count; j++) {
                 const Operand arg = i->args[j];
                 if (arg.kind == TEXT_OPERAND) {

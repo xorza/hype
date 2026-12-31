@@ -625,8 +625,8 @@ void plan_regions(Loans *loans) {
     Plan plan = {.loans = loans, .tail = &loans->joins};
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == INVOKE && i->at->kind != CALL_FN) {
-                const Function *f = i->data.call->callee;
+            if (i->kind == INVOKE && !call_by_value(i)) {
+                const Function *f = i->data.call.callee;
                 if (f->origin) {
                     plan_call(&plan, f->generics, i);
                 }

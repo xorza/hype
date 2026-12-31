@@ -170,20 +170,20 @@ static bool settle_params(Frames *frames, const Function *f) {
 }
 
 static bool waited_for(Frames *frames, const Instruction *i, Layout *callee, Layout *words) {
-    const Invocation *call = i->data.call;
+    const Invocation *call = &i->data.call;
     *words = laid_out(0, 1);
     *callee = laid_out(0, 1);
     if (call->callee->intrinsic == END_TURN) {
         return true;
     }
-    if (!call->method_slot) {
+    if (!call_by_table(i)) {
         if (!frame(frames, call->callee)) {
             return false;
         }
         *callee = call->callee->mir->run->layout;
         return true;
     }
-    if (i->at->kind == CALL_FN) {
+    if (call->kind == CALL_VALUE) {
         *words = laid_out(16, 8);
         return true;
     }
@@ -295,7 +295,7 @@ static bool place_room(Placing *p, Room room) {
         w->callee = room.start;
         w->words += room.start;
         if (w->copies) {
-            for (size_t i = 0; i < w->block->last->data.call->arity; ++i) {
+            for (size_t i = 0; i < w->block->last->arg_count; ++i) {
                 if (w->copies[i] != SIZE_MAX) {
                     w->copies[i] += room.start;
                 }
@@ -377,7 +377,7 @@ static bool place_waits(Frames *frames, Placing *p, Function *f) {
         if (!extend_frame(&room, words, &w->words)) {
             return too_large(frames, f);
         }
-        const size_t args = call->data.call->arity;
+        const size_t args = call->arg_count;
         for (size_t j = 0; j < args; ++j) {
             const Type type = wait_parameter(call, j);
             if (!lent_to_run(type) || leaves_local(call->args[j])) {
@@ -448,7 +448,7 @@ static bool make_frame(Frames *frames, Function *f) {
         const Instruction *call = b->last;
         if (is_wait(call)) {
             frames->step->at = call->at->node;
-            if (!settle_params(frames, call->data.call->callee)) {
+            if (!settle_params(frames, call->data.call.callee)) {
                 return false;
             }
             run->waits[nth++] = (Wait){.block = b};

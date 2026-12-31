@@ -93,9 +93,21 @@ typedef struct {
     size_t count;
     BasicBlock *other;
 } Switch;
+typedef enum {
+    // The function that it names.
+    CALL_DIRECT,
+    // What the table of a `dyn` holds at a slot: a method, or what ends the value.
+    CALL_METHOD,
+    // An `fn`, whose table holds the function, and an `extern fn` by its address. Each is the first
+    // operand itself, before the arguments.
+    CALL_VALUE,
+    CALL_ADDRESS
+} CallKind;
 typedef struct {
+    CallKind kind;
+    // What one that is not direct is declared as.
     Function *callee;
-    size_t arity, method_slot;
+    size_t method_slot;
 } Invocation;
 struct Instruction {
     InstructionKind kind;
@@ -105,22 +117,23 @@ struct Instruction {
     size_t dest;
     const Projection *field;
     Operand *args;
+    size_t arg_count;
     Instruction *next;
     BasicBlock *target;
     union {
         Tag op;
-        Invocation *call;
-        Switch *branch;
+        Invocation call;
+        Switch branch;
         size_t constant;
         const VTable *table;
         Trap trap;
     } data;
 };
-static inline bool calls_address(const Instruction *i) {
-    return i->at && i->at->kind == CALL_FN && i->args[0].type.kind == EXTERN_FUNCTION;
+static inline bool call_by_table(const Instruction *i) {
+    return i->data.call.kind == CALL_METHOD || i->data.call.kind == CALL_VALUE;
 }
-static inline bool indirect_call(const Instruction *i) {
-    return i->data.call->method_slot || calls_address(i);
+static inline bool call_by_value(const Instruction *i) {
+    return i->data.call.kind == CALL_VALUE || i->data.call.kind == CALL_ADDRESS;
 }
 // Each block that the end of one may go on to, of a `SWITCH` its cases' and then the other one.
 size_t successor_count(const Instruction *end);
@@ -152,9 +165,8 @@ size_t stride_of(const Projection *field);
 size_t field_count(const Expr *e);
 size_t field_start(const Expr *e);
 size_t field_offset(Type type, size_t index);
-size_t input_count(const Instruction *i);
 size_t operand_count(const Instruction *i);
-Instruction *copy_instruction(Arena *arena, const Instruction *source);
+// The count of what each of its kind is made of need not be stated.
 Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
 // Ends `block` by going to a case whose value `key` has, and else to `other`.
 Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,

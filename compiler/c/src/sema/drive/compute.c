@@ -56,11 +56,11 @@ static void failed(Checker *c, Execution result) {
         assert(false);
         return;
     case NO_EXTERNAL:
-        if (i->data.call->callee->intrinsic == SYSCALL) {
+        if (i->data.call.callee->intrinsic == SYSCALL) {
             problem.text =
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
         } else {
-            const Function *function = i->data.call->callee;
+            const Function *function = i->data.call.callee;
             problem.note_file = &function->module->syntax->file;
             problem.note_span = token_of(function->node, R_NAME)->span;
             problem.note = "declared here";

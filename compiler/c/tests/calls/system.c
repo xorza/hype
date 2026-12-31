@@ -443,13 +443,13 @@ static int status_of(const Checked *checked, Execution out) {
         // interpreter.
         return out.why == RELOCKED || out.why == ADDRESS_LIMIT ? EXIT_FAILURE : UNDEFINED_STATUS;
     case NO_EXTERNAL:
-        if (out.at->data.call->callee->intrinsic == SYSCALL) {
+        if (out.at->data.call.callee->intrinsic == SYSCALL) {
             write_string(diagnostics, "error: the interpreter answers no system call ");
             decimal(diagnostics, (size_t)out.syscall);
             write_string(diagnostics, "\n");
         } else {
             write_string(diagnostics, "error: the interpreter has no external function `");
-            write_string(diagnostics, out.at->data.call->callee->name);
+            write_string(diagnostics, out.at->data.call.callee->name);
             write_string(diagnostics, "` of these types\n");
         }
         break;

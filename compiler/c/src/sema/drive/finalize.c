@@ -76,7 +76,8 @@ void finalize_mir(Checked *checked, Function *f, Arena *storage) {
     if (!f->generics.count || f->origin) {
         for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
             Instruction *call = b->last;
-            if (call->kind == INVOKE && call->data.call->callee->trait && !indirect_call(call)) {
+            if (call->kind == INVOKE && call->data.call.kind == CALL_DIRECT &&
+                call->data.call.callee->trait) {
                 (void)lower_operator(checked, f->mir, call);
             }
         }

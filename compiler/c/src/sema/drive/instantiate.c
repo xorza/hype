@@ -84,7 +84,8 @@ static void put_constant(const Instance *in, Instruction *i, Expr *at) {
     i->data.constant = promote(c.checked, value);
 }
 static Instruction *instruction(const Instance *in, const Instruction *source) {
-    Instruction *i = copy_instruction(in->storage, source);
+    Instruction *i = NEW(in->storage, Instruction, 1);
+    *i = *source;
     const bool constant =
         i->kind == ADDRESS && i->at && i->at->kind == GLOBAL && !i->at->named->value;
     if (i->at && (constant || depends_on_arguments(i->at->type))) {
@@ -98,7 +99,7 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     }
     i->field = projected(in, source->field);
     if (i->kind == INVOKE) {
-        i->data.call->callee = called(in, source->data.call->callee);
+        i->data.call.callee = called(in, source->data.call.callee);
     }
     if (source->args) {
         const size_t count = operand_count(source);
@@ -110,22 +111,24 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     if (i->kind == DYNAMIC_LAYOUT) {
         measure_pointee(i);
     }
-    if (i->kind == INVOKE && indirect_call(i)) {
-        assert(i->at);
-        assert(i->at->kind == CALL_FN);
+    if (i->kind == INVOKE && i->data.call.kind != CALL_DIRECT) {
+        assert(call_by_value(i));
         assert(i->args);
         const Type receiver = i->args[0].type;
-        i->data.call->callee =
+        i->data.call.callee =
             reference(receiver) ? signature_of(*element_of(receiver)) : signature_of(receiver);
     }
     if (i->target) {
         i->target = &in->blocks[i->target->id];
     }
     if (i->kind == SWITCH) {
-        Switch *branch = i->data.branch;
+        Switch *branch = &i->data.branch;
         branch->other = &in->blocks[branch->other->id];
+        branch->cases = NEW(in->storage, SwitchCase, branch->count);
         for (size_t j = 0; j < branch->count; ++j) {
-            branch->cases[j].target = &in->blocks[branch->cases[j].target->id];
+            const SwitchCase of = source->data.branch.cases[j];
+            branch->cases[j] =
+                (SwitchCase){.value = of.value, .target = &in->blocks[of.target->id]};
         }
     }
     return i;

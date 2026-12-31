@@ -96,18 +96,18 @@ static Operand virtual_job(Run *r, Type type, Operand frame, Operand table) {
     return job;
 }
 
-static void poll(Run *r, Function *f, size_t method, Operand job, size_t dest) {
+static void poll(Run *r, Invocation call, Operand job, size_t dest) {
     Operand *args = NEW(r->b.storage, Operand, 2);
     args[0] = job;
     args[1] = r->task;
     BasicBlock *after = fresh(&r->b);
-    emit(&r->b,
-         (Instruction){.kind = INVOKE,
-                       .at = r->at,
-                       .dest = dest,
-                       .args = args,
-                       .target = after,
-                       .data.call = &(Invocation){.callee = f, .arity = 2, .method_slot = method}});
+    emit(&r->b, (Instruction){.kind = INVOKE,
+                              .at = r->at,
+                              .dest = dest,
+                              .args = args,
+                              .target = after,
+                              .arg_count = 2,
+                              .data.call = call});
     place(&r->b, after);
 }
 
@@ -128,15 +128,16 @@ static void run_intrinsic(Run *r, Function *f) {
     } else {
         const Operand table = table_word(r, job);
         Operand target = virtual_job(r, job.type, frame, table);
-        poll(r, r->signature, TABLE_METHODS, target, 0);
+        const Invocation run = {
+            .kind = CALL_VALUE, .callee = r->signature, .method_slot = TABLE_METHODS};
+        poll(r, run, target, 0);
     }
     emit(b, (Instruction){.kind = RET});
 }
 
 // The first argument of a virtual call is the data pointer. The table selects the body.
 static void start_call(Run *r, const Instruction *call, const Wait *wait) {
-    const Invocation *of = call->data.call;
-    const bool closure = call->at->kind == CALL_FN;
+    const bool closure = call->data.call.kind == CALL_VALUE;
     const Type ptr = r->frame.type;
     Operand target = {.slot = SIZE_MAX};
     if (closure) {
@@ -147,10 +148,10 @@ static void start_call(Run *r, const Instruction *call, const Wait *wait) {
     }
     state(r, target, 0);
     Layout params = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES);
-    for (size_t j = 0; j < of->arity; ++j) {
+    for (size_t j = 0; j < call->arg_count; ++j) {
         const Type type = wait_parameter(call, j);
         Operand value = call->args[j];
-        if (!j && of->method_slot) {
+        if (!j && call_by_table(call)) {
             value = part(r, value, 0, ptr);
         } else if (lent_to_run(type)) {
             if (wait->copies && wait->copies[j] != SIZE_MAX) {
@@ -166,7 +167,7 @@ static void start_call(Run *r, const Instruction *call, const Wait *wait) {
         }
         assign(r, room(r, target, offset, value.type), value);
     }
-    if (of->method_slot) {
+    if (call_by_table(call)) {
         size_t words = wait->words;
         if (closure) {
             assign(r, room(r, r->frame, words, ptr), target);
@@ -198,7 +199,7 @@ static void wait_for(Run *r, const RunFrame *run, size_t nth, const Instruction 
                      BasicBlock *resume) {
     Builder *b = &r->b;
     const Wait *wait = &run->waits[nth];
-    const Invocation *of = call->data.call;
+    const Invocation *of = &call->data.call;
     const bool turn = of->callee->intrinsic == END_TURN;
     BasicBlock *polling = turn ? call->target : fresh(b);
     if (turn) {
@@ -219,20 +220,24 @@ static void wait_for(Run *r, const RunFrame *run, size_t nth, const Instruction 
     }
     place(b, polling);
     Operand frame = {.slot = SIZE_MAX};
-    if (call->at->kind == CALL_FN) {
+    if (of->kind == CALL_VALUE) {
         frame = room(r, r->frame, wait->words, r->frame.type);
     } else {
         const Operand start = room(r, r->frame, wait->callee, primitive("u8"));
         frame = address(r, start);
     }
     Operand target = frame;
-    if (of->method_slot) {
-        const size_t at = wait->words + (call->at->kind == CALL_FN ? 8U : 0U);
+    if (call_by_table(call)) {
+        const size_t at = wait->words + (of->kind == CALL_VALUE ? 8U : 0U);
         const Operand table = room(r, r->frame, at, primitive("u64"));
         target = virtual_job(r, call->args[0].type, frame, table);
     }
     Operand over = temp_slot(r, r->signature->result);
-    poll(r, of->method_slot ? r->signature : of->callee, of->method_slot, target, over.slot);
+    Invocation next = *of;
+    if (call_by_table(call)) {
+        next.callee = r->signature;
+    }
+    poll(r, next, target, over.slot);
     BasicBlock *pending = fresh(b);
     BasicBlock *done = fresh(b);
     branch(b, over, 0, pending, done);
@@ -295,10 +300,10 @@ static void step(Run *r, Instruction *i) {
     if (i->kind >= COPY && i->kind <= INVOKE) {
         remap(r, &i->dest, &i->field);
     }
-    for (size_t j = 0; j < input_count(i); ++j) {
+    for (size_t j = 0; j < i->arg_count; ++j) {
         remap(r, &i->args[j].slot, &i->args[j].field);
     }
-    if (i->kind == INVOKE && i->data.call->callee->intrinsic == CURRENT_TASK) {
+    if (i->kind == INVOKE && i->data.call.callee->intrinsic == CURRENT_TASK) {
         assign(r, (Operand){.type = r->task.type, .slot = i->dest, .field = i->field}, r->task);
         jump(&r->b, i->target);
         return;

@@ -54,7 +54,8 @@ static BasicBlock *call_with_address(Builder *b, Function *callee, Type paramete
                           .at = borrow,
                           .dest = dest.slot,
                           .target = next,
-                          .data.call = &(Invocation){.callee = callee, .arity = 1}});
+                          .arg_count = 1,
+                          .data.call.callee = callee});
     return first;
 }
 // Takes the parts that the end of a value of the type is written for, itself among them, from
@@ -130,7 +131,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     Projection *at = NEW(b->storage, Projection, 1);
     *at = (Projection){
         .kind = INDEX_PATH, .container = sequence, .start = index.slot, .parent = values.field};
-    test->last->data.branch->cases->target =
+    test->last->data.branch.cases->target =
         end_part(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
     BasicBlock *first = fresh(b);
     place(b, first);
@@ -230,13 +231,15 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
         Function *method = b->checked->lang.items[LI_DESTROY]->value.trait->methods;
         signature(b->checked, method);
         const Operand dest = temporary(b, method->result);
-        emit(b, (Instruction){.kind = INVOKE,
-                              .args = arg,
-                              .dest = dest.slot,
-                              .target = next,
-                              .at = b->body,
-                              .data.call = &(Invocation){
-                                  .callee = method, .method_slot = TABLE_DROP, .arity = 1}});
+        emit(b,
+             (Instruction){
+                 .kind = INVOKE,
+                 .args = arg,
+                 .dest = dest.slot,
+                 .target = next,
+                 .at = b->body,
+                 .arg_count = 1,
+                 .data.call = {.kind = CALL_METHOD, .callee = method, .method_slot = TABLE_DROP}});
         return first;
     }
     const Record *record = whole_record(type);

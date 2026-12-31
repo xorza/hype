@@ -373,7 +373,7 @@ static void transfer_registers(Arm *a, const CRegister *regs, size_t count, Tran
     }
 }
 static void external_call(Arm *a, const Instruction *i) {
-    const Function *callee = i->data.call->callee;
+    const Function *callee = i->data.call.callee;
     const Operand *args = foreign_arguments(i);
     const CCall call_layout = foreign_layout(a->code->arena, arm_target(a), i);
     const CArgument result = call_layout.result;
@@ -409,7 +409,7 @@ static void external_call(Arm *a, const Instruction *i) {
         copy_bytes(a, arg.size);
     }
     transfer_registers(a, call_layout.inputs, call_layout.input_count, TO_REGISTERS);
-    if (calls_address(i)) {
+    if (i->data.call.kind == CALL_ADDRESS) {
         arm_load(a, 16, i->args[0]);
         inst(a, 0xd63f0200);
     } else {
@@ -471,17 +471,17 @@ static void invoke(Arm *a, const Instruction *i) {
         external_call(a, i);
         return;
     }
-    const bool via = indirect(i->data.call->callee->result);
-    const size_t count = i->data.call->arity + (via ? 1U : 0U);
+    const bool via = indirect(i->data.call.callee->result);
+    const size_t count = i->arg_count + (via ? 1U : 0U);
     const size_t size = align_up(count * 8, 16);
     reserve_stack(a, size);
     if (via) {
         adjusted(a, i->dest, i->field, 0);
         argument_slot(a, 0, 9);
     }
-    for (size_t k = 0; k < i->data.call->arity; k++) {
+    for (size_t k = 0; k < i->arg_count; k++) {
         Operand arg = i->args[k];
-        if (!k && i->data.call->method_slot) {
+        if (!k && call_by_table(i)) {
             arg.type = primitive("usize");
         }
         if (indirect(arg.type)) {
@@ -492,15 +492,15 @@ static void invoke(Arm *a, const Instruction *i) {
             argument_slot(a, k + (via ? 1U : 0U), 0);
         }
     }
-    if (i->data.call->method_slot) {
+    if (call_by_table(i)) {
         arm_operand_address(a, i->args[0]);
         inst(a, 0xf940052a);
-        immediate(a, 12, i->data.call->method_slot * 8);
+        immediate(a, 12, i->data.call.method_slot * 8);
         inst(a, 0xf86c694c);
         inst(a, 0x8b0c014c);
         inst(a, 0xd63f0180);
     } else {
-        call(a, i->data.call->callee->index);
+        call(a, i->data.call.callee->index);
     }
     if (size) {
         immediate(a, 12, size);
@@ -657,7 +657,7 @@ static void emit(Arm *a, const Instruction *i) {
                 store(a, i, r->tag.offset, r->tag.width);
             }
         }
-        for (size_t k = 0; k < input_count(i); ++k) {
+        for (size_t k = 0; k < i->arg_count; ++k) {
             copy_value(a, i, field_offset(i->at->type, field_start(i->at) + k), i->args[k]);
         }
         break;
@@ -683,7 +683,7 @@ static void emit(Arm *a, const Instruction *i) {
         break;
     case SWITCH: {
         arm_load(a, 0, i->args[0]);
-        const Switch *branch = i->data.branch;
+        const Switch *branch = &i->data.branch;
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             immediate(a, 1,
                       negative(i->args[0].type, arm->value) ? arm->value | ~mask_of(i->args[0].type)

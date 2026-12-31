@@ -275,14 +275,14 @@ enum { FRAME_BYTES_MAX = 16 * 1024 * 1024 - 1 };
 static size_t passed_bytes(const Program *p, const Instruction *call) {
     if (!foreign_call(call)) {
         // An address or a value for each, the result's address and one to align them.
-        return (call->data.call->arity + 2) * 8;
+        return (call->arg_count + 2) * 8;
     }
-    for (size_t j = 0; j < call->data.call->arity; ++j) {
+    for (size_t j = 0; j < call->arg_count; ++j) {
         if (layout_of(call->args[j].type).size > FRAME_BYTES_MAX) {
             return FRAME_BYTES_MAX + 1;
         }
     }
-    if (layout_of(call->data.call->callee->result).size > FRAME_BYTES_MAX) {
+    if (layout_of(call->data.call.callee->result).size > FRAME_BYTES_MAX) {
         return FRAME_BYTES_MAX + 1;
     }
     return foreign_layout(p->arena, p->target, call).frame_size;
@@ -350,14 +350,14 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
                 // `reach_program` makes it for each body that is reached.
                 assert(table || op->kind != ERASE_TYPE);
                 if (!table && op->kind != FUNCTION_REF &&
-                    (op->kind != INVOKE || indirect_call(op))) {
+                    (op->kind != INVOKE || op->data.call.kind != CALL_DIRECT)) {
                     continue;
                 }
                 const size_t end = table ? table->count : 1;
                 for (size_t k = table ? first_method(checked) : 0; k < end; k++) {
                     const Function *called = table                      ? table->methods[k]
                                              : op->kind == FUNCTION_REF ? op->at->value.callee
-                                                                        : op->data.call->callee;
+                                                                        : op->data.call.callee;
                     if (!called || called->index >= checked->count ||
                         (called->body && !called->mir)) {
                         Buffer *error = &checked->program->diagnostics;

@@ -98,13 +98,13 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
                               .args = (Operand[2]){sides[0], sides[1]}});
     } else {
         BasicBlock *next = fresh(b);
-        emit(b,
-             (Instruction){.kind = INVOKE,
-                           .at = cond,
-                           .dest = holds,
-                           .args = sides,
-                           .target = next,
-                           .data.call = &(Invocation){.arity = 2, .callee = cond->value.callee}});
+        emit(b, (Instruction){.kind = INVOKE,
+                              .at = cond,
+                              .dest = holds,
+                              .args = sides,
+                              .target = next,
+                              .arg_count = 2,
+                              .data.call.callee = cond->value.callee});
         place(b, next);
     }
     BasicBlock *failure = fresh(b), *next = fresh(b);
@@ -126,7 +126,8 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
                           .dest = result,
                           .args = args,
                           .target = after,
-                          .data.call = &(Invocation){.callee = fail, .arity = 4}});
+                          .arg_count = 4,
+                          .data.call.callee = fail});
     place(b, after);
     unwind(b, mark, call);
     jump(b, next);
@@ -315,7 +316,8 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
                               .at = expr,
                               .args = params,
                               .target = next,
-                              .data.call = &(Invocation){.arity = 2, .callee = panic}});
+                              .arg_count = 2,
+                              .data.call.callee = panic});
         place(b, next);
         stop_after_never(b);
         return true;

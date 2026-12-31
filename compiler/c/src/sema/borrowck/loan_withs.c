@@ -77,7 +77,7 @@ static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t s
         return;
     }
     Call call = {.at = i->at->node};
-    assert(end <= i->data.call->arity);
+    assert(end <= i->arg_count);
     for (size_t j = start; j < end; j++) {
         const Operand arg = i->args[j];
         if (arg.slot == SIZE_MAX) {
@@ -120,7 +120,7 @@ static void installed(Withs *w, const Installed *i) {
 }
 
 static void direct(Withs *w, const Instruction *i) {
-    const Invocation *call = i->data.call;
+    const Invocation *call = &i->data.call;
     const Function *f = call->callee;
     if (operation(f)) {
         // What a `with` put in force was held to answer there.
@@ -133,9 +133,9 @@ static void direct(Withs *w, const Instruction *i) {
         return;
     }
     // A call passes the implementations in force after its written arguments.
-    const size_t start = i->at->kind == CALL_FN ? 1U : 0U;
+    const size_t start = call_by_value(i) ? 1U : 0U;
     for (size_t j = 0; j < f->effects.count; ++j) {
-        asking(w, i, f->effects.items[j].trait, start, call->arity - f->effects.passed);
+        asking(w, i, f->effects.items[j].trait, start, i->arg_count - f->effects.passed);
     }
 }
 
@@ -144,14 +144,14 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
     bool called = false;
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
         const Instruction *i = b->last;
-        if (i->kind != INVOKE || i->at->kind != CALL_FN || i->args[0].slot != taken->dest ||
+        if (i->kind != INVOKE || !call_by_value(i) || i->args[0].slot != taken->dest ||
             i->args[0].field != taken->field) {
             continue;
         }
         called = true;
         loans->at = i;
         size_t offset = position;
-        for (size_t j = 1; j < i->data.call->arity; j++) {
+        for (size_t j = 1; j < i->arg_count; j++) {
             const Operand arg = i->args[j];
             const size_t count = region_count(arg.type);
             if (offset < count) {

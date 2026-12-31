@@ -262,8 +262,8 @@ static Word argument_word(const Mir *mir, const Stack *stack, const Operand *arg
 }
 static bool external_call(const Externals *externals, const Stack *stack, const Instruction *call,
                           const Function *f, Cells dest, Execution *result) {
-    const size_t start = calls_address(call) ? 1U : 0U;
-    const size_t count = call->data.call->arity - start;
+    const size_t start = call->data.call.kind == CALL_ADDRESS ? 1U : 0U;
+    const size_t count = call->arg_count - start;
     const Mir *mir = stack->frame->function->mir;
     Word args[16] = {0};
     Word returned = {0};
@@ -299,7 +299,7 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
     Storage *s = stack->storage;
     const Mir *mir = stack->frame->function->mir;
     const Operand *args = call->args;
-    const Intrinsic op = call->data.call->callee->intrinsic;
+    const Intrinsic op = call->data.call.callee->intrinsic;
     const Word ptr = operand_word(mir, stack, &args[0]);
     const AccessMode mode = op == ATOMIC_LOAD ? OBSERVE : MODIFY;
     const Cells at = access_memory(s, ptr, laid_out(8, 8), mode);
@@ -334,7 +334,7 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
     Storage *s = stack->storage;
     const Mir *mir = stack->frame->function->mir;
     const Operand *args = call->args;
-    const Intrinsic op = call->data.call->callee->intrinsic;
+    const Intrinsic op = call->data.call.callee->intrinsic;
     switch (op) {
     case HEAP_ALLOC: {
         const size_t size = (size_t)read_value(mir, stack, &args[0]);
@@ -405,7 +405,7 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
         synchronization(stack, call, dest);
         break;
     default:
-        return external_call(externals, stack, call, call->data.call->callee, dest, out);
+        return external_call(externals, stack, call, call->data.call.callee, dest, out);
     }
     return true;
 }
@@ -484,26 +484,26 @@ static Word lent_address(const Checked *checked, const Stack *stack, const Mir *
 static const Function *dynamic_callee(const Checked *checked, const Stack *stack, const Mir *mir,
                                       const Instruction *i) {
     const VTable *table = dynamic_table(checked, stack, mir, &i->args[0]);
-    if (!table || i->data.call->method_slot >= table->count ||
-        !table->methods[i->data.call->method_slot]) {
+    if (!table || i->data.call.method_slot >= table->count ||
+        !table->methods[i->data.call.method_slot]) {
         storage_error(stack->storage, BAD_VALUE);
         return NULL;
     }
-    return table->methods[i->data.call->method_slot];
+    return table->methods[i->data.call.method_slot];
 }
 static void pass_arguments(const Stack *stack, const Instruction *i, const Frame *callee) {
     const Function *function = callee->function;
     const Mir *mir = stack->frame->function->mir;
     Storage *s = stack->storage;
-    const size_t start = calls_address(i) ? 1U : 0U;
-    if (function->arity + start != i->data.call->arity) {
+    const size_t start = i->data.call.kind == CALL_ADDRESS ? 1U : 0U;
+    if (function->arity + start != i->arg_count) {
         storage_error(s, BAD_VALUE);
         return;
     }
     for (size_t a = 0; a < function->arity; a++) {
         const Operand *arg = &i->args[start + a];
         const Cells dest = cells_at(callee->cells, function->mir->offsets[a + 1]);
-        if (!a && i->data.call->method_slot) {
+        if (!a && call_by_table(i)) {
             const Word ptr = operand_word(mir, stack, arg);
             if (function->enclosing && !reference(function->params[0].type)) {
                 const Layout layout = layout_of(function->params[0].type);
@@ -529,8 +529,8 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
     while (depth) {
         const Frame *origin = frame_at(machine, --depth);
         const Instruction *call = origin->call;
-        if ((!panic || call->data.call->callee != panic->value.function) &&
-            (!comparison || call->data.call->callee != comparison->value.function)) {
+        if ((!panic || call->data.call.callee != panic->value.function) &&
+            (!comparison || call->data.call.callee != comparison->value.function)) {
             continue;
         }
         if (call->args[0].kind != TEXT_OPERAND) {
@@ -763,7 +763,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     put_number(cells_at(dest, r->tag.offset), r->tag.width, tag);
                 }
             }
-            for (size_t j = 0; j < input_count(i); j++) {
+            for (size_t j = 0; j < i->arg_count; j++) {
                 copy_value(cells_at(dest, field_offset(i->at->type, field_start(i->at) + j)), mir,
                            stack, &i->args[j]);
             }
@@ -821,8 +821,8 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             break;
         }
         case INVOKE: {
-            const Function *callee = i->data.call->callee;
-            if (calls_address(i)) {
+            const Function *callee = i->data.call.callee;
+            if (i->data.call.kind == CALL_ADDRESS) {
                 const uint64_t id = read_value(mir, stack, &i->args[0]);
                 const Function *target = checked->functions;
                 while (target && target->index + 1 != id) {
@@ -833,14 +833,14 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     return;
                 }
                 callee = target;
-            } else if (i->data.call->method_slot) {
+            } else if (call_by_table(i)) {
                 callee = dynamic_callee(checked, stack, mir, i);
             }
             if (!callee) {
                 return;
             }
             if (!callee->mir) {
-                if (calls_address(i)) {
+                if (i->data.call.kind == CALL_ADDRESS) {
                     if (!external_call(externals, stack, i, callee, dest, out)) {
                         return;
                     }
@@ -879,7 +879,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             continue;
         case SWITCH: {
             const uint64_t key = read_value(mir, stack, &i->args[0]);
-            const Switch *branch = i->data.branch;
+            const Switch *branch = &i->data.branch;
             size_t arm = 0;
             while (arm < branch->count && branch->cases[arm].value != key) {
                 ++arm;

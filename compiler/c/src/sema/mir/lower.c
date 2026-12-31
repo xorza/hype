@@ -783,7 +783,7 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
                 .kind = COPY, .at = expr, .args = (Operand[1]){alloc}, .dest = args[1].slot});
     emit(b, (Instruction){.kind = DEINIT, .dest = whole.slot, .at = expr});
     const Expr *box = new_expr(b->storage, expr->node, STRUCT, expr->type, NULL);
-    emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
+    emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .arg_count = 2, .dest = dest});
 }
 // Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
 // its value on each way to where it is read. The result is read by nothing in the body.
@@ -874,16 +874,20 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
     call_item(b, expr, args, arity, dest);
 }
 void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t dest) {
-    const bool table = call->kind == CALL_FN && call->first->type.kind != EXTERN_FUNCTION;
+    const bool value = call->kind == CALL_FN;
+    const CallKind kind = !value                                      ? CALL_DIRECT
+                          : call->first->type.kind == EXTERN_FUNCTION ? CALL_ADDRESS
+                                                                      : CALL_VALUE;
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = dest,
                           .args = args,
                           .target = next,
                           .at = call,
-                          .data.call = &(Invocation){.callee = call->value.callee,
-                                                     .method_slot = table ? TABLE_METHODS : 0,
-                                                     .arity = arity}});
+                          .arg_count = arity,
+                          .data.call = {.kind = kind,
+                                        .callee = call->value.callee,
+                                        .method_slot = kind == CALL_VALUE ? TABLE_METHODS : 0}});
     place(b, next);
     if (call->type.kind == NEVER) {
         stop_after_never(b);
@@ -987,13 +991,15 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
 static void lower_parts(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     Evaluation plan = evaluation(arg);
-    Operand *args = NEW(b->storage, Operand, field_count(expr));
+    const size_t count = field_count(expr);
+    Operand *args = NEW(b->storage, Operand, count);
     size_t index = 0;
     for (const Expr *item = arg; item; item = item->next) {
         args[item->label ? item->label->index - field_start(expr) : index++] =
             capture(b, item, &plan);
     }
-    emit(b, (Instruction){.kind = ASSEMBLE, .at = expr, .args = args, .dest = dest});
+    emit(b, (Instruction){
+                .kind = ASSEMBLE, .at = expr, .args = args, .arg_count = count, .dest = dest});
 }
 
 static void lower_borrow(Builder *b, const Expr *expr, size_t dest) {

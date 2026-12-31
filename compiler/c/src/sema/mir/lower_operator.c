@@ -24,7 +24,7 @@ static BasicBlock *assign_operator(Builder *b, Instruction value, BasicBlock *ne
 }
 
 static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, Operand right) {
-    const Type result = call->data.call->callee->result;
+    const Type result = call->data.call.callee->result;
     assert(result.kind == ENUM_TYPE);
     assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3] = {0};
@@ -52,7 +52,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
 }
 
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
-    const Function *f = call->data.call->callee;
+    const Function *f = call->data.call.callee;
     if (!f->origin || !f->impl_count) {
         return false;
     }
@@ -72,7 +72,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
     Builder builder = {.storage = arena, .mir = mir, .checked = checked};
     if (lang == LI_INTO_ITERATOR) {
-        if (call->data.call->arity != 1 || !equals(name, "into_iter")) {
+        if (call->arg_count != 1 || !equals(name, "into_iter")) {
             return false;
         }
         const Instruction value = {
@@ -90,7 +90,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         }
     }
     const bool unary = tag == V_NEG || tag == V_NOT;
-    if ((!cmp && tag == V_PRIVATE) || call->data.call->arity != (unary ? 1U : 2U)) {
+    if ((!cmp && tag == V_PRIVATE) || call->arg_count != (unary ? 1U : 2U)) {
         return false;
     }
     Operand operands[2] = {call->args[0]};
@@ -135,13 +135,13 @@ void operator_method_body(Checked *checked, Function *f) {
     op->value.callee = f;
     BasicBlock *start = fresh(&b), *done = fresh(&b);
     place(&b, start);
-    Instruction *call =
-        emit(&b, (Instruction){.kind = INVOKE,
-                               .at = op,
-                               .dest = 0,
-                               .args = args,
-                               .target = done,
-                               .data.call = &(Invocation){.callee = f, .arity = f->arity}});
+    Instruction *call = emit(&b, (Instruction){.kind = INVOKE,
+                                               .at = op,
+                                               .dest = 0,
+                                               .args = args,
+                                               .target = done,
+                                               .arg_count = f->arity,
+                                               .data.call.callee = f});
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     if (lower_operator(checked, mir, call)) {

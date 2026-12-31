@@ -95,7 +95,7 @@ void collect_paths(Flow *flow) {
                     (void)record_path(flow, local, i->field);
                 }
             }
-            for (size_t n = 0; n < input_count(i); n++) {
+            for (size_t n = 0; n < i->arg_count; n++) {
                 const Operand arg = i->args[n];
                 if (arg.moving && arg.slot != SIZE_MAX) {
                     (void)record_path(flow, root(flow, arg.slot), arg.field);

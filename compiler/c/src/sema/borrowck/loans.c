@@ -210,7 +210,7 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
 
 static void field_values(Loans *loans, const Instruction *i) {
     const Type type = i->at->type;
-    const size_t inputs = input_count(i);
+    const size_t inputs = i->arg_count;
     for (size_t n = 0; n < inputs; ++n) {
         const Operand arg = i->args[n];
         if (arg.slot == SIZE_MAX) {

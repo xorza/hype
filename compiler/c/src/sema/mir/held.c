@@ -17,18 +17,18 @@ bool is_wait(const Instruction *call) {
     if (call->kind != INVOKE) {
         return false;
     }
-    const Function *f = call->data.call->callee;
+    const Function *f = call->data.call.callee;
     return f->waits && (f->intrinsic == NO_INTRINSIC || f->intrinsic == END_TURN);
 }
 
 Type wait_parameter(const Instruction *call, size_t index) {
-    if (call->at && call->at->kind == CALL_FN) {
+    if (call_by_value(call)) {
         if (!index) {
             return call->args[0].type;
         }
         --index;
     }
-    return call->data.call->callee->params[index].type;
+    return call->data.call.callee->params[index].type;
 }
 
 // Solve a word of locals at a time. A run with many short-lived temporaries and many waits
@@ -106,7 +106,7 @@ static Step effects(const Spot *locals, size_t first, const Instruction *i) {
             }
         }
     }
-    const size_t count = input_count(i);
+    const size_t count = i->arg_count;
     for (size_t j = 0; j < count; ++j) {
         const Operand arg = i->args[j];
         if (arg.slot == SIZE_MAX) {
@@ -182,7 +182,7 @@ static size_t find_lent(Held *held, const Mir *mir) {
     const Spot *locals = mir->run->locals;
     for (size_t w = 0; w < mir->run->wait_count; ++w) {
         const Instruction *call = mir->run->waits[w].block->last;
-        for (size_t arg = 0; arg < call->data.call->arity; ++arg) {
+        for (size_t arg = 0; arg < call->arg_count; ++arg) {
             if (lends(locals, call, arg)) {
                 held->lent[call->args[arg].slot] = LENT_AT_WAIT;
             }
@@ -222,7 +222,7 @@ static void crossing(Arena *scratch, Held *held, const RunFrame *run, const Flow
     now &= ~(f->end - 1)->moved;
     const uint64_t after = before_write(run->locals, first, call, flows[call->target->id].live);
     uint64_t keep = 0;
-    for (size_t arg = 0; arg < call->data.call->arity; ++arg) {
+    for (size_t arg = 0; arg < call->arg_count; ++arg) {
         const Operand value = call->args[arg];
         if (mask(first, value.slot) && lends(run->locals, call, arg)) {
             keep |= bit(value.slot);
@@ -341,7 +341,7 @@ bool held_during(const Held *held, const RunFrame *run, size_t slot, size_t wait
     const Instruction *i = run->waits[wait].block->last;
     const size_t first = slot - slot % WIDTH;
     uint64_t named = indices(first, i->field) | mask(first, i->dest);
-    for (size_t j = 0; j < i->data.call->arity; ++j) {
+    for (size_t j = 0; j < i->arg_count; ++j) {
         named |= indices(first, i->args[j].field) | mask(first, i->args[j].slot);
     }
     return (named & bit(slot)) != 0;

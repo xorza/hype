@@ -270,7 +270,7 @@ static bool check_point(Visit *v) {
             access_place(*v, lent, i->field, end ? end->node : f->body->node, DESTROY_VALUE);
         }
     } else {
-        for (size_t j = 0; j < input_count(i); ++j) {
+        for (size_t j = 0; j < i->arg_count; ++j) {
             const Operand arg = i->args[j];
             if (arg.slot != lent) {
                 continue;
@@ -288,7 +288,7 @@ static bool check_point(Visit *v) {
             }
         }
         if (i->kind == INVOKE) {
-            for (size_t j = 0; j < i->data.call->arity; ++j) {
+            for (size_t j = 0; j < i->arg_count; ++j) {
                 const size_t slot = i->args[j].slot;
                 if (slot == SIZE_MAX) {
                     continue;
