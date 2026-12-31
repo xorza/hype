@@ -13,7 +13,8 @@ The order is the user's choice:
 1. **Moves and borrows are checked on several threads**, the rest of the check on one, which [the architecture](../compiler/hype/ARCHITECTURE.md) refuses until it lands. The user's choice. They only read the program, so it takes no `unsafe`, and the check is [at most 1.36 times as fast](research/2026-12-28-check-on-threads.md), or 1.08 times where the walk over the instances still checks a body as it meets it, so that walk is to hand them on first. It gets a proposal. Refused: all of the check, at most 5.7 times as fast on 8 threads, where what is missed is wrong quietly.
 2. **[Files embedded in a program](proposals/embed.md)**, which change the hash of a package that has them.
 3. **[A `Date` is a day, and a `DateTime` a day and a clock time](proposals/time-zones.md)**, batch 1 there, by which `time.date()` becomes `time.in_utc()`.
-4. **A command that makes a new package**, whose manifest a person writes by hand now.
+4. **[A test states no result, and a `comptime` value asks for the heap](proposals/tests-and-comptime.md)**, by which every test is written anew.
+5. **A command that makes a new package**, whose manifest a person writes by hand now.
 6. **[Time zones](proposals/time-zones.md)**, from batch 2 on, so a program shows a person the hour of their own clock.
 7. **A handle of the system is a type that must be closed, not a number.** The `unsafe` code of `library/` that asks the system holds files, sockets, pipes and Windows' handles as an `i32`, an `isize` or a `usize`, so nothing tells of one that a failure leaves open. A small `@must_close` type around the number makes that an error, as it is for a `File`. No leak is known, but not every function was read for one.
 8. **[What the compiler knows by name](proposals/special-cases.md)**: what is left there to mend.
