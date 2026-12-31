@@ -484,7 +484,7 @@ size_t part_count(Type type) {
     if (element_if_any(type)) {
         return 1;
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         return 1 + signature_of(type)->arity;
     }
     if (type.kind == DYN_TYPE) {
@@ -498,7 +498,7 @@ Type type_part(Type type, size_t nth) {
     if (element_if_any(type)) {
         return *element_of(type);
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         return nth ? f->params[nth - 1].type : f->result;
     }
@@ -508,4 +508,15 @@ Type type_part(Type type, size_t nth) {
     const Record *r = named_record(type);
     return type.kind == TUPLE_TYPE || r->closure ? r->members[nth].type
                                                  : r->generics.args[nth].type;
+}
+const Parameter *part_value(Type type, size_t nth) {
+    assert(nth < part_count(type));
+    if (type.kind == ARRAY_TYPE) {
+        return parameter_if_any(type);
+    }
+    if (type.kind == DYN_TYPE) {
+        return trait_arguments(object_bound(type)).args[nth].symbol;
+    }
+    const Record *r = record_if_any(type);
+    return r && type.kind != TUPLE_TYPE && !r->closure ? r->generics.args[nth].symbol : NULL;
 }

@@ -28,6 +28,10 @@ size_t region_count(Type type) {
     if (type.kind == FUNCTION_TYPE) {
         return count + 1 + signature_of(type)->given_count;
     }
+    if (type.kind == EXTERN_FUNCTION) {
+        // What it takes and gives lends nothing.
+        return count;
+    }
     return count + part_start(type, part_count(type));
 }
 size_t part_start(Type type, size_t nth) {

@@ -514,27 +514,9 @@ static void abandon(Type type, size_t depth) {
     if (too_deep(depth)) {
         return;
     }
-    if (element_if_any(type)) {
-        if (type.kind == ARRAY_TYPE) {
-            abandon_value(parameter_if_any(type));
-        }
-        abandon(*element_of(type), depth + 1);
-    } else if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity; ++i) {
-            abandon(f->params[i].type, depth + 1);
-        }
-        abandon(f->result, depth + 1);
-    } else if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; ++i) {
-            abandon(named_record(type)->members[i].type, depth + 1);
-        }
-    } else {
-        const Generics g = variable_arguments(type);
-        for (size_t i = 0; i < g.count; ++i) {
-            abandon(g.args[i].type, depth + 1);
-            abandon_value(g.args[i].symbol);
-        }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        abandon(type_part(type, i), depth + 1);
+        abandon_value(part_value(type, i));
     }
 }
 void abandon_arguments(Generics args) {
@@ -638,33 +620,9 @@ static bool holds_closure(Type type, bool within) {
     if (is_closure(type)) {
         return within;
     }
-    if (element_if_any(type)) {
-        return holds_closure(*element_of(type), within);
-    }
-    if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity; ++i) {
-            if (holds_closure(f->params[i].type, true)) {
-                return true;
-            }
-        }
-        return holds_closure(f->result, true);
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; ++i) {
-            if (holds_closure(named_record(type)->members[i].type, within)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (!record_if_any(type) && !bound_if_any(type)) {
-        return false;
-    }
-    const Generics g = variable_arguments(type);
-    // The first of a `dyn` stands for the type that is hidden.
-    for (size_t i = type.kind == DYN_TYPE; i < g.count; ++i) {
-        if (holds_closure(g.args[i].type, within)) {
+    within = within || has_signature(type);
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (holds_closure(type_part(type, i), within)) {
             return true;
         }
     }

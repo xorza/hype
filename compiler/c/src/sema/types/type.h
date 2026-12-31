@@ -40,6 +40,9 @@ size_t written_types(Type type);
 // before what it takes.
 size_t part_count(Type type);
 Type type_part(Type type, size_t nth);
+// The parameter by which the value of the `nth` part is known, of an argument that is a value, or
+// the length of an array of it, or NULL.
+const Parameter *part_value(Type type, size_t nth);
 // Whether the same references of two signatures of one shape are given, and the same are of each
 // call alone.
 bool same_given(const Function *a, const Function *b);

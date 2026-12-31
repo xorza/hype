@@ -149,6 +149,10 @@ static size_t result_region(const Function *f, size_t first, size_t position) {
 // Adds what a value of the type holds, whose regions start at `first`.
 static void walk(Holds *h, Type type, size_t first) {
     const EffectHold *stop = h->first;
+    if (type.kind == EXTERN_FUNCTION) {
+        // What it takes and gives lends nothing.
+        return;
+    }
     if (type.kind == TYPE_PARAM) {
         if (written(h->search.body, parameter_if_any(type))) {
             add(h, SIZE_MAX, SIZE_MAX);

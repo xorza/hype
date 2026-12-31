@@ -9,7 +9,6 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
-#include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -159,27 +158,13 @@ static Tag with_item(const Item *item, Tag outer) {
     return visible < outer ? visible : outer;
 }
 static Tag exposure_of_type(Type type, Tag outer) {
-    if (element_if_any(type)) {
-        return exposure_of_type(*element_of(type), outer);
-    }
     if (bound_if_any(type)) {
-        return exposure_of_args(trait_arguments(object_bound(type)),
-                                with_item(object_bound(type)->trait->item, outer));
-    }
-    if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        outer = exposure_of_type(f->result, outer);
-        for (size_t i = 0; i < f->arity; i++) {
-            outer = exposure_of_type(f->params[i].type, outer);
-        }
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; i++) {
-            outer = exposure_of_type(named_record(type)->members[i].type, outer);
-        }
+        outer = with_item(object_bound(type)->trait->item, outer);
     } else if (record_if_any(type) && named_record(type)->item) {
-        return exposure_of_args(named_record(type)->generics,
-                                with_item(named_record(type)->item, outer));
+        outer = with_item(named_record(type)->item, outer);
+    }
+    for (size_t i = 0; i < part_count(type) && outer > V_PRIVATE; ++i) {
+        outer = exposure_of_type(type_part(type, i), outer);
     }
     return outer;
 }

@@ -34,21 +34,12 @@ static bool names_format(Type type) {
     if (is_lang(type, LI_FMT)) {
         return true;
     }
-    if (element_if_any(type)) {
-        return names_format(*element_of(type));
+    if (has_signature(type) || type.kind == DYN_TYPE) {
+        return false;
     }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; i++) {
-            if (names_format(named_record(type)->members[i].type)) {
-                return true;
-            }
-        }
-    } else if (record_if_any(type)) {
-        const Generics g = named_record(type)->generics;
-        for (size_t i = 0; i < g.count; i++) {
-            if (names_format(g.args[i].type)) {
-                return true;
-            }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (names_format(type_part(type, i))) {
+            return true;
         }
     }
     return false;

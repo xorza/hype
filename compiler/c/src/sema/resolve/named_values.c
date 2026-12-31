@@ -169,37 +169,17 @@ static void rank_value(Ranking *r, const Parameter *parameter) {
     }
 }
 static void rank_type(Ranking *r, Type ty) {
-    if (element_if_any(ty)) {
-        rank_type(r, *element_of(ty));
-        rank_value(r, parameter_if_any(ty));
-        return;
-    }
-    if (ty.kind == TUPLE_TYPE) {
-        const Record *tuple = named_record(ty);
-        for (size_t i = 0; i < tuple->count; i++) {
-            rank_type(r, tuple->members[i].type);
+    if (ty.kind == TYPE_PARAM && type_parameter(ty)->projection) {
+        const Generics args = projection_goal(type_parameter(ty))->args;
+        for (size_t i = 0; i < args.count; i++) {
+            rank_type(r, args.args[i].type);
+            rank_value(r, args.args[i].symbol);
         }
         return;
     }
-    if (has_signature(ty)) {
-        const Function *f = signature_of(ty);
-        for (size_t i = 0; i < f->arity; i++) {
-            rank_type(r, f->params[i].type);
-        }
-        rank_type(r, f->result);
-        return;
-    }
-    Generics args = {0};
-    if (record_if_any(ty)) {
-        args = named_record(ty)->generics;
-    } else if (bound_if_any(ty)) {
-        args = object_bound(ty)->args;
-    } else if (ty.kind == TYPE_PARAM && type_parameter(ty)->projection) {
-        args = projection_goal(type_parameter(ty))->args;
-    }
-    for (size_t i = 0; i < args.count; i++) {
-        rank_type(r, args.args[i].type);
-        rank_value(r, args.args[i].symbol);
+    for (size_t i = 0; i < part_count(ty); ++i) {
+        rank_type(r, type_part(ty, i));
+        rank_value(r, part_value(ty, i));
     }
 }
 static NamedSymbol *unrank(NamedSymbol *symbol) {

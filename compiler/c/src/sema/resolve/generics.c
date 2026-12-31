@@ -718,25 +718,11 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     return type;
 }
 static bool gives_parameter(Type type) {
-    if (element_if_any(type)) {
-        return gives_parameter(*element_of(type));
-    }
     if (has_signature(type)) {
         return depends_on_arguments(type);
     }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; ++i) {
-            if (gives_parameter(named_record(type)->members[i].type)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    const Generics g = bound_if_any(type)    ? trait_arguments(object_bound(type))
-                       : record_if_any(type) ? named_record(type)->generics
-                                             : (Generics){0};
-    for (size_t i = 0; i < g.count; ++i) {
-        if (gives_parameter(g.args[i].type)) {
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (gives_parameter(type_part(type, i))) {
             return true;
         }
     }

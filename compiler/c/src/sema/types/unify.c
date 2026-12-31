@@ -181,32 +181,17 @@ bool holds_variable(Type type, const Variable *needle, size_t depth, const Heade
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return type.data.variable == needle;
     }
-    if (element_if_any(type)) {
-        return holds_variable(*element_of(type), needle, depth + 1, headers);
-    }
-    if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity; i++) {
-            if (holds_variable(f->params[i].type, needle, depth + 1, headers)) {
-                return true;
-            }
-        }
-        return holds_variable(f->result, needle, depth + 1, headers);
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; i++) {
-            if (holds_variable(named_record(type)->members[i].type, needle, depth + 1, headers)) {
+    if (type.kind == TYPE_PARAM && type.open) {
+        const Generics g = variable_arguments(type);
+        for (size_t i = 0; i < g.count; ++i) {
+            if (holds_variable(g.args[i].type, needle, depth + 1, headers)) {
                 return true;
             }
         }
         return false;
     }
-    if (!type.open && !record_if_any(type) && !bound_if_any(type)) {
-        return false;
-    }
-    const Generics g = variable_arguments(type);
-    for (size_t i = 0; i < g.count; i++) {
-        if (holds_variable(g.args[i].type, needle, depth + 1, headers)) {
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (holds_variable(type_part(type, i), needle, depth + 1, headers)) {
             return true;
         }
     }
@@ -230,37 +215,15 @@ bool holds_error(Type type, size_t depth) {
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return false;
     }
-    if (element_if_any(type)) {
-        return (type.kind == ARRAY_TYPE && failed_value(parameter_if_any(type))) ||
-               holds_error(*element_of(type), depth + 1);
+    if (type.kind == TYPE_PARAM && type.open) {
+        return error_among(variable_arguments(type), depth + 1);
     }
-    if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity; i++) {
-            if (holds_error(f->params[i].type, depth + 1)) {
-                return true;
-            }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (failed_value(part_value(type, i)) || holds_error(type_part(type, i), depth + 1)) {
+            return true;
         }
-        return holds_error(f->result, depth + 1);
     }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; i++) {
-            if (holds_error(named_record(type)->members[i].type, depth + 1)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (!type.open && !record_if_any(type) && !bound_if_any(type)) {
-        return false;
-    }
-    Generics args = variable_arguments(type);
-    if (type.kind == DYN_TYPE) {
-        // The first stands for the type that is hidden.
-        ++args.args;
-        --args.count;
-    }
-    return error_among(args, depth + 1);
+    return false;
 }
 
 static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode) {
@@ -436,7 +399,7 @@ bool equate(Arena *arena, Type left, Type right) {
     return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES, .arena = arena});
 }
 
-static bool mentions_any(Generics args, size_t first, const Parameter *p);
+static bool mentions_any(Generics args, const Parameter *p);
 
 // Whether a type names the parameter, or an associated type where none is given.
 static bool mentions(Type type, const Parameter *p) {
@@ -445,36 +408,18 @@ static bool mentions(Type type, const Parameter *p) {
         if (!p || !named->projection) {
             return p ? named == p : named->projection != NULL;
         }
-        return mentions_any(projection_goal(named)->args, 0, p);
+        return mentions_any(projection_goal(named)->args, p);
     }
-    if (element_if_any(type)) {
-        return mentions(*element_of(type), p);
-    }
-    if (has_signature(type)) {
-        const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity; ++i) {
-            if (mentions(f->params[i].type, p)) {
-                return true;
-            }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (mentions(type_part(type, i), p)) {
+            return true;
         }
-        return mentions(f->result, p);
     }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < named_record(type)->count; ++i) {
-            if (mentions(named_record(type)->members[i].type, p)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (record_if_any(type)) {
-        return mentions_any(named_record(type)->generics, 0, p);
-    }
-    return bound_if_any(type) && mentions_any(object_bound(type)->args, 1, p);
+    return false;
 }
 
-static bool mentions_any(Generics args, size_t first, const Parameter *p) {
-    for (size_t i = first; i < args.count; ++i) {
+static bool mentions_any(Generics args, const Parameter *p) {
+    for (size_t i = 0; i < args.count; ++i) {
         if (mentions(args.args[i].type, p)) {
             return true;
         }
