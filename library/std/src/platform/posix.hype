@@ -35,6 +35,7 @@ pub fn error(code: i32) -> IoError {
         _ if code == QUOTA => .NoSpace,
         1 => .NoPermission,
         2 => .NotFound,
+        12 => .OutOfMemory,
         13 => .NoPermission,
         // `EBUSY`, and `ETXTBSY` of a program that runs.
         16 => .InUse,
@@ -52,7 +53,8 @@ pub fn error(code: i32) -> IoError {
 }
 
 test "what a system says of a file has one word on each" {
-    // `EBUSY`, `EXDEV`, `ETXTBSY` and `ENOTDIR`.
+    // `ENOMEM`, `EBUSY`, `EXDEV`, `ETXTBSY` and `ENOTDIR`.
+    assert(error(12) == .OutOfMemory)
     assert(error(16) == .InUse)
     assert(error(18) == .OtherDisk)
     assert(error(26) == .InUse)

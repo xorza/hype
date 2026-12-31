@@ -13,6 +13,7 @@ use platform.posix
 use tasks.WaitError
 use tasks.scheduler.Scheduler
 use tasks.source.Source
+use usage.Usage
 use watch.{WatchError, Where}
 
 comptime INOTIFY_INIT1 = number(26, 294)
@@ -87,6 +88,7 @@ unsafe fn at(number: usize) -> *mut Watched {
 }
 
 local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
+    let root = String.from(heap, root)?
     unsafe {
         let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
         if file < 0 {
@@ -97,11 +99,15 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
             syscall(CLOSE, file, 0, 0, 0, 0, 0).drop()
             fail error(-isize.from(code))
         }
-        let place: *mut Watched = heap.alloc(size_of<Watched>(), align_of<Watched>())?.cast()
+        let place = heap.alloc(size_of<Watched>(), align_of<Watched>()) catch _ {
+            close_file(source)
+            fail .OutOfMemory
+        }
+        let place: *mut Watched = place.cast()
         place.write(
             Watched(
                 heap:,
-                root: String.from(heap, root)?,
+                root: root.move(),
                 source:,
                 folders: Map.new(heap),
                 words: Array.filled(0),
@@ -237,14 +243,85 @@ fn tell(
     give(&path, if is_new { Where.AllBelow } else { Where.Itself })
 }
 
+unsafe fn close_file(source: *mut Source) {
+    unsafe {
+        syscall(CLOSE, (*source).number, 0, 0, 0, 0, 0).drop()
+        (*Scheduler.of_program()).close(source)
+    }
+}
+
 local unsafe fn end(number: usize) {
     unsafe {
         let watched = at(number)
-        let source = (*watched).source
-        syscall(CLOSE, (*source).number, 0, 0, 0, 0, 0).drop()
-        (*Scheduler.of_program()).close(source)
+        close_file((*watched).source)
         let heap = (*watched).heap
         watched.drop_in_place()
         heap.free(watched.cast(), size_of<Watched>(), align_of<Watched>())
     }
+}
+
+/// `prlimit64`, and its `RLIMIT_AS`.
+@when(test)
+comptime PRLIMIT = number(261, 302)
+@when(test)
+comptime ADDRESS_SPACE = 9_usize
+
+/// The number of the next file that is opened.
+@when(test)
+unsafe fn next_file() -> isize {
+    unsafe {
+        let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
+        syscall(CLOSE, usize.from(file), 0, 0, 0, 0, 0).drop()
+        file
+    }
+}
+
+/// Has the system give the program so many bytes of addresses at most, and gives how many it was before.
+@when(test)
+unsafe fn limit_addresses(bytes: u64) -> u64 {
+    // What it is, and the most that it may be made.
+    mut limits = [0_u64, 0]
+    let at: *mut u64 = limits.as_mut_slice().as_mut_ptr()
+    unsafe {
+        assert(syscall(PRLIMIT, 0, ADDRESS_SPACE, 0, at.address(), 0, 0) == 0)
+        let before = at.read()
+        at.write(bytes)
+        assert(syscall(PRLIMIT, 0, ADDRESS_SPACE, at.address(), 0, 0, 0) == 0)
+        before
+    }
+}
+
+test "a watch for which there is no memory is an error, and leaves no file open" fn{Usage}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    unsafe {
+        // The stack has grown by then, as it cannot while there are no addresses.
+        let stack = Array<u8, 0x2_0000>.filled(1)
+        assert(stack[usize.from(number(1, 2))] == 1)
+        let scheduler = Scheduler.of_program()
+        let file = next_file()
+        let before = limit_addresses(0)
+        let refused = (*scheduler).open_file(usize.from(file))
+        limit_addresses(before).drop()
+        assert(refused is Err(12))
+
+        // All that the heap has is taken, so there is no room for what is kept of the watch, and there is for the name of its folder.
+        let folder = String.from(heap, ".")?
+        Usage.limit_heap(1)
+        mut held: Option<*mut u8> = None
+        while heap.alloc(size_of<Watched>(), align_of<Watched>()) is Ok(block) {
+            block.cast<Option<*mut u8>>().write(held)
+            held = Some(block)
+        }
+        assert(String.from(heap, &folder) is Ok(_))
+        assert(start(heap, &folder) is Err(.OutOfMemory))
+        assert(next_file() == file)
+        while held is Some(block) {
+            held = block.cast<Option<*mut u8>>().read()
+            heap.free(block, size_of<Watched>(), align_of<Watched>())
+        }
+        Usage.limit_heap(!0_u64)
+        end(start(heap, &folder) catch why { panic("${why}") })
+    }
+    Ok(())
 }

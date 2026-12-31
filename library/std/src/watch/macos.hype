@@ -111,9 +111,8 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
         if words[16] & MNT_LOCAL == 0 {
             fail .NotTold
         }
-        let pages = memory.map(PAGES_SIZE, 16384) else {
-            panic("no memory is left to watch a folder")
-        }
+        let kept_root = String.from(heap, root)?
+        let pages = memory.map(PAGES_SIZE, 16384) else { fail .OutOfMemory }
         let watched: *mut Watched = pages.cast()
         let told = Told(
             bytes: pages.add(16384),
@@ -125,13 +124,16 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
         let name = "hype.watch\0".as_bytes().as_ptr()
         watched.write(
             Watched(
-                root: String.from(heap, root)?,
+                root: kept_root.move(),
                 stream: 0,
                 queue: dispatch_queue_create(name, 0),
                 told: Mutex.new(told.move()),
             ),
         )
-        (*watched).stream = stream_of(watched, root)
+        (*watched).stream = stream_of(watched, root) else {
+            end_unstreamed(watched)
+            fail .OutOfMemory
+        }
         FSEventStreamSetDispatchQueue((*watched).stream, (*watched).queue)
         if FSEventStreamStart((*watched).stream) == 0 {
             end_unstarted(watched)
@@ -141,20 +143,16 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
     }
 }
 
-unsafe fn stream_of(watched: *mut Watched, root: &Str) -> usize {
+/// The arguments are right, so there is none only where the system has no memory for it.
+unsafe fn stream_of(watched: *mut Watched, root: &Str) -> Option<usize> {
     unsafe {
         let bytes = root.as_bytes()
         let len = isize.from(bytes.len())
-        let path = CFStringCreateWithBytes(None, bytes.as_ptr(), len, UTF8, 0) else {
-            panic("no memory is left to watch a folder")
-        }
+        let path = CFStringCreateWithBytes(None, bytes.as_ptr(), len, UTF8, 0)?
+        defer CFRelease(path)
         let values = [path.address()]
-        let paths = CFArrayCreate(
-            None,
-            values.as_slice().as_ptr(),
-            1,
-            &kCFTypeArrayCallBacks,
-        ) else { panic("no memory is left to watch a folder") }
+        let paths = CFArrayCreate(None, values.as_slice().as_ptr(), 1, &kCFTypeArrayCallBacks)?
+        defer CFRelease(paths)
         // An `FSEventStreamContext`: its version, what the function is given, and three that hold it, which nothing has to.
         let context = [0, watched.address(), 0, 0, 0]
         let stream = FSEventStreamCreate(
@@ -166,12 +164,7 @@ unsafe fn stream_of(watched: *mut Watched, root: &Str) -> usize {
             0.0,
             FLAGS,
         )
-        CFRelease(paths)
-        CFRelease(path)
-        if stream == 0 {
-            panic("the system makes no stream of a folder's events")
-        }
-        stream
+        (stream != 0).then(|| stream)
     }
 }
 
@@ -303,12 +296,17 @@ local unsafe fn end(number: usize) {
 unsafe fn end_unstarted(watched: *mut Watched) {
     unsafe {
         let stream = (*watched).stream
-        let queue = (*watched).queue
         FSEventStreamInvalidate(stream)
         // Past a call that may be under way.
-        dispatch_sync_f(queue, 0, nothing)
+        dispatch_sync_f((*watched).queue, 0, nothing)
         FSEventStreamRelease(stream)
-        dispatch_release(queue)
+        end_unstreamed(watched)
+    }
+}
+
+unsafe fn end_unstreamed(watched: *mut Watched) {
+    unsafe {
+        dispatch_release((*watched).queue)
         watched.drop_in_place()
         memory.unmap(watched.cast(), PAGES_SIZE)
     }

@@ -24,6 +24,9 @@ fn part() -> usize {
     }
 }
 
+/// What the system says of a call for which it has no memory: `ENOMEM`, and `ERROR_NOT_ENOUGH_MEMORY`.
+pub comptime NO_MEMORY: i32 = comptime if target.os == .Windows { 8 } else { 12 }
+
 /// `size` bytes of new pages, zeros, readable and writable, or `None` where the system has none. They
 /// start at a multiple of `align`, a power of two from a page's 4096 on.
 pub unsafe fn map(size: usize, align: usize) -> Option<*mut u8> {
