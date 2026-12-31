@@ -62,12 +62,16 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 
 What is left, the change itself being made.
 
-1. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The writers of `serial` and of `archive` and the unpackers of `compress` are run by it already. The containers and the connections of `tls` and `http` come next, and with them what a sweep of the heap found and no test holds yet:
+1. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The connections of `http` are left, and with them what a sweep of the heap found and no test holds yet:
    - An answer of HTTP/1.1 whose head finds no memory is given up, and nothing goes out behind it.
    - A connection of HTTP/2 for whose requests there is no room ends, and its client does not wait for its time.
    - A body whose unpacked bytes find no memory gives that error from there on, and none of the next bytes.
-   - `Authorities.add_pem` and `Trust.add_pem` trust none of a text that they fail on.
-   - `Watch.next` tells after an error what it had not told.
 2. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
+
+## Found
+
+- `Watch.start` on Linux keeps its file open where its record finds no memory, and on macOS and Windows it panics: `library/std/src/watch/`.
+- `Scheduler.room` panics where a file or a socket is opened after `main` has started: `library/std/src/tasks/scheduler.hype`.
+- The verifier of macOS, the alarm of its loop and the objects of Wayland panic without memory: `library/tls/src/verification/apple.hype`, `library/window/src/macos/loop_alarm.hype`, `library/platform/src/linux/wayland.hype`.
 
 Then `DESIGN.md` has the rules under "Allocators", and this file is deleted.
