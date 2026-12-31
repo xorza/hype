@@ -60,7 +60,5 @@ std - optional
 ndim arrays
 drop() like move - once in chain and make drops explicit?
 
-failed tests write to fs and need git comparison after run, maybe result shoould be in the same file as test
-
 
 ?? 5. **An earlier `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's.
