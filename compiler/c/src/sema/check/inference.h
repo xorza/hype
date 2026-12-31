@@ -35,7 +35,7 @@ void note_open(Checker *c, const Binding *b);
 void add_open_param(Checker *c, const Binding *b);
 // Tells of `type` where a value of it is used at `at` and nothing states it yet. A name of no known
 // type is told of where it is declared, and what is made of it is not.
-void need_known(Checker *c, Type type, const Node *at);
+bool need_known(Checker *c, Type type, const Node *at);
 typedef enum { GIVE_RESULT, NEGATE_VALUE } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);
 void delay_type(Checker *c, const Node *n, Type want, Type found);

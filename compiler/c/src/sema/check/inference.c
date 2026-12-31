@@ -125,12 +125,14 @@ void note_open(Checker *c, const Binding *b) {
 void add_open_param(Checker *c, const Binding *b) {
     push_name(c, &c->body->open_params, b);
 }
-void need_known(Checker *c, Type type, const Node *at) {
+bool need_known(Checker *c, Type type, const Node *at) {
     type = resolve_type(c->arena, type);
     // A number is copied, whichever it is.
     if (type.open && !number_missed(c, type) && !c->body->open_names) {
         type_needed(c, type, at);
+        return false;
     }
+    return true;
 }
 // Tells of each name of the body whose type only what follows its declaration states. One that
 // nothing does is told of where it is made.

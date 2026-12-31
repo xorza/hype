@@ -3,3 +3,13 @@ Package(name: "hype.std")
 //- src/main.hype
 // An error leaves a test where the package that is `std` does not say how it is told.
 test "fails" fn() { fail 1_i32 }
+
+// Nothing is known to be told of either.
+test "fails by nothing" fn() { fail missing() }
+
+test "fails by what no type is stated of" fn() { fail Result.Ok(1_i32) }
+
+test "fails by a name whose type nothing states" fn() {
+    let error = Result.Ok(1_i32)
+    fail error
+}

@@ -91,13 +91,15 @@ static bool is_error_told(Checker *c, const Node *n, const Token *at, Type error
                        : tag_of(f->node, R_KIND) == V_BENCH ? "a bench"
                                                             : "a test";
     const char *leaving = COMBINE(c->arena, "an error that leaves ", left, " is ");
-    need_known(c, error, n);
+    if (error.kind == UNKNOWN || !need_known(c, error, n)) {
+        return false;
+    }
     const char *why = COMBINE(c->arena, leaving, "printed by");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at->span, why);
     if (!show || !require_lang(c->syntax, &c->checked->lang, teller_of(c), at->span, why)) {
         return false;
     }
-    if (error.open || error.kind == UNKNOWN) {
+    if (error.open) {
         return false;
     }
     if (f->is_run && must_close(error)) {

@@ -1,3 +1,15 @@
 src/main.hype:2:21: error: an error that leaves a test is printed by the item marked `@lang(test_failed)`, which no package of the program declares
 test "fails" fn() { fail 1_i32 }
                     ^^^^
+src/main.hype:5:37: error: `missing` is not declared
+test "fails by nothing" fn() { fail missing() }
+                                    ^^^^^^^
+src/main.hype:7:50: error: nothing before this states its type: write it where the value is made
+test "fails by what no type is stated of" fn() { fail Result.Ok(1_i32) }
+                                                 ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:10:17: error: nothing here states the argument of `E`: a call states it in `< >`
+    let error = Result.Ok(1_i32)
+                ^^^^^^^^^^^^^^^^
+src/main.hype:11:5: error: an error that leaves a test is printed by the item marked `@lang(test_failed)`, which no package of the program declares
+    fail error
+    ^^^^

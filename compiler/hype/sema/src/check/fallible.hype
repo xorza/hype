@@ -303,7 +303,7 @@ fn failed(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let ty = checker.ty(error)?
-    if ty == checker.error || !is_known_there(checker, ty, at)? {
+    if ty == checker.error || !is_known_there(checker, ty, checker.names.at(node))? {
         return checker.error_expr(node)
     }
     let ty = resolved(checker, ty)?
