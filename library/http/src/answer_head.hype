@@ -1,38 +1,43 @@
 //! What an answer starts with.
 
+use core.alloc.Alloc
 use error.HttpError
-use headers.Headers
+use headers.{HeaderView, Headers}
 use status.Status
-use url.Url
+use url.{Url, UrlView}
 
 /// What an answer starts with.
-export struct AnswerHead {
+export struct AnswerHead<A: Alloc = Heap> {
     export status: Status,
-    export headers: Headers,
+    export headers: Headers<A>,
     /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
     export length: Option<u64>,
 }
 
-impl AnswerHead {
+impl<A: Alloc> AnswerHead<A> {
     /// Where the server sends the client next that asked it for `url`, or `None` where it does not. `BadRedirect` where that is no
     /// address.
-    export fn moved_to(self: &Self, heap: Heap, url: &Url) -> Result<Option<Url>, HttpError> {
-        moved_to(heap, url, self.status, &self.headers)
+    export fn moved_to<B: Alloc, C: Alloc>(
+        self: &Self,
+        alloc: B,
+        url: &Url<C>,
+    ) -> Result<Option<Url<B>>, HttpError> {
+        moved_to(alloc, url.view(), self.status, self.headers.view())
     }
 }
 
 /// Where an answer of `status` and `headers` sends a client next that asked for `url`.
-pub fn moved_to(
-    heap: Heap,
-    url: &Url,
+pub fn moved_to<A: Alloc>(
+    alloc: A,
+    url: UrlView,
     status: Status,
-    headers: &Headers,
-) -> Result<Option<Url>, HttpError> {
+    headers: HeaderView,
+) -> Result<Option<Url<A>>, HttpError> {
     if !(status.code() is 301 | 302 | 303 | 307 | 308) {
         return Ok(None)
     }
     let location = headers.get("location") else { return Ok(None) }
-    Ok(Some(url.join(heap, location) catch error { fail .BadRedirect(error) }))
+    Ok(Some(url.join(alloc, location) catch error { fail .BadRedirect(error) }))
 }
 
 test "an answer of a redirect says where to, if it does" fn(heap: Heap) -> Result<(), OutOfMemory> {

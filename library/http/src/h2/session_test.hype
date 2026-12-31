@@ -5,7 +5,7 @@ use error.{HttpError, Malformed}
 use h2.session.{Role, Session}
 use h2.stream.{Inbound, WINDOW}
 use h2.wire.Wire
-use headers.{Headers, headers_of}
+use headers.{HeaderView, Headers, headers_of}
 use length.Length
 use limits.MessageLimits
 use message.{ReplyHead, RequestHead}
@@ -93,7 +93,7 @@ impl Talk {
             scheme: .Https,
             target: "/a",
             host: "b",
-            headers: &headers,
+            headers: headers.view(),
             takes_packed: false,
             length:,
         )
@@ -113,7 +113,7 @@ impl Talk {
 
     fn reply(self: &mut Self, nth: usize, status: Status, length: Length) -> Result<(), HttpError> {
         let headers = headers_of(self.heap, "date: D")?
-        let head = ReplyHead(status:, headers: &headers, length:, now: START)
+        let head = ReplyHead(status:, headers: headers.view(), length:, now: START)
         self.session.reply(nth, &head)
     }
 
@@ -159,10 +159,10 @@ test "a request is answered, and both have a body with headers behind it" fn(
     server.hears("DATA 1 e\nHEADERS+end 1 sum=5", "")?
     server.reads(nth, "e")?
     server.reads(nth, "the end")?
-    assert(server.session.trailers(nth)?.get("sum") == Some("5"))
+    assert(server.session.trailers(nth, heap)?.get("sum") == Some("5"))
     assert(server.reply(nth, Status.OK, .Unknown) == Ok(()))
     assert(server.session.put(nth, "fg".as_bytes()) == Ok(2))
-    assert(server.session.finish(nth, Some(&headers_of(heap, "sum: 2")?)) == Ok(()))
+    assert(server.session.finish(nth, Some(headers_of(heap, "sum: 2")?.view())) == Ok(()))
     server.session.close(nth)
     server.says("
         HEADERS 1 :status=200;date=D
@@ -254,7 +254,7 @@ test "a body whose length is known ends with its last byte" fn(
         assert(server.session.put(nth, body.as_bytes()) == Ok(body.len()))
         mut trailers = Headers.new(heap)
         trailers.push("sum".as_bytes(), sum.as_bytes())?
-        let behind = if sum.is_empty() { None } else { Some(&trailers) }
+        let behind = if sum.is_empty() { None } else { Some(trailers.view()) }
         assert(server.session.finish(nth, behind) == Ok(()))
         server.session.close(nth)
         server.says(*out)?
@@ -464,7 +464,7 @@ test "a place that nothing was asked by is no stream" fn(heap: Heap) -> Result<(
         scheme: .Https,
         target: "/a",
         host: "b",
-        headers: &headers,
+        headers: headers.view(),
         takes_packed: false,
         length: .Known(4),
     )
@@ -517,7 +517,7 @@ test "a server that goes away has not looked at the requests behind the last it 
         scheme: .Https,
         target: "/",
         host: "b",
-        headers: &headers,
+        headers: headers.view(),
         takes_packed: false,
         length: .Known(0),
     )
@@ -586,7 +586,7 @@ test "headers that take more than a frame go out in several, and come in so" fn(
     for _ in 0..2_u8 {
         assert(headers.add("date", &long) is Ok(_))
     }
-    let head = ReplyHead(status: Status.OK, headers: &headers, length: .Known(0), now: START)
+    let head = ReplyHead(status: Status.OK, headers: headers.view(), length: .Known(0), now: START)
     assert(server.session.reply(nth, &head) == Ok(()))
     let bytes = server.session.take_out()
     // One for the status, 2 + 3 + 9000 for each date, and 2 + 1 + 1 for the length, beside the headers of two frames.
@@ -1031,7 +1031,7 @@ test "what the server answers is read though the body was stopped" fn(
     client.session.give_up_on(0, stopped)
     assert(!client.session.progress(0).is_writing)
     assert(client.session.finish(0, None) == Err(stopped))
-    assert(client.session.finish(0, Some(&Headers.new(heap))) == Err(stopped))
+    assert(client.session.finish(0, Some(HeaderView.NONE)) == Err(stopped))
     assert(client.session.put(0, "c".as_bytes()) == Err(stopped))
     assert(client.session.room(0) == Some(Err(stopped)))
     assert(client.session.answer(0) is None)

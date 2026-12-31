@@ -1,5 +1,7 @@
 //! The connections that a client keeps open.
 
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use error.HttpError
 use limits.ClientLimits
 use std.clock.Clock
@@ -13,58 +15,62 @@ use std.tasks.Tasks
 use tls.client_config.ClientConfig
 use tls.server_name.ServerName
 use transport.Transport
-use url.Origin
+use url.{Origin, OriginView}
 use way.{Http, Way}
 use web.Web
 
 /// The connections of a client, each of HTTP/1.1 for one request after another, and each of HTTP/2 for many at once.
 @must_close
-pub struct Pool {
+pub struct Pool<A: Alloc = Heap> {
+    /// What the connector is given.
     heap: Heap,
+    alloc: A,
+    /// `None`, always. It has what `alloc` refers to outlive `config` and `Net`, as the connections that are kept refer to all three.
+    _outlived: Option<&A>,
     config: &ClientConfig,
     limits: ClientLimits,
     connector: Connector,
     /// Searched and changed for a request that waits only as that one is asked for its turn, so by one at a time.
-    kept: Leases<Kept>,
-    state: Monitor<PoolState>,
+    kept: Leases<Kept<A>, A>,
+    state: Monitor<PoolState<A>>,
 }
 
 /// What a request waits at for its turn. Whoever gives something back that another may wait for changes it after that, which has
 /// each that waits look again.
-struct PoolState {
+struct PoolState<A: Alloc = Heap> {
     /// How many more connections there may be. Those kept, and those that are being made, are not among them.
     free_count: usize,
     /// How many of those kept are of HTTP/2, which others may use beside those that do.
     two_count: usize,
-    trials: Vec<Trial>,
+    trials: Vec<Trial<A>, A>,
     /// How many trials there were.
     trial_count: u64,
 }
 
 /// A server of https that a connection is made to of which nobody knows yet whether it is of HTTP/2. Who asks that server too waits
 /// for that, as one connection is enough then, and at that one until it has said how many requests it takes.
-struct Trial { origin: Origin, id: u64 }
+struct Trial<A: Alloc = Heap> { origin: Origin<A>, id: u64 }
 
 /// A connection and whom it leads to.
 @must_close
-struct Kept { origin: Origin, http: Http }
+struct Kept<A: Alloc = Heap> { origin: Origin<A>, http: Http<A> }
 
 /// How a request goes on.
 @must_close
-enum Turn {
+enum Turn<A: Alloc = Heap> {
     /// Over one that is there.
-    Use(lease: Lease<Kept>, place: usize),
+    Use(lease: Lease<Kept<A>, A>, place: usize),
     /// It looks again once this one of HTTP/2 has said how many requests it takes.
-    Settle(lease: Lease<Kept>),
+    Settle(lease: Lease<Kept<A>, A>),
     /// It makes one, in the place of `idle` where that is there, and others wait for a `trial`.
-    Connect(idle: Option<Kept>, trial: Option<u64>),
+    Connect(idle: Option<Kept<A>>, trial: Option<u64>),
 }
 
 /// What a request has of a connection.
 @must_close
-pub struct Held {
-    lease: Lease<Kept>,
-    state: &Monitor<PoolState>,
+pub struct Held<A: Alloc = Heap> {
+    lease: Lease<Kept<A>, A>,
+    state: &Monitor<PoolState<A>>,
     place: usize,
     /// Whether it was kept from another request, so it may have ended since.
     pub is_worn: bool,
@@ -74,24 +80,27 @@ pub struct Held {
 @derive(Copy, Eq)
 pub enum Choice { Any, New }
 
-impl Pool {
+impl<A: Alloc + Send + Sync> Pool<A> {
     pub fn new{Net}(
         heap: Heap,
+        alloc: A,
         config: &ClientConfig,
         limits: ClientLimits,
-    ) -> Pool from (Net, config) {
+    ) -> Pool<A> from (Net, alloc, config) {
         let state = PoolState(
             free_count: limits.connection_count_max,
             two_count: 0,
-            trials: Vec.new(heap),
+            trials: Vec.new(alloc),
             trial_count: 0,
         )
         Pool(
             heap:,
+            alloc:,
+            _outlived: None,
             config:,
             limits:,
             connector: Connector.new{Net}(),
-            kept: Leases.new(heap, limits.connection_count_max),
+            kept: Leases.new(alloc, limits.connection_count_max),
             state: Monitor.new(state.move()),
         )
     }
@@ -99,13 +108,13 @@ impl Pool {
     /// A connection to `origin` with room for a request. Where there are as many as there may be it waits for one.
     pub async fn connection{Web}(
         self: &Self,
-        origin: &Origin,
+        origin: OriginView,
         choice: Choice,
-    ) -> Result<Held, HttpError> {
+    ) -> Result<Held<A>, HttpError> {
         mut waited: Option<u64> = None
         loop {
             self.close_stale()
-            let turn: Result<Turn, OutOfMemory> = self.state.wait(
+            let turn: Result<Turn<A>, OutOfMemory> = self.state.wait(
                 |state| match self.turn(state, origin, choice, &mut waited) {
                     Ok(Some(turn)) => Some(Ok(turn.move())),
                     Ok(None) => None,
@@ -158,11 +167,11 @@ impl Pool {
     /// is no memory for that nothing has changed.
     fn turn(
         self: &Self,
-        state: &mut PoolState,
-        origin: &Origin,
+        state: &mut PoolState<A>,
+        origin: OriginView,
         choice: Choice,
         waited: &mut Option<u64>,
-    ) -> Result<Option<Turn>, OutOfMemory> {
+    ) -> Result<Option<Turn<A>>, OutOfMemory> {
         // Each answer has all that wait ask again, so one that finds nothing does so at once.
         if state.free_count == 0 && state.two_count == 0 && self.kept.free_count() == 0 {
             return Ok(None)
@@ -173,7 +182,7 @@ impl Pool {
             // None where the connection is not settled.
             mut place: Option<usize> = None
             let found = self.kept.find(|kept, count| {
-                if kept.origin != *origin {
+                if kept.origin.view() != origin {
                     return false
                 }
                 match &kept.http {
@@ -209,7 +218,7 @@ impl Pool {
             return Ok(None)
         }
         let trial = if is_tried && running is None {
-            Some(state.begin_trial(origin.copied(self.heap)?)?)
+            Some(state.begin_trial(origin.copied(self.alloc)?)?)
         } else {
             None
         }
@@ -237,10 +246,10 @@ impl Pool {
     }
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
-    async fn connect{Web}(self: &Self, origin: &Origin) -> Result<Lease<Kept>, HttpError> {
-        let of = origin.copied(self.heap)?
+    async fn connect{Web}(self: &Self, origin: OriginView) -> Result<Lease<Kept<A>, A>, HttpError> {
+        let of = origin.copied(self.alloc)?
         let transport = self.transport(origin).await()?
-        let http = Http.new(self.heap, transport.move(), .Client(self.limits.message))?
+        let http = Http.new(self.alloc, transport.move(), .Client(self.limits.message))?
         let kept = Kept(origin: of.move(), http: http.move())
         if (&kept.http) is .Two(http) {
             let place = http.reserve() catch _ {
@@ -258,9 +267,9 @@ impl Pool {
 
     async fn transport{Web}(
         self: &Self,
-        origin: &Origin,
-    ) -> Result<Transport, HttpError> from inner(self) {
-        let host = origin.host.as_str()
+        origin: OriginView,
+    ) -> Result<Transport<A>, HttpError> from inner(self) {
+        let host = origin.host
         if origin.scheme == .Http {
             return Ok(.Plain(self.tcp(host, origin.port).await()?))
         }
@@ -268,7 +277,7 @@ impl Pool {
         let name = ServerName.parse(host) catch _ { fail .Net(.NameNotFound) }
         let tcp = self.tcp(host, origin.port).await()?
         Transport.connect(
-            self.heap,
+            self.alloc,
             tcp.move(),
             self.config,
             name,
@@ -300,17 +309,17 @@ impl Pool {
     }
 }
 
-impl PoolState {
-    fn trial_of(self: &Self, origin: &Origin) -> Option<u64> {
+impl<A: Alloc + Send + Sync> PoolState<A> {
+    fn trial_of(self: &Self, origin: OriginView) -> Option<u64> {
         for trial in &self.trials {
-            if trial.origin == *origin {
+            if trial.origin.view() == origin {
                 return Some(trial.id)
             }
         }
         None
     }
 
-    fn begin_trial(self: &mut Self, origin: Origin) -> Result<u64, OutOfMemory> {
+    fn begin_trial(self: &mut Self, origin: Origin<A>) -> Result<u64, OutOfMemory> {
         self.trial_count += 1
         self.trials.push(Trial(origin: origin.move(), id: self.trial_count))?
         Ok(self.trial_count)
@@ -326,8 +335,8 @@ impl PoolState {
     }
 }
 
-impl Held {
-    pub fn way(self: &Self) -> Way {
+impl<A: Alloc + Send + Sync> Held<A> {
+    pub fn way(self: &Self) -> Way<A> {
         self.lease.value().http.way(self.place)
     }
 
@@ -346,7 +355,7 @@ impl Held {
 }
 
 /// Ends the use of a connection, which is closed once nobody has it where no more requests may go over it.
-fn give_back{Net}(lease: Lease<Kept>, state: &Monitor<PoolState>) {
+fn give_back<A: Alloc + Send + Sync>{Net}(lease: Lease<Kept<A>, A>, state: &Monitor<PoolState<A>>) {
     if !lease.value().http.is_of_use() {
         lease.retire()
     }
@@ -358,7 +367,7 @@ fn give_back{Net}(lease: Lease<Kept>, state: &Monitor<PoolState>) {
 }
 
 /// Closes a connection that was taken out of those that are kept, by which there may be another.
-fn close_kept{Net}(kept: Kept, state: &Monitor<PoolState>) {
+fn close_kept<A: Alloc + Send + Sync>{Net}(kept: Kept<A>, state: &Monitor<PoolState<A>>) {
     let is_of_two = kept.is_of_two()
     kept.move().close()
     state.lock(|state| {
@@ -369,7 +378,7 @@ fn close_kept{Net}(kept: Kept, state: &Monitor<PoolState>) {
     })
 }
 
-impl Kept {
+impl<A: Alloc + Send + Sync> Kept<A> {
     fn is_of_two(self: &Self) -> bool {
         self.http is .Two(_)
     }

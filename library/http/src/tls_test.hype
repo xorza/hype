@@ -72,7 +72,7 @@ test "https goes over one connection as http does, and each end knows the other"
                 ServerLimits(),
                 async |request| who(heap, request.move()).await(),
                 async |_| {
-                    let client = Client.new(heap, *client, ClientLimits())
+                    let client = Client.new(heap, heap, *client, ClientLimits())
                     let first = got(heap, &client, "https://a/").await() catch why {
                         panic("${why}")
                     }
@@ -114,7 +114,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
             },
             async |_| {
                 let config = ClientConfig.new(heap, &of_none)
-                let client = Client.new(heap, &config, ClientLimits())
+                let client = Client.new(heap, heap, &config, ClientLimits())
                 assert(
                     got(heap, &client, "https://a/").await() ==
                         Err(.Tls(.InvalidCertificate(.UnknownIssuer))),
@@ -122,7 +122,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                 client.move().close()
 
                 let config = ClientConfig.new(heap, &of_it)
-                let client = Client.new(heap, &config, ClientLimits())
+                let client = Client.new(heap, heap, &config, ClientLimits())
                 assert(got(heap, &client, "https://-a/").await() == Err(.Net(.NameNotFound)))
                 client.move().close()
                 Ok(())
@@ -193,7 +193,7 @@ test "a body that goes to the end of the connection has one where the server say
                     tls.move().close{Net}()
                 },
                 async || {
-                    let client = Client.new(heap, &config, ClientLimits())
+                    let client = Client.new(heap, heap, &config, ClientLimits())
                     let got = got(heap, &client, "https://a/").await()
                     if *is_whole {
                         assert((&got) is .Ok(text) && text.as_str() == "to the end")

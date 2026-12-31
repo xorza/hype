@@ -3,7 +3,9 @@
 use compress.{deflate, zstd}
 use compress.step.Step
 use compress.unpack_error.UnpackError
+use core.alloc.Alloc
 use core.cmp.min
+use core.marker.{Send, Sync}
 use error.HttpError
 use message.PIECE_MAX
 use std.channel.Channel
@@ -17,13 +19,16 @@ pub enum PackedBy { Gzip, Zstd }
 /// The most that a server may have a client keep of a body packed by zstd, by [RFC 9659](https://www.rfc-editor.org/rfc/rfc9659#section-3).
 comptime ZSTD_WINDOW_MAX = 8_388_608_usize
 
-enum Unpacker { Gzip(unpacker: deflate.Unpacker), Zstd(unpacker: zstd.Unpacker) }
+enum Unpacker<A: Alloc = Heap> {
+    Gzip(unpacker: deflate.Unpacker<A>),
+    Zstd(unpacker: zstd.Unpacker<A>),
+}
 
-impl Unpacker {
-    fn new(heap: Heap, by: PackedBy) -> Result<Unpacker, OutOfMemory> {
+impl<A: Alloc + Send + Sync> Unpacker<A> {
+    fn new(alloc: A, by: PackedBy) -> Result<Unpacker<A>, OutOfMemory> {
         match by {
-            .Gzip => Ok(.Gzip(deflate.Unpacker.new(heap, .Gzip)?)),
-            .Zstd => Ok(.Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)?)),
+            .Gzip => Ok(.Gzip(deflate.Unpacker.new(alloc, .Gzip)?)),
+            .Zstd => Ok(.Zstd(zstd.Unpacker.new(alloc, ZSTD_WINDOW_MAX)?)),
         }
     }
 
@@ -36,19 +41,19 @@ impl Unpacker {
 }
 
 /// Unpacks a body as it is read.
-pub struct Unpacking {
+pub struct Unpacking<A: Alloc = Heap> {
     /// Who took it out is the one that reads.
-    turn: Channel<Packed>,
+    turn: Channel<Packed<A>, A>,
 }
 
-struct Packed {
-    unpacker: Unpacker,
+struct Packed<A: Alloc = Heap> {
+    unpacker: Unpacker<A>,
     /// What came last, unpacked up to `came_at`.
-    came: Vec<u8>,
+    came: Vec<u8, A>,
     came_at: usize,
     came_end: usize,
     /// What it gave, read up to `given_at`.
-    given: Vec<u8>,
+    given: Vec<u8, A>,
     given_at: usize,
     /// Whether the body may end here, as an empty one may.
     may_end: bool,
@@ -56,17 +61,17 @@ struct Packed {
     failed: Option<HttpError>,
 }
 
-impl Unpacking {
-    pub fn new(heap: Heap, by: PackedBy) -> Result<Unpacking, OutOfMemory> {
-        let turn = Channel<Packed>.new(heap, 1)?
+impl<A: Alloc + Send + Sync> Unpacking<A> {
+    pub fn new(alloc: A, by: PackedBy) -> Result<Unpacking<A>, OutOfMemory> {
+        let turn = Channel<Packed<A>>.new(alloc, 1)?
         turn
             .try_send(
                 Packed(
-                    unpacker: Unpacker.new(heap, by)?,
-                    came: Vec.filled(heap, PIECE_MAX, 0)?,
+                    unpacker: Unpacker.new(alloc, by)?,
+                    came: Vec.filled(alloc, PIECE_MAX, 0)?,
                     came_at: 0,
                     came_end: 0,
-                    given: Vec.new(heap),
+                    given: Vec.new(alloc),
                     given_at: 0,
                     may_end: true,
                     failed: None,
@@ -77,7 +82,7 @@ impl Unpacking {
     }
 
     /// Fills `into` from its start with the next of what `way` brings, unpacked, and gives how many bytes that is: 0 at its end.
-    pub async fn read{Web}(self: &Self, way: Way, into: &mut [u8]) -> Result<usize, HttpError> {
+    pub async fn read{Web}(self: &Self, way: Way<A>, into: &mut [u8]) -> Result<usize, HttpError> {
         mut packed = self.turn.receive().await()?
         let result = packed.read(way, into).await()
         self.turn.try_send(packed.move()).drop()
@@ -85,8 +90,8 @@ impl Unpacking {
     }
 }
 
-impl Packed {
-    async fn read{Web}(self: &mut Self, way: Way, into: &mut [u8]) -> Result<usize, HttpError> {
+impl<A: Alloc + Send + Sync> Packed<A> {
+    async fn read{Web}(self: &mut Self, way: Way<A>, into: &mut [u8]) -> Result<usize, HttpError> {
         if self.failed is Some(why) {
             fail why
         }

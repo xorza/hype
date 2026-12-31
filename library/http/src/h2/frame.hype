@@ -1,5 +1,7 @@
 //! What HTTP/2 is sent in, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-4).
 
+use core.alloc.Alloc
+
 /// What a client says first, before its settings.
 pub comptime PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 
@@ -157,7 +159,7 @@ impl FrameHeader {
     }
 
     /// Puts it behind `out`, with room for the frame it starts: that goes out whole, or none of it.
-    pub fn put(self: Self, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+    pub fn put<A: Alloc>(self: Self, out: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         assert(self.length <= PAYLOAD_MAX)
         out.reserve(HEADER_LENGTH + self.length)?
         mut length = [0_u8, 0, 0]
@@ -170,7 +172,7 @@ impl FrameHeader {
 }
 
 /// Puts four bytes behind `out`, the highest first.
-pub fn put_number(out: &mut Vec<u8>, number: u32) -> Result<(), OutOfMemory> {
+pub fn put_number<A: Alloc>(out: &mut Vec<u8, A>, number: u32) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 4>.filled(0)
     number.put_be(&mut bytes)
     out.push_all(&bytes)

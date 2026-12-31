@@ -1,11 +1,12 @@
 //! What has come and is not read.
 
+use core.alloc.Alloc
 use core.cmp.min
 use syntax.{CR, LF}
 
 /// The bytes that have come and are not read.
-pub struct Input {
-    room: Vec<u8>,
+pub struct Input<A: Alloc = Heap> {
+    room: Vec<u8, A>,
     start: usize,
     end: usize,
     /// How many from `start` on have no end of a line.
@@ -21,10 +22,10 @@ pub enum LineError {
     TooLong,
 }
 
-impl Input {
+impl<A: Alloc> Input<A> {
     /// One with a room for so many bytes, as the longest that is read at once.
-    pub fn new(heap: Heap, capacity: usize) -> Result<Input, OutOfMemory> {
-        Ok(Input(room: Vec.filled(heap, capacity, 0)?, start: 0, end: 0, scanned: 0))
+    pub fn new(alloc: A, capacity: usize) -> Result<Input<A>, OutOfMemory> {
+        Ok(Input(room: Vec.filled(alloc, capacity, 0)?, start: 0, end: 0, scanned: 0))
     }
 
     pub fn is_empty(self: &Self) -> bool {

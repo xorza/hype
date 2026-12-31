@@ -1,6 +1,7 @@
 //! What the headers of a block of HTTP/2 say, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.2).
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use error.{HttpError, Malformed}
 use headers.{COUNTED_MORE, Headers, is_value}
 use limits.MessageLimits
@@ -12,19 +13,19 @@ use url.Scheme
 
 /// The headers of one block, put in one by one as HPACK gives them. What is wrong with them is told by who asks what they say, as the
 /// rest of the block is read all the same.
-pub struct Fields {
-    heap: Heap,
+pub struct Fields<A: Alloc = Heap> {
+    alloc: A,
     limits: MessageLimits,
-    method: Option<String>,
-    scheme: Option<String>,
-    authority: Option<String>,
-    path: Option<String>,
-    status: Option<String>,
+    method: Option<String<A>>,
+    scheme: Option<String<A>>,
+    authority: Option<String<A>>,
+    path: Option<String<A>>,
+    status: Option<String<A>>,
     /// Whether a header came, behind which no pseudo-header may stand.
     has_header: bool,
-    headers: Headers,
+    headers: Headers<A>,
     /// Every `cookie`, which may [come in pieces](https://www.rfc-editor.org/rfc/rfc9113#section-8.2.3), joined by `; `.
-    cookie: Option<Vec<u8>>,
+    cookie: Option<Vec<u8, A>>,
     /// Of all that came, a piece of a cookie counted as any other.
     count: usize,
     size: usize,
@@ -58,10 +59,10 @@ comptime OLD: Array<&Str, 5> = [
     "upgrade",
 ]
 
-impl Fields {
-    pub fn new(heap: Heap, limits: MessageLimits) -> Fields {
+impl<A: Alloc> Fields<A> {
+    pub fn new(alloc: A, limits: MessageLimits) -> Fields<A> {
         Fields(
-            heap:,
+            alloc:,
             limits:,
             method: None,
             scheme: None,
@@ -69,7 +70,7 @@ impl Fields {
             path: None,
             status: None,
             has_header: false,
-            headers: Headers.new(heap),
+            headers: Headers.new(alloc),
             cookie: None,
             count: 0,
             size: 0,
@@ -120,7 +121,7 @@ impl Fields {
         if self.has_header || kept is Some(_) {
             fail .Malformed(.BadFirstLine)
         }
-        *kept = Some(String.from(self.heap, value)?)
+        *kept = Some(String.from(self.alloc, value)?)
         Ok(())
     }
 
@@ -144,7 +145,7 @@ impl Fields {
             cookie.push_all(value)?
             cookie.len()
         } else {
-            self.cookie = Some(Vec.from_slice(self.heap, value)?)
+            self.cookie = Some(Vec.from_slice(self.alloc, value)?)
             value.len()
         }
         // As the line that HTTP/1.1 has for it, with its colon.
@@ -155,8 +156,8 @@ impl Fields {
     }
 
     /// The request that they are, whose body is still to come where `has_body` says so.
-    pub fn request(self: Self, has_body: bool) -> Result<Asked, HttpError> {
-        let heap = self.heap
+    pub fn request(self: Self, has_body: bool) -> Result<Asked<A>, HttpError> {
+        let alloc = self.alloc
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -185,13 +186,13 @@ impl Fields {
             Some(authority) => Some(authority.as_str()),
             None => None,
         }
-        let host = host_of(authority, &headers)? else ""
+        let host = host_of(authority, headers.view())? else ""
         if host.is_empty() {
             fail .Malformed(.BadHost)
         }
-        let host = String.from(heap, host)?
-        let waits = expects(&headers)? && has_body
-        let length = length_said(&headers)?
+        let host = String.from(alloc, host)?
+        let waits = expects(headers.view())? && has_body
+        let length = length_said(headers.view())?
         headers.strip_framing()
         Ok(
             Asked(
@@ -207,7 +208,7 @@ impl Fields {
 
     /// The start of the answer that they are, or `None` where they say that it is still to come, by a status below 200 other than
     /// 101, which nobody asked for.
-    pub fn answer(self: Self) -> Result<Option<AnswerHead>, HttpError> {
+    pub fn answer(self: Self) -> Result<Option<AnswerHead<A>>, HttpError> {
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -230,12 +231,12 @@ impl Fields {
             fail .Malformed(.BadInterim)
         }
         let status = Status.new(u16.wrapping_from(code)) else { return Ok(None) }
-        let length = length_said(&headers)?
+        let length = length_said(headers.view())?
         headers.strip_framing()
         Ok(Some(AnswerHead(status:, headers: headers.move(), length:)))
     }
 
-    pub fn trailers(self: Self) -> Result<Headers, HttpError> {
+    pub fn trailers(self: Self) -> Result<Headers<A>, HttpError> {
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -249,7 +250,7 @@ impl Fields {
             fail .Malformed(.BadFirstLine)
         }
         mut headers = whole(headers.move(), cookie.move())?
-        if has_bad_trailer(&headers) {
+        if has_bad_trailer(headers.view()) {
             fail .Malformed(.BadTrailer)
         }
         headers.strip_framing()
@@ -258,7 +259,10 @@ impl Fields {
 }
 
 /// The headers with what the pieces of a cookie are together behind them.
-fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Result<Headers, OutOfMemory> {
+fn whole<A: Alloc>(
+    headers: Headers<A>,
+    cookie: Option<Vec<u8, A>>,
+) -> Result<Headers<A>, OutOfMemory> {
     mut headers = headers.move()
     if &cookie is Some(cookie) {
         headers.push("cookie".as_bytes(), cookie)?

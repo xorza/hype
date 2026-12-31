@@ -2,6 +2,7 @@
 
 use core.alloc.Alloc
 use core.cmp.min
+use core.marker.{Send, Sync}
 use error.HttpError
 use pace.Pace
 use std.clock.{Clock, Duration}
@@ -17,7 +18,7 @@ use web.Web
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
 @must_close
-pub enum Transport { Plain(stream: Stream), Tls(stream: TlsStream) }
+pub enum Transport<A: Alloc = Heap> { Plain(stream: Stream), Tls(stream: TlsStream<A>) }
 
 /// What a server speaks HTTP over.
 @non_exhaustive
@@ -34,17 +35,17 @@ comptime PROTOCOLS: Array<&Str, 2> = [H2, "http/1.1"]
 
 comptime H2 = "h2"
 
-impl Transport {
+impl<A: Alloc + Send + Sync> Transport<A> {
     /// Has the server that `stream` leads to show that it is `name`. `stream` is closed where that fails, or takes longer than `time`.
     pub async fn connect{Web}(
-        heap: Heap,
+        alloc: A,
         stream: Stream,
         config: &ClientConfig,
         name: ServerName,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (stream, config) {
+    ) -> Result<Transport<A>, HttpError> from (stream, config) {
         let tls = TlsStream.connect{Web}(
-            heap,
+            alloc,
             stream.move(),
             config,
             name,
@@ -57,24 +58,25 @@ impl Transport {
     /// Agrees with the client that `stream` leads to on what they speak over. `stream` is closed where that fails, or takes longer than
     /// `time`.
     pub async fn accept{Web}(
-        heap: Heap,
+        alloc: A,
         stream: Stream,
         over: Over,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (stream, over) {
+    ) -> Result<Transport<A>, HttpError> from (stream, over) {
         let config = match over {
             .Plain => return Ok(.Plain(stream.move())),
             .Tls(config) => config,
         }
-        let tls = TlsStream.accept{Web}(heap, stream.move(), config, &PROTOCOLS, time).await()?
+        let tls = TlsStream.accept{Web}(alloc, stream.move(), config, &PROTOCOLS, time).await()?
         Ok(.Tls(tls.move()))
     }
 
     /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
-    pub fn is_of_two(self: &Self, heap: Heap) -> Result<bool, OutOfMemory> {
+    pub fn is_of_two(self: &Self, alloc: A) -> Result<bool, OutOfMemory> {
         match self {
             .Plain(_) => Ok(false),
-            .Tls(stream) => Ok(stream.protocol(heap)? is Some(protocol) && protocol.as_str() == H2),
+            .Tls(stream) =>
+                Ok(stream.protocol(alloc)? is Some(protocol) && protocol.as_str() == H2),
         }
     }
 
@@ -157,10 +159,10 @@ impl Transport {
     }
 
     /// The certificates that the other end showed, each in DER and its own first.
-    pub fn peer_certificates<A: Alloc>(
+    pub fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
         match self {
             .Plain(_) => Ok(Vec.new(alloc)),
             .Tls(stream) => stream.peer_certificates(alloc),

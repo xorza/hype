@@ -2,13 +2,14 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use core.mem.replace
 use core.sync.Atomic
 use end.End
 use error.HttpError
 use h1.reader.Reader
 use h1.writer.Writer
-use headers.Headers
+use headers.{HeaderView, Headers}
 use length.Length
 use message.{Asked, ReplyHead, RequestHead}
 use pace.Pace
@@ -26,13 +27,13 @@ use web.Web
 ///
 /// At a server's end the message that comes is a request, and the one that goes out its answer.
 @must_close
-pub struct Connection {
-    transport: Transport,
+pub struct Connection<A: Alloc = Heap> {
+    transport: Transport<A>,
     end: End,
     /// Who took it out is the one that reads.
-    reading: Channel<Reader>,
+    reading: Channel<Reader<A>, A>,
     /// Who took it out is the one that writes.
-    writing: Channel<Writer>,
+    writing: Channel<Writer<A>, A>,
     /// At which the bodies come.
     pace: Pace,
     standing: Monitor<Standing>,
@@ -60,14 +61,14 @@ enum Written {
     Failed,
 }
 
-impl Connection {
+impl<A: Alloc + Send + Sync> Connection<A> {
     /// `transport` is closed where there is no memory for it.
     pub fn new{Net}(
-        heap: Heap,
-        transport: Transport,
+        alloc: A,
+        transport: Transport<A>,
         end: End,
-    ) -> Result<Connection, OutOfMemory> from (transport, end) {
-        let (reading:, writing:) = turns(heap, end) catch error {
+    ) -> Result<Connection<A>, OutOfMemory> from (transport, end) {
+        let (reading:, writing:) = turns(alloc, end) catch error {
             transport.move().close()
             fail error
         }
@@ -102,7 +103,7 @@ impl Connection {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
-    pub async fn answer{Web}(self: &Self) -> Result<AnswerHead, HttpError> {
+    pub async fn answer{Web}(self: &Self) -> Result<AnswerHead<A>, HttpError> {
         self.read_by(async |reader| {
             loop {
                 if self.standing.look(|standing| standing.written) == .Going {
@@ -144,7 +145,7 @@ impl Connection {
     }
 
     /// The request that starts to come, up to its body.
-    pub async fn request{Web}(self: &Self) -> Result<Asked, HttpError> {
+    pub async fn request{Web}(self: &Self) -> Result<Asked<A>, HttpError> {
         let (limits:, ..) = self.end.serving()
         self.standing.lock(|standing| standing.written = .Going)
         self.pace.restart()
@@ -172,7 +173,7 @@ impl Connection {
     pub async fn reply{Web}(
         self: &Self,
         status: Status,
-        headers: &Headers,
+        headers: HeaderView,
         length: Length,
         first: &[u8],
     ) -> Result<(), HttpError> {
@@ -254,7 +255,10 @@ impl Connection {
     }
 
     /// What `job` gives, which has the reader for so long.
-    async fn in_turn<T>(self: &Self, job: &mut async fn(&mut Reader) -> T) -> Result<T, HttpError> {
+    async fn in_turn<T>(
+        self: &Self,
+        job: &mut async fn(&mut Reader<A>) -> T,
+    ) -> Result<T, HttpError> {
         mut reader = self.reading.receive().await()?
         let result = job(&mut reader).await()
         self.reading.try_send(reader.move()).drop()
@@ -264,7 +268,7 @@ impl Connection {
     /// What `job` gives, which has the turn to read what comes.
     async fn read_by<T>{Web}(
         self: &Self,
-        job: &mut async fn(&mut Reader) -> Result<T, HttpError>,
+        job: &mut async fn(&mut Reader<A>) -> Result<T, HttpError>,
     ) -> Result<T, HttpError> {
         self.in_turn(async |reader| {
             let result = job(reader).await()
@@ -280,7 +284,7 @@ impl Connection {
     /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
     async fn write_by{Clock, Net, Tasks}(
         self: &Self,
-        job: &mut async fn(&mut Writer) -> Result<(), HttpError>,
+        job: &mut async fn(&mut Writer<A>) -> Result<(), HttpError>,
     ) -> Result<(), HttpError> {
         mut writer = self.writing.receive().await()?
         let result = job(&mut writer).await()
@@ -298,12 +302,12 @@ impl Connection {
     }
 
     /// The trailers of the body, which was read to its end.
-    pub async fn trailers(self: &Self, heap: Heap) -> Result<Headers, HttpError> {
+    pub async fn trailers<B: Alloc>(self: &Self, alloc: B) -> Result<Headers<B>, HttpError> {
         let trailers = self.in_turn(async |reader| {
             if !reader.is_body_read() {
                 panic("trailers stand behind the body, which is not read to its end")
             }
-            reader.trailers.copied(heap)
+            reader.trailers.view().copied(alloc)
         }).await()?
         Ok(trailers.move()?)
     }
@@ -316,7 +320,7 @@ impl Connection {
     /// Writes the end of the message.
     pub async fn finish{Clock, Net, Tasks}(
         self: &Self,
-        trailers: Option<&Headers>,
+        trailers: Option<HeaderView>,
     ) -> Result<(), HttpError> {
         self.write_by(async |writer| {
             writer.finish(&self.transport, trailers).await()?
@@ -357,10 +361,10 @@ impl Connection {
         self.transport.peer()
     }
 
-    pub fn peer_certificates<A: Alloc>(
+    pub fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
         self.transport.peer_certificates(alloc)
     }
 
@@ -371,13 +375,13 @@ impl Connection {
 }
 
 /// What the one that reads and the one that writes take out.
-fn turns(
-    heap: Heap,
+fn turns<A: Alloc + Send + Sync>(
+    alloc: A,
     end: End,
-) -> Result<(reading: Channel<Reader>, writing: Channel<Writer>), OutOfMemory> {
-    let reading = Channel<Reader>.new(heap, 1)?
-    reading.try_send(Reader.new(heap, end.message_limits())?).drop()
-    let writing = Channel<Writer>.new(heap, 1)?
-    writing.try_send(Writer.new(heap, end.pace())).drop()
+) -> Result<(reading: Channel<Reader<A>, A>, writing: Channel<Writer<A>, A>), OutOfMemory> {
+    let reading = Channel<Reader<A>>.new(alloc, 1)?
+    reading.try_send(Reader.new(alloc, end.message_limits())?).drop()
+    let writing = Channel<Writer<A>>.new(alloc, 1)?
+    writing.try_send(Writer.new(alloc, end.pace())).drop()
     Ok((reading: reading.move(), writing: writing.move()))
 }

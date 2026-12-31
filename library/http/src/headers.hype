@@ -1,5 +1,6 @@
 //! The headers of a message, and its trailers.
 
+use core.alloc.Alloc
 use core.character.encode
 use core.letter_case.is_same_ascii
 use std.bench.{Bench, hidden}
@@ -13,10 +14,10 @@ use syntax.{is_of_value, is_token, to_lower, trimmed}
 /// byte a character.
 ///
 /// Those of a message that came have none of what `add` refuses: `length` and `host` beside them say what is of use of it.
-export struct Headers {
+export struct Headers<A: Alloc = Heap> {
     /// Each name with its value behind it, one header after another.
-    text: Vec<u8>,
-    fields: Vec<Field>,
+    text: Vec<u8, A>,
+    fields: Vec<Field, A>,
 }
 
 @derive(Copy)
@@ -76,9 +77,60 @@ comptime RESERVED: Array<&Str, 7> = [
     "upgrade",
 ]
 
-impl Headers {
-    export fn new(heap: Heap) -> Headers {
-        Headers(text: Vec.new(heap), fields: Vec.new(heap))
+/// Headers as they are read, whoever's memory they lie in.
+@derive(Copy)
+pub struct HeaderView { text: &[u8], fields: &[Field] }
+
+impl HeaderView {
+    pub comptime NONE: HeaderView = HeaderView(text: &[], fields: &[])
+
+    pub fn iter(self: Self) -> Iter {
+        Iter(headers: self, nth: 0)
+    }
+
+    pub fn is_empty(self: Self) -> bool {
+        self.fields.is_empty()
+    }
+
+    pub fn len(self: Self) -> usize {
+        self.fields.len()
+    }
+
+    pub fn get(self: Self, name: &Str) -> Option<&Str> {
+        for nth in 0..self.len() {
+            let header = self.raw(nth)
+            if header.is_of(name) {
+                return Some(text_in(header.value))
+            }
+        }
+        None
+    }
+
+    pub fn all(self: Self, name: &Str) -> Values from (self, name) {
+        Values(headers: self, nth: 0, name:)
+    }
+
+    pub fn raw(self: Self, nth: usize) -> RawHeader {
+        let field = &self.fields[nth]
+        let value_start = field.start + field.name_length
+        RawHeader(
+            name: &self.text[field.start..value_start],
+            value: &self.text[value_start..field.end()],
+        )
+    }
+
+    /// The same, in memory of its own.
+    pub fn copied<A: Alloc>(self: Self, alloc: A) -> Result<Headers<A>, OutOfMemory> {
+        mut copied = Headers.new(alloc)
+        copied.text.push_all(self.text)?
+        copied.fields.push_all(self.fields)?
+        Ok(copied.move())
+    }
+}
+
+impl<A: Alloc> Headers<A> {
+    export fn new(alloc: A) -> Headers<A> {
+        Headers(text: Vec.new(alloc), fields: Vec.new(alloc))
     }
 
     /// How many there are.
@@ -90,24 +142,22 @@ impl Headers {
         self.fields.is_empty()
     }
 
+    pub fn view(self: &Self) -> HeaderView {
+        HeaderView(text: &self.text, fields: &self.fields)
+    }
+
     /// The value of the first of the name, in whatever case.
     export fn get(self: &Self, name: &Str) -> Option<&Str> {
-        for nth in 0..self.len() {
-            let header = self.raw(nth)
-            if header.is_of(name) {
-                return Some(text_in(header.value))
-            }
-        }
-        None
+        self.view().get(name)
     }
 
     /// The value of each of the name.
     export fn all(self: &Self, name: &Str) -> Values from (self, name) {
-        Values(headers: self, nth: 0, name:)
+        self.view().all(name)
     }
 
     export fn iter(self: &Self) -> Iter {
-        Iter(headers: self, nth: 0)
+        self.view().iter()
     }
 
     /// Adds one behind those that are there.
@@ -147,7 +197,7 @@ impl Headers {
         mut count = 0_usize
         for nth in 0..self.fields.len() {
             let field = self.fields[nth]
-            if is_kept(self.raw(nth)) {
+            if is_kept(self.view().raw(nth)) {
                 let end = field.end()
                 self.text.as_mut_slice().copy_within(field.start..end, text_end)
                 self.fields[count] = Field(
@@ -208,31 +258,12 @@ impl Headers {
     }
 
     /// Puts the values of the name, each of which is a list, to the end of one.
-    pub fn put_lists(self: &Self, name: &Str, out: &mut String) -> Result<(), OutOfMemory> {
+    pub fn put_lists(self: &Self, name: &Str, out: &mut String<A>) -> Result<(), OutOfMemory> {
         for value in self.all(name) {
             out.append(value)?
             out.append(",")?
         }
         Ok(())
-    }
-
-    /// The same, in memory of its own.
-    pub fn copied(self: &Self, heap: Heap) -> Result<Headers, OutOfMemory> {
-        mut copied = Headers.new(heap)
-        for nth in 0..self.len() {
-            let header = self.raw(nth)
-            copied.push(header.name, header.value)?
-        }
-        Ok(copied.move())
-    }
-
-    pub fn raw(self: &Self, nth: usize) -> RawHeader {
-        let field = &self.fields[nth]
-        let value_start = field.start + field.name_length
-        RawHeader(
-            name: &self.text[field.start..value_start],
-            value: &self.text[value_start..field.end()],
-        )
     }
 }
 
@@ -268,7 +299,7 @@ pub fn is_value(bytes: &[u8]) -> bool {
 }
 
 /// The headers in their order.
-export struct Iter { headers: &Headers, nth: usize }
+export struct Iter { headers: HeaderView, nth: usize }
 
 impl Iterator for Iter {
     type Item = Header
@@ -284,7 +315,7 @@ impl Iterator for Iter {
 }
 
 /// The values of the headers of one name.
-export struct Values { headers: &Headers, nth: usize, name: &Str }
+export struct Values { headers: HeaderView, nth: usize, name: &Str }
 
 impl Iterator for Values {
     type Item = &Str

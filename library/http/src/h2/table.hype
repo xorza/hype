@@ -1,5 +1,6 @@
 //! The headers that both ends of a connection remember, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541#section-2.3).
 
+use core.alloc.Alloc
 use core.cmp.min
 use h2.static_table.STATIC_TABLE
 use headers.COUNTED_MORE
@@ -10,11 +11,11 @@ pub comptime TABLE_MAX = 4096_usize
 comptime ENTRY_COUNT_MAX: usize = TABLE_MAX / COUNTED_MORE
 
 /// The headers of one direction that were sent last, up to a size.
-pub struct Table {
+pub struct Table<A: Alloc = Heap> {
     /// The names and values of `entries`, one behind another, the oldest first. Before them may stand what is gone.
-    text: Vec<u8>,
+    text: Vec<u8, A>,
     /// A ring, whose oldest is the one at `first`.
-    entries: Vec<Entry>,
+    entries: Vec<Entry, A>,
     first: usize,
     count: usize,
     size: usize,
@@ -44,13 +45,13 @@ impl Entry {
     }
 }
 
-impl Table {
-    pub fn new(heap: Heap) -> Result<Table, OutOfMemory> {
+impl<A: Alloc> Table<A> {
+    pub fn new(alloc: A) -> Result<Table<A>, OutOfMemory> {
         Ok(
             Table(
-                text: Vec.new(heap),
+                text: Vec.new(alloc),
                 entries: Vec.filled(
-                    heap,
+                    alloc,
                     ENTRY_COUNT_MAX,
                     Entry(start: 0, name_length: 0, value_length: 0),
                 )?,

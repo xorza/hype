@@ -5,8 +5,10 @@
 use answer_head.AnswerHead
 use client.{Answer, Client, Exchange}
 use compress.deflate.Format
+use core.alloc.Alloc
 use core.cmp.min
-use core.marker.Send
+use core.failing_alloc.FailingAlloc
+use core.marker.{Send, Sync}
 use core.sync.Mutex
 use error.{HttpError, Malformed}
 use headers.Headers
@@ -55,7 +57,7 @@ fn met<R: Send>{Random, Tasks}(
                 }
             },
             async || {
-                let client = Client.new(heap, &config, limits)
+                let client = Client.new(heap, heap, &config, limits)
                 let result = job{Web}(&client).await()
                 client.move().close()
                 result
@@ -69,6 +71,59 @@ fn met<R: Send>{Random, Tasks}(
 
 fn url(heap: Heap, text: &Str) -> Url {
     Url.parse(heap, text) catch error { panic("`${text}`: ${error}") }
+}
+
+/// Has a server say `hello`, with all of it in the memory of the client.
+async fn hello<A: Alloc + Send + Sync>{Web}(alloc: A, client: &Client<A>) -> Result<(), HttpError> {
+    let url = Url.parse(alloc, "http://a/") catch _ { fail .OutOfMemory }
+    let answer = client.get(&url).await()?
+    let body = answer.body.read_all(alloc, 100).await()
+    answer.move().close()
+    let body = body.move()?
+    assert(body.as_slice() == "hello".as_bytes())
+    Ok(())
+}
+
+test "what a client and its answers hold is of the allocator that it is given" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let trust = Trust.of(Authorities.new(heap))
+    let config = ClientConfig.new(heap, &trust)
+    mut run_count = 0_usize
+    FailingAlloc.each(heap, |alloc| {
+        run_count += 1
+        mut said: Result<(), HttpError> = Ok(())
+        there(
+            at_home(
+                heap,
+                CALM,
+                80,
+                async |listener| served(
+                    heap,
+                    listener,
+                    .Plain,
+                    ServerLimits(),
+                    async |request| request
+                        .move()
+                        .answer(Status.OK, "hello".as_bytes()).await()
+                        .drop(),
+                    async |_| {
+                        let client = Client.new(heap, alloc, &config, ClientLimits())
+                        said = hello(alloc, &client).await()
+                        client.move().close()
+                        Ok(())
+                    },
+                ).await(),
+            ),
+        )
+        if said is Err(error) {
+            assert(error == .OutOfMemory)
+            fail OutOfMemory()
+        }
+        Ok(())
+    })
+    // Two where nothing is asked of the allocator.
+    assert(run_count > 2)
 }
 
 /// What a client made of an answer.
@@ -610,7 +665,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
                     },
                     async |_| {
                         let config = ClientConfig.new(heap, &trust)
-                        let client = Client.new(heap, &config, ClientLimits())
+                        let client = Client.new(heap, heap, &config, ClientLimits())
                         mut headers = Headers.new(heap)
                         for name in &["authorization", "cookie", "proxy-authorization", "other"] {
                             assert(headers.add(*name, "s") is Ok(_))
@@ -956,7 +1011,7 @@ test "a request that is stopped takes no connection from another" fn{Random, Tas
                 }
             },
             async || {
-                let client = Client.new(heap, &config, ClientLimits())
+                let client = Client.new(heap, heap, &config, ClientLimits())
                 for is_last in &[false, true] {
                     let both = Tasks.join(
                         async || text_at(heap, &client, "http://a/").await(),
@@ -1474,7 +1529,7 @@ fn by_port{Random, Tasks}(
             async |_| {
                 let trust = Trust.of(Authorities.new(heap))
                 let config = ClientConfig.new(heap, &trust)
-                let client = Client.new(heap, &config, limits)
+                let client = Client.new(heap, heap, &config, limits)
                 let done = job{Web}(&client).await()
                 client.move().close()
                 done

@@ -1,5 +1,6 @@
 //! Where a request goes.
 
+use core.alloc.Alloc
 use core.number.Parse
 use std.log.logged.Logged
 use std.net.address.Ip
@@ -10,10 +11,10 @@ use syntax.{ByteSet, PATH, QUERY, decimal, is_escaped}
 ///
 /// What a browser would mend is an error, as a space or a character that is not ASCII, which stands as `%20`. The path is
 /// the one written, with each `..` and each `%2F` in it.
-export struct Url {
-    pub origin: Origin,
+export struct Url<A: Alloc = Heap> {
+    pub origin: Origin<A>,
     /// The path, and the query behind a `?`.
-    target: String,
+    target: String<A>,
 }
 
 /// It stays these two, which are all that HTTP goes by.
@@ -21,13 +22,20 @@ export struct Url {
 export enum Scheme { Http, Https }
 
 /// Whom a request goes to. A connection to one is good for each `Url` of the same.
-@derive(Eq)
-pub struct Origin {
+pub struct Origin<A: Alloc = Heap> {
     pub scheme: Scheme,
     /// A name in lower case, or an address without its brackets.
-    pub host: String,
+    pub host: String<A>,
     pub port: u16,
 }
+
+/// An `Origin` as it is read, whoever's memory it lies in.
+@derive(Copy, Eq)
+pub struct OriginView { pub scheme: Scheme, pub host: &Str, pub port: u16 }
+
+/// A `Url` as it is read, whoever's memory it lies in.
+@derive(Copy)
+pub struct UrlView { pub origin: OriginView, pub target: &Str }
 
 /// Why a text is no `Url`.
 @non_exhaustive
@@ -76,55 +84,24 @@ impl Scheme {
     }
 }
 
-impl Url {
-    export fn parse(heap: Heap, text: &Str) -> Result<Url, UrlError> {
+impl<A: Alloc> Url<A> {
+    export fn parse(alloc: A, text: &Str) -> Result<Url<A>, UrlError> {
         let parts = Parts.of(text)
         let scheme = parts.scheme else { fail .NoScheme }
         let scheme = Scheme.of(scheme) else { fail .UnknownScheme }
-        let origin = parse_origin(heap, scheme, parts.authority else { fail .BadHost })?
-        let target = target_of(heap, parts.path, parts.query, parts.fragment)?
+        let origin = parse_origin(alloc, scheme, parts.authority else { fail .BadHost })?
+        let target = target_of(alloc, parts.path, parts.query, parts.fragment)?
         Ok(Url(origin: origin.move(), target: target.move()))
     }
 
     /// The `Url` that `reference` is in a document at this one, `../a`, `/a?b` or a whole one, with each `.` and `..` of its path
     /// followed.
-    export fn join(self: &Self, heap: Heap, reference: &Str) -> Result<Url, UrlError> {
-        let parts = Parts.of(reference)
-        let scheme = match parts.scheme {
-            Some(name) => Scheme.of(name) else { fail .UnknownScheme },
-            None => self.origin.scheme,
-        }
-        if parts.authority is None && parts.scheme is Some(_) {
-            fail .BadHost
-        }
-        // One that starts with `//` names no machine.
-        let (before: base_path, after: base_query) = split_at_first(self.target(), "?")
-        let origin = match parts.authority {
-            Some(authority) => parse_origin(heap, scheme, authority)?,
-            None => self.origin.copied(heap)?,
-        }
-        mut path = String.new(heap)
-        mut query = parts.query
-        if parts.authority is None && !parts.path.starts_with("/") {
-            if parts.path.is_empty() {
-                path.append(base_path)?
-                if query is None {
-                    query = base_query
-                }
-            } else {
-                let folder = base_path.rfind("/") else { panic("a path starts with a `/`") }
-                path.append(&base_path[..folder + 1])?
-            }
-        }
-        path.append(parts.path)?
-        let path = if parts.path.is_empty() { path.move() } else { without_dots(heap, &path)? }
-        let target = target_of(heap, &path, query, parts.fragment)?
-        Ok(Url(origin: origin.move(), target: target.move()))
+    export fn join<B: Alloc>(self: &Self, alloc: B, reference: &Str) -> Result<Url<B>, UrlError> {
+        self.view().join(alloc, reference)
     }
 
-    /// The same, in memory of its own.
-    pub fn copied(self: &Self, heap: Heap) -> Result<Url, OutOfMemory> {
-        Ok(Url(origin: self.origin.copied(heap)?, target: String.from(heap, &self.target)?))
+    pub fn view(self: &Self) -> UrlView {
+        UrlView(origin: self.origin.view(), target: &self.target)
     }
 
     export fn scheme(self: &Self) -> Scheme {
@@ -146,23 +123,67 @@ impl Url {
     }
 }
 
-/// The text it is of, but for what is left out. One that names the scheme's own port does not show it.
-impl Show for Url {
-    fn show(self: &Self, out: &mut Writer) {
-        out.write("${self.origin.scheme.name()}://${self.origin}${self.target}")
+impl UrlView {
+    /// As `Url.join`.
+    pub fn join<A: Alloc>(self: Self, alloc: A, reference: &Str) -> Result<Url<A>, UrlError> {
+        let parts = Parts.of(reference)
+        let scheme = match parts.scheme {
+            Some(name) => Scheme.of(name) else { fail .UnknownScheme },
+            None => self.origin.scheme,
+        }
+        if parts.authority is None && parts.scheme is Some(_) {
+            fail .BadHost
+        }
+        // One that starts with `//` names no machine.
+        let (before: base_path, after: base_query) = split_at_first(self.target, "?")
+        let origin = match parts.authority {
+            Some(authority) => parse_origin(alloc, scheme, authority)?,
+            None => self.origin.copied(alloc)?,
+        }
+        mut path = String.new(alloc)
+        mut query = parts.query
+        if parts.authority is None && !parts.path.starts_with("/") {
+            if parts.path.is_empty() {
+                path.append(base_path)?
+                if query is None {
+                    query = base_query
+                }
+            } else {
+                let folder = base_path.rfind("/") else { panic("a path starts with a `/`") }
+                path.append(&base_path[..folder + 1])?
+            }
+        }
+        path.append(parts.path)?
+        let path = if parts.path.is_empty() { path.move() } else { without_dots(alloc, &path)? }
+        let target = target_of(alloc, &path, query, parts.fragment)?
+        Ok(Url(origin: origin.move(), target: target.move()))
     }
 }
 
-impl Origin {
-    pub fn copied(self: &Self, heap: Heap) -> Result<Origin, OutOfMemory> {
-        Ok(Origin(scheme: self.scheme, host: String.from(heap, &self.host)?, port: self.port))
+/// The text it is of, but for what is left out. One that names the scheme's own port does not show it.
+impl<A: Alloc> Show for Url<A> {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.origin.scheme.name()}://${self.origin.view()}${self.target}")
+    }
+}
+
+impl<A: Alloc> Origin<A> {
+    pub fn view(self: &Self) -> OriginView {
+        OriginView(scheme: self.scheme, host: &self.host, port: self.port)
+    }
+}
+
+impl OriginView {
+    /// The same, in memory of its own.
+    pub fn copied<A: Alloc>(self: Self, alloc: A) -> Result<Origin<A>, OutOfMemory> {
+        Ok(Origin(scheme: self.scheme, host: String.from(alloc, self.host)?, port: self.port))
     }
 }
 
 /// The machine, and its port unless it is the scheme's own: what a request says in `host`.
-impl Show for Origin {
+impl Show for OriginView {
     fn show(self: &Self, out: &mut Writer) {
-        if self.host.as_str().contains(":") {
+        if self.host.contains(":") {
             out.write("[${self.host}]")
         } else {
             out.write("${self.host}")
@@ -230,12 +251,16 @@ fn is_scheme(text: &Str) -> bool {
 comptime HOST_LENGTH_MAX = 254_usize
 
 /// Whom the part between `//` and the path names.
-fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result<Origin, UrlError> {
+fn parse_origin<A: Alloc>(
+    alloc: A,
+    scheme: Scheme,
+    authority: &Str,
+) -> Result<Origin<A>, UrlError> {
     let machine = Machine.of(authority)?
     let host = match machine.host {
         // One address has one text, so one server is one origin.
-        .Address(ip) => String.from(heap, ip)?,
-        .Name(name) => name.to_ascii_lower(heap)?,
+        .Address(ip) => String.from(alloc, ip)?,
+        .Name(name) => name.to_ascii_lower(alloc)?,
     }
     Ok(Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?))
 }
@@ -295,16 +320,16 @@ fn parse_port(scheme: Scheme, text: Option<&Str>) -> Result<u16, UrlError> {
 }
 
 /// What a request asks a server for, once each part has only what may stand there.
-fn target_of(
-    heap: Heap,
+fn target_of<A: Alloc>(
+    alloc: A,
     path: &Str,
     query: Option<&Str>,
     fragment: Option<&Str>,
-) -> Result<String, UrlError> {
+) -> Result<String<A>, UrlError> {
     check(path, &PATH)?
     check(query else "", &QUERY)?
     check(fragment else "", &QUERY)?
-    mut target = String.new(heap)
+    mut target = String.new(alloc)
     if path.is_empty() {
         target.append("/")?
     }
@@ -324,8 +349,8 @@ fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
 
 /// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
 /// [5.2.4](https://www.rfc-editor.org/rfc/rfc3986#section-5.2.4).
-fn without_dots(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
-    mut kept = Vec<&Str>.new(heap)
+fn without_dots<A: Alloc>(alloc: A, path: &Str) -> Result<String<A>, OutOfMemory> {
+    mut kept = Vec<&Str>.new(alloc)
     mut ends_in_folder = false
     // What stands before the first `/` is empty.
     mut parts = path.split("/")
@@ -334,7 +359,7 @@ fn without_dots(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
         ends_in_folder = part == "." || part == ".."
         if part == ".." { kept.pop().drop() } else if part != "." { kept.push(part)? }
     }
-    mut text = String.new(heap)
+    mut text = String.new(alloc)
     for part in kept.iter() {
         text.append("/${*part}")?
     }

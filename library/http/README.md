@@ -16,7 +16,7 @@ use tls.trust.Trust
 
 let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
-let client = Client.new{Net}(heap, &config, ClientLimits())
+let client = Client.new{Net}(heap, heap, &config, ClientLimits())
 defer client.move().close{Net}()
 let url = Url.parse(heap, "https://example.com/")?
 let answer = client.get{Clock, Net, Random, Tasks}(&url).await()?
@@ -65,6 +65,7 @@ let signals = Signals.listen()
 defer signals.move().close{Signals}()
 serve{Clock, Net, Random, Tasks}(
     heap,
+    heap,
     &listener,
     .Tls(&config),
     ServerLimits(),
@@ -83,6 +84,7 @@ serve{Clock, Net, Random, Tasks}(
 ).await()?
 ```
 
+- **The second `heap` is the allocator of what the connections and their requests hold**, as is that of `Client.new`. Any that threads may share does.
 - **`Over.Plain` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.
 - **The listener is one of `Net.listen` or of `Net.listen_at`**, by which a proxy of the same machine asks over a path, and `request.peer()` says which it was.
 - **It goes on until the closure before the handler ends**, here by a request to stop. Then it takes no more connections, gives the requests that are there 30 s

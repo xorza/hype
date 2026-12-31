@@ -117,6 +117,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
 
     let client = Client.new{Net}(
         heap,
+        heap,
         &config,
         ClientLimits(packing: if line.unpack { Packing.Any } else { Packing.AsSent }),
     )

@@ -1,14 +1,15 @@
 //! What a request and its answer are made of, in whichever version.
 
+use core.alloc.Alloc
 use date.HttpDate
 use error.Malformed
-use headers.Headers
+use headers.{HeaderView, Headers}
 use length.Length
 use method.Method
 use status.Status
 use std.time.Time
 use syntax.decimal
-use url.{Machine, Scheme, Url}
+use url.{Machine, Scheme, UrlView}
 
 /// What a request starts with.
 pub struct RequestHead {
@@ -17,7 +18,7 @@ pub struct RequestHead {
     pub target: &Str,
     /// Whom it is for, as `host` says it.
     pub host: &Str,
-    pub headers: &Headers,
+    pub headers: HeaderView,
     /// Whether the answer may come packed, for which `accept-encoding` stands behind the headers.
     pub takes_packed: bool,
     pub length: Length,
@@ -30,16 +31,16 @@ impl RequestHead {
     /// One for `url`, whose machine is `host` as text.
     pub fn new(
         method: Method,
-        url: &Url,
+        url: UrlView,
         host: &Str,
-        headers: &Headers,
+        headers: HeaderView,
         takes_packed: bool,
         length: Length,
     ) -> RequestHead from (url, host, headers) {
         RequestHead(
             method:,
             scheme: url.origin.scheme,
-            target: url.target(),
+            target: url.target,
             host:,
             headers:,
             takes_packed:,
@@ -56,7 +57,7 @@ impl RequestHead {
 /// What an answer starts with.
 pub struct ReplyHead {
     pub status: Status,
-    pub headers: &Headers,
+    pub headers: HeaderView,
     pub length: Length,
     pub now: Time,
 }
@@ -95,11 +96,11 @@ impl ReplyHead {
 }
 
 /// A request, up to its body.
-pub struct Asked {
+pub struct Asked<A: Alloc = Heap> {
     pub method: Method,
-    pub target: String,
-    pub host: String,
-    pub headers: Headers,
+    pub target: String<A>,
+    pub host: String<A>,
+    pub headers: Headers<A>,
     /// How long the headers said that the body is.
     pub length: Option<u64>,
     /// Whether the body comes only once this end has said that it reads it.
@@ -110,7 +111,7 @@ pub struct Asked {
 pub comptime PIECE_MAX = 16_384_usize
 
 /// Whether trailers have one that is of use only before the body.
-pub fn has_bad_trailer(trailers: &Headers) -> bool {
+pub fn has_bad_trailer(trailers: HeaderView) -> bool {
     for name in &["content-length", "transfer-encoding", "host"] {
         if trailers.get(*name) is Some(_) {
             return true
@@ -120,7 +121,7 @@ pub fn has_bad_trailer(trailers: &Headers) -> bool {
 }
 
 /// How long the headers say that the body is, where they say so.
-pub fn length_said(headers: &Headers) -> Result<Option<u64>, Malformed> {
+pub fn length_said(headers: HeaderView) -> Result<Option<u64>, Malformed> {
     mut lengths = headers.all("content-length")
     let length = lengths.next() else { return Ok(None) }
     if lengths.next() is Some(_) || length.contains(",") {
@@ -130,7 +131,7 @@ pub fn length_said(headers: &Headers) -> Result<Option<u64>, Malformed> {
 }
 
 /// Whether the client wants to be told that its body is read, before it sends that.
-pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
+pub fn expects(headers: HeaderView) -> Result<bool, Malformed> {
     let expected = headers.get("expect") else { return Ok(false) }
     if !expected.eq_ignoring_ascii_case("100-continue") {
         fail .UnknownExpectation
@@ -141,7 +142,7 @@ pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
 /// Whom a request is for, as what stands before its headers names it or they do, which say one thing: `None` where neither does.
 pub fn host_of(
     named: Option<&Str>,
-    headers: &Headers,
+    headers: HeaderView,
 ) -> Result<Option<&Str>, Malformed> from (named, headers) {
     mut hosts = headers.all("host")
     let said = hosts.next()

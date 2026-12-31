@@ -2,8 +2,10 @@
 
 use answer_head.{AnswerHead, moved_to}
 use body.Body
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use error.HttpError
-use headers.Headers
+use headers.{HeaderView, Headers}
 use length.Length
 use limits.ClientLimits
 use message.{PIECE_MAX, RequestHead}
@@ -17,46 +19,48 @@ use std.random.Random
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
 use unpacking.PackedBy
-use url.Url
+use url.{Url, UrlView}
 use way.Way
 use web.Web
 
 /// Whom requests are asked of. It keeps the connections that they went over for those that come after, so a program has one,
-/// and lends it to each task that asks.
+/// and lends it to each task that asks. What it and its answers hold is on its allocator.
 @must_close
-export struct Client { heap: Heap, limits: ClientLimits, pool: Pool }
+export struct Client<A: Alloc = Heap> { alloc: A, limits: ClientLimits, pool: Pool<A> }
 
 /// What came back. A status that tells of a failure is one as any other.
 @must_close
-export struct Answer {
+export struct Answer<A: Alloc = Heap> {
     export status: Status,
-    export headers: Headers,
+    export headers: Headers<A>,
     /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
     export length: Option<u64>,
-    export body: Body,
+    export body: Body<A>,
 }
 
 /// A request whose body is written piece by piece, and its answer. One task may write as another reads, and what a server
 /// answers before it has read all is there at once.
 @must_close
-export struct Exchange { body: Body }
+export struct Exchange<A: Alloc = Heap> { body: Body<A> }
 
-impl Client {
-    /// A client that takes a server of https to be who it says where `config` does.
+impl<A: Alloc + Send + Sync> Client<A> {
+    /// A client that takes a server of https to be who it says where `config` does. `heap` is for what it asks of `Net`, and `alloc` for
+    /// all else.
     export fn new{Net}(
         heap: Heap,
+        alloc: A,
         config: &ClientConfig,
         limits: ClientLimits,
-    ) -> Client from (Net, config) {
-        Client(heap:, limits:, pool: Pool.new(heap, config, limits))
+    ) -> Client<A> from (Net, alloc, config) {
+        Client(alloc:, limits:, pool: Pool.new(heap, alloc, config, limits))
     }
 
     /// What the server gives for `url`.
-    export async fn get{Clock, Net, Random, Tasks}(
+    export async fn get<B: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
-        url: &Url,
-    ) -> Result<Answer, HttpError> {
-        self.send(.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
+        url: &Url<B>,
+    ) -> Result<Answer<A>, HttpError> {
+        self.follow(.Get, url.view(), HeaderView.NONE, "".as_bytes()).await()
     }
 
     /// Sends a request with the whole of its body, which may be empty, and gives the answer once it starts to come.
@@ -69,27 +73,37 @@ impl Client {
     ///
     /// A request that may be asked twice is, where the connection it went over had ended before it came to the server, and any that
     /// the server says it has not looked at.
-    export async fn send{Clock, Net, Random, Tasks}(
+    export async fn send<B: Alloc, C: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
         method: Method,
-        url: &Url,
-        headers: &Headers,
+        url: &Url<B>,
+        headers: &Headers<C>,
         body: &[u8],
-    ) -> Result<Answer, HttpError> {
+    ) -> Result<Answer<A>, HttpError> {
+        self.follow(method, url.view(), headers.view(), body).await()
+    }
+
+    async fn follow{Web}(
+        self: &Self,
+        method: Method,
+        url: UrlView,
+        headers: HeaderView,
+        body: &[u8],
+    ) -> Result<Answer<A>, HttpError> {
         mut method = method
         mut body = body
         // What a redirect left of the two.
-        mut moved: Option<(url: Url, headers: Headers)> = None
+        mut moved: Option<(url: Url<A>, headers: Headers<A>)> = None
         let unpacks = self.limits.packing == .Any && may_ask_for_packed(method, headers)
         for _ in 0..=self.limits.redirect_count_max {
             let (url:, headers:) = match &moved {
-                Some((url:, headers:)) => (url:, headers:),
+                Some((url:, headers:)) => (url: url.view(), headers: headers.view()),
                 None => (url:, headers:),
             }
             let answer = self.send_once(method, url, headers, unpacks, body).await()?
-            let next = match moved_to(self.heap, url, answer.status, &answer.headers) {
+            let next = match moved_to(self.alloc, url, answer.status, answer.headers.view()) {
                 Ok(None) => return Ok(
-                    if unpacks { answer.move().unpacked(self.heap)? } else { answer.move() },
+                    if unpacks { answer.move().unpacked(self.alloc)? } else { answer.move() },
                 ),
                 Ok(Some(next)) => next.move(),
                 Err(error) => {
@@ -97,7 +111,7 @@ impl Client {
                     fail error
                 },
             }
-            mut headers = headers.copied(self.heap) catch _ {
+            mut headers = headers.copied(self.alloc) catch _ {
                 answer.move().close()
                 fail .OutOfMemory
             }
@@ -113,7 +127,7 @@ impl Client {
                     headers.remove(*name)
                 }
             }
-            if next.origin != url.origin {
+            if next.origin.view() != url.origin {
                 for name in &["authorization", "cookie", "proxy-authorization"] {
                     headers.remove(*name)
                 }
@@ -126,16 +140,17 @@ impl Client {
 
     /// Starts a request whose body is written after, `length` bytes of it. What comes back is the answer, a redirect too, as the
     /// body is gone.
-    export async fn start{Clock, Net, Random, Tasks}(
+    export async fn start<B: Alloc, C: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
         method: Method,
-        url: &Url,
-        headers: &Headers,
+        url: &Url<B>,
+        headers: &Headers<C>,
         length: Length,
-    ) -> Result<Exchange, HttpError> {
-        let host = String.from(self.heap, &url.origin)?
-        let head = RequestHead.new(method, url, &host, headers, false, length)
-        let held = self.pool.connection(&url.origin, .Any).await()?
+    ) -> Result<Exchange<A>, HttpError> {
+        let url = url.view()
+        let host = String.from(self.alloc, url.origin)?
+        let head = RequestHead.new(method, url, &host, headers.view(), false, length)
+        let held = self.pool.connection(url.origin, .Any).await()?
         let stream = Body.new(.Held(held.move()))
         let asked = stream.way().ask(&head, "".as_bytes()).await()
         asked catch error {
@@ -154,21 +169,21 @@ impl Client {
     async fn send_once{Web}(
         self: &Self,
         method: Method,
-        url: &Url,
-        headers: &Headers,
+        url: UrlView,
+        headers: HeaderView,
         takes_packed: bool,
         body: &[u8],
-    ) -> Result<Answer, HttpError> {
-        let host = String.from(self.heap, &url.origin)?
+    ) -> Result<Answer<A>, HttpError> {
+        let host = String.from(self.alloc, url.origin)?
         let length = Length.Known(u64.from(body.len()))
         let head = RequestHead.new(method, url, &host, headers, takes_packed, length)
         mut choice = Choice.Any
         mut again_count = 0_usize
         loop {
-            let held = self.pool.connection(&url.origin, choice).await()?
+            let held = self.pool.connection(url.origin, choice).await()?
             let is_worn = held.is_worn
             let stream = Body.new(.Held(held.move()))
-            let error = match ask(self.heap, stream.way(), &head, body).await() {
+            let error = match ask(self.alloc, stream.way(), &head, body).await() {
                 Ok(head) => {
                     let AnswerHead(status:, headers:, length:) = head.move()
                     return Ok(
@@ -192,7 +207,7 @@ impl Client {
     }
 }
 
-impl Answer {
+impl<A: Alloc + Send + Sync> Answer<A> {
     /// Ends it, read or not. It neither waits nor fails. The connection is kept where the body was read to its end.
     export fn close{Net}(self: Self) {
         let Answer(body:, ..) = self.move()
@@ -201,8 +216,8 @@ impl Answer {
 
     /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several. It is closed
     /// where there is no memory for that.
-    fn unpacked{Net}(self: Self, heap: Heap) -> Result<Answer, OutOfMemory> {
-        let packing = packing_of(&self.headers) else { return Ok(self.move()) }
+    fn unpacked{Net}(self: Self, alloc: A) -> Result<Answer<A>, OutOfMemory> {
+        let packing = packing_of(self.headers.view()) else { return Ok(self.move()) }
         let Answer(status:, headers:, body:, ..) = self.move()
         mut headers = headers.move()
         headers.remove("content-encoding")
@@ -211,7 +226,7 @@ impl Answer {
                 status:,
                 headers: headers.move(),
                 length: None,
-                body: body.move().unpacked(heap, packing)?,
+                body: body.move().unpacked(alloc, packing)?,
             ),
         )
     }
@@ -231,9 +246,9 @@ comptime LEFT_TIME: Duration = Duration.from_ms(100)
 /// How often a request is sent again, as it did not come to the server or was refused unseen.
 comptime AGAIN_COUNT_MAX = 3_usize
 
-impl Exchange {
+impl<A: Alloc + Send + Sync> Exchange<A> {
     /// What is answered, behind what `answer` gives.
-    export fn body(self: &Self) -> &Body {
+    export fn body(self: &Self) -> &Body<A> {
         &self.body
     }
 
@@ -251,18 +266,18 @@ impl Exchange {
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with{Clock, Net, Tasks}(
+    export async fn finish_with<B: Alloc>{Clock, Net, Tasks}(
         self: &Self,
-        trailers: &Headers,
+        trailers: &Headers<B>,
     ) -> Result<(), HttpError> {
-        self.body.way().finish(Some(trailers)).await()
+        self.body.way().finish(Some(trailers.view())).await()
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
     export async fn answer{Clock, Net, Random, Tasks}(
         self: &Self,
-    ) -> Result<AnswerHead, HttpError> {
+    ) -> Result<AnswerHead<A>, HttpError> {
         self.body.way().answer().await()
     }
 
@@ -274,12 +289,12 @@ impl Exchange {
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask{Web}(
-    heap: Heap,
-    way: Way,
+async fn ask<A: Alloc + Send + Sync>{Web}(
+    alloc: A,
+    way: Way<A>,
     head: &RequestHead,
     body: &[u8],
-) -> Result<AnswerHead, HttpError> {
+) -> Result<AnswerHead<A>, HttpError> {
     if body.len() <= PIECE_MAX {
         let written = match way.ask(head, body).await() {
             Ok(_) => way.finish(None).await(),
@@ -292,7 +307,7 @@ async fn ask{Web}(
         })
     }
     way.ask(head, "".as_bytes()).await()?
-    let refused = Channel<()>.new(heap, 0)?
+    let refused = Channel<()>.new(alloc, 0)?
     let (left: written, right: answer) = Tasks.join(
         async || Tasks.race(
             async || write_rest(way, body).await(),
@@ -314,19 +329,22 @@ async fn ask{Web}(
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest{Web}(way: Way, rest: &[u8]) -> Result<(), HttpError> {
+async fn write_rest<A: Alloc + Send + Sync>{Web}(
+    way: Way<A>,
+    rest: &[u8],
+) -> Result<(), HttpError> {
     way.write(rest).await()?
     way.finish(None).await()
 }
 
 /// Whether an answer that comes packed is what the program asked for. A `Head` tells of what a `Get` as the program's own gives, and the
 /// bytes that a `range` counts are those that are sent.
-fn may_ask_for_packed(method: Method, headers: &Headers) -> bool {
+fn may_ask_for_packed(method: Method, headers: HeaderView) -> bool {
     method != .Head && headers.get("accept-encoding") is None && headers.get("range") is None
 }
 
 /// How the body is packed, where it is so once and in a way that is known here.
-fn packing_of(headers: &Headers) -> Option<PackedBy> {
+fn packing_of(headers: HeaderView) -> Option<PackedBy> {
     mut codings = headers.all("content-encoding")
     let first = codings.next()?
     if codings.next() is Some(_) {

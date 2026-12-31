@@ -40,7 +40,7 @@ fn met{Random, Tasks}(
         let over = if is_two { Over.Tls(&known) } else { Over.Plain }
         served(heap, listener, over, limits, handler, async |_| {
             let config = ClientConfig.new(heap, &trust)
-            let client = Client.new(heap, &config, ClientLimits())
+            let client = Client.new(heap, heap, &config, ClientLimits())
             let address = if is_two { "https://a/" } else { "http://a/" }
             let url = Url.parse(heap, address) catch why { panic("${why}") }
             let done = job{Web}(&client, &url).await()

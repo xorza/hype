@@ -17,7 +17,6 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
   - What a derived trait reads into a type of the program's, by `Decode` or `Args`. That type names its allocator itself, so the trait would need it as a type parameter, in each derive and each bound of every program.
   - The settings of `tls`, as `ClientConfig`, `ServerConfig` and `Trust`, and the sessions that they keep. One value of them serves every connection, on any thread, and outlives each.
   - What is never given back, for a reference that is `from static`, as the texts of `GivenEnv`. An arena would end under them.
-  - What a connection of `http` holds, until it is [converted](../docs/proposals/allocation-failure.md) as that of `tls` is.
 - **A type with an allocator writes `impl<A: Alloc> Eq for Entry<A> { }` and no `@derive(Eq)`**, which would ask `Eq` of the allocator too.
 - **An `unsafe impl` of `Send` or `Sync` asks the same of the allocator**, as whoever shares the type asks it for memory.
 - **What an implementation gives out, to be given back to it, keeps a reference to it**, as a `File`, each socket and a `Child` do, and as a connection of a database of a package's own is to. What is only read, as an `Instant` or an `Address`, keeps none. The compiler does not hold a type to it, as a file's number is a number to it.

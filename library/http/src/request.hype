@@ -2,6 +2,7 @@
 
 use body.Body
 use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use error.HttpError
 use headers.Headers
 use length.Length
@@ -19,29 +20,29 @@ use web.Web
 /// What a client asks, which is answered through it: whole by `answer`, or piece by piece by `start`. One that is closed with
 /// no answer ends the connection, or its stream of HTTP/2, by which the client knows that there is none.
 @must_close
-export struct Request {
+export struct Request<A: Alloc = Heap> {
     export method: Method,
     /// The path as it was sent, neither decoded nor shortened, with the query behind a `?`. A request for what the server can
     /// do has a `*`.
-    export target: String,
+    export target: String<A>,
     /// The machine that the client means, and its port where it names one, as its header `host` or the first line says. It is
     /// empty where a request of HTTP/1.0 does not say.
-    export host: String,
-    export headers: Headers,
+    export host: String<A>,
+    export headers: Headers<A>,
     /// How long the client said that the body is, or `None` where it did not say.
     export length: Option<u64>,
-    export body: Body,
+    export body: Body<A>,
     /// The headers that the answer will have. Its length and its `date` need not be there.
-    export answer_headers: Headers,
+    export answer_headers: Headers<A>,
 }
 
 /// An answer whose body is written piece by piece. One task may write it as another reads the body of the request. One that is
 /// closed before `finish` ends the connection, or its stream of HTTP/2, by which the client knows that it is not whole.
 @must_close
-export struct Reply { body: Body }
+export struct Reply<A: Alloc = Heap> { body: Body<A> }
 
-impl Request {
-    pub fn new(way: Way, asked: Asked, answer_headers: Headers) -> Request {
+impl<A: Alloc + Send + Sync> Request<A> {
+    pub fn new(way: Way<A>, asked: Asked<A>, answer_headers: Headers<A>) -> Request<A> {
         let Asked(method:, target:, host:, headers:, length:, ..) = asked.move()
         Request(
             method:,
@@ -74,10 +75,10 @@ impl Request {
 
     /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
     /// of its settings of TLS.
-    export fn peer_certificates<A: Alloc>(
+    export fn peer_certificates<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
+        alloc: B,
+    ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
         self.body.way().peer_certificates(alloc)
     }
 
@@ -119,7 +120,7 @@ impl Request {
         self: Self,
         status: Status,
         length: Length,
-    ) -> Result<Reply, HttpError> {
+    ) -> Result<Reply<A>, HttpError> {
         let started = self.reply(status, length, "".as_bytes()).await()
         let Request(body:, ..) = self.move()
         started catch error {
@@ -135,7 +136,7 @@ impl Request {
         length: Length,
         first: &[u8],
     ) -> Result<(), HttpError> {
-        self.body.way().reply(status, &self.answer_headers, length, first).await()
+        self.body.way().reply(status, self.answer_headers.view(), length, first).await()
     }
 
     /// Ends it with no answer.
@@ -145,9 +146,9 @@ impl Request {
     }
 }
 
-impl Reply {
+impl<A: Alloc + Send + Sync> Reply<A> {
     /// What the client sends still.
-    export fn body(self: &Self) -> &Body {
+    export fn body(self: &Self) -> &Body<A> {
         &self.body
     }
 
@@ -165,11 +166,11 @@ impl Reply {
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with{Clock, Net, Tasks}(
+    export async fn finish_with<B: Alloc>{Clock, Net, Tasks}(
         self: &Self,
-        trailers: &Headers,
+        trailers: &Headers<B>,
     ) -> Result<(), HttpError> {
-        self.body.way().finish(Some(trailers)).await()
+        self.body.way().finish(Some(trailers.view())).await()
     }
 
     /// Ends it. It neither waits nor fails.

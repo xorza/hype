@@ -180,7 +180,7 @@ fn met{Random, Tasks}(
             ServerLimits(),
             handler,
             async |_| {
-                let client = Client.new(heap, &config, limits)
+                let client = Client.new(heap, heap, &config, limits)
                 let done = job{Web}(&client).await()
                 client.move().close()
                 done
@@ -339,7 +339,7 @@ test "the headers of a message go on with another, and say nothing of the first"
             assert(first.headers.get("was") == Some("5"))
             assert(first.headers.get("content-length") is None)
 
-            mut headers = first.headers.copied(heap)?
+            mut headers = first.headers.view().copied(heap)?
             headers.remove("was")
             let started = client.start(.Post, &url, &headers, .Unknown).await()
             let exchange = started.move() catch why { panic("${why}") }
@@ -645,7 +645,7 @@ fn alone{Random, Tasks}(
     at_home(heap, CALM, 443, async |listener| {
         let config = ClientConfig.new(heap, &trust)
         let (left:, right:) = Tasks.join(async || other{Web}(listener).await(), async || {
-            let client = Client.new(heap, &config, ClientLimits())
+            let client = Client.new(heap, heap, &config, ClientLimits())
             let done = job{Web}(&client).await()
             client.move().close()
             done
@@ -955,7 +955,7 @@ test "room in a connection goes to who waits for that server, whoever waits for 
             },
             async || {
                 let limits = ClientLimits(connection_count_max: 1)
-                let client = Client.new(heap, &config, limits)
+                let client = Client.new(heap, heap, &config, limits)
                 let asked = [
                     (address: "https://a/", after_s: 0_i64),
                     (address: "https://a/", after_s: 0),

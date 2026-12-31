@@ -1,7 +1,8 @@
 //! The lines that a message of HTTP/1.1 starts with, and what they say of its body.
 
+use core.alloc.Alloc
 use error.{HttpError, Malformed}
-use headers.{Headers, headers_of, is_value}
+use headers.{HeaderView, Headers, headers_of, is_value}
 use message.{host_of, length_said}
 use method.Method
 use syntax.{SPACE, decimal, hex, is_blank, is_target, is_token, trimmed}
@@ -125,7 +126,7 @@ impl RequestLine {
 /// leave it out, or by an empty header.
 pub fn machine_of(
     named: Option<&Str>,
-    headers: &Headers,
+    headers: HeaderView,
     version: Version,
 ) -> Result<&Str, Malformed> from (named, headers) {
     if version == .V11 && headers.get("host") is None {
@@ -135,7 +136,11 @@ pub fn machine_of(
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
-pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result<(), HttpError> {
+pub fn push_line<A: Alloc>(
+    headers: &mut Headers<A>,
+    line: &[u8],
+    folding: Folding,
+) -> Result<(), HttpError> {
     if is_blank(line[0]) {
         if folding == .Refused || headers.is_empty() {
             fail .Malformed(.FoldedHeader)
@@ -161,7 +166,7 @@ pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result
 }
 
 /// What the headers say of the body's end, where they say one thing.
-pub fn framing(headers: &Headers, version: Version) -> Result<Framing, Malformed> {
+pub fn framing(headers: HeaderView, version: Version) -> Result<Framing, Malformed> {
     mut codings = headers.all("transfer-encoding")
     if codings.next() is Some(coding) {
         if headers.get("content-length") is Some(_) {
@@ -194,7 +199,7 @@ pub fn chunk_size(line: &[u8]) -> Result<u64, Malformed> {
 }
 
 /// Writes the lines of the headers.
-pub fn put_headers(out: &mut Vec<u8>, headers: &Headers) -> Result<(), OutOfMemory> {
+pub fn put_headers<A: Alloc>(out: &mut Vec<u8, A>, headers: HeaderView) -> Result<(), OutOfMemory> {
     for nth in 0..headers.len() {
         let header = headers.raw(nth)
         put_line(out, header.name, header.value)?
@@ -202,11 +207,15 @@ pub fn put_headers(out: &mut Vec<u8>, headers: &Headers) -> Result<(), OutOfMemo
     Ok(())
 }
 
-pub fn put_header(out: &mut Vec<u8>, name: &Str, value: &Str) -> Result<(), OutOfMemory> {
+pub fn put_header<A: Alloc>(
+    out: &mut Vec<u8, A>,
+    name: &Str,
+    value: &Str,
+) -> Result<(), OutOfMemory> {
     put_line(out, name.as_bytes(), value.as_bytes())
 }
 
-fn put_line(out: &mut Vec<u8>, name: &[u8], value: &[u8]) -> Result<(), OutOfMemory> {
+fn put_line<A: Alloc>(out: &mut Vec<u8, A>, name: &[u8], value: &[u8]) -> Result<(), OutOfMemory> {
     out.push_all(name)?
     out.push_all(": ".as_bytes())?
     out.push_all(value)?
@@ -214,7 +223,7 @@ fn put_line(out: &mut Vec<u8>, name: &[u8], value: &[u8]) -> Result<(), OutOfMem
 }
 
 /// Writes a text as it is made.
-pub fn put_shown(out: &mut Vec<u8>, text: Fmt) -> Result<(), OutOfMemory> {
+pub fn put_shown<A: Alloc>(out: &mut Vec<u8, A>, text: Fmt) -> Result<(), OutOfMemory> {
     mut is_short = false
     text.show(
         &mut Writer.new(|piece| if out.push_all(piece.as_bytes()) is Err(_) { is_short = true }),
@@ -334,7 +343,7 @@ test "a request says once whom it is for" fn(heap: Heap) -> Result<(), OutOfMemo
         (line: "GET http://a/ HTTP/1.0", headers: "a: b", host: "a"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
-        assert(machine_of(line.host, &headers_of(heap, *headers)?, line.version) == Ok(*host))
+        assert(machine_of(line.host, headers_of(heap, *headers)?.view(), line.version) == Ok(*host))
     }
     for (line:, headers:) in &[
         (line: plain, headers: "a: b"),
@@ -356,7 +365,10 @@ test "a request says once whom it is for" fn(heap: Heap) -> Result<(), OutOfMemo
         (line: "GET http:/// HTTP/1.1", headers: "host:"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
-        assert(machine_of(line.host, &headers_of(heap, *headers)?, line.version) == Err(.BadHost))
+        assert(
+            machine_of(line.host, headers_of(heap, *headers)?.view(), line.version) ==
+                Err(.BadHost),
+        )
     }
     Ok(())
 }
@@ -425,10 +437,10 @@ test "headers say one thing of the body's end, or are refused" fn(
         ),
     ]
     for (lines:, said:) in &cases {
-        assert(framing(&headers_of(heap, *lines)?, .V11) == *said)
+        assert(framing(headers_of(heap, *lines)?.view(), .V11) == *said)
     }
     let chunked = headers_of(heap, "transfer-encoding: chunked")?
-    assert(framing(&chunked, .V10) == Err(.OldCoding))
+    assert(framing(chunked.view(), .V10) == Err(.OldCoding))
     Ok(())
 }
 

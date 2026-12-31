@@ -1,5 +1,6 @@
 //! The headers of HTTP/2 as they are sent, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541).
 
+use core.alloc.Alloc
 use core.cmp.min
 use h2.huffman
 use h2.table.{TABLE_MAX, Table}
@@ -24,11 +25,11 @@ impl From<OutOfMemory> for BadHeaders {
 }
 
 /// Reads the headers that come over a connection, all of them in their order.
-pub struct Decoder { table: Table, name: Vec<u8>, value: Vec<u8> }
+pub struct Decoder<A: Alloc = Heap> { table: Table<A>, name: Vec<u8, A>, value: Vec<u8, A> }
 
 /// Writes the headers that go out over a connection, all of them in their order.
-pub struct Encoder {
-    table: Table,
+pub struct Encoder<A: Alloc = Heap> {
+    table: Table<A>,
     /// The least size and the last that the table was given since headers went out, which the other end is told before the next.
     resized: Option<(least: usize, last: usize)>,
 }
@@ -59,9 +60,9 @@ comptime PASSING: Array<&Str, 10> = [
 
 comptime SECRET: Array<&Str, 4> = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
 
-impl Decoder {
-    pub fn new(heap: Heap) -> Result<Decoder, OutOfMemory> {
-        Ok(Decoder(table: Table.new(heap)?, name: Vec.new(heap), value: Vec.new(heap)))
+impl<A: Alloc> Decoder<A> {
+    pub fn new(alloc: A) -> Result<Decoder<A>, OutOfMemory> {
+        Ok(Decoder(table: Table.new(alloc)?, name: Vec.new(alloc), value: Vec.new(alloc)))
     }
 
     /// Gives each header of `block` to `take`, as long as they are `size_max` bytes at most, each counted with `COUNTED_MORE`: a
@@ -114,9 +115,9 @@ impl Decoder {
     }
 }
 
-impl Encoder {
-    pub fn new(heap: Heap) -> Result<Encoder, OutOfMemory> {
-        Ok(Encoder(table: Table.new(heap)?, resized: None))
+impl<A: Alloc> Encoder<A> {
+    pub fn new(alloc: A) -> Result<Encoder<A>, OutOfMemory> {
+        Ok(Encoder(table: Table.new(alloc)?, resized: None))
     }
 
     /// Goes by the size that the other end lets the table have.
@@ -140,7 +141,7 @@ impl Encoder {
     }
 
     /// Puts what stands before the headers of a message behind `out`.
-    pub fn begin(self: &mut Self, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+    pub fn begin(self: &mut Self, out: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         if self.resized is Some((least:, last:)) {
             if least < last {
                 put_number(out, 0x20, 5, least)?
@@ -156,7 +157,7 @@ impl Encoder {
         self: &mut Self,
         name: &Str,
         value: &Str,
-        out: &mut Vec<u8>,
+        out: &mut Vec<u8, A>,
     ) -> Result<(), OutOfMemory> {
         let way = way_of(name)
         let index = match self.table.find(name.as_bytes(), value.as_bytes()) {
@@ -231,7 +232,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
 }
 
 /// Takes a text from the front of `bytes`, and puts it behind `out`.
-fn take_text(bytes: &mut &[u8], out: &mut Vec<u8>) -> Result<(), BadHeaders> {
+fn take_text<A: Alloc>(bytes: &mut &[u8], out: &mut Vec<u8, A>) -> Result<(), BadHeaders> {
     if bytes.is_empty() {
         fail .Broken
     }
@@ -251,7 +252,12 @@ fn take_text(bytes: &mut &[u8], out: &mut Vec<u8>) -> Result<(), BadHeaders> {
 }
 
 /// Puts a number behind `out`, in `prefix` bits of a byte whose others are those of `first`.
-fn put_number(out: &mut Vec<u8>, first: u8, prefix: u32, number: usize) -> Result<(), OutOfMemory> {
+fn put_number<A: Alloc>(
+    out: &mut Vec<u8, A>,
+    first: u8,
+    prefix: u32,
+    number: usize,
+) -> Result<(), OutOfMemory> {
     let all_ones = (1_usize << usize.from(prefix)) - 1
     if number < all_ones {
         out.push(first | u8.wrapping_from(number))?
@@ -267,7 +273,7 @@ fn put_number(out: &mut Vec<u8>, first: u8, prefix: u32, number: usize) -> Resul
 }
 
 /// Puts a text behind `out`, by the code where that is shorter.
-fn put_text(out: &mut Vec<u8>, text: &[u8]) -> Result<(), OutOfMemory> {
+fn put_text<A: Alloc>(out: &mut Vec<u8, A>, text: &[u8]) -> Result<(), OutOfMemory> {
     let length = huffman.length_of(text)
     if length < text.len() {
         put_number(out, 0x80, 7, length)?

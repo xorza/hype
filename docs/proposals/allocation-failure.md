@@ -1,6 +1,6 @@
 # A failed allocation is an error
 
-A program survives any allocation that fails. Whatever asks for memory gives a `Result` now. A program cannot yet say how much it may take, and a connection of `http` takes the heap alone.
+A program survives any allocation that fails. Whatever asks for memory gives a `Result` now. A program cannot yet say how much it may take.
 
 ## What it looks like
 
@@ -67,14 +67,13 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 
 What is left, the change itself being made.
 
-1. **What a library exports takes any allocator**, so a program may give it an arena, and a `Limited` once there is one. What a connection of `http` holds is left. The reasons that remain for a `Heap` are in `library/AGENTS.md`.
-2. **`Limited`, and the heap's limit**, and with it that of the language server.
-3. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The writers of `serial` and of `archive` and the unpackers of `compress` are run by it already. The containers and what batch 1 has take any allocator come next, and with them what a sweep of the heap found and no test holds yet:
+1. **`Limited`, and the heap's limit**, and with it that of the language server.
+2. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The writers of `serial` and of `archive` and the unpackers of `compress` are run by it already. The containers and the connections of `tls` and `http` come next, and with them what a sweep of the heap found and no test holds yet:
    - An answer of HTTP/1.1 whose head finds no memory is given up, and nothing goes out behind it.
    - A connection of HTTP/2 for whose requests there is no room ends, and its client does not wait for its time.
    - A body whose unpacked bytes find no memory gives that error from there on, and none of the next bytes.
    - `Authorities.add_pem` and `Trust.add_pem` trust none of a text that they fail on.
    - `Watch.next` tells after an error what it had not told.
-4. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
+3. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
 
 Then `DESIGN.md` has the rules under "Allocators", and this file is deleted.

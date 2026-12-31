@@ -2,6 +2,7 @@
 
 use core.alloc.Alloc
 use core.cmp.{max, min}
+use core.marker.{Send, Sync}
 use error.HttpError
 use headers.Headers
 use pool.Held
@@ -14,25 +15,25 @@ use way.Way
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
 @must_close
-export struct Body { of: Source, unpacking: Option<Unpacking> }
+export struct Body<A: Alloc = Heap> { of: Source<A>, unpacking: Option<Unpacking<A>> }
 
 /// The connection it comes over.
 @must_close
-pub enum Source {
+pub enum Source<A: Alloc = Heap> {
     /// One of a client's, which is kept for the next request.
-    Held(held: Held),
+    Held(held: Held<A>),
     /// One of a server's, which it reads the next request from.
-    Lent(way: Way),
+    Lent(way: Way<A>),
 }
 
-impl Body {
-    pub fn new(of: Source) -> Body {
+impl<A: Alloc + Send + Sync> Body<A> {
+    pub fn new(of: Source<A>) -> Body<A> {
         Body(of: of.move(), unpacking: None)
     }
 
     /// The same, unpacked as it is read. It is closed where there is no memory for that.
-    pub fn unpacked{Net}(self: Self, heap: Heap, by: PackedBy) -> Result<Body, OutOfMemory> {
-        let unpacking = Unpacking.new(heap, by) catch error {
+    pub fn unpacked{Net}(self: Self, alloc: A, by: PackedBy) -> Result<Body<A>, OutOfMemory> {
+        let unpacking = Unpacking.new(alloc, by) catch error {
             self.move().close()
             fail error
         }
@@ -40,7 +41,7 @@ impl Body {
         Ok(Body(of: of.move(), unpacking: Some(unpacking.move())))
     }
 
-    pub fn way(self: &Self) -> Way {
+    pub fn way(self: &Self) -> Way<A> {
         match &self.of {
             .Held(held) => held.way(),
             .Lent(way) => *way,
@@ -60,11 +61,11 @@ impl Body {
     }
 
     /// All that comes, `TooLong` where that is more than `bytes_max` bytes: at once where so much was announced.
-    export async fn read_all<A: Alloc>{Clock, Net, Random, Tasks}(
+    export async fn read_all<B: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
-        alloc: A,
+        alloc: B,
         bytes_max: usize,
-    ) -> Result<Vec<u8, A>, HttpError> {
+    ) -> Result<Vec<u8, B>, HttpError> {
         // What it is unpacked to nobody says.
         let left = if self.unpacking is None { self.way().left().await()? } else { None }
         let most = match left {
@@ -97,8 +98,8 @@ impl Body {
     }
 
     /// The headers behind the body, most often none. It is an error of the program's to ask before `read` has given 0.
-    export async fn trailers(self: &Self, heap: Heap) -> Result<Headers, HttpError> {
-        self.way().trailers(heap).await()
+    export async fn trailers<B: Alloc>(self: &Self, alloc: B) -> Result<Headers<B>, HttpError> {
+        self.way().trailers(alloc).await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.

@@ -1,7 +1,9 @@
 //! What comes over a connection of HTTP/1.1, message by message.
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use core.cmp.min
+use core.marker.{Send, Sync}
 use error.HttpError
 use h1.head.{
     Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,
@@ -18,9 +20,9 @@ use std.random.Random
 use transport.Transport
 
 /// Who reads has it, one task at a time.
-pub struct Reader {
-    heap: Heap,
-    input: Input,
+pub struct Reader<A: Alloc = Heap> {
+    alloc: A,
+    input: Input<A>,
     next: Next,
     limits: MessageLimits,
     /// Whether no message comes behind the one that is read.
@@ -30,9 +32,9 @@ pub struct Reader {
     /// By how much the lines of the chunks of a body are longer than small chunks need.
     framing_excess: usize,
     /// What the message names in `connection`, as a list: that it is the last, and headers that are for this end alone.
-    named: String,
+    named: String<A>,
     /// Those of the body that was read last.
-    pub trailers: Headers,
+    pub trailers: Headers<A>,
 }
 
 /// What comes next.
@@ -54,19 +56,19 @@ enum Next {
     Failed(error: HttpError),
 }
 
-impl Reader {
-    pub fn new(heap: Heap, limits: MessageLimits) -> Result<Reader, OutOfMemory> {
+impl<A: Alloc + Send + Sync> Reader<A> {
+    pub fn new(alloc: A, limits: MessageLimits) -> Result<Reader<A>, OutOfMemory> {
         Ok(
             Reader(
-                heap:,
-                input: Input.new(heap, limits.line_bytes_max + LINE_END)?,
+                alloc:,
+                input: Input.new(alloc, limits.line_bytes_max + LINE_END)?,
                 next: .Nothing,
                 limits:,
                 is_last: false,
                 count: 0,
                 framing_excess: 0,
-                named: String.new(heap),
-                trailers: Headers.new(heap),
+                named: String.new(alloc),
+                trailers: Headers.new(alloc),
             ),
         )
     }
@@ -104,26 +106,26 @@ impl Reader {
     /// The next request, up to its body. After an error none comes.
     pub async fn request{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
-    ) -> Result<(asked: Asked, version: Version), HttpError> {
+        transport: &Transport<A>,
+    ) -> Result<(asked: Asked<A>, version: Version), HttpError> {
         // Some of its lines may be read where it fails.
         self.next = .Failed(.CutOff)
         self.trailers.clear()
         let too_long = HttpError.TooLong(.FirstLine)
-        let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)?
+        let first = Vec.from_slice(self.alloc, self.line(transport, too_long).await()?)?
         let line = RequestLine.parse(&first)?
         mut headers = self.headers(transport, .Refused).await()?
-        let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)?
-        let framing = framing(&headers, line.version)?
+        let host = String.from(self.alloc, machine_of(line.host, headers.view(), line.version)?)?
+        let framing = framing(headers.view(), line.version)?
         let has_body = framing != .Unsaid && framing != .Length(0)
-        let waits = line.version == .V11 && expects(&headers)? && has_body
+        let waits = line.version == .V11 && expects(headers.view())? && has_body
         self.start_body(next_of(framing))
         self.named.clear()
         self.strip(&mut headers)?
         self.is_last = line.version == .V10 || is_listed(&self.named, "close")
         let asked = Asked(
             method: line.method,
-            target: String.from(self.heap, line.target)?,
+            target: String.from(self.alloc, line.target)?,
             host: host.move(),
             headers: headers.move(),
             length: framing.length(),
@@ -136,8 +138,8 @@ impl Reader {
     /// all.
     pub async fn answer{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
-    ) -> Result<Option<AnswerHead>, HttpError> {
+        transport: &Transport<A>,
+    ) -> Result<Option<AnswerHead<A>>, HttpError> {
         let (method:, interim_count:) = match self.next {
             .Answer(to:, interim_count:) => (method: to, interim_count:),
             .Failed(error) => fail error,
@@ -153,10 +155,10 @@ impl Reader {
 
     async fn read_answer{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         method: Method,
         interim_count: usize,
-    ) -> Result<Option<AnswerHead>, HttpError> {
+    ) -> Result<Option<AnswerHead<A>>, HttpError> {
         let too_long = HttpError.TooLong(.FirstLine)
         let first = StatusLine.parse(self.line(transport, too_long).await()?)?
         mut headers = self.headers(transport, .Joined).await()?
@@ -168,7 +170,7 @@ impl Reader {
             self.next = .Answer(to: method, interim_count:)
             return Ok(None)
         }
-        let framing = framing(&headers, first.version)?
+        let framing = framing(headers.view(), first.version)?
         let next = if method == .Head || status.is_bare() {
             Next.Nothing
         } else if framing == .Unsaid {
@@ -185,7 +187,7 @@ impl Reader {
 
     /// Takes out what is for this end alone: what frames the message, and what it names in `connection`, by
     /// [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1).
-    fn strip(self: &mut Self, headers: &mut Headers) -> Result<(), OutOfMemory> {
+    fn strip(self: &mut Self, headers: &mut Headers<A>) -> Result<(), OutOfMemory> {
         headers.put_lists("connection", &mut self.named)?
         headers.strip_listed(&self.named)
         headers.strip_framing()
@@ -200,7 +202,7 @@ impl Reader {
     /// Fills `into` from its start with what comes next of the body, and gives how many bytes that is: 0 at its end.
     pub async fn read{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         let result = self.read_piece(transport, into).await()
@@ -212,7 +214,7 @@ impl Reader {
 
     async fn read_piece{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         loop {
@@ -252,7 +254,7 @@ impl Reader {
                     // What was read of them is lost where the wait ends, so nothing is read after that.
                     self.next = .Failed(.CutOff)
                     mut trailers = self.headers(transport, .Refused).await()?
-                    if has_bad_trailer(&trailers) {
+                    if has_bad_trailer(trailers.view()) {
                         fail .Malformed(.BadTrailer)
                     }
                     self.strip(&mut trailers)?
@@ -273,7 +275,7 @@ impl Reader {
     /// Waits until something has come that is not read, or the connection ended.
     pub async fn hear{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
     ) -> Result<(), HttpError> {
         if self.input.is_empty() {
             let count = transport.read(self.input.unfilled()).await()?
@@ -286,7 +288,7 @@ impl Reader {
     /// behind a body.
     pub async fn hear_request{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
     ) -> Result<(), HttpError> {
         mut may_be_empty = true
         loop {
@@ -309,7 +311,7 @@ impl Reader {
     /// Passes over what is left of the body, for which `bytes_max` bytes may come at most, and tells whether that was all of it.
     pub async fn skip{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         bytes_max: usize,
     ) -> Result<bool, HttpError> {
         mut room = Array<u8, 4096>.filled(0)
@@ -325,7 +327,7 @@ impl Reader {
     /// Passes over whatever comes until the connection ends, or for `bytes_max` bytes.
     pub async fn skip_all{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         bytes_max: usize,
     ) -> Result<(), HttpError> {
         self.input.clear()
@@ -335,7 +337,7 @@ impl Reader {
     /// The next of a body that has `left` more: one byte at least, where `into` has room.
     async fn some{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         into: &mut [u8],
         left: u64,
     ) -> Result<usize, HttpError> {
@@ -351,7 +353,7 @@ impl Reader {
     /// What has come, or comes next, and 0 where the connection has ended.
     async fn fetch{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         if into.is_empty() {
@@ -373,10 +375,10 @@ impl Reader {
     /// The headers up to the empty line behind them.
     async fn headers{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         folding: Folding,
-    ) -> Result<Headers, HttpError> {
-        mut headers = Headers.new(self.heap)
+    ) -> Result<Headers<A>, HttpError> {
+        mut headers = Headers.new(self.alloc)
         loop {
             let limits = self.limits
             let line = self.line(transport, .TooLong(.Headers)).await()?
@@ -394,7 +396,7 @@ impl Reader {
     /// The next line, without its end, or `too_long` where it is.
     async fn line{Clock, Net, Random}(
         self: &mut Self,
-        transport: &Transport,
+        transport: &Transport<A>,
         too_long: HttpError,
     ) -> Result<&[u8], HttpError> {
         loop {

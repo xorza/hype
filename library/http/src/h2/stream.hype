@@ -1,6 +1,7 @@
 //! One request and its answer, of the many that a connection of HTTP/2 has.
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use core.cmp.min
 use error.{HttpError, Malformed}
 use h2.frame.WINDOW_MAX
@@ -10,20 +11,20 @@ use message.Asked
 /// How many bytes of a body the other end may send that are not read yet: of one stream, and at a server of all of them.
 pub comptime WINDOW = 1_048_576_i64
 
-pub struct Stream {
+pub struct Stream<A: Alloc = Heap> {
     /// Its number, or 0 for one of a client that nothing was asked by yet, of which the server knows nothing.
     pub id: u32,
     /// Whether the request is a `Head`, whose answer has no body.
     pub is_head: bool,
-    pub start: Start,
+    pub start: Start<A>,
     /// What has come of the body, from `read` on not read yet.
-    body: Vec<u8>,
+    body: Vec<u8, A>,
     read: usize,
     /// How many bytes of it the headers say are still to come.
     left: Option<u64>,
     /// Whether all of the other end's message has come.
     pub is_heard: bool,
-    pub trailers: Headers,
+    pub trailers: Headers<A>,
     pub inbound: Inbound,
     /// What this end may still send, which is below 0 where the other end took some back.
     pub outbound: i64,
@@ -33,13 +34,13 @@ pub struct Stream {
 }
 
 /// What stands before the body that comes.
-pub enum Start {
+pub enum Start<A: Alloc = Heap> {
     /// Of a client. So many answers came that say that the answer is still to come.
     NotYet(interim_count: usize),
     /// Of a server, a request that no handler has.
-    Asked(asked: Asked),
+    Asked(asked: Asked<A>),
     /// Of a client.
-    Answered(head: AnswerHead),
+    Answered(head: AnswerHead<A>),
     /// It was handed on. Of a server, `waits` tells whether the client is to be told that its body is read.
     Taken(waits: bool),
 }
@@ -96,17 +97,17 @@ impl Inbound {
     }
 }
 
-impl Stream {
-    pub fn new(heap: Heap, id: u32, is_head: bool, start: Start, outbound: i64) -> Stream {
+impl<A: Alloc> Stream<A> {
+    pub fn new(alloc: A, id: u32, is_head: bool, start: Start<A>, outbound: i64) -> Stream<A> {
         Stream(
             id:,
             is_head:,
             start: start.move(),
-            body: Vec.new(heap),
+            body: Vec.new(alloc),
             read: 0,
             left: None,
             is_heard: false,
-            trailers: Headers.new(heap),
+            trailers: Headers.new(alloc),
             inbound: Inbound.new(),
             outbound:,
             rest: .All,

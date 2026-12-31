@@ -2,6 +2,7 @@
 //! told what has come, and holds what is to go out.
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use core.mem.replace
 use error.HttpError
@@ -12,7 +13,7 @@ use h2.frame.{
 }
 use h2.hpack.{Decoder, Encoder}
 use h2.stream.{Inbound, Rest, Stream, WINDOW}
-use headers.{COUNTED_MORE, Header, Headers}
+use headers.{COUNTED_MORE, Header, HeaderView, Headers}
 use length.Length
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
 use message.{Asked, PACKINGS, ReplyHead, ReplyShape, RequestHead}
@@ -44,33 +45,33 @@ comptime PUT_MAX: usize = 4 * PAYLOAD_MAX
 @derive(Copy, Eq)
 pub enum Role { Client, Server }
 
-pub struct Session {
-    heap: Heap,
+pub struct Session<A: Alloc = Heap> {
+    alloc: A,
     role: Role,
     limits: MessageLimits,
-    encoder: Encoder,
-    decoder: Decoder,
+    encoder: Encoder<A>,
+    decoder: Decoder<A>,
     /// What a request is known by to whoever has it is its place among them.
-    places: Vec<Option<Stream>>,
+    places: Vec<Option<Stream<A>>, A>,
     /// How many of them have a stream.
     count: usize,
     /// The places of a server's requests that no handler has.
-    fresh: Vec<usize>,
+    fresh: Vec<usize, A>,
     /// Why requests came to no handler, of those that nobody was told of yet. Each counts for one that ends for nothing, so there are
     /// no more of them than of those.
-    refused: Vec<HttpError>,
+    refused: Vec<HttpError, A>,
     /// The greatest number of a stream that was opened.
     last_id: u32,
     /// The greatest of those that were looked at, which are all until this end takes no more.
     seen_id: u32,
     /// Those that this end reset last, in a ring.
-    resets: Vec<u32>,
+    resets: Vec<u32, A>,
     next_reset: usize,
     /// Whose headers go on in the next frame.
     block: Option<Block>,
-    block_bytes: Vec<u8>,
+    block_bytes: Vec<u8, A>,
     /// Whole frames that are to go out.
-    out: Vec<u8>,
+    out: Vec<u8, A>,
     /// Whether some of them are there with nobody about to write them.
     is_left: bool,
     /// How many bytes of them answer what came.
@@ -133,33 +134,33 @@ pub enum Awaited {
 }
 
 /// What becomes of the next request of a client.
-pub enum Next {
+pub enum Next<A: Alloc = Heap> {
     /// A handler is to answer it.
-    Asked(nth: usize, asked: Asked),
+    Asked(nth: usize, asked: Asked<A>),
     /// None is, for this.
     Refused(error: HttpError),
 }
 
-impl Session {
+impl<A: Alloc> Session<A> {
     /// One whose first words are to go out.
-    pub fn new(heap: Heap, role: Role, limits: MessageLimits) -> Result<Session, OutOfMemory> {
+    pub fn new(alloc: A, role: Role, limits: MessageLimits) -> Result<Session<A>, OutOfMemory> {
         mut session = Session(
-            heap:,
+            alloc:,
             role:,
             limits:,
-            encoder: Encoder.new(heap)?,
-            decoder: Decoder.new(heap)?,
-            places: Vec.new(heap),
+            encoder: Encoder.new(alloc)?,
+            decoder: Decoder.new(alloc)?,
+            places: Vec.new(alloc),
             count: 0,
-            fresh: Vec.new(heap),
-            refused: Vec.new(heap),
+            fresh: Vec.new(alloc),
+            refused: Vec.new(alloc),
             last_id: 0,
             seen_id: 0,
-            resets: Vec.new(heap),
+            resets: Vec.new(alloc),
             next_reset: 0,
             block: None,
-            block_bytes: Vec.new(heap),
-            out: Vec.new(heap),
+            block_bytes: Vec.new(alloc),
+            out: Vec.new(alloc),
             is_left: true,
             answers: 0,
             opening: match role {
@@ -288,10 +289,10 @@ impl Session {
     }
 
     /// Takes what is to go out, with its memory, so that a connection on which nothing goes on keeps none for it.
-    pub fn take_out(self: &mut Self) -> Vec<u8> {
+    pub fn take_out(self: &mut Self) -> Vec<u8, A> {
         self.answers = 0
         self.is_left = false
-        replace(&mut self.out, Vec.new(self.heap))
+        replace(&mut self.out, Vec.new(self.alloc))
     }
 
     /// Whether something is to go out that nobody is about to write.
@@ -362,10 +363,10 @@ impl Session {
         if !self.is_open() || self.count >= count_max {
             return Ok(None)
         }
-        Ok(Some(self.place(Stream.new(self.heap, 0, false, .NotYet(0), self.stream_outbound))?))
+        Ok(Some(self.place(Stream.new(self.alloc, 0, false, .NotYet(0), self.stream_outbound))?))
     }
 
-    fn place(self: &mut Self, stream: Stream) -> Result<usize, OutOfMemory> {
+    fn place(self: &mut Self, stream: Stream<A>) -> Result<usize, OutOfMemory> {
         for nth in 0..self.places.len() {
             if self.places[nth] is None {
                 self.places[nth] = Some(stream.move())
@@ -379,21 +380,21 @@ impl Session {
     }
 
     /// Keeps a request until a handler has it.
-    fn keep(self: &mut Self, stream: Stream) -> Result<(), OutOfMemory> {
+    fn keep(self: &mut Self, stream: Stream<A>) -> Result<(), OutOfMemory> {
         self.fresh.reserve(1)?
         let nth = self.place(stream.move())?
         self.fresh.push(nth)
     }
 
     /// The stream at a place that somebody has.
-    fn at(self: &Self, nth: usize) -> &Stream {
+    fn at(self: &Self, nth: usize) -> &Stream<A> {
         match &self.places[nth] {
             Some(stream) => stream,
             None => panic("a place that somebody has"),
         }
     }
 
-    fn at_mut(self: &mut Self, nth: usize) -> &mut Stream {
+    fn at_mut(self: &mut Self, nth: usize) -> &mut Stream<A> {
         match &mut self.places[nth] {
             Some(stream) => stream,
             None => panic("a place that somebody has"),
@@ -539,7 +540,7 @@ impl Session {
             return if bytes.is_empty() { self.count_empty() } else { Ok(()) }
         }
         self.block = None
-        mut fields = Fields.new(self.heap, self.limits)
+        mut fields = Fields.new(self.alloc, self.limits)
         self.decoder.decode(&self.block_bytes, self.decoded_max(), |name, value| {
             fields.push(name, value)
             Ok(())
@@ -561,7 +562,7 @@ impl Session {
         2 * min(self.limits.headers_bytes_max, 0x7fff_ffff)
     }
 
-    fn take_request(self: &mut Self, block: Block, fields: Fields) -> Result<(), Code> {
+    fn take_request(self: &mut Self, block: Block, fields: Fields<A>) -> Result<(), Code> {
         let id = block.stream
         if self.find(id) is Some(nth) {
             return self.take_trailers(nth, block, fields.move())
@@ -609,7 +610,7 @@ impl Session {
         }
         let is_head = asked.method == .Head
         let length = asked.length
-        mut stream = Stream.new(self.heap, id, is_head, .Asked(asked.move()), self.stream_outbound)
+        mut stream = Stream.new(self.alloc, id, is_head, .Asked(asked.move()), self.stream_outbound)
         if stream.await_body(length, block.is_over) is .Err(why) {
             self.refused.push(.Malformed(why))?
             return self.refuse(id, .ProtocolError)
@@ -621,7 +622,7 @@ impl Session {
         Ok(())
     }
 
-    fn take_answer(self: &mut Self, block: Block, fields: Fields) -> Result<(), Code> {
+    fn take_answer(self: &mut Self, block: Block, fields: Fields<A>) -> Result<(), Code> {
         let nth = self.find(block.stream) else {
             return if self.is_idle(block.stream) { fail .ProtocolError } else { Ok(()) }
         }
@@ -643,7 +644,7 @@ impl Session {
         self: &mut Self,
         nth: usize,
         block: Block,
-        fields: Fields,
+        fields: Fields<A>,
     ) -> Result<(), Code> {
         let stream = self.at_mut(nth)
         if stream.failure is Some(_) {
@@ -911,7 +912,7 @@ impl Session {
         self: &mut Self,
         id: u32,
         first: &[Header],
-        headers: &Headers,
+        headers: HeaderView,
         last: &[Header],
         is_over: bool,
     ) -> Result<(), OutOfMemory> {
@@ -928,7 +929,7 @@ impl Session {
         }
         self.encoder.reserve(size_max)?
         self.out.reserve(size_max + (size_max / PAYLOAD_MAX + 1) * HEADER_LENGTH)?
-        mut block = Vec<u8>.new(self.heap)
+        mut block = Vec<u8>.new(self.alloc)
         block.reserve(size_max)?
         self.encoder.begin(&mut block)?
         for header in first {
@@ -964,8 +965,7 @@ impl Session {
     /// Answers a request that no handler sees.
     fn put_status(self: &mut Self, id: u32, status: Status) -> Result<(), OutOfMemory> {
         let before = self.out.len()
-        let headers = Headers.new(self.heap)
-        let head = ReplyHead(status:, headers: &headers, length: .Known(0), now: self.now)
+        let head = ReplyHead(status:, headers: HeaderView.NONE, length: .Known(0), now: self.now)
         self.put_reply(id, &head, &head.shape(false), true)?
         self.answered(self.out.len() - before)
         Ok(())
@@ -982,8 +982,8 @@ impl Session {
         }
         let id = if self.last_id == 0 { 1 } else { self.last_id + 2 }
         let length = match head.length {
-            .Known(count) => String.from(self.heap, count)?,
-            .Unknown => String.new(self.heap),
+            .Known(count) => String.from(self.alloc, count)?,
+            .Unknown => String.new(self.alloc),
         }
         let first = [
             Header(name: ":method", value: head.method.as_str()),
@@ -991,7 +991,7 @@ impl Session {
             Header(name: ":authority", value: head.host),
             Header(name: ":path", value: head.target),
         ]
-        mut last = Vec<Header>.new(self.heap)
+        mut last = Vec<Header>.new(self.alloc)
         if head.takes_packed {
             last.push(Header(name: "accept-encoding", value: PACKINGS))?
         }
@@ -1022,7 +1022,7 @@ impl Session {
     }
 
     /// The start of an answer, once it has come. It is asked for once.
-    pub fn answer(self: &mut Self, nth: usize) -> Option<Result<AnswerHead, HttpError>> {
+    pub fn answer(self: &mut Self, nth: usize) -> Option<Result<AnswerHead<A>, HttpError>> {
         let stream = self.at_mut(nth)
         match replace(&mut stream.start, .Taken(false)) {
             .Answered(head) => Some(Ok(head.move())),
@@ -1035,7 +1035,7 @@ impl Session {
     }
 
     /// The next request that no handler has, or why one has none, once there is one, or `None` within it once no more come.
-    pub fn next_request(self: &mut Self) -> Option<Option<Next>> {
+    pub fn next_request(self: &mut Self) -> Option<Option<Next<A>>> {
         if !self.refused.is_empty() {
             return Some(Some(.Refused(self.refused.remove(0))))
         }
@@ -1068,7 +1068,7 @@ impl Session {
         }
         let id = stream.id
         let first = [Header(name: ":status", value: "100")]
-        self.put_headers(id, &first, &Headers.new(self.heap), &[], false)?
+        self.put_headers(id, &first, HeaderView.NONE, &[], false)?
         self.at_mut(nth).start = .Taken(false)
         // Who writes it next may be stopped before that.
         self.is_left = true
@@ -1099,17 +1099,17 @@ impl Session {
         shape: &ReplyShape,
         is_over: bool,
     ) -> Result<(), OutOfMemory> {
-        let code = String.from(self.heap, head.status)?
+        let code = String.from(self.alloc, head.status)?
         let date = match &shape.date {
-            Some(date) => String.from(self.heap, date)?,
-            None => String.new(self.heap),
+            Some(date) => String.from(self.alloc, date)?,
+            None => String.new(self.alloc),
         }
         let count = match shape.length {
-            .Known(count) if shape.says_length => String.from(self.heap, count)?,
-            _ => String.new(self.heap),
+            .Known(count) if shape.says_length => String.from(self.alloc, count)?,
+            _ => String.new(self.alloc),
         }
         let first = [Header(name: ":status", value: &code)]
-        mut last = Vec<Header>.new(self.heap)
+        mut last = Vec<Header>.new(self.alloc)
         if !date.is_empty() {
             last.push(Header(name: "date", value: &date))?
         }
@@ -1180,7 +1180,7 @@ impl Session {
     pub fn finish(
         self: &mut Self,
         nth: usize,
-        trailers: Option<&Headers>,
+        trailers: Option<HeaderView>,
     ) -> Result<(), HttpError> {
         let stream = self.at_mut(nth)
         if trailers is Some(_) && !(stream.rest is .Unknown(_) | .Stopped) {
@@ -1253,12 +1253,16 @@ impl Session {
     }
 
     /// The headers behind a body, which was read to its end.
-    pub fn trailers(self: &Self, nth: usize) -> Result<Headers, OutOfMemory> {
+    pub fn trailers<B: Alloc>(
+        self: &Self,
+        nth: usize,
+        alloc: B,
+    ) -> Result<Headers<B>, OutOfMemory> {
         let stream = self.at(nth)
         if !stream.is_heard || stream.unread() > 0 {
             panic("trailers stand behind the body, which is not read to its end")
         }
-        stream.trailers.copied(self.heap)
+        stream.trailers.view().copied(alloc)
     }
 
     /// Ends what somebody had of a place. The other end is told where one of the messages of its stream is not whole.
@@ -1307,7 +1311,11 @@ fn rest_of(length: Length, is_silent: bool, is_over: bool) -> Rest {
 }
 
 /// Reads headers that come before a body, of which one stream of a client waits.
-fn read_answer(stream: &mut Stream, block: Block, fields: Fields) -> Result<(), HttpError> {
+fn read_answer<A: Alloc>(
+    stream: &mut Stream<A>,
+    block: Block,
+    fields: Fields<A>,
+) -> Result<(), HttpError> {
     let head = fields.move().answer()? else {
         let count = if (&stream.start) is .NotYet(count) { *count + 1 } else { 1 }
         if block.is_over || count > INTERIM_COUNT_MAX {
@@ -1324,8 +1332,8 @@ fn read_answer(stream: &mut Stream, block: Block, fields: Fields) -> Result<(), 
 
 /// Has a stream take a piece of its body, which came in a frame of `size` bytes, and gives by how much its window grows now, if it
 /// does. What is wrong with it has the stream reset by the code.
-fn take_piece(
-    stream: &mut Stream,
+fn take_piece<A: Alloc>(
+    stream: &mut Stream<A>,
     data: &[u8],
     size: usize,
     is_over: bool,

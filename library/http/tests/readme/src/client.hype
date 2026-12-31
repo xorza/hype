@@ -15,7 +15,7 @@ use tls.trust.Trust
 export async fn get{Clock, Fs, Net, Random, Tasks}(heap: Heap) -> Result<(), Problem> {
     let trust = Trust.system{Fs}(heap)?
     let config = ClientConfig.new(heap, &trust)
-    let client = Client.new{Net}(heap, &config, ClientLimits())
+    let client = Client.new{Net}(heap, heap, &config, ClientLimits())
     defer client.move().close{Net}()
     let url = Url.parse(heap, "https://example.com/")?
     let answer = client.get{Clock, Net, Random, Tasks}(&url).await()?
