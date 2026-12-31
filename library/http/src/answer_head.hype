@@ -1,7 +1,9 @@
 //! What an answer starts with.
 
+use error.HttpError
 use headers.Headers
 use status.Status
+use url.Url
 
 /// What an answer starts with.
 export struct AnswerHead {
@@ -9,4 +11,54 @@ export struct AnswerHead {
     export headers: Headers,
     /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
     export length: Option<u64>,
+}
+
+impl AnswerHead {
+    /// Where the server sends the client next that asked it for `url`, or `None` where it does not. `BadRedirect` where that is no
+    /// address.
+    export fn moved_to(self: &Self, heap: Heap, url: &Url) -> Result<Option<Url>, HttpError> {
+        moved_to(heap, url, self.status, &self.headers)
+    }
+}
+
+/// Where an answer of `status` and `headers` sends a client next that asked for `url`.
+pub fn moved_to(
+    heap: Heap,
+    url: &Url,
+    status: Status,
+    headers: &Headers,
+) -> Result<Option<Url>, HttpError> {
+    if !(status.code() is 301 | 302 | 303 | 307 | 308) {
+        return Ok(None)
+    }
+    let location = headers.get("location") else { return Ok(None) }
+    Ok(Some(url.join(heap, location) catch error { fail .BadRedirect(error) }))
+}
+
+test "an answer of a redirect says where to, if it does" fn(heap: Heap) {
+    let url = Url.parse(heap, "https://a/b/c") catch why { panic("${why}") }
+    for (status:, location:, to:) in &[
+        (status: Status.FOUND, location: "../d?e", to: "https://a/d?e"),
+        (status: Status.PERMANENT_REDIRECT, location: "http://f", to: "http://f/"),
+        (status: Status.FOUND, location: "", to: "none"),
+        (status: Status.CREATED, location: "/d", to: "none"),
+        (status: Status.NOT_MODIFIED, location: "/d", to: "none"),
+        (
+            status: Status.SEE_OTHER,
+            location: "http://u@b",
+            to: "a redirect to nowhere: a user or a password stands in the address",
+        ),
+    ] {
+        mut headers = Headers.new(heap)
+        if !location.is_empty() {
+            headers.add("location", *location) catch why { panic("${why}") }
+        }
+        let head = AnswerHead(status: *status, headers: headers.move(), length: None)
+        let said = match head.moved_to(heap, &url) {
+            Ok(Some(to)) => String.from(heap, &to),
+            Ok(None) => String.from(heap, "none"),
+            Err(error) => String.from(heap, error),
+        }
+        assert(said.as_str() == *to)
+    }
 }

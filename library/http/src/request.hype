@@ -90,6 +90,18 @@ impl Request {
         result
     }
 
+    /// Answers one that could not be read for `error` by the status of that, with no body, or closes it where nobody is there to be told.
+    export async fn refuse{Clock, Net, Random, Tasks}(
+        self: Self,
+        error: HttpError,
+    ) -> Result<(), HttpError> {
+        let status = error.status() else {
+            self.move().close()
+            return Ok(())
+        }
+        self.move().answer(status, &[]).await()
+    }
+
     async fn write_whole{Web}(self: &Self, status: Status, body: &[u8]) -> Result<(), HttpError> {
         let way = self.body.way()
         let length = Length.Known(u64.from(body.len()))

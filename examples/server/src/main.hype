@@ -62,7 +62,7 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
     defer listener.move().close{Net}()
     with Log = LineLog.new{Terminal}(if server.verbose { Level.Debug } else { Level.Info }) {
-        Log.info("listening", (at: String.from(heap, listener.address() else address)))
+        Log.info("listening", (at: listener.address() else address))
         let count = Atomic.new(0_u64)
         let ended = serve{Clock, Net, Random, Tasks}(
             heap,
@@ -70,10 +70,11 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
             .Plain,
             ServerLimits(),
             async || signals.wait{Signals}().await().drop(),
+            |refused| Log.warn("refused", (peer: refused.peer, why: refused.error)),
             async |request| answer(heap, request.move(), count.add(1) + 1).await(),
         ).await()
         if ended is Err(error) {
-            Log.error("no more connections", (why: String.from(heap, error)))
+            Log.error("no more connections", (why: error))
         }
         Log.info("ended", (requests: count.load()))
     }
@@ -81,8 +82,7 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
 }
 
 async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, number: u64) {
-    let peer = String.from(heap, request.peer())
-    with Log = Log.under((request: number, peer: peer.move())) {
+    with Log = Log.under((request: number, peer: request.peer())) {
         let start = Clock.now()
         let method = request.method
         let path = String.from(heap, request.path())
@@ -92,7 +92,7 @@ async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, nu
         }
         let sent = request.move().answer{Clock, Net, Random, Tasks}(status, text.as_bytes()).await()
         if sent is Err(error) {
-            Log.warn("nobody had the answer", (why: String.from(heap, error)))
+            Log.warn("nobody had the answer", (why: error))
         }
         let took_us = (Clock.now() - start).ns / 1000
         Log.info(

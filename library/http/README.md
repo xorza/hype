@@ -69,6 +69,7 @@ serve{Clock, Net, Random, Tasks}(
     .Tls(&config),
     ServerLimits(),
     async || signals.wait{Signals}().await().drop(),
+    |refused| Log.info("refused", (peer: refused.peer, error: refused.error)),
     async |request| match request.path() {
         "/" => request
             .move()
@@ -88,11 +89,14 @@ serve{Clock, Net, Random, Tasks}(
   to be answered, and returns.
 - **A request is must-close, so none is forgotten**: `request.answer` sends a whole body, `request.start` gives a `Reply` that is written piece by piece, and
   `request.close` ends the connection with no answer, or of HTTP/2 the stream.
-- **`request.body.read_all(heap, max)` takes the most it may hold**, and `request.body.read` a piece. A client that waits to be asked for its body is, as the
+- **`request.body.read_all(heap, max)` takes the most it may hold**, and `request.body.read` a piece. Where one fails, `request.refuse(error)` answers by the status of
+  the error, 413 for a body that is too long. A client that waits to be asked for its body is, as the
   handler first reads it.
 - **A client of HTTP/2 may have 100 requests at once on a connection**, so the handler runs as often at once for it.
 - **What cannot be read in one way alone never comes to the handler**: it is answered by 400, or 414, 417, 431, 501 or 505, one that is late by 408, and the
   connection ends. Of HTTP/2 the stream does, with no status where the request is malformed. `ServerLimits` has each bound.
+- **The function before the handler is told what never came to it**, a request that is none or a handshake that failed, with who sent it. Whoever connects may
+  bring about as many of these as it likes, so bound what is written of them.
 - **`request.peer_certificates` tells who the client is**, where the settings of TLS ask for that by `ask_certificate`.
 
 It connects, so a program that names this package lets it and `hype.tls`:

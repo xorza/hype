@@ -95,15 +95,26 @@ impl HttpError {
         self is .CutOff | .Net(.Reset)
     }
 
-    /// What the client is told in whichever version whose request is a message, and none that is taken.
-    pub fn refusal(self: Self) -> Option<Status> {
-        match self {
-            .TooLong(.FirstLine) => Some(Status.URI_TOO_LONG),
-            .TooLong(.Headers) => Some(Status.HEADERS_TOO_LARGE),
-            .Malformed(.UnknownMethod) => Some(Status.NOT_IMPLEMENTED),
-            .Malformed(.UnknownExpectation) => Some(Status.EXPECTATION_FAILED),
-            _ => None,
+    /// What a server tells the client whose request it could not read for this: `None` where nobody is there to be told, or the
+    /// client is not to blame.
+    export fn status(self: Self) -> Option<Status> {
+        let status = match self {
+            .TooLong(.FirstLine) => Status.URI_TOO_LONG,
+            .TooLong(.Headers) => Status.HEADERS_TOO_LARGE,
+            .TooLong(.Body) => Status.CONTENT_TOO_LARGE,
+            .Malformed(.UnknownMethod | .UnknownCoding) => Status.NOT_IMPLEMENTED,
+            .Malformed(.UnknownExpectation) => Status.EXPECTATION_FAILED,
+            .Malformed(.UnknownVersion) => Status.VERSION_NOT_SUPPORTED,
+            .Malformed(_) => Status.BAD_REQUEST,
+            .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
+            _ => return None,
         }
+        Some(status)
+    }
+
+    /// Whether the request is a message, and one that is not taken. HTTP/2 answers no other.
+    pub fn is_refusal(self: Self) -> bool {
+        self is .TooLong(_) | .Malformed(.UnknownMethod | .UnknownExpectation)
     }
 
     /// Whether the wait ended and not the message, so it may be read on.
@@ -201,15 +212,34 @@ impl Show for Malformed {
     }
 }
 
-test "a request that is refused has one status in both versions" {
-    for (error:, status:) in &[
-        (error: HttpError.TooLong(.FirstLine), status: Some(Status.URI_TOO_LONG)),
-        (error: .TooLong(.Headers), status: Some(Status.HEADERS_TOO_LARGE)),
-        (error: .Malformed(.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED)),
-        (error: .Malformed(.UnknownExpectation), status: Some(Status.EXPECTATION_FAILED)),
-        (error: .Malformed(.BadChunk), status: None),
-        (error: .CutOff, status: None),
+test "an error has the status of what the client did, and HTTP/2 answers what is a message" {
+    for (error:, status:, is_refusal:) in &[
+        (error: HttpError.TooLong(.FirstLine), status: Some(Status.URI_TOO_LONG), is_refusal: true),
+        (error: .TooLong(.Headers), status: Some(Status.HEADERS_TOO_LARGE), is_refusal: true),
+        (error: .TooLong(.Body), status: Some(Status.CONTENT_TOO_LARGE), is_refusal: true),
+        (error: .Malformed(.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED), is_refusal: true),
+        (
+            error: .Malformed(.UnknownExpectation),
+            status: Some(Status.EXPECTATION_FAILED),
+            is_refusal: true,
+        ),
+        (
+            error: .Malformed(.UnknownCoding),
+            status: Some(Status.NOT_IMPLEMENTED),
+            is_refusal: false,
+        ),
+        (
+            error: .Malformed(.UnknownVersion),
+            status: Some(Status.VERSION_NOT_SUPPORTED),
+            is_refusal: false,
+        ),
+        (error: .Malformed(.BadChunk), status: Some(Status.BAD_REQUEST), is_refusal: false),
+        (error: .Net(.TimedOut), status: Some(Status.REQUEST_TIMEOUT), is_refusal: false),
+        (error: .Net(.Stopped), status: None, is_refusal: false),
+        (error: .CutOff, status: None, is_refusal: false),
+        (error: .BodyLength, status: None, is_refusal: false),
     ] {
-        assert(error.refusal() == *status)
+        assert(error.status() == *status)
+        assert(error.is_refusal() == *is_refusal)
     }
 }

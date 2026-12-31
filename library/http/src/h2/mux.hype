@@ -11,11 +11,11 @@ use core.sync.Atomic
 use end.End
 use error.HttpError
 use h2.frame.{HEADER_LENGTH, PAYLOAD_MAX}
-use h2.session.{Role, Session}
+use h2.session.{Next, Role, Session}
 use headers.Headers
 use input.Input
 use length.Length
-use message.{Asked, ReplyHead, RequestHead}
+use message.{ReplyHead, RequestHead}
 use pace.{Pace, is_late}
 use status.Status
 use std.channel.Channel
@@ -201,8 +201,13 @@ impl Mux {
         }
     }
 
+    /// Why it broke off, where that was no end between two requests.
+    pub fn broken_by(self: &Self) -> Option<HttpError> {
+        self.session.look(|session| session.broken_by())
+    }
+
     /// The next request, or `None` once none comes any more. Once the server is to stop those are left that have come.
-    pub async fn next_request{Clock, Tasks}(self: &Self) -> Option<(nth: usize, asked: Asked)> {
+    pub async fn next_request{Clock, Tasks}(self: &Self) -> Option<Next> {
         let (stop:, ..) = self.end.serving()
         let both = Tasks.race(
             async || self.session.wait(|session| session.next_request()).await(),
@@ -221,10 +226,7 @@ impl Mux {
     }
 
     /// Measures the pace anew where no other request goes on beside this one.
-    fn begun{Clock}(
-        self: &Self,
-        next: Option<(nth: usize, asked: Asked)>,
-    ) -> Option<(nth: usize, asked: Asked)> {
+    fn begun{Clock}(self: &Self, next: Option<Next>) -> Option<Next> {
         if self.session.look(|session| session.is_alone()) {
             self.reading_pace.restart()
             self.writing_pace.restart()

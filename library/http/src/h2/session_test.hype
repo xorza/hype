@@ -100,8 +100,11 @@ impl Talk {
     /// Hands the next request to a handler, and gives its place and its path.
     fn take_request(self: &mut Self) -> (nth: usize, target: String) {
         let next = self.session.next_request() else { panic("no request yet") }
-        let (nth:, asked:) = (next.move() else { panic("no more requests") })
-        (nth:, target: asked.target.move())
+        match next.move() {
+            Some(.Asked(nth:, asked:)) => (nth:, target: asked.target.move()),
+            Some(.Refused(error)) => panic("refused: ${error}"),
+            None => panic("no more requests"),
+        }
     }
 
     fn reply(self: &mut Self, nth: usize, status: Status, length: Length) -> Result<(), HttpError> {
@@ -1014,14 +1017,18 @@ test "with no stream left the client has all of the window again" fn(heap: Heap,
             // Two bytes that fill it up.
             3 if id > 0 => say(&mut server, "DATA+padded ID #026162630000", id),
             4 if id > 0 => say(&mut server, "RESET ID 8", id),
-            5 => if server.session.next_request() is Some(Some(next)) { held.push(next.nth) },
+            5 => if server.session.next_request() is Some(Some(.Asked(nth:, ..))) {
+                held.push(nth)
+            },
             6 if !held.is_empty() => server.read(held[which % held.len()]).drop(),
             7 if !held.is_empty() => server.session.close(held.remove(which % held.len())),
             _ => (),
         }
     }
     while server.session.next_request() is Some(Some(next)) {
-        held.push(next.nth)
+        if next is .Asked(nth:, ..) {
+            held.push(nth)
+        }
     }
     for nth in &held {
         server.session.close(*nth)

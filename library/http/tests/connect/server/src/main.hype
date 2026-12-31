@@ -81,6 +81,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: 
         over,
         ServerLimits(),
         async || signals.wait{Signals}().await().drop(),
+        |_| { },
         async |request| answer(heap, request.move()).await().drop(),
     ).await()
     signals.move().close{Signals}()

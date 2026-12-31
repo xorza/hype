@@ -3,6 +3,7 @@ use http.server.serve
 use http.status.Status
 use problem.Problem
 use std.clock.Clock
+use std.log.Log
 use std.net.Net
 use std.net.address.Address
 use std.random.Random
@@ -11,7 +12,7 @@ use std.tasks.Tasks
 use tls.certified_key.CertifiedKey
 use tls.server_config.ServerConfig
 
-export async fn run{Clock, Net, Random, Signals, Tasks}(
+export async fn run{Clock, Log, Net, Random, Signals, Tasks}(
     heap: Heap,
     certificates: &[u8],
     key: &[u8],
@@ -28,6 +29,7 @@ export async fn run{Clock, Net, Random, Signals, Tasks}(
         .Tls(&config),
         ServerLimits(),
         async || signals.wait{Signals}().await().drop(),
+        |refused| Log.info("refused", (peer: refused.peer, error: refused.error)),
         async |request| match request.path() {
             "/" => request
                 .move()

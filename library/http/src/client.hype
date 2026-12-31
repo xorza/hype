@@ -1,6 +1,6 @@
 //! Requests, and what is answered.
 
-use answer_head.AnswerHead
+use answer_head.{AnswerHead, moved_to}
 use body.Body
 use error.HttpError
 use headers.Headers
@@ -87,7 +87,7 @@ impl Client {
                 None => (url:, headers:),
             }
             let answer = self.send_once(method, url, headers, unpacks, body).await()?
-            let next = match next_url(self.heap, url, &answer) {
+            let next = match moved_to(self.heap, url, answer.status, &answer.headers) {
                 Ok(None) => return Ok(
                     if unpacks { answer.move().unpacked(self.heap) } else { answer.move() },
                 ),
@@ -331,15 +331,6 @@ fn packing_of(headers: &Headers) -> Option<PackedBy> {
         return Some(.Gzip)
     }
     if first.eq_ignoring_ascii_case("zstd") { Some(.Zstd) } else { None }
-}
-
-/// Where the answer sends the request next, if it does.
-fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result<Option<Url>, HttpError> {
-    if !(answer.status.code() is 301 | 302 | 303 | 307 | 308) {
-        return Ok(None)
-    }
-    let location = answer.headers.get("location") else { return Ok(None) }
-    Ok(Some(url.join(heap, location) catch error { fail .BadRedirect(error) }))
 }
 
 /// Whether what a redirect leads to is asked for by `Get`, by

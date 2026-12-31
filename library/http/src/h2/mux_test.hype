@@ -7,7 +7,7 @@ use client.{Client, Exchange}
 use client_test.slowly_asked
 use core.cmp.min
 use core.marker.{Send, Sync}
-use core.sync.Atomic
+use core.sync.{Atomic, Mutex}
 use error.HttpError
 use h2.frame.{FrameHeader, HEADER_LENGTH, PREFACE}
 use h2.wire.Wire
@@ -23,7 +23,7 @@ use std.net.Net
 use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
-use test_world.{CALM, at_home, served}
+use test_world.{CALM, at_home, served, served_telling}
 use tls.client_config.ClientConfig
 use tls.server_config.ServerConfig
 use tls.server_name.ServerName
@@ -440,13 +440,18 @@ test "a server ends a connection of which it waits too long for a request" fn{Ra
     let trust = trust_in_it(heap)
     let known = ClientConfig.new(heap, &trust)
     let start = "HEADERS+open 1 :method=GET"
-    for (says:, time_s:) in &[(says: "", time_s: 75_i64), (says: start, time_s: 30)] {
+    for (says:, time_s:, tells:) in &[
+        (says: "", time_s: 75_i64, tells: ""),
+        (says: start, time_s: 30, tells: "the time is up;"),
+    ] {
+        let told = Mutex.new(String.new(heap))
         at_home(heap, CALM, 443, async |listener| {
-            served(
+            served_telling(
                 heap,
                 listener,
                 .Tls(&ServerConfig.new{Clock, Random}(heap, certificate(heap))),
                 ServerLimits(),
+                |refused| told.lock(|told| told.append("${refused.error};")),
                 async |request| request.move().close(),
                 async |_| {
                     mut end = End.connected(heap, &known).await()
@@ -463,7 +468,60 @@ test "a server ends a connection of which it waits too long for a request" fn{Ra
                 },
             ).await()
         })
+        assert(told.lock(|told| String.from(heap, &*told)).as_str() == *tells)
     }
+}
+
+test "what comes to no handler is told of, and what a handler got is not" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let trust = trust_in_it(heap)
+    let known = ClientConfig.new(heap, &trust)
+    let told = Mutex.new(String.new(heap))
+    at_home(heap, CALM, 443, async |listener| {
+        served_telling(
+            heap,
+            listener,
+            .Tls(&ServerConfig.new{Clock, Random}(heap, certificate(heap))),
+            ServerLimits(),
+            |refused| {
+                assert(refused.peer is .Tcp(_))
+                told.lock(|told| told.append("${refused.error};"))
+            },
+            async |request| request.move().close(),
+            async |_| {
+                mut end = End.connected(heap, &known).await()
+                defer end.move().close()
+                end.say(CLIENT).await()
+                end.hear(SERVER).await()
+                for (says:, hears:) in &[
+                    (
+                        says: "HEADERS+end 1 :method=GET;:scheme=https;:path=/;:authority=a",
+                        hears: "RESET 1 2\n",
+                    ),
+                    (
+                        says: "HEADERS+end 3 :method=GET;:scheme=https;:authority=a",
+                        hears: "RESET 3 1\n",
+                    ),
+                    // A body that has ended before it is as long as was said.
+                    (
+                        says:
+                            "HEADERS+end 5 :method=POST;:scheme=https;:path=/;:authority=a;content-length=1",
+                        hears: "RESET 5 1\n",
+                    ),
+                    (says: "DATA 0 a", hears: "GOAWAY 0 5 1\n"),
+                ] {
+                    end.say(*says).await()
+                    end.hear(*hears).await()
+                }
+                assert(end.next().await() is None)
+            },
+        ).await()
+    })
+    assert(
+        told.lock(|told| String.from(heap, &*told)).as_str() ==
+            "not a message: it asks for what is no path;not a message: its body is not as long as it says;not a message: its frames are not in order;",
+    )
 }
 
 @cases(10)

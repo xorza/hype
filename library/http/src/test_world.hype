@@ -5,7 +5,7 @@
 use core.marker.{Send, Sync}
 use limits.ServerLimits
 use request.Request
-use server.serve
+use server.{Refused, serve}
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.Net
@@ -59,6 +59,19 @@ pub async fn served{Web}(
     handler: &async fn{dyn Web}(Request) + Sync,
     job: &mut async fn{dyn Web}(&Channel<()>) + Send,
 ) {
+    served_telling(heap, listener, over, limits, |_| { }, handler, job).await()
+}
+
+/// As `served`, where `refused` is told what came to no handler.
+pub async fn served_telling{Web}(
+    heap: Heap,
+    listener: &Listener,
+    over: Over,
+    limits: ServerLimits,
+    refused: &fn(Refused) + Sync,
+    handler: &async fn{dyn Web}(Request) + Sync,
+    job: &mut async fn{dyn Web}(&Channel<()>) + Send,
+) {
     let stop = Channel<()>.new(heap, 0)
     let both = Tasks.join(
         async || serve(
@@ -67,6 +80,7 @@ pub async fn served{Web}(
             over,
             limits,
             async || stop.receive().await().drop(),
+            refused,
             handler,
         ).await(),
         async || {

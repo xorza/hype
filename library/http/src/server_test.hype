@@ -11,7 +11,7 @@ use length.Length
 use limits.{MessageLimits, ServerLimits}
 use request.Request
 use script.{BAD_CHUNKS, Step, follow, heard, mixed}
-use server.serve
+use server.{Refused, serve}
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -22,7 +22,7 @@ use std.net.stream.Stream
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
-use test_world.{CALM, HOME, at_home, served}
+use test_world.{CALM, HOME, at_home, served, served_telling}
 use web.Web
 
 /// What is sent is there at once.
@@ -35,8 +35,19 @@ fn met{Random, Tasks}(
     steps: &[Step],
     handler: &async fn{dyn Web}(Request) + Sync,
 ) {
+    met_telling(heap, limits, steps, |_| { }, handler)
+}
+
+/// As `met`, where `refused` is told what came to no handler.
+fn met_telling{Random, Tasks}(
+    heap: Heap,
+    limits: ServerLimits,
+    steps: &[Step],
+    refused: &fn(Refused) + Sync,
+    handler: &async fn{dyn Web}(Request) + Sync,
+) {
     at_home(heap, CALM, 80, async |listener| {
-        served(heap, listener, .Plain, limits, handler, async |_| {
+        served_telling(heap, listener, .Plain, limits, refused, handler, async |_| {
             mut done = 0_usize
             while done < steps.len() {
                 let tcp = connected().await()
@@ -110,12 +121,7 @@ async fn by_path{Web}(heap: Heap, request: Request) {
 async fn echo{Web}(heap: Heap, request: Request) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
-        let status = if error is .TooLong(_) {
-            Status.CONTENT_TOO_LARGE
-        } else {
-            Status.BAD_REQUEST
-        }
-        return request.move().answer(status, "".as_bytes()).await()
+        return request.move().refuse(error).await()
     }
     let trailers = request.body.trailers(heap).await() catch error {
         request.move().close()
@@ -507,6 +513,58 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) 
     }
 }
 
+test "what comes to no handler is told of, and what ends between two requests is not" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
+    for (steps:, says:) in &[
+        (
+            steps: [
+                Step.Say("GET / HTTP/1.1\r\n\r\n"),
+                .Hear("HTTP/1.1 400 Bad Request\r\n"),
+            ].as_slice(),
+            says: "not a message: it does not say whom it is for;",
+        ),
+        (
+            steps: &[.Say("GET / HTTP/1.1\r\nhost"), .Hear("HTTP/1.1 408 Request Timeout\r\n")],
+            says: "the time is up;",
+        ),
+        (
+            steps: &[.Say("GET / HTTP/1.1\r\nhost"), .Pause(1), .Close],
+            says: "the connection ended before the message did;",
+        ),
+        // Nothing, and a request that a handler gets, and nothing behind it.
+        (steps: &[.Wait], says: ""),
+        (steps: &[.Pause(1), .Close], says: ""),
+        (steps: &[.Say(ASK), .Hear(HELLO), .Wait], says: ""),
+        (steps: &[.Say(ASK), .Hear(HELLO), .Pause(1), .Close], says: ""),
+        // One that a handler refuses came to it.
+        (
+            steps: &[
+                .Say("POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 11\r\n\r\n"),
+                .Say("01234567890"),
+                .Hear("HTTP/1.1 413 Content Too Large\r\n"),
+            ],
+            says: "",
+        ),
+    ] {
+        let told = Mutex.new(String.new(heap))
+        met_telling(
+            heap,
+            ServerLimits(),
+            *steps,
+            |refused| {
+                assert(refused.peer is .Tcp(address) && address.ip == HOME)
+                told.lock(|told| told.append("${refused.error};"))
+            },
+            async |request| by_path(heap, request.move()).await(),
+        )
+        assert(told.lock(|told| String.from(heap, &*told)).as_str() == *says)
+    }
+}
+
 test "a listener that fails is asked again where others go on, and else ends the server" fn{
     Random,
     Tasks,
@@ -535,6 +593,7 @@ test "a listener that fails is asked again where others go on, and else ends the
                                 .Plain,
                                 ServerLimits(),
                                 async || stop.receive().await().drop(),
+                                |_| { },
                                 async |request| by_path(heap, request.move()).await(),
                             ).await()
                             (result:, at: Clock.now())

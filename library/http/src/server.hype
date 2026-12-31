@@ -9,11 +9,10 @@ use h2.session.HELD_COUNT_MAX
 use headers.Headers
 use limits.ServerLimits
 use request.Request
-use status.Status
 use std.clock.{Clock, Duration}
 use std.net.Net
 use std.net.net_error.NetError
-use std.net.stream.Listener
+use std.net.stream.{Listener, Peer}
 use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
@@ -24,7 +23,13 @@ use web.Web
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration.from_ms(10)
 
-/// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once.
+/// What came to no handler: a client that did not agree on TLS, whose request is none or is not taken, or that left in the middle of it. It
+/// was told by the status of `error`, where that has one. One that asks nothing, and connects or stays for that alone, is not told of.
+@derive(Copy, Eq, Show)
+export struct Refused { export peer: Peer, export error: HttpError }
+
+/// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once, and `refused` with
+/// what came to none. Whoever connects may bring about as many of these as it likes, so what is written of them needs a bound.
 ///
 /// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
 /// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
@@ -34,6 +39,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
     over: Over,
     limits: ServerLimits,
     until: &mut async fn() + Send,
+    refused: &fn(Refused) + Sync,
     handler: &async fn{dyn Web}(Request) + Sync,
 ) -> Result<(), NetError> {
     let limits = &limits
@@ -70,22 +76,29 @@ export async fn serve{Clock, Net, Random, Tasks}(
                     }
                 },
                 async |stream| {
+                    let peer = stream.peer()
                     let transport = Transport.accept(
                         heap,
                         stream.move(),
                         over,
                         limits.handshake_time,
-                    ).await() catch _ { return }
+                    ).await() catch error {
+                        // The server stops and the client has done nothing.
+                        if error != .Net(.Stopped) {
+                            refused(Refused(peer:, error:))
+                        }
+                        return
+                    }
                     let end = End.Server(limits:, stop: &stop)
                     if transport.is_of_two(heap) {
                         let http = Mux.new(heap, transport.move(), end, Clock.now())
-                        attend_all(heap, &http, handler).await()
+                        attend_all(heap, &http, refused, handler).await()
                         http.part().await()
                         http.move().close()
                         return
                     }
                     let http = Connection.new(heap, transport.move(), end)
-                    attend(heap, &http, handler).await()
+                    attend(heap, &http, refused, handler).await()
                     http.part().await()
                     http.move().close()
                 },
@@ -102,7 +115,12 @@ export async fn serve{Clock, Net, Random, Tasks}(
 }
 
 /// Answers one request after another of a connection of HTTP/1.1.
-async fn attend{Web}(heap: Heap, http: &Connection, handler: &async fn{dyn Web}(Request) + Sync) {
+async fn attend{Web}(
+    heap: Heap,
+    http: &Connection,
+    refused: &fn(Refused) + Sync,
+    handler: &async fn{dyn Web}(Request) + Sync,
+) {
     mut is_first = true
     Net.serve{Clock, Random, Tasks}(
         heap,
@@ -112,39 +130,60 @@ async fn attend{Web}(heap: Heap, http: &Connection, handler: &async fn{dyn Web}(
                 return None
             }
             is_first = false
-            next(heap, http).await()
+            next(heap, http, refused).await()
         },
         handler,
     ).await()
 }
 
 /// Answers the requests of a connection of HTTP/2, many at once.
-async fn attend_all{Web}(heap: Heap, http: &Mux, handler: &async fn{dyn Web}(Request) + Sync) {
+async fn attend_all{Web}(
+    heap: Heap,
+    http: &Mux,
+    refused: &fn(Refused) + Sync,
+    handler: &async fn{dyn Web}(Request) + Sync,
+) {
     Tasks.join(
         async || http.run().await(),
         async || Net.serve{Clock, Random, Tasks}(
             heap,
             HELD_COUNT_MAX,
             async || {
-                let (nth:, asked:) = http.next_request().await()?
-                let way = Way.Two(http:, place: nth)
-                Some(Request.new(way, asked.move(), Headers.new(heap)))
+                loop {
+                    match http.next_request().await()? {
+                        .Asked(nth:, asked:) => {
+                            let way = Way.Two(http:, place: nth)
+                            return Some(Request.new(way, asked.move(), Headers.new(heap)))
+                        },
+                        .Refused(error) => refused(Refused(peer: http.peer(), error:)),
+                    }
+                }
             },
             handler,
         ).await(),
     ).await()
         .drop()
+    if http.broken_by() is Some(error) && error != .Net(.Stopped) {
+        refused(Refused(peer: http.peer(), error:))
+    }
 }
 
 /// The next request, or `None` where none comes that a handler has to answer.
-async fn next{Web}(heap: Heap, http: &Connection) -> Option<Request> {
+async fn next{Web}(
+    heap: Heap,
+    http: &Connection,
+    refused: &fn(Refused) + Sync,
+) -> Option<Request> from http {
     if !http.is_asked().await() {
         return None
     }
     match http.request().await() {
         Ok(asked) => Some(Request.new(.One(http), asked.move(), Headers.new(heap))),
         Err(error) => {
-            if status_of(error) is Some(status) {
+            if error != .Net(.Stopped) {
+                refused(Refused(peer: http.peer(), error:))
+            }
+            if error.status() is Some(status) {
                 http.end_soon()
                 http.reply(status, &Headers.new(heap), .Known(0), "".as_bytes()).await().drop()
                 http.finish(None).await().drop()
@@ -152,19 +191,4 @@ async fn next{Web}(heap: Heap, http: &Connection) -> Option<Request> {
             None
         },
     }
-}
-
-/// What a client of HTTP/1.1 is told whose request is none. One that is gone is told nothing.
-fn status_of(error: HttpError) -> Option<Status> {
-    if error.refusal() is Some(status) {
-        return Some(status)
-    }
-    let status = match error {
-        .Malformed(.UnknownCoding) => Status.NOT_IMPLEMENTED,
-        .Malformed(.UnknownVersion) => Status.VERSION_NOT_SUPPORTED,
-        .Malformed(_) => Status.BAD_REQUEST,
-        .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
-        _ => return None,
-    }
-    Some(status)
 }

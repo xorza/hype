@@ -2,6 +2,7 @@
 
 use clock.Duration
 use core.target
+use log.logged.Logged
 use net.{Accepted, Net, calls}
 use net.address.Address
 use net.keep_alive.KeepAlive
@@ -19,7 +20,7 @@ export struct Listener { local number: usize, local address: Option<Address>, lo
 export struct Stream { local number: usize, local peer: Peer, local net: &dyn Net }
 
 /// Who is at the other end of a connection.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum Peer {
     Tcp(address: Address),

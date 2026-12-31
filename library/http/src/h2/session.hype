@@ -56,6 +56,9 @@ pub struct Session {
     count: usize,
     /// The places of a server's requests that no handler has.
     fresh: Vec<usize>,
+    /// Why requests came to no handler, of those that nobody was told of yet. Each counts for one that ends for nothing, so there are
+    /// no more of them than of those.
+    refused: Vec<HttpError>,
     /// The greatest number of a stream that was opened.
     last_id: u32,
     /// The greatest of those that were looked at, which are all until this end takes no more.
@@ -129,6 +132,14 @@ pub enum Awaited {
     Any,
 }
 
+/// What becomes of the next request of a client.
+pub enum Next {
+    /// A handler is to answer it.
+    Asked(nth: usize, asked: Asked),
+    /// None is, for this.
+    Refused(error: HttpError),
+}
+
 impl Session {
     /// One whose first words are to go out.
     pub fn new(heap: Heap, role: Role, limits: MessageLimits) -> Session {
@@ -141,6 +152,7 @@ impl Session {
             places: Vec.new(heap),
             count: 0,
             fresh: Vec.new(heap),
+            refused: Vec.new(heap),
             last_id: 0,
             seen_id: 0,
             resets: Vec.new(heap),
@@ -243,6 +255,13 @@ impl Session {
     /// Why nothing comes or goes any more, if so.
     pub fn end(self: &Self) -> Option<HttpError> {
         self.end
+    }
+
+    /// Why the connection broke off, where that was no end between two requests: the client does not keep to the protocol, or left in
+    /// the middle of the headers of a request.
+    pub fn broken_by(self: &Self) -> Option<HttpError> {
+        let error = self.end?
+        (error is .Malformed(_) || self.block is Some(_)).then(|| error)
     }
 
     /// Tells the other end that it does not keep to the protocol, and ends all.
@@ -545,6 +564,7 @@ impl Session {
         }
         self.seen_id = id
         if block.waits_for_itself {
+            self.refused.push(.Malformed(.BadFrame))
             return self.refuse(id, .ProtocolError)
         }
         let is_full = self.count >= HELD_COUNT_MAX || self.count_going() >= STREAM_COUNT_MAX
@@ -554,7 +574,8 @@ impl Session {
         let asked = match fields.move().request(!block.is_over) {
             Ok(asked) => asked.move(),
             Err(error) => {
-                if error.refusal() is Some(status) {
+                self.refused.push(error)
+                if error.is_refusal() && error.status() is Some(status) {
                     self.put_status(id, status)
                     return if block.is_over {
                         self.count_wasted()
@@ -568,7 +589,8 @@ impl Session {
         let is_head = asked.method == .Head
         let length = asked.length
         mut stream = Stream.new(self.heap, id, is_head, .Asked(asked.move()), self.stream_outbound)
-        if stream.await_body(length, block.is_over) is .Err(_) {
+        if stream.await_body(length, block.is_over) is .Err(why) {
+            self.refused.push(.Malformed(why))
             return self.refuse(id, .ProtocolError)
         }
         let nth = self.place(stream.move())
@@ -954,8 +976,11 @@ impl Session {
         }
     }
 
-    /// The next request that no handler has, once there is one, or `None` within it once no more come.
-    pub fn next_request(self: &mut Self) -> Option<Option<(nth: usize, asked: Asked)>> {
+    /// The next request that no handler has, or why one has none, once there is one, or `None` within it once no more come.
+    pub fn next_request(self: &mut Self) -> Option<Option<Next>> {
+        if !self.refused.is_empty() {
+            return Some(Some(.Refused(self.refused.remove(0))))
+        }
         if self.end is Some(_) {
             return Some(None)
         }
@@ -967,7 +992,7 @@ impl Session {
         match replace(&mut stream.start, .Taken(false)) {
             .Asked(asked) => {
                 stream.start = .Taken(asked.waits)
-                Some(Some((nth:, asked: asked.move())))
+                Some(Some(.Asked(nth:, asked: asked.move())))
             },
             _ => panic("a request that no handler has"),
         }

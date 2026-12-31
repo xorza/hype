@@ -3,6 +3,7 @@
 @when(test) module
 
 use client.Client
+use core.sync.Mutex
 use error.HttpError
 use headers.Headers
 use limits.{ClientLimits, ServerLimits}
@@ -15,7 +16,7 @@ use std.net.Net
 use std.net.stream.Stream
 use std.random.Random
 use std.tasks.Tasks
-use test_world.{CALM, at_home, served}
+use test_world.{CALM, at_home, served, served_telling}
 use tls.authorities.Authorities
 use tls.client_config.ClientConfig
 use tls.server_config.ServerConfig
@@ -93,13 +94,15 @@ test "https goes over one connection as http does, and each end knows the other"
 test "a server that nobody trusts, or that is no name, is not asked" fn{Random, Tasks}(heap: Heap) {
     let of_none = Trust.of(Authorities.new(heap))
     let of_it = trust_in_it(heap)
+    let told = Mutex.new(String.new(heap))
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        served(
+        served_telling(
             heap,
             listener,
             .Tls(&server),
             ServerLimits(),
+            |refused| told.lock(|told| told.append("${refused.error};")),
             async |request| {
                 let _ = request
                 panic("a request came")
@@ -120,6 +123,10 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
             },
         ).await()
     })
+    // The second never connects.
+    assert(
+        told.lock(|told| String.from(heap, &*told)).as_str() == "received fatal alert: UnknownCa;",
+    )
 }
 
 test "a client that says nothing holds a place for as long as a handshake may take" fn{
@@ -128,13 +135,15 @@ test "a client that says nothing holds a place for as long as a handshake may ta
 }(
     heap: Heap,
 ) {
+    let told = Mutex.new(String.new(heap))
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        served(
+        served_telling(
             heap,
             listener,
             .Tls(&server),
             ServerLimits(),
+            |refused| told.lock(|told| told.append("${refused.error};")),
             async |request| who(heap, request.move()).await(),
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
@@ -147,6 +156,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
             },
         ).await()
     })
+    assert(told.lock(|told| String.from(heap, &*told)).as_str() == "the time is up;")
 }
 
 test "a body that goes to the end of the connection has one where the server says so" fn{
