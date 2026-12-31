@@ -28,6 +28,8 @@ What is kept:
 - **A dependency is recorded though the program has an error**, where its own check and those of what it depends on have none.
 - **The list of the tests of a package is kept with it**, so a run that is asked for again takes it, runs what uses an effect by the executable that is there, and checks nothing. Of a package that is right only what its executable starts at is checked, and that only where the executable has to be built.
 - **An executable is known by its size and time**, unlike a source: the record has those of the file that the compiler wrote, taken before it was put in its place, so only a program that writes that path within the same tick, and as many bytes, is missed. There is one record a path, so building another version and then the first again finds no old one. One that is as it was written is left alone, whoever may run it by now.
+- **What is still being written lies in a folder beside its place**, and is moved there when it is whole.
+  - Refused: the library's `TempFolder`. On Windows a file keeps the rights of the folder it was made in, so a program, and a cache that several people share by `HYPE_CACHE`, would be the one user's alone.
 - **No other entry has a path, or a name of a machine or a user**, so two checkouts share all.
 
 What a key is made of:

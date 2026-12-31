@@ -12,6 +12,19 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **A `Map` fills three in four of its places.**
   - Refused: seven in eight, as a search for a key that is not there goes through 32 of them then and not 8, a tenth of the compiler's check.
 - **An `Arena` keeps where it is behind a pointer**, as it allocates through `&`.
+- **`Secret(value: key)` of `core.mem` wipes the bytes of a value as it ends, also where nobody reads them after**, where the compiler may leave out other such writes. So no function has to remember a key, as with Rust's [`Zeroizing`](https://docs.rs/zeroize/latest/zeroize/struct.Zeroizing.html). `wipe(&mut bytes)` does the same at once, for a text.
+  - Nothing more is promised: a value that moves leaves its bytes behind, and one in a register leaves them there.
+  - Refused: a type of `hype.crypto`, which has no `unsafe` code and would need a trait for the zero of each type; registers and the stack wiped too, as Go's [`runtime/secret`](https://pkg.go.dev/runtime/secret), an experiment on Linux alone.
+- **`even_timing(|| …)` of `core.timing` runs a closure with the processor told that each instruction is to take the same time whatever its data is**, as Go's [`WithDataIndependentTiming`](https://pkg.go.dev/crypto/subtle#WithDataIndependentTiming). ARM [promises that](https://developer.arm.com/documentation/ddi0595/latest/AArch64-Registers/DIT--Data-Independent-Timing) only while a bit of the thread is set. Where there is no such bit, before ARMv8.4 and on x86-64, the closure just runs. It waits for nothing, as the bit is a thread's and a task goes on in another.
+  - **What `hype.crypto` does with a private key runs in it by itself**, a key made of its bytes, a signature, a secret agreed on or decapsulated. So `hype.tls` has it, whose connection waits.
+  - Refused: by the program alone, as [Go](https://go.dev/doc/godebug) and [AWS-LC](https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/cpucap/internal.h) have it, of which who does not know goes without.
+  - Cost: a cipher, a MAC and a hash are without ARM's promise where the program does not ask.
+- **`Mutex<T>` holds what several threads change, and is entered by a closure**: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and the interpreter reports it.
+  - Refused: a guard, a lock held to its block's end and a type that is `Sync` and not `Send`.
+- **`Atomic<T>` is a number of 32 or 64 bits, a `bool`, or a type that says how it is a `u64`**, changed through a `&` with no lock: `next.add(1)`. Every operation runs in one order for all threads, as in [Go](https://pkg.go.dev/sync/atomic). `add` panics where the sum does not fit, as `+`.
+  - Refused: an order of memory at each call, as Rust's, wrong in ways no test shows; `add` that wraps, the one place where an overflow would pass unseen.
+- **`Once<T>` is a value that the first thread to ask for it makes, and that changes no more**: `table.get_or_make(|| made())` gives a `&T`, for which others wait while it is made. As Rust's [`OnceLock`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), Go's [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A closure that asks the `Once` it makes the value of never returns or ends the program, as one that locks its own `Mutex`.
+  - Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing more of each system.
 - **An `Atomic` is 8 bytes whatever it holds**, so one form of each operation serves all. Linux waits on the low 4 of such a word, as in [glibc's semaphore](https://sourceware.org/git/?p=glibc.git;a=blob;f=nptl/sem_waitcommon.c).
 - **`Atomic.compare_swap` gives a `Result`, with what is held where it is refused**, as Rust's `compare_exchange`, so a loop goes on from there.
 - **The containers are written in Hype over raw pointers.**
@@ -60,6 +73,8 @@ What every program has, and which asks the system for nothing. What holds for ea
   - Cost: it differs between the systems, as they do.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay here.
 - **What a text states whole is read by the trait `Parse`**, as a number is: an `Ip`, an `Address`, a `Date` and a `Method` of `http`, each with an error of its own that has a text, as Rust's [`FromStr` for `IpAddr`](https://doc.rust-lang.org/std/net/enum.IpAddr.html). A number in an address has no zeros before it, a port neither, which some read as the mark of base 8. A `Url` takes a heap, and the names of `tls` borrow their text, which the trait cannot give.
+- **`i32.parse(text)` reads a number**, as every number does. The whole text is the number, with no white space and no `_`. An integer takes a sign, `+` too, and digits, and an unsigned type no `-`. A float takes digits, then a point with digits after it, an exponent, both or neither, `1`, `1.5`, `1e2` and `1.5e2`, and `inf` and `NaN`, as `Show` writes them.
+  - It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`.
 - **`panic` and `assert` are supplied by the compiler, so each is placed where it is called**: a call of `panic`, and an `assert` of a comparison that does not hold, becomes one of the library's `panic_at` and `assert_failed_at` with the place.
   - Refused: a hidden parameter, as Rust's [`#[track_caller]`](https://rustc-dev-guide.rust-lang.org/backend/implicit-caller-location.html), a rule of the language for two functions.
 - **A search takes a character or a text, by one trait, `Pattern`**, and a condition has a name of its own, `find_where(|c| c.is_ascii_digit())`. The trait says what is looked for and one search reads both: a result depends on `self` alone, so it cannot give a character's bytes in a buffer it is handed.
@@ -98,7 +113,12 @@ What every program has, and which asks the system for nothing. What holds for ea
   - Refused: a table of 840 bytes from which each power is made, exact for all, at 5.7 ns each; [zmij](https://github.com/vitaut/zmij), as large a table and more code; Clinger's exact case alone, which helps short numbers and no printing.
   - Refused: the table written out in the source. The check of a program takes as long, 3 ms more than with none, and 700 lines of numbers say less than the 40 that make them.
   - Cost: ten kilobytes in each program, as a panic may show a float.
+- **An integer has `x.count_ones()`, `x.leading_zeros()` and `x.trailing_zeros()`**, each a `u32` and of the bits its type has: of zero, the last two are the type's width. `x.pow(n)` takes a `u32` and panics where it does not fit, as `*` does; `x.abs()` panics for the smallest number of a type, as `-x` does, and an unsigned type has none.
+- **`a.mul_wide(b)` of two `u64` is their product in 128 bits**, a `(high:, low:)`, as the curves of cryptography are made of it. It is an operation of the language, as one instruction gives both halves on x86-64.
 - **The functions of a float are methods here**, as they ask the system for nothing. That each gives the exact result, rounded once, is [the language's](../../docs/DESIGN.md#numbers).
+- **A float has `x.sqrt()`, `x.floor()`, `x.ceil()`, `x.trunc()` and `x.mul_add(y, z)`, `x * y + z`.**
+- **`x.abs()` of a float clears its sign, and `x.round()` is the nearest whole number**, of two as near the one further from zero, as in C and [Rust](https://doc.rust-lang.org/std/primitive.f64.html#method.round).
+- **`exp`, `ln`, `log2`, `log10`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` and `atan2` of a float take and give angles in radians.** `y.atan2(x)` is that of the point `(x, y)`, and `x.pow(y)` takes a float. What has no result is a NaN, `(-1.0).ln()` as `(-8.0).pow(0.5)`, and what is special is as [IEEE 754](https://en.wikipedia.org/wiki/IEEE_754) and C have it: `x.pow(0.0)` is 1 for a NaN too.
 - **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
 - **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every input](../../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test.
   - Refused: the `f32`'s, wrong for 29 of them.
@@ -107,3 +127,44 @@ What every program has, and which asks the system for nothing. What holds for ea
   - Refused: CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
   - Cost: [13 to 65 ns](../../docs/research/2026-12-27-core-measured.md#elementary-functions), and one call in some 20,000 takes 6 to 17 µs.
 - **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `tests/elementary.py`: one of an `f32` for each of the 2^32 there are, by `--each`, and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/cases/run/float_functions` has sums of the results of each and the hardest ones, by MPFR. The lists are of a [copy](https://github.com/mockingbirdnest/core-math) of CORE-MATH's repository, as the server of that turns most who ask away.
+
+## Several numbers at once
+
+```
+use core.simd.Simd
+
+fn count_lines(text: &[u8]) -> usize {
+    let newline = Simd<u8, 32>.filled(10)
+    mut count = 0_usize
+    mut at = 0_usize
+    while text.len() - at >= 32 {
+        count += Simd<u8, 32>.load(&text[at..]).eq_each(newline).count()
+        at += 32
+    }
+    count + count_one_by_one(&text[at..])
+}
+```
+
+`core.simd.Simd<T, N>` is `N` numbers of the type `T` in one value, worked on together by the processor. What others chose, and what it is worth, is [here](../../docs/research/2026-12-24-simd.md).
+
+**The type**
+
+- **It is a type of the library for every target, typed by its parts**, as Rust's [`Simd<T, N>`](https://doc.rust-lang.org/std/simd/struct.Simd.html), and a program written once with it gives the same numbers on each.
+  - Refused: one type of 128 bits with the parts in each operation's name, as WebAssembly's, by which a mix of kinds compiles; the processor's own types, as Go's [`archsimd`](https://pkg.go.dev/simd/archsimd), written once for each.
+- **`N` is 2, 4, 8, 16, 32 or 64, whatever the processor has**, and a value larger than a register is several of them.
+  - Refused: 128 bits at most, half the speed where registers have 256; the number of parts the machine has, as Go's and Highway's, by which a sum of floats depends on the machine.
+  - Cost: where registers are of 512 bits a program does not use them.
+- **`T` is `u8` to `u64`, `i8` to `i64`, `usize`, `isize`, `f16`, `f32` or `f64`.** Another is an error where the type is written, and another `N` where a value of it is made. What a processor has no instruction for, as a product of `u64`, takes several, and the documentation says so.
+- **It is an ordinary value**, copyable, with no `unsafe` and no question to the processor, and computed at compile time too. It lies in memory as `Array<T, N>` does, aligned as it, and `Simd.of` and `to_array` go between them.
+- **The compiler makes no vectors of a loop**, as is [decided](../../compiler/hype/codegen/AGENTS.md). Who wants one writes it.
+
+**Its operations**
+
+- **What each does is in [its documentation](src/simd.hype)**; what holds of them all is here.
+- **`+`, `-` and `*` of integers panic where a part does not fit**, as a number's, and `wrapping_add` and `saturating_add` stand beside them. So `+` means one thing, and generic code over `Add` takes a vector, as in [Zig's](https://ziglang.org/documentation/master/#Vectors) safe builds. Division is a float's.
+  - Refused: a `+` that wraps, as Rust's, one operator with two meanings.
+  - Cost: in C a checked sum of `i32` [took](../../docs/research/2026-12-24-simd.md#a-checked-sum) 1.8 times as long as one that wraps.
+- **`==` gives one `bool`, as of any value**, and `a.eq_each(b)` and its like a `Mask<T, N>`, a type of its own, as a processor holds it in different ways.
+- **Where processors differ there is one answer**, for a NaN in `min`, a place past the end of a `lookup` and the order in which `sum` adds floats. The bits of a NaN alone are the processor's, as a number's.
+- **A shift has one count for all parts, and the rounds of AES that undo are not there**, until a program needs more.
+- **No operation branches on its parts or makes an address of them**, a check that panics aside, so cryptography may use them.

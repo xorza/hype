@@ -2,7 +2,7 @@
 
 What the package is and what differs from Go is in its [`README.md`](README.md), how a translation is kept in [`library/AGENTS.md`](../AGENTS.md#what-is-translated), and what it is held to in [`tests/AGENTS.md`](../../tests/AGENTS.md).
 
-- **The cryptography is Go's `crypto`, translated line by line, but for AES and GHASH**, which are written on the [processor's instructions](../../docs/DESIGN.md#several-numbers-at-once) after Go's assembly for them. Go's was audited in 2025 with one finding of low severity, is in a language that is safe as Hype is, and has all that TLS needs. Its AES and GHASH without assembly look bytes up in tables by the key, which the cache tells.
+- **The cryptography is Go's `crypto`, translated line by line, but for AES and GHASH**, which are written on the [processor's instructions](../core/AGENTS.md#several-numbers-at-once) after Go's assembly for them. Go's was audited in 2025 with one finding of low severity, is in a language that is safe as Hype is, and has all that TLS needs. Its AES and GHASH without assembly look bytes up in tables by the key, which the cache tells.
   - Refused: those two without tables, as [BearSSL](https://bearssl.org/)'s, some [fifteen times slower](../../docs/research/2026-12-24-cryptography-tls-http.md#what-it-costs) and with no audit named, for processors that Hype leaves out.
   - Cost: some hundred lines that are no translation.
 - **Every processor that starts a Hype program has AES and the product without carries**, by a [decision of the language](../../docs/DESIGN.md), so there is one AES and no question to the processor.

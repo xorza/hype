@@ -101,7 +101,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 ### Vectors
 
 - **A vector is one type of the GPU, `Lanes<T, N>` with `N` of 2, 3 or 4, by short names**: `f32x3`, `f16x4`, `u32x2`, `boolx3`. It has the operators part by part and with one number, the functions of numbers, `dot`, `cross`, `length`, `normalized`, `select`, and is made of what fills it, `f32x4(point, 1.0)`. `Matrix<T, COLUMNS, ROWS>` is the same for matrices.
-  - Refused: `core`'s [`Simd`](../DESIGN.md#several-numbers-at-once), which has no 3, panics where a sum does not fit, and promises the same numbers on every machine.
+  - Refused: `core`'s [`Simd`](../../library/core/AGENTS.md#several-numbers-at-once), which has no 3, panics where a sum does not fit, and promises the same numbers on every machine.
 - **`v.xyz`, `v.zyx` and `v.xx` take parts in any order, by `x y z w` or `r g b a`**, and `v.xy = …` sets them where none is twice. They are of `Lanes` alone and need no field.
 - **`Vec3`, `Mat4` and their like of `hype.linear` are read and written as these**, so a struct for both sides keeps them. The library says so by `impl GpuForm for Vec3<T> { type Form = Lanes<T, 3> }`, and a field, an item or a root of such a type is its form in a `gpu fn`.
 

@@ -21,6 +21,10 @@ What asks the system for something. `terminal` and `watch` are part of it and no
   - Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over a wait of each system, which macOS has in public since 14.4 alone.
 - **A thread is started for each call that finds a processor free, and none waits for work.**
   - Refused: a pool of waiting threads, state for the program's life, with a wait of each system's, until a program measures a need, as a start takes little ([measured](../../docs/research/2026-12-22-threads-and-self-hosting.md)).
+- **`Threads` has one operation, `run(count, job)`**, which calls `job` with each number below `count`.
+- **The closures of one call may run one after another, in any order, so none may wait for another.** No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right.
+  - Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands.
+  - Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
 - **`Threads.join` and `Threads.each` take each closure and each item by a count of their own**, not by the number `Threads.run` calls with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies on.
   - Cost: an atomic operation an item, and no say over which item a call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each, and `Threads.with_stack` alone has another size, for one closure that is waited for. On Linux the library maps it, with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
@@ -31,8 +35,10 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 ## How a program starts and panics
 
 - **`runtime_start` opens `/dev/null` for each standard stream that is closed**, as [Go's `checkfds`](https://go.dev/src/runtime/fds_unix.go) and Rust do: the next file opened would have its number, and be printed into.
-- **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so in the program a child becomes, which would then write on where nobody reads. The backend calls the function before `main`, so no write asks for it.
+- **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in [Rust](https://doc.rust-lang.org/beta/unstable-book/compiler-flags/on-broken-pipe.html) and [Python](https://docs.python.org/3/library/signal.html#note-on-sigpipe), so a pipe that nobody reads is an error as any other, on any system. An ignored signal stays so in the program a child becomes, which would then write on where nobody reads. The backend calls the function before `main`, so no write asks for it.
+  - Refused: to end by it where the pipe is a standard stream, as [Go](https://pkg.go.dev/os/signal#hdr-SIGPIPE), by which `Out.write` never gives its error.
   - Cost: a program its parent has ignore the signal does not pass that on.
+  - Cost: `program | head` ends with a panic's line.
 - **It takes back an ignored `SIGCHLD`**, by which [the system forgets how a child ended](https://pubs.opengroup.org/onlinepubs/9799919799/functions/wait.html) and a wait has nothing to give.
   - Refused: to pass it on to the children, which would lose the ends of theirs.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for good. A panic inside a panic's message finds its own.
@@ -43,13 +49,15 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 
 ## Arguments and output
 
+- **`Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program**, or the error that an argument is not UTF-8.
+- **`Env.var(name)` reads a variable of the environment**: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the words the start of a program writes on the other systems, so `Env` is one code. Half a surrogate pair is the three bytes that are not UTF-8, which `ArgsError` and `VarError` then report, as in Rust's [WTF-8](https://simonsapin.github.io/wtf-8/).
 - **`Env.var` ignores the case of a name on Windows**, as the system decides what a variable's name is and usually writes `Path`.
   - Refused: case that counts everywhere, by which `var("PATH")` finds nothing on most Windows machines.
 - **`VarError` and `ArgsError` are types of their own**: neither is a failure of I/O.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it returns.**
   - Refused: a buffer kept between calls, global state to flush at every way a program ends.
-- **`Out.print` panics where nothing can be printed, and `Out.print_error` goes on**: a result that is lost is no success, and of an error nobody is left to tell, so the status says the rest.
+- **`Out.print` ends the line, and panics where nothing can be printed; `Out.write` gives that error back, and `Out.print_error` goes on**: a result that is lost is no success, and of an error nobody is left to tell, so the status says the rest.
   - Refused: a panic of both, as Rust's `eprintln!`, by which a program that ends with a status of its own for an error ends with that of a panic.
 - **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is `text.as_bytes()`.
   - Refused: an error of a console, as [Rust](https://doc.rust-lang.org/std/io/struct.Stdout.html) has, by which a program that prints a name of a file fails there alone.
@@ -89,3 +97,9 @@ The facts are [here](../../docs/research/2026-12-26-encodings-log-terminal.md).
   - Refused: braces and `urn:uuid:`, as [Go's package](https://pkg.go.dev/github.com/google/uuid) reads.
 - **`hype.tls` keeps its base 64**, translated and held to its source, which reads keys and looks nothing up by them.
 - **Left out until a program needs one**: base 32 and 58, a text written or read as it comes, vector code.
+
+## Benches
+
+- **`bench.move().run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s.
+  - Refused: a clock that is stopped and started, as Go's, two readings a call.
+- **`hidden(x)` is `x`, of which the compiler knows nothing**, so a call with a constant is not computed beforehand. It serves benches alone: no safety may rest on it, as with Rust's [`black_box`](https://doc.rust-lang.org/std/hint/fn.black_box.html).

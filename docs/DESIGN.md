@@ -6,6 +6,8 @@ What is stated here is decided, built or not: what is not built is in the [roadm
 
 A section opens with an example and its rules follow. Under a rule stands what was refused in its place, and what the rule costs. The examples leave out their `use` lines and what a reader can fill in.
 
+What a function of the library does is no rule of the language, and is in the notes of [`core`](../library/core/AGENTS.md) and [`std`](../library/std/AGENTS.md).
+
 ## Goals
 
 - Safe, strictly typed, compiled.
@@ -221,15 +223,7 @@ with Log = FileLog.new(&file) { run() }             // who writes this has {Fs}
   - Refused: no effect in an implementation, by which a program sends its log to no file but by `unsafe` code; what is in force at the `with` passed on to each operation, as [Koka's handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handling-effects) have it, a second value beside the one that the program wrote.
 - **An implementation that names no effect touches the world in its `unsafe` code.** Every function that asks the system something is an `unsafe fn`, the library's own that read a clock or the words threads share among them, so none is called with no word of it. What calls one answers for the effect by which a signature tells of it.
 
-**The library's effects** reach the system: files, network, clock, random numbers, output, and the program's arguments and environment.
-
-```
-let names = Env.args()?                             // a &[&Str], for as long as the program runs
-let home = Env.var("DATA_FOLDER")? else "data"     // None where it is not set
-```
-
-- `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none.
-- Child processes and the standard input are in [the library's own document](../library/std/src/process/AGENTS.md).
+**The library's effects** reach the system: files, network, clock, random numbers, output, child processes, and the program's arguments and environment. What each does is in [its notes](../library/std/AGENTS.md).
 
 ### Allocators
 
@@ -348,13 +342,6 @@ let table = primes.move().into_box().leak()  // a &[u32], for as long as the pro
   - So a destructor is no promise: `unsafe` code may not count on that of a value it handed out. What has to happen is `@must_close`, or stands in the function that calls a closure, as `Threads.run`, which waits for its threads.
   - Rust [came to the same](https://rust-lang.github.io/rfcs/1066-safe-mem-forget.html) after a thread's guard that could be leaked, and has no type that must be closed.
   - Refused: an `unsafe fn`, by which a `Box` could leak nothing but what is `Copy`, and a pointer counted by its holders could stand in no cycle.
-- **`Secret(value: key)` of `core.mem` wipes the bytes of a value as it ends, also where nobody reads them after**, where the compiler may leave out other such writes. So no function has to remember a key, as with Rust's [`Zeroizing`](https://docs.rs/zeroize/latest/zeroize/struct.Zeroizing.html). `wipe(&mut bytes)` does the same at once, for a text.
-  - Nothing more is promised: a value that moves leaves its bytes behind, and one in a register leaves them there.
-  - Refused: a type of `hype.crypto`, which has no `unsafe` code and would need a trait for the zero of each type; registers and the stack wiped too, as Go's [`runtime/secret`](https://pkg.go.dev/runtime/secret), an experiment on Linux alone.
-- **`even_timing(|| …)` of `core.timing` runs a closure with the processor told that each instruction is to take the same time whatever its data is**, as Go's [`WithDataIndependentTiming`](https://pkg.go.dev/crypto/subtle#WithDataIndependentTiming). ARM [promises that](https://developer.arm.com/documentation/ddi0595/latest/AArch64-Registers/DIT--Data-Independent-Timing) only while a bit of the thread is set. Where there is no such bit, before ARMv8.4 and on x86-64, the closure just runs. It waits for nothing, as the bit is a thread's and a task goes on in another.
-  - **What `hype.crypto` does with a private key runs in it by itself**, a key made of its bytes, a signature, a secret agreed on or decapsulated. So `hype.tls` has it, whose connection waits.
-  - Refused: by the program alone, as [Go](https://go.dev/doc/godebug) and [AWS-LC](https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/cpucap/internal.h) have it, of which who does not know goes without.
-  - Cost: a cipher, a MAC and a hash are without ARM's promise where the program does not ask.
 
 ### Threads and async
 
@@ -378,10 +365,6 @@ next.add(1)                                                   // an Atomic takes
 
 - **A thread lives no longer than the call that starts it.** Threads run the closures handed to one function of `std.threads`, which returns when every one has ended: `Threads.join(|| left(&a), || right(&b))` gives what the two gave, as `left` and `right`, and `Threads.each(&mut chunks, |c| step(c))` calls its closure with each item. The closures borrow what they capture, as any closure passed to a function.
   - Refused: a detached thread beside it, a second kind that owns all it captures.
-- **They are [functions of the library's effect](#side-effects) `Threads`**, which has one operation: `Threads.run(count, job)` calls `job` with each number below `count`.
-- **The closures of one call may run one after another, in any order, so none may wait for another.** No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right.
-  - Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands.
-  - Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
 
 **What crosses to another thread**
 
@@ -399,15 +382,7 @@ fn start(shape: Box<dyn Shape + Send>)                     // a value that moves
 - **Every effect is made for sharing**: its operations take `self: &Self`, so an implementation is reached from several threads through a `&`, and is `Sync`. What a closure holds for an effect is `Send` and `Sync`, so a thread's closure uses any effect, and one passed to an operation may use that effect: threads start threads.
   - Refused: effects whose operations take `&mut Self` beside them, for the first thread alone, a second kind with rules of its own for closures and handles, which one effect of the library had.
   - Cost: a clock made for a test counts in an `Atomic`, the list of the program's arguments, made at the first call, needs a lock, and what belongs to the first thread is asked for as the program runs.
-
-**What threads change together**
-
-- **`Mutex<T>` holds what several threads change, and is entered by a closure**: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold one. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and the interpreter reports it.
-  - Refused: a guard, a lock held to its block's end and a type that is `Sync` and not `Send`.
-- **`Atomic<T>` is a number of 32 or 64 bits, a `bool`, or a type that says how it is a `u64`**, changed through a `&` with no lock: `next.add(1)`. Every operation runs in one order for all threads, as in [Go](https://pkg.go.dev/sync/atomic). `add` panics where the sum does not fit, as `+`.
-  - Refused: an order of memory at each call, as Rust's, wrong in ways no test shows; `add` that wraps, the one place where an overflow would pass unseen.
-- **`Once<T>` is a value that the first thread to ask for it makes, and that changes no more**: `table.get_or_make(|| made())` gives a `&T`, for which others wait while it is made. As Rust's [`OnceLock`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), Go's [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A closure that asks the `Once` it makes the value of never returns or ends the program, as one that locks its own `Mutex`.
-  - Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing more of each system.
+- **What several threads change is in a `Mutex`, an `Atomic` or a `Once`**, which are [types of the library](../library/core/AGENTS.md). None declares an effect, so an effect's implementation may hold one.
 
 **Functions that wait**
 
@@ -436,8 +411,6 @@ let page = Tasks.timeout(Duration.from_s(5), async || fetch(url).await()).await(
 
 - **Several run at once through an operation that takes `async` closures and returns when all have ended**: `Tasks.join` gives both results, whether one failed or not. `Tasks.race` gives both too, once the first to end has had the other stopped: nothing is discarded, so either may be must-close.
   - Refused: the first result alone, as Tokio's `select!`.
-- **`Tasks.each` runs as many tasks as there are items**, and no more at once than it is told. The first closure waits for the next item in the task that called. The call returns once every run has ended. An item may be must-close.
-- **Tasks hand each other values through a `Channel<T>`, a queue of a fixed length**: `send` waits where it is full and `receive` where it is empty, and after `close` it gives what is left, then `Err(ChannelError.Closed)`.
 - **A task is stopped by its own waits.** `Tasks.timeout` and `Tasks.race` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, and what stopped it returns when it has ended. A closure given to `timeout` gives a `Result`, and `timeout` gives the same: an `Ok` however late, and `TimedOut` for an error that comes once the time is up.
   - Refused: the task's state dropped at its wait, as [Tokio](https://tokio.rs/tokio/tutorial/select), under which no must-close value is held across one.
   - Cost: a task that never waits is not stopped, and delays what stopped it.
@@ -1518,6 +1491,7 @@ let d = i32.checked_from(2.9)   // Some(2)
 - **No float is wider than `f64`**, as no format past it is computed on by the processors of every target. Where a program needs more digits, a pair of `f64` in a library gives some 106 bits by `mul_add`, as `core` has [for its own functions](../library/core/src/elementary/pair.hype).
   - Refused: `f80`, which x86-64 alone has, one number at a time and in no vector; `f128`, which is software on every target, on several words as integers past 64 bits are; C's `long double`, which is [another type on each system](https://en.wikipedia.org/wiki/Long_double), so one program would give several results.
   - Cost: a function of a C library that takes or returns a `long double` cannot be called.
+- **Several numbers at once are a type of the library, [`Simd<T, N>`](../library/core/AGENTS.md#several-numbers-at-once)**, by which a program written once gives the same numbers on every target. The compiler makes [no vectors of a loop](../compiler/hype/codegen/AGENTS.md).
 
 **Literals**
 
@@ -1555,63 +1529,16 @@ let d = i32.checked_from(2.9)   // Some(2)
   - Refused: `from` only where every value fits, as Rust, an `else` at each narrowing in a program whose `+` panics with none.
 - **A float to an integer drops its fraction, toward zero**, and panics on a NaN. A number to a float rounds to the nearest, and a finite one that would round to infinity does not fit, as of an `f16` any from 65,520 on, an integer too.
   - Refused: infinity for it, as Rust's `as` gives, where `f32.parse` of the same number is an error.
-- **`i32.parse(text)` reads a number**, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`. An integer takes a sign, `+` too, and digits, and an unsigned type no `-`. A float takes digits, then a point with digits after it, an exponent, both or neither, `1`, `1.5`, `1e2` and `1.5e2`, and `inf` and `NaN`, as `Show` writes them.
-  - It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`.
 
-**Functions**
+**What a function of a float gives**
 
-- **An integer has `x.count_ones()`, `x.leading_zeros()` and `x.trailing_zeros()`**, each a `u32` and of the bits its type has: of zero, the last two are the type's width. `x.pow(n)` takes a `u32` and panics where it does not fit, as `*` does; `x.abs()` panics for the smallest number of a type, as `-x` does, and an unsigned type has none.
-- **`a.mul_wide(b)` of two `u64` is their product in 128 bits**, a `(high:, low:)`, as the curves of cryptography are made of it. It is an operation of the language, as one instruction gives both halves on x86-64.
-- **A float has `x.sqrt()`, `x.floor()`, `x.ceil()`, `x.trunc()` and `x.mul_add(y, z)`, `x * y + z`.** Each is the exact result rounded once, as [IEEE 754](https://en.wikipedia.org/wiki/IEEE_754) asks of a processor, so every target and the compiler's own arithmetic give the same number.
-- **`x * y + z` is rounded twice, always.**
-  - Refused: the compiler joining the two by itself, as Go does where [the language allows it](https://go.dev/ref/spec#Floating_point_operators), by which a sum changes with what stands around it and with the processor.
-- **`exp`, `ln`, `log2`, `log10`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` and `atan2` of a float are the exact result rounded once too**, so a program computes one number on every system, however it is worked out. An angle is in radians, `y.atan2(x)` is that of the point `(x, y)`, and `x.pow(y)` takes a float. What has no result is a NaN, `(-1.0).ln()` as `(-8.0).pow(0.5)`, and what is special is as [IEEE 754](https://en.wikipedia.org/wiki/IEEE_754) and C have it: `x.pow(0.0)` is 1 for a NaN too.
+- **It is the exact result rounded once, of `x.sin()` as of `x.sqrt()`**, as [IEEE 754](https://en.wikipedia.org/wiki/IEEE_754) asks of a processor for the second, so a program computes one number on every system, and the compiler the same. Which functions a number has is [the library's](../library/core/AGENTS.md).
   - Refused: the system's own, which differ in the last digit, as [Rust's](https://doc.rust-lang.org/std/primitive.f64.html#method.sin) may "by platform, Rust version, and can even differ within the same execution".
   - Cost: [5 to 16 ns for an `f32` and 13 to 65 for an `f64`](research/2026-12-27-core-measured.md#elementary-functions).
-- **`x.abs()` of a float clears its sign, and `x.round()` is the nearest whole number**, of two as near the one further from zero, as in C and [Rust](https://doc.rust-lang.org/std/primitive.f64.html#method.round).
+- **`x * y + z` is rounded twice, always.**
+  - Refused: the compiler joining the two by itself, as Go does where [the language allows it](https://go.dev/ref/spec#Floating_point_operators), by which a sum changes with what stands around it and with the processor.
 - **The bits of a NaN are the processor's**, of a function as of `+`. One that is computed as the program is compiled is the positive quiet NaN with no payload, WebAssembly's [canonical one](https://webassembly.github.io/spec/core/syntax/values.html#floating-point), so one source is one program on whatever host compiles it.
   - Cost: the same expression may give other bits as the program runs.
-
-### Several numbers at once
-
-```
-use core.simd.Simd
-
-fn count_lines(text: &[u8]) -> usize {
-    let newline = Simd<u8, 32>.filled(10)
-    mut count = 0_usize
-    mut at = 0_usize
-    while text.len() - at >= 32 {
-        count += Simd<u8, 32>.load(&text[at..]).eq_each(newline).count()
-        at += 32
-    }
-    count + count_one_by_one(&text[at..])
-}
-```
-
-`core.simd.Simd<T, N>` is `N` numbers of the type `T` in one value, worked on together by the processor. What others chose, and what it is worth, is [here](research/2026-12-24-simd.md).
-
-**The type**
-
-- **It is a type of the library for every target, typed by its parts**, as Rust's [`Simd<T, N>`](https://doc.rust-lang.org/std/simd/struct.Simd.html), and a program written once with it gives the same numbers on each.
-  - Refused: one type of 128 bits with the parts in each operation's name, as WebAssembly's, by which a mix of kinds compiles; the processor's own types, as Go's [`archsimd`](https://pkg.go.dev/simd/archsimd), written once for each.
-- **`N` is 2, 4, 8, 16, 32 or 64, whatever the processor has**, and a value larger than a register is several of them.
-  - Refused: 128 bits at most, half the speed where registers have 256; the number of parts the machine has, as Go's and Highway's, by which a sum of floats depends on the machine.
-  - Cost: where registers are of 512 bits a program does not use them.
-- **`T` is `u8` to `u64`, `i8` to `i64`, `usize`, `isize`, `f16`, `f32` or `f64`.** Another is an error where the type is written, and another `N` where a value of it is made. What a processor has no instruction for, as a product of `u64`, takes several, and the documentation says so.
-- **It is an ordinary value**, copyable, with no `unsafe` and no question to the processor, and computed at compile time too. It lies in memory as `Array<T, N>` does, aligned as it, and `Simd.of` and `to_array` go between them.
-- **The compiler makes no vectors of a loop**, as is [decided](../compiler/hype/codegen/AGENTS.md). Who wants one writes it.
-
-**Its operations**
-
-- **What each does is in [its documentation](../library/core/src/simd.hype)**; what holds of them all is here.
-- **`+`, `-` and `*` of integers panic where a part does not fit**, as a number's, and `wrapping_add` and `saturating_add` stand beside them. So `+` means one thing, and generic code over `Add` takes a vector, as in [Zig's](https://ziglang.org/documentation/master/#Vectors) safe builds. Division is a float's.
-  - Refused: a `+` that wraps, as Rust's, one operator with two meanings.
-  - Cost: in C a checked sum of `i32` [took](research/2026-12-24-simd.md#a-checked-sum) 1.8 times as long as one that wraps.
-- **`==` gives one `bool`, as of any value**, and `a.eq_each(b)` and its like a `Mask<T, N>`, a type of its own, as a processor holds it in different ways.
-- **Where processors differ there is one answer**, for a NaN in `min`, a place past the end of a `lookup` and the order in which `sum` adds floats. The bits of a NaN alone are the processor's, as a number's.
-- **A shift has one count for all parts, and the rounds of AES that undo are not there**, until a program needs more.
-- **No operation branches on its parts or makes an address of them**, a check that panics aside, so cryptography may use them.
 
 ### Strings
 
@@ -1678,9 +1605,7 @@ impl Show for Player {
 - **A value is turned into text by the `Show` trait, which can be derived.** The numbers, `bool`, `char` and `Str` have it, and a reference shows what it refers to. A float is written by the fewest digits that read back as it, always with a point, `2.0`, or with an exponent where it is below `1e-5` or from `1e16` on; `.2` rounds what the float is exactly, and a half to the even digit. An integer in base 16 below zero is written by its bits.
 - **A text and a `char` inside another value stand in quotes**, with the escapes of a literal: `${tags}` is `["a, b"]`, one text, and `Some("a")` and the fields of a derived `Show` do as much, as in [Swift](https://developer.apple.com/documentation/swift/array/description). A text alone stays as it is, in `${name}`. A `Show` written by hand picks, `out.show(&value)` for a value inside its own and `out.write("${value}")` for a text of its own.
   - Refused: no quotes, by which `[a, b]` is one text or two.
-- **`Out.print`, `String.from` and `append` take any value with `Show`**, a literal with substitutions among them. `Out.print` ends the line, and panics where the standard output takes no more; `Out.write` gives that error back instead. A pipe nobody reads is no other case, on any system: the signal `SIGPIPE`, by which Linux and macOS end a program there, is ignored, as in [Rust](https://doc.rust-lang.org/beta/unstable-book/compiler-flags/on-broken-pipe.html) and [Python](https://docs.python.org/3/library/signal.html#note-on-sigpipe).
-  - Refused: to end by it where the pipe is a standard stream, as [Go](https://pkg.go.dev/os/signal#hdr-SIGPIPE), by which `Out.write` never gives its error.
-  - Cost: `program | head` ends with a panic's line.
+- **`Out.print`, `String.from` and `append` take any value with `Show`**, a literal with substitutions among them.
 
 ### Closures
 
@@ -1859,7 +1784,8 @@ struct Matrix<T, R: usize, C: usize> { ... }
 - **A parameter there with a type after its colon is a value, and one with a trait a type**, `struct Matrix<T: Copy, R: usize>`, with no word, as all in `< >` is known as the program is compiled.
   - A value's type is written by the language's own name for it, `R: usize` or `P: &Str`, which no trait has. A name that a program gave a type, `R: Rows`, reads as a bound and is an error that says so.
   - Refused: `comptime R: usize`, as Rust's `const R: usize`, a word that says it again.
-- **A value parameter is of an integer type, or, of a function, a text**, `fn embed_text<PATH: &Str>()`. Two texts are one argument where their bytes are.
+- **A value parameter is of an integer type, or, of a function, a text**, `fn embed_text<PATH: &Str>()`. Two texts are one argument where their bytes are. The type is written by the language's own name.
+  - Refused, until something needs it: a program's name for the type, which reads as a bound.
   - Refused, until something needs it: a text as the parameter of a type; a parameter of any type that is compared, as Zig has it.
 - **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of [reflection](#reflection) too: `p.field<"hp">()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and a variable among the first is an error of one rule.
   - Refused: `p.field("hp")`, where a rule that nothing shows refuses a variable; a parameter in `( )` with a mark, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `< >`, which a call does not show.
@@ -2230,8 +2156,5 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
 - **A bench has the rules of a test**: where it stands, its name, its effects, that every command checks it and no program holds it. `hype bench` alone runs it. The tests and the benches of a module share their names, so one name says one thing in a path. It takes no marker but `@when`, and `bench` is a word of the language where `test` is.
 - **The body prepares, and what `bench.move().run(|| …)` is given is timed.** What the closure returns counts as used, so the work stays. As Rust's [`Bencher::iter`](https://doc.rust-lang.org/nightly/unstable-book/library-features/test.html), and [MoonBit](https://docs.moonbitlang.com/en/latest/language/benchmarks.html), which has a call beside it for what stays.
   - Refused: a loop, as Go's [`b.Loop()`](https://pkg.go.dev/testing#B.Loop), for which the compiler needs a rule about that loop.
-- **`bench.move().run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s.
-  - Refused: a clock that is stopped and started, as Go's, two readings a call.
 - **A bench takes one `Bench`, and `heap: Heap` where it needs it**, and no values made by chance, as one name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile, and the bench is given with `.move()`.
 - **What is timed does not wait**, as nothing waits in a plain closure. A bench may be an `async fn`, and wait as it prepares.
-- **`hidden(x)` is `x`, of which the compiler knows nothing**, so a call with a constant is not computed beforehand. It serves benches alone: no safety may rest on it, as with Rust's [`black_box`](https://doc.rust-lang.org/std/hint/fn.black_box.html).
