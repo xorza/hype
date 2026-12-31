@@ -1,6 +1,6 @@
 #include "destructor.h"
 #include "base/arena.h"
-#include "lower.h"
+#include "builder.h"
 #include "mir.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -22,46 +22,24 @@
 
 static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next);
 
-static Operand temporary(Builder *b, Type type) {
-    const size_t slot = add_local(b->storage, b->mir, type, NULL);
-    return (Operand){.type = type, .slot = slot};
-}
-static Operand number(size_t value) {
-    return (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = value};
-}
 // Calls `callee`, which gives `()`, with `value` lent as its `parameter`, a `&mut` or a pointer.
 static BasicBlock *call_with_address(Builder *b, Function *callee, Type parameter, Operand value,
                                      BasicBlock *next) {
     BasicBlock *first = fresh(b);
     place(b, first);
-    Operand *arg = NEW(b->storage, Operand, 1);
-    const Type reference = reference_to(b->storage, MUT_REF, value.type);
-    *arg = temporary(b, reference);
-    arg->moving = true;
-    emit(b, (Instruction){.kind = ADDRESS,
-                          .args = (Operand[1]){value},
-                          .at = b->body,
-                          .type = reference,
-                          .dest = arg->slot});
+    Operand arg = temporary(b, reference_to(b->storage, MUT_REF, value.type));
+    arg.moving = true;
+    emit_loan(b, arg, value);
     if (parameter.kind == MUT_PTR) {
-        Operand *lent = arg;
-        arg = NEW(b->storage, Operand, 1);
-        *arg = temporary(b, parameter);
+        const Operand pointer = temporary(b, parameter);
         emit(b, (Instruction){.kind = CAST,
-                              .args = lent,
-                              .at = b->body,
+                              .args = &arg,
                               .type = parameter,
-                              .dest = arg->slot,
+                              .dest = pointer.slot,
                               .data.cast = CAST_TO_POINTER});
+        arg = pointer;
     }
-    const Operand dest = temporary(b, callee->result);
-    emit(b, (Instruction){.kind = INVOKE,
-                          .args = arg,
-                          .at = b->body,
-                          .dest = dest.slot,
-                          .target = next,
-                          .arg_count = 1,
-                          .data.call.callee = callee});
+    emit_call(b, callee, one_argument(b, arg), temporary(b, callee->result).slot, next);
     return first;
 }
 // Takes the parts that the end of a value of the type is written for, itself among them, from
@@ -114,25 +92,24 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     if (!may_destroy(element) || (sequence.kind == ARRAY_TYPE && !array_length(sequence))) {
         return next;
     }
-    Operand limit = sequence.kind == ARRAY_TYPE ? number(array_length(sequence))
-                                                : temporary(b, primitive("usize"));
-    const Operand index = temporary(b, primitive("usize"));
+    const Type word = primitive("usize");
+    Operand limit = sequence.kind == ARRAY_TYPE ? number_operand(word, array_length(sequence))
+                                                : temporary(b, word);
+    const Operand index = temporary(b, word);
     const Operand more = temporary(b, primitive("bool"));
     BasicBlock *test = fresh(b), *advance = fresh(b);
     place(b, test);
     emit(b, (Instruction){.kind = CALCULATE,
                           .data.op = V_LT,
                           .dest = more.slot,
-                          .args = (Operand[2]){index, limit},
-                          .at = b->body});
+                          .args = (Operand[2]){index, limit}});
     // Where the element ends is known once that is written.
     branch(b, more, 1, NULL, next);
     place(b, advance);
     emit(b, (Instruction){.kind = CALCULATE,
                           .data.op = V_ADD,
                           .dest = index.slot,
-                          .args = (Operand[2]){index, number(1)},
-                          .at = b->body});
+                          .args = (Operand[2]){index, number_operand(word, 1)}});
     jump(b, test);
     Projection *at = NEW(b->storage, Projection, 1);
     *at = (Projection){.kind = INDEX_PATH,
@@ -143,7 +120,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
         end_part(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
     BasicBlock *first = fresh(b);
     place(b, first);
-    emit(b, (Instruction){.kind = COPY, .dest = index.slot, .args = (Operand[1]){number(0)}});
+    emit_copy(b, index, number_operand(word, 0));
     jump(b, test);
     if (sequence.kind == SLICE_TYPE) {
         BasicBlock *read = fresh(b);
@@ -184,9 +161,7 @@ static BasicBlock *end_variant(Builder *b, Operand value, BasicBlock *next) {
     BasicBlock *first = fresh(b);
     place(b, first);
     const Operand tag = temporary(b, tag_type(r));
-    emit(b,
-         (Instruction){
-             .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = tag.slot, .at = b->body});
+    emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = tag.slot});
     emit_switch(b, tag, cases, count, next);
     return first;
 }
@@ -230,22 +205,19 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
         }
         BasicBlock *first = fresh(b);
         place(b, first);
-        Operand *arg = NEW(b->storage, Operand, 1);
         if (value.field && value.field->kind == DEREF_PATH) {
             value.field = value.field->parent;
             value.type = reference_to(b->storage, MUT_PTR, value.type);
         }
-        *arg = value;
         Function *method = b->checked->lang.items[LI_DESTROY]->value.trait->methods;
         signature(b->checked, method);
         const Operand dest = temporary(b, method->result);
         emit(b,
              (Instruction){
                  .kind = INVOKE,
-                 .args = arg,
+                 .args = one_argument(b, value),
                  .dest = dest.slot,
                  .target = next,
-                 .at = b->body,
                  .arg_count = 1,
                  .data.call = {.kind = CALL_METHOD, .callee = method, .method_slot = TABLE_DROP}});
         return first;
@@ -265,10 +237,9 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
 }
 void expand_destructors(Checked *checked, Function *f) {
     Mir *mir = f->mir;
-    Builder b = {.storage = checked->program->arena, .checked = checked, .function = f, .mir = mir};
-    b.body = f->body;
-    if (!b.body) {
-        b.body = new_expr(b.storage, f->node, BLOCK, f->result, NULL);
+    Builder b = {.storage = checked->program->arena, .checked = checked, .mir = mir, .at = f->body};
+    if (!b.at) {
+        b.at = new_expr(b.storage, f->node, BLOCK, f->result, NULL);
     }
     BasicBlock *last = mir->end;
     for (BasicBlock *block = mir->blocks; block; block = block->next) {
@@ -287,17 +258,13 @@ void drop_method(Checked *checked, Function *drop) {
     Arena *arena = checked->program->arena;
     drop->mir = NEW(arena, Mir, 1);
     *drop->mir = (Mir){0};
-    Builder b = {.storage = arena, .checked = checked, .function = drop, .mir = drop->mir};
+    Builder b = {.storage = arena, .checked = checked, .mir = drop->mir};
     (void)temporary(&b, drop->result);
     const Operand ptr = temporary(&b, drop->params->type);
     place(&b, fresh(&b));
     const Operand value = pointed_to(arena, ptr);
     BasicBlock *next = fresh(&b);
-    emit(&b, (Instruction){.kind = DESTROY,
-                           .type = value.type,
-                           .field = value.field,
-                           .dest = value.slot,
-                           .target = next});
+    emit_end(&b, value, next);
     place(&b, next);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, drop);

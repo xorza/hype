@@ -1,6 +1,6 @@
 #include "lower_show.h"
 #include "base/arena.h"
-#include "lower.h"
+#include "builder.h"
 #include "mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -63,58 +63,41 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     Arena *arena = checked->program->arena;
-    Builder b = {.storage = arena, .mir = mir, .checked = checked};
+    Builder b = {.storage = arena, .checked = checked, .mir = mir, .at = call->at};
     BasicBlock *block = fresh(&b);
     place(&b, block);
-    Operand value = pointed_to(arena, call->args[0]);
+    Operand *fields = NEW(arena, Operand, 3);
+    fields[0] = pointed_to(arena, call->args[0]);
     const Type target = record_of(part)->members[v->start].type;
     if (!same_type(shown, target)) {
-        const size_t wide = add_local(arena, mir, target, NULL);
+        const Operand wide = temporary(&b, target);
         emit(&b, (Instruction){.kind = INTRINSIC,
-                               .at = call->at,
                                .type = target,
-                               .dest = wide,
-                               .args = (Operand[1]){value},
+                               .dest = wide.slot,
+                               .args = fields,
                                .data.builtin.op = EXACT});
-        value = (Operand){.type = target, .slot = wide};
+        fields[0] = wide;
     }
-    const size_t slot = add_local(arena, mir, part, NULL);
-    Operand *fields = NEW(arena, Operand, 3);
-    fields[0] = value;
-    fields[1] = (Operand){.type = primitive("usize"), .slot = SIZE_MAX};
+    const Operand piece = temporary(&b, part);
+    fields[1] = number_operand(primitive("usize"), 0);
     if (is_number_piece(kind)) {
-        const Type fill = record_of(part)->members[v->start + 2].type;
-        const size_t spaces = add_local(arena, mir, fill, NULL);
+        fields[2] = temporary(&b, record_of(part)->members[v->start + 2].type);
         emit(&b, (Instruction){.kind = ASSEMBLE,
-                               .at = call->at,
-                               .type = fill,
-                               .dest = spaces,
-                               .data.variant = &record_of(fill)->variants[0]});
-        fields[2] = (Operand){.type = fill, .slot = spaces};
+                               .type = fields[2].type,
+                               .dest = fields[2].slot,
+                               .data.variant = &record_of(fields[2].type)->variants[0]});
     }
     emit(&b, (Instruction){.kind = ASSEMBLE,
-                           .at = call->at,
                            .type = part,
                            .data.variant = v,
                            .args = fields,
                            .arg_count = v->count,
-                           .dest = slot});
-    const size_t address = add_local(arena, mir, ref, NULL);
-    emit(&b, (Instruction){.kind = ADDRESS,
-                           .at = call->at,
-                           .type = ref,
-                           .args = (Operand[1]){{.type = part, .slot = slot}},
-                           .dest = address});
+                           .dest = piece.slot});
     Operand *args = NEW(arena, Operand, 2);
-    args[0] = (Operand){.type = ref, .slot = address};
+    args[0] = temporary(&b, ref);
     args[1] = call->args[1];
-    emit(&b, (Instruction){.kind = INVOKE,
-                           .at = call->at,
-                           .args = args,
-                           .dest = call->dest,
-                           .target = call->target,
-                           .arg_count = 2,
-                           .data.call.callee = render});
+    emit_loan(&b, args[0], piece);
+    emit_call(&b, render, args, call->dest, call->target);
     *call = (Instruction){.kind = GOTO, .target = block};
     return true;
 }

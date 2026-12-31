@@ -25,6 +25,9 @@ BasicBlock *successor(const Instruction *end, size_t nth) {
     const Switch *branch = &end->data.branch;
     return nth < branch->count ? branch->cases[nth].target : branch->other;
 }
+Operand number_operand(Type type, uint64_t value) {
+    return (Operand){.type = type, .slot = SIZE_MAX, .value = value};
+}
 Operand pointed_to(Arena *arena, Operand base) {
     assert(element_if_any(base.type));
     Projection *path = NEW(arena, Projection, 1);

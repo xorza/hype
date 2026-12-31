@@ -154,3 +154,13 @@ size_t promote(Checked *checked, const Expr *e) {
     store(checked, e, start);
     return start;
 }
+Operand literal_operand(Checked *checked, const Expr *e) {
+    if (reference(e->type)) {
+        return (Operand){.type = e->type,
+                         .slot = SIZE_MAX,
+                         .value = promote(checked, e),
+                         .kind = TEXT_OPERAND,
+                         .source.text = &e->value.text};
+    }
+    return number_operand(e->type, e->value.bits);
+}

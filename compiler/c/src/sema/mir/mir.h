@@ -204,6 +204,7 @@ struct Mir {
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
+Operand number_operand(Type type, uint64_t value);
 Operand pointed_to(Arena *arena, Operand base);
 Operand project(Arena *arena, Operand base, const Member *field);
 size_t add_local(Arena *arena, Mir *m, Type type, const char *name);

@@ -5,6 +5,8 @@
 #include "manifest/manifest.h"
 #include "sema/check/methods.h"
 #include "sema/hir/hir.h"
+#include "sema/mir/builder.h"
+#include "sema/mir/constants.h"
 #include "sema/mir/lower.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
@@ -24,9 +26,6 @@
 #include "syntax/token.h"
 #include <string.h>
 
-static Operand temporary(Builder *b, Type type) {
-    return (Operand){.type = type, .slot = add_local(b->storage, b->mir, type, NULL)};
-}
 static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name,
                        Type result) {
     Arena *arena = checked->program->arena;
@@ -40,47 +39,24 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
                         .mir = NEW(arena, Mir, 1)};
     *start->mir = (Mir){0};
     enqueue(checked, start);
-    *b = (Builder){.storage = arena, .function = start, .mir = start->mir, .checked = checked};
+    *b = (Builder){.storage = arena, .checked = checked, .mir = start->mir};
     // Where the function itself is written, as the text has nothing for what it does.
-    b->body = new_expr(arena, start->node, BLOCK, result, NULL);
+    b->at = new_expr(arena, start->node, BLOCK, result, NULL);
     (void)temporary(b, start->result);
     place(b, fresh(b));
     return start;
 }
-static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlock *next) {
-    emit(b, (Instruction){.kind = INVOKE,
-                          .dest = dest,
-                          .args = args,
-                          .at = b->body,
-                          .target = next,
-                          .arg_count = f->arity,
-                          .data.call.callee = f});
-}
 static void status(Builder *b, Operand dest, uint64_t value) {
-    emit(b, (Instruction){.kind = COPY,
-                          .dest = dest.slot,
-                          .field = dest.field,
-                          .args =
-                              (Operand[1]){{.type = dest.type, .slot = SIZE_MAX, .value = value}}});
+    emit_copy(b, dest, number_operand(dest.type, value));
 }
 static void success(Builder *b, Operand dest, Operand value) {
     if (value.type.kind == UNIT) {
         status(b, dest, 0);
     } else {
         value.moving = true;
-        emit(b, (Instruction){.kind = COPY,
-                              .dest = dest.slot,
-                              .field = dest.field,
-                              .args = (Operand[1]){value}});
+        emit_copy(b, dest, value);
     }
     emit(b, (Instruction){.kind = RET});
-}
-static void lend(Builder *b, Operand value, Operand dest) {
-    emit(b, (Instruction){.kind = ADDRESS,
-                          .dest = dest.slot,
-                          .args = (Operand[1]){value},
-                          .at = b->body,
-                          .type = dest.type});
 }
 static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
     const Record *r = record_of(result.type);
@@ -95,24 +71,17 @@ static void fallible(Builder *b, Operand dest, Operand result, Function *failed)
     Operand error = project(b->storage, result, &r->members[1]);
     error.moving = false;
     Operand ref = temporary(b, reference_to(b->storage, SHARED_REF, error.type));
-    lend(b, error, ref);
-    Operand *shown = NEW(b->storage, Operand, 1);
-    *shown = temporary(b, failed->params[0].type);
+    emit_loan(b, ref, error);
+    const Operand shown = temporary(b, failed->params[0].type);
     emit(b, (Instruction){.kind = ERASE_TYPE,
+                          .dest = shown.slot,
                           .args = (Operand[1]){ref},
-                          .dest = shown->slot,
-                          .at = b->body,
-                          .type = shown->type});
-    Operand unit = temporary(b, failed->result);
+                          .type = shown.type});
     BasicBlock *drop = fresh(b);
-    invoke(b, failed, shown, unit.slot, drop);
+    emit_call(b, failed, one_argument(b, shown), temporary(b, failed->result).slot, drop);
     place(b, drop);
     BasicBlock *done = fresh(b);
-    emit(b, (Instruction){.kind = DESTROY,
-                          .type = error.type,
-                          .dest = error.slot,
-                          .field = error.field,
-                          .target = done});
+    emit_end(b, error, done);
     place(b, done);
     status(b, dest, 1);
     emit(b, (Instruction){.kind = RET});
@@ -129,15 +98,9 @@ static Function *instance(Checked *checked, Function *entry, Generics g) {
 }
 
 static Operand text_arg(Builder *b, const char *text, Type type) {
-    Expr *literal = new_expr(b->storage, b->function->node, LITERAL, type, NULL);
+    Expr *literal = new_expr(b->storage, b->at->node, LITERAL, type, NULL);
     literal->value.text = (Text){.data = text, .length = strlen(text)};
-    return operand(b, literal);
-}
-
-static Operand *one_arg(Builder *b, Operand value) {
-    Operand *arg = NEW(b->storage, Operand, 1);
-    *arg = value;
-    return arg;
+    return literal_operand(b->checked, literal);
 }
 
 static Operand moved_temporary(Builder *b, Type type) {
@@ -160,8 +123,7 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     Operand *args = NEW(b.storage, Operand, 3);
     args[0] = moved_temporary(&b, make->params[0].type);
     args[1] = text_arg(&b, run->name, make->params[1].type);
-    args[2] = (Operand){
-        .type = make->params[2].type, .slot = SIZE_MAX, .value = run->count ? run->count : 1};
+    args[2] = number_operand(make->params[2].type, run->count ? run->count : 1);
     BasicBlock *next = fresh(&b);
     BasicBlock *check = fresh(&b);
     BasicBlock *call = fresh(&b);
@@ -169,22 +131,22 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     BasicBlock *passed = fresh(&b);
     BasicBlock *end = fresh(&b);
     BasicBlock *done = fresh(&b);
-    invoke(&b, make, args, held.slot, next);
+    emit_call(&b, make, args, held.slot, next);
     place(&b, next);
-    lend(&b, held, changed);
-    invoke(&b, more, one_arg(&b, changed), again.slot, check);
+    emit_loan(&b, changed, held);
+    emit_call(&b, more, one_argument(&b, changed), again.slot, check);
     place(&b, check);
     branch(&b, again, 1, call, passed);
     place(&b, call);
-    lend(&b, held, lent);
-    invoke(&b, once, one_arg(&b, lent), 0, after);
+    emit_loan(&b, lent, held);
+    emit_call(&b, once, one_argument(&b, lent), 0, after);
     place(&b, after);
     branch(&b, (Operand){.type = all->result}, 0, next, end);
     place(&b, passed);
     status(&b, (Operand){.type = all->result}, 0);
     jump(&b, end);
     place(&b, end);
-    emit(&b, (Instruction){.kind = DESTROY, .type = held.type, .dest = held.slot, .target = done});
+    emit_end(&b, held, done);
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, all);
@@ -201,7 +163,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
             if (cases.slot != SIZE_MAX && same_type(type, cases.type)) {
                 args[j] = cases;
             } else {
-                lend(b, temporary(b, *element_of(type)), args[j]);
+                emit_loan(b, args[j], temporary(b, *element_of(type)));
             }
         } else if (!is_lang(type, LI_HEAP)) {
             Function *make = NULL;
@@ -220,12 +182,12 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
             }
             given[0] = moved_temporary(b, make->params[0].type);
             BasicBlock *made = fresh(b);
-            invoke(b, make, given, args[j].slot, made);
+            emit_call(b, make, given, args[j].slot, made);
             place(b, made);
         }
     }
     BasicBlock *returned = fresh(b);
-    invoke(b, called, args, value.slot, returned);
+    emit_call(b, called, args, value.slot, returned);
     place(b, returned);
 }
 
@@ -278,25 +240,21 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     }
     const Operand made = temporary(b, ty);
     const Operand borrowed = moved_temporary(b, reference);
-    Operand *job = one_arg(b, moved_temporary(b, runtime->params[0].type));
+    Operand *job = one_argument(b, moved_temporary(b, runtime->params[0].type));
     const Operand unit = temporary(b, runtime->result);
     const Operand status_value = {.slot = 0, .type = status_type};
     status(b, status_value, 0);
-    lend(b, status_value, fields[0]);
-    emit(b, (Instruction){.kind = ASSEMBLE,
-                          .dest = made.slot,
-                          .args = fields,
-                          .arg_count = count,
-                          .at = b->body,
-                          .type = ty});
-    lend(b, made, borrowed);
+    emit_loan(b, fields[0], status_value);
+    emit(b,
+         (Instruction){
+             .kind = ASSEMBLE, .dest = made.slot, .args = fields, .arg_count = count, .type = ty});
+    emit_loan(b, borrowed, made);
     emit(b, (Instruction){.kind = ERASE_TYPE,
                           .dest = job->slot,
                           .args = (Operand[1]){borrowed},
-                          .at = b->body,
                           .type = job->type});
     BasicBlock *done = fresh(b);
-    invoke(b, runtime, job, unit.slot, done);
+    emit_call(b, runtime, job, unit.slot, done);
     place(b, done);
     emit(b, (Instruction){.kind = RET});
     finish_body(checked, closure);
@@ -399,15 +357,15 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
         BasicBlock *choose = fresh(&b);
         BasicBlock *run = fresh(&b);
         BasicBlock *next = fresh(&b);
-        Operand *arg = one_arg(&b, text_arg(&b, runs[i].name, select->params[0].type));
-        invoke(&b, select, arg, yes.slot, choose);
+        Operand *arg = one_argument(&b, text_arg(&b, runs[i].name, select->params[0].type));
+        emit_call(&b, select, arg, yes.slot, choose);
         place(&b, choose);
         branch(&b, yes, 1, run, next);
         place(&b, run);
-        invoke(&b, test, NULL, 0, done);
+        emit_call(&b, test, NULL, 0, done);
         place(&b, next);
     }
-    invoke(&b, missing, NULL, 0, done);
+    emit_call(&b, missing, NULL, 0, done);
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, start);

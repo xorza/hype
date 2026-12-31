@@ -23,9 +23,9 @@ bool late_place(const Expr *e);
 // What the call lends from, if the compiler wrote it to lend a place as `&mut`.
 const Expr *lent_from(const Expr *call);
 // Evaluates every part of a late place, and lends nothing yet.
-LatePlace put_off(Builder *b, const Expr *e);
+LatePlace put_off(Lowering *l, const Expr *e);
 // Makes the calls that lend it, as `MUT_REF` or as `SHARED_REF`. `old` where code ran since it was
 // put off.
-Operand reach_place(Builder *b, const LatePlace *late, TypeKind kind, bool old);
+Operand reach_place(Lowering *l, const LatePlace *late, TypeKind kind, bool old);
 // Whether what `from` names, a part of that or what that is a part of is used in `value`.
-bool used_in(Builder *b, const Expr *from, const Expr *value);
+bool used_in(Lowering *l, const Expr *from, const Expr *value);

@@ -1,8 +1,8 @@
 #include "run.h"
 #include "base/arena.h"
+#include "builder.h"
 #include "frame.h"
 #include "held.h"
-#include "lower.h"
 #include "mir.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -16,21 +16,14 @@
 
 typedef struct {
     Builder b;
+    Arena scratch;
+    const Function *function;
     Function *signature;
-    const Expr *at;
     Operand *homes;
     BasicBlock **resumes;
     size_t nth;
     Operand frame, task;
 } Run;
-
-static Operand temp_slot(Run *r, Type type) {
-    return (Operand){.type = type, .slot = add_local(r->b.storage, r->b.mir, type, NULL)};
-}
-
-static Operand number(Type type, uint64_t value) {
-    return (Operand){.type = type, .slot = SIZE_MAX, .value = value};
-}
 
 static Operand part(Run *r, Operand base, size_t offset, Type type) {
     Projection *path = NEW(r->b.storage, Projection, 1);
@@ -44,36 +37,28 @@ static Operand room(Run *r, Operand frame, size_t offset, Type type) {
 
 static void assign(Run *r, Operand dest, Operand source) {
     if (layout_of(source.type).size) {
-        emit(&r->b, (Instruction){.kind = COPY,
-                                  .dest = dest.slot,
-                                  .field = dest.field,
-                                  .at = r->at,
-                                  .args = &source});
+        emit_copy(&r->b, dest, source);
     }
 }
 
 static Operand address(Run *r, Operand source) {
-    const Type pointer = r->signature->params[0].type;
-    Operand dest = temp_slot(r, pointer);
-    emit(&r->b,
-         (Instruction){
-             .kind = ADDRESS, .dest = dest.slot, .args = &source, .at = r->at, .type = pointer});
+    const Operand dest = temporary(&r->b, r->signature->params[0].type);
+    emit_loan(&r->b, dest, source);
     return dest;
 }
 
 static void state(Run *r, Operand frame, size_t value) {
     const Type word = primitive("u32");
-    assign(r, room(r, frame, 0, word), number(word, value));
+    assign(r, room(r, frame, 0, word), number_operand(word, value));
 }
 
 // The table gives the displacement of the run from the start of the closure's captures.
 static Operand closure_room(Run *r, Operand job) {
     const Type ptr = r->signature->params[0].type;
-    Operand at = temp_slot(r, primitive("usize"));
+    Operand at = temporary(&r->b, primitive("usize"));
     emit(&r->b, (Instruction){.kind = DYNAMIC_LAYOUT,
                               .dest = at.slot,
                               .args = &job,
-                              .at = r->at,
                               .data.measured.word = TABLE_ROOM});
     Operand bytes = pointed_to(r->b.storage, part(r, job, 0, ptr));
     Projection *index = NEW(r->b.storage, Projection, 1);
@@ -88,7 +73,7 @@ static Operand table_word(Run *r, Operand job) {
 }
 
 static Operand virtual_job(Run *r, Type type, Operand frame, Operand table) {
-    Operand job = temp_slot(r, type);
+    Operand job = temporary(&r->b, type);
     assign(r, part(r, job, 0, frame.type), frame);
     assign(r, table_word(r, job), table);
     return job;
@@ -101,7 +86,6 @@ static void poll(Run *r, Invocation call, Operand job, size_t dest) {
     BasicBlock *after = fresh(&r->b);
     // The one that is called may not have become a run yet.
     emit(&r->b, (Instruction){.kind = INVOKE,
-                              .at = r->at,
                               .type = r->signature->result,
                               .dest = dest,
                               .args = args,
@@ -113,11 +97,11 @@ static void poll(Run *r, Invocation call, Operand job, size_t dest) {
 
 static void run_intrinsic(Run *r, Function *f) {
     Builder *b = &r->b;
-    r->at = new_expr(b->storage, f->node, CALL, f->result, NULL);
+    r->b.at = new_expr(b->storage, f->node, CALL, f->result, NULL);
     add_local(b->storage, b->mir, f->result, NULL);
-    Operand job = temp_slot(r, f->params[0].type);
+    Operand job = temporary(&r->b, f->params[0].type);
     if (f->intrinsic == RESUME) {
-        r->task = temp_slot(r, f->params[1].type);
+        r->task = temporary(&r->b, f->params[1].type);
     }
     place(b, fresh(b));
     const Operand frame = closure_room(r, job);
@@ -180,7 +164,7 @@ static void start_call(Run *r, const Instruction *call, const Wait *wait) {
 
 static void give(Run *r, uint64_t over) {
     const Type boolean = r->signature->result;
-    assign(r, (Operand){.slot = 0, .type = boolean}, number(boolean, over));
+    assign(r, (Operand){.slot = 0, .type = boolean}, number_operand(boolean, over));
     emit(&r->b, (Instruction){.kind = RET});
 }
 
@@ -232,7 +216,7 @@ static void wait_for(Run *r, const RunFrame *run, size_t nth, const Instruction 
         const Operand table = room(r, r->frame, at, primitive("u64"));
         target = virtual_job(r, call->args[0].type, frame, table);
     }
-    Operand over = temp_slot(r, r->signature->result);
+    Operand over = temporary(&r->b, r->signature->result);
     Invocation next = *of;
     if (call_by_table(call)) {
         next.callee = r->signature;
@@ -323,11 +307,11 @@ static void run_body(Run *r, const Mir *source) {
     Builder *b = &r->b;
     RunFrame *run = source->run;
     b->mir->run = run;
-    r->homes = NEW(&b->scratch, Operand, source->count);
-    r->at = new_expr(b->storage, b->function->node, CALL, r->signature->result, NULL);
+    r->homes = NEW(&r->scratch, Operand, source->count);
+    r->b.at = new_expr(b->storage, r->function->node, CALL, r->signature->result, NULL);
     add_local(b->storage, b->mir, r->signature->result, NULL);
-    r->frame = temp_slot(r, r->signature->params[0].type);
-    r->task = temp_slot(r, r->signature->params[1].type);
+    r->frame = temporary(&r->b, r->signature->params[0].type);
+    r->task = temporary(&r->b, r->signature->params[1].type);
     for (const Local *local = source->locals; local; local = local->next) {
         const Spot spot = run->locals[local->slot];
         Operand *home = &r->homes[local->slot];
@@ -337,7 +321,7 @@ static void run_body(Run *r, const Mir *source) {
             const Type pointer = reference_to(b->storage, MUT_REF, local->type);
             const Operand at = spot.storage == INDIRECT_PARAM
                                    ? room(r, r->frame, spot.offset, pointer)
-                                   : temp_slot(r, pointer);
+                                   : temporary(&r->b, pointer);
             *home = pointed_to(b->storage, at);
         } else {
             *home = (Operand){.type = local->type,
@@ -347,8 +331,8 @@ static void run_body(Run *r, const Mir *source) {
     place(b, fresh(b));
     if (run->wait_count) {
         BasicBlock *start = fresh(b);
-        r->resumes = (BasicBlock **)NEW(&b->scratch, BasicBlock *, run->wait_count);
-        SwitchCase *cases = NEW(&b->scratch, SwitchCase, run->wait_count);
+        r->resumes = (BasicBlock **)NEW(&r->scratch, BasicBlock *, run->wait_count);
+        SwitchCase *cases = NEW(&r->scratch, SwitchCase, run->wait_count);
         for (size_t j = 0; j < run->wait_count; ++j) {
             r->resumes[j] = fresh(b);
             cases[j] = (SwitchCase){.value = j + 1, .target = r->resumes[j]};
@@ -357,7 +341,7 @@ static void run_body(Run *r, const Mir *source) {
         emit_switch(b, saved, cases, run->wait_count, start);
         place(b, start);
     }
-    for (size_t j = 1; j <= b->function->arity; ++j) {
+    for (size_t j = 1; j <= r->function->arity; ++j) {
         const Spot spot = run->locals[j];
         const Operand home = r->homes[j];
         if (spot.storage == INDIRECT_ON_STACK) {
@@ -378,7 +362,7 @@ static void run_body(Run *r, const Mir *source) {
         while (i) {
             Instruction *after = i->next;
             if (i->at) {
-                r->at = i->at;
+                r->b.at = i->at;
             }
             step(r, i);
             i = after;
@@ -402,11 +386,9 @@ void lower_runs(Checked *checked) {
         }
         Mir *m = NEW(arena, Mir, 1);
         *m = (Mir){0};
-        Run r = {.b = {.storage = arena,
-                       .scratch = {.memory = arena->memory},
-                       .mir = m,
-                       .function = f,
-                       .checked = checked},
+        Run r = {.b = {.storage = arena, .checked = checked, .mir = m},
+                 .scratch = {.memory = arena->memory},
+                 .function = f,
                  .signature = signature};
         if (f->mir) {
             assert(f->mir->run);
@@ -414,7 +396,7 @@ void lower_runs(Checked *checked) {
         } else {
             run_intrinsic(&r, f);
         }
-        arena_clear(&r.b.scratch);
+        arena_clear(&r.scratch);
         f->mir = m;
         prepare_frame(f, arena);
     }

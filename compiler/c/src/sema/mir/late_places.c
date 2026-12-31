@@ -41,40 +41,40 @@ typedef struct {
     LatePlace *late;
     const Position **tail;
 } Parts;
-static void position(Builder *b, Parts *parts, const Expr *e) {
+static void position(Lowering *l, Parts *parts, const Expr *e) {
     parts->late->base_old = parts->late->base_old || !inert(e);
-    Position *added = NEW(b->storage, Position, 1);
-    *added = (Position){.value = in_temp(b, e)};
+    Position *added = NEW(l->b.storage, Position, 1);
+    *added = (Position){.value = in_temp(l, e)};
     *parts->tail = added;
     parts->tail = &added->next;
 }
-static void evaluate(Builder *b, Parts *parts, const Expr *e) {
+static void evaluate(Lowering *l, Parts *parts, const Expr *e) {
     const Expr *of = e->first;
     if (e->kind == DEREF && lending(of)) {
         const Expr *from = lent_from(of), *index = of->first->next;
         if (late_place(from)) {
-            evaluate(b, parts, from);
+            evaluate(l, parts, from);
         } else {
             parts->late->from = from;
-            parts->late->base = place_operand(b, from);
+            parts->late->base = place_operand(l, from);
         }
         if (index) {
-            position(b, parts, index);
+            position(l, parts, index);
             parts->late->repeatable = parts->late->repeatable && copyable(index->type);
         }
         return;
     }
-    evaluate(b, parts, of);
+    evaluate(l, parts, of);
     if (e->kind == INDEX || e->kind == SLICE) {
         for (const Expr *at = of->next; at; at = at->next) {
-            position(b, parts, at);
+            position(l, parts, at);
         }
     }
 }
-LatePlace put_off(Builder *b, const Expr *e) {
+LatePlace put_off(Lowering *l, const Expr *e) {
     LatePlace late = {.place = e, .repeatable = true};
     Parts parts = {.late = &late, .tail = &late.positions};
-    evaluate(b, &parts, e);
+    evaluate(l, &parts, e);
     return late;
 }
 
@@ -90,50 +90,50 @@ static Operand next_position(Reach *r) {
     return value;
 }
 // What lends as `&` what `callee` lends as `&mut`.
-static Function *shared_lender(Builder *b, const Function *callee) {
+static Function *shared_lender(Lowering *l, const Function *callee) {
     const Lang lang = callee->trait ? LI_INDEX : LI_BOX_GET;
-    const Item *item = b->checked->lang.items[lang];
+    const Item *item = l->b.checked->lang.items[lang];
     Function *decl = callee->trait ? method_of(item->value.trait, "index") : item->value.function;
-    Arena *arena = b->checked->program->arena;
+    Arena *arena = l->b.checked->program->arena;
     Function *shared = function_instance(arena, decl, callee->generics);
     if (shared->trait) {
         (void)resolve_method(arena, shared);
     }
     return shared;
 }
-static Operand lend(Builder *b, Reach *r, const Expr *call, Operand from) {
+static Operand lend(Lowering *l, Reach *r, const Expr *call, Operand from) {
     const Expr *lent = call->first;
     Function *callee = call->value.callee;
     Type as = lent->type, result = call->type;
     if (r->kind == SHARED_REF) {
-        callee = shared_lender(b, callee);
-        as = reference_to(b->checked->program->arena, SHARED_REF, lent->first->type);
+        callee = shared_lender(l, callee);
+        as = reference_to(l->b.checked->program->arena, SHARED_REF, lent->first->type);
         result = callee->result;
     }
     const size_t arity = callee->arity;
-    Operand *args = NEW(b->storage, Operand, arity);
-    args[0] = lend_place(b, lent, as, from);
+    Operand *args = NEW(l->b.storage, Operand, arity);
+    args[0] = lend_place(l, lent, as, from);
     if (arity > 1) {
         args[1] = next_position(r);
     }
-    const size_t dest = local(b, result, NULL);
-    call_item(b, call, callee, args, arity, dest);
+    const size_t dest = local(l, result, NULL);
+    call_item(l, call, callee, args, arity, dest);
     return (Operand){.type = result, .slot = dest};
 }
-static Operand reach_part(Builder *b, Reach *r, const Expr *e) {
+static Operand reach_part(Lowering *l, Reach *r, const Expr *e) {
     const Expr *of = e->first;
     Operand reached = {0};
     if (e->kind == DEREF && lending(of)) {
         const Expr *from = lent_from(of);
-        const Operand base = from == r->late->from ? r->late->base : reach_part(b, r, from);
-        reached = pointed_to(b->storage, lend(b, r, of, base));
+        const Operand base = from == r->late->from ? r->late->base : reach_part(l, r, from);
+        reached = pointed_to(l->b.storage, lend(l, r, of, base));
         reached.source.use = e;
     } else {
-        const Operand base = reach_part(b, r, of);
+        const Operand base = reach_part(l, r, of);
         if (e->kind == DEREF) {
-            reached = pointed_to(b->storage, base);
+            reached = pointed_to(l->b.storage, base);
         } else if (e->kind == PROJECT) {
-            reached = project(b->storage, base, e->value.member);
+            reached = project(l->b.storage, base, e->value.member);
         } else {
             Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
             const Expr *at = of->next;
@@ -144,23 +144,23 @@ static Operand reach_part(Builder *b, Reach *r, const Expr *e) {
             if (at) {
                 end = next_position(r);
             }
-            reached = part_of(b, e, base, start, end);
+            reached = part_of(l, e, base, start, end);
         }
         if (reached.source.use) {
             reached.source.use = e;
         }
     }
     if (e->type.kind == NEVER) {
-        stop_after_never(b);
+        stop_after_never(l);
     }
     return reached;
 }
-Operand reach_place(Builder *b, const LatePlace *late, TypeKind kind, bool old) {
+Operand reach_place(Lowering *l, const LatePlace *late, TypeKind kind, bool old) {
     if (old || late->base_old) {
-        recheck(b, late->base, late->from);
+        recheck(l, late->base, late->from);
     }
     Reach r = {.late = late, .next = late->positions, .kind = kind};
-    return reach_part(b, &r, late->place);
+    return reach_part(l, &r, late->place);
 }
 
 typedef struct {
@@ -215,7 +215,7 @@ static bool uses(Arena *arena, Path from, const Expr *value) {
     }
     return false;
 }
-bool used_in(Builder *b, const Expr *from, const Expr *value) {
-    const Path path = path_to(b->storage, from);
-    return path.root && uses(b->storage, path, value);
+bool used_in(Lowering *l, const Expr *from, const Expr *value) {
+    const Path path = path_to(l->b.storage, from);
+    return path.root && uses(l->b.storage, path, value);
 }

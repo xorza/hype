@@ -1,6 +1,6 @@
 #include "lower_operator.h"
 #include "base/arena.h"
-#include "lower.h"
+#include "builder.h"
 #include "lower_show.h"
 #include "mir.h"
 #include "sema/hir/hir.h"
@@ -30,25 +30,22 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     BasicBlock *outcomes[3] = {0};
     for (size_t i = 0; i < 3; ++i) {
         const Instruction made = {.kind = ASSEMBLE,
-                                  .at = call->at,
                                   .type = result,
                                   .dest = call->dest,
                                   .data.variant = &record_of(result)->variants[i]};
         outcomes[i] = assign_operator(b, made, call->target);
     }
-    const Type boolean = primitive("bool");
     BasicBlock *otherwise = outcomes[2];
     for (size_t i = 2; i > 0; --i) {
-        const size_t slot = add_local(b->storage, b->mir, boolean, NULL);
-        BasicBlock *test = fresh(b);
-        place(b, test);
+        const Operand test = temporary(b, primitive("bool"));
+        BasicBlock *first = fresh(b);
+        place(b, first);
         emit(b, (Instruction){.kind = CALCULATE,
                               .data.op = i == 1 ? V_LT : V_EQ,
-                              .at = call->at,
                               .args = (Operand[2]){left, right},
-                              .dest = slot});
-        branch(b, (Operand){.slot = slot, .type = boolean}, 1, outcomes[i - 1], otherwise);
-        otherwise = test;
+                              .dest = test.slot});
+        branch(b, test, 1, outcomes[i - 1], otherwise);
+        otherwise = first;
     }
     return otherwise;
 }
@@ -72,13 +69,13 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return lower_show(checked, mir, call);
     }
     const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
-    Builder builder = {.storage = arena, .mir = mir, .checked = checked};
+    Builder builder = {.storage = arena, .checked = checked, .mir = mir, .at = call->at};
     if (lang == LI_INTO_ITERATOR) {
         if (call->arg_count != 1 || !equals(name, "into_iter")) {
             return false;
         }
         const Instruction value = {
-            .kind = COPY, .at = call->at, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
+            .kind = COPY, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
         BasicBlock *first = assign_operator(&builder, value, call->target);
         *call = (Instruction){.kind = GOTO, .target = first};
         return true;
@@ -96,8 +93,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     Operand operands[2] = {call->args[0]};
-    Instruction value = {
-        .kind = CALCULATE, .at = call->at, .data.op = tag, .dest = call->dest, .args = operands};
+    Instruction value = {.kind = CALCULATE, .data.op = tag, .dest = call->dest, .args = operands};
     if (!unary) {
         operands[1] = call->args[1];
     }
@@ -125,28 +121,21 @@ void operator_method_body(Checked *checked, Function *f) {
     }
     Mir *mir = NEW(arena, Mir, 1);
     *mir = (Mir){0};
-    Builder b = {.storage = arena, .mir = mir, .checked = checked, .function = f};
-    add_local(arena, mir, f->result, NULL);
-    Operand *args = NEW(arena, Operand, f->arity);
-    for (size_t j = 0; j < f->arity; j++) {
-        Type type = f->params[j].type;
-        args[j] = (Operand){
-            .type = type, .slot = add_local(arena, mir, type, NULL), .moving = !copyable(type)};
-    }
     Expr *op = new_expr(arena, f->node, CALL, f->result, NULL);
     op->value.callee = f;
+    Builder b = {.storage = arena, .checked = checked, .mir = mir, .at = op};
+    const Operand result = temporary(&b, f->result);
+    Operand *args = NEW(arena, Operand, f->arity);
+    for (size_t j = 0; j < f->arity; j++) {
+        args[j] = temporary(&b, f->params[j].type);
+        args[j].moving = !copyable(args[j].type);
+    }
     BasicBlock *start = fresh(&b), *done = fresh(&b);
     place(&b, start);
-    Instruction *call = emit(&b, (Instruction){.kind = INVOKE,
-                                               .at = op,
-                                               .dest = 0,
-                                               .args = args,
-                                               .target = done,
-                                               .arg_count = f->arity,
-                                               .data.call.callee = f});
+    emit_call(&b, f, args, result.slot, done);
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
-    if (lower_operator(checked, mir, call)) {
+    if (lower_operator(checked, mir, start->last)) {
         // A built-in has MIR in place of the trait's default body, even when that body reflects.
         f->reflecting = false;
         f->body = op;

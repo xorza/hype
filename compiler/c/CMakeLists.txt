@@ -103,6 +103,7 @@ add_library(compiler OBJECT
     src/sema/machine/storage.c
     src/sema/mir/arms.c
     src/sema/mir/bounds.c
+    src/sema/mir/builder.c
     src/sema/mir/constants.c
     src/sema/mir/destructor.c
     src/sema/mir/drops.c
