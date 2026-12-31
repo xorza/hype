@@ -56,6 +56,3 @@ Later:
 memory limited gates
 all effects - immutable by & with interior mutability by design`
 drop() like move - once in chain and make drops explicit?
-
-
-?? 5. **An earlier `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's.

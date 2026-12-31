@@ -24,7 +24,6 @@ The order is the user's choice:
 12. **[Files that a package names by address](proposals/package-files.md)**, and then **[SQLite](proposals/sqlite.md)**, the first to need them.
 13. **[Unicode's rules for text](proposals/unicode-text.md)**, in a package `hype.unicode`: where a text may be cut, normal forms, and text from right to left. Fonts and text layout stand on it.
 
-## Declined
+## Postponed
 
-- **Which values that need each other are told is not held the same in both compilers where several circles share a wrong type.** 4 of 60,000 random programs made of such circles still differ. Both refuse each, with a circle that is there. A full answer needs a graph of what every value and type asked for, kept by both through every check, for programs that nobody writes.
-- **The code of a dependency's functions is made in each build, and not kept as its bodies are.** The rule by which one function goes into another looks at the whole program: held to a package it makes programs [up to 64% larger](research/2026-12-26-compiler-cache.md#what-the-code-of-dependencies-would-save). To keep the rule, an entry needs every such choice and a written form of all there is after the `Mir`, where one thing left out gives a wrong program and no error. It would save 0.05 to 0.3 s of a build that takes 0.15 to 0.5. It is taken up again where a build after an edit waits for code by seconds, and with it the tests that an edit does not reach, which are found by the same keys.
+- **An earlier `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's. It waits for a release: it needs an earlier `hype` that is kept, and the compiler's source could then use only what that one knows of the language.
