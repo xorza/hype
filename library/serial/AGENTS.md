@@ -2,7 +2,7 @@
 
 Values to text and bytes, and back. The language server goes by its JSON.
 
-`Encode` and `Decode` are derived, and alone see a program's types.
+`Encode`, `Decode` and `Shaped` are derived, and alone see a program's types.
 
 - **One derive for each way, and the format is a type parameter.**
   - Refused: a tree of values between, which allocates each value twice.
@@ -10,7 +10,9 @@ Values to text and bytes, and back. The language server goes by its JSON.
 - **A field that is missing takes its default, `lives: u32 = 3`**, then `None` where it is an `Option`, and is an error else. It is what [arguments](../args/AGENTS.md) do, by the same default of the field.
 - **An `Option` of what may itself be written as `None` is an error as the program is compiled**, since JSON has one `null` for both.
 - **Reading never panics and never trusts.** 128 values deep at most, as `serde_json`. Room for at most 1 MiB is made ahead by a length, as serde does.
-- **An error says what, where and in which field**, `items[3].heals: expected a number, at 118`, and owns its text.
+- **An error says what, where and in which field**, `items[3].heals: expected a number, at line 7, column 12`, and owns its text. The line is counted once, by what read the whole text, so reading pays nothing for it. Of bytes the place is a number of them.
+- **An entry of a map is told by its key as it is written**, `scores["Bo"].x`, up to 40 characters of it, and by its number in bytes.
+  - Refused: `Show` asked of each key, which many a key has not.
 - **A type with a rule writes its own `decode`** and fails there.
 - **Two fields that a reader could take for each other are an error as the program is compiled**, by what they are called and by what they were, `@Was`, in each format.
 - **What is held by many is not written**: `Box` has its value's traits, and no shared pointer has any, as each holder would read back a copy.
@@ -57,7 +59,9 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 - **What may change is what no value is lost by**, and any other change is `OtherType` with the field and both kinds before a value is read, also where the list is empty. So a type that broke its files says so at the first of them.
 - **The rules are the same in both ways**, so an older program reads a newer file. A variant that it does not know is an error where a value is it, as nothing stands for one.
 - **A file of today is read as `packed` is**, since its schema is the very bytes of the type's own, which are computed as the program is compiled. For an older one the names are looked up once, ahead, and it is read in 1.4 times the time.
-- **A type tells its `shape` beside its `encode`**, and by itself where both are derived. Writing holds it to that and to the lengths it says, at twice the time of `packed`, and panics where it does otherwise: such a file could never be read.
+- **What a type is made of is a trait of its own, `Shaped`**, which `saved` asks for beside `Encode` or `Decode`, and any format of the key of a map. So a type that writes itself tells its shape once, for both ways, and one that is only JSON tells none.
+  - Cost: `@derive(Shaped)` on each type in a file that `saved` writes.
+- **Writing holds a value to the shape of its type** and to the lengths it says, at twice the time of `packed`, and panics where it does otherwise: such a file could never be read.
 - **The schema stands in each file or message.** Left out until a program needs it: a hash in its place for many short messages, as Avro has.
 - **A type that holds itself is known by `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html).
 - **The format may change, and an old file is then not read**, as [no version promises anything](../../docs/DESIGN.md#packages). `saved/first_version.hype` holds bytes written down, so a change is seen and not made by accident. That a program reads what an earlier form *of its own types* wrote is what the format is for, and stays.

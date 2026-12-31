@@ -4,10 +4,11 @@
 //! too, whose keys are texts, whole numbers or variants with no field.
 
 use core.alloc.Alloc
+use core.mem.replace
 use decode.Decode
 use encode.Encode
 use json.json_sink.JsonSink
-use json.json_source.JsonSource
+use json.json_source.{Extra, JsonSource}
 use layout.Layout
 use read_error.ReadError
 
@@ -26,24 +27,43 @@ export fn write<T: Encode, A: Alloc + Copy>(
     value: &T,
     layout: Layout,
 ) -> Result<String<A>, NotFinite> {
-    mut to = JsonSink.new(alloc, layout)
+    mut out = String.new(alloc)
+    write_to(alloc, value, layout, &mut out)?
+    Ok(out.move())
+}
+
+/// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
+export fn write_to<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    layout: Layout,
+    out: &mut String<A>,
+) -> Result<(), NotFinite> {
+    let start = out.len()
+    mut to = JsonSink.new(alloc, replace(out, String.new(alloc)), layout)
     value.encode(&mut to)
-    to.move().finish()
+    let written = to.move().finish()
+    *out = written.out.move()
+    if !written.is_finite {
+        out.truncate(start)
+        fail NotFinite()
+    }
+    Ok(())
 }
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.
 export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(JsonSource.new(heap, text, .Passed))
+    read_with(heap, text, .Passed)
 }
 
 /// The value that `text` is, where every member of an object is a field.
 export fn read_strict<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(JsonSource.new(heap, text, .Refused))
+    read_with(heap, text, .Refused)
 }
 
-fn read_with<T: Decode>(source: JsonSource) -> Result<T, ReadError> {
-    mut from = source.move()
-    let value = T.decode(&mut from)?
-    from.finish()?
+fn read_with<T: Decode>(heap: Heap, text: &Str, extra: Extra) -> Result<T, ReadError> {
+    mut from = JsonSource.new(heap, text, extra)
+    let value = T.decode(&mut from) catch error { fail error.move().in_text(text) }
+    from.finish() catch error { fail error.move().in_text(text) }
     Ok(value.move())
 }

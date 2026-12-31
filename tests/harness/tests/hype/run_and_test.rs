@@ -84,10 +84,10 @@ Package(
 use core.alloc.Alloc
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use serial.encode
 use serial.encode.Encode
 use serial.lists.Lists
 use serial.saved
+use serial.shaped.{Shaped, shape_of}
 use serial.shapes.{Shape, Shapes}
 use serial.sink.Sink
 use std.env.Env
@@ -130,8 +130,10 @@ impl Encode for Told {
             to.map_end()
         }
     }
+}
 
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape { encode.shape_of<OrderedMap<u8, Vec<u8>>, A>(to) }
+impl Shaped for Told {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape { shape_of<OrderedMap<u8, Vec<u8>>, A>(to) }
 }
 
 fn main{Env}(heap: Heap) {

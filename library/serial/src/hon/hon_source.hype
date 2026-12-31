@@ -312,6 +312,10 @@ impl Source for HonSource {
         self.cursor.next_at()
     }
 
+    fn written(self: &Self, start: usize, end: usize) -> Option<&Str> {
+        Some(&self.cursor.text[start..end])
+    }
+
     fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         if self.eat_name("true") {

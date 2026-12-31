@@ -1,19 +1,17 @@
 //! Values that come from any format.
 
-use core.alloc.Alloc
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.mem.size_of
 use core.ordered_map.OrderedMap
-use encode.{has_only_names, hold_key, hold_option}
+use encode.hold_option
 use name.{
     FieldNames, NAMELESS, Names, TypeName, VariantNames, field_names, tag_of, type_name,
     variant_names,
 }
 use number_bytes.{set_floats32, set_floats64}
 use read_error.ReadError
-use schema.Member
-use shapes.{Shape, Shapes}
+use shaped.{Shaped, hold_key}
 use source.{Found, Source, Tag}
 
 /// The most room, in bytes, that is made ahead for a list by the length it says it has.
@@ -97,48 +95,6 @@ export trait Decode {
         each_of_array(from, at)
     }
 
-    /// Tells `saved` what a value is made of. A type whose `decode` does not go by its fields gives here the shape of what it goes by, as
-    /// `decode.shape_of<String, A>(to)` for one that is a text.
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        if to.known(Self.id) is Some(known) {
-            return known
-        }
-        let whole = comptime if Self.is_enum {
-            to.start_enum(Self.id, Self.variants.len())
-        } else {
-            to.start_struct(Self.id, Self.fields.len())
-        }
-        comptime for v in Self.variants {
-            comptime AT: usize = v.index
-            comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
-            let fields = comptime if Self.is_enum {
-                comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
-                let fields = to.start_fields(v.fields.len())
-                let at = to.member_at(whole, AT)
-                to.members[at] = Member(
-                    name: VARIANTS.field<v.name>().own,
-                    was: VARIANTS.field<v.name>().was,
-                    of: fields,
-                )
-                fields
-            } else {
-                whole
-            }
-            mut nth = 0_usize
-            comptime for f in v.fields {
-                let of = shape_of<f.type, A>(to)
-                let at = to.member_at(fields, nth)
-                to.members[at] = Member(
-                    name: FIELDS.field<f.name>().own,
-                    was: FIELDS.field<f.name>().was,
-                    of:,
-                )
-                nth += 1
-            }
-        }
-        whole
-    }
-
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
     fn where_missing(_heap: Heap) -> Option<Self> {
         None
@@ -148,16 +104,6 @@ export trait Decode {
     fn is_like_none() -> bool {
         false
     }
-
-    /// Whether it is a key in JSON, a text, a whole number or a variant with no field.
-    fn is_key() -> bool {
-        comptime if Self.is_enum { has_only_names<Self>() } else { false }
-    }
-}
-
-/// The shape of a `T`, for the `shape` of a type that goes by one.
-export fn shape_of<T: Decode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
-    T.shape(to)
 }
 
 /// The fields of the variant of `T` at `N` as they are found: a struct is the one at 0.
@@ -255,33 +201,17 @@ impl Decode for bool {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.boolean()
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Bool)
-    }
 }
 
 impl Decode for char {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.character()
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Char)
-    }
 }
 
 impl Decode for String {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.text()
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Text)
     }
 }
 
@@ -307,10 +237,6 @@ impl Decode for f32 {
         set_floats32(&mut items, bytes)
         Ok(items)
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Float(32))
-    }
 }
 
 impl Decode for f64 {
@@ -335,19 +261,11 @@ impl Decode for f64 {
         set_floats64(&mut items, bytes)
         Ok(items)
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Float(64))
-    }
 }
 
 impl Decode for u8 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.byte()
-    }
-
-    fn is_key() -> bool {
-        true
     }
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
@@ -365,10 +283,6 @@ impl Decode for u8 {
         items.as_mut_slice().copy_from(bytes)
         Ok(items)
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Unsigned(8))
-    }
 }
 
 impl Decode for u16 {
@@ -376,14 +290,6 @@ impl Decode for u16 {
         let at = from.at()
         let value = from.unsigned()?
         Ok(u16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Unsigned(16))
     }
 }
 
@@ -393,27 +299,11 @@ impl Decode for u32 {
         let value = from.unsigned()?
         Ok(u32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Unsigned(32))
-    }
 }
 
 impl Decode for u64 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.unsigned()
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Unsigned(64))
     }
 }
 
@@ -423,27 +313,11 @@ impl Decode for usize {
         let value = from.unsigned()?
         Ok(usize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Unsigned(64))
-    }
 }
 
 impl Decode for i8 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.signed_byte()
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Signed(8))
     }
 }
 
@@ -453,14 +327,6 @@ impl Decode for i16 {
         let value = from.signed()?
         Ok(i16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Signed(16))
-    }
 }
 
 impl Decode for i32 {
@@ -469,27 +335,11 @@ impl Decode for i32 {
         let value = from.signed()?
         Ok(i32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Signed(32))
-    }
 }
 
 impl Decode for i64 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.signed()
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Signed(64))
     }
 }
 
@@ -498,14 +348,6 @@ impl Decode for isize {
         let at = from.at()
         let value = from.signed()?
         Ok(isize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
-    }
-
-    fn is_key() -> bool {
-        true
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Signed(64))
     }
 }
 
@@ -517,10 +359,6 @@ impl Decode for () {
             from.next_field(None, |_| None)?.drop()
         }
         Ok(())
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.start_fields(0)
     }
 }
 
@@ -537,14 +375,6 @@ impl<T: Decode> Decode for Box<T> {
 
     fn is_like_none() -> bool {
         T.is_like_none()
-    }
-
-    fn is_key() -> bool {
-        T.is_key()
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        T.shape(to)
     }
 }
 
@@ -566,22 +396,12 @@ impl<T: Decode> Decode for Option<T> {
     fn is_like_none() -> bool {
         true
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
-        to.maybe(of)
-    }
 }
 
 impl<T: Decode> Decode for Vec<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
         T.decode_items(from, len)
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
-        to.list(of)
     }
 }
 
@@ -595,11 +415,6 @@ impl<T: Decode> Decode for Deque<T> {
         }
         Ok(list.move())
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
-        to.list(of)
-    }
 }
 
 impl<T: Decode, N: usize> Decode for Array<T, N> {
@@ -607,11 +422,6 @@ impl<T: Decode, N: usize> Decode for Array<T, N> {
         let at = from.at()
         from.array(N)?
         T.decode_array(from, at)
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
-        to.row(of, N)
     }
 }
 
@@ -628,60 +438,45 @@ impl<T: Decode + Hash + Eq> Decode for Set<T> {
         }
         Ok(values.move())
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let of = T.shape(to)
-        to.list(of)
-    }
 }
 
-impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
+impl<K: Decode + Shaped + Hash + Eq, V: Decode> Decode for Map<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = Map<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
-            let at = from.at()
-            let nth = map.len()
-            let key: K = item(from, nth)?
+            let place = Entry(nth: map.len(), start: from.at())
+            let key: K = item(from, place.nth)?
+            let end = from.at()
             if map.contains(&key) {
-                fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
+                fail place.wrong(from, end, ReadError.new(from.heap(), .Twice, place.start))
             }
             from.value()?
-            map.insert(key.move(), item(from, nth)?)
+            let value = V.decode(from) catch error { fail place.wrong(from, end, error.move()) }
+            map.insert(key.move(), value.move())
         }
         Ok(map.move())
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let key = K.shape(to)
-        let value = V.shape(to)
-        to.map(key, value)
-    }
 }
 
-impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
+impl<K: Decode + Shaped + Ord, V: Decode> Decode for OrderedMap<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = OrderedMap<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
-            let at = from.at()
-            let nth = map.len()
-            let key: K = item(from, nth)?
+            let place = Entry(nth: map.len(), start: from.at())
+            let key: K = item(from, place.nth)?
+            let end = from.at()
             if map.contains(&key) {
-                fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
+                fail place.wrong(from, end, ReadError.new(from.heap(), .Twice, place.start))
             }
             from.value()?
-            map.insert(key.move(), item(from, nth)?)
+            let value = V.decode(from) catch error { fail place.wrong(from, end, error.move()) }
+            map.insert(key.move(), value.move())
         }
         Ok(map.move())
-    }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        let key = K.shape(to)
-        let value = V.shape(to)
-        to.map(key, value)
     }
 }
 
@@ -705,4 +500,18 @@ fn each_of_array<T: Decode, S: Source, N: usize>(
 
 fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {
     Ok(T.decode(from) catch error { fail error.move().in_item(from.heap(), nth) })
+}
+
+/// An entry of a map, whose key starts at `start`.
+@derive(Copy)
+struct Entry { nth: usize, start: usize }
+
+impl Entry {
+    /// `error` of its value or of the whole of it, told by its key, which stands before `end`, or by its number where nobody can read that.
+    fn wrong<S: Source>(self: Self, from: &S, end: usize, error: ReadError) -> ReadError {
+        match from.written(self.start, end) {
+            Some(key) => error.move().in_key(from.heap(), key.trim()),
+            None => error.move().in_item(from.heap(), self.nth),
+        }
+    }
 }

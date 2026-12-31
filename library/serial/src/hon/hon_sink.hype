@@ -41,8 +41,9 @@ impl Show for Digits {
 }
 
 impl<A: Alloc + Copy> HonSink<A> {
-    pub fn new(alloc: A, layout: Layout) -> HonSink<A> {
-        HonSink(alloc:, page: Page.new(alloc, layout, STYLE), is_bare: false)
+    /// Writes after what is in `out`.
+    pub fn new(alloc: A, out: String<A>, layout: Layout) -> HonSink<A> {
+        HonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_bare: false)
     }
 
     pub fn finish(self: Self) -> String<A> {

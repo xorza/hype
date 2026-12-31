@@ -1,0 +1,311 @@
+//! What a type is made of.
+
+use core.alloc.Alloc
+use core.deque.Deque
+use core.ordered_map.OrderedMap
+use name.{FieldNames, VariantNames, field_names, tag_of, variant_names}
+use schema.Member
+use shapes.{Shape, Shapes}
+
+/// A type that tells what a value of it is made of, which [`saved`](saved) writes before the value, and which any format asks of a key.
+/// `@derive(Shaped)` stands beside `Encode` and `Decode`. A type whose `encode` and `decode` go by something else than its fields gives
+/// the shape of that, as `shaped.shape_of<String, A>(to)` where they go by a text.
+@unsized
+export trait Shaped {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        if to.known(Self.id) is Some(known) {
+            return known
+        }
+        let whole = comptime if Self.is_enum {
+            to.start_enum(Self.id, Self.variants.len())
+        } else {
+            to.start_struct(Self.id, Self.fields.len())
+        }
+        comptime for v in Self.variants {
+            comptime AT: usize = v.index
+            comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
+            let fields = comptime if Self.is_enum {
+                comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
+                let fields = to.start_fields(v.fields.len())
+                let at = to.member_at(whole, AT)
+                to.members[at] = Member(
+                    name: VARIANTS.field<v.name>().own,
+                    was: VARIANTS.field<v.name>().was,
+                    of: fields,
+                )
+                fields
+            } else {
+                whole
+            }
+            mut nth = 0_usize
+            comptime for f in v.fields {
+                let of = shape_of<f.type, A>(to)
+                let at = to.member_at(fields, nth)
+                to.members[at] = Member(
+                    name: FIELDS.field<f.name>().own,
+                    was: FIELDS.field<f.name>().was,
+                    of:,
+                )
+                nth += 1
+            }
+        }
+        whole
+    }
+
+    /// Whether every value of it is a text, a whole number or the name of a variant, as a key in JSON is.
+    fn is_key() -> bool {
+        comptime if Self.is_enum { has_only_names<Self>() } else { false }
+    }
+}
+
+/// The shape of a `T`, for the `shape` of a type that goes by one.
+export fn shape_of<@unsized T: Shaped, A: Alloc>(to: &mut Shapes<A>) -> Shape {
+    T.shape(to)
+}
+
+/// Whether a variant of an enum is written as its name alone, whichever it is.
+fn has_only_names<T>() -> bool {
+    comptime for v in T.variants {
+        comptime if v.fields.len() != 0 {
+            return false
+        }
+    }
+    tag_of<T>().is_empty()
+}
+
+/// Refuses a key that JSON has no text for.
+pub fn hold_key(is_key: bool) {
+    if !is_key {
+        panic("a key in JSON is a text, a whole number or a variant with no field")
+    }
+}
+
+impl Shaped for bool {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Bool)
+    }
+}
+
+impl Shaped for char {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Char)
+    }
+}
+
+impl Shaped for Str {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Text)
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl<B: Alloc> Shaped for String<B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Text)
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for f32 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Float(32))
+    }
+}
+
+impl Shaped for f64 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Float(64))
+    }
+}
+
+impl Shaped for u8 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Unsigned(8))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for u16 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Unsigned(16))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for u32 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Unsigned(32))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for u64 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Unsigned(64))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for usize {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Unsigned(64))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for i8 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Signed(8))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for i16 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Signed(16))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for i32 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Signed(32))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for i64 {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Signed(64))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for isize {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.plain(.Signed(64))
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Shaped for () {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        to.start_fields(0)
+    }
+}
+
+impl<T: Shaped, E: Shaped> Shaped for Result<T, E> { }
+
+impl<@unsized T: Shaped> Shaped for &T {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        T.shape(to)
+    }
+
+    fn is_key() -> bool {
+        T.is_key()
+    }
+}
+
+impl<@unsized T: Shaped, B: Alloc> Shaped for Box<T, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        T.shape(to)
+    }
+
+    fn is_key() -> bool {
+        T.is_key()
+    }
+}
+
+impl<T: Shaped> Shaped for Option<T> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.maybe(of)
+    }
+}
+
+impl<T: Shaped> Shaped for [T] {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.list(of)
+    }
+}
+
+impl<T: Shaped, B: Alloc> Shaped for Deque<T, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.list(of)
+    }
+}
+
+impl<T: Shaped + Hash + Eq, B: Alloc + Copy> Shaped for Set<T, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.list(of)
+    }
+}
+
+impl<T: Shaped, B: Alloc> Shaped for Vec<T, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.list(of)
+    }
+}
+
+impl<T: Shaped, N: usize> Shaped for Array<T, N> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let of = T.shape(to)
+        to.row(of, N)
+    }
+}
+
+impl<K: Shaped + Hash + Eq, V: Shaped, B: Alloc + Copy> Shaped for Map<K, V, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let key = K.shape(to)
+        let value = V.shape(to)
+        to.map(key, value)
+    }
+}
+
+impl<K: Shaped + Ord, V: Shaped, B: Alloc + Copy> Shaped for OrderedMap<K, V, B> {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
+        let key = K.shape(to)
+        let value = V.shape(to)
+        to.map(key, value)
+    }
+}

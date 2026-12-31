@@ -1,7 +1,6 @@
 //! Values that are written as JSON.
 
 use core.alloc.Alloc
-use json.NotFinite
 use json.value.Json
 use layout.Layout
 use name.Name
@@ -19,15 +18,15 @@ pub struct JsonSink<A: Alloc = Heap> {
 }
 
 impl<A: Alloc + Copy> JsonSink<A> {
-    pub fn new(alloc: A, layout: Layout) -> JsonSink<A> {
-        JsonSink(alloc:, page: Page.new(alloc, layout, STYLE), is_key: false, is_finite: true)
+    /// Writes after what is in `out`.
+    pub fn new(alloc: A, out: String<A>, layout: Layout) -> JsonSink<A> {
+        JsonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_key: false, is_finite: true)
     }
 
-    pub fn finish(self: Self) -> Result<String<A>, NotFinite> {
-        if !self.is_finite {
-            fail NotFinite()
-        }
-        Ok(self.move().page.out.move())
+    /// What was written, and whether it is JSON.
+    pub fn finish(self: Self) -> (out: String<A>, is_finite: bool) {
+        let is_finite = self.is_finite
+        (out: self.move().page.out.move(), is_finite:)
     }
 
     fn number<T: Show>(self: &mut Self, value: T) {

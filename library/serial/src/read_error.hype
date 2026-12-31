@@ -3,6 +3,9 @@
 use form.Form
 use std.log.logged.Logged
 
+/// How many characters of a key an error tells, as each map around it has one, and a key may be the whole text.
+comptime KEY_MAX: usize = 40
+
 /// It is one pointer, as each value that is read comes back beside one, as serde_json's.
 @derive(Eq, Logged)
 export struct ReadError { told: Box<Told> }
@@ -11,10 +14,16 @@ export struct ReadError { told: Box<Told> }
 struct Told {
     kind: ReadErrorKind,
     at: usize,
+    /// Where that is in a text, once what read the text gives the error back.
+    line_column: Option<LineColumn>,
     path: String,
     /// The name that would stand there, and empty where any may.
     expected: String,
 }
+
+/// A place in a text as a person finds it, both numbers from 1 on. A column is a character.
+@derive(Copy, Eq)
+export struct LineColumn { export line: usize, export column: usize }
 
 @derive(Copy, Eq)
 @non_exhaustive
@@ -101,8 +110,10 @@ impl Show for ReadError {
         if !self.told.expected.is_empty() {
             out.write(", `${self.told.expected}`")
         }
-        out.write(", at ")
-        self.at().show(out)
+        match self.line_column() {
+            Some(place) => out.write(", at line ${place.line}, column ${place.column}"),
+            None => out.write(", at ${self.at()}"),
+        }
     }
 }
 
@@ -111,7 +122,13 @@ impl ReadError {
         ReadError(
             told: Box.new(
                 heap,
-                Told(kind:, at:, path: String.new(heap), expected: String.new(heap)),
+                Told(
+                    kind:,
+                    at:,
+                    line_column: None,
+                    path: String.new(heap),
+                    expected: String.new(heap),
+                ),
             ),
         )
     }
@@ -125,9 +142,31 @@ impl ReadError {
         self.told.at
     }
 
-    /// The field it is in, `items[3].heals`, and empty where that is the value itself.
+    /// The same as a line and a column, of what is read from a text.
+    export fn line_column(self: &Self) -> Option<LineColumn> {
+        self.told.line_column
+    }
+
+    /// The field it is in, `items[3].heals` or `scores["Bo"]`, and empty where that is the value itself.
     export fn path(self: &Self) -> &Str {
         &self.told.path
+    }
+
+    /// The same error, of what was read from `text`.
+    pub fn in_text(self: Self, text: &Str) -> ReadError {
+        mut error = self.move()
+        let before = &text[..error.at()]
+        let line_start = match before.rfind("\n") {
+            Some(at) => at + 1,
+            None => 0,
+        }
+        error.told.line_column = Some(
+            LineColumn(
+                line: before.split("\n").count(),
+                column: before[line_start..].chars().count() + 1,
+            ),
+        )
+        error.move()
     }
 
     /// The same, where only `name` would be right.
@@ -145,6 +184,17 @@ impl ReadError {
     /// The error of a list that holds the value it is of, at `index`.
     export fn in_item(self: Self, heap: Heap, index: usize) -> ReadError {
         self.move().under(heap, "[${index}]")
+    }
+
+    /// The error of a map that holds the value it is of, under the key that is written `key`.
+    pub fn in_key(self: Self, heap: Heap, key: &Str) -> ReadError {
+        mut chars = key.chars()
+        for _ in 0..KEY_MAX {
+            chars.next().drop()
+        }
+        let rest = chars.as_str()
+        let shown = &key[..key.len() - rest.len()]
+        self.move().under(heap, "[${shown}${if rest.is_empty() { "" } else { "…" }}]")
     }
 
     fn under(self: Self, heap: Heap, place: Fmt) -> ReadError {

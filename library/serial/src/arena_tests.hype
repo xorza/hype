@@ -10,6 +10,7 @@ use json
 use lists.Lists
 use packed
 use saved
+use shaped.Shaped
 
 struct Page<A: Alloc = Heap> {
     title: String<A>,
@@ -18,6 +19,8 @@ struct Page<A: Alloc = Heap> {
 }
 
 impl<A: Alloc + Copy> Encode for Page<A> { }
+
+impl<A: Alloc + Copy> Shaped for Page<A> { }
 
 fn page_on<A: Alloc + Copy>(alloc: A) -> Page<A> {
     mut by_name = OrderedMap<String<A>, bool>.new(alloc)

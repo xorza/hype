@@ -5,8 +5,9 @@ use decode.Decode
 use encode.Encode
 use read_error.ReadError
 use saved
+use shaped.Shaped
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 struct Hero {
     name: String,
     level: u16,
@@ -20,7 +21,7 @@ struct Hero {
     under: Option<Box<Hero>>,
 }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 enum Item { Key, Potion(heals: u8), Map(of: String, folds: Option<u32>) }
 
 fn heroes(heap: Heap) -> Vec<Hero> {

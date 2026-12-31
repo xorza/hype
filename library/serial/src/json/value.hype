@@ -7,12 +7,13 @@ use decode.Decode
 use encode.Encode
 use json.json_source.JsonSource
 use read_error.ReadError
+use shaped.Shaped
 use shapes.{Shape, Shapes}
 use sink.Sink
 use source.Source
 
 /// Any JSON, for what has no type of its own. Its members are in the order of their names, whatever order they were read in.
-@derive(Eq)
+@derive(Eq, Shaped)
 export enum Json {
     Null,
     Bool(is_true: bool),
@@ -74,10 +75,6 @@ impl Encode for JsonNumber {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.digits(&self.text)
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(.Text)
-    }
 }
 
 impl Decode for JsonNumber {
@@ -88,7 +85,9 @@ impl Decode for JsonNumber {
             fail ReadError.new(from.heap(), .Malformed, at)
         })
     }
+}
 
+impl Shaped for JsonNumber {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(.Text)
     }

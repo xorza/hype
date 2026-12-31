@@ -40,6 +40,11 @@ export trait Source {
     /// Where in what is read it is.
     fn at(self: &Self) -> usize
 
+    /// What stands from `start` to before `end`, where a person can read the format.
+    fn written(self: &Self, _start: usize, _end: usize) -> Option<&Str> {
+        None
+    }
+
     /// By which of its names a field or a variant is told.
     fn names() -> Names {
         Names.Own

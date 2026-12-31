@@ -4,9 +4,7 @@
 use core.alloc.Alloc
 use core.deque.Deque
 use core.ordered_map.OrderedMap
-use decode
 use decode.Decode
-use encode
 use encode.Encode
 use form.Form
 use json.value.Json
@@ -14,16 +12,21 @@ use lists.Lists
 use name.Was
 use read_error.ReadError
 use saved
+use shaped.{Shaped, shape_of}
 use shapes.{Shape, Shapes}
 use sink.Sink
 use source.Source
 use tests.{Nothing, Place, Save, Side, Tree, error_of, save}
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 struct Row { id: u8, name: String }
 
 /// `value` as either way of lists has it is read as `expected`, a value of another type.
-fn becomes<T: Encode, U: Decode + Eq + Show>(heap: Heap, value: &T, expected: &U) {
+fn becomes<T: Encode + Shaped, U: Decode + Eq + Show + Shaped>(
+    heap: Heap,
+    value: &T,
+    expected: &U,
+) {
     for lists in &[Lists.ByRows, .ByColumns] {
         let bytes = saved.write(heap, value, *lists)
         let read: U = saved.read(heap, &bytes) catch error { panic("${error}") }
@@ -70,7 +73,7 @@ test "what is written comes back" fn(heap: Heap) {
 }
 
 /// What a type was, and what it is.
-@derive(Encode)
+@derive(Encode, Shaped)
 struct Old {
     level: u32,
     gone: Vec<Row>,
@@ -81,7 +84,7 @@ struct Old {
     passed: OldItem,
 }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 struct New {
     kept: u8,
     @Was(name: "hero_name") name: String,
@@ -92,7 +95,7 @@ struct New {
 }
 
 /// `New` as an older program has it.
-@derive(Decode, Eq, Show)
+@derive(Decode, Eq, Shaped, Show)
 struct Older { level: u32, place: Place, hero_name: Option<String> }
 
 test "a field is added, taken out, moved and renamed" fn(heap: Heap) {
@@ -124,7 +127,7 @@ test "a field is added, taken out, moved and renamed" fn(heap: Heap) {
     becomes(heap, &[old.move()].as_slice(), &Vec.from(heap, [more()]))
 }
 
-@derive(Encode)
+@derive(Encode, Shaped)
 struct Narrow {
     a: u8,
     b: u16,
@@ -141,7 +144,7 @@ struct Narrow {
     m: Array<f32, 2>,
 }
 
-@derive(Decode, Eq, Show)
+@derive(Decode, Eq, Shaped, Show)
 struct Wide {
     a: u16,
     b: usize,
@@ -229,10 +232,10 @@ test "a number fits another where that holds each of its values" {
     }
 }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 enum OldItem { Key, Potion(power: u8, is_strong: bool), Scroll(text: String), Bow }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 enum NewItem {
     Bow(@Was(name: "none") arrows: Option<u8>),
     @Was(name: "Key") Opener,
@@ -259,19 +262,19 @@ test "a variant is added, moved and renamed, and one that is gone is an error wh
     assert(error.at() == bytes.len() - 3)
 }
 
-@derive(Encode)
+@derive(Encode, Shaped)
 struct Holder<T> { a: u8, deep: Vec<Deeper<T>> }
 
-@derive(Encode)
+@derive(Encode, Shaped)
 struct Deeper<T> { of: T }
 
-@derive(Decode)
+@derive(Decode, Shaped)
 struct Held<T> { deep: Vec<HeldDeeper<T>> }
 
-@derive(Decode)
+@derive(Decode, Shaped)
 struct HeldDeeper<T> { of: T }
 
-fn is_not<T: Encode, U: Decode>(heap: Heap, value: T, text: &Str) {
+fn is_not<T: Encode + Shaped, U: Decode + Shaped>(heap: Heap, value: T, text: &Str) {
     let holder = Holder<T>(a: 1, deep: Vec.from(heap, [Deeper(of: value.move())]))
     let bytes = saved.write(heap, &holder, .ByColumns)
     let read: Result<Held<U>, ReadError> = saved.read(heap, &bytes)
@@ -300,10 +303,10 @@ test "any other change is an error with its field and both types" fn(heap: Heap)
     is_not<Vec<u8>, OrderedMap<u8, u8>>(heap, Vec.new(heap), "it was a list, and is a map now")
 }
 
-@derive(Encode)
+@derive(Encode, Shaped)
 struct First { a: u8 }
 
-@derive(Decode)
+@derive(Decode, Shaped)
 struct Second { b: u8 }
 
 test "a field that was not there and has no default is an error where a value is" fn(heap: Heap) {
@@ -326,10 +329,6 @@ impl Encode for Color {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.text(if self.red > 127 { "red" } else { "black" })
     }
-
-    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        encode.shape_of<String, A>(to)
-    }
 }
 
 impl Decode for Color {
@@ -337,9 +336,11 @@ impl Decode for Color {
         let name = from.text()?
         Ok(Color(red: if name.as_str() == "red" { 255 } else { 0 }))
     }
+}
 
+impl Shaped for Color {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        decode.shape_of<String, A>(to)
+        shape_of<String, A>(to)
     }
 }
 
@@ -359,7 +360,7 @@ test "a length of 128 or more takes two bytes in a schema" fn(heap: Heap) {
 }
 
 /// Every type that there is.
-@derive(Decode, Encode, Eq)
+@derive(Decode, Encode, Eq, Shaped)
 struct All {
     a: (),
     b: Nothing,
@@ -390,7 +391,7 @@ fn all(heap: Heap) -> All {
     )
 }
 
-@derive(Decode, Eq, Show)
+@derive(Decode, Eq, Shaped, Show)
 struct OneOfAll { i: i32 }
 
 test "every type comes back, and is passed where its field is gone" fn(heap: Heap) {
@@ -418,7 +419,7 @@ test "what is no such file is told as none" fn(heap: Heap) {
 }
 
 /// No part of what `value` is as bytes is a `U`, and what else they may be is no panic.
-fn is_held<T: Encode, U: Decode>(heap: Heap, value: &T) {
+fn is_held<T: Encode + Shaped, U: Decode + Shaped>(heap: Heap, value: &T) {
     for lists in &[Lists.ByRows, .ByColumns] {
         mut bytes = saved.write(heap, value, *lists)
         for len in 0..bytes.len() {

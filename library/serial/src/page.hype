@@ -36,16 +36,9 @@ pub struct Page<A: Alloc = Heap> {
 struct Held<A: Alloc = Heap> { items: String<A>, room: usize }
 
 impl<A: Alloc + Copy> Page<A> {
-    pub fn new(alloc: A, layout: Layout, style: Style) -> Page<A> {
-        Page(
-            out: String.new(alloc),
-            style:,
-            layout:,
-            depth: 0,
-            is_first: true,
-            line_start: 0,
-            held: None,
-        )
+    pub fn new(out: String<A>, layout: Layout, style: Style) -> Page<A> {
+        let line_start = out.len()
+        Page(out: out.move(), style:, layout:, depth: 0, is_first: true, line_start:, held: None)
     }
 
     /// Writes a number.

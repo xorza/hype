@@ -27,9 +27,7 @@
 
 use core.alloc.Alloc
 use core.mem.replace
-use decode
 use decode.Decode
-use encode
 use encode.Encode
 use lists.Lists
 use packed.byte_source.ByteSource
@@ -39,30 +37,35 @@ use saved.old_source.OldSource
 use saved.plan.Plan
 use saved.read_schema.ReadSchema
 use saved.stated.{Sizes, Stated}
+use shaped.{Shaped, shape_of}
 use source.Source
 
 /// What a file starts with: what it is, and its version.
 comptime HEAD: Array<u8, 5> = [0x93, 0x48, 0x53, 0x56, 1]
 
-export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, lists: Lists) -> Vec<u8, A> {
+export fn write<T: Encode + Shaped, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    lists: Lists,
+) -> Vec<u8, A> {
     mut out = Vec<u8>.new(alloc)
     write_to(alloc, value, lists, &mut out)
     out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next.
-export fn write_to<T: Encode, A: Alloc + Copy>(
+export fn write_to<T: Encode + Shaped, A: Alloc + Copy>(
     alloc: A,
     value: &T,
     lists: Lists,
     out: &mut Vec<u8, A>,
 ) {
-    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| encode.shape_of<T, Heap>(to)) }
+    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| shape_of<T, Heap>(to)) }
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
     comptime STATED = fn(heap: Heap) -> Stated<NODES, MEMBERS, LEN> {
-        Stated.of(heap, |to| encode.shape_of<T, Heap>(to))
+        Stated.of(heap, |to| shape_of<T, Heap>(to))
     }
     let stated = &STATED
     out.push_all(&HEAD)
@@ -77,13 +80,13 @@ export fn write_to<T: Encode, A: Alloc + Copy>(
 }
 
 /// The value that `bytes` are, all of them, written by any version of `T`.
-export fn read<T: Decode>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
-    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| decode.shape_of<T, Heap>(to)) }
+export fn read<T: Decode + Shaped>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
+    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| shape_of<T, Heap>(to)) }
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
     comptime STATED = fn(heap: Heap) -> Stated<NODES, MEMBERS, LEN> {
-        Stated.of(heap, |to| decode.shape_of<T, Heap>(to))
+        Stated.of(heap, |to| shape_of<T, Heap>(to))
     }
     let stated = &STATED
     let lists = head(heap, bytes)?

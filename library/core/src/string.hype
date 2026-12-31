@@ -73,7 +73,7 @@ impl<A: Alloc> String<A> {
     }
 
     /// Leaves the first `len` bytes, which end a character.
-    pub fn truncate(self: &mut Self, len: usize) {
+    export fn truncate(self: &mut Self, len: usize) {
         let len = self.as_str()[..len].len()
         self.bytes.truncate(len)
     }

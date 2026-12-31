@@ -255,52 +255,92 @@ test "what is wrong is told with its place" fn(heap: Heap) {
     is_wrong<Champion>(
         heap,
         "Champoin(level: 1)",
-        "expected the name of the type, `Champion`, at 0",
+        "expected the name of the type, `Champion`, at line 1, column 1",
     )
-    is_wrong<Champion>(heap, " (level: 1)", "expected the name of the type, `Champion`, at 1")
-    is_wrong<Champion>(heap, "/// a", "it is not written by the rules, at 0")
-    is_wrong<Champion>(heap, "Champion", "it ends within a value, at 8")
-    is_wrong<Champion>(heap, "Champion[level: 1]", "it is not written by the rules, at 8")
-    is_wrong<Champion>(heap, "Champion(levle: 1)", "levle: no field or variant has this name, at 9")
-    is_wrong<Champion>(heap, "Champion(level: 1, lvl: 2)", "level: it is there twice, at 24")
-    is_wrong<Champion>(heap, "Champion(lives: 1)", "level: it is not there, at 0")
-    is_wrong<Champion>(heap, "Champion(level: 1 lives: 2)", "it is not written by the rules, at 18")
-    is_wrong<Champion>(heap, "Champion(level = 1)", "it is not written by the rules, at 15")
-    is_wrong<Champion>(heap, "Champion(1)", "it is not written by the rules, at 9")
+    is_wrong<Champion>(
+        heap,
+        " (level: 1)",
+        "expected the name of the type, `Champion`, at line 1, column 2",
+    )
+    is_wrong<Champion>(heap, "/// a", "it is not written by the rules, at line 1, column 1")
+    is_wrong<Champion>(heap, "Champion", "it ends within a value, at line 1, column 9")
+    is_wrong<Champion>(
+        heap,
+        "Champion[level: 1]",
+        "it is not written by the rules, at line 1, column 9",
+    )
+    is_wrong<Champion>(
+        heap,
+        "Champion(levle: 1)",
+        "levle: no field or variant has this name, at line 1, column 10",
+    )
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1, lvl: 2)",
+        "level: it is there twice, at line 1, column 25",
+    )
+    is_wrong<Champion>(heap, "Champion(lives: 1)", "level: it is not there, at line 1, column 1")
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1 lives: 2)",
+        "it is not written by the rules, at line 1, column 19",
+    )
+    is_wrong<Champion>(
+        heap,
+        "Champion(level = 1)",
+        "it is not written by the rules, at line 1, column 16",
+    )
+    is_wrong<Champion>(heap, "Champion(1)", "it is not written by the rules, at line 1, column 10")
     is_wrong<Champion>(
         heap,
         "Champion(level: 256)",
-        "level: the number does not fit its type, at 16",
+        "level: the number does not fit its type, at line 1, column 17",
     )
-    is_wrong<Champion>(heap, "Champion(level: 1, note: 5)", "note: expected a text, at 25")
-    is_wrong<Champion>(heap, "Champion(level: 1) 2", "something follows the value, at 19")
-    is_wrong<Champion>(heap, "Champion(level: 1,,)", "it is not written by the rules, at 18")
-    is_wrong<Vec<Gear>>(heap, "[Bow(1), Axe]", "[1]: no field or variant has this name, at 9")
-    is_wrong<Gear>(heap, "Gear.Bow(1)", "no field or variant has this name, at 0")
-    is_wrong<Gear>(heap, "Bow", "it ends within a value, at 3")
-    is_wrong<Gear>(heap, "Bow()", "arrows: it is not there, at 0")
-    is_wrong<Gear>(heap, "Bow(1, 2)", "it is not written by the rules, at 7")
-    is_wrong<Gear>(heap, "Bow(arrows: 1)", "arrows: expected a whole number, at 4")
-    is_wrong<Gear>(heap, "7", "expected the name of a variant, at 0")
-    is_wrong<Option<u8>>(heap, "Some(1)", "expected a whole number, at 0")
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1, note: 5)",
+        "note: expected a text, at line 1, column 26",
+    )
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1) 2",
+        "something follows the value, at line 1, column 20",
+    )
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1,,)",
+        "it is not written by the rules, at line 1, column 19",
+    )
+    is_wrong<Vec<Gear>>(
+        heap,
+        "[Bow(1), Axe]",
+        "[1]: no field or variant has this name, at line 1, column 10",
+    )
+    is_wrong<Gear>(heap, "Gear.Bow(1)", "no field or variant has this name, at line 1, column 1")
+    is_wrong<Gear>(heap, "Bow", "it ends within a value, at line 1, column 4")
+    is_wrong<Gear>(heap, "Bow()", "arrows: it is not there, at line 1, column 1")
+    is_wrong<Gear>(heap, "Bow(1, 2)", "it is not written by the rules, at line 1, column 8")
+    is_wrong<Gear>(heap, "Bow(arrows: 1)", "arrows: expected a whole number, at line 1, column 5")
+    is_wrong<Gear>(heap, "7", "expected the name of a variant, at line 1, column 1")
+    is_wrong<Option<u8>>(heap, "Some(1)", "expected a whole number, at line 1, column 1")
     is_wrong<Champion>(
         heap,
         "Champion(level: 1,\n// \u{202e}\n)",
-        "a character that nobody sees stands there, at 22",
+        "a character that nobody sees stands there, at line 2, column 4",
     )
     is_wrong<OrderedMap<u8, u8>>(
         heap,
         "[(key: 1, value: 2), (key: 1, value: 3)]",
-        "[1]: it is there twice, at 27",
+        "[1]: it is there twice, at line 1, column 28",
     )
     is_wrong<OrderedMap<u8, u8>>(
         heap,
         "[(value: 2, key: 1)]",
-        "it is not written by the rules, at 2",
+        "it is not written by the rules, at line 1, column 3",
     )
-    is_wrong<()>(heap, "None", "expected `()`, at 0")
-    is_wrong<()>(heap, "(a: 1)", "a: no field or variant has this name, at 1")
-    is_wrong<Array<u8, 2>>(heap, "[1]", "expected a list of 2, at 0")
+    is_wrong<()>(heap, "None", "expected `()`, at line 1, column 1")
+    is_wrong<()>(heap, "(a: 1)", "a: no field or variant has this name, at line 1, column 2")
+    is_wrong<Array<u8, 2>>(heap, "[1]", "expected a list of 2, at line 1, column 1")
 }
 
 test "a number is by the rules of a literal" fn(heap: Heap) {
@@ -323,36 +363,52 @@ test "a number is by the rules of a literal" fn(heap: Heap) {
             panic("${line}: ${error}")
         }
     }
-    is_wrong<u8>(heap, "1.0", "expected a whole number, at 0")
-    is_wrong<u8>(heap, "1e2", "expected a whole number, at 0")
-    is_wrong<u8>(heap, "-1", "the number does not fit its type, at 0")
-    is_wrong<u8>(heap, "\"1\"", "expected a whole number, at 0")
-    is_wrong<i64>(heap, "9223372036854775808", "the number does not fit its type, at 0")
-    is_wrong<i64>(heap, "-9223372036854775809", "the number does not fit its type, at 0")
-    is_wrong<u64>(heap, "18446744073709551616", "the number does not fit its type, at 0")
-    is_wrong<f32>(heap, "1.", "it ends within a value, at 2")
-    is_wrong<f32>(heap, "1E5", "it is not written by the rules, at 1")
-    is_wrong<f32>(heap, "1e+5", "it is not written by the rules, at 2")
-    is_wrong<f32>(heap, "1e99", "the number does not fit its type, at 0")
-    is_wrong<f32>(heap, "0x1", "it is not written by the rules, at 0")
-    is_wrong<f32>(heap, "infinite", "expected a number, at 0")
-    is_wrong<f32>(heap, "-NaN", "expected a number, at 0")
+    is_wrong<u8>(heap, "1.0", "expected a whole number, at line 1, column 1")
+    is_wrong<u8>(heap, "1e2", "expected a whole number, at line 1, column 1")
+    is_wrong<u8>(heap, "-1", "the number does not fit its type, at line 1, column 1")
+    is_wrong<u8>(heap, "\"1\"", "expected a whole number, at line 1, column 1")
+    is_wrong<i64>(
+        heap,
+        "9223372036854775808",
+        "the number does not fit its type, at line 1, column 1",
+    )
+    is_wrong<i64>(
+        heap,
+        "-9223372036854775809",
+        "the number does not fit its type, at line 1, column 1",
+    )
+    is_wrong<u64>(
+        heap,
+        "18446744073709551616",
+        "the number does not fit its type, at line 1, column 1",
+    )
+    is_wrong<f32>(heap, "1.", "it ends within a value, at line 1, column 3")
+    is_wrong<f32>(heap, "1E5", "it is not written by the rules, at line 1, column 2")
+    is_wrong<f32>(heap, "1e+5", "it is not written by the rules, at line 1, column 3")
+    is_wrong<f32>(heap, "1e99", "the number does not fit its type, at line 1, column 1")
+    is_wrong<f32>(heap, "0x1", "it is not written by the rules, at line 1, column 1")
+    is_wrong<f32>(heap, "infinite", "expected a number, at line 1, column 1")
+    is_wrong<f32>(heap, "-NaN", "expected a number, at line 1, column 1")
 }
 
 test "a text is by the rules of a literal" fn(heap: Heap) {
-    is_wrong<String>(heap, "\"a", "it ends within a value, at 2")
-    is_wrong<String>(heap, "\"a\nb\"", "it is not written by the rules, at 2")
-    is_wrong<String>(heap, "\"\${a}\"", "it is not written by the rules, at 1")
-    is_wrong<String>(heap, "\"\\q\"", "it is not written by the rules, at 2")
-    is_wrong<String>(heap, "\"\\x80\"", "it is not written by the rules, at 3")
-    is_wrong<String>(heap, "\"\\x4\"", "it is not written by the rules, at 4")
-    is_wrong<String>(heap, "\"\\u{}\"", "it is not written by the rules, at 4")
-    is_wrong<String>(heap, "\"\\u{d800}\"", "it is not written by the rules, at 4")
-    is_wrong<String>(heap, "\"\\u{1234567}\"", "it is not written by the rules, at 4")
-    is_wrong<String>(heap, "'a'", "expected a text, at 0")
-    is_wrong<char>(heap, "''", "it ends within a value, at 2")
-    is_wrong<char>(heap, "'ab'", "it is not written by the rules, at 2")
-    is_wrong<char>(heap, "\"a\"", "expected one character, at 0")
+    is_wrong<String>(heap, "\"a", "it ends within a value, at line 1, column 3")
+    is_wrong<String>(heap, "\"a\nb\"", "it is not written by the rules, at line 1, column 3")
+    is_wrong<String>(heap, "\"\${a}\"", "it is not written by the rules, at line 1, column 2")
+    is_wrong<String>(heap, "\"\\q\"", "it is not written by the rules, at line 1, column 3")
+    is_wrong<String>(heap, "\"\\x80\"", "it is not written by the rules, at line 1, column 4")
+    is_wrong<String>(heap, "\"\\x4\"", "it is not written by the rules, at line 1, column 5")
+    is_wrong<String>(heap, "\"\\u{}\"", "it is not written by the rules, at line 1, column 5")
+    is_wrong<String>(heap, "\"\\u{d800}\"", "it is not written by the rules, at line 1, column 5")
+    is_wrong<String>(
+        heap,
+        "\"\\u{1234567}\"",
+        "it is not written by the rules, at line 1, column 5",
+    )
+    is_wrong<String>(heap, "'a'", "expected a text, at line 1, column 1")
+    is_wrong<char>(heap, "''", "it ends within a value, at line 1, column 3")
+    is_wrong<char>(heap, "'ab'", "it is not written by the rules, at line 1, column 3")
+    is_wrong<char>(heap, "\"a\"", "expected one character, at line 1, column 1")
 }
 
 /// `count` trees, each in the one before it.

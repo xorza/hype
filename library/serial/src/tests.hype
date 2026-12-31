@@ -6,19 +6,22 @@ use core.ordered_map.OrderedMap
 use core.sync.Mutex
 use decode.Decode
 use encode.Encode
+use hon
 use json
 use json.NotFinite
 use json.json_form.JsonForm
 use json.value.{Json, JsonNumber}
 use layout.Layout
 use name.{JsonName, JsonNames, JsonOmit, JsonTag, Was}
-use read_error.ReadError
+use packed
+use read_error.{LineColumn, ReadError}
+use shaped.Shaped
 use source.Source
 use std.log.{Level, Log, Record}
 use std.log.log_form.LogForm
 use std.time.Time
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 pub struct Save {
     pub level: u32,
     pub name: String,
@@ -27,20 +30,20 @@ pub struct Save {
     pub place: Option<Place>,
 }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 pub enum Item { Key, Potion(heals: u32), Map(of: String, folds: Option<u8>) }
 
-@derive(Copy, Decode, Encode, Eq, Show)
+@derive(Copy, Decode, Encode, Eq, Shaped, Show)
 pub struct Place { pub x: f32, pub y: f32 }
 
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 pub struct Nothing { }
 
-@derive(Copy, Decode, Encode, Eq, Hash, Show)
+@derive(Copy, Decode, Encode, Eq, Hash, Shaped, Show)
 pub enum Side { Left, Right }
 
 /// A number that a rule holds.
-@derive(Copy, Encode, Eq, Show)
+@derive(Copy, Encode, Eq, Shaped, Show)
 pub struct Percent { pub of: u8 }
 
 impl Decode for Percent {
@@ -55,11 +58,11 @@ impl Decode for Percent {
 }
 
 /// A type that holds itself, by a box and by a list.
-@derive(Decode, Encode, Eq, Show)
+@derive(Decode, Encode, Eq, Shaped, Show)
 pub struct Tree { pub value: u8, pub next: Option<Box<Tree>>, pub under: Vec<Tree> }
 
 /// What others define, with names of their own.
-@derive(Decode, Encode, Eq)
+@derive(Decode, Encode, Eq, Shaped)
 @JsonNames(spelling: .Camel)
 struct Request {
     user_id: u32,
@@ -70,11 +73,11 @@ struct Request {
     part_kinds: Vec<PartKind>,
 }
 
-@derive(Copy, Decode, Encode, Eq, Hash, Show)
+@derive(Copy, Decode, Encode, Eq, Hash, Shaped, Show)
 @JsonNames(spelling: .Kebab)
 enum PartKind { PlainText, HTTPHead, @Was(name: "Blob") @JsonName(name: "BIN") Bytes }
 
-@derive(Decode, Encode, Eq)
+@derive(Decode, Encode, Eq, Shaped)
 @JsonTag(name: "type")
 @JsonNames(spelling: .Snake)
 enum Event {
@@ -83,7 +86,7 @@ enum Event {
     Closed,
 }
 
-@derive(Decode, Encode, Eq)
+@derive(Decode, Encode, Eq, Shaped)
 struct Boxed { @JsonOmit of: Box<Option<u8>> }
 
 pub fn save(heap: Heap) -> Save {
@@ -267,27 +270,42 @@ test "fields come in any order, and one that is not there is its default" fn(hea
 
 test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     let cases = [
-        (text: "{\"level\": 4294967296}", says: "level: the number does not fit its type, at 10"),
-        (text: "{\"name\":\"\",\"items\":[]}", says: "level: it is not there, at 0"),
-        (text: "{\"level\":-1}", says: "level: the number does not fit its type, at 9"),
-        (text: "{\"level\":1.0}", says: "level: expected a whole number, at 9"),
-        (text: "{\"level\":\"1\"}", says: "level: expected a whole number, at 9"),
-        (text: "{\"level\":1,\"level\":1}", says: "level: it is there twice, at 19"),
+        (
+            text: "{\"level\": 4294967296}",
+            says: "level: the number does not fit its type, at line 1, column 11",
+        ),
+        (text: "{\"name\":\"\",\"items\":[]}", says: "level: it is not there, at line 1, column 1"),
+        (
+            text: "{\"level\":-1}",
+            says: "level: the number does not fit its type, at line 1, column 10",
+        ),
+        (text: "{\"level\":1.0}", says: "level: expected a whole number, at line 1, column 10"),
+        (text: "{\"level\":\"1\"}", says: "level: expected a whole number, at line 1, column 10"),
+        (text: "{\"level\":1,\"level\":1}", says: "level: it is there twice, at line 1, column 20"),
         (
             text: "{\"items\":[\"Key\",{\"Potion\":{\"heals\":true}}]}",
-            says: "items[1].heals: expected a whole number, at 35",
+            says: "items[1].heals: expected a whole number, at line 1, column 36",
         ),
-        (text: "{\"items\":[\"Kye\"]}", says: "items[0]: no field or variant has this name, at 10"),
-        (text: "{\"items\":[{\"Potion\":{}}]}", says: "items[0].heals: it is not there, at 10"),
-        (text: "{\"items\":[7]}", says: "items[0]: expected the name of a variant, at 10"),
+        (
+            text: "{\"items\":[\"Kye\"]}",
+            says: "items[0]: no field or variant has this name, at line 1, column 11",
+        ),
+        (
+            text: "{\"items\":[{\"Potion\":{}}]}",
+            says: "items[0].heals: it is not there, at line 1, column 11",
+        ),
+        (
+            text: "{\"items\":[7]}",
+            says: "items[0]: expected the name of a variant, at line 1, column 11",
+        ),
         (
             text: "{\"place\":{\"x\":1e99}}",
-            says: "place.x: the number does not fit its type, at 14",
+            says: "place.x: the number does not fit its type, at line 1, column 15",
         ),
-        (text: "{\"level\":1", says: "it ends within a value, at 10"),
-        (text: "{\"level\":}", says: "level: it is not written by the rules, at 9"),
-        (text: "[]", says: "expected an object, at 0"),
-        (text: "{} {}", says: "level: it is not there, at 0"),
+        (text: "{\"level\":1", says: "it ends within a value, at line 1, column 11"),
+        (text: "{\"level\":}", says: "level: it is not written by the rules, at line 1, column 10"),
+        (text: "[]", says: "expected an object, at line 1, column 1"),
+        (text: "{} {}", says: "level: it is not there, at line 1, column 1"),
     ]
     for (text:, says:) in &cases {
         let read: Result<Save, ReadError> = json.read(heap, *text)
@@ -305,10 +323,10 @@ test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     assert(error.kind() == .OtherLen(2))
     let twice: Result<Set<u8>, ReadError> = json.read(heap, "[1,2,1]")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "[2]: it is there twice, at 5")
+    assert(String.from(heap, &error).as_str() == "[2]: it is there twice, at line 1, column 6")
     let twice: Result<Map<u8, u8>, ReadError> = json.read(heap, "{\"1\":1,\"1\":2}")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "[1]: it is there twice, at 7")
+    assert(String.from(heap, &error).as_str() == "[\"1\"]: it is there twice, at line 1, column 8")
     let ruled: Result<Percent, ReadError> = json.read(heap, "{\"of\":101}")
     let error = error_of(ruled.move())
     assert(error.kind() == .OutOfRange)
@@ -322,7 +340,10 @@ test "a member of no field is passed, and strictly an error" fn(heap: Heap) {
     assert(read == Place(x: 1.0, y: 2.0))
     let strict: Result<Place, ReadError> = json.read_strict(heap, text)
     let error = error_of(strict.move())
-    assert(String.from(heap, &error).as_str() == "z: no field or variant has this name, at 7")
+    assert(
+        String.from(heap, &error).as_str() ==
+            "z: no field or variant has this name, at line 1, column 8",
+    )
     let strict: Place = json.read_strict(heap, "{\"x\":1,\"y\":2}") catch error {
         panic("${error}")
     }
@@ -385,7 +406,7 @@ test "any JSON is a value, with every digit of its numbers" fn(heap: Heap) {
     // Where there may be nothing, a value of any shape is `null`.
     let twice: Result<Json, ReadError> = json.read(heap, "{\"a\":{\"b\":1,\"b\":1}}")
     let error = error_of(twice.move())
-    assert(String.from(heap, &error).as_str() == "a.b: it is there twice, at 12")
+    assert(String.from(heap, &error).as_str() == "a.b: it is there twice, at line 1, column 13")
 }
 
 test "names are spelled as others have them" fn(heap: Heap) {
@@ -412,10 +433,13 @@ test "names are spelled as others have them" fn(heap: Heap) {
     let own: Result<Request, ReadError> = json.read_strict(heap, "{\"user_id\":7}")
     assert(
         String.from(heap, &error_of(own.move())).as_str() ==
-            "user_id: no field or variant has this name, at 1",
+            "user_id: no field or variant has this name, at line 1, column 2",
     )
     let both: Result<Request, ReadError> = json.read(heap, "{\"sentOn\":5,\"sentAt\":5}")
-    assert(String.from(heap, &error_of(both.move())).as_str() == "sentAt: it is there twice, at 21")
+    assert(
+        String.from(heap, &error_of(both.move())).as_str() ==
+            "sentAt: it is there twice, at line 1, column 22",
+    )
 }
 
 test "a variant is told by a member beside its fields" fn(heap: Heap) {
@@ -441,12 +465,18 @@ test "a variant is told by a member beside its fields" fn(heap: Heap) {
     ) catch error { panic("${error}") }
     assert(late == Vec.from(heap, [Event.KeyDown(key_code: 9, times: Some(2)), .Closed]))
     let cases = [
-        (text: "{\"key_code\":9}", says: "type: it is not there, at 0"),
-        (text: "{\"type\":\"up\"}", says: "type: no field or variant has this name, at 8"),
-        (text: "{\"type\":4}", says: "type: expected the name of a variant, at 8"),
-        (text: "{\"type\":\"closed\",\"type\":\"closed\"}", says: "type: it is there twice, at 17"),
-        (text: "{\"type\":\"key_down\"}", says: "key_code: it is not there, at 0"),
-        (text: "\"closed\"", says: "expected an object, at 0"),
+        (text: "{\"key_code\":9}", says: "type: it is not there, at line 1, column 1"),
+        (
+            text: "{\"type\":\"up\"}",
+            says: "type: no field or variant has this name, at line 1, column 9",
+        ),
+        (text: "{\"type\":4}", says: "type: expected the name of a variant, at line 1, column 9"),
+        (
+            text: "{\"type\":\"closed\",\"type\":\"closed\"}",
+            says: "type: it is there twice, at line 1, column 18",
+        ),
+        (text: "{\"type\":\"key_down\"}", says: "key_code: it is not there, at line 1, column 1"),
+        (text: "\"closed\"", says: "expected an object, at line 1, column 1"),
     ]
     for (text:, says:) in &cases {
         let read: Result<Event, ReadError> = json.read(heap, *text)
@@ -492,4 +522,58 @@ test "a record is a line of JSON" fn(heap: Heap) {
 
     "
     log.lines.lock(|lines| assert(lines.as_str() == expected))
+}
+
+test "a value goes after what is there, and one that is no JSON leaves it" fn(heap: Heap) {
+    mut out = String.from(heap, "é: ")
+    let place = Place(x: 1.0, y: 2.0)
+    assert(json.write_to(heap, &place, .OneLine, &mut out) == Ok(()))
+    assert(out.as_str() == "é: {\"x\":1.0,\"y\":2.0}")
+    let infinite = 1.0_f32 / 0.0
+    let wrong = json.write_to(heap, &Place(x: 1.0, y: infinite), .Pretty, &mut out)
+    assert(wrong == Err(NotFinite()))
+    assert(out.as_str() == "é: {\"x\":1.0,\"y\":2.0}")
+    // It is laid out as it is by itself, wherever it starts.
+    out.clear()
+    out.append("numbers: ")
+    let list = Vec<u8>.filled(heap, 33, 1)
+    json.write_to(heap, &list, .Pretty, &mut out) catch _ { panic("it is finite") }
+    let alone = json.write(heap, &list, .Pretty) catch _ { panic("it is finite") }
+    assert(out.as_str().strip_prefix("numbers: ") == Some(alone.as_str()))
+    out.clear()
+    hon.write_to(heap, &Side.Left, .OneLine, &mut out)
+    hon.write_to(heap, &place, .OneLine, &mut out)
+    assert(out.as_str() == "LeftPlace(x: 1.0, y: 2.0)")
+}
+
+test "a place in a text is a line and a column, and the key of a map is in the path" fn(
+    heap: Heap,
+) {
+    let read: Result<Place, ReadError> = json.read(heap, "{\"x\": 1,\n \"é\": 2, \"y\": true}")
+    let error = error_of(read.move())
+    // The é is 2 bytes and one character: 9 bytes on the first line with its end, then 14 characters and 15 bytes before `true`.
+    assert(error.line_column() == Some(LineColumn(line: 2, column: 15)))
+    assert(error.at() == 24)
+    assert(String.from(heap, &error).as_str() == "y: expected a number, at line 2, column 15")
+    let read: Result<Place, ReadError> = packed.read(heap, &[], .ByRows)
+    assert(error_of(read.move()).line_column() is None)
+    for (text:, path:) in &[
+        (text: "{\"Bo\" : {\"x\": 1}}", path: "[\"Bo\"].y"),
+        (text: "{\"a\": {\"x\": 1, \"y\": 2}, \"b\\n\": 3}", path: "[\"b\\n\"]"),
+        (
+            text: "{\"ééééééééééééééééééééééééééééééééééééééé\": 3}",
+            path: "[\"ééééééééééééééééééééééééééééééééééééééé…]",
+        ),
+    ] {
+        let read: Result<OrderedMap<String, Place>, ReadError> = json.read(heap, *text)
+        assert(error_of(read.move()).path() == *path)
+    }
+    let read: Result<Map<Side, u8>, ReadError> = hon.read(
+        heap,
+        "[(key: Left, value: 1), (key: Right, value: 256)]",
+    )
+    assert(error_of(read.move()).path() == "[Right]")
+    // Of bytes nobody reads a key, so it is told by its number.
+    let read: Result<Map<u8, bool>, ReadError> = packed.read(heap, &[2, 7, 1, 8, 2], .ByRows)
+    assert(error_of(read.move()).path() == "[1]")
 }
