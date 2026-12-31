@@ -97,12 +97,6 @@ impl LogForm for Short {
     }
 }
 
-fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
-    defer file.move().close{Fs}()
-    file.read_text{Fs}(heap)
-}
-
 fn many{Log}(long: &Str) {
     for _ in 0..4_u32 {
         Log.info("many", (long:))
@@ -130,7 +124,7 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
             Threads.join(|| many(long.as_str()), || many(long.as_str())).drop()
         }
     }
-    let text = read(heap, path)?
+    let text = Fs.read_text(heap, path)?
     Fs.remove(path)?
     mut others = String.new(heap)
     mut count = 0_u32
@@ -155,7 +149,7 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
         Log.info("not kept", ())
         Log.warn("in a form", ())
     }
-    let text = read(heap, path)?
+    let text = Fs.read_text(heap, path)?
     Fs.remove(path)?
     Out.print(text.as_str())
     Ok(())

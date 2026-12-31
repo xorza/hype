@@ -18,7 +18,7 @@ use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
-use package_files.{exists, read_bytes, read_text}
+use package_files.exists
 use set_clock.clock_at
 use std.clock.Clock
 use std.env.Env
@@ -96,7 +96,7 @@ impl Cache {
     /// The limit of what the compiler makes, or as much as ccache keeps where none was set.
     fn limit{Fs}(self: &Self) -> Result<ByteSize, LoadError> {
         let place = join(self.heap, &self.root, LIMIT)
-        match read_text(self.heap, &place) {
+        match Fs.read_text(self.heap, &place) {
             Ok(text) => match u64.parse(text.as_str().strip_suffix("\n") else "") {
                 Ok(bytes) => Ok(ByteSize(bytes:)),
                 Err(_) => fail .CacheLimit(place.move()),
@@ -126,7 +126,7 @@ impl Cache {
             return Ok(None)
         }
         let place = join(heap, &folder, LIST)
-        let bytes = match read_bytes(heap, &place) {
+        let bytes = match Fs.read_all(heap, &place) {
             Ok(bytes) => bytes.move(),
             Err(.NotFound) => Vec.new(heap),
             Err(cause) => fail .Io(path: place.move(), cause:),
@@ -234,12 +234,12 @@ impl Cache {
     }
 
     fn write{Fs}(self: &Self, at: &Str, bytes: &[u8]) -> Result<(), LoadError> {
-        of_path(self.heap, at, whole_file.create(at, bytes, .Write))
+        of_path(self.heap, at, Fs.write_all(at, bytes))
     }
 
     /// What a small file holds, where there is one: one that cannot be read is asked for again.
     fn text{Fs}(self: &Self, kind: CacheKind, name: &Str) -> Option<String> {
-        match read_text(self.heap, &self.place(kind, name)) {
+        match Fs.read_text(self.heap, &self.place(kind, name)) {
             Ok(text) => Some(text.move()),
             Err(_) => None,
         }
@@ -354,7 +354,7 @@ test "what a fetch that was killed left is taken away by one a day later" fn{Clo
     Fs.remove_all(heap, root).drop()
     let git = "build/cache-killed/scratch/.hype-1/git"
     Fs.make_folders(git)?
-    whole_file.create(&join(heap, git, "x"), &[1], .Write)?
+    Fs.write_all(&join(heap, git, "x"), &[1])?
     let cache = Cache(heap:, root: String.from(heap, root))
     let now_s = Clock.time().unix_s()
     for (at_s:, is_there:) in &[

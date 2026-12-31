@@ -11,11 +11,9 @@ use manifest.repository.Repository
 use manifest.version.Version
 use packages.listing.Listing
 use packages.load_error.LoadError
-use packages.package_files.read_text
 use packages.package_graph.Stated
 use packages.releases.Releases
 use packages.streams.{Printed, print_all, tell}
-use packages.whole_file
 use source.span.Span
 use std.clock.Clock
 use std.env.Env
@@ -201,7 +199,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     ] {
         let path = String.from(heap, "${folder}/${*name}")
         let held = String.from(heap, "// ${*name}\n")
-        whole_file.create{Fs}(&path, held.as_str().as_bytes(), .Write)?
+        Fs.write_all(&path, held.as_str().as_bytes())?
         edited.push(
             Edited(
                 path: path.move(),
@@ -222,7 +220,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
         (one: 2, text: "// c\n"),
     ] {
         let path = edited[*one].path.as_str()
-        let found = read_text{Fs}(heap, path)?
+        let found = Fs.read_text(heap, path)?
         assert(found.as_str() == *text)
     }
     Fs.remove_all(heap, folder)

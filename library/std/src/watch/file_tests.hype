@@ -6,7 +6,7 @@ use clock.{Clock, Duration}
 use core.io_error.IoError
 use core.target
 use fs.Fs
-use fs.tests.{make_empty, write_text}
+use fs.tests.make_empty
 use platform.{files, folders}
 use process.{Child, Command, Processes}
 use tasks.Tasks
@@ -40,17 +40,17 @@ test "files are written, moved and taken away" async fn{Clock, Fs, Tasks, Watche
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/watch/files")?
-    write_text("build/watch/files/a", "1")?
-    write_text("build/watch/files/b", "1")?
+    Fs.write_all("build/watch/files/a", "1".as_bytes())?
+    Fs.write_all("build/watch/files/b", "1".as_bytes())?
     mut watch = start(heap, "build/watch/files", &[]).await()
     defer watch.move().close()
-    write_text("build/watch/files/a", "12")?
-    write_text("build/watch/files/c", "")?
-    write_text("build/watch/files/gone", "")?
+    Fs.write_all("build/watch/files/a", "12".as_bytes())?
+    Fs.write_all("build/watch/files/c", &[])?
+    Fs.write_all("build/watch/files/gone", &[])?
     Fs.remove("build/watch/files/gone")?
     expect(heap, &mut watch, "~build/watch/files/a +build/watch/files/c ").await()
     // As an editor saves.
-    write_text("build/watch/files/new", "123")?
+    Fs.write_all("build/watch/files/new", "123".as_bytes())?
     Fs.rename("build/watch/files/new", "build/watch/files/a")?
     Fs.remove("build/watch/files/b")?
     expect(heap, &mut watch, "~build/watch/files/a -build/watch/files/b ").await()
@@ -75,26 +75,26 @@ test "folders are watched as they come, and no more once they are gone" async fn
     Fs.make_folder("build/watch/folders/out")?
     mut watch = start(heap, "build/watch/folders/in", &["skipped"]).await()
     defer watch.move().close()
-    write_text("build/watch/folders/in/skipped/a", "")?
+    Fs.write_all("build/watch/folders/in/skipped/a", &[])?
     Fs.make_folders("build/watch/folders/in/a/b/c")?
-    write_text("build/watch/folders/in/a/b/c/d", "")?
+    Fs.write_all("build/watch/folders/in/a/b/c/d", &[])?
     let wanted =
         "+build/watch/folders/in/a +build/watch/folders/in/a/b +build/watch/folders/in/a/b/c +build/watch/folders/in/a/b/c/d "
     expect(heap, &mut watch, wanted).await()
-    write_text("build/watch/folders/in/a/b/c/d", "1")?
+    Fs.write_all("build/watch/folders/in/a/b/c/d", "1".as_bytes())?
     expect(heap, &mut watch, "~build/watch/folders/in/a/b/c/d ").await()
     // By another name, by which what it holds is told from here on.
     Fs.rename("build/watch/folders/in/a/b", "build/watch/folders/in/e")?
     let wanted =
         "-build/watch/folders/in/a/b -build/watch/folders/in/a/b/c -build/watch/folders/in/a/b/c/d +build/watch/folders/in/e +build/watch/folders/in/e/c +build/watch/folders/in/e/c/d "
     expect(heap, &mut watch, wanted).await()
-    write_text("build/watch/folders/in/e/c/d", "12")?
+    Fs.write_all("build/watch/folders/in/e/c/d", "12".as_bytes())?
     expect(heap, &mut watch, "~build/watch/folders/in/e/c/d ").await()
     Fs.rename("build/watch/folders/in/e", "build/watch/folders/out/e")?
     let wanted =
         "-build/watch/folders/in/e -build/watch/folders/in/e/c -build/watch/folders/in/e/c/d "
     expect(heap, &mut watch, wanted).await()
-    write_text("build/watch/folders/out/e/c/d", "")?
+    Fs.write_all("build/watch/folders/out/e/c/d", &[])?
     expect_nothing(heap, &mut watch).await()
     Fs.rename("build/watch/folders/out/e/c", "build/watch/folders/in/a/c")?
     expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()
@@ -105,7 +105,7 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/watch/one")?
-    write_text("build/watch/one/a", "1")?
+    Fs.write_all("build/watch/one/a", "1".as_bytes())?
     // What a link leads to is watched, by the name that was given. On Windows few may make one to a file.
     let path = comptime if target.os == .Windows {
         "build/watch/one/a"
@@ -117,13 +117,13 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     }
     mut watch = start(heap, path, &[]).await()
     defer watch.move().close()
-    write_text("build/watch/one/b", "12")?
+    Fs.write_all("build/watch/one/b", "12".as_bytes())?
     expect_nothing(heap, &mut watch).await()
     Fs.rename("build/watch/one/b", "build/watch/one/a")?
     expect(heap, &mut watch, &String.from(heap, "~${path} ")).await()
     Fs.remove("build/watch/one/a")?
     expect(heap, &mut watch, &String.from(heap, "-${path} ")).await()
-    write_text("build/watch/one/a", "")?
+    Fs.write_all("build/watch/one/a", &[])?
     expect(heap, &mut watch, &String.from(heap, "+${path} ")).await()
     Ok(())
 }
@@ -132,17 +132,17 @@ test "more than the system keeps is found by looking at all" async fn{Clock, Fs,
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/watch/many")?
-    write_text("build/watch/many/a", "")?
+    Fs.write_all("build/watch/many/a", &[])?
     mut watch = start(heap, "build/watch/many", &[]).await()
     defer watch.move().close()
-    write_text("build/watch/many/a", "1")?
+    Fs.write_all("build/watch/many/a", "1".as_bytes())?
     // Four events each. Linux keeps 16,384, and Windows 4,096 of so short a name.
     let rounds = comptime if target.os == .Linux { 4500_u32 } else { 1200 }
     for _ in 0..rounds {
         Fs.rename("build/watch/many/a", "build/watch/many/b")?
         Fs.rename("build/watch/many/b", "build/watch/many/a")?
     }
-    write_text("build/watch/many/c", "")?
+    Fs.write_all("build/watch/many/c", &[])?
     expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()
     Ok(())
 }
@@ -151,7 +151,7 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/watch/gone")?
-    write_text("build/watch/gone/a", "")?
+    Fs.write_all("build/watch/gone/a", &[])?
     mut watch = start(heap, "build/watch/gone", &[]).await()
     defer watch.move().close()
     Fs.remove_all(heap, "build/watch/gone")?
@@ -191,7 +191,7 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
     }
     make_empty(heap, "build/watch/shut")?
     Fs.make_folder("build/watch/shut/in")?
-    write_text("build/watch/shut/in/a", "")?
+    Fs.write_all("build/watch/shut/in/a", &[])?
     shut("build/watch/shut/in", true)?
     if Fs.list(heap, "build/watch/shut/in") is Ok(_) {
         // An administrator may read it still.
@@ -207,12 +207,12 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
     mut watch = start(heap, "build/watch/shut", &[]).await()
     defer watch.move().close()
     expect(heap, &mut watch, "!build/watch/shut/in (permission denied) ").await()
-    write_text("build/watch/shut/b", "")?
+    Fs.write_all("build/watch/shut/b", &[])?
     expect(heap, &mut watch, "+build/watch/shut/b ").await()
     shut("build/watch/shut/in", false)?
     let wanted = "~build/watch/shut/in +build/watch/shut/in/a "
     expect(heap, &mut watch, wanted).await()
-    write_text("build/watch/shut/in/a", "1")?
+    Fs.write_all("build/watch/shut/in/a", "1".as_bytes())?
     expect(heap, &mut watch, "~build/watch/shut/in/a ").await()
     Ok(())
 }
@@ -228,12 +228,12 @@ test "a name that is no text is told of its folder, and the rest goes on" async 
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/watch/odd")?
-    write_text("build/watch/odd/a", "")?
+    Fs.write_all("build/watch/odd/a", &[])?
     unsafe { files.make_odd_name("build/watch/odd") }?
     mut watch = start(heap, "build/watch/odd", &[]).await()
     defer watch.move().close()
     expect(heap, &mut watch, "!build/watch/odd (not UTF-8) ").await()
-    write_text("build/watch/odd/a", "1")?
+    Fs.write_all("build/watch/odd/a", "1".as_bytes())?
     Fs.make_folder("build/watch/odd/b")?
     expect(heap, &mut watch, "~build/watch/odd/a +build/watch/odd/b ").await()
     Ok(())

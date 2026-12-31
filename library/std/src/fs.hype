@@ -198,6 +198,28 @@ impl Fs {
         if is_there { Ok(()) } else { made.move() }
     }
 
+    /// All that the file at `path` holds.
+    export fn read_all<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<Vec<u8, A>, IoError> {
+        let file = File.open(path, .Read)?
+        defer file.move().close()
+        file.read_all(alloc.move())
+    }
+
+    /// As `read_all`, a text: bytes that are not UTF-8 are an error.
+    export fn read_text<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<String<A>, IoError> {
+        let file = File.open(path, .Read)?
+        defer file.move().close()
+        file.read_text(alloc.move())
+    }
+
+    /// Has the file at `path` hold `bytes` alone, and makes it where there is none. Where it fails the file may hold a part of them, and
+    /// who reads it meanwhile may too: [`replace`](Self.replace) is for a file that is to be whole at every moment.
+    export fn write_all{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
+        let file = File.open(path, .Write)?
+        defer file.move().close()
+        file.write(bytes)
+    }
+
     /// Has the file at `path` hold what `write` writes, all of it. Where `write` or anything after it fails, it holds what it held.
     /// After a power cut it holds the one or the other, and whoever has it open meanwhile reads what it held.
     ///

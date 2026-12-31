@@ -21,7 +21,7 @@ use server_name.ServerName
 use std.clock.Clock
 use std.clock.set_clock.SetClock
 use std.env.Env
-use std.fs.{File, Fs}
+use std.fs.Fs
 use std.net.Net
 use std.net.address.{Address, Ip}
 use std.net.stream.Stream
@@ -386,9 +386,8 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
     if opts.asks is Some(need) {
         mut authorities = Authorities.new(heap)
         if !opts.trusted_file.is_empty() {
-            authorities.add_pem(&read_file(heap, opts.trusted_file)) catch _ {
-                panic("no authority")
-            }
+            let pem = Fs.read_all(heap, opts.trusted_file) catch why { panic("${why}") }
+            authorities.add_pem(&pem) catch _ { panic("no authority") }
         }
         config.ask_certificate(authorities.move(), need)
     }
@@ -408,20 +407,13 @@ fn clock_of(opts: &Options, start: Time, count: u32) -> SetClock {
 }
 
 fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
-    let certificates = read_file(heap, opts.cert_file)
-    let key = read_file(heap, opts.key_file)
+    let certificates = Fs.read_all(heap, opts.cert_file) catch why { panic("${why}") }
+    let key = Fs.read_all(heap, opts.key_file) catch why { panic("${why}") }
     CertifiedKey.from_pem(heap, &certificates, &key) catch why { panic("${why}") }
 }
 
-fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
-    let file = File.open{Fs}(path, .Read) catch _ { panic("no file") }
-    defer file.move().close{Fs}()
-    file.read_all{Fs}(heap) catch _ { panic("no file") }
-}
-
 fn tell{Out}(quit: Quit) -> u8 {
-    Out.write_error(quit.why.as_bytes()) catch _ { }
-    Out.write_error("\n".as_bytes()) catch _ { }
+    Out.print_error(quit.why)
     quit.status
 }
 

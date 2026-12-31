@@ -91,16 +91,9 @@ impl NamedValues {
     /// Keeps that `value` is named at `at`.
     pub fn push(self: &mut Self, heap: Heap, value: ValueId, at: Location) {
         let named = NamedAt(at:, is_refused: false)
-        let nth = match self.places.get_mut(&value) {
-            Some(places) => {
-                places.push(named)
-                places.len() - 1
-            },
-            None => {
-                self.places.insert(value, Vec.from(heap, [named]))
-                0
-            },
-        }
+        let places = self.places.get_or_make(value, || Vec.new(heap))
+        let nth = places.len()
+        places.push(named)
         self.written.push(Written(at:, what: .Value(ValuePlace(value:, nth:))))
     }
 

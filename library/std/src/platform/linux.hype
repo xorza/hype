@@ -9,7 +9,7 @@ use core.iter.DoubleEndedIterator
 use core.ptr.from_address
 use core.target
 use fs.{Entry, FileInfo, Fs, NotUtf8Name}
-use fs.tests.{make_empty, read_whole, write_text}
+use fs.tests.make_empty
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
@@ -815,7 +815,7 @@ test "a file that is to go to another disk is told so and stays" fn{Fs}(
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-disks")?
     let one = "build/fs-disks/one"
-    write_text(one, "text")?
+    Fs.write_all(one, "text".as_bytes())?
     let other = "/dev/shm/hype-fs-disks"
     unsafe {
         // Memory that a program sees as a disk, which some sandbox has not.
@@ -825,7 +825,7 @@ test "a file that is to go to another disk is told so and stays" fn{Fs}(
             assert(Fs.info(other) == Err(.NotFound))
         }
     }
-    assert(read_whole(heap, one)?.as_str() == "text")
+    assert(Fs.read_text(heap, one)?.as_str() == "text")
     Fs.remove_all(heap, "build/fs-disks")
 }
 

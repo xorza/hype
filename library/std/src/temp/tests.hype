@@ -8,7 +8,7 @@ use core.target
 use env.Env
 use env.given_env.GivenEnv
 use fs.Fs
-use fs.tests.{make_empty, write_text}
+use fs.tests.make_empty
 use platform.{files, folders}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
@@ -18,9 +18,9 @@ use temp.TempFolder
 fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     let inner = join(heap, folder, "a/b")
     Fs.make_folders(&inner)?
-    write_text(&join(heap, &inner, "c"), "1")?
+    Fs.write_all(&join(heap, &inner, "c"), "1".as_bytes())?
     Fs.make_folder("build/temp/outside")?
-    write_text("build/temp/outside/kept", "")?
+    Fs.write_all("build/temp/outside/kept", &[])?
     let outside = Fs.real_path(heap, "build/temp/outside")?
     unsafe { folders.make_folder_link(&join(heap, folder, "link"), &outside) }
 }

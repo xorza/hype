@@ -1,6 +1,8 @@
 hello, world
 caught: hello, buffer
 ! careful
+! 7
 --- stderr
 careful
+no file: no such file or folder
 --- status 0

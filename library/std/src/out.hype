@@ -23,6 +23,11 @@ impl Out {
             Err(error) => panic("nothing more is printed: ${error}"),
         })
     }
+
+    /// As `print`, on the standard error. Where that cannot be written nobody could be told, so the text is lost and the program goes on.
+    export fn print_error<T: Show>{Out}(value: T) {
+        show_buffered("${value}\n", |text| Out.write_error(text.as_bytes()).drop())
+    }
 }
 
 /// The system's streams, with no buffer: what each call is given is one write or more.

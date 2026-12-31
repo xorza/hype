@@ -8,7 +8,6 @@ use found_tests.FoundTests
 use loading.Loading
 use made.Made
 use metrics.Metrics
-use packages.whole_file
 use std.clock.Clock
 use std.env.Env
 use std.env.given_env.GivenEnv
@@ -24,7 +23,7 @@ comptime FOLDER: &Str = "build/found-tests"
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     let path = join(heap, FOLDER, name)
     Fs.make_folders(parent(&path) else "")?
-    whole_file.create{Fs}(&path, text.as_bytes(), .Write)
+    Fs.write_all(&path, text.as_bytes())
 }
 
 fn found{Loading, Metrics, Terminal, Threads}(

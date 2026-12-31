@@ -92,7 +92,7 @@ async fn pick{Out, Screens, Terminal}(
     list: &mut List,
 ) -> Result<Done, IoError> {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
-        Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
+        Out.print_error("pick: ${why}")
         return Ok(.Left)
     }
     defer screen.move().close{Screens}()

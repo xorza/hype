@@ -102,10 +102,7 @@ pub fn replace{Clock, Fs}(
     before: &Str,
     text: &Str,
 ) -> Result<bool, IoError> {
-    let file = File.open{Fs}(path, .Read)?
-    let now = file.read_text{Fs}(heap)
-    file.move().close{Fs}()
-    let now = now.move()?
+    let now = Fs.read_text(heap, path)?
     if now.as_str() == text {
         return Ok(true)
     }
@@ -164,13 +161,6 @@ pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
     time_s < age_s && time_s > -age_s
 }
 
-@when(test)
-fn text_of{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open{Fs}(path, .Read)?
-    defer file.move().close{Fs}()
-    file.read_text{Fs}(heap)
-}
-
 test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     heap: Heap,
 ) -> Result<(), IoError> {
@@ -181,13 +171,13 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     assert(written.size == 3)
     assert(written == Fs.info("build/whole-file/a")?)
     assert(replace(heap, "build/whole-file/a", "older", "new")? == false)
-    assert(text_of(heap, "build/whole-file/a")?.as_str() == "old")
+    assert(Fs.read_text(heap, "build/whole-file/a")?.as_str() == "old")
     assert(replace(heap, "build/whole-file/a", "old", "new")?)
-    assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
+    assert(Fs.read_text(heap, "build/whole-file/a")?.as_str() == "new")
     // By another name it was read before that, and holds what is to be written.
     assert(replace(heap, "build/whole-file/a", "old", "new")?)
     assert(replace(heap, "build/whole-file/a", "old", "newer")? == false)
-    assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
+    assert(Fs.read_text(heap, "build/whole-file/a")?.as_str() == "new")
     assert(replace(heap, "build/whole-file/b", "", "new") == Err(.NotFound))
 
     // What cannot be moved leaves what is there, and nothing beside it.
@@ -279,7 +269,7 @@ test "a folder that many write to at once has each file whole and nothing else" 
     for entry in entries.move() {
         let Entry(name:, ..) = entry.move()?
         let path = join(heap, folder, &name)
-        assert(text_of(heap, &path)?.as_str() == name.as_str())
+        assert(Fs.read_text(heap, &path)?.as_str() == name.as_str())
     }
     Fs.remove_all(heap, folder)
 }

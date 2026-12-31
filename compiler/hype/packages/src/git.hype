@@ -2,7 +2,6 @@
 //! nothing a repository holds is run or written out as a file.
 
 use child.end
-use core.io_error.IoError
 use core.number.Parse
 use load_error.LoadError
 use manifest.content_list.ContentFile
@@ -15,7 +14,7 @@ use release_error.ReleaseError
 use std.env.Env
 use std.fs.Fs
 use std.lossy
-use std.process.{Child, Command, Ended, Processes, Variable, find_program}
+use std.process.{Command, Ended, Output, Processes, Variable, find_program}
 
 /// The most bytes of files that are taken from a repository, and of what `git` lists of one.
 comptime BYTES_MAX: usize = 0x400_0000
@@ -368,37 +367,15 @@ fn output_of{Processes}(
     command: &Command,
     len_max: usize,
 ) -> Result<Given, ReleaseError> {
-    let not_run = |cause: IoError| {
-        ReleaseError.NotRun(program: String.from(heap, command.program), cause:)
-    }
-    let child = Child.start{Processes}(command) catch cause { fail not_run(cause) }
-    mut child = child.move()
-    mut output = Vec<u8>.new(heap)
-    mut error = Vec<u8>.new(heap)
-    mut room = Vec.filled(heap, 0x1_0000, 0_u8)
-    loop {
-        match child.read{Processes}(&mut room, None) {
-            Ok(.Output(count)) => {
-                if count > len_max - output.len() {
-                    end(child.move())
-                    fail .TooManyNames
-                }
-                output.push_all(&room[..count])
-            },
-            Ok(.Error(count)) => {
-                error.push_all(&room[..count])
-                error = Vec.from_slice(heap, last_lines(&error, ERROR_LEN_MAX))
-            },
-            Ok(.Late) => panic("late with no time given"),
-            Ok(.Ended) => break,
-            Err(cause) => {
-                end(child.move())
-                fail not_run(cause)
-            },
+    let Output(ended:, output:, error:, ..) = command.output{Processes}(heap, len_max) catch error {
+        fail match error {
+            .TooLarge => .TooManyNames,
+            .Io(cause) => .NotRun(program: String.from(heap, command.program), cause:),
+            _ => panic("${error}"),
         }
     }
-    let ended = child.move().wait{Processes}() catch cause { fail not_run(cause) }
-    Ok(Given(ended:, output: output.move(), error: lossy.shown(heap, &error)))
+    let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))
+    Ok(Given(ended:, output: output.move(), error: error.move()))
 }
 
 /// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.

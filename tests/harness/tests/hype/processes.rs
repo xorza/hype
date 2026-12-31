@@ -173,6 +173,8 @@ fn main{Env, Out}() {
 fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
+in pieces
+outputs whole, and too large
 bytes
 a log
 19 arguments

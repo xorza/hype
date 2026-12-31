@@ -20,6 +20,9 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **A `Map` goes through its keys in the order they came in**, as Python's [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed or on how a key hashes.
   - Refused: no stated order.
   - Cost: a removed key leaves a gap, closed when as many are gaps.
+- **`get_or_make(key, make)` of both maps gives the value to change, and makes it where there is none**, by one search, as Rust's [`or_insert_with`](https://doc.rust-lang.org/std/collections/hash_map/enum.Entry.html#method.or_insert_with).
+  - Refused: an `Entry` as Rust's, a type with ten methods for what is almost always this one.
+  - Cost: the key is given away, so one that is a `String` is made also where it is there.
 - **A `Set<T>` is a `Map` with no values**, so its values are found as keys are and stand in the order they came in, those of `union`, `intersection` and `difference` too, which lend them and make no set.
   - Refused: `Map<T, ()>` alone, which the compiler wrote 27 times and each reader has to take for a set.
 - **A `Deque<T>` is a ring whose room is a power of two**, that takes and gives a value at both ends.

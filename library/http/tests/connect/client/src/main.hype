@@ -132,7 +132,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
         },
         async |_| {
             ask(heap, &client, asked).await() catch error {
-                Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
+                Out.print_error(error)
                 has_failed.store(true)
             }
         },

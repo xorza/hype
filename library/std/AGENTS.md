@@ -49,6 +49,8 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 - **`VarError` and `ArgsError` are types of their own**: neither is a failure of I/O.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it returns.**
   - Refused: a buffer kept between calls, global state to flush at every way a program ends.
+- **`Out.print` panics where nothing can be printed, and `Out.print_error` goes on**: a result that is lost is no success, and of an error nobody is left to tell, so the status says the rest.
+  - Refused: a panic of both, as Rust's `eprintln!`, by which a program that ends with a status of its own for an error ends with that of a panic.
 - **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is `text.as_bytes()`.
   - Refused: an error of a console, as [Rust](https://doc.rust-lang.org/std/io/struct.Stdout.html) has, by which a program that prints a name of a file fails there alone.
 - **A text goes to a Windows console through `WriteConsoleW` and anywhere else as its UTF-8 bytes**, as Rust's `std` does.

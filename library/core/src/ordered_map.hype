@@ -100,21 +100,21 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
 
     /// As `insert`, and gives the value that was there.
     export fn replace(self: &mut Self, key: K, value: V) -> Option<V> {
-        let (place:, is_there:) = (self.search(|there| key.cmp(there)) else {
-            unsafe {
-                let root = self.new_node(true)
-                put(root, 0, key.move(), value.move())
-                self.root = Some(root)
-            }
-            self.len = 1
-            return None
-        })
-        if is_there {
+        let at = self.search(|there| key.cmp(there))
+        if at is Some((place:, is_there: true)) {
             return Some(replace(unsafe { &mut *value_at(place) }, value.move()))
         }
-        unsafe { self.insert_at(place, key.move(), value.move()) }
-        self.len += 1
+        self.add(at.map(|at| at.place), key.move(), value.move()).drop()
         None
+    }
+
+    /// The value under `key`, which `make` makes where there is none.
+    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> &mut V {
+        let place = match self.search(|there| key.cmp(there)) {
+            Some((place:, is_there: true)) => place,
+            at => self.add(at.map(|at| at.place), key.move(), make()),
+        }
+        unsafe { &mut *value_at(place) }
     }
 
     export fn get<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> Option<&V> {
@@ -288,21 +288,36 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
         }
     }
 
-    /// Puts a key at a place of a leaf that has none equal to it. A node that is full is parted
+    /// Puts a key that is not there where a search for it ended, `None` in a map of no node, and gives where it is then.
+    fn add(self: &mut Self, at: Option<Place<K, V>>, key: K, value: V) -> Place<K, V> {
+        self.len += 1
+        unsafe {
+            if at is Some(place) {
+                return self.insert_at(place, key.move(), value.move())
+            }
+            let root = self.new_node(true)
+            put(root, 0, key.move(), value.move())
+            self.root = Some(root)
+            Place(node: root, nth: 0)
+        }
+    }
+
+    /// Puts a key at a place of a leaf that has none equal to it, and gives where it is then. A node that is full is parted
     /// around its middle key, which goes to the node above in the same way.
-    unsafe fn insert_at(self: &mut Self, at: Place<K, V>, key: K, value: V) {
+    unsafe fn insert_at(self: &mut Self, at: Place<K, V>, key: K, value: V) -> Place<K, V> {
         unsafe {
             let Place(node:, nth:) = at
             if (*node).len < KEYS_MAX {
                 put(node, nth, key.move(), value.move())
-                return
+                return at
             }
             mut parted = self.part(node)
-            if nth <= KEYS_MIN {
-                put(node, nth, key.move(), value.move())
+            let at = if nth <= KEYS_MIN {
+                at
             } else {
-                put(parted.right, nth - KEYS_MIN - 1, key.move(), value.move())
+                Place(node: parted.right, nth: nth - KEYS_MIN - 1)
             }
+            put(at.node, at.nth, key.move(), value.move())
             mut left = node
             loop {
                 let Parted(key:, value:, right:) = parted.move()
@@ -312,12 +327,12 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                     put(root, 0, key.move(), value.move())
                     set_child(root, 1, right)
                     self.root = Some(root)
-                    return
+                    return at
                 }
                 let nth = (*left).nth
                 if (*parent).len < KEYS_MAX {
                     put_with_child(parent, nth, key.move(), value.move(), right)
-                    return
+                    return at
                 }
                 parted = self.part(parent)
                 if nth <= KEYS_MIN {

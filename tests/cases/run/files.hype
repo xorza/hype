@@ -13,9 +13,9 @@ use std.out.Out
 use std.time.Time
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let f = File.open{Fs}(path, OpenMode.Read)?
-    defer f.move().close{Fs}()
-    f.read_text{Fs}(heap)
+    let text = Fs.read_text(heap, path)?
+    assert(Fs.read_all(heap, path) == Ok(Vec.from_slice(heap, text.as_str().as_bytes())))
+    Ok(text.move())
 }
 
 fn save{Fs}(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError> {
@@ -164,7 +164,7 @@ fn main{Fs, Out}(heap: Heap) {
     save(path, OpenMode.Append, "one\n") catch _ { }
     save(path, OpenMode.Append, "два\n") catch _ { }
     show(heap, path)
-    save(path, OpenMode.Write, "three\n") catch _ { }
+    Fs.write_all(path, "three\n".as_bytes()) catch _ { }
     show(heap, path)
 
     // More than one read's worth.
@@ -211,7 +211,7 @@ fn main{Fs, Out}(heap: Heap) {
             Err(e) => Out.print(name(e)),
         }
     }
-    // Both opens of the file 7.
+    // Each of the three opens of the file 7.
     Out.print(closed)
 }
 //- src/counted.hype

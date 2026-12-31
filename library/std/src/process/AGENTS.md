@@ -4,6 +4,9 @@
   - Cost: several children at once are read by a thread each.
 - A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile, where Rust's runs on. One that may not be killed, as a program that runs for another user, comes back in the error of `stop`, so it is still waited for.
   - Cost: a program that panics leaves its children running.
+- **`Command.output(alloc, bytes_max)` runs a program to its end and gives its status and both outputs**, as Rust's [`Command::output`](https://doc.rust-lang.org/std/process/struct.Command.html#method.output), and a `Child` is for one that serves beside. A program that writes more to either is stopped, and the error is `TooLarge`, as what another program writes has no bound of its own.
+  - Its input is empty where `streams` gives none, so it never waits for a person.
+  - Refused: a time, until a program asks for one; `Child.read` has it.
 - `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another. `wait` drops what is left, so a child whose output nobody asked for ends too, where Rust's `wait` may last for ever.
   - Refused: a file for each output, where reading one to its end leaves the other's pipe full.
 - The outputs end when the child does, after all the child itself wrote.

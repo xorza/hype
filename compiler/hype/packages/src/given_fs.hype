@@ -6,7 +6,6 @@ use core.path.{join, parent}
 use core.sync.Mutex
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
-use package_files.read_bytes
 use std.fs.{Entry, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.input.In
 use std.time.Time
@@ -99,8 +98,8 @@ impl{Fs} Fs for GivenFs {
         }
         let heap = self.given.heap
         let bytes = match self.on_disk(path) {
-            Some(path) => with Fs = self.disk { read_bytes(heap, &path)? },
-            None => with Fs = self.given { read_bytes(heap, path)? },
+            Some(path) => with Fs = self.disk { Fs.read_all(heap, &path)? },
+            None => with Fs = self.given { Fs.read_all(heap, path)? },
         }
         self.opened.lock(move |opened| {
             opened.push(Opened(bytes: bytes.move(), read_size: 0))

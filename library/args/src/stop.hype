@@ -29,8 +29,7 @@ impl Stop {
             .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
                 Ok(_) => 0,
                 Err(cause) => {
-                    let text = String.from(alloc.move(), "<stdout>: ${error_label()}: ${cause}\n")
-                    Out.write_error(text.as_str().as_bytes()).drop()
+                    Out.print_error("<stdout>: ${error_label()}: ${cause}")
                     1
                 },
             },

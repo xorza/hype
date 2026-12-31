@@ -131,3 +131,32 @@ test "values of no size are kept under their keys" fn(heap: Heap) {
     }
     assert(nth == 667)
 }
+
+test "a value is made where there is none, and changed where it lies" fn(heap: Heap) {
+    mut map = Map<u64, Vec<u64>>.new(heap)
+    // Of an ordered map 2,000 keys are three nodes high, so nodes of each height are parted around what is added.
+    mut ordered = OrderedMap<u64, Vec<u64>>.new(heap)
+    for round in 0..3_u64 {
+        for key in 0..2000_u64 {
+            // Prime to 2,000.
+            let key = key * 7 % 2000
+            mut made = 0_u32
+            let make = || {
+                made += 1
+                Vec.from(heap, [key])
+            }
+            map.get_or_make(key, make.move()).push(round)
+            assert(made == if round == 0 { 1 } else { 0 })
+            ordered.get_or_make(key, || Vec.from(heap, [key])).push(round)
+        }
+    }
+    assert(map.len() == 2000)
+    assert(ordered.len() == 2000)
+    mut next = 0_u64
+    for (key:, value:) in &ordered {
+        assert(*key == next)
+        assert(value.as_slice() == &[next, 0, 1, 2])
+        assert(map.get(key) == Some(value))
+        next += 1
+    }
+}

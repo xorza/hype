@@ -10,7 +10,6 @@ use made.known_proofs.KnownProofs
 use manifest.content_hash.ContentHash
 use package_key.PackageKeys
 use packages.cache.library_hash
-use packages.package_files
 use packages.reader.Reader
 use packages.streams.tell_report
 use source.report.Report
@@ -102,7 +101,7 @@ impl Disk {
             .Text(path) => {
                 let path = path.as_str()
                 // One that cannot be read is told of where the packages are.
-                let text = match package_files.read_text{Fs}(heap, path) {
+                let text = match Fs.read_text(heap, path) {
                     Ok(text) => Some(text.move()),
                     Err(_) => None,
                 }

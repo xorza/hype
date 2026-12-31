@@ -4,7 +4,7 @@ use load_error.LoadError
 use manifest.content_list.{ContentFile, ContentList}
 use manifest.source_folder.FOLDER
 use package_files
-use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_bytes, source}
+use package_files.{FOLDER_DEPTH_MAX, ModuleFile, source}
 use reader.Reader
 use source.source_file.SourceFile
 use std.fs.{File, Fs}
@@ -27,7 +27,7 @@ impl Kept {
         if reader.text(heap, &at) is Some(text) {
             return source(heap, shown.move(), String.from(heap, text))
         }
-        let bytes = match read_bytes(heap, &at) {
+        let bytes = match Fs.read_all(heap, &at) {
             Ok(bytes) => bytes.move(),
             Err(.NotFound) => fail self.changed(heap, at.move()),
             Err(cause) => fail .Io(path: at.move(), cause:),

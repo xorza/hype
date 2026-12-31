@@ -14,7 +14,8 @@ use std.input.In
 use std.log.Log
 use std.out.Out
 use std.process.{
-    Child, ChildRead, Command, Ended, INPUT_BYTES_MAX, Processes, Streams, Variable, find_program,
+    Child, ChildRead, Command, Ended, INPUT_BYTES_MAX, Output, Processes, Streams, Variable,
+    find_program,
 }
 use std.terminal.Terminal
 use std.threads.Threads
@@ -37,6 +38,8 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
     assert(given.ended == .Exited(0))
     Out.print("both outputs")
 
+    pieces(heap, this)?
+    outputs(heap, this)?
     bytes(this)?
     log(heap, this)?
     arguments(heap, this)?
@@ -57,9 +60,7 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
 
     comptime if target.os == .Windows {
         assert(status_of_bare(heap, this, "bare") == 5)
-        let file = File.open{Fs}("bare", .Read)?
-        defer file.move().close{Fs}()
-        assert(file.read_all{Fs}(heap)?.is_empty())
+        assert(Fs.read_all(heap, "bare")?.is_empty())
     }
 
     let child = start(this, &["say"], None, .Shared)?
@@ -112,30 +113,87 @@ fn run{Processes}(
     args: &[&Str],
     folder: Option<&Str>,
 ) -> Result<Given, IoError> {
-    let child = start(program, args, folder, .Read(&[]))?
-    // Less than a line, so each is given in pieces.
-    read(heap, child.move(), 3)
+    given_by(heap, &Command(program:, args:, folder:))
 }
+
+/// What a program does that writes a million bytes to each output at the most.
+fn given_by{Processes}(heap: Heap, command: &Command) -> Result<Given, IoError> {
+    let Output(ended:, output:, error:, ..) = command.output{Processes}(heap, MILLION) catch error {
+        match error {
+            .Io(error) => fail error,
+            _ => panic("${error}"),
+        }
+    }
+    let output = String.from_bytes(output.move()) else { panic("the output is not UTF-8") }
+    let error = String.from_bytes(error.move()) else { panic("the error is not UTF-8") }
+    Ok(Given(output: output.move(), error: error.move(), ended:))
+}
+
+comptime MILLION = 1_000_000_usize
 
 /// Reads a child to its end, `room` bytes at a time at most.
 fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoError> {
     mut child = child.move()
-    mut output = Vec<u8>.new(heap)
-    mut error = Vec<u8>.new(heap)
+    mut output = String.new(heap)
+    mut error = String.new(heap)
     mut room = Vec.filled(heap, room, 0_u8)
     loop {
         match child.read{Processes}(&mut room, None) {
-            Ok(ChildRead.Output(count)) => output.push_all(&room[..count]),
-            Ok(ChildRead.Error(count)) => error.push_all(&room[..count]),
+            Ok(ChildRead.Output(count)) => output.append(text_of(&room[..count])),
+            Ok(ChildRead.Error(count)) => error.append(text_of(&room[..count])),
             Ok(ChildRead.Ended) => break,
             Ok(ChildRead.Late) => panic("late with no time given"),
             Err(why) => panic("${why}"),
         }
     }
-    let ended = child.move().wait{Processes}()?
-    let output = String.from_bytes(output.move()) else { panic("the output is not UTF-8") }
-    let error = String.from_bytes(error.move()) else { panic("the error is not UTF-8") }
-    Ok(Given(output: output.move(), error: error.move(), ended:))
+    Ok(Given(output: output.move(), error: error.move(), ended: child.move().wait{Processes}()?))
+}
+
+fn text_of(bytes: &[u8]) -> &Str {
+    Str.from_bytes(bytes) else { panic("it is ASCII") }
+}
+
+/// Less than a line at a time is given in pieces, each of one output.
+fn pieces{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
+    let given = read(heap, start(this, &["say"], None, .Read(&[]))?, 3)?
+    assert(given.output.as_str() == "one\nthree\n")
+    assert(given.error.as_str() == "two\n")
+    assert(given.ended == .Exited(0))
+    Out.print("in pieces")
+    Ok(())
+}
+
+/// What `output` gives, and why it gives nothing.
+fn outputs{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
+    let error_of = |args: &[&Str], bytes_max: usize| {
+        match Command(program: this, args:).output{Processes}(heap, bytes_max) {
+            Ok(output) => {
+                assert(output.ended == .Exited(0) || output.ended == .Exited(101))
+                None
+            },
+            Err(error) => Some(error),
+        }
+    }
+    // It prints ten bytes, and four as errors.
+    assert(error_of(&["say"], 10) is None)
+    assert(error_of(&["say"], 9) == Some(.TooLarge))
+    // Of errors alone.
+    assert(error_of(&["panic"], 1000) is None)
+    assert(error_of(&["panic"], 5) == Some(.TooLarge))
+    assert(error_of(&["much"], MILLION) is None)
+    assert(error_of(&["much"], MILLION - 1) == Some(.TooLarge))
+    // It would write for five seconds, and is stopped.
+    let start = Clock.now()
+    assert(error_of(&["chatter"], 1000) == Some(.TooLarge))
+    assert(Clock.now() - start < Duration.from_s(4))
+    // With no input given, there is none, and not this program's.
+    assert(run(heap, this, &["echo"], None)?.output.is_empty())
+    match Command(program: "no such file").output{Processes}(heap, 0) {
+        Ok(_) => panic("there is none"),
+        Err(error) => assert(error == .Io(.NotFound)),
+    }
+    Out.print("outputs whole, and too large")
+    Ok(())
 }
 
 /// A child reads what it is given, whether that is one byte or as many as there may be, and need not.
@@ -143,10 +201,10 @@ fn inputs{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let bytes = Vec.filled(heap, INPUT_BYTES_MAX + 1, 0x61_u8)
     for len in &[1_usize, INPUT_BYTES_MAX] {
         let streams = Streams.Read(&bytes[..*len])
-        let given = read(heap, start(this, &["echo"], None, streams)?, 4096)?
+        let given = given_by(heap, &Command(program: this, args: &["echo"], streams:))?
         assert(given.output.as_str().as_bytes() == &bytes[..*len])
         assert(given.ended == .Exited(0))
-        let given = read(heap, start(this, &["status", "3"], None, streams)?, 4096)?
+        let given = given_by(heap, &Command(program: this, args: &["status", "3"], streams:))?
         assert(given.ended == .Exited(3))
     }
     let streams = Streams.Read(&bytes)
@@ -210,8 +268,8 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "HYPE_A", value: Some("a = é")),
         Variable(name: "HYPE_B", value: Some("")),
     ]
-    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
-    let given = read(heap, Child.start{Processes}(&command)?, 4096)?
+    let command = Command(program: this, args: &args, vars: &vars)
+    let given = given_by(heap, &command)?
     let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
     assert(given.output == expected)
     // One that is set takes the place of the one there is, whose name Windows writes `Path`.
@@ -219,8 +277,8 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "PATH", value: Some("x")),
         Variable(name: "HYPE_B", value: Some("b")),
     ]
-    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
-    let given = read(heap, Child.start{Processes}(&command)?, 4096)?
+    let command = Command(program: this, args: &args, vars: &vars)
+    let given = given_by(heap, &command)?
     assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
     // The child it starts gets none of what it was given itself.
     let vars = [
@@ -228,8 +286,8 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "HYPE_B", value: Some("b")),
     ]
     let args = ["without", "HYPE_A", "HYPE_B", "HYPE_C"]
-    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
-    let given = read(heap, Child.start{Processes}(&command)?, 4096)?
+    let command = Command(program: this, args: &args, vars: &vars)
+    let given = given_by(heap, &command)?
     assert(given.output.as_str() == "PATH: none\nHYPE_A: a\nHYPE_B: none\nHYPE_C: none\n")
     let wrong = [
         Variable(name: "", value: Some("a")),
@@ -283,8 +341,7 @@ fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
 
 /// More than a pipe holds, on both outputs at once.
 fn much{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
-    let child = start(this, &["much"], None, .Read(&[]))?
-    let given = read(heap, child.move(), 4096)?
+    let given = run(heap, this, &["much"], None)?
     assert(given.output.len() == 1_000_000)
     assert(given.error.len() == 1_000_000)
     // Nobody reads it, and it ends.
@@ -414,11 +471,9 @@ fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     Fs.make_folders(folder)?
     let program = String.from(heap, "${folder}/this.exe")
     {
-        let from = File.open{Fs}(this, .Read)?
-        defer from.move().close{Fs}()
         let to = File.open{Fs}(&program, .WriteProgram)?
         defer to.move().close{Fs}()
-        to.write{Fs}(&from.read_all{Fs}(heap)?)?
+        to.write{Fs}(&Fs.read_all(heap, this)?)?
     }
     let given = run(heap, &program, &["say"], None)?
     assert(given.output.as_str() == "one\nthree\n")

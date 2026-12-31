@@ -6,6 +6,7 @@ use core.io_error.IoError
 use core.path
 use env.{Env, VarError}
 use fs.Fs
+use log.logged.Logged
 use platform.buffer.new_buffer
 use platform.child.{FOLDERS_PART, PROGRAM_END}
 use process.folders.folders_of
@@ -23,6 +24,95 @@ export struct Command {
     /// The folder it runs in: this program's where there is none.
     export folder: Option<&Str> = None,
     export streams: Streams = .Shared,
+}
+
+impl Command {
+    /// Runs the program to its end, and gives how it ended and what it wrote to its two outputs. Its input is what `streams` has it read, or
+    /// nothing. One that writes more than `bytes_max` bytes to either is stopped.
+    ///
+    /// It returns once the program has ended, so an `async` function calls it in `Tasks.blocking`.
+    export fn output<A: Alloc + Copy>{Processes}(
+        self: &Self,
+        alloc: A,
+        bytes_max: usize,
+    ) -> Result<Output<A>, OutputError> {
+        let command = Command(
+            program: self.program,
+            args: self.args,
+            vars: self.vars,
+            folder: self.folder,
+            streams: match self.streams {
+                .Shared => .Read(&[]),
+                read => read,
+            },
+        )
+        mut child = Child.start(&command)?
+        mut output = Vec<u8, A>.new(alloc)
+        mut error = Vec<u8, A>.new(alloc)
+        if read_outputs(&mut child, &mut output, &mut error, bytes_max) is Err(failed) {
+            match child.move().stop() {
+                // It runs for another user, so nobody can end it but itself.
+                Err(.NotKilled(child:, ..)) => child.move().wait().drop(),
+                Ok(_) | Err(.Lost(_)) => { },
+            }
+            fail failed
+        }
+        Ok(Output(ended: child.move().wait()?, output: output.move(), error: error.move()))
+    }
+}
+
+/// Reads what `child` writes until it ends, `bytes_max` bytes of each output at most.
+fn read_outputs<A: Alloc>{Processes}(
+    child: &mut Child,
+    output: &mut Vec<u8, A>,
+    error: &mut Vec<u8, A>,
+    bytes_max: usize,
+) -> Result<(), OutputError> {
+    mut piece = new_buffer()
+    loop {
+        let (count:, into:) = match child.read(piece.as_mut_slice(), None)? {
+            .Output(count) => (count:, into: &mut *output),
+            .Error(count) => (count:, into: &mut *error),
+            .Late => panic("late with no time given"),
+            .Ended => return Ok(()),
+        }
+        if count > bytes_max - into.len() {
+            fail .TooLarge
+        }
+        into.push_all(&piece.as_slice()[..count])
+    }
+}
+
+/// What a program did that ran to its end.
+export struct Output<A: Alloc = Heap> {
+    export ended: Ended,
+    export output: Vec<u8, A>,
+    export error: Vec<u8, A>,
+}
+
+/// Why `Command.output` has nothing to give.
+@derive(Copy, Eq, Logged)
+@non_exhaustive
+export enum OutputError {
+    /// The program was not started, or not read.
+    Io(error: IoError),
+    /// It wrote more than it was allowed, and was stopped.
+    TooLarge,
+}
+
+impl Show for OutputError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Io(error) => error.show(out),
+            .TooLarge => out.write("the program writes more than is allowed"),
+        }
+    }
+}
+
+impl From<IoError> for OutputError {
+    fn from(error: IoError) -> OutputError {
+        OutputError.Io(error)
+    }
 }
 
 /// A variable of a child's environment, or one with no value, which it has none of the name of. A name that is empty, holds a

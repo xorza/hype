@@ -91,7 +91,7 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
 /// The certificates of a file.
 fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Vec<Vec<u8>> {
     mut certs = Vec<Vec<u8>>.new(heap)
-    let text = read(heap, path) catch error {
+    let text = Fs.read_all(heap, path) catch error {
         out.failed(error)
         return certs
     }
@@ -101,12 +101,6 @@ fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Ve
         }
     }
     certs
-}
-
-fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open{Fs}(path, .Read)?
-    defer file.move().close{Fs}()
-    file.read_all{Fs}(heap)
 }
 
 impl CertificateResult {

@@ -65,7 +65,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
     for _ in 0..asked.count {
         let tcp = listener.accept{Net}().await() catch _ { panic("nobody came") }
         serve(heap, tcp.move(), &config, &protocols, asked.len).await() catch error {
-            Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
+            Out.print_error(error)
             return 1
         }
     }

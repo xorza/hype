@@ -74,6 +74,12 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
             let entry = self.entry_mut(nth)
             return Some(replace(&mut entry.value, value.move()))
         }
+        self.add(hash, key.move(), value.move()).drop()
+        None
+    }
+
+    /// Puts a key that is not there after all others, and gives its place among them.
+    fn add(self: &mut Self, hash: u64, key: K, value: V) -> usize {
         mut is_full = !has_room(self.entries.len() + 1, self.places.len()) && self.grow()
         let nth = self.entries.len()
         // The number and one more take 32 bits.
@@ -87,7 +93,17 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         if is_full {
             self.take_key()
         }
-        None
+        nth
+    }
+
+    /// The value under `key`, which `make` makes where there is none.
+    export fn get_or_make(self: &mut Self, key: K, make: fn() -> V) -> &mut V {
+        let hash = hash_of(&key, self.key)
+        let nth = match self.place_of(hash, |there| *there == key) {
+            Some(at) => entry_at(self.places[at]),
+            None => self.add(hash, key.move(), make()),
+        }
+        &mut self.entry_mut(nth).value
     }
 
     /// Holds room for `more` keys past those it has, so as many are put in with none of them moved.

@@ -11,7 +11,6 @@ use core.path.join
 use core.sync.Atomic
 use made_key.{Key, KeyWriter}
 use made_trim.{MadeEntry, leaving}
-use package_files.{read_bytes, read_text}
 use set_clock.clock_at
 use std.clock.Clock
 use std.fs.{File, Fs}
@@ -77,7 +76,7 @@ impl MadeStore {
     /// The bytes of the entry, where it is there and whole.
     export fn take{Clock, Fs}(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>> {
         let place = self.place(kind, key)
-        mut bytes = read_bytes(self.heap, &place) catch _ { return None }
+        mut bytes = Fs.read_all(self.heap, &place) catch _ { return None }
         if bytes.len() < END_LEN {
             return None
         }
@@ -122,7 +121,7 @@ impl MadeStore {
         let line = String.from(self.heap, "${self.written}\n")
         whole_file.create(&place, line.as_str().as_bytes(), .Append)?
         if is_known {
-            let text = read_text(self.heap, &place) catch _ { String.new(self.heap) }
+            let text = Fs.read_text(self.heap, &place) catch _ { String.new(self.heap) }
             if sum(&text) is Some(size) && size <= self.limit.bytes {
                 return Ok(())
             }
@@ -306,15 +305,15 @@ test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
     assert(store.take(.Package, key) == Some(bytes_of(heap, "anew")))
 
     let at = store.place(.Package, key)
-    let whole = read_bytes(heap, &at)?
+    let whole = Fs.read_all(heap, &at)?
     assert(whole.len() == 4 + END_LEN)
     // Each byte is asked for, and each length but its own is wrong.
     for nth in 0..whole.len() {
         mut wrong = Vec.from_slice(heap, &whole)
         wrong[nth] ^= 1
-        whole_file.create(&at, &wrong, .Write)?
+        Fs.write_all(&at, &wrong)?
         assert(store.take(.Package, key) is None)
-        whole_file.create(&at, &whole[..nth], .Write)?
+        Fs.write_all(&at, &whole[..nth])?
         assert(store.take(.Package, key) is None)
     }
     // One of another key under this one's name.
@@ -375,7 +374,7 @@ test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
     // Each takes a block of 4096, and four of them the limit.
     mut store = empty_store(heap, "limit", 4 * 4096)?
     let place = |store: &MadeStore, name: &Str| store.place(.Package, key_of(heap, name))
-    let written = |store: &MadeStore| read_text(heap, &join(heap, &store.folder, WRITTEN))
+    let written = |store: &MadeStore| Fs.read_text(heap, &join(heap, &store.folder, WRITTEN))
     store.end()
     // It wrote nothing.
     assert(written(&store) == Err(.NotFound))
@@ -406,7 +405,7 @@ test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
     // A line that is none has the folder looked at, as a file that got too long has.
     for wrong in &["12288\nx\n", "12288", "18446744073709551615\n1\n"] {
         let at = join(heap, &store.folder, WRITTEN)
-        whole_file.create(&at, wrong.as_bytes(), .Write)?
+        Fs.write_all(&at, wrong.as_bytes())?
         store.keep(.Package, key_of(heap, "e"), bytes_of(heap, "e"))
         store.end()
         assert(written(&store)?.as_str() == "12288\n")
@@ -437,7 +436,7 @@ test "a folder that cannot be written is no error" fn{Clock, Fs}(
     mut store = empty_store(heap, "file", 1_000_000)?
     // A file where the folder would be.
     Fs.make_folders("build")?
-    whole_file.create(&store.folder, &[], .Write)?
+    Fs.write_all(&store.folder, &[])?
     store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
     assert(store.written == 0)
     store.end()
@@ -453,7 +452,7 @@ test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}
     store.keep(.Package, key_of(heap, "a"), bytes_of(heap, "a"))
     for folder in &["build/made-store-killed/.hype-1", "build/made-store-killed/packages/.hype-1"] {
         Fs.make_folder(*folder)?
-        whole_file.create(&join(heap, *folder, "part"), &[1], .Write)?
+        Fs.write_all(&join(heap, *folder, "part"), &[1])?
     }
     let now_s = Clock.time().unix_s()
     with Clock = clock_at(now_s) {
@@ -493,7 +492,7 @@ test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threa
             store.end()
         }
     })
-    let text = read_text(heap, "build/made-store-many/written")?
+    let text = Fs.read_text(heap, "build/made-store-many/written")?
     // 65 lines of a block each.
     assert(sum(&text) == Some(65 * 4096))
     assert(first.size()?.bytes == 33 * 4096)

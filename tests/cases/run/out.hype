@@ -37,13 +37,31 @@ impl Out for Buffer {
     }
 }
 
+// Its reader has left.
+struct Shut { }
+
+impl Out for Shut {
+    fn write(self: &Self, _bytes: &[u8]) -> Result<(), IoError> {
+        fail .BrokenPipe
+    }
+
+    fn write_error(self: &Self, _bytes: &[u8]) -> Result<(), IoError> {
+        fail .BrokenPipe
+    }
+}
+
 fn main{Out}(heap: Heap) {
     greet("world")
     warn()
+    Out.print_error("no file: ${IoError.NotFound}")
+    with Out = Shut() {
+        Out.print_error("nobody hears it")
+    }
     let text = Mutex.new(String.new(heap))
     with Out = Buffer(text: &text) {
         greet("buffer")
         warn()
+        Out.print_error(7_u8)
     }
     Out.write("caught: ".as_bytes()) catch _ { }
     text.lock(|t| Out.write(t.as_str().as_bytes()) catch _ { })

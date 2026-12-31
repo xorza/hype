@@ -3,7 +3,7 @@
 use core.io_error.IoError
 use core.sync.Atomic
 use fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
-use fs.tests.{make_empty, names_in, read_whole, write_text}
+use fs.tests.{make_empty, names_in}
 use random.Random
 use time.Time
 
@@ -182,12 +182,12 @@ test "what is asked of files is counted" fn{Fs, Random}(heap: Heap) -> Result<()
     with Fs = &counted {
         Fs.make_folder("build/fs-counted/a")?
         let one = "build/fs-counted/a/one"
-        write_text(one, "four")?
+        Fs.write_all(one, "four".as_bytes())?
         Fs.replace(heap, one, |file| file.write("newer".as_bytes()))?
-        assert(read_whole(heap, one)?.as_str() == "newer")
+        assert(Fs.read_text(heap, one)?.as_str() == "newer")
         assert(Fs.info(one)?.size == 5)
         assert(names_in(heap, "build/fs-counted/a")?.len() == 1)
-        assert(read_whole(heap, "build/fs-counted/none") is Err(IoError.NotFound))
+        assert(Fs.read_text(heap, "build/fs-counted/none") is Err(IoError.NotFound))
         Fs.remove(one)?
     }
     let counts = counted.counts()

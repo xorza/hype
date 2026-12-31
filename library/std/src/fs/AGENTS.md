@@ -6,6 +6,7 @@
 
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations that take the number are private, so `File` alone calls them.
   - Refused: an effect that gives a `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
+- **`Fs.read_all`, `Fs.read_text` and `Fs.write_all` take a path**, as in [Go](https://pkg.go.dev/os#ReadFile), Rust and Python. `write_all` writes where the file lies, as each of those, and `Fs.replace` is for one that is to be whole at every moment.
 - **`File.close` gives no error**, so `defer f.close()` stands alone, as Rust's `File` ignores it too.
 - **An operation that may fail returns an `IoError`, `Out.write` too**, or a full disk goes unseen. Its cases are the same on every system, and `Other(code)` holds the system's own number: Windows gives one for a path below a file and one below no folder, so there the library asks again.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to.

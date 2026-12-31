@@ -21,7 +21,7 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
         let operation = words.next() else { panic("a line is empty") }
         let archive = words.next() else { panic("an archive was to be there") }
         let to = words.next() else { panic("a place was to be there") }
-        let bytes = read(heap, archive)?
+        let bytes = Fs.read_all(heap, archive)?
         match operation {
             "extract" => match extract{Fs}(heap, &bytes, to, LIMITS) {
                 Ok(_) => Out.print("done"),
@@ -36,12 +36,6 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
         }
     }
     Ok(())
-}
-
-fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open{Fs}(path, .Read)?
-    defer file.move().close{Fs}()
-    file.read_all{Fs}(heap)
 }
 
 fn write{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {

@@ -8,7 +8,7 @@ use core.cmp.{Ordering, max}
 use core.io_error.IoError
 use core.path.{is_absolute, parent}
 use core.target
-use fs.{Entry, EntryKind, File, FileInfo, Fs, NotUtf8Name, OpenMode}
+use fs.{Entry, EntryKind, FileInfo, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.SIZE
@@ -1094,18 +1094,11 @@ fn has_mark(path: &Str, mark: u32) -> bool {
     WidePath.as_written(path).attributes() & mark != 0
 }
 
-@when(test)
-fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
-    let file = File.open(path, .Write)?
-    defer file.move().close()
-    file.write(text.as_bytes())
-}
-
 test "what is only to be read is replaced and removed" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-read-only")?
     Fs.make_folder("build/fs-read-only/a")?
     for path in &["build/fs-read-only/b", "build/fs-read-only/c"] {
-        write_text(*path, *path)?
+        Fs.write_all(*path, (*path).as_bytes())?
         give_mark(*path, FILE_ATTRIBUTE_READONLY)
     }
     give_mark("build/fs-read-only/a", FILE_ATTRIBUTE_READONLY)
@@ -1125,7 +1118,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
     make_empty(heap, "build/fs-names")?
     let (one:, other:) = (one: "build/fs-names/one", other: "build/fs-names/other")
     let new = "build/fs-names/new"
-    write_text(other, "")?
+    Fs.write_all(other, &[])?
     for way in 0..3_u8 {
         mut wide_other = new_wide_path(other)?
         mut wide_one = new_wide_path(one)?
@@ -1137,7 +1130,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
             // As on a disk where the mark keeps a file.
             1 => assert(unsafe { windows_folder.remove_marked_at(one) } == Ok(())),
             _ => {
-                write_text(new, "")?
+                Fs.write_all(new, &[])?
                 Fs.rename(new, one)?
                 Fs.remove(one)?
             },
@@ -1159,7 +1152,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
         kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0)
     }
     assert(held != -1)
-    write_text(new, "")?
+    Fs.write_all(new, &[])?
     assert(Fs.remove(other) is Err(_))
     assert(Fs.rename(new, other) is Err(_))
     unsafe { kernel32.CloseHandle(held) }.drop()
@@ -1170,9 +1163,9 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
 test "a hidden file is written over and stays hidden" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-hidden")?
     let path = "build/fs-hidden/a"
-    write_text(path, "abc")?
+    Fs.write_all(path, "abc".as_bytes())?
     give_mark(path, FILE_ATTRIBUTE_HIDDEN)
-    write_text(path, "ab")?
+    Fs.write_all(path, "ab".as_bytes())?
     assert(Fs.info(path)?.size == 2)
     assert(has_mark(path, FILE_ATTRIBUTE_HIDDEN))
     with Random = SeededRandom.new(1) {
@@ -1219,7 +1212,7 @@ test "a write of nothing to a pipe is not its end" {
 // As each program of the system's store has in a folder of `PATH`.
 test "a program that the loader alone opens may be run" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-alias")?
-    write_text("build/fs-alias/a", "")?
+    Fs.write_all("build/fs-alias/a", &[])?
     unsafe { windows_folder.make_alias("build/fs-alias/a") }?
     assert(Fs.info("build/fs-alias/a") is Err(_))
     assert(Fs.is_program("build/fs-alias/a") == Ok(true))

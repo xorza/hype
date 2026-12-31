@@ -79,7 +79,7 @@ pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>
                 texts.contains(uri.of_path(heap, source.name()).as_str()) {
             continue
         }
-        let text = package_files.read_text{Fs}(heap, source.name()) catch _ { return false }
+        let text = Fs.read_text(heap, source.name()) catch _ { return false }
         if text.as_str() != source.text() {
             return false
         }

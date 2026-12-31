@@ -96,10 +96,7 @@ local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
     }
     let heap = program.heap
     mut left = replace(&mut program.bodies.left, None) else { return }
-    if left.get(&package) is None {
-        left.insert(package, BodyRows.new(heap))
-    }
-    let rows = left.get_mut(&package) else { panic("it was put there") }
+    let rows = left.get_or_make(package, || BodyRows.new(heap))
     let declared = program.sources.packages[package].declared
     let instance = specialized(program, def)
     let place = if instance is None {

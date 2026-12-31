@@ -7,7 +7,7 @@ use core.path.{join, parent}
 use core.sync.{Atomic, Mutex}
 use core.target
 use fs.{File, Fs}
-use fs.tests.{make_empty, names_in, read_whole, write_text}
+use fs.tests.{make_empty, names_in}
 use platform.{files, folders}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
@@ -50,11 +50,11 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
         make_empty(heap, folder)?
         let at = "build/fs-replace/a"
         put(heap, at, "old")?
-        assert(read_whole(heap, at)?.as_str() == "old")
+        assert(Fs.read_text(heap, at)?.as_str() == "old")
         let open = File.open(at, .Read)?
         defer open.move().close()
         put(heap, at, "new")?
-        assert(read_whole(heap, at)?.as_str() == "new")
+        assert(Fs.read_text(heap, at)?.as_str() == "new")
         assert(open.read_text(heap)?.as_str() == "old")
 
         let tired: Result<(), Unwritten> = Fs.replace(heap, at, |file| {
@@ -68,7 +68,7 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
             |_| fail .Tired,
         )
         assert(none == Err(.Io(.NotFound)))
-        assert(read_whole(heap, at)?.as_str() == "new")
+        assert(Fs.read_text(heap, at)?.as_str() == "new")
 
         Fs.make_folder("build/fs-replace/b")?
         assert(put(heap, "build/fs-replace/b", "new") == Err(.AlreadyExists))
@@ -84,7 +84,7 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
 test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     let folder = "build/fs-replace-names"
     make_empty(heap, folder)?
-    write_text("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept")?
+    Fs.write_all("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept".as_bytes())?
     with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
         let replaced: Result<(), IoError> = Fs.replace(heap, "build/fs-replace-names/a", |file| {
             let names = names_in(heap, folder)?
@@ -94,8 +94,8 @@ test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<
         })
         replaced?
     }
-    assert(read_whole(heap, "build/fs-replace-names/a")?.as_str() == "new")
-    let kept = read_whole(heap, "build/fs-replace-names/.new-aaaaaaaaaaaaaaaa")?
+    assert(Fs.read_text(heap, "build/fs-replace-names/a")?.as_str() == "new")
+    let kept = Fs.read_text(heap, "build/fs-replace-names/.new-aaaaaaaaaaaaaaaa")?
     assert(kept.as_str() == "kept")
     Fs.remove_all(heap, folder)
 }
@@ -113,9 +113,9 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
         unsafe { folders.make_folder_link(link, &target) }?
         // As yet it leads to nothing.
         assert(put(heap, link, "new") == Err(.NotFound))
-        write_text(&target, "old")?
+        Fs.write_all(&target, "old".as_bytes())?
         put(heap, link, "new")?
-        assert(read_whole(heap, &target)?.as_str() == "new")
+        assert(Fs.read_text(heap, &target)?.as_str() == "new")
         assert(Fs.real_path(heap, link)? == target)
         assert(Fs.list(heap, "build/fs-replace-link")?.len() == 2)
         assert(Fs.list(heap, &real)?.len() == 1)
@@ -133,7 +133,7 @@ test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<
         unsafe { folders.make_folder_link("build/fs-replace-below/link", &real) }?
         for text in &["one", "two"] {
             put(heap, "build/fs-replace-below/link/a", *text)?
-            assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
+            assert(Fs.read_text(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
         }
         Fs.remove_all(heap, "build/fs-replace-below")
     }
@@ -151,7 +151,7 @@ test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(),
             assert(unsafe { files.permissions_of(at) }? == *mode)
             Fs.remove(at)?
         }
-        write_text(at, "")?
+        Fs.write_all(at, &[])?
         for mode in &[0o755_u16, 0o600, 0o666, 0o200] {
             unsafe { files.set_mode_of(at, usize.from(*mode)) }
             put(heap, at, "new")?
@@ -160,7 +160,7 @@ test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(),
         // One that may only be read stays as it is, though its folder may be written.
         unsafe { files.set_mode_of(at, 0o444) }
         assert(put(heap, at, "newer") == Err(.NoPermission))
-        assert(read_whole(heap, at)?.as_str() == "new")
+        assert(Fs.read_text(heap, at)?.as_str() == "new")
         assert(Fs.list(heap, "build/fs-replace-mode")?.len() == 1)
         Fs.remove_all(heap, "build/fs-replace-mode")
     }
@@ -173,7 +173,7 @@ test "the real path of a file that is replaced meanwhile is its own" fn{Fs, Thre
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-real")?
         let at = "build/fs-replace-real/a"
-        write_text(at, "")?
+        Fs.write_all(at, &[])?
         let real = Fs.real_path(heap, at)?
         let wrong = Errors.new(heap)
         let elsewhere = Atomic.new(0_usize)
@@ -219,7 +219,7 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
             is_done.store(true)
         } else {
             while !is_done.load() {
-                write_text(at, "") catch why { wrong.add(why) }
+                Fs.write_all(at, &[]) catch why { wrong.add(why) }
                 Fs.remove(at) catch why { wrong.add(why) }
             }
         }
@@ -255,7 +255,7 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
         assert(names.len() == 200)
         for name in &names {
             let path = join(heap, folder, name)
-            assert(read_whole(heap, &path)? == *name)
+            assert(Fs.read_text(heap, &path)? == *name)
         }
         Fs.remove_all(heap, folder)
     }
