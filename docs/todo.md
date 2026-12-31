@@ -54,8 +54,7 @@ Later:
 - if .Variant == .. else 0; - conflicts with is?
 
 memory limited gates
-all effects - immutable by & with interior mutability by design
-ooms - results with errors
+all effects - immutable by & with interior mutability by design`
 force Ok() and Some() return form or return at the end
 std - optional
 ndim arrays
