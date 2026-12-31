@@ -58,13 +58,11 @@ Operand *one_argument(Builder *b, Operand value) {
     return arg;
 }
 void emit_copy(Builder *b, Operand dest, Operand source) {
-    emit(b,
-         (Instruction){.kind = COPY, .dest = dest.slot, .field = dest.field, .args = &source});
+    emit(b, (Instruction){.kind = COPY, .dest = dest.slot, .field = dest.field, .args = &source});
 }
 void emit_loan(Builder *b, Operand dest, Operand source) {
     assert(!dest.field);
-    emit(b, (Instruction){
-                .kind = ADDRESS, .dest = dest.slot, .args = &source, .type = dest.type});
+    emit(b, (Instruction){.kind = ADDRESS, .dest = dest.slot, .args = &source, .type = dest.type});
 }
 void emit_call(Builder *b, Function *callee, Operand *args, size_t dest, BasicBlock *next) {
     emit(b, (Instruction){.kind = INVOKE,
