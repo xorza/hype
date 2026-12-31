@@ -255,7 +255,10 @@ static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
             continue;
         }
         const ShapeHead head = shape_head(spec.shape);
-        if (n->kind != head.kind) {
+        // One that a library of C has is none that this package defines.
+        const bool elsewhere =
+            n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN && !child(n, R_BODY);
+        if (n->kind != head.kind || elsewhere) {
             const char *what = head.kind == N_ENUM     ? ")` marks an enum"
                                : head.kind == N_STRUCT ? ")` marks a struct"
                                : head.kind == N_FN     ? ")` marks a function"

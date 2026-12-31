@@ -1,0 +1,6 @@
+src/main.hype:2:7: error: `@lang(no_test)` marks a function
+@lang(no_test)
+      ^^^^^^^
+src/main.hype:5:7: error: `@lang(runtime_random)` marks a function
+@lang(runtime_random)
+      ^^^^^^^^^^^^^^

@@ -1,0 +1,13 @@
+//- package.hon
+Package(name: "hype.std", has_unsafe: true)
+//- src/main.hype
+// What the compiler calls is defined by the library: a function that another library has is no such item.
+@lang(no_test)
+unsafe extern fn no_test() -> u8
+
+@lang(runtime_random)
+unsafe extern fn other() -> u64
+
+// One that C calls has another convention, and is a function of the package.
+@lang(runtime_lock)
+pub extern fn runtime_lock(word: *mut u64) { }
