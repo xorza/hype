@@ -24,6 +24,13 @@
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. They stand in an order as well, held by the same test.
   - Against it goes what a type needs as it is met, which the language has as a circle: a type names a value, a function computes it, and a function has types. So every folder may include two headers, `resolve/on_demand.h`, by which a declaration is read, and `drive/compute.h`, by which a value is computed.
   - Refused: function pointers in `Checked` that a higher folder fills in. No include would go up, and the one thing a reader has to know would be hidden.
+- **A part of `sema` has the shape that it has in Hype, where nothing speaks against it**, as the two are held to the same words. A reader of one finds the other, and a place where they differ shows.
+  - Refused: types that are interned, an index of impls and a table of names, which Hype has. A check of the compiler in Hype takes 2 s here and spends a few percent on each, for changes at hundreds of places.
+- **An instruction of the MIR holds its type, its operands and its data by itself.**
+  - Cost: it takes 112 bytes where 64 would do, by which a build of the compiler in Hype peaks at 1,303 MiB and not at 1,219.
+- **Each emitter walks the MIR by itself, and a rule that both follow is in [`code.h`](src/codegen/code.h)**, as how a value is passed or what a check that fails says.
+  - Refused: one walk for both. It needs a table of some 22 functions, and what differs is most of each.
+- **The format of an executable converts an address once**, into `Sites`, which are as far from the code as in memory, so no emitter knows where a file keeps the data.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.** A plain build can use another compiler version without a new warning breaking it, as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
 - **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype) and the [rounding interval](../../library/core/src/float_text.hype) for output as in core.
 - **Keep a single MIR for each async body through checking.** Lay out what survives each wait before turning waits into ordinary instructions for the interpreter and both emitters. This keeps the [shared MIR](../../tests/AGENTS.md) independent of the machine and gives every execution the same frame.

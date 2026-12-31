@@ -2,8 +2,6 @@
 
 What is left to do of an audit of 2026-12-29, in which every decision of the language and its tools was held to the code at `87c34493`, 354,000 lines in Hype. Every item is decided. [`DESIGN.md`](../DESIGN.md) states the rules of the language as they will be, with their reasons and what was refused. This file says what changes for them, and holds the decisions that are of the tools and the library.
 
-It is carried out together with the review of the [C compiler](../reviews/bootstrap-c.md), and the [order](#order) here is that of both.
-
 An item leaves this file when it lands. A missing number is of one that was refused or is done. Counts are by search, so near and not exact.
 
 ## Documents and decisions
@@ -26,14 +24,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 - **The type of a value parameter is written by the language's own name.** A program's name for a type is an error that says so, as it reads as a bound; it can be taken later with no program changed.
 
 ## Found
-
-## Order
-
-This is the one order of two documents. C17 is batch 17 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), and a bare number an item of this file.
-
-Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
-
-Left are **the insides of the C compiler**: C17, which keeps what it does.
 
 ## Looked at, and to stay
 
