@@ -460,3 +460,17 @@ fn a_signal_is_told_as_the_end_of_a_program() {
     assert_eq!(raw.end, End::Signal);
     assert_eq!(transcript(run_of(raw)), "part\n--- ended by a signal\n");
 }
+
+/// Whether or not this machine has a session of systemd to ask.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_runner_of_cargo_changes_nothing_of_a_program() {
+    let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join(".cargo/capped.sh");
+    let said = "cat; printf '[%s]' \"$@\"; echo wrong >&2; exit 7";
+    let mut command = Command::new(runner);
+    command.args(["sh", "-c", said, "sh", "$HOME", "%H", "a b", "", "--"]);
+    let raw = output_of(&mut command, b"given ");
+    assert_eq!(raw.end, End::Status(7));
+    assert_eq!(raw.stdout, b"given [$HOME][%H][a b][][--]");
+    assert_eq!(raw.stderr, b"wrong\n");
+}

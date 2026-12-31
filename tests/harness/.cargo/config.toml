@@ -2,6 +2,10 @@
 [build]
 target-dir = "../../build/rust"
 
+# So that a test that asks for memory without end takes neither the machine nor what started it: `AGENTS.md`, "Verification".
+[target.'cfg(target_os = "linux")']
+runner = ".cargo/capped.sh"
+
 # The gate, one alias a lane; `AGENTS.md`, "Verification", gives the chain.
 [alias]
 # `build.warnings` denies cargo's own lints, which clippy's `-D warnings` leaves out. For every system on each, as what is for
