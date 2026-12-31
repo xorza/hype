@@ -65,7 +65,7 @@
 {
    whether a shared secret of X25519 is 0
    Memcheck:Cond
-   fun:*ecdh.PrivateKey.ecdh
+   fun:*ecdh.PrivateKey.ecdh.{closure#0}
 }
 {
    the zeros that a number of a signature starts with
@@ -130,7 +130,7 @@
 {
    whether the numbers of a key of RSA are those of one
    Memcheck:Cond
-   fun:*rsa.PrivateKey.from_der
+   fun:*rsa.PrivateKey.checked
 }
 {
    whether a signature of RSA is right, which else is not given out
