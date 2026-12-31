@@ -35,12 +35,6 @@ A type is asked for before it is there. Then a default stands in its place, and 
 These need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
 again at a body's end.
 
-An expression that is wrong has the same trouble: 114 places make one by hand, and nothing holds that an error was told. `wrong_expr` makes it, and asserts that.
-
-## 1.3 Walks over a type go by hand
-
-Some 25 functions go through element, parameters, members and arguments by hand. `part_count` and `type_part` go through them once.
-
 ## 1.4 A number that does not fit is cut
 
 The x86-64 emitter writes 32-bit fields by `little(out, value, 4)`, which keeps the low bits of anything. The limit of 16 MiB on a frame bounds most of them. Three are of a
@@ -80,26 +74,6 @@ asked for none.
 ## 1.11 The target
 
 Only what crosses between parts is here. The inside of each is designed when its batch starts. All else keeps its shape.
-
-### Program: `program/`
-
-The data of the program and plain questions about it. No function here takes a `Checker`.
-
-```c
-// types/type.h: the types written in one, in one order. No callback, so a caller stays a loop.
-size_t part_count(Type type);
-Type type_part(Type type, size_t index);
-```
-
-### Reading and checking: `resolve/`, `check/`
-
-```c
-// check/expect.h: what a place asks of its expression, in place of `want`, `expect` and six fields of `Checker`.
-typedef enum { GIVEN, PLACE, RETURNED, DISCARD } Use;
-typedef struct { Type want; Use use; bool misplaced; const Called *call; bool unstated; Type boxed_fn; } Expect;
-Expr *check_as(Checker *c, const Node *n, Expect expect);
-Expr *wrong_expr(Checker *c, const Node *n, Expr *parts);     // asserts that an error was told
-```
 
 ### Source and code
 
@@ -187,17 +161,6 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 14: the inside of `check/`
-
-`check/`.
-
-- [ ] Design `Expect` and what a call finds before it checks an argument, by `expect.hype` and `before_dot.hype`.
-- [ ] `Expect` takes in the six fields of `Checker`, `invalid_hint` last.
-- [ ] `method_call`, 281 lines: first what stands before the dot, then the callee, then the arguments, with one exit for a failure.
-- [ ] `wrong_expr` at the 114 places. One that asserts is a bug that was found.
-- [ ] A list with `comptime` in it has a cursor that sets the turn and the `LoopFrame`, and says which items are taken.
-- [ ] `part_count` and `type_part`: one walk at a time, some 20 functions.
-
 ## Batch 15: the inside of `resolve/`
 
 `resolve/`.
@@ -237,6 +200,10 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 - **The walk of what is reached is `reach_value` and `reach_program`**, over one `Reach`, as `reach(checked, run_by, root)` would take a root that the program has none of, and a checker that only a value has. Either tells of a limit itself, so a caller asks only whether all can run.
 - **How a value went wrong stays a flag for each fact**, less two that others gave: one may name a value that is wrong, name one that needs itself and need one around it at once, and each decides another thing, so one `state` would have to say every mix of them.
 - **The regions that a body's `dyn` hides are asked for where it is made**, and not kept: an instance keeps what its callers ask of it, and nothing owns the pair of types that hides one.
+- **The call around an argument stays with the `Checker`**, as Hype keeps it with its walk: it is asked for several places deep in what stands around a closure, which no `Expect` reaches. The five other fields are the `Expect`'s: what is wrong with a place is one state of three, and not two flags.
+- **`before_dot` says what stands before a dot, and tells itself where that is wrong.** `failed_call` stays at each place that fails, as what is given has to be checked there all the same, which a `NULL` would leave to who asks, and a `NULL` says already that a module stands there.
+- **Nine functions walk the parts of a type, not 20.** The others treat a result, a length or an argument in a way of its own, or make a type of the parts. `part_value` is new: the value of an argument, or the length of an array.
+- **`wrong_expr` asks also whether its function is marked as wrong**, which the end of a build holds to an error: what a closure lets go untold is told of by its place later.
 
 ## Declined
 
