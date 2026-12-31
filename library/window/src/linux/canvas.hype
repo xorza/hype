@@ -82,7 +82,7 @@ impl Canvas {
                     i32.from(size.height),
                     i32.from(size.width) * 4,
                     ARGB8888,
-                )
+                )?
                 listener.listen(buffer)
                 let picture = Picture(buffer:, size:, is_held: true)
                 if mem.replace(&mut sheet.picture, Some(picture.move())) is Some(earlier) {
@@ -131,8 +131,10 @@ impl Canvas {
                 let access = system.PROT_READ | system.PROT_WRITE
                 let at = system.mmap(None, room, access, system.MAP_SHARED, file, 0)
                 if at.address() != system.MAP_FAILED {
-                    let pool = self.shm.create_pool(file, i32.from(room))
-                    sheet = Some(Sheet(memory: Memory(at:, len: room), pool:, picture: None))
+                    let memory = Memory(at:, len: room)
+                    if self.shm.create_pool(file, i32.from(room)) is Ok(pool) {
+                        sheet = Some(Sheet(memory: memory.move(), pool:, picture: None))
+                    }
                 }
             }
             // Both ends have the memory still.

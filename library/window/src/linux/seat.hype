@@ -99,7 +99,7 @@ impl Seat {
         unsafe {
             match event {
                 .WlSeat(event: .Capabilities(capabilities), ..) =>
-                    self.equip(*capabilities, globals, inbox),
+                    self.equip(*capabilities, globals, inbox)?,
                 .WlKeyboard(event:, ..) => {
                     if *event is .Key(serial:, ..) {
                         self.serial = serial
@@ -150,39 +150,45 @@ impl Seat {
 
     /// Takes what was plugged in and gives up what is gone. What the seat has besides is there from the first call on, as all
     /// globals are known by then.
-    unsafe fn equip(self: &mut Self, capabilities: u32, globals: &Globals, inbox: &mut Inbox) {
+    unsafe fn equip(
+        self: &mut Self,
+        capabilities: u32,
+        globals: &Globals,
+        inbox: &mut Inbox,
+    ) -> Result<(), OutOfMemory> {
         unsafe {
             if capabilities & WL_SEAT_CAPABILITY_KEYBOARD == 0 {
                 self.end_keyboard(inbox)
             } else if self.keyboard is None {
-                let object = self.object.get_keyboard()
+                let object = self.object.get_keyboard()?
                 self.listener.listen(object)
                 self.keyboard = Some(Keyboard.new(self.heap, object))
             }
             if capabilities & WL_SEAT_CAPABILITY_POINTER == 0 {
                 self.end_mouse(inbox)
             } else if self.mouse is None {
-                let object = self.object.get_pointer()
+                let object = self.object.get_pointer()?
                 self.listener.listen(object)
-                self.mouse = Some(Mouse.new(object, globals))
+                self.mouse = Some(Mouse.new(object, globals)?)
             }
             if capabilities & WL_SEAT_CAPABILITY_TOUCH == 0 {
                 self.end_touch(inbox)
             } else if self.touch is None {
-                let object = self.object.get_touch()
+                let object = self.object.get_touch()?
                 self.listener.listen(object)
                 self.touch = Some(Touch.new(self.heap, object))
             }
             if self.text_input is None && globals.text_inputs is Some(inputs) {
-                let object = inputs.get_text_input(self.object)
+                let object = inputs.get_text_input(self.object)?
                 self.listener.listen(object)
                 self.text_input = Some(TextInput.new(self.heap, object))
             }
             if self.data is None && globals.data_devices is Some(manager) {
-                let device = manager.get_data_device(self.object)
+                let device = manager.get_data_device(self.object)?
                 self.data = Some(DataDevice.new(self.heap, self.listener, manager, device))
             }
         }
+        Ok(())
     }
 
     /// The window is closed.

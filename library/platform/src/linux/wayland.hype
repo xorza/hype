@@ -169,9 +169,9 @@ pub fn some(interface: &wl_interface) -> Option<*wl_interface> {
     Some(interface)
 }
 
-/// The object a request made: there is none only where the machine has no memory left.
-pub fn made(proxy: Option<*mut u8>) -> *mut u8 {
-    proxy else { panic("libwayland has no memory for an object") }
+/// The object a request made. There is none only where no memory is left, and then the compositor was asked for nothing.
+pub fn made(proxy: Option<*mut u8>) -> Result<*mut u8, OutOfMemory> {
+    Ok(proxy else { fail OutOfMemory() })
 }
 
 /// The kind that `listen` gave the object of an event to its dispatcher.
@@ -196,26 +196,38 @@ export unsafe fn data_of(proxy: *mut u8) -> Option<*mut u8> {
 }
 
 /// An object for the global `name` of the registry, of the newest version that both ends know, where it has `version`.
-export unsafe fn bind<T: Object>(registry: WlRegistry, name: u32, version: u32) -> T {
+export unsafe fn bind<T: Object>(
+    registry: WlRegistry,
+    name: u32,
+    version: u32,
+) -> Result<T, OutOfMemory> {
     let interface = T.interface()
     let version = min(version, T.version_max())
     unsafe {
-        T.from_proxy(
-            made(
-                wl_proxy_marshal_flags(
-                    registry.proxy,
-                    0,
-                    some(interface),
-                    version,
-                    0,
-                    name,
-                    interface.name,
-                    version,
-                    0_u32,
-                ),
+        Ok(
+            T.from_proxy(
+                made(
+                    wl_proxy_marshal_flags(
+                        registry.proxy,
+                        0,
+                        some(interface),
+                        version,
+                        0,
+                        name,
+                        interface.name,
+                        version,
+                        0_u32,
+                    ),
+                )?,
             ),
         )
     }
+}
+
+test "a request that makes no object is told of as a lack of memory" {
+    assert(made(None) is Err(_))
+    let proxy: *mut u8 = ptr.from_address(16) else { unreachable() }
+    assert(made(Some(proxy)) is Ok(at) && at.address() == 16)
 }
 
 test "the word of an argument is read as each type" {

@@ -85,33 +85,23 @@ impl Toplevel {
         Ok(unsafe {
             let title = name_of(heap, options.title)?
             let app = name_of(heap, options.app)?
-            let surface = globals.compositor().create_surface()
+            let surface = globals.compositor().create_surface()?
             let shared = SharedSurface.new(display, surface) catch _ {
                 surface.destroy()
                 fail OutOfMemory()
             }
             listener.listen(surface)
-            let xdg_surface = globals.wm_base().get_xdg_surface(surface)
+            let xdg_surface = globals.wm_base().get_xdg_surface(surface) catch why {
+                SharedSurface.release(shared)
+                fail why
+            }
             listener.listen(xdg_surface)
-            let toplevel = xdg_surface.get_toplevel()
+            let toplevel = xdg_surface.get_toplevel() catch why {
+                xdg_surface.destroy()
+                SharedSurface.release(shared)
+                fail why
+            }
             listener.listen(toplevel)
-            let decoration = match globals.decorations {
-                Some(decorations) => {
-                    let decoration = decorations.get_toplevel_decoration(toplevel)
-                    listener.listen(decoration)
-                    decoration.set_mode(ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE)
-                    Some(decoration)
-                },
-                None => None,
-            }
-            let fractional = match globals.viewporter, globals.fractional_scales {
-                Some(viewporter), Some(scales) => {
-                    let scale = scales.get_fractional_scale(surface)
-                    listener.listen(scale)
-                    Some(Fractional(viewport: viewporter.get_viewport(surface), scale:))
-                },
-                _, _ => None,
-            }
             mut window = Toplevel(
                 id:,
                 heap:,
@@ -123,13 +113,13 @@ impl Toplevel {
                 text_area: None,
                 xdg_surface:,
                 toplevel:,
-                decoration:,
+                decoration: None,
                 kit: BarKit.of(globals),
-                is_bar_ours: decoration is None,
+                is_bar_ours: globals.decorations is None,
                 bar: None,
                 can: Abilities(maximize: true, minimize: true),
                 least: Extent.of(options.size_min),
-                fractional:,
+                fractional: None,
                 shape: Shape.new(Extent.of(options.size)),
                 is_free: true,
                 state: WindowState(),
@@ -140,6 +130,10 @@ impl Toplevel {
                 frame: None,
                 turn: None,
             )
+            window.equip(globals) catch why {
+                window.move().close()
+                fail why
+            }
             toplevel.set_title(title.as_str().as_bytes().as_ptr())
             if !options.app.is_empty() {
                 toplevel.set_app_id(app.as_str().as_bytes().as_ptr())
@@ -149,6 +143,28 @@ impl Toplevel {
             surface.commit()
             window.move()
         })
+    }
+
+    /// Has the desktop draw the window's frame and tell its scale, where it can.
+    unsafe fn equip(self: &mut Self, globals: &Globals) -> Result<(), OutOfMemory> {
+        unsafe {
+            if globals.decorations is Some(decorations) {
+                let decoration = decorations.get_toplevel_decoration(self.toplevel)?
+                self.decoration = Some(decoration)
+                self.listener.listen(decoration)
+                decoration.set_mode(ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE)
+            }
+            if globals.viewporter is Some(viewporter) && globals.fractional_scales is Some(scales) {
+                let viewport = viewporter.get_viewport(self.surface)?
+                let scale = scales.get_fractional_scale(self.surface) catch why {
+                    viewport.destroy()
+                    fail why
+                }
+                self.listener.listen(scale)
+                self.fractional = Some(Fractional(viewport:, scale:))
+            }
+        }
+        Ok(())
     }
 
     /// Takes the window away. Its surface stays while somebody presents to it.
@@ -288,7 +304,10 @@ impl Toplevel {
                     self.is_bar_ours = mode != ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE,
                 .XdgToplevel(event: .Close, ..) => news.is_close_asked = true,
                 .XdgSurface(event: .Configure(serial), ..) => {
-                    self.settle_bar()
+                    if &mut self.bar is Some(bar) {
+                        bar.set_state(self.is_active, self.state.is_maximized, self.can)
+                    }
+                    self.limit()
                     self.shape.settle(self.is_free, self.bar_height())
                     self.serial = Some(serial)
                     self.is_configured = true
@@ -300,10 +319,10 @@ impl Toplevel {
         Ok(())
     }
 
-    /// Has a title bar where one is needed, as the desktop now has the window.
-    unsafe fn settle_bar(self: &mut Self) {
+    /// Has a title bar where one is needed.
+    unsafe fn make_bar(self: &mut Self) -> Result<(), OutOfMemory> {
         if self.is_bar_ours && self.bar is None && self.kit is Some(kit) {
-            self.bar = Some(unsafe {
+            mut bar = unsafe {
                 TitleBar.new(
                     self.heap,
                     kit,
@@ -311,13 +330,12 @@ impl Toplevel {
                     self.surface,
                     self.xdg_surface,
                     self.toplevel,
-                )
-            })
-        }
-        if &mut self.bar is Some(bar) {
+                )?
+            }
             bar.set_state(self.is_active, self.state.is_maximized, self.can)
+            self.bar = Some(bar.move())
         }
-        unsafe { self.limit() }
+        Ok(())
     }
 
     /// How much of the window the program does not draw.
@@ -410,12 +428,13 @@ impl Toplevel {
                     fractional.viewport.set_destination(extent.width, extent.height),
                 None => self.surface.set_buffer_scale(i32.from(self.shape.scale())),
             }
+            self.make_bar()?
             let is_hidden = self.bar_height() == 0
             if &mut self.bar is Some(bar) {
                 bar.show(extent, self.shape.scale(), is_hidden)?
             }
             if self.frame is None {
-                let frame = self.surface.frame()
+                let frame = self.surface.frame()?
                 self.listener.listen(frame)
                 self.frame = Some(frame)
             }
@@ -429,20 +448,25 @@ impl Toplevel {
     }
 
     /// The program was told to draw, before which it had presented `before`. Where it presented nothing, what `prepare` asked goes out here.
-    pub unsafe fn end_draw(self: &mut Self, before: u64, display: WlDisplay) {
+    pub unsafe fn end_draw(
+        self: &mut Self,
+        before: u64,
+        display: WlDisplay,
+    ) -> Result<(), OutOfMemory> {
         if self.pictures() != before {
-            return
+            return Ok(())
         }
         unsafe {
             self.surface.commit()
             // The compositor wants no next picture of a window that never had one. So that the program asks no faster than it is
             // heard, this one draws again once the compositor has done what it was asked.
             if before == 0 && self.turn is None {
-                let turn = display.sync()
+                let turn = display.sync()?
                 self.listener.listen(turn)
                 self.turn = Some(turn)
             }
         }
+        Ok(())
     }
 }
 

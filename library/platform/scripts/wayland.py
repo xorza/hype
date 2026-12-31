@@ -152,8 +152,8 @@ def request(message, interface, listed):
     call = f"wl_proxy_marshal_flags(self.proxy, {message.opcode}, {table_of}, wl_proxy_get_version(self.proxy), {flags}{arguments})"
     says = f"    /// Since version {message.since}.\n" if message.since > 1 and not message.is_destructor else ""
     if made:
-        body = f"unsafe {{ {camel(made)}(proxy: made({call})) }}"
-        return f"{says}    export unsafe fn {plain(message.name)}(self: Self{''.join(params)}) -> {camel(made)} {{\n        {body}\n    }}\n"
+        body = f"unsafe {{ Ok({camel(made)}(proxy: made({call})?)) }}"
+        return f"{says}    export unsafe fn {plain(message.name)}(self: Self{''.join(params)}) -> Result<{camel(made)}, OutOfMemory> {{\n        {body}\n    }}\n"
     body = f"unsafe {{ {call} }}.drop()"
     if message.is_destructor and message.since > 1:
         old = "wl_proxy_destroy(self.proxy)"

@@ -72,7 +72,10 @@ unsafe fn new_session(heap: Heap) -> Result<MacWindows, OutOfMemory> {
         let application = (shared.call)(class("NSApplication\0"), shared.name)
         let state: *mut State = room(heap)?
         let info: *mut u8 = state.cast()
-        let alarm = loop_alarm.open(info, woken)
+        let alarm = loop_alarm.open(info, woken) catch why {
+            end_room(heap, state)
+            fail why
+        }
         let waker = Waker.new(heap, Alarm(number: alarm)) catch _ {
             end_room(heap, state)
             fail OutOfMemory()

@@ -115,7 +115,7 @@ impl DataDevice {
     /// Gives `text` to the other programs. By `serial` the compositor knows that the person did something here.
     pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) -> Result<(), OutOfMemory> {
         unsafe {
-            let source = self.manager.create_data_source()
+            let source = self.manager.create_data_source()?
             self.listener.listen(source)
             self.clipboard.give(text, source, self.object, serial)?
         }

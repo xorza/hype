@@ -11,14 +11,14 @@ use platform.macos.objective_c.Id
 
 /// Has `rung` called on the first thread with `info`, once for all that raise it before that. It gives the number by which the others are
 /// called.
-pub unsafe fn open(info: *mut u8, rung: extern fn(*mut u8)) -> isize {
+pub unsafe fn open(info: *mut u8, rung: extern fn(*mut u8)) -> Result<isize, OutOfMemory> {
     unsafe {
         let source = CFRunLoopSourceCreate(Id(), 0, &CFRunLoopSourceContext(info:, perform: rung))
         if source.number == 0 {
-            panic("no memory for a source of the loop")
+            fail OutOfMemory()
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes)
-        isize.from(source.number)
+        Ok(isize.from(source.number))
     }
 }
 

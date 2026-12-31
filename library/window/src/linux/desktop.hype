@@ -217,13 +217,17 @@ impl State {
                 wayland.wl_display_disconnect(display)
                 fail OutOfMemory()
             }
+            let registry = WlDisplay(proxy: display).get_registry() catch why {
+                SharedDisplay.release(shared_display)
+                fail why
+            }
             let made = State.held(heap, raised.move()) catch _ {
+                registry.destroy()
                 SharedDisplay.release(shared_display)
                 fail OutOfMemory()
             }
             let (room: state, waker:) = made.move()
             let listener = Listener(dispatcher: dispatch, session: state.cast())
-            let registry = WlDisplay(proxy: display).get_registry()
             listener.listen(registry)
             state.write(
                 State(
@@ -279,17 +283,20 @@ impl State {
                     let interface = text(interface)
                     if interface == "wl_output" {
                         if version >= OUTPUT_VERSION_MIN {
-                            let object: WlOutput = bind(object, name, version)
+                            let object: WlOutput = bind(object, name, version)?
                             self.listener.listen(object)
-                            self.monitors.add(object, name)?
+                            self.monitors.add(object, name) catch why {
+                                object.release()
+                                fail why
+                            }
                         }
                     } else if interface == "wl_seat" {
                         if self.seat is None && version >= SEAT_VERSION_MIN {
-                            let object: WlSeat = bind(object, name, version)
+                            let object: WlSeat = bind(object, name, version)?
                             self.seat = Some(Seat.new(self.heap, self.listener, object, name))
                         }
                     } else {
-                        self.globals.add(&self.listener, object, name, interface, version)
+                        self.globals.add(&self.listener, object, name, interface, version)?
                     }
                 },
                 .WlRegistry(event: .GlobalRemove(name), ..) => {
@@ -422,7 +429,7 @@ impl LinuxWindows {
             turn(self, &.Redraw(id))
             // The program may have closed it.
             if (*self.state).windows.iter_mut().find(|it| it.id == id) is Some(window) {
-                window.end_draw(before, WlDisplay(proxy: (*self.state).display))
+                window.end_draw(before, WlDisplay(proxy: (*self.state).display))?
             }
         }
         Ok(())
@@ -440,7 +447,17 @@ impl Windows for LinuxWindows {
                     }
                     (*self.state).inbox.check()?
                     let event = (*self.state).inbox.next() else { break }
-                    if event is .Redraw(id) { self.draw(id, turn)? } else { turn(self, &event) }
+                    if event is .Redraw(id) {
+                        self.draw(id, turn) catch _ {
+                            // It is drawn once there is memory, by the next `run`.
+                            if (*self.state).windows.iter().any(|it| it.id == id) {
+                                (*self.state).inbox.news_mut(id).pace.demand()
+                            }
+                            fail .OutOfMemory
+                        }
+                    } else {
+                        turn(self, &event)
+                    }
                 }
                 wait(self.state, |state| state.inbox.has_event())?
             }
@@ -682,7 +699,7 @@ impl Windows for LinuxWindows {
             state.exported = None
             let exported = match state.globals.exporter {
                 Some(exporter) => {
-                    let exported = exporter.export_toplevel(surface)
+                    let exported = exporter.export_toplevel(surface)?
                     state.listener.listen(exported)
                     Some(exported)
                 },

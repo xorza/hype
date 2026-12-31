@@ -36,9 +36,17 @@ struct Scrolled {
 }
 
 impl Mouse {
-    pub unsafe fn new(object: WlPointer, globals: &Globals) -> Mouse {
-        let shapes = globals.cursor_shapes.map(|shapes| unsafe { shapes.get_pointer(object) })
-        Mouse(object:, shapes:, over: None, scrolled: Scrolled())
+    /// It ends `object` where there is no memory.
+    pub unsafe fn new(object: WlPointer, globals: &Globals) -> Result<Mouse, OutOfMemory> {
+        mut mouse = Mouse(object:, shapes: None, over: None, scrolled: Scrolled())
+        if globals.cursor_shapes is Some(shapes) {
+            let device = unsafe { shapes.get_pointer(object) } catch why {
+                unsafe { object.release() }
+                fail why
+            }
+            mouse.shapes = Some(device)
+        }
+        Ok(mouse.move())
     }
 
     pub unsafe fn end(self: Self, inbox: &mut Inbox) {

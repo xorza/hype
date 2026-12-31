@@ -88,11 +88,22 @@ impl BarKit {
         )
     }
 
-    unsafe fn part(self: &Self, parent: WlSurface) -> Part {
+    unsafe fn part(self: &Self, parent: WlSurface) -> Result<Part, OutOfMemory> {
         unsafe {
-            let surface = self.compositor.create_surface()
-            let viewport = self.viewporter.map(|viewporter| viewporter.get_viewport(surface))
-            Part(surface:, place: self.subcompositor.get_subsurface(surface, parent), viewport:)
+            let surface = self.compositor.create_surface()?
+            let place = self.subcompositor.get_subsurface(surface, parent) catch why {
+                surface.destroy()
+                fail why
+            }
+            mut part = Part(surface:, place:, viewport: None)
+            if self.viewporter is Some(viewporter) {
+                let viewport = viewporter.get_viewport(surface) catch why {
+                    part.end()
+                    fail why
+                }
+                part.viewport = Some(viewport)
+            }
+            Ok(part)
         }
     }
 }
@@ -126,11 +137,14 @@ impl TitleBar {
         content: WlSurface,
         window: XdgSurface,
         toplevel: XdgToplevel,
-    ) -> TitleBar {
-        unsafe {
-            let bar = kit.part(content)
+    ) -> Result<TitleBar, OutOfMemory> {
+        Ok(unsafe {
+            let bar = kit.part(content)?
             bar.place.set_position(0, -BAR_HEIGHT)
-            let part = kit.part(content)
+            let part = kit.part(content) catch why {
+                bar.end()
+                fail why
+            }
             let edge = match part.viewport {
                 Some(viewport) => {
                     // All that is seen of a window lies above it.
@@ -161,7 +175,7 @@ impl TitleBar {
                 held: None,
                 last_press: None,
             )
-        }
+        })
     }
 
     pub unsafe fn end(self: &Self) {
