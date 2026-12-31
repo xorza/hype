@@ -27,3 +27,8 @@ The order is the user's choice:
 ## Postponed
 
 - **An earlier `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's. It waits for a release: it needs an earlier `hype` that is kept, and the compiler's source could then use only what that one knows of the language.
+- **Executables of `hype` to download**, which CI builds on each system.
+- **Documentation made from a package**, in Markdown, of what it exports.
+- **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value that must be closed.
+- **VS Code starts `hype lsp`**, as Zed does.
+- **LLDB shows an enum right, with no script.** By its source it may take the wrong tag where that is not the first field, not tried. By a form that gdb reads too, one of its own for a `dSYM`, a script that comes with `hype`, or a change of LLDB.
