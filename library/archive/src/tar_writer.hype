@@ -1,11 +1,18 @@
 use core.alloc.Alloc
+use core.mem.replace
 use entry.{Entry, is_ascii}
 use std.time.Time
 use tar.extended.write_line
 use tar.head.{BLOCK, Head, Kind, filling_of}
 
 /// Writes a tar as POSIX has it, which every program reads. The same entries give the same bytes, as nothing is said of who made it, where or when.
-export struct TarWriter<A: Alloc = Heap> { alloc: A, out: Vec<u8, A> }
+export struct TarWriter<A: Alloc = Heap> {
+    alloc: A,
+    out: Vec<u8, A>,
+    /// Of the last file, how many bytes are to come and how many zeros then.
+    left: u64,
+    filling: usize,
+}
 
 /// What a head has no room for is told in lines before it.
 comptime NAME_MAX: usize = 100
@@ -13,13 +20,20 @@ comptime NUMBER_MAX: u64 = (1 << 33) - 1
 
 impl<A: Alloc + Copy> TarWriter<A> {
     export fn new(alloc: A) -> TarWriter<A> {
-        TarWriter(alloc:, out: Vec.new(alloc))
+        TarWriter(alloc:, out: Vec.new(alloc), left: 0, filling: 0)
     }
 
     /// Puts a file of these bytes behind the others. A folder and a link have none. A name is of one byte or more, with no zero, and only a folder's may end
     /// with a `/`. Nothing else is asked of it, though a program that unpacks may well refuse one that leads out of its folder.
     export fn add<B: Alloc>(self: &mut Self, entry: &Entry<B>, bytes: &[u8]) {
-        assert(entry.kind is .File || bytes.is_empty())
+        self.begin(entry, u64.from(bytes.len()))
+        self.write(bytes)
+    }
+
+    /// As `add`, of a file whose `size` bytes come by `write`, all of them before the next file and the end.
+    export fn begin<B: Alloc>(self: &mut Self, entry: &Entry<B>, size: u64) {
+        assert(self.left == 0)
+        assert(entry.kind is .File || size == 0)
         let (kind:, link:) = match &entry.kind {
             .File => (kind: Kind.File, link: ""),
             .Folder => (kind: .Folder, link: ""),
@@ -38,10 +52,9 @@ impl<A: Alloc + Copy> TarWriter<A> {
         } else {
             assert(kind is .Folder)
         }
-        let size = u64.from(bytes.len())
         let lines = lines_of(self.alloc, &name, link, size, entry.modified)
         if !lines.is_empty() {
-            self.put(
+            self.start(
                 Head(
                     kind: .More(.Lines),
                     name: cut(self.alloc, "././@PaxHeader"),
@@ -50,10 +63,11 @@ impl<A: Alloc + Copy> TarWriter<A> {
                     modified_s: 0,
                     is_program: false,
                 ),
-                &lines,
+                u64.from(lines.len()),
             )
+            self.write(&lines)
         }
-        self.put(
+        self.start(
             Head(
                 kind:,
                 name: cut(self.alloc, &name),
@@ -62,23 +76,38 @@ impl<A: Alloc + Copy> TarWriter<A> {
                 modified_s: if has_room(entry.modified) { entry.modified.unix_s() } else { 0 },
                 is_program: entry.is_program || kind is .Folder | .Link,
             ),
-            bytes,
+            size,
         )
     }
 
-    /// The whole, with its end.
+    /// The next bytes of the file that was begun, and no more than are to come.
+    export fn write(self: &mut Self, bytes: &[u8]) {
+        assert(u64.from(bytes.len()) <= self.left)
+        self.left -= u64.from(bytes.len())
+        self.out.push_all(bytes)
+        if self.left == 0 {
+            self.out.resize(self.out.len() + self.filling, 0)
+            self.filling = 0
+        }
+    }
+
+    /// What was written since the last call, for a program that passes on a tar that is not to be in memory as a whole.
+    export fn take(self: &mut Self) -> Vec<u8, A> {
+        replace(&mut self.out, Vec.new(self.alloc))
+    }
+
+    /// The whole with its end, or what `take` has not given of it.
     export fn finish(self: Self) -> Vec<u8, A> {
+        assert(self.left == 0)
         mut out = self.out.move()
         out.resize(out.len() + 2 * BLOCK, 0)
         out.move()
     }
 
-    fn put(self: &mut Self, head: Head<A>, bytes: &[u8]) {
-        let filling = usize.from(filling_of(u64.from(bytes.len())))
-        self.out.reserve(BLOCK + bytes.len() + filling)
+    fn start(self: &mut Self, head: Head<A>, size: u64) {
         head.write(&mut self.out)
-        self.out.push_all(bytes)
-        self.out.resize(self.out.len() + filling, 0)
+        self.left = size
+        self.filling = usize.from(filling_of(size))
     }
 }
 

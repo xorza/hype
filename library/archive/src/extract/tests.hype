@@ -161,12 +161,12 @@ test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(),
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
         mut writer = ZipWriter.new(heap, *method)
         let folder: EntryKind = .Folder
-        writer.add(&Entry(name: String.from(heap, "d"), kind: folder.move()), &[])
-        writer.add(
-            &Entry(name: String.from(heap, "d/a"), modified: Time.from_unix(1_000_000_001, 0)),
-            "text text text text text text".as_bytes(),
-        )
-        writer.add(&Entry(name: String.from(heap, "b/run"), is_program: true), &[])
+        let folder = Entry(name: String.from(heap, "d"), kind: folder.move())
+        assert(writer.add(&folder, &[]) == Ok(()))
+        let file = Entry(name: String.from(heap, "d/a"), modified: Time.from_unix(1_000_000_001, 0))
+        assert(writer.add(&file, "text text text text text text".as_bytes()) == Ok(()))
+        let program = Entry(name: String.from(heap, "b/run"), is_program: true)
+        assert(writer.add(&program, &[]) == Ok(()))
         let bytes = writer.move().finish()
         let folder = fresh(heap, "zip")
         let folder = folder.as_str()
@@ -194,6 +194,27 @@ test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(),
         assert(names(heap, "build/extract/zip")?.as_str() == "")
     }
     Fs.remove_all(heap, "build/extract/zip")
+}
+
+test "a file of a zip that is not what was packed ends it, and is not written as a whole" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    mut writer = ZipWriter.new(heap, .Stored)
+    for name in &["a", "b", "c"] {
+        let entry = Entry(name: String.from(heap, *name))
+        assert(writer.add(&entry, "text".as_bytes()) == Ok(()))
+    }
+    mut bytes = writer.move().finish()
+    // Of `b`, behind the head of `a`, its name, its time, its 4 bytes and as much of its own.
+    let at = 2_usize * (30 + 1 + 9) + 4
+    assert(bytes[at] == 0x74)
+    bytes[at] = 0x54
+    let folder = fresh(heap, "wrong")
+    assert(extract(heap, &bytes, &folder, LIMITS) == Err(.Archive(.WrongChecksum)))
+    assert(text(heap, &folder, "a")?.as_str() == "text")
+    assert(text(heap, &folder, "b")?.as_str() == "")
+    assert(text(heap, &folder, "c") is Err(.NotFound))
+    Fs.remove_all(heap, &folder)
 }
 
 test "a tar makes no more than it may" fn{Fs}(heap: Heap) -> Result<(), IoError> {

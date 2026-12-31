@@ -6,6 +6,7 @@ use core.alloc.Alloc
 use entry.{Entry, EntryKind, text_of, without_end}
 use zip.end.End
 use zip.listed.{LINK_MAX, Listed}
+use zip_file.{ZipFile, error_of}
 
 /// A zip in memory. Its directory is read as it is opened, and each file as it is asked for.
 export struct Zip<A: Alloc = Heap> {
@@ -116,15 +117,7 @@ impl<A: Alloc + Copy> Zip<A> {
             .Deflate => Format.Raw.unpack(alloc, packed, len),
             .Zstd => zstd.unpack(alloc, packed, len),
         }
-        let unpacked = unpacked.move() catch why {
-            match why {
-                .Malformed(at) => fail .Malformed(u64.from(data) + at),
-                .WrongChecksum => fail .WrongChecksum,
-                // It ends before its bytes do, or gives more than was said.
-                .CutShort | .TooLarge => fail .Malformed(u64.from(data)),
-                _ => fail .Unsupported(.Method),
-            }
-        }
+        let unpacked = unpacked.move() catch why { fail error_of(why, u64.from(data)) }
         if unpacked.len() != len {
             fail .Malformed(u64.from(data))
         }
@@ -134,5 +127,17 @@ impl<A: Alloc + Copy> Zip<A> {
             fail .WrongChecksum
         }
         Ok(unpacked.move())
+    }
+
+    /// What `read` gives, piece by piece. Where one by zstd says that more than `window_max` of its last bytes have to be kept, it is an error.
+    export fn file<B: Alloc + Copy>(
+        self: &Self,
+        alloc: B,
+        nth: usize,
+        window_max: usize,
+    ) -> ZipFile<B> from inner(self) {
+        let (listed:, data:) = self.files[nth]
+        let packed = &self.bytes[data..data + usize.from(listed.packed_len)]
+        ZipFile.new(alloc, &listed, packed, data, window_max)
     }
 }

@@ -166,10 +166,22 @@ test "what is written is what was read, and what Python writes" fn(heap: Heap) {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
         mut writer = TarWriter.new(heap)
+        mut by_pieces = TarWriter.new(heap)
+        mut taken = Vec<u8>.new(heap)
         for (entry:, bytes:) in entries(heap, &bytes).iter() {
             writer.add(entry, bytes)
+            by_pieces.begin(entry, u64.from(bytes.len()))
+            for nth in 0..(bytes.len() + 699) / 700 {
+                by_pieces.write(&bytes[nth * 700..min((nth + 1) * 700, bytes.len())])
+                let some = by_pieces.take()
+                // Heads stand before the first alone, and what fills a block behind the last.
+                assert(nth == 0 || some.len() <= 700 + 511)
+                taken.push_all(&some)
+            }
         }
+        taken.push_all(&by_pieces.move().finish())
         let written = writer.move().finish()
+        assert(taken == written)
         assert(told(heap, &written, 1_000).as_str() == case.told)
         if case.name == "Python, pax" {
             // Which has more zeros behind the end.
@@ -260,9 +272,9 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     for (entry:, bytes:) in read.iter() {
         as_tar.add(entry, bytes)
         // A zip has each name once, and nothing that is the same as another.
-        if !(entry.kind is .SameAs(_)) && names.insert(String.from(heap, entry.name.as_str())) {
-            as_zip.add(entry, bytes)
-        }
+        let is_put = !(entry.kind is .SameAs(_)) &&
+            names.insert(String.from(heap, entry.name.as_str()))
+        assert((as_zip.add(entry, bytes) is Ok(_)) == is_put)
     }
     assert(told(heap, &as_tar.move().finish(), 1 << 20).as_str() == whole.as_str())
     let as_zip = as_zip.move().finish()

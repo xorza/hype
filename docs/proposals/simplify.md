@@ -2,7 +2,7 @@
 
 What is left to do of an audit of 2026-12-29, in which every decision of the language and its tools was held to the code at `87c34493`, 354,000 lines in Hype. Every item is decided. [`DESIGN.md`](../DESIGN.md) states the rules of the language as they will be, with their reasons and what was refused. This file says what changes for them, and holds the decisions that are of the tools and the library.
 
-It is carried out together with the reviews of the [C compiler](../reviews/bootstrap-c.md) and of the [library](../reviews/library.md), and the [order](#order) here is that of all three.
+It is carried out together with the review of the [C compiler](../reviews/bootstrap-c.md), and the [order](#order) here is that of both.
 
 An item leaves this file when it lands. A missing number is of one that was refused or is done. Counts are by search, so near and not exact.
 
@@ -32,13 +32,13 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## Order
 
-This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
+This is the one order of two documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), and a bare number an item of this file.
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
 Two parts are left, 9a and 9b, which share no source file:
 
-- **The library**: L15; then 21 and the rest of 32.
+- **The library**: 21 and the rest of 32.
 - **The insides of the C compiler**: C9 to C17, which keep what it does.
 
 ## Looked at, and to stay

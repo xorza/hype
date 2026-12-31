@@ -73,10 +73,10 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
                 is_program: entry.is_program,
                 modified: entry.modified,
             )
-            zip.add(&copy, &entries[*place].bytes)
+            zip.add(&copy, &entries[*place].bytes) catch why { panic("${why}") }
         } else {
             places.insert(String.from(heap, name), nth)
-            zip.add(entry, &value.bytes)
+            zip.add(entry, &value.bytes) catch why { panic("${why}") }
         }
     }
     write(as_tar, &tar.move().finish())?

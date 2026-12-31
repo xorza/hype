@@ -65,6 +65,7 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **A search takes a character or a text, by one trait, `Pattern`**, and a condition has a name of its own, `find_where(|c| c.is_ascii_digit())`. The trait says what is looked for and one search reads both: a result depends on `self` alone, so it cannot give a character's bytes in a buffer it is handed.
   - Refused: a closure under the same name, which the compiler does not take where a trait is asked for.
 - **A text is split into parts of itself, as they are asked for, with no memory.** `""` split by `,` is one empty part: there is one more than there are commas. Splitting by an empty text is a panic, as Zig has it.
+  - Refused: `rsplit_once`. Who looks for the last mark takes what is after it, or all where there is none, and `rfind` says that in fewer words.
 - **A line ends at `\n` or `\r\n`, and one at the end of the text opens no line.**
 - **White space is Unicode's 25 characters for `trim` and `split_whitespace`**, as in Rust and Go, and `trim_ascii` is for a format that names its own, source code among them. They are written out in the code: a table and its script are more than the list.
   - Cost: two, and who reads a format has to choose.

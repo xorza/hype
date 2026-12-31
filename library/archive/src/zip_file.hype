@@ -1,0 +1,113 @@
+use archive_error.ArchiveError
+use compress.crc32.Crc32
+use compress.{deflate, zstd}
+use compress.step.Step
+use compress.unpack_error.UnpackError
+use core.alloc.Alloc
+use zip.listed.Listed
+
+/// A file of a zip that is unpacked piece by piece, so that it takes no room as a whole.
+export struct ZipFile<A: Alloc = Heap> {
+    unpacker: Unpacker<A>,
+    /// Of what is packed, what was not read yet, where all of it begins in the zip, and how much was read.
+    packed: &[u8],
+    data: u64,
+    read: u64,
+    /// Whether what was packed may end where it was read to.
+    is_done: bool,
+    /// How many bytes are to come, and the sum of those that came.
+    left: u64,
+    sum: Crc32,
+    listed_sum: u32,
+    failed: Option<ArchiveError>,
+}
+
+enum Unpacker<A: Alloc = Heap> {
+    Stored,
+    Deflate(unpacker: deflate.Unpacker<A>),
+    Zstd(unpacker: zstd.Unpacker<A>),
+}
+
+impl<A: Alloc + Copy> ZipFile<A> {
+    pub fn new(
+        alloc: A,
+        listed: &Listed,
+        packed: &[u8],
+        data: usize,
+        window_max: usize,
+    ) -> ZipFile<A> from packed {
+        let unpacker = match listed.packing {
+            .Stored => Unpacker<A>.Stored,
+            .Deflate => .Deflate(deflate.Unpacker.new(alloc, .Raw)),
+            .Zstd => .Zstd(zstd.Unpacker.new(alloc, window_max)),
+        }
+        ZipFile(
+            is_done: unpacker is .Stored,
+            unpacker: unpacker.move(),
+            packed:,
+            data: u64.from(data),
+            read: 0,
+            left: listed.len,
+            sum: Crc32.new(),
+            listed_sum: listed.sum,
+            failed: None,
+        )
+    }
+
+    /// The next of its bytes, which may be none while more are to come, or `None` behind the last. Those that are the last are given once all are known to be
+    /// what was packed, and an error is given by each call from there on.
+    export fn next(self: &mut Self) -> Result<Option<&[u8]>, ArchiveError> {
+        if self.failed is Some(why) {
+            fail why
+        }
+        if self.packed.is_empty() && self.is_done {
+            if self.left > 0 {
+                fail failed(&mut self.failed, .Malformed(self.data))
+            }
+            if self.sum.finish() != self.listed_sum {
+                fail failed(&mut self.failed, .WrongChecksum)
+            }
+            return Ok(None)
+        }
+        let step = match &mut self.unpacker {
+            .Stored => Ok(Step(read: self.packed.len(), bytes: self.packed, is_done: true)),
+            .Deflate(unpacker) => unpacker.step(self.packed),
+            .Zstd(unpacker) => unpacker.step(self.packed),
+        }
+        let step = step.move() catch why { fail failed(&mut self.failed, error_of(why, self.data)) }
+        if step.read == 0 && step.bytes.is_empty() {
+            // It has more behind its end, or ends before its bytes do.
+            let at = if self.is_done { self.read } else { 0 }
+            fail failed(&mut self.failed, .Malformed(self.data + at))
+        }
+        if u64.from(step.bytes.len()) > self.left {
+            fail failed(&mut self.failed, .Malformed(self.data))
+        }
+        self.packed = &self.packed[step.read..]
+        self.read += u64.from(step.read)
+        self.is_done = step.is_done
+        self.left -= u64.from(step.bytes.len())
+        self.sum.add(step.bytes)
+        if self.left == 0 && self.sum.finish() != self.listed_sum {
+            fail failed(&mut self.failed, .WrongChecksum)
+        }
+        Ok(Some(step.bytes))
+    }
+}
+
+fn failed(place: &mut Option<ArchiveError>, why: ArchiveError) -> ArchiveError {
+    *place = Some(why)
+    why
+}
+
+/// What is wrong with what is packed from `data` on, of which it was said how much it gives.
+pub fn error_of(why: UnpackError, data: u64) -> ArchiveError {
+    match why {
+        .Malformed(at) => .Malformed(data + at),
+        .WrongChecksum => .WrongChecksum,
+        // It ends before its bytes do, or gives more than was said.
+        .CutShort | .TooLarge => .Malformed(data),
+        .WindowTooLarge(_) => .TooLarge,
+        _ => .Unsupported(.Method),
+    }
+}

@@ -17,6 +17,7 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
   - Refused: Go's table of P-384, 207 KB in each program, for a signature in [0.1 ms and not in 0.6](../../docs/research/2026-12-27-crypto-measured.md).
   - Cost: that time, for each connection to a server whose certificate is of P-384.
 - **A signature of ECDSA is hedged**, made of the key, of the digest and of new random bytes, as [Go's](https://pkg.go.dev/crypto/ecdsa#SignASN1) is, so a random source that fails gives no key away. `sign_deterministic` is there for who needs the same signature twice.
+- **ECDSA by a fixed number is told the hash by name**, as both paddings of RSA are, so a signature names its hash in one way.
 - **RSA signs and verifies, by keys of 2048 to 8192 bits with two primes of the same length**, as [*ring*](https://docs.rs/ring/latest/ring/signature/struct.RsaKeyPair.html).
   - Refused: encryption, which TLS 1.2 without forward secrecy alone uses, and the making of keys, for which no protocol here asks.
 - **A key of RSA that is of no primes tells so as it signs**, with `None`, as each signature is verified before it is given out.

@@ -97,7 +97,7 @@ impl Extractor {
     }
 }
 
-fn close{Fs}(file: Option<NewFile>) {
+pub fn close{Fs}(file: Option<NewFile>) {
     if file is Some(file) {
         file.move().close()
     }

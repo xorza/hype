@@ -3,7 +3,10 @@
 Files in one file, in safe code.
 
 - **One package for all formats**, as `Entry` is of each. It is not a part of `hype.compress`: that is bytes to bytes, and most of what is decided here is what a hostile name may do.
-- **All of it but `extract` and `Extractor` goes from memory to memory.** Those two have the effect `Fs`, which a program allows by `allow_effects: (Fs: ["hype.archive"])` in its manifest. `TarReader` takes what comes piece by piece, so a tar of any size is read. A zip is read from its end, so it is in memory as a whole.
+- **All of it but `extract` and `Extractor` goes from memory to memory.** Those two have the effect `Fs`, which a program allows by `allow_effects: (Fs: ["hype.archive"])` in its manifest. `TarReader` takes what comes piece by piece, so a tar of any size is read. A zip is read from its end, so it is in memory as a whole, and a file of it is unpacked by pieces where it is asked for by `Zip.file`.
+- **A `TarWriter` gives what it has by `take`**, and a file goes in by `begin` and `write`, so a tar of any size is written too. Its size is said first, as the head has it.
+  - Refused: a place to write to that the writer is given, which would need an effect, or a function of the program that is called back.
+- **`ZipWriter.add` gives an error for what comes of the data**: a name twice, a name or a link that is too long, and an entry that is the same as another, as a tar may have them all. A name that `Entry` does not allow is a mistake of the program.
 - **What two programs would read as two archives is an error**, where one of them would have to be right. By such, a program that checks an archive and one that unpacks it [see other files](../../docs/research/2026-12-26-sqlite-watch-folders-archives.md#archives).
 - **A name, and where a link leads, is UTF-8 of one byte or more with no zero**, made by `text_of` alone. Another one is an error, as the file does not say in which coding it is.
 - **Of the rights, only whether it is a program is kept**, and the time. Owners, `setuid` and what others may write are not.
@@ -32,6 +35,7 @@ By the [format of PKWARE](https://pkware.cachefly.net/webdocs/casestudies/APPNOT
   - Refused: to refuse every stored file with its sizes behind it, which some programs write.
 - **`open` takes `files_max`**, as each entry may be a link, whose text is unpacked to give it.
 - **A file is named by where it is in the directory**, `zip.read(heap, nth, bytes_max)`, and `find` gives that of a name.
+- **The last bytes of a file by pieces come once its sum is right**, so whoever writes them as they come never has a whole file that is wrong. `extract` does so.
 - **Stored, Deflate and zstd are read.** Another method, a password and a zip in several parts are `Unsupported`, for the whole zip, so that nobody unpacks half of one. xz, which a zip may have too, waits for one that has it.
 - **A name without the mark that it is UTF-8 is taken for it where it can be.** Else the one that Info-ZIP has beside it counts. Where that one differs from a first name that can be read, the file has two names, which is an error.
 - **A time is that of Unix, then that of Windows, and then that of a clock**, which is taken for UTC, as the format does not say where the clock was.

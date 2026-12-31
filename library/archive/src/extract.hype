@@ -2,7 +2,7 @@
 
 use extract.tree.Tree
 use extract_error.ExtractError
-use extractor.Extractor
+use extractor.{Extractor, close}
 use std.fs.Fs
 use zip.Zip
 
@@ -57,17 +57,22 @@ fn extract_zip{Fs}(
     }
     for nth in 0..zip.entries().len() {
         let entry = &zip.entries()[nth]
-        // Its bytes come first, as one that holds nothing is whole at once.
-        let bytes = if entry.kind is .File {
-            zip.read(heap, nth, usize.from(entry.size))?
-        } else {
-            Vec.new(heap)
-        }
-        if tree.add(entry)? is Some(file) {
-            if file.move().write(&bytes)? is Some(file) {
-                file.move().close()
+        mut file = tree.add(entry)?
+        if entry.kind is .File {
+            mut held = zip.file(heap, nth, limits.window_max)
+            loop {
+                let next = held.next() catch why {
+                    close(file.move())
+                    fail .Archive(why)
+                }
+                let bytes = next else { break }
+                file = match file.move() {
+                    Some(file) => file.move().write(bytes)?,
+                    None => None,
+                }
             }
         }
+        close(file.move())
     }
     tree.move().end()
 }

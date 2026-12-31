@@ -23,6 +23,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **What a draw needs beside its root is given as it is recorded**, `pass.give(&[…])`, in memory of the commands that ends with them.
 - **What fails as commands are recorded is told by their submission**, as in [WebGPU](https://www.w3.org/TR/webgpu/#errors-and-debugging) and Metal: memory that is full is all that can, and a `?` at each draw would say nothing more. Once the device refuses a submission it takes no other, as the later ones count on it.
 - **Several threads work with one `Device`, and each records `Commands` of its own.** They run on the GPU in the order of the list that is submitted, whichever thread was done first.
+- **What is recorded does not hold its device**, which stands beside it: a struct has one lifetime for its references, so a `DrawPass` could not lend a recording that has one.
 - **One large pass is recorded by several threads into secondary command buffers**, `commands.draw_pass_in_parts`, and what they draw is in the order of their numbers. Metal has only that.
   - Refused: a pass that is suspended and goes on in other commands, all of which have to be submitted in one call with nothing between them.
 - **A device has all that the library and its shaders may use, or is passed over** (`features.hype`): most of it is in each Vulkan 1.4, and the rest in each GPU of a computer. A limit is the least that 1.4 promises, a constant, and more is a panic on every machine.

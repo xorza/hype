@@ -4,6 +4,7 @@ use compress.effort.Effort
 use compress.zstd
 use core.alloc.Alloc
 use entry.{Entry, without_end}
+use std.log.logged.Logged
 use zip.listed.LINK_MAX
 use zip.written.{Written, write_end}
 
@@ -16,6 +17,31 @@ export enum ZipMethod {
     Deflate(effort: Effort),
     /// Smaller and faster, and read by few others so far.
     Zstd(effort: Effort),
+}
+
+/// Why an entry is not put in a zip.
+@non_exhaustive
+@derive(Copy, Eq, Logged)
+export enum ZipAddError {
+    /// An earlier entry has this name.
+    NameTaken,
+    /// It has more than 65,535 bytes, of which one is the `/` of a folder.
+    NameTooLong,
+    /// Where a link leads has more than 4,096 bytes.
+    LinkTooLong,
+    /// It is the same as an earlier one, which a zip cannot say: the bytes of that one are to be put in again.
+    SameAs,
+}
+
+impl Show for ZipAddError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .NameTaken => "the zip has an entry of this name",
+            .NameTooLong => "the name is longer than a zip has room for",
+            .LinkTooLong => "the link leads to a longer path than any is",
+            .SameAs => "a zip has no entry that is the same as another",
+        })
+    }
 }
 
 /// Writes a zip. The same entries give the same bytes, as nothing is said of who made it, where or when.
@@ -39,30 +65,43 @@ impl<A: Alloc + Copy> ZipWriter<A> {
         )
     }
 
-    /// Puts a file of these bytes behind the others. A folder and a link have none, and a zip has nothing that is the same as another. A name is of one
-    /// byte or more, up to 65,534, with no zero, stands in it once, and only a folder's may end with a `/`. Where a link leads is of one byte or more, up to
-    /// 4,096, with no zero. A time is kept to the second from 1901 to 2038, and
-    /// to two of them from 1980 to 2107.
-    export fn add<B: Alloc>(self: &mut Self, entry: &Entry<B>, bytes: &[u8]) {
+    /// Puts a file of these bytes behind the others. A folder and a link have none. A name, and where a link leads, is of one byte or more with no zero, and
+    /// only a folder's name may end with a `/`. A time is kept to the second from 1901 to 2038, and to two of them from 1980 to 2107. An error leaves the zip
+    /// as it was.
+    export fn add<B: Alloc>(
+        self: &mut Self,
+        entry: &Entry<B>,
+        bytes: &[u8],
+    ) -> Result<(), ZipAddError> {
         assert(entry.kind is .File || bytes.is_empty())
         let name = entry.name.as_str()
         assert(!name.contains('\0'))
         let stem = without_end(name)
         assert(!stem.is_empty())
         assert(entry.kind is .Folder || stem.len() == name.len())
-        let is_new = self.names.insert(String.from(self.alloc, stem))
-        assert(is_new)
         // What it is, and what who owns it may do and all others.
         let (held:, mode:) = match &entry.kind {
             .File => (held: bytes, mode: if entry.is_program { 0o100755_u64 } else { 0o100644 }),
             .Folder => (held: bytes, mode: 0o040755),
             .Link(to) => {
                 assert(!to.is_empty())
-                assert(to.len() <= LINK_MAX)
                 assert(!to.as_str().contains('\0'))
+                if to.len() > LINK_MAX {
+                    fail .LinkTooLong
+                }
                 (held: to.as_str().as_bytes(), mode: 0o120777)
             },
-            .SameAs(_) => panic("a zip has no file that is the same as another"),
+            .SameAs(_) => fail .SameAs,
+        }
+        mut whole_name = String.from(self.alloc, stem)
+        if entry.kind is .Folder && stem != "/" {
+            whole_name.append("/")
+        }
+        if whole_name.len() > 0xffff {
+            fail .NameTooLong
+        }
+        if !self.names.insert(String.from(self.alloc, stem)) {
+            fail .NameTaken
         }
         let packed = match self.method {
             .Stored => None,
@@ -75,11 +114,6 @@ impl<A: Alloc + Copy> ZipWriter<A> {
             method = packed.method
             data = &packed.bytes
         }
-        mut whole_name = String.from(self.alloc, stem)
-        if entry.kind is .Folder && stem != "/" {
-            whole_name.append("/")
-        }
-        assert(whole_name.len() <= 0xffff)
         mut sum = Crc32.new()
         sum.add(held)
         let written = Written(
@@ -95,6 +129,7 @@ impl<A: Alloc + Copy> ZipWriter<A> {
         written.write_head(&mut self.out)
         self.out.push_all(data)
         written.write_listed(&mut self.directory)
+        Ok(())
     }
 
     /// The whole, with its directory.

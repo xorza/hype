@@ -34,7 +34,7 @@ test "an archive is written and read on an arena, of entries that lie on the hea
 
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Fast)] {
         mut writer = ZipWriter.new(&arena, *method)
-        writer.add(&entry, bytes)
+        assert(writer.add(&entry, bytes) == Ok(()))
         let packed: Vec<u8, &Arena> = writer.move().finish()
         let zip = Zip.open(&arena, &packed, 10) catch _ { panic("it was written here") }
         assert(zip.find(&entry.name) == Some(0))
