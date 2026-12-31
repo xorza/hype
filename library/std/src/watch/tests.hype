@@ -4,6 +4,8 @@
 
 use channel.Channel
 use clock.{Clock, Duration, Instant}
+use core.alloc.Alloc
+use core.failing_alloc.FailingAlloc
 use core.io_error.IoError
 use core.ordered_map.OrderedMap
 use core.path.join
@@ -778,4 +780,137 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(
         assert(told.as_str() == "a Created")
     }
     Ok(())
+}
+
+/// What happens on the disk, where a watch is told of it, and what it says of that.
+struct Scene { acts: &[Act], asked: &[(path: &Str, place: Where)], wanted: &Str }
+
+/// Has a tree of `top` told by `scenes` what happened, with each block that it asks for refused in turn. What failed is
+/// done once more, and it says as much then as if there had been no error: `wanted` for each.
+fn lacking{Watches}(heap: Heap, only: Option<&Str>, scenes: &[Scene]) {
+    FailingAlloc.each(heap, |alloc| {
+        let disk = Disk.new(heap)?
+        for path in &["top/dir", "top/dir/in"] {
+            disk.put(*path, .Folder, 0)?
+        }
+        for path in &["top/a", "top/dir/b", "top/dir/in/c"] {
+            disk.put(*path, .File, 1)?
+        }
+        // So many that some of what is new is known and some has no memory for it, as a node of the map is full.
+        for nth in 0..5_u32 {
+            disk.put(&String.from(heap, "top/z${nth}")?, .File, 1)?
+        }
+        mut has_lacked = false
+        with Watches = OnDisk(disk: &disk) {
+            mut tree = Tree.new(alloc, "top", only, &[], 100)?
+            // Nothing happens before the watch starts.
+            let none: Array<Act, 0> = []
+            let start = Scene(acts: &none, asked: &[(path: "", place: .AllBelow)], wanted: "")
+            for nth in 0..=scenes.len() {
+                let scene = if nth == 0 { &start } else { &scenes[nth - 1] }
+                for act in scene.acts {
+                    disk.act(act)?
+                }
+                for (path:, place:) in scene.asked {
+                    if tree.ask(*path, *place) is Err(_) {
+                        has_lacked = true
+                        tree.ask(*path, *place)?.drop()
+                    }
+                }
+                if tree.compare(Watches, 7) is Err(why) {
+                    assert(why == .OutOfMemory)
+                    has_lacked = true
+                    if tree.compare(Watches, 7) is Err(why) {
+                        // It has none from there on.
+                        assert(why == .OutOfMemory)
+                        fail OutOfMemory()
+                    }
+                }
+                mut told = String.new(heap)
+                for change in tree.changes() {
+                    told.append("${change.path} ${change.kind} ")?
+                }
+                assert(told.as_str() == scene.wanted)
+                tree.are_told()
+            }
+        }
+        if has_lacked {
+            fail OutOfMemory()
+        }
+        Ok(())
+    })
+}
+
+test "what a watch found is told after it had no memory for it" fn{Watches}(heap: Heap) {
+    lacking(
+        heap,
+        None,
+        &[
+            Scene(
+                acts: &[
+                    .Remove("top/a"),
+                    .Write(path: "top/dir/b", size: 2),
+                    .Folder("top/new"),
+                    .Folder("top/new/in"),
+                    .File(path: "top/new/x", size: 0),
+                    .File(path: "top/new/in/y", size: 0),
+                ],
+                asked: &[
+                    (path: "a", place: .Itself),
+                    (path: "dir/b", place: .Itself),
+                    (path: "new", place: .Itself),
+                    (path: "new/x", place: .Itself),
+                ],
+                wanted:
+                    "a Removed dir/b Changed new Created new/in Created new/in/y Created new/x Created ",
+            ),
+            // A folder in the place of another, one that goes with all in it, and one that is shut.
+            Scene(
+                acts: &[
+                    .Remove("top/dir/in/c"),
+                    .Remove("top/dir/in"),
+                    .Move(from: "top/new/in", to: "top/dir/in"),
+                    .Move(from: "top/new/in/y", to: "top/dir/in/y"),
+                    .Trouble(path: "top/new", trouble: Some(.Unlisted)),
+                ],
+                asked: &[
+                    (path: "dir/in", place: .AllBelow),
+                    (path: "new/in", place: .Itself),
+                    (path: "new", place: .AllBelow),
+                ],
+                wanted:
+                    "dir/in/c Removed dir/in/y Created new Unreadable(permission denied) new/in Removed new/in/y Removed ",
+            ),
+            Scene(
+                acts: &[.Remove("top")],
+                asked: &[(path: "", place: .Itself)],
+                wanted:
+                    "dir Removed dir/b Removed dir/in Removed dir/in/y Removed new Removed new/x Removed z0 Removed z1 Removed z2 Removed z3 Removed z4 Removed ",
+            ),
+        ],
+    )
+}
+
+test "what became of a file is told after there was no memory for it" fn{Watches}(heap: Heap) {
+    lacking(
+        heap,
+        Some("a"),
+        &[
+            Scene(
+                acts: &[.Write(path: "top/a", size: 2)],
+                asked: &[(path: "a", place: .Itself)],
+                wanted: "a Changed ",
+            ),
+            Scene(
+                acts: &[.Trouble(path: "top", trouble: Some(.Unlisted))],
+                asked: &[(path: "", place: .AllBelow)],
+                wanted: "a Unreadable(permission denied) ",
+            ),
+            Scene(
+                acts: &[.Trouble(path: "top", trouble: None), .Remove("top/a")],
+                asked: &[(path: "", place: .AllBelow)],
+                wanted: "a Removed ",
+            ),
+        ],
+    )
 }
