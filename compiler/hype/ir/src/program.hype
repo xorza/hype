@@ -18,6 +18,7 @@ use search.Searcher
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
+use share.Sharer
 use signature.check_signatures
 use std.threads.Threads
 use thread.Threader
@@ -89,6 +90,7 @@ struct Worker {
     threader: Threader,
     searcher: Searcher,
     hoister: Hoister,
+    sharer: Sharer,
     inliner: Inliner,
     /// The function that is made, and one to write it into anew. They grow as they are written, so one that is
     /// kept is a copy.
@@ -166,6 +168,7 @@ fn workers(steps: Steps) -> Vec<Worker> {
                 threader: Threader.new(heap),
                 searcher: Searcher.new(heap),
                 hoister: Hoister.new(heap),
+                sharer: Sharer.new(heap),
                 inliner: Inliner.new(heap),
                 work: Function.new(heap),
                 next: Function.new(heap),
@@ -471,6 +474,9 @@ fn finish(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mu
     }
     if is_changed {
         *function = worker.work.fitted(steps.heap)
+    }
+    if worker.sharer.share(steps.heap, function) {
+        steps.hold("share", instance, &mut worker.builder.leaves, function, .Finished)
     }
 }
 

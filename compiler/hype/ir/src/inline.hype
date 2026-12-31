@@ -356,6 +356,13 @@ impl Inliner {
         for nth in 0..given.len() {
             self.now[given.start() + nth] = ValueId.new(first + nth)
         }
+        // Its slots end with it, wherever the address of one went.
+        for id in callee.slots.ids() {
+            let slot = Op.Slot(shift.slot(id))
+            let at = out.insts.push(Inst(op: slot, class: .Word, origin: call_origin))
+            let ends = Op.Fresh(at:, size: callee.slots[id].size)
+            out.insts.push(Inst(op: ends, class: .Nothing, origin: call_origin)).drop()
+        }
     }
 }
 
@@ -405,13 +412,13 @@ fn copy_marks(
 /// A variable whose home is by the values and the slots as they are in the function it goes to.
 fn placed(now: &Vec<ValueId>, variable: Variable, shift: Shift) -> Variable {
     mut variable = variable
-    if variable.home is Some(Home(base:, offset:)) {
+    if variable.home is Some(Home(base:, offset:, is_from_start:)) {
         let base = match base {
             .Slot(slot) => Base.Slot(shift.slot(slot)),
             .Value(value) => .Value(now[value.index()]),
             .Name(_) => base,
         }
-        variable.home = Some(Home(base:, offset:))
+        variable.home = Some(Home(base:, offset:, is_from_start:))
     }
     variable
 }

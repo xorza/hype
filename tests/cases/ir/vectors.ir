@@ -1,12 +1,11 @@
 main.main
-    s0: 32 align 4
-    s1: 64 align 8
-    s2: 2 align 1
-    s3: 2 align 1
-    ; words in s0
-    ; longs in s1
+    s0: 64 align 8
+    s1: 2 align 1
+    ; words in s0, where marked
+    ; longs in s0, where marked
 b0:
     Store[i32](s0, 1)
+    ; words = home
     Store[i32](s0 + 4, 2)
     Store[i32](s0 + 8, 3)
     Store[i32](s0 + 12, 4)
@@ -17,25 +16,28 @@ b0:
     v17: v128 = Load[v128](s0)
     v18: v128 = Load[v128](s0 + 16)
     v20: v128, v21: v128 = Call main.sum(v17, v18, v17, v18)
-    Store[word](s1, 1)
-    Store[word](s1 + 8, 2)
-    Store[word](s1 + 16, 3)
-    Store[word](s1 + 24, 4)
-    Store[word](s1 + 32, 5)
-    Store[word](s1 + 40, 6)
-    Store[word](s1 + 48, 7)
-    Store[word](s1 + 56, 8)
-    v31: v128 = Load[v128](s1)
-    v32: v128 = Load[v128](s1 + 16)
-    v33: v128 = Load[v128](s1 + 32)
-    v34: v128 = Load[v128](s1 + 48)
+    ; words = gone
+    Store[word](s0, 1)
+    ; longs = home
+    Store[word](s0 + 8, 2)
+    Store[word](s0 + 16, 3)
+    Store[word](s0 + 24, 4)
+    Store[word](s0 + 32, 5)
+    Store[word](s0 + 40, 6)
+    Store[word](s0 + 48, 7)
+    Store[word](s0 + 56, 8)
+    v31: v128 = Load[v128](s0)
+    v32: v128 = Load[v128](s0 + 16)
+    v33: v128 = Load[v128](s0 + 32)
+    v34: v128 = Load[v128](s0 + 48)
     v36: v128, v37: v128, v38: v128, v39: v128 = Call main.wide(v31, v32, v33, v34, v31, v32, v33, v34)
-    Store[u8](s2, 1)
-    Store[u8](s2 + 1, 2)
-    Store[u8](s3, 3)
-    Store[u8](s3 + 1, 4)
-    v46: v128 = Load[v16](s2)
-    v47: v128 = Load[v16](s3)
+    ; longs = gone
+    Store[u8](s0, 1)
+    Store[u8](s0 + 1, 2)
+    Store[u8](s1, 3)
+    Store[u8](s1 + 1, 4)
+    v46: v128 = Load[v16](s0)
+    v47: v128 = Load[v16](s1)
     v49: v128 = Call main.narrow(v46, v47)
     v50: v128 = Splat[i8](3)
     ; bytes = v50

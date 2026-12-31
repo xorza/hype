@@ -11,6 +11,7 @@ use sema.value.panic_kind.PanicKind
 use sema.value.un_op.mul_add
 use simplify.{float_ty, swapped, turned}
 use syntax.number_type.U64
+use variable.Home
 
 /// How a run ended.
 @derive(Eq)
@@ -30,20 +31,30 @@ pub struct Called { pub callee: Callee, pub args: Vec<u64> }
 pub struct Trace {
     pub ended: Ended,
     pub calls: Vec<Called>,
-    /// What a debugger shows at each call, of every variable in turn: `None` for what is gone. No test
-    /// has a variable of more than a word, or one with a home.
-    pub shown: Vec<Option<u64>>,
+    /// What a debugger shows at each call, of each byte of every variable in turn.
+    pub shown: Vec<Byte>,
+}
+
+/// What a debugger shows of a byte.
+@derive(Copy, Eq)
+pub enum Byte {
+    Is(byte: u8),
+    /// It is shown, and nothing wrote it.
+    Any,
+    Gone,
 }
 
 impl Trace {
-    /// Whether a run of the function does the same once that is changed, and shows the same of what is
-    /// not gone.
+    /// Whether a run of the function does the same once that is changed, and shows the same of what was
+    /// written and is not gone.
     pub fn is_kept_by(self: &Self, changed: &Self) -> bool {
         self.ended == changed.ended &&
             self.calls == changed.calls &&
             self.shown.len() == changed.shown.len() &&
             (0..self.shown.len()).all(|nth| {
-                changed.shown[nth] is None || changed.shown[nth] == self.shown[nth]
+                let was = self.shown[nth]
+                let now = changed.shown[nth]
+                now is .Gone || was is .Any || now == was
             })
     }
 }
@@ -65,14 +76,29 @@ pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
         slots.push(start)
         end = start + slot.size
     }
+    mut now = Vec<Now>.new(heap)
+    mut variables = Vec<usize>.new(heap)
+    for variable in &function.variables {
+        variables.push(now.len())
+        for _ in 0..variable.told() {
+            now.push(
+                if variable.home is Some(Home(is_from_start: true, ..)) {
+                    Now.Home
+                } else {
+                    Now.Gone
+                },
+            )
+        }
+    }
     mut run = Running(
         function:,
         values: Vec.filled(heap, function.insts.len(), 0),
         slots: slots.move(),
-        frame: Vec.filled(heap, usize.from(end - FRAME), 0),
+        frame: Vec.filled(heap, usize.from(end - FRAME), Byte.Any),
         calls: Vec.new(heap),
         given: Vec.from_slice(heap, given),
-        now: Vec.filled(heap, function.variables.len(), None),
+        variables: variables.move(),
+        now: now.move(),
         shown: Vec.new(heap),
     )
     let ended = run.blocks(heap)
@@ -86,14 +112,23 @@ struct Running {
     values: Vec<u64>,
     /// Where each slot starts.
     slots: Vec<u64>,
-    frame: Vec<u8>,
+    /// What each byte of the slots holds, none of which is gone.
+    frame: Vec<Byte>,
     calls: Vec<Called>,
     /// What the way to the next block gives its parameters.
     given: Vec<u64>,
-    /// What each variable is shown as.
-    now: Vec<Option<u64>>,
-    shown: Vec<Option<u64>>,
+    /// Where the bytes of each variable start in `now`.
+    variables: Vec<usize>,
+    now: Vec<Now>,
+    shown: Vec<Byte>,
 }
+
+/// What a byte of a variable is shown as.
+@derive(Copy)
+enum Now { Home, Is(byte: u8), Gone }
+
+/// What who reads a byte that nothing wrote is given, which no test writes.
+comptime UNWRITTEN: u8 = 0xa5
 
 impl Running {
     fn blocks(self: &mut Self, heap: Heap) -> Ended {
@@ -140,14 +175,40 @@ impl Running {
             if mark.before > before {
                 return nth
             }
-            self.now[mark.variable.index()] = match mark.shown {
-                .Value(value) => Some(self.of(value)),
-                .Const(bits) => Some(bits),
-                .Nowhere => None,
-                _ => panic("the tests show no other"),
+            let start = self.variables[mark.variable.index()] + usize.from(mark.bytes.offset)
+            for nth in 0..mark.bytes.size {
+                self.now[start + usize.from(nth)] = match mark.shown {
+                    .Home => .Home,
+                    .Value(value) => .Is(u8.wrapping_from(self.of(value) >> 8 * nth)),
+                    .Const(bits) => .Is(u8.wrapping_from(bits >> 8 * nth)),
+                    .Nowhere => .Gone,
+                    _ => panic("the tests show no other"),
+                }
             }
         }
         marks.end()
+    }
+
+    /// Notes what each variable is now.
+    fn look(self: &mut Self) {
+        for id in self.function.variables.ids() {
+            let variable = self.function.variables[id]
+            let start = self.variables[id.index()]
+            for nth in 0..usize.from(variable.told()) {
+                let byte = match self.now[start + nth] {
+                    .Home => {
+                        let Home(base: .Slot(slot), offset:, ..) = (variable.home else {
+                            panic("it is shown there")
+                        }) else { panic("the tests have no other home") }
+                        let at = self.slots[slot.index()] + offset - FRAME
+                        self.frame[usize.from(at) + nth]
+                    },
+                    .Is(byte) => .Is(byte),
+                    .Gone => .Gone,
+                }
+                self.shown.push(byte)
+            }
+        }
     }
 
     /// What a list holds, for the next block or the caller.
@@ -185,7 +246,11 @@ impl Running {
                 let start = self.place(from)
                 mut bits = 0_u64
                 for nth in 0..access.bytes() {
-                    bits |= u64.from(self.frame[start + usize.from(nth)]) << 8 * nth
+                    let byte = match self.frame[start + usize.from(nth)] {
+                        .Is(byte) => byte,
+                        _ => UNWRITTEN,
+                    }
+                    bits |= u64.from(byte) << 8 * nth
                 }
                 if access.int() is Some(ty) { Ok(int.extend(ty, bits)) } else { Ok(bits) }
             },
@@ -193,7 +258,7 @@ impl Running {
                 let start = self.place(to)
                 let bits = self.of(value)
                 for nth in 0..access.bytes() {
-                    self.frame[start + usize.from(nth)] = u8.wrapping_from(bits >> 8 * nth)
+                    self.frame[start + usize.from(nth)] = .Is(u8.wrapping_from(bits >> 8 * nth))
                 }
                 Ok(0)
             },
@@ -213,9 +278,8 @@ impl Running {
             },
             .Fresh(at:, size:) => {
                 let start = self.place(Address.of(at))
-                // Some bits that no test gives, for who reads them all the same.
                 for nth in 0..usize.from(size) {
-                    self.frame[start + nth] = 0xa5
+                    self.frame[start + nth] = .Any
                 }
                 Ok(0)
             },
@@ -227,7 +291,7 @@ impl Running {
                     given.push(self.of(*value))
                 }
                 self.calls.push(Called(callee:, args: given.move()))
-                self.shown.push_all(&self.now)
+                self.look()
                 Ok(u64.from(nth))
             },
             .MulHigh(lhs:, rhs:) => Ok(self.of(lhs).mul_wide(self.of(rhs)).high),

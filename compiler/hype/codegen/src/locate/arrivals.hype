@@ -66,7 +66,7 @@ impl Arrivals {
         for cell in cells.list.ids() {
             let Cell(variable: id, has_marks:, ..) = cells.list[cell]
             let variable = function.variables[id]
-            let is_home = variable.home is Some(_)
+            let is_home = variable.home is Some(Home(is_from_start: true, ..))
             if !has_marks {
                 // One whose memory is at a value goes where that does.
                 if variable.home is Some(Home(base: .Value(_), ..)) {

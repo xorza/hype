@@ -161,7 +161,9 @@ impl Walking {
                 // It has no bytes to be anywhere, and is there all the same.
                 let place = Place.At(Address.new(.Caller, 0))
                 self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
-            } else if !has_marks && !(variable.home is Some(Home(base: .Value(_), ..)) | None) {
+            } else if !has_marks &&
+                    variable.home is Some(Home(base:, is_from_start: true, ..)) &&
+                    !(base is .Value(_)) {
                 if self.place(cell, .Home) is Some(place) {
                     self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
                 }

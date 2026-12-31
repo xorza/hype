@@ -41,6 +41,8 @@ b0:
     Call main.restored(s2)
     Fresh(s3, 80)
     Call main.second(s3, s2)
+    Fresh(s3, 80)
+    Fresh(s2, 160)
     return
 main.twice
 b0(v0: word):

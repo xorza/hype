@@ -53,6 +53,7 @@ b0:
     Call main.copied(s3, s4)
     v67: word = Call main.lends(1)
     v70: word = Call main.same(const () "")
+    Fresh(s4, 12)
     return
 main.set
 b0(v0: word, v1: word):

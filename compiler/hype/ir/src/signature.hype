@@ -417,10 +417,11 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
         assert(class == Err(.WrongResult(given)))
         let result = fault_of(heap, program, "calls_large", |function| {
             let call = call_of(function).value
-            assert(call.index() + 1 == function.insts.len())
+            // What says that a local ends is after it.
+            given = ValueId.new(call.index() + 1)
+            assert(function.insts[given].op is .Fresh(..))
             let origin = function.insts[call].origin
-            let op = Op.Given(call:, nth: 0)
-            given = function.insts.push(Inst(op:, class: .Word, origin:))
+            function.insts[given] = Inst(op: Op.Given(call:, nth: 0), class: .Word, origin:)
         })
         assert(result == Err(.NoCall(given)))
     }

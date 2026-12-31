@@ -358,6 +358,14 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
     // 24 bytes past where a value points, all of them.
     let points = [(block: 0_usize, before: 2_usize, from: 0_u64, size: 8_u64, shown: value(1))]
     case.add(40, .Through(24), None, &points)
+    // In a slot that others share: where it is said to be, and nowhere where nothing says so.
+    let shared = Home(base: .Slot(Id.new(0)), offset: 0, is_from_start: false)
+    case.add(8, .Own, Some(shared), &[])
+    let there = [
+        (block: 0_usize, before: 2_usize, from: 0_u64, size: 8_u64, shown: Shown.Home),
+        (block: 0, before: 3, from: 0, size: 8, shown: .Nowhere),
+    ]
+    case.add(8, .Own, Some(shared), &there)
 
     let locator = case.locate()
     assert(locator.variables.as_slice().iter().all(|located| located.scope is None))
@@ -379,6 +387,7 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
             whole(5, 16, 24, reg(RAX)),
             Told(variable: 6, start: 0, end: 28, from: 0, size: 0, place: nowhere),
             Told(variable: 7, start: 8, end: 21, from: 0, size: 40, place: through),
+            whole(9, 8, 12, slot),
         ],
     )
 }

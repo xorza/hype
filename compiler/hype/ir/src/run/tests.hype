@@ -7,9 +7,9 @@ use core.sync.Once
 use function.{Function, Slot}
 use hoist.Hoister
 use inline.{Facts, Finished, Going, Inliner, Made}
-use inst.{Access, Address, Cond, Op, Test, ValueId}
+use inst.{Access, Address, Cond, Op, Scaled, Test, ValueId}
 use rewrite.Rewriter
-use run.{Called, Trace, trace}
+use run.{Byte, Called, Trace, trace}
 use run.builder.Builder
 use run.random.Random
 use search.Searcher
@@ -19,11 +19,12 @@ use sema.program.instance.InstanceId
 use sema.value.bin_op.BinOp
 use sema.value.int
 use sema.value.panic_kind.PanicKind
+use share.Sharer
 use simplify.{largest_positive, needed}
 use syntax.number_type.IntType
 use target.platform.{Arch, Target}
 use thread.Threader
-use variable.{Bytes, Mark, Shown, word_variable}
+use variable.{Bytes, Home, Mark, Shown, Variable, word_variable}
 use verify.{Stage, verify}
 
 test "a run says how it ended and what it called" fn(heap: Heap) {
@@ -480,6 +481,20 @@ comptime SLOT_SIZE: usize = 24
 /// Which bytes of the slots hold something that may be read.
 comptime Written = Array<Array<bool, SLOT_SIZE>, SLOTS>
 
+/// Adds a slot of `size` bytes, and a local that it holds.
+fn add_local(function: &mut Function, size: u64) {
+    let slot = function.slots.push(Slot(size:, align: 8))
+    let local = Variable(
+        instance: Id.new(0),
+        call: None,
+        named: .Local(Id.new(slot.index())),
+        size:,
+        reach: .Own,
+        home: Some(Home(base: .Slot(slot), offset: 0)),
+    )
+    function.variables.push(local).drop()
+}
+
 /// A function that writes, copies, begins anew and reads parts of its slots, some of it on one of two ways,
 /// and calls with all that they hold in the end. It reads no byte that nothing was written to.
 fn random_memory(heap: Heap, seed: u64) -> Function {
@@ -487,7 +502,8 @@ fn random_memory(heap: Heap, seed: u64) -> Function {
     mut builder = Builder.new(heap)
     let first = builder.start(2)
     for _ in 0..SLOTS {
-        builder.function.slots.push(Slot(size: u64.from(SLOT_SIZE), align: 8)).drop()
+        // The marks of its variable are held to be well formed.
+        add_local(&mut builder.function, u64.from(SLOT_SIZE))
     }
     mut values = Vec.from(heap, [first, ValueId.new(1)])
     mut written = Array<Array<bool, 24>, 3>.filled(Array.filled(false))
@@ -533,7 +549,12 @@ fn random_writes(
     for _ in 0..2 + random.below(7) {
         let slot = random.below(SLOTS)
         let base = builder.word(.Slot(Id.new(slot)))
-        let kind = random.below(8)
+        let kind = random.below(9)
+        if kind == 8 {
+            // What a debugger shows is compared at each call.
+            builder.call(2, &[values[0]]).drop()
+            continue
+        }
         if kind < 5 {
             let accesses = [Access.U8, .I16, .U32, .Word]
             let access = accesses[random.below(4)]
@@ -551,7 +572,9 @@ fn random_writes(
             }
             continue
         }
-        let size = 4 * (1 + random.below(SLOT_SIZE / 4))
+        // A slot that begins anew does so as a whole half of the time.
+        let is_whole = random.below(2) == 0
+        let size = if is_whole { SLOT_SIZE } else { 4 * (1 + random.below(SLOT_SIZE / 4)) }
         let at = 4 * random.below((SLOT_SIZE - size) / 4 + 1)
         let to = builder.past(base, at)
         if kind == 5 {
@@ -593,6 +616,8 @@ fn random_writes(
 test "what a function reads of its memory is what it wrote there" fn(heap: Heap) {
     let data = Data.new(heap)
     mut rewriter = Rewriter.new(heap, &data)
+    mut sharer = Sharer.new(heap)
+    mut shared = 0_usize
     for seed in 0..600_u64 {
         mut function = random_memory(heap, seed)
         let held = Held.of(heap, seed, &function)
@@ -601,6 +626,127 @@ test "what a function reads of its memory is what it wrote there" fn(heap: Heap)
             rewriter.rewrite(&mut function).drop()
             held.hold(heap, &function, .Finished, "`rewrite`")
         }
+        sharer.share(heap, &mut function).drop()
+        held.hold(heap, &function, .Finished, "`rewrite` and `share`")
+        // None of its slots is a value yet.
+        mut function = random_memory(heap, seed)
+        shared += function.slots.len()
+        sharer.share(heap, &mut function).drop()
+        shared -= function.slots.len()
+        held.hold(heap, &function, .Finished, "`share`")
+    }
+    // Of 1800.
+    assert(shared == 98)
+}
+
+test "a slot that is reached by a parameter or an index alone keeps its memory" fn(heap: Heap) {
+    for is_index in &[false, true] {
+        mut builder = Builder.new(heap)
+        let first = builder.start(2)
+        for _ in 0..2_usize {
+            add_local(&mut builder.function, 8)
+        }
+        let hidden = builder.word(.Slot(Id.new(0)))
+        builder.jump(1, &[if *is_index { first } else { hidden }])
+        let param = builder.start(1)
+        let named = builder.word(.Slot(Id.new(1)))
+        builder.store(named, first)
+        let to = if *is_index {
+            let index = Some(Scaled(value: builder.word(.Slot(Id.new(0))), by: 1))
+            Address(base: builder.constant(0), index:, offset: 0)
+        } else {
+            Address.of(param)
+        }
+        let seven = builder.constant(7)
+        builder.push(.Store(access: .Word, to:, value: seven), .Nothing).drop()
+        let loaded = builder.load(named)
+        builder.give(loaded)
+        mut function = builder.function.move()
+        let held = Held.of(heap, 0, &function)
+        assert(!Sharer.new(heap).share(heap, &mut function))
+        held.hold(heap, &function, .Finished, "`share`")
+    }
+}
+
+test "a slot that is only said to end takes no memory" fn(heap: Heap) {
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    for _ in 0..2_usize {
+        add_local(&mut builder.function, 64)
+        let slot = builder.word(.Slot(Id.new(builder.function.slots.len() - 1)))
+        builder.push(.Fresh(at: slot, size: 64), .Nothing).drop()
+    }
+    builder.give(first)
+    mut function = builder.function.move()
+    assert(Sharer.new(heap).share(heap, &mut function))
+    assert(verify(heap, &function, .Finished) is Ok(_))
+    assert(function.slots.len() == 1)
+    assert(function.slots[Id.new(0)] == Slot(size: 0, align: 1))
+}
+
+test "a variable is gone once a copy goes over it" fn(heap: Heap) {
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    for _ in 0..3_usize {
+        add_local(&mut builder.function, 8)
+    }
+    let gone = builder.word(.Slot(Id.new(0)))
+    let from = builder.word(.Slot(Id.new(1)))
+    let to = builder.word(.Slot(Id.new(2)))
+    builder.store(gone, first)
+    builder.store(from, ValueId.new(1))
+    let last = builder.load(gone)
+    builder.push(.Copy(to:, from:, size: 8), .Nothing).drop()
+    builder.call(2, &[last]).drop()
+    // The two of the copy do not hold the same any more, so they lie apart, and one where the first was.
+    builder.store(from, first)
+    let copied = builder.load(to)
+    let changed = builder.load(from)
+    builder.call(2, &[copied, changed]).drop()
+    builder.give(first)
+    mut function = builder.function.move()
+    let held = Held.of(heap, 0, &function)
+    assert(Sharer.new(heap).share(heap, &mut function))
+    assert(function.slots.len() == 2)
+    held.hold(heap, &function, .Finished, "`share`")
+}
+
+test "a call is given two slots, each where another was" fn(heap: Heap) {
+    mut builder = Builder.new(heap)
+    let first = builder.start(1)
+    for size in &[24_u64, 24, 16, 16] {
+        add_local(&mut builder.function, *size)
+    }
+    // The two that are of use at once lie apart, each with one of its size.
+    let large_before = builder.word(.Slot(Id.new(0)))
+    let large = builder.word(.Slot(Id.new(1)))
+    let small_before = builder.word(.Slot(Id.new(2)))
+    let small = builder.word(.Slot(Id.new(3)))
+    builder.store(large_before, first)
+    builder.store(small_before, first)
+    let loaded = builder.word(.Load(access: .Word, from: Address.of(large_before)))
+    let last = builder.word(.Load(access: .Word, from: Address.of(small_before)))
+    let call = builder.call(3, &[small, large, loaded, last]).index() - 1
+    builder.give(first)
+    mut function = builder.function.move()
+    assert(Sharer.new(heap).share(heap, &mut function))
+    assert(verify(heap, &function, .Finished) is Ok(_))
+    assert(function.slots.len() == 2)
+    let expected = [
+        (before: loaded.index() - 1, variable: 0_usize, shown: Shown.Home),
+        (before: loaded.index(), variable: 2, shown: Shown.Home),
+        // Both are gone at the call before one is there after it.
+        (before: call, variable: 2, shown: .Nowhere),
+        (before: call, variable: 0, shown: .Nowhere),
+        (before: call + 1, variable: 3, shown: Shown.Home),
+        (before: call + 1, variable: 1, shown: Shown.Home),
+    ]
+    assert(function.marks.len() == expected.len())
+    for nth in 0..expected.len() {
+        let (before:, variable:, shown:) = expected[nth]
+        assert(function.marks[nth].before == before)
+        assert(function.marks[nth].variable.index() == variable)
+        assert(function.marks[nth].shown == shown)
     }
 }
 
@@ -828,6 +974,16 @@ fn alike_cases(heap: Heap, is_held: bool) -> Function {
     builder.function.move()
 }
 
+/// What a word is shown as, or one that is gone.
+fn shown_word(heap: Heap, word: Option<u64>) -> Vec<Byte> {
+    (0..8_u64)
+        .map(|nth| match word {
+            Some(bits) => Byte.Is(u8.wrapping_from(bits >> 8 * nth)),
+            None => Byte.Gone,
+        })
+        .collect(heap)
+}
+
 test "of the cases that one block stands for a debugger shows what none of them says" fn(
     heap: Heap,
 ) {
@@ -835,12 +991,12 @@ test "of the cases that one block stands for a debugger shows what none of them 
     let held = Held.of(heap, 0, &function)
     let shown = |function: &Function, word: u64| trace(heap, function, &[word, word]).shown
     for (word:, expected:) in &[(word: 2_u64, expected: Some(20_u64)), (word: 4, expected: None)] {
-        assert(shown(&function, *word) == Vec.from(heap, [*expected]))
+        assert(shown(&function, *word) == shown_word(heap, *expected))
     }
     assert(Searcher.new(heap).join(&mut function))
     held.hold(heap, &function, .Between, "`join`")
     for word in 1..=3_u64 {
-        assert(shown(&function, word) == Vec.from(heap, [None]))
+        assert(shown(&function, word) == shown_word(heap, None))
     }
 }
 

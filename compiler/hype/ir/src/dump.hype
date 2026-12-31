@@ -97,6 +97,9 @@ impl Dump {
         if home.offset != 0 {
             self.out.append(" + ${home.offset}")
         }
+        if !home.is_from_start {
+            self.out.append(", where marked")
+        }
         self.out.append('\n')
     }
 

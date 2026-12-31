@@ -3,7 +3,7 @@
 Only the compiler in Hype has [an optimizing backend](../../../docs/DESIGN.md#implementation). What an architecture makes of the form is [`codegen`](../codegen/AGENTS.md)'s. The numbers are [measured](../../../docs/research/2026-12-23-optimizing-backend.md).
 
 ```text
-Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, and again→ form ─search→ form → codegen
+Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, and again→ form ─hoist, search→ form ─share→ form → codegen
 ```
 
 ## What it takes for true
@@ -104,6 +104,11 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   - Refused: the same of numbers with a sign.
 - **Bytes that a program reads one by one and joins by shifts and `|` are one load**, turned around by `SwapBytes` where the first is the highest, as [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/memcombine.go) and [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/AggressiveInstCombine/AggressiveInstCombine.cpp) have it. So a word of a file or of the network needs no `unsafe` to be read as fast as by it: SHA-256, SHA-3 and ChaCha20 are [4 to 11% faster](../../../docs/research/2026-12-29-backend-measured.md#words-read-by-bytes). Only what is known to be in memory still counts, by what a load would give there, so a write between two of the bytes keeps them apart.
 - **Two shifts that turn a number are a rotation**, `x << 5 | x >> 27` of a `u32`, joined by `|`, `^` or `+`, as [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/generic.rules) has it: the hash of `tests/kernels` is 23% faster by it, and SHA-256, SHA-512, SHA-3 and ChaCha20 [25 to 30%](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Of 32 and 64 bits without a sign, which both processors rotate in a register.
+- **Slots that are never of use at once share their memory, and a copy between two that then do is left out**, as the last step of all, since what is known of memory goes by its slots. LLVM has it in [StackColoring](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/StackColoring.cpp) and `MemCpyOpt`. A check of the compiler [misses the first cache 13% less](../../../docs/research/2026-12-31-shared-slots.md), the compiler is 1% smaller, and a build takes 1.5% more cycles.
+  - A slot whose address goes nowhere is of use from where it is first named to where nothing names it later. One whose address does go elsewhere is of use up to the `Fresh` that ends it: where its local ends, or where a function that is inlined returns.
+  - A copy alone never keeps its two apart, as in the [joining of registers](https://doi.org/10.1145/872726.806984). What is written to one while the other is of use does.
+  - A debugger shows a variable only where its memory is not another's, so one is gone sooner than its scope ends.
+  - Cost: a table of bits by the square of the slots, so a function of more than 2,048 is left as it is.
 - **A choice of two values stays a jump.** Made without one it is 2.6 times as fast in a [heap sort](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) that fits the cache, and up to twice as slow in one that does not, and nothing in the program says which. Who knows adds the number that a comparison is, as `a.wrapping_sub(b) >> 63` of two below 2^63.
 - **What an innermost loop computes that is the same in each turn is taken before it, where it is costly**: a product, a quotient or what is of floats, six at the most, once a function is final, so that none that goes into another grows by it. A product that may panic goes as its two halves, and the loop tests where it stood that the higher is zero, so the panic that comes first stays first. That is [14% of a product of matrices](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed).
   - Refused: all that stays the same, as a sum or an address takes a register for the whole loop, for which GCC has [a cost](https://github.com/gcc-mirror/gcc/blob/master/gcc/tree-ssa-loop-im.cc) too.

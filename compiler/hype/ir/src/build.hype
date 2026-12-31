@@ -52,6 +52,8 @@ pub struct Builder {
     pub homes: Vec<Where>,
     /// Which locals are made in the memory of others.
     within: Within,
+    /// Whether each local may stay in memory, by its index: one that is more than a few scalars.
+    is_memory: Vec<bool>,
     /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
     blocks: Vec<Option<BlockId>>,
     /// The `Mir`'s blocks in the order they are written.
@@ -126,6 +128,7 @@ impl Builder {
             leaves: Leaves.new(heap),
             homes: Vec.new(heap),
             within: Within.new(heap),
+            is_memory: Vec.new(heap),
             blocks: Vec.new(heap),
             order: Vec.new(heap),
             waits: Vec.new(heap),
@@ -256,6 +259,7 @@ fn is_pair(program: &Program, ty: TyId) -> bool {
 
 impl Building {
     fn function(self: &mut Self) -> Result<(), Unbuilt> {
+        self.find_memory()
         match self.frame {
             Some(frame) => {
                 self.by.within.clear(self.mir)
@@ -393,8 +397,11 @@ impl Building {
                         // It may be gone since the turn before.
                         variables.mark_local(self, local, .Home)
                     }
-                    self.begin(local)
+                    if self.by.within.begins_alone(local) {
+                        self.begin(local)
+                    }
                 },
+                .StorageDead(local) => if self.by.within.is_alone(local) { self.begin(local) },
                 _ => { },
             }
         }
@@ -451,13 +458,21 @@ impl Building {
         Ok(())
     }
 
-    /// Says that the memory of a local that stays in memory holds nothing yet.
+    /// Finds the locals that may stay in memory.
+    fn find_memory(self: &mut Self) {
+        let mir = self.mir
+        self.by.is_memory.clear()
+        for local in mir.locals.ids() {
+            let ty = mir.locals[local].ty
+            self.by.is_memory.push(self.by.leaves.of(self.program, ty) is None)
+        }
+    }
+
+    /// Says that the memory of a local holds nothing yet, or nothing more.
     fn begin(self: &mut Self, local: LocalId) {
         let ty = self.mir.locals[local].ty
         let Where(base:, offset:) = self.by.homes[local.index()]
-        if self.out.insts[base].op is .Slot(_) &&
-                self.by.leaves.of(self.program, ty) is None &&
-                self.by.within.begins_alone(local) {
+        if self.by.is_memory[local.index()] && self.out.insts[base].op is .Slot(_) {
             let size = known_layout(self.program, ty).size
             let at = self.past(base, offset)
             self.push(.Fresh(at:, size:), .Nothing).drop()

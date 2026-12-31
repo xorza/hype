@@ -224,7 +224,9 @@ impl Tracker {
                     continue
                 }
             }
-            if variable.home is Some(Home(base:, offset:)) {
+            if variable.home is Some(Home(base:, offset:, is_from_start:)) {
+                // Slots share memory after the last time that a function is written anew.
+                assert(is_from_start)
                 variable.home = match base {
                     .Slot(slot) => slots[slot.index()].map(|slot| Home(base: .Slot(slot), offset:)),
                     .Value(value) =>

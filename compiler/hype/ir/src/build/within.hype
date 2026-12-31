@@ -128,6 +128,11 @@ impl Within {
         self.made_in(root).all(|other| other == nth || !has(self.begins.of(nth), other))
     }
 
+    /// Whether a local shares its memory with none.
+    pub fn is_alone(self: &Self, local: LocalId) -> bool {
+        self.member_of[local.index()] is None
+    }
+
     /// Every local has memory of its own.
     pub fn clear(self: &mut Self, mir: &Mir) {
         self.members.clear()

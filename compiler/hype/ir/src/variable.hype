@@ -20,7 +20,7 @@ export struct Variable {
     /// How many bytes it has.
     export size: u64,
     export reach: Reach,
-    /// The memory that holds what is reached first, but for what a mark says of it. `None` for no memory.
+    /// The memory that holds what is reached, but for what a mark says of it. `None` for no memory.
     export home: Option<Home>,
 }
 
@@ -43,7 +43,12 @@ export enum Reach {
 }
 
 @derive(Copy, Eq)
-export struct Home { export base: Base, export offset: u64 }
+export struct Home {
+    export base: Base,
+    export offset: u64,
+    /// Whether it is there from where the function starts, or from where a mark first says so, as one that shares its memory is.
+    export is_from_start: bool = true,
+}
 
 @derive(Copy, Eq)
 export enum Base {
