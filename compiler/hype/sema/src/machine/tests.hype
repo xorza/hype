@@ -85,7 +85,7 @@ test "a panic is where the operation is written" fn(heap: Heap) {
             "fn half(x: i64) -> i64 { 100 / x }\nfn main() {\n${*lines}\n}",
         )
         let checked = Checked.new(heap, &main)
-        let expected = Outcome.Panicked(kind: *kind, at: checked.at(*at))
+        let expected = Outcome.Panicked(kind: *kind, at: checked.at(*at), is_told: false)
         assert(checked.outcome(FUEL, CALLS_MAX) == expected)
     }
 }

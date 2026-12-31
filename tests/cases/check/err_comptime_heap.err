@@ -91,3 +91,31 @@ comptime HALF_WRITTEN = fn(heap: Heap) -> Bytes {
 src/main.hype:98:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
     comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
                                     ^^^^^^^^^^
+src/main.hype:110:10: error: computing `EMPTY` failed: NoWord
+comptime EMPTY = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+         ^^^^^
+src/main.hype:111:10: error: computing `LONG` failed: TooLong(5)
+comptime LONG = fn(heap: Heap) -> Result<usize, Wrong> { Ok(length("one")? + length("three")?) }
+         ^^^^
+src/main.hype:112:10: error: computing `CHECKED` failed: two, lines
+comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> { fail "two\nlines" }
+         ^^^^^^^
+src/main.hype:113:38: error: the error a `comptime` value's function returns is printed, and `Unshown` has no impl of `Show`
+comptime UNSHOWN = fn(heap: Heap) -> Result<usize, Unshown> { fail Unshown() }
+                                     ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:114:10: error: computing `PANICKED` panicked: no more
+comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
+         ^^^^^^^^
+src/main.hype:114:62: note: panicked here
+comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
+                                                             ^^^^^^^^^^^^^^^^
+src/main.hype:118:26: error: `catch` takes a `Result`, and this is `usize`
+comptime OPENED: usize = SHORT catch _ { 0 }
+                         ^^^^^
+src/main.hype:122:14: error: computing `Table.NONE` failed: NoWord
+    comptime NONE = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+             ^^^^
+note: found in the instance `Table.NONE<u8>`
+src/main.hype:123:40: error: the error a `comptime` value's function returns is printed, and `T` has no impl of `Show`
+    comptime SHOWN = fn(heap: Heap) -> Result<usize, T> { Ok(1) }
+                                       ^^^^^^^^^^^^^^^^

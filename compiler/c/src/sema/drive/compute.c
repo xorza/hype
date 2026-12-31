@@ -1,6 +1,7 @@
 #include "compute.h"
 #include "base/arena.h"
 #include "check.h"
+#include "entry.h"
 #include "finalize.h"
 #include "instantiate.h"
 #include "reach.h"
@@ -53,6 +54,10 @@ static Note stopped(const Execution *result, const char *text) {
     const Function *f = result->function;
     return note_at(f->module->syntax, span_of(i && i->at ? i->at->node : f->body->node), text);
 }
+static bool is_told(const Checked *checked, const Execution *result) {
+    const Item *item = checked->lang.items[LI_COMPTIME_FAILED];
+    return item && result->function == item->value.function;
+}
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
     const char *name = COMBINE(c->arena, "computing ", computed_name(c->arena, item), " ");
@@ -80,6 +85,12 @@ static void failed(Checker *c, Execution result) {
         }
         break;
     case PANICKED:
+        if (is_told(c->checked, &result)) {
+            problem.text = COMBINE(c->arena, name, "failed: ",
+                                   one_line(c->arena, (Text){.data = result.message.data,
+                                                             .length = result.message.length}));
+            break;
+        }
         problem.text = COMBINE(c->arena, name, "panicked: ",
                                result.trap == FINISH_PANIC
                                    ? one_line(c->arena, (Text){.data = result.message.data,
@@ -186,6 +197,11 @@ static void evaluate(Checker *c) {
         lower_body(c->checked, f, c->checked->program->arena);
     }
     const size_t first = c->syntax->problems.count;
+    Function *run = f;
+    if (!f->invalid && is_fallible(f)) {
+        run = start_fallible(c->checked, f);
+        c->function = run;
+    }
     if (f->invalid || !reach_value(c)) {
         f->invalid = true;
         if (f->origin) {
@@ -193,7 +209,7 @@ static void evaluate(Checker *c) {
         }
         return;
     }
-    const Execution result = evaluate_mir(c->checked, f, NULL);
+    const Execution result = evaluate_mir(c->checked, run, NULL);
     if (result.status != FINISHED) {
         failed(c, result);
         if (f->origin) {
@@ -202,7 +218,7 @@ static void evaluate(Checker *c) {
         f->invalid = true;
         return;
     }
-    constant->value = keep_result(c->checked, f);
+    constant->value = keep_result(c->checked, run);
     if (!constant->value) {
         f->invalid = true;
         return;

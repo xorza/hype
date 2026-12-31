@@ -46,12 +46,39 @@ pub comptime DIGITS = fn(own: Heap) -> Array<u8, 4> {
     [bytes[3], bytes[2], bytes[1], bytes[0]]
 }
 
-// A `Result` is a value too, and `?` gives its error.
+// Where the function returns a `Result` the binding holds what an `Ok` does, so `?` is written in it as anywhere.
 comptime PARSED = fn(heap: Heap) -> Result<usize, &Str> {
     let found = longest(heap, &["a", "four", "of"])?
     Ok(found + 1)
 }
-comptime NONE_LONGEST = fn(heap: Heap) -> Result<usize, &Str> { longest(heap, &[]) }
+comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> {
+    assert(longest(heap, &["one"])? == 3)
+    Ok(())
+}
+comptime WORDS_LENT = fn(heap: Heap) -> Result<&[usize], &Str> {
+    mut lengths = Vec<usize>.new(heap)
+    lengths.push(longest(heap, &["one"])?)
+    lengths.push(PARSED)
+    Ok(lengths.move().into_box().leak())
+}
+comptime MAYBE = fn(heap: Heap) -> Option<usize> { Some(longest(heap, &["to"]) catch _ { 0 }) }
+// A `Result` that no function gives by its body is a value as any other.
+comptime KEPT = parsed(false)
+
+fn parsed(is_right: bool) -> Result<u32, &Str> {
+    if is_right { Ok(1) } else { fail "not right" }
+}
+
+struct Table<T> { value: T }
+impl<T> Table<T> {
+    comptime BYTES = fn(heap: Heap) -> Result<usize, &Str> {
+        Ok(longest(heap, &["seven"])? + size_of<T>())
+    }
+    comptime ROOM: usize = Self.BYTES * 2
+    fn bytes() -> usize {
+        Self.BYTES + 100
+    }
+}
 
 fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
     mut lengths = Vec<usize>.new(heap)
@@ -191,12 +218,13 @@ fn main{Out}(heap: Heap) {
     )
     Out.print("${WIDE.len()} ${WIDE[0]} ${WIDE[1]}")
     Out.print("${*REFS.a} ${*REFS.b} ${NO_ATOMIC is None} ${OUTER.n}")
-    match PARSED {
-        Ok(longest) => Out.print(longest),
-        Err(error) => Out.print(error),
+    Out.print("${PARSED} ${size_of<Array<u8, PARSED>>()} ${WORDS_LENT[0]} ${WORDS_LENT[1]}")
+    if MAYBE is Some(length) {
+        Out.print(length)
     }
-    match NONE_LONGEST {
-        Ok(longest) => Out.print(longest),
-        Err(error) => Out.print(error),
+    Out.print("${Table<u8>.BYTES} ${Table<u64>.ROOM} ${Table<u32>.bytes()}")
+    let _ = KEPT catch error {
+        Out.print(error)
+        return
     }
 }

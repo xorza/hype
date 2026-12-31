@@ -1,8 +1,10 @@
 //! What a program starts at.
 
+use program.Program
 use program.def.DefId
 use program.instance.InstanceId
-use program.ty.TyId
+use program.ty.{DynTy, NO_THREADS, TyId}
+use program.types.{NO_ARGS, NO_ITEMS}
 use syntax.node.TestKind
 
 /// What a run starts at.
@@ -56,6 +58,18 @@ export struct Test {
 /// `shown`.
 @derive(Copy)
 pub struct StartError { pub error: TyId, pub shown: TyId }
+
+impl StartError {
+    pub fn of(program: &mut Program, error: TyId) -> StartError {
+        let show = program.lang.get(.Show) else { panic("an error is shown by it") }
+        let shown = program.types.intern(
+            .Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
+        )
+        let error = program.types.intern(.Ref(mutability: .Shared, pointee: error))
+        let shown = program.types.intern(.Ref(mutability: .Shared, pointee: shown))
+        StartError(error:, shown:)
+    }
+}
 
 /// How often a run of tests runs one.
 @derive(Copy)

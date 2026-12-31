@@ -1,6 +1,6 @@
 //! The bodies that a run starts at, which no source holds.
 
-use mir.{Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Terminator}
+use mir.{BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Terminator}
 use mir.body_builder.BodyBuilder
 use program.Program
 use program.adt.{result_variants, variant_field_ty}
@@ -77,40 +77,101 @@ pub fn of_start(program: &mut Program, started: &StartOf, env: Option<TyId>, nod
     let args = start_args(program, &mut builder, started, env, &tys, node)
     builder.call(.Instance(called), &args, result, node)
     let zero = status_of(program, 0)
-    let StartError(error:, shown:) = (started.error else {
+    let error = (started.error else {
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
         builder.push(status, .Use(value), node)
         builder.end(.Return, node)
         return finished(program, builder.move(), param_count)
     })
-
-    let tag = builder.local(program.types.intern(.Int(position(program, result_ty))))
-    let shown_ty = program.pointee(shown)
-    let error = builder.local(error)
-    let shown = builder.local(shown)
-    let unit = builder.local(program.types.intern(.Unit))
-    let (first: ok, second: err) = result_variants(program)
-    let failed = builder.block()
-    builder.push(tag, .Discriminant(result), node)
-    builder.switch_to(.Copy(tag), u64.from(ok), failed, node)
-    let value = if variant_field_ty(program, result_ty, ok, 0) == u8_ty {
-        Operand.Move(builder.part(result, .VariantField(variant: ok, field: 0)))
+    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)
+    let (first: ok, ..) = result_variants(program)
+    let given = if variant_field_ty(program, result_ty, ok, 0) == u8_ty {
+        Operand.Move(value)
     } else {
         zero
     }
-    builder.push(status, .Use(value), node)
+    builder.push(status, .Use(given), node)
     builder.end(.Return, node)
 
     builder.enter(failed)
-    let place = builder.part(result, .VariantField(variant: err, field: 0))
-    builder.push(error, .Ref(borrow: .Shared, place:), node)
-    builder.push(shown, .Erase(operand: .Copy(error), ty: shown_ty), node)
-    let main_failed = lang_callee(program, .MainFailed, NO_ARGS)
-    builder.call(main_failed, &[.Copy(shown)], unit, node)
-    builder.drop_place(place, node)
+    let unit = program.types.intern(.Unit)
+    let held = tell(program, &mut builder, result, error, .MainFailed, unit, node)
+    builder.drop_place(held, node)
     builder.push(status, .Use(status_of(program, 1)), node)
     builder.end(.Return, node)
     finished(program, builder.move(), param_count)
+}
+
+/// The body that computes a `comptime` binding whose function, `called`, returns a `Result`: it takes the
+/// heap as that does, and gives the value of the type `value_ty`. An error, `error`, is told by the library's
+/// `comptime_failed`, which does not come back.
+pub fn of_fallible(
+    program: &mut Program,
+    called: InstanceId,
+    value_ty: TyId,
+    error: StartError,
+    node: NodeId,
+) -> Mir {
+    let (result_ty:, heap_ty:) = {
+        let called_mir = program.mir(called)
+        assert(called_mir.param_count == 1)
+        (result_ty: called_mir.locals[RESULT].ty, heap_ty: called_mir.locals[Mir.param(0)].ty)
+    }
+    mut builder = BodyBuilder.new(program.heap)
+    let given = builder.local(value_ty)
+    let heap = builder.local(heap_ty)
+    let result = builder.local(result_ty)
+    builder.call(.Instance(called), &[.Move(heap)], result, node)
+    let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)
+    builder.push(given, .Use(.Move(value)), node)
+    builder.end(.Return, node)
+
+    builder.enter(failed)
+    let never = program.types.intern(.NeverTy)
+    tell(program, &mut builder, result, error, .ComptimeFailed, never, node).drop()
+    builder.end(.Return, node)
+    finished(program, builder.move(), 1)
+}
+
+/// Goes on where `result`, of the type `ty`, is an `Ok`: the place of its value, and the block that an `Err`
+/// goes to.
+fn opened(
+    program: &mut Program,
+    builder: &mut BodyBuilder,
+    result: Place,
+    ty: TyId,
+    node: NodeId,
+) -> (value: Place, failed: BlockId) {
+    let tag = builder.local(program.types.intern(.Int(position(program, ty))))
+    let (first: ok, ..) = result_variants(program)
+    let failed = builder.block()
+    builder.push(tag, .Discriminant(result), node)
+    builder.switch_to(.Copy(tag), u64.from(ok), failed, node)
+    (value: builder.part(result, .VariantField(variant: ok, field: 0)), failed:)
+}
+
+/// Gives the error of `result`, an `Err`, to the library's function `by`, which returns a `ret`: the place of
+/// the error.
+fn tell(
+    program: &mut Program,
+    builder: &mut BodyBuilder,
+    result: Place,
+    error: StartError,
+    by: LangItem,
+    ret: TyId,
+    node: NodeId,
+) -> Place {
+    let StartError(error:, shown:) = error
+    let shown_ty = program.pointee(shown)
+    let error = builder.local(error)
+    let shown = builder.local(shown)
+    let told = builder.local(ret)
+    let (second: err, ..) = result_variants(program)
+    let place = builder.part(result, .VariantField(variant: err, field: 0))
+    builder.push(error, .Ref(borrow: .Shared, place:), node)
+    builder.push(shown, .Erase(operand: .Copy(error), ty: shown_ty), node)
+    builder.call(lang_callee(program, by, NO_ARGS), &[.Copy(shown)], told, node)
+    place
 }
 
 /// What a start gives the parameters of what it calls, which are of the types `tys`. What has to be

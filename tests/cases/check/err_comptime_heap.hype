@@ -103,3 +103,29 @@ effect Log {
 fn main() {
     comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
 }
+
+// An error that the function returns is one of the compiler, by what it shows.
+@derive(Show)
+enum Wrong { NoWord, TooLong(length: usize) }
+struct Unshown { }
+fn length(word: &Str) -> Result<usize, Wrong> {
+    if word.is_empty() { fail .NoWord }
+    if word.len() > 4 { fail .TooLong(word.len()) }
+    Ok(word.len())
+}
+comptime EMPTY = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+comptime LONG = fn(heap: Heap) -> Result<usize, Wrong> { Ok(length("one")? + length("three")?) }
+comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> { fail "two\nlines" }
+comptime UNSHOWN = fn(heap: Heap) -> Result<usize, Unshown> { fail Unshown() }
+comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
+
+// The value alone is what a name of it is.
+comptime SHORT = fn(heap: Heap) -> Result<usize, Wrong> { length("one") }
+comptime OPENED: usize = SHORT catch _ { 0 }
+
+struct Table<T> { value: T }
+impl<T> Table<T> {
+    comptime NONE = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+    comptime SHOWN = fn(heap: Heap) -> Result<usize, T> { Ok(1) }
+}
+comptime ASKED = Table<u8>.NONE

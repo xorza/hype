@@ -26,6 +26,12 @@ export fn not_implemented() -> Never
 @prelude
 export fn assert(holds: bool)
 
+/// What tells of the error that the function of a `comptime` binding returned.
+@lang(comptime_failed)
+fn comptime_failed(error: &dyn Show) -> Never {
+    panic("${error}")
+}
+
 /// What an `assert` of a comparison runs where it does not hold: `place` as `panic_at` takes it.
 @lang(assert_failed_at)
 fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never {

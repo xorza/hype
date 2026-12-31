@@ -67,7 +67,12 @@ struct Frame {
 pub enum Outcome {
     /// The function called first returned.
     Returned,
-    Panicked(kind: PanicKind, at: Location),
+    Panicked(
+        kind: PanicKind,
+        at: Location,
+        /// Whether that is how the library tells of the error a `comptime` binding's function returned.
+        is_told: bool,
+    ),
     /// What no checked program does, and `unsafe` code did.
     Undefined(what: Undefined, at: Location),
     /// The program called an external function.
@@ -258,7 +263,7 @@ impl Machine {
                     Ok(()) => { },
                     Err(.Panic(kind)) => {
                         let at = node_at(program, frame, mir.nodes[nth])
-                        return Some(.Panicked(kind:, at:))
+                        return Some(.Panicked(kind:, at:, is_told: false))
                     },
                     Err(.Undefined(what)) =>
                         return Some(undefined(program, frame, mir.nodes[nth], what)),
@@ -301,20 +306,21 @@ impl Machine {
                     return Ok(.Block(next))
                 }
                 assert(bits == 0)
-                let at = match kind {
+                let (at:, is_told:) = match kind {
                     // The library's `panic` and what compares two values are where
                     // the program calls them.
                     .Message => {
                         let caller = self.panics()
-                        node_at(
-                            program,
-                            caller,
-                            program.mir(caller.instance).blocks[caller.block].node,
+                        let node = program.mir(caller.instance).blocks[caller.block].node
+                        let def = instance(program, caller.instance).def
+                        (
+                            at: node_at(program, caller, node),
+                            is_told: program.lang.get(.ComptimeFailed) == Some(def),
                         )
                     },
-                    _ => node_at(program, frame, block.node),
+                    _ => (at: node_at(program, frame, block.node), is_told: false),
                 }
-                Ok(.Ended(.Panicked(kind:, at:)))
+                Ok(.Ended(.Panicked(kind:, at:, is_told:)))
             },
             .Call(callee:, args:, dest:, next:) => {
                 let args = &mir.operands[args]

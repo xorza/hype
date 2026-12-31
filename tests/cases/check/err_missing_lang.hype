@@ -32,3 +32,7 @@ fn main() -> Result<(), i32> { Ok(()) }
 fn converted(input: Result<i32, u8>) -> Result<i32, u32> { Ok(input?) }
 
 fn shown(n: i32) { let text = "${n}" }
+
+@lang(heap)
+struct Heap { private: () }
+comptime COMPUTED = fn(heap: Heap) -> Result<i32, i32> { Ok(1) }

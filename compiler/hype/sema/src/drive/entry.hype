@@ -4,14 +4,13 @@
 use check.definition.check_body
 use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use drive.instantiate.instantiate
-use mir.{Mir, keep_mir}
-use mir.prepare.prepare
+use mir.own.{push_own, push_start, settle_own}
 use mir.start.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.Program
 use program.bench.bench_ty
 use program.closures.ClosureEffect
 use program.condition.{ALWAYS, condition_of, is_test_there}
-use program.def.{Def, DefId, DefKind, Parent}
+use program.def.DefId
 use program.entry.{Entry, StartError, Test, TestRuns, Tests}
 use program.error.lang_error.{LangError, LangUse}
 use program.goal.self_arg
@@ -22,11 +21,10 @@ use program.names.{args_ty, item_name, test_kind, test_name}
 use program.package.{PackageId, PathId}
 use program.progress.Part
 use program.signature.Signature
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TysId}
-use program.types.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS}
+use program.ty.{Arg, ArgsId, ClosureTy, TupleField, TyId}
+use program.types.NO_ARGS
 use program.used_effect.{UsedEffect, written_count, written_generic_count}
 use source.location.Location
-use syntax.node.Asyncness
 use syntax.number_type.{U32, U8}
 use types.ownership.is_must_close
 use types.solve.solve
@@ -374,22 +372,7 @@ local fn start(
     error: Option<TyId>,
     cases: Option<TyId>,
 ) -> InstanceId {
-    let error = error.map(|error| {
-        let show = program.lang.get(.Show)
-        let shown = program.types.intern(
-            .Dyn(
-                DynTy(
-                    def: show else { panic("an error is shown by it") },
-                    args: NO_ARGS,
-                    stated: NO_ITEMS,
-                    threads: NO_THREADS,
-                ),
-            ),
-        )
-        let error = program.types.intern(.Ref(mutability: .Shared, pointee: error))
-        let shown = program.types.intern(.Ref(mutability: .Shared, pointee: shown))
-        StartError(error:, shown:)
-    })
+    let error = error.map(|error| StartError.of(program, error))
     let at = program.instances[called].def
     let node = program.defs[at].node
     let cases = match cases {
@@ -486,63 +469,4 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
     let entry = push_start(program, name, at, &[], mir.move())
     let tests = runs.iter().map(|run| run.test).collect(program.heap)
     Some(Tests(tests: tests.move(), entry:))
-}
-
-/// Declares the function `name` of the compiler's own, written where `at` is, that takes
-/// `params`, returns a status and has the body `mir`.
-fn push_start(
-    program: &mut Program,
-    name: Symbol,
-    at: DefId,
-    params: &[TyId],
-    mir: Mir,
-) -> InstanceId {
-    let def = push_own(program, .Fn, name, at, .Module)
-    let params = program.types.lists.intern(params)
-    let ret = program.types.intern(.Int(U8))
-    settle_own(program, def, params, ret, .Plain, mir.move())
-}
-
-/// Declares a function of the compiler's own, written where `at` is.
-fn push_own(
-    program: &mut Program,
-    kind: DefKind,
-    name: Symbol,
-    at: DefId,
-    parent: Parent,
-) -> DefId {
-    let Def(module:, node:, ..) = program.defs[at]
-    let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
-    program.make_def(def, .Start)
-}
-
-/// Gives one its signature and its body.
-fn settle_own(
-    program: &mut Program,
-    def: DefId,
-    params: TysId,
-    ret: TyId,
-    asyncness: Asyncness,
-    mir: Mir,
-) -> InstanceId {
-    let signature = Signature(
-        params:,
-        ret:,
-        effects: NO_EFFECTS,
-        has_receiver: false,
-        safety: .Safe,
-        asyncness:,
-        arity: .Fixed,
-        result_from: program.types.result_sources.intern(&[]),
-        given: NO_POSITIONS,
-        given_params: NO_POSITIONS,
-    )
-    program.defs.signatures[def] = .Done(Ok(signature))
-    program.defs.bodies[def] = .Done(Ok(.Kept))
-    if prepare(program, &mir, def) is Err(_) {
-        panic("the body before `main` holds what is known alone")
-    }
-    let instance = program.instances.name(Instance(def:, args: NO_ARGS))
-    keep_mir(program, instance, mir.move(), signature)
-    instance
 }

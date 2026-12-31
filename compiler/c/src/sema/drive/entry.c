@@ -13,6 +13,7 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/constant.h"
 #include "sema/resolve/entry.h"
 #include "sema/resolve/lang.h"
 #include "sema/resolve/on_demand.h"
@@ -26,8 +27,9 @@
 #include "syntax/token.h"
 #include <string.h>
 
-static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name,
-                       Type result) {
+// One that `checked` does not list yet.
+static Function *begin_apart(Builder *b, Checked *checked, const Function *entry, const char *name,
+                             Type result) {
     Arena *arena = checked->program->arena;
     Function *start = NEW(arena, Function, 1);
     *start = (Function){.module = entry->module,
@@ -38,12 +40,17 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
                         .result = result,
                         .mir = NEW(arena, Mir, 1)};
     *start->mir = (Mir){0};
-    enqueue(checked, start);
     *b = (Builder){.storage = arena, .checked = checked, .mir = start->mir};
     // Where the function itself is written, as the text has nothing for what it does.
     b->at = new_expr(arena, start->node, BLOCK, result, NULL);
     (void)temporary(b, start->result);
     place(b, fresh(b));
+    return start;
+}
+static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name,
+                       Type result) {
+    Function *start = begin_apart(b, checked, entry, name, result);
+    enqueue(checked, start);
     return start;
 }
 static void status(Builder *b, Operand dest, uint64_t value) {
@@ -58,17 +65,20 @@ static void success(Builder *b, Operand dest, Operand value) {
     }
     emit(b, (Instruction){.kind = RET});
 }
-static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
+// Goes on where `result` is an `Ok`, and gives its value. An `Err` goes to `failed`.
+static Operand opened(Builder *b, Operand result, BasicBlock **failed) {
     const Record *r = record_of(result.type);
     const Operand tag = temporary(b, tag_type(r));
     emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){result}, .dest = tag.slot});
     BasicBlock *ok = fresh(b);
-    BasicBlock *err = fresh(b);
-    branch(b, tag, 0, ok, err);
+    *failed = fresh(b);
+    branch(b, tag, 0, ok, *failed);
     place(b, ok);
-    success(b, dest, project(b->storage, result, &r->members[0]));
-    place(b, err);
-    Operand error = project(b->storage, result, &r->members[1]);
+    return project(b->storage, result, &r->members[0]);
+}
+// Gives the error of `result`, an `Err`, to `failed`, a function of the library, and gives it back.
+static Operand tell(Builder *b, Operand result, Function *failed) {
+    Operand error = project(b->storage, result, &record_of(result.type)->members[1]);
     error.moving = false;
     Operand ref = temporary(b, reference_to(b->storage, SHARED_REF, error.type));
     emit_loan(b, ref, error);
@@ -77,14 +87,53 @@ static void fallible(Builder *b, Operand dest, Operand result, Function *failed)
                           .dest = shown.slot,
                           .args = (Operand[1]){ref},
                           .type = shown.type});
-    BasicBlock *drop = fresh(b);
-    emit_call(b, failed, one_argument(b, shown), temporary(b, failed->result).slot, drop);
-    place(b, drop);
+    BasicBlock *told = fresh(b);
+    emit_call(b, failed, one_argument(b, shown), temporary(b, failed->result).slot, told);
+    place(b, told);
+    return error;
+}
+static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
+    BasicBlock *err = NULL;
+    success(b, dest, opened(b, result, &err));
+    place(b, err);
+    const Operand error = tell(b, result, failed);
     BasicBlock *done = fresh(b);
     emit_end(b, error, done);
     place(b, done);
     status(b, dest, 1);
     emit(b, (Instruction){.kind = RET});
+}
+static Operand moved_temporary(Builder *b, Type type) {
+    Operand value = temporary(b, type);
+    value.moving = true;
+    return value;
+}
+Function *start_fallible(Checked *checked, Function *f) {
+    Function *failed = lang_function(checked, LI_COMPTIME_FAILED);
+    const Type heap = f->params->type;
+    const Type held = constant_type(f);
+    Builder b = {0};
+    Function *start =
+        begin_apart(&b, checked, f, COMBINE(checked->program->arena, f->name, ".start"), held);
+    start->constant = f->constant;
+    start->arity = 1;
+    start->params = NEW(b.storage, Binding, 1);
+    *start->params = (Binding){.type = heap, .function = start, .slot = 1};
+    const Operand given = moved_temporary(&b, heap);
+    const Operand result = temporary(&b, f->result);
+    BasicBlock *returned = fresh(&b);
+    emit_call(&b, f, one_argument(&b, given), result.slot, returned);
+    place(&b, returned);
+    BasicBlock *err = NULL;
+    Operand value = opened(&b, result, &err);
+    value.moving = true;
+    emit_copy(&b, (Operand){.slot = 0, .type = held}, value);
+    emit(&b, (Instruction){.kind = RET});
+    place(&b, err);
+    (void)tell(&b, result, failed);
+    emit(&b, (Instruction){.kind = RET});
+    finish_body(checked, start);
+    return start;
 }
 static Function *instance(Checked *checked, Function *entry, Generics g) {
     Function *called = function_instance(checked->program->arena, entry, g);
@@ -101,12 +150,6 @@ static Operand text_arg(Builder *b, const char *text, Type type) {
     Expr *literal = new_expr(b->storage, b->at->node, LITERAL, type, NULL);
     literal->value.text = (Text){.data = text, .length = strlen(text)};
     return literal_operand(b->checked, literal);
-}
-
-static Operand moved_temporary(Builder *b, Type type) {
-    Operand value = temporary(b, type);
-    value.moving = true;
-    return value;
 }
 
 static Function *start_cases(Checked *checked, Function *entry, Function *once) {

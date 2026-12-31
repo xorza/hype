@@ -158,6 +158,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_SHOW_PIECE] = {"show_piece", "fn show_piece(piece: &Piece, out: &mut Writer)"},
     [LI_PANIC_AT] = {"panic_at", "fn panic_at(place: &Str, message: Fmt) -> Never"},
     [LI_MAIN_FAILED] = {"main_failed", "fn main_failed(error: &dyn Show)"},
+    [LI_COMPTIME_FAILED] = {"comptime_failed", "fn comptime_failed(error: &dyn Show) -> Never"},
     [LI_ASSERT_FAILED_AT] = {"assert_failed_at",
                              "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, "
                              "right: &dyn Show) -> Never"},

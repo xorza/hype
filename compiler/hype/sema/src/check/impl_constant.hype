@@ -14,17 +14,18 @@ use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.layouts.NO_BOUNDS
 use program.reported.Reported
+use program.signature.fallible
 use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.location.Location
 use types.fill.fill
 use types.layouts.layout
-use types.subst.subst
 use value.ValueId
 
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it
-/// states, or else its value's, whose body is checked for it.
+/// states, or else its value's, whose body is checked for it. Where a function that returns a `Result` gives it,
+/// that is what an `Ok` of it holds.
 pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<TyId, Reported> {
     if program.defs.signatures[def] == .Pending {
         let module = program.defs[def].module
@@ -34,7 +35,14 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<Ty
         check_constant(program, def, at)?
     }
     match program.defs.signatures[def] {
-        .Done(signature) => Ok(signature?.ret),
+        .Done(signature) => {
+            let signature = signature?
+            let takes_heap = !program.types.lists[signature.params].is_empty()
+            Ok(match fallible(program, takes_heap, signature.ret) {
+                Some((value:, ..)) => value,
+                None => signature.ret,
+            })
+        },
         _ => panic("the check of a constant's body finds its type"),
     }
 }
@@ -62,13 +70,13 @@ pub fn constant(
     if program.types.args_facts(args).is_too_large() {
         fail program.report(.Instance(.ConstantTooLarge(def:, at:)))
     }
-    let ty = constant_ty(program, def, at)?
+    // Its body is checked for its type at the latest, by which it is told where that is wrong.
+    constant_ty(program, def, at)?.drop()
     check_constant(program, def, at)?
     program.computed(.Instance(instance), at, |program| {
         instantiate(program, instance)?
-        let ty = subst(program, ty, args, .InForce(NO_BOUNDS))
         let start = program.told.errors().len()
-        let done = compute(program, instance, ty)
+        let done = compute(program, instance)
         if done is Err(_) {
             program.told.in_instance(instance, start)
         }

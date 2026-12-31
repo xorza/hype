@@ -15,22 +15,28 @@ use core.mem.replace
 use drive.reach.reach_instances
 use hir.{BindingId, Expr, ExprId}
 use machine.Machine
-use mir.{Mir, keep_mir}
+use mir.{Mir, RESULT, keep_mir}
+use mir.own.push_start
+use mir.start.of_fallible
 use program.Program
 use program.audience.{Audience, audience_of_member}
 use program.body_state.BodyState
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
 use program.def.{Def, DefId}
+use program.entry.StartError
 use program.error.SemaError
 use program.instance.{Instance, InstanceId}
+use program.lang.LangItem
+use program.layouts.NO_BOUNDS
 use program.limits.COMPTIME_CALLS_MAX
 use program.local.Local
+use program.names.{args_text, item_name}
 use program.options.SetOption
 use program.reflected.Reflected
 use program.reported.Reported
 use program.run_place.run_place
-use program.signature.{Signature, signature_of_constant}
+use program.signature.{Signature, fallible, signature_of_constant}
 use program.ty.{ArgsId, TyId}
 use program.types.NO_ARGS
 use resolve.{Resolver, types}
@@ -43,8 +49,10 @@ use source.location.Location
 use std.lossy
 use syntax.node.{NodeId, NodeList, TestKind}
 use syntax.token.TokenId
+use types.fill.fill
 use types.ownership.is_copy
 use types.reflects.reflects
+use types.solve.solve
 use types.subst.subst
 use value.Value
 use value.symbol.Symbol
@@ -111,17 +119,25 @@ pub fn evaluate(
     }
     let instance = program.instances.name(Instance(def:, args: NO_ARGS))
     keep_mir(program, instance, mir.move(), signature)
-    compute(program, instance, signature.ret)
+    program.defs.bodies[def] = .Done(Ok(.Kept))
+    compute(program, instance)
 }
 
-/// Runs `instance`, the body of a `comptime` value of the type `ty`, with every function it
-/// reaches checked first: what it computes.
-pub fn compute(
-    program: &mut Program,
-    instance: InstanceId,
-    ty: TyId,
-) -> Result<Comptime, Reported> {
+/// Runs `instance`, the body of a `comptime` value, with every function it reaches checked first: what it
+/// computes. Where it is a function that returns a `Result`, that is what an `Ok` of it holds.
+pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, Reported> {
     let def = program.instances[instance].def
+    let (instance:, ty:) = {
+        let (ret:, takes_heap:) = {
+            let mir = program.mir(instance)
+            (ret: mir.locals[RESULT].ty, takes_heap: mir.param_count > 0)
+        }
+        match fallible(program, takes_heap, ret) {
+            None => (instance:, ty: ret),
+            Some((value:, error:)) =>
+                (instance: opening(program, def, instance, value, error), ty: value),
+        }
+    }
     reach_instances(program, instance)?
     // The program is added to once the machine, which reads it, is gone.
     let (outcome:, returned:, panic_text:) = {
@@ -167,7 +183,7 @@ pub fn compute(
                     .Comptime(.ComptimeUndefined(def:, what:, inside: program.def_location(def))),
             }
         },
-        .Panicked(kind:, at:) => {
+        .Panicked(kind:, at:, is_told:) => {
             let place = run_place(program, at).panicked(program.heap)
             let what = match kind {
                 // After the place it starts with. A panic that wrote the start of its
@@ -192,9 +208,11 @@ pub fn compute(
                 },
                 _ => String.from(program.heap, kind),
             }
-            SemaError.Comptime(
-                .ComptimePanicked(def:, what: program.symbols.intern(&what), panicked: at),
-            )
+            let what = program.symbols.intern(&what)
+            SemaError.Comptime(match is_told {
+                true => .ComptimeFailed(def:, what:),
+                false => .ComptimePanicked(def:, what:, panicked: at),
+            })
         },
         .Undefined(what:, at:) => .Comptime(.ComptimeUndefined(def:, what:, inside: at)),
         .Extern(.Function(callee)) => .Comptime(.ComptimeExtern(def:, callee:)),
@@ -203,6 +221,29 @@ pub fn compute(
         .TooDeep(at) => .Comptime(.ComptimeTooDeepCalls(def:, at:)),
     }
     fail program.report(error)
+}
+
+/// What `called`, the function of the `comptime` binding `def`, is run by where it returns a `Result` of a `value` or
+/// an `error`.
+fn opening(
+    program: &mut Program,
+    def: DefId,
+    called: InstanceId,
+    value: TyId,
+    error: TyId,
+) -> InstanceId {
+    fill(program, value, &NO_BOUNDS)
+    let heap_ty = program.mir(called).locals[Mir.param(0)].ty
+    let node = program.defs[def].node
+    let error = StartError.of(program, error)
+    let mir = of_fallible(program, called, value, error, node)
+    let args = program.instances[called].args
+    let name = String.from(
+        program.heap,
+        "${item_name(program, def)}${args_text(program, args)}.start",
+    )
+    let name = program.symbols.intern(&name)
+    push_start(program, name, def, &[heap_ty], mir.move())
 }
 
 /// The expression of the `comptime` binding, condition or default `def`, checked as a body that
@@ -430,12 +471,38 @@ fn comptime_fn(
         fail checker.names.error(.Comptime(.ComptimeFnShape(at)))
     }
     checker.declare(name, heap_ty, mutability).drop()
+    let at = match ret {
+        Some(ret) => checker.names.at(ret),
+        None => at,
+    }
     let ret = match known, ret {
         Some(known), _ => known,
         None, Some(ret) => types.ty(&mut checker.names, ret, audience),
         None, None => checker.unit,
     }
+    if fallible(checker.names.program, true, ret) is Some((error:, ..)) {
+        error_is_shown(checker, error, at)?
+    }
     Ok((heap_ty:, ret:))
+}
+
+/// Holds the type of the error that the function of a `comptime` binding returns, which stands at `at`, to what
+/// tells of one: it is shown.
+fn error_is_shown(checker: &mut Checker, error: TyId, at: Location) -> Result<(), Reported> {
+    let env = checker.names.scope.env
+    let program = &mut *checker.names.program
+    for item in &[LangItem.Show, .ComptimeFailed] {
+        if program.lang.get(*item) is None {
+            fail program.report(.Lang(.LangMissing(item: *item, by: .ComptimeError, at:)))
+        }
+    }
+    let show = program.lang.get(.Show) else { unreachable() }
+    let args = program.types.args.intern(&[.Ty(error)])
+    let goal = program.trait_ref(show, args)
+    if solve(program, goal, env) is Err(_) {
+        fail program.report(.Comptime(.ComptimeErrorHidden(ty: error, at:)))
+    }
+    Ok(())
 }
 
 /// The value an option is set to, in the place of its default, `default`, whose type it has. It is

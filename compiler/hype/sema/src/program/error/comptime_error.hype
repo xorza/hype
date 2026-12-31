@@ -58,6 +58,15 @@ pub enum ComptimeError {
         what: Symbol,
         panicked: Location,
     ),
+    /// A `comptime` binding, `def`, whose function returned an error.
+    ComptimeFailed(
+        def: DefId,
+        /// The error as it is shown.
+        what: Symbol,
+    ),
+    /// The function of a `comptime` binding whose error, of the type `ty`, has no impl of `Show`. `at` is what it
+    /// returns.
+    ComptimeErrorHidden(ty: TyId, at: Location),
     /// A comptime value, `def`, whose computing did what no checked program does, in the
     /// `unsafe` code at `inside`.
     ComptimeUndefined(def: DefId, what: Undefined, inside: Location),
@@ -252,6 +261,20 @@ impl ComptimeError {
                 )
                 (message: message.move(), location: program.def_location(def))
             },
+            .ComptimeFailed(def:, what:) => (
+                message: String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} failed: ${program.symbols[what]}",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeErrorHidden(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the error a `comptime` value's function returns is printed, and ${ty_phrase(program, ty)} has no impl of `Show`",
+                ),
+                location: at,
+            ),
             .ComptimeUndefined(def:, what:, inside:) => {
                 notes = note(program, "here", inside)
                 let message = String.from(

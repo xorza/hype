@@ -1812,6 +1812,8 @@ comptime WORD_COUNT = fn(heap: Heap) -> usize {
 
 - **A `comptime` binding is given the heap by a function's body, and its value is what the function returns.** The function takes `heap: Heap` and nothing else, or is an error, as a block says what one with no parameter would, and has no effects, in a module and in a body alike. The body tells it from the name of a type, `comptime Count = fn(heap: Heap) -> usize`.
   - Refused: a heap that comptime code finds by a name, `comptime.heap`, a value from nowhere in a language with no global.
+- **Where it returns a `Result`, the binding holds the value, and an error is one of the compiler**, by what it shows, as `main` and a test [end by the error they return](#tests-and-benches). So what may fail is written with `?`, as anywhere. A `Result` of an expression that is no such function is a value as any other.
+  - Cost: such a function gives its binding no `Result` to hold.
 - **It states its result, and no type stands after the binding's name**, as `comptime A: T = fn(heap: Heap) -> T` would say one thing twice. Nor has it a `from`: what it gives can refer to nothing but the program's data.
 - **What it allocates ends with it**, but for what its result refers to: `found.move().into_box().leak()` is the program's data, each block written there once, however many refer to it. That is what `leak` says as a program runs too, so one function serves both.
   - Refused: a function for compile time beside it, as Rust's [`const_make_global`](https://doc.rust-lang.org/std/vec/struct.Vec.html).
