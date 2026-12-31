@@ -19,7 +19,7 @@ use manifest.content_list.{ContentFile, ContentList}
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
 use package_files.{exists, read_bytes, read_text}
-use set_clock.SetClock
+use set_clock.clock_at
 use std.clock.Clock
 use std.env.Env
 use std.folder.Folder
@@ -361,7 +361,7 @@ test "what a fetch that was killed left is taken away by one a day later" fn{Clo
         (at_s: 86_000_i64, is_there: true),
         (at_s: 86_500, is_there: false),
     ] {
-        with Clock = SetClock.at(now_s + *at_s) {
+        with Clock = clock_at(now_s + *at_s) {
             let done = cache.with_scratch(|scratch| of_path(heap, scratch, Fs.info(scratch)))
             assert(done is Ok(_))
         }

@@ -5,39 +5,14 @@
 use core.io_error.IoError
 use core.path.{is_absolute, join, name}
 use core.target
-use env.{ArgsError, Env, VarError}
+use env.Env
+use env.given_env.GivenEnv
 use fs.Fs
 use fs.tests.{make_empty, write_text}
 use platform.{files, folders}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use temp.TempFolder
-
-/// `TMPDIR`: not set, or to a constant of a test, or to what is not UTF-8.
-enum Set { Nothing, To(folder: &Str), NoText }
-
-impl Env for Set {
-    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
-        let none: &[&Str] = &[]
-        Ok(none)
-    }
-
-    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
-        assert(name == "TMPDIR")
-        match *self {
-            .Nothing => Ok(None),
-            .To(folder) => {
-                let folder: *Str = folder
-                Ok(Some(unsafe { &*folder }))
-            },
-            .NoText => fail VarError(),
-        }
-    }
-
-    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
-        panic("nobody asks for it")
-    }
-}
 
 /// Puts a file below it, and a link to a folder that is not in it.
 fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
@@ -94,9 +69,17 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
     Fs.remove_all(heap, "build/temp-taken")
 }
 
-/// The folder in which one is made where `TMPDIR` is as `set`.
-fn place{Fs, Random}(heap: Heap, set: Set) -> Result<String, IoError> {
-    with Env = set.move() {
+/// The folder in which one is made where `TMPDIR` is `folder`, or is not set.
+fn place{Fs, Random}(heap: Heap, folder: Option<&Str>) -> Result<String, IoError> {
+    mut env = GivenEnv.new(heap)
+    if folder is Some(folder) {
+        env.set("TMPDIR", folder)
+    }
+    place_by(heap, &env)
+}
+
+fn place_by{Fs, Random}(heap: Heap, env: &GivenEnv) -> Result<String, IoError> {
+    with Env = env {
         let work = TempFolder.new(heap)?
         defer work.move().close()
         assert(is_absolute(work.path()))
@@ -109,7 +92,7 @@ fn place{Fs, Random}(heap: Heap, set: Set) -> Result<String, IoError> {
 
 test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
-        let own = place(heap, .Nothing)?
+        let own = place(heap, None)?
         comptime match target.os {
             .Linux => assert(own.as_str() == "/tmp/"),
             // The user's own, below `/var/folders`.
@@ -117,16 +100,18 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
                 assert(own.as_str().starts_with("/var/folders/") && own.as_str().ends_with("/T/")),
             .Windows => assert(own.as_str().ends_with("\\")),
         }
-        assert(place(heap, .To(""))? == own)
-        assert(place(heap, .To("build"))? == own)
+        assert(place(heap, Some(""))? == own)
+        assert(place(heap, Some("build"))? == own)
+        mut no_text = GivenEnv.new(heap)
+        no_text.set_not_utf8("TMPDIR")
         comptime if target.os == .Windows {
             // It has variables of its own, which the system reads.
-            assert(place(heap, .To("C:\\"))? == own)
-            assert(place(heap, .NoText)? == own)
+            assert(place(heap, Some("C:\\"))? == own)
+            assert(place_by(heap, &no_text)? == own)
         } else {
-            assert(place(heap, .To("/tmp/."))?.as_str() == "/tmp/./")
-            assert(place(heap, .To("/none/a")) == Err(.NotFound))
-            assert(place(heap, .NoText) == Err(.NotUtf8))
+            assert(place(heap, Some("/tmp/."))?.as_str() == "/tmp/./")
+            assert(place(heap, Some("/none/a")) == Err(.NotFound))
+            assert(place_by(heap, &no_text) == Err(.NotUtf8))
         }
         Ok(())
     }

@@ -7,6 +7,7 @@ use core.number.Parse
 use core.sync.{Atomic, Mutex}
 use outcome.{Outcome, Tail}
 use std.clock.{Clock, Duration, Instant}
+use std.clock.set_clock.SetClock
 use std.process.{Command, Ended, Processes}
 use std.threads.Threads
 use std.time.Time
@@ -343,20 +344,6 @@ impl Script for CaseRuns {
     }
 }
 
-/// A clock on which 100 ms pass each time it is asked.
-@when(test)
-struct Stepping { asked: Atomic<i64> }
-
-impl Clock for &Stepping {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: self.asked.add(1) * 100_000_000)
-    }
-
-    fn time(self: &Self) -> Time {
-        panic("nobody asks for the day")
-    }
-}
-
 test "the case that fails is found, and made smaller where it fails again" fn{Threads}(heap: Heap) {
     let test = CaseTest(
         place: TestPlace(executable: "x", folder: "."),
@@ -387,7 +374,8 @@ test "the case that fails is found, and made smaller where it fails again" fn{Th
             least: Mutex.new(0xffff_ffff_ffff_ffff),
         )
         let children = ScriptedChildren.new(heap, runs.move())
-        let clock = Stepping(asked: Atomic.new(0))
+        // 100 ms pass each time it is asked.
+        let clock = SetClock.at(Time.from_unix(0, 0)).with_step(Duration.from_ms(100))
         mut left = Duration(ns: left)
         let tail = || Tail.new(heap)
         // It is told by its status which failure is given back: that of all the cases, or that of one.

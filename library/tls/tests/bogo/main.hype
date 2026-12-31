@@ -18,7 +18,8 @@ use msgs.enums.NamedGroup
 use provider.kx.KxGroup
 use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
-use std.clock.{Clock, Instant}
+use std.clock.Clock
+use std.clock.set_clock.SetClock
 use std.env.Env
 use std.fs.{File, Fs}
 use std.net.Net
@@ -337,20 +338,6 @@ fn number<T: Parse>(text: &Str) -> T {
     T.parse(text) catch _ { panic("no number") }
 }
 
-/// The clock of one connection, which stands still. Each connection is a delay after the one before, to the
-/// second, whenever it is made: the suite asks for a ticket that is exactly as old.
-struct StoppedClock { time: Time, now: Instant }
-
-impl Clock for StoppedClock {
-    fn now(self: &Self) -> Instant {
-        self.now
-    }
-
-    fn time(self: &Self) -> Time {
-        self.time
-    }
-}
-
 async fn main{Clock, Env, Fs, Net, Out, Random}(heap: Heap) -> u8 {
     let args = Env.args() catch _ { return 1 }
     if args.len() > 1 && args[1] == "-is-handshaker-supported" {
@@ -414,9 +401,10 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
     return Ok(())
 }
 
-fn clock_of{Clock}(opts: &Options, start: Time, count: u32) -> StoppedClock {
-    let time = Time.from_unix(start.unix_s() + i64.from(count) * opts.resumption_delay, 0)
-    StoppedClock(time:, now: Clock.now())
+/// The clock of one connection, which stands still. Each connection is a delay after the one before, to the second, whenever it is
+/// made: the suite asks for a ticket that is exactly as old.
+fn clock_of(opts: &Options, start: Time, count: u32) -> SetClock {
+    SetClock.at(Time.from_unix(start.unix_s() + i64.from(count) * opts.resumption_delay, 0))
 }
 
 fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {

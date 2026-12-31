@@ -3,7 +3,8 @@
 use core.ops.{Add, Sub}
 use time.Time
 
-/// The clocks of the system. Its operations are `&Self`, so threads share it.
+/// The clocks of the system, or one that a test sets, a [`SetClock`](clock.set_clock.SetClock). Its operations are `&Self`, so threads
+/// share it.
 export effect Clock {
     /// Of a clock that never goes back, by which what passes is measured. What passes while the machine sleeps is not in it.
     export fn now(self: &Self) -> Instant

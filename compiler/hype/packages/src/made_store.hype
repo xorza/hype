@@ -12,7 +12,7 @@ use core.sync.Atomic
 use made_key.{Key, KeyWriter}
 use made_trim.{MadeEntry, leaving}
 use package_files.{read_bytes, read_text}
-use set_clock.SetClock
+use set_clock.clock_at
 use std.clock.Clock
 use std.fs.{File, Fs}
 use std.threads.Threads
@@ -329,7 +329,7 @@ test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
 @when(test)
 fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError> {
     let key = key_of(heap, "a")
-    with Clock = SetClock.at(s) {
+    with Clock = clock_at(s) {
         assert(store.take(.Program, key) is Some(_))
     }
     Ok(Fs.info(&store.place(.Program, key))?.modified.unix_s())
@@ -345,7 +345,7 @@ fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
 test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     mut store = empty_store(heap, "used", 1_000_000)?
     let key = key_of(heap, "a")
-    with Clock = SetClock.at(0) {
+    with Clock = clock_at(0) {
         store.keep(.Program, key, bytes_of(heap, "a"))
     }
     set_modified(&store.place(.Program, key), 1_000_000)?
@@ -456,14 +456,14 @@ test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}
         whole_file.create(&join(heap, *folder, "part"), &[1], .Write)?
     }
     let now_s = Clock.time().unix_s()
-    with Clock = SetClock.at(now_s) {
+    with Clock = clock_at(now_s) {
         store.trim()?
     }
     assert(
         listed(heap, "build/made-store-killed")?.as_str() ==
             ".hype-1 CACHEDIR.TAG packages written ",
     )
-    with Clock = SetClock.at(now_s + 3_700) {
+    with Clock = clock_at(now_s + 3_700) {
         store.trim()?
     }
     assert(listed(heap, "build/made-store-killed")?.as_str() == "CACHEDIR.TAG packages written ")

@@ -8,8 +8,9 @@ use core.sync.Mutex
 use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}
 use crypto.chacha20poly1305.ChaCha20Poly1305
 use std.clock.Clock
+use std.clock.set_clock.SetClock
 use std.random.Random
-use test_clock.At
+use std.time.Time
 use webpki.test_pki.some
 
 /// For how long a key seals, in seconds. It opens what it sealed for as long again.
@@ -149,12 +150,14 @@ impl AeadTicketer {
 test "a ticket is opened by the key that sealed it and until the one after it is over" fn{Random}(
     heap: Heap,
 ) {
-    let tickets = with Clock = At(unix_s: 0) { TicketRotator.new() }
+    let tickets = with Clock = SetClock.at(Time.from_unix(0, 0)) { TicketRotator.new() }
     let seal_at = |unix_s: i64| {
-        with Clock = At(unix_s:) { some(tickets.encrypt(heap, &[1, 2, 3])) }
+        with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
+            some(tickets.encrypt(heap, &[1, 2, 3]))
+        }
     }
     let opens_at = |ticket: &Vec<u8>, unix_s: i64| {
-        with Clock = At(unix_s:) {
+        with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
             match tickets.decrypt(heap, ticket) {
                 Some(plain) => {
                     assert(plain.as_slice() == &[1, 2, 3])
@@ -187,7 +190,7 @@ test "a ticket is opened by the key that sealed it and until the one after it is
 }
 
 test "a ticket that another made, or changed, is not opened" fn{Random}(heap: Heap) {
-    with Clock = At(unix_s: 0) {
+    with Clock = SetClock.at(Time.from_unix(0, 0)) {
         let tickets = TicketRotator.new()
         let ticket = some(tickets.encrypt(heap, &[1, 2, 3]))
         assert(TicketRotator.new().decrypt(heap, &ticket) is None)

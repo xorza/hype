@@ -4,7 +4,8 @@
 use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.sync.Atomic
-use std.clock.{Clock, Instant}
+use set_clock.clock_at
+use std.clock.Clock
 use std.fs.{Entry, File, FileInfo, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
 use std.threads.Threads
@@ -239,25 +240,11 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
     Fs.remove_all(heap, folder)
 }
 
-/// A clock that says each moment twice, from 0 on.
-@when(test)
-struct TwiceClock { asked: Atomic<u64> }
-
-impl Clock for TwiceClock {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: i64.wrapping_from(self.asked.add(1) / 2))
-    }
-
-    fn time(self: &Self) -> Time {
-        Time.from_unix(0, 0)
-    }
-}
-
 test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     let folder = "build/whole-scratch"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders("build/whole-scratch/.hype-0")?
-    with Clock = TwiceClock(asked: Atomic.new(0)) {
+    with Clock = clock_at(0) {
         assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-1")
         assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-2")
     }

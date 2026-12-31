@@ -1,26 +1,10 @@
-//! A clock for tests, at a time that they choose.
-
 @when(test) module
 
-use core.sync.Atomic
-use std.clock.{Clock, Instant}
+use std.clock.Duration
+use std.clock.set_clock.SetClock
 use std.time.Time
 
-/// The system's moments, for the names of the folders that are written in, at a time that a test chose.
-pub struct SetClock { asked: Atomic<u64>, time: Time }
-
-impl SetClock {
-    pub fn at(s: i64) -> SetClock {
-        SetClock(asked: Atomic.new(0), time: Time.from_unix(s, 0))
-    }
-}
-
-impl Clock for SetClock {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: i64.wrapping_from(self.asked.add(1)))
-    }
-
-    fn time(self: &Self) -> Time {
-        self.time
-    }
+/// Stands at `s`, but that each moment is another, as a folder that is written in is named by one.
+pub fn clock_at(s: i64) -> SetClock {
+    SetClock.at(Time.from_unix(s, 0)).with_step(Duration(ns: 1))
 }

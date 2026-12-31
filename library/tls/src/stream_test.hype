@@ -12,20 +12,21 @@ use provider.secret.SecretBlock
 use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
 use std.clock.{Clock, Duration}
+use std.clock.set_clock.SetClock
 use std.net.Net
 use std.net.address.Address
 use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use std.time.Time
 use stream.{TlsError, TlsStream}
-use test_clock.At
 use test_ends.Cast
 use trust.Trust
 use webpki.test_pki.{Params, Party, certificate, some}
 
 /// 15 June 2025.
-comptime NOW = At(unix_s: 1_750_000_000)
+comptime NOW = Time.from_unix(1_750_000_000, 0)
 
 comptime HOUR_S = 3600_i64
 
@@ -169,11 +170,11 @@ test "both ends agree, and go on with the session by another connection" fn{Rand
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let client = ClientConfig.new(heap, &trust)
-    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     let certificate = cast.of_server(&Party.new(heap, "example.com", 2), "example.com")
 
     let meet_at = |after_s: i64, kind: HandshakeKind| {
-        with Clock = At(unix_s: NOW.unix_s + after_s) {
+        with Clock = SetClock.at(NOW + Duration.from_s(after_s)) {
             let (client:, server:) = hold(meet(heap, &client, &server, "example.com"), kind)
             assert(client.peer == certificate)
             assert(server.peer.is_empty())
@@ -207,7 +208,7 @@ test "a protocol is the first of the server's that the client offers" fn{Random,
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let config = ClientConfig.new(heap, &trust)
         let certified = cast.server("example.com", 2)
         let none: &[&Str] = &[]
@@ -239,7 +240,7 @@ test "a protocol is the first of the server's that the client offers" fn{Random,
 test "a server shows the certificate of the name that is asked for" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("one.example", 2)
         let two = Party.new(heap, "two.example", 3)
@@ -268,7 +269,7 @@ test "a server asks for another hello where the keys are of a group that is not 
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         let server = cast.server("example.com", 2)
         let name = some(ServerName.parse("example.com"))
@@ -290,7 +291,7 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     let of_someone = certificate(heap, &someone, &cast.root, until.move())
     let by_stranger = certificate(heap, &someone, &Party.new(heap, "stranger", 6), Params.new(&[]))
     let server = |need: ClientCertificate| {
-        with Clock = NOW {
+        with Clock = SetClock.at(NOW) {
             mut server = cast.server("example.com", 2)
             server.ask_certificate(cast.authorities(), need)
             server.move()
@@ -304,7 +305,7 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     mut unknown = ClientConfig.new(heap, &trust)
     unknown.present_certificate(someone.certified(heap, &[&by_stranger]))
 
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         for kind in &[HandshakeKind.Full, .Resumed] {
             let (server: seen, ..) = hold(meet(heap, &nobody, &optional, "example.com"), *kind)
             assert(seen.peer.is_empty())
@@ -328,24 +329,24 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     }
     // The first second of 2026, for which the client has a session of an hour before.
     let end_s = 1_767_225_600_i64
-    with Clock = At(unix_s: end_s - HOUR_S) {
+    with Clock = SetClock.at(Time.from_unix(end_s - HOUR_S, 0)) {
         known.present_certificate(someone.certified(heap, &[&of_someone]))
         hold(meet(heap, &known, &required, "example.com"), .Full).drop()
     }
-    with Clock = At(unix_s: end_s + 1) {
+    with Clock = SetClock.at(Time.from_unix(end_s + 1, 0)) {
         let (client:, server:) = wrong(meet(heap, &known, &required, "example.com"))
         assert(is_told(client, .CertificateExpired))
         assert(server is .Tls(.InvalidCertificate(.Expired(Some(_)))))
     }
     // Whether the session is the client's own is asked before who the client is.
-    with Clock = At(unix_s: end_s - HOUR_S) {
+    with Clock = SetClock.at(Time.from_unix(end_s - HOUR_S, 0)) {
         hold(meet(heap, &known, &required, "example.com"), .Resumed).drop()
     }
     let name = some(ServerName.parse("example.com"))
     mut session = some(known.sessions.take_tls13_ticket(name))
     session.common.secret = SecretBlock.zeros(session.common.secret.as_slice().len())
     known.sessions.insert_tls13_ticket(name, session.move())
-    with Clock = At(unix_s: end_s + 1) {
+    with Clock = SetClock.at(Time.from_unix(end_s + 1, 0)) {
         let (server:, ..) = wrong(meet(heap, &known, &required, "example.com"))
         assert(server == .Tls(.PeerMisbehaved(.IncorrectBinder)))
     }
@@ -356,7 +357,7 @@ test "a session of a client with no certificate is over once one is required" fn
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("example.com", 2)
         hold(meet(heap, &client, &server, "example.com"), .Full).drop()
@@ -371,7 +372,7 @@ test "a server that no authority vouches for is refused, and told so" fn{Random,
 ) {
     let cast = Cast.new(heap)
     let nobody = Trust.of(Authorities.new(heap))
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &nobody)
         let server = cast.server("example.com", 2)
         let (client:, server:) = wrong(meet(heap, &client, &server, "example.com"))
@@ -384,8 +385,8 @@ test "a server that no authority vouches for is refused, and told so" fn{Random,
 test "a handshake takes no longer than it may, whoever says nothing" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let client = with Clock = NOW { ClientConfig.new(heap, &trust) }
-    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    let server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         with Clock = world.clock() {
@@ -418,7 +419,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("example.com", 2)
         for highest in &[ProtocolVersion.Tls13, .Tls12] {
@@ -515,7 +516,7 @@ test "the other end is told that a connection closes as its key wore out" fn{Ran
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let world = World.new(heap, Weather.USUAL)
-    with Clock = NOW {
+    with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         let server = cast.server("example.com", 2)
         with Net = world.net() {
@@ -563,8 +564,8 @@ test "a read that fails waits for no room, and whoever has the turn to write say
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let client = with Clock = NOW { ClientConfig.new(heap, &trust) }
-    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    let server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     let weather = Weather(delay_max: Duration(ns: 0), cuts_max: 0, losses_max: 0)
     for how in &[Writes.Whole, .InPart] {
         let world = World.new(heap, weather)
@@ -662,8 +663,8 @@ test "who writes, and who says that no more comes, waits for its turn" fn{Random
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
-    let by_server = with Clock = NOW { cast.server("example.com", 2) }
+    let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    let by_server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         with Clock = world.clock() {
@@ -712,8 +713,8 @@ test "what a stopped write sealed goes out before what is written next" fn{Rando
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
-    let by_server = with Clock = NOW { cast.server("example.com", 2) }
+    let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    let by_server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         with Clock = world.clock() {
@@ -755,8 +756,8 @@ test "what a stopped write sealed goes out before what is written next" fn{Rando
 test "who only reads tells that there is no other handshake" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
-    mut by_server = with Clock = NOW { cast.server("example.com", 2) }
+    let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    mut by_server = with Clock = SetClock.at(NOW) { cast.server("example.com", 2) }
     by_server.highest = .Tls12
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {

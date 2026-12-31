@@ -1,0 +1,118 @@
+use core.io_error.IoError
+use core.{slice, target}
+use env.{ArgsError, Env, VarError}
+use platform.program
+
+/// An environment that a program fills itself, for a test. At first no variable is set, there are no arguments, and no file is
+/// known that the program runs from.
+///
+/// ```
+/// mut env = GivenEnv.new(heap)
+/// env.set("HOME", &home)
+/// with Env = &env { … }
+/// ```
+///
+/// What it is given it copies and never gives back, as a text of an environment lives as long as the program.
+export struct GivenEnv { heap: Heap, vars: Vec<Var>, args: &[&Str], executable: Option<&Str> }
+
+/// Each text of it is one that `kept` gave, and so are those of `GivenEnv`.
+struct Var { name: &Str, value: Result<&Str, VarError> }
+
+impl GivenEnv {
+    export fn new(heap: Heap) -> GivenEnv {
+        GivenEnv(heap:, vars: Vec.new(heap), args: &[], executable: None)
+    }
+
+    /// Sets the variable `name`, in place of what it was. Whether two names are one is as the system has it.
+    export fn set(self: &mut Self, name: &Str, value: &Str) {
+        self.put(name, Some(value))
+    }
+
+    /// Sets the variable `name` to what is not UTF-8, so that to ask for it is an error.
+    export fn set_not_utf8(self: &mut Self, name: &Str) {
+        self.put(name, None)
+    }
+
+    /// The arguments, the program's name the first.
+    export fn set_args(self: &mut Self, args: &[&Str]) {
+        mut list = Vec<&Str>.new(self.heap)
+        for arg in args {
+            list.push(kept(self.heap, *arg))
+        }
+        self.args = list.move().into_box().leak()
+    }
+
+    export fn set_executable(self: &mut Self, path: &Str) {
+        self.executable = Some(kept(self.heap, path))
+    }
+
+    /// None is empty or holds an `=`, as no system has such a name.
+    fn put(self: &mut Self, name: &Str, value: Option<&Str>) {
+        assert(!name.is_empty())
+        assert(!name.contains('='))
+        let value: Result<&Str, VarError> = match value {
+            Some(text) => Ok(kept(self.heap, text)),
+            None => Err(VarError()),
+        }
+        for nth in 0..self.vars.len() {
+            if program.is_same_variable(self.vars[nth].name.as_bytes(), name.as_bytes()) {
+                self.vars[nth].value = value
+                return
+            }
+        }
+        self.vars.push(Var(name: kept(self.heap, name), value:))
+    }
+}
+
+impl Env for GivenEnv {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
+        Ok(unsafe { slice.from_parts(self.args.as_ptr().cast(), self.args.len()) })
+    }
+
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
+        for one in self.vars.iter() {
+            if program.is_same_variable(one.name.as_bytes(), name.as_bytes()) {
+                let value: *Str = one.value?
+                return Ok(Some(unsafe { &*value }))
+            }
+        }
+        Ok(None)
+    }
+
+    fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
+        Ok(String.from(heap, self.executable else { fail .NotFound }))
+    }
+}
+
+fn kept(heap: Heap, text: &Str) -> &Str from static {
+    String.from(heap, text).into_box().leak()
+}
+
+test "it has what it is given, and at first nothing" fn(heap: Heap) {
+    mut env = GivenEnv.new(heap)
+    with Env = &env {
+        assert(Env.args() == Ok(&[]))
+        assert(Env.var("PATH") == Ok(None))
+        assert(Env.var("") == Ok(None))
+        assert(Env.executable(heap) == Err(.NotFound))
+    }
+    let home = String.from(heap, "/home/a")
+    env.set("HOME", &home)
+    home.drop()
+    env.set("EMPTY", "")
+    env.set("TWICE", "a")
+    env.set("TWICE", "b")
+    env.set_not_utf8("WRONG")
+    env.set_args(&["tool", "a"])
+    env.set_executable("/bin/tool")
+    with Env = &env {
+        assert(Env.var("HOME") == Ok(Some("/home/a")))
+        assert(Env.var("EMPTY") == Ok(Some("")))
+        assert(Env.var("TWICE") == Ok(Some("b")))
+        assert(Env.var("WRONG") == Err(VarError()))
+        assert(Env.var("PATH") == Ok(None))
+        assert(Env.var("home") == Ok(if target.os == .Windows { Some("/home/a") } else { None }))
+        assert(Env.args() == Ok(&["tool", "a"]))
+        assert(Env.executable(heap) == Ok(String.from(heap, "/bin/tool")))
+    }
+}

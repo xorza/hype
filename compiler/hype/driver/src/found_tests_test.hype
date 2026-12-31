@@ -10,7 +10,8 @@ use made.Made
 use metrics.Metrics
 use packages.whole_file
 use std.clock.Clock
-use std.env.{ArgsError, Env, VarError}
+use std.env.Env
+use std.env.given_env.GivenEnv
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
@@ -19,23 +20,6 @@ use std.threads.Threads
 use testing.test_run.TestOptions
 
 comptime FOLDER: &Str = "build/found-tests"
-
-/// By which what is made is kept in a folder of the test's own.
-struct ApartEnv { executable: String }
-
-impl Env for ApartEnv {
-    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
-        fail ArgsError(index: 0)
-    }
-
-    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
-        Ok(if name == "HYPE_CACHE" { Some("build/found-tests/cache") } else { None })
-    }
-
-    fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
-        Ok(String.from(heap, self.executable.as_str()))
-    }
-}
 
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     let path = join(heap, FOLDER, name)
@@ -71,7 +55,10 @@ test "an executable that goes while another package is checked is built by the n
     write(heap, "b/package.hon", "Package(name: \"t.b\")\n")?
     write(heap, "a/src/main.hype", "test \"one\" { }\n")?
     write(heap, "b/src/main.hype", "test \"one\" { }\n")?
-    let env = ApartEnv(executable: Env.executable(heap)?)
+    // By which what is made is kept in a folder of the test's own.
+    mut env = GivenEnv.new(heap)
+    env.set("HYPE_CACHE", "build/found-tests/cache")
+    env.set_executable(&Env.executable(heap)?)
     mut made = with Env = &env { Made.open(heap) }
     mut first = found(heap, &mut made)
     assert(first.build(heap, &mut made) is Some(_))

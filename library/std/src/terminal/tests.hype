@@ -2,8 +2,8 @@
 
 @when(test) module
 
-use core.io_error.IoError
-use env.{ArgsError, Env, VarError}
+use env.Env
+use env.given_env.GivenEnv
 use terminal.colors.Colors
 
 /// Variables, `-` for one that is not set, and what they say of a terminal and of what is none.
@@ -36,39 +36,22 @@ comptime CASES: &[Case] = &[
     Case(force: "1", there: .Sixteen, away: .Sixteen),
 ]
 
-/// The variables of a case, by its number.
-struct Variables { nth: usize }
-
-impl Env for Variables {
-    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
-        Ok(&[])
-    }
-
-    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
-        let case = CASES[self.nth]
-        let value = match name {
-            "TERM" => case.term,
-            "COLORTERM" => case.colorterm,
-            "NO_COLOR" => case.no,
-            "FORCE_COLOR" => case.force,
-            _ => panic("nobody asks for `${name}`"),
+test "the variables tell of the colors" fn(heap: Heap) {
+    for case in CASES {
+        mut env = GivenEnv.new(heap)
+        for (name:, value:) in &[
+            (name: "TERM", value: case.term),
+            (name: "COLORTERM", value: case.colorterm),
+            (name: "NO_COLOR", value: case.no),
+            (name: "FORCE_COLOR", value: case.force),
+        ] {
+            match *value {
+                "-" => { },
+                "?" => env.set_not_utf8(*name),
+                _ => env.set(*name, *value),
+            }
         }
-        match value {
-            "-" => Ok(None),
-            "?" => fail VarError(),
-            _ => Ok(Some(value)),
-        }
-    }
-
-    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
-        panic("nobody asks for it")
-    }
-}
-
-test "the variables tell of the colors" {
-    for nth in 0..CASES.len() {
-        let case = CASES[nth]
-        with Env = Variables(nth:) {
+        with Env = &env {
             assert(Colors.of(true, .Plain) == case.there)
             assert(Colors.of(false, .Plain) == case.away)
             if case.term == "-" && case.no == "-" {

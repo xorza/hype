@@ -1,9 +1,9 @@
 //! How long the calls of a bench take, as `hype bench` tells it.
 
 use clock.{Clock, Duration, Instant}
+use clock.set_clock.SetClock
 use clock.system.SystemClock
 use core.mem.{forget, hidden_address}
-use core.sync.Atomic
 use runtime.heap_counts
 use test.{LINE_START, print}
 use time.Time
@@ -181,32 +181,18 @@ test "a run has as many calls as take a millisecond" {
     }
 }
 
-/// A clock that goes on by what is added to it alone.
-@when(test)
-struct SetClock { ns: &Atomic<i64> }
-
-impl Clock for SetClock {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: self.ns.load())
-    }
-
-    fn time(self: &Self) -> Time {
-        Time.from_unix(0, 0)
-    }
-}
-
 test "a turn gives the median of its runs" fn(heap: Heap) {
-    let ns = Atomic.new(0_i64)
+    let clock = SetClock.at(Time.from_unix(0, 0))
     mut nth = 0_u64
     mut counts = Vec<u64>.new(heap)
     // A call takes 2 us, and in each second run 6 us once the turn counts.
-    let found = with Clock = SetClock(ns: &ns) {
+    let found = with Clock = &clock {
         turn(heap, CALLS_MAX, |calls| {
             nth += 1
             counts.push(calls)
-            let is_slow = ns.load() >= TURN.ns && nth % 2 == 0
+            let is_slow = Clock.now().ns >= TURN.ns && nth % 2 == 0
             let took = calls * (if is_slow { 6_000 } else { 2_000 })
-            ns.add(i64.from(took)).drop()
+            clock.advance(Duration(ns: i64.from(took)))
             Ran(ns: took, allocations: calls * 3)
         })
     }

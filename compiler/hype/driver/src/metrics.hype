@@ -4,6 +4,7 @@ use core.sync.{Atomic, Mutex}
 use sema.program.Program
 use sema.program.program_size.ProgramSize
 use std.clock.{Clock, Duration, Instant}
+use std.clock.set_clock.SetClock
 use std.fs.counted.FileCounts
 use std.time.Time
 use std.usage.{HeapUsage, Usage}
@@ -180,20 +181,6 @@ impl{Clock, Usage} Metrics for Measured {
     }
 }
 
-/// A clock that goes on by a millisecond and a half each time it is read.
-@when(test)
-struct SteadyClock { read_count: Atomic<i64> }
-
-impl Clock for SteadyClock {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: self.read_count.add(1) * 1_500_000)
-    }
-
-    fn time(self: &Self) -> Time {
-        Time.from_unix(0, 0)
-    }
-}
-
 /// What takes 2 ms of a processor, 3 blocks and 100 bytes from one reading to the next, and 1000 bytes more of the system.
 @when(test)
 struct SteadyUsage { times: Atomic<i64>, heaps: Atomic<u64>, is_counted: bool }
@@ -229,7 +216,7 @@ test "what each stage took is one line" fn(heap: Heap) {
     let rest =
         "programs: packages=0 proven=0 files=0 lines=0 instances=0\nfiles: opened=1 looked_up=2 changed=3 flushed=4 read_bytes=5 written_bytes=6\n"
     for is_counted in &[true, false] {
-        let clock = SteadyClock(read_count: Atomic.new(0_i64))
+        let clock = SetClock.at(Time.from_unix(0, 0)).with_step(Duration.from_us(1_500))
         let usage = SteadyUsage(
             times: Atomic.new(0_i64),
             heaps: Atomic.new(0_u64),

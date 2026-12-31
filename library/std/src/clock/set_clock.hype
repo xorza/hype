@@ -1,0 +1,58 @@
+use clock.{Clock, Duration, Instant}
+use core.sync.Atomic
+use time.Time
+
+/// A clock that a program sets, for a test: it stands still but for what [`advance`](Self.advance) and
+/// [`with_step`](Self.with_step) say.
+export struct SetClock { start: Time, passed_ns: Atomic<i64>, step: Duration }
+
+impl SetClock {
+    /// Stands at `time`, and its `now` at 0.
+    export fn at(time: Time) -> SetClock {
+        SetClock(start: time, passed_ns: Atomic.new(0), step: Duration(ns: 0))
+    }
+
+    /// Goes on by `step` after each `now` that is asked of it, so what takes a time by two of them measures that.
+    export fn with_step(self: Self, step: Duration) -> SetClock {
+        SetClock(start: self.start, passed_ns: Atomic.new(self.passed_ns.load()), step:)
+    }
+
+    /// Both of its times go on by `by`, or back where that is below 0.
+    export fn advance(self: &Self, by: Duration) {
+        self.passed_ns.add(by.ns).drop()
+    }
+}
+
+impl Clock for SetClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.passed_ns.add(self.step.ns))
+    }
+
+    fn time(self: &Self) -> Time {
+        self.start + Duration(ns: self.passed_ns.load())
+    }
+}
+
+test "it goes on by what it is told alone" {
+    let clock = SetClock.at(Time.from_unix(100, 0))
+    with Clock = &clock {
+        assert(Clock.now().ns == 0)
+        assert(Clock.now().ns == 0)
+        assert(Clock.time() == Time.from_unix(100, 0))
+        clock.advance(Duration.from_ms(1_500))
+        assert(Clock.now().ns == 1_500_000_000)
+        assert(Clock.time() == Time.from_unix(101, 500_000_000))
+        clock.advance(Duration.from_s(-2))
+        assert(Clock.now().ns == -500_000_000)
+        assert(Clock.time() == Time.from_unix(99, 500_000_000))
+    }
+}
+
+test "with a step each `now` is later than the one before, and `time` takes none" {
+    with Clock = SetClock.at(Time.from_unix(100, 0)).with_step(Duration.from_s(3)) {
+        assert(Clock.now().ns == 0)
+        assert(Clock.time() == Time.from_unix(103, 0))
+        assert(Clock.time() == Time.from_unix(103, 0))
+        assert(Clock.now().ns == 3_000_000_000)
+    }
+}

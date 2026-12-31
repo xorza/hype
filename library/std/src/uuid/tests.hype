@@ -1,24 +1,12 @@
 @when(test) module
 
-use clock.{Clock, Instant}
+use clock.Clock
+use clock.set_clock.SetClock
 use core.number.Parse
 use random.Random
 use text_error.TextError
 use time.Time
 use uuid.Uuid
-
-/// One that stands still.
-struct Still { time: Time }
-
-impl Clock for Still {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: 0)
-    }
-
-    fn time(self: &Self) -> Time {
-        self.time
-    }
-}
 
 struct Same { bits: u64 }
 
@@ -30,7 +18,7 @@ impl Random for Same {
 
 /// The text of one made at `s` and `ns`, where each random byte is 0xff.
 fn made_at(heap: Heap, s: i64, ns: u32) -> String {
-    with Clock = Still(time: Time.from_unix(s, ns)) {
+    with Clock = SetClock.at(Time.from_unix(s, ns)) {
         with Random = Same(bits: 0xffff_ffff_ffff_ffff) { String.from(heap, Uuid.by_time()) }
     }
 }

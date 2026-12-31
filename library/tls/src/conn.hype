@@ -22,8 +22,9 @@ use server_config.ServerConfig
 use server_name.ServerName
 use state.{Handler, State, Traffic}
 use std.clock.{Clock, Duration}
+use std.clock.set_clock.SetClock
 use std.random.Random
-use test_clock.At
+use std.time.Time
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 use tls13.key_schedule.LABEL_LEN_MAX
 use trust.{NETWORK_TIME_MAX, Trust}
@@ -613,7 +614,9 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     let name = ServerName.parse("example.com") else { panic("no name") }
-    mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name, &[]) }
+    mut connection = with Clock = SetClock.at(Time.from_unix(0, 0)) {
+        Connection.client(heap, &config, name, &[])
+    }
     let records = &mut connection.core.common_state.record_layer
     records.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     records.start_trial_decryption(1000)
