@@ -40,6 +40,78 @@ impl Files {
 }
 
 impl Given {
+    /// The case `name` as one package of a workspace, in a folder of its name. `nth` tells it from the others, as no two packages
+    /// have one name, and that of a case may be as long as one can be. `None` where it is more than one package, or its manifest
+    /// says more than its name and that it has `unsafe` code.
+    pub(crate) fn member(name: &str, nth: usize, case: &Fixture<'_>) -> Option<Self> {
+        const MANIFEST: &str = "package.hon";
+
+        let own_name = format!("Package(name: \"corpus.{}\"", case.case());
+        let mut manifest = None;
+        for (file, &(path, text)) in case.files().iter().enumerate() {
+            // One with no end of its last line has no other file behind it.
+            if !text.is_empty() && !text.ends_with('\n') {
+                return None;
+            }
+            if path == MANIFEST {
+                let rest = text.strip_prefix(&*own_name)?;
+                if ![")\n", ", has_unsafe: true)\n"].contains(&rest) {
+                    return None;
+                }
+                manifest = Some((file, rest));
+            } else if !path.starts_with("src/") {
+                return None;
+            }
+        }
+        let (manifest, rest) = manifest?;
+        let renamed = format!("Package(name: \"corpus.copy_{nth}\"{rest}");
+        let case = case.with_text(manifest, &renamed);
+        Some(Self {
+            name: String::from(name),
+            text: Program::given(&format!("{name}/"), &case),
+        })
+    }
+
+    /// The workspace of `members`.
+    fn workspace(members: &[&Self]) -> String {
+        let names = members.iter().map(|member| &*member.name);
+        let names: Vec<String> = names.map(|name| format!("{name}: \"{name}\"")).collect();
+        let names = names.join(", ");
+        let mark = Fixture::MARK;
+        let mut text = format!("{mark}workspace.hon\nWorkspace(members: ({names}))\n");
+        text.extend(members.iter().map(|member| &*member.text));
+        text
+    }
+
+    /// Takes out of `members` those in which a check of them all tells of an error, and gives whether there are any.
+    fn retain_accepted(members: &mut Vec<&Self>, run: &Run) -> bool {
+        let places = run
+            .stderr
+            .lines()
+            .filter_map(|line| line.split_once(": error: "));
+        let folders = places.filter_map(|(place, _)| place.split_once('/'));
+        let refused: HashSet<&str> = folders.map(|(folder, _)| folder).collect();
+        let count = members.len();
+        members.retain(|member| !refused.contains(&*member.name));
+        members.len() < count
+    }
+
+    /// Those of `members` that the bootstrap says nothing against as it checks them as one workspace. What is wrong with one may
+    /// keep it from what is wrong with another, so the rest are asked of again until none is refused. One that is given back may
+    /// still be wrong, as where the check ends by a signal, and one that is left out is told to be.
+    pub(crate) fn accepted<'g>(mut members: Vec<&'g Self>, target: &str) -> Vec<&'g Self> {
+        while !members.is_empty() {
+            let text = Self::workspace(&members);
+            let mut command = Compiler::Peer.command();
+            command.args(["check", "--target", target, "--stdin", "."]);
+            let run = fed(&mut command, &NOWHERE, text.as_bytes());
+            if !Self::retain_accepted(&mut members, &run) {
+                break;
+            }
+        }
+        members
+    }
+
     /// Writes the text for one who looks at what is wrong with it, and gives where.
     pub(crate) fn place(&self) -> PathBuf {
         let files = [("given", self.text.as_bytes())];
@@ -156,12 +228,11 @@ impl Batch {
             let is_manifest = line.contains("/package.hon:") || line.contains("workspace.hon:");
             assert!(!is_manifest || line.contains(NO_UNSAFE), "{line}");
         }
-        let refused = self.refused(&runs.expected);
+        let mut right = members.clone();
+        Given::retain_accepted(&mut right, &runs.expected);
         if runs.given != runs.expected {
             return self.apart(&members, all.difference_of(runs));
         }
-        let mut right = members;
-        right.retain(|member| !refused.contains(&&*member.name));
         if right.is_empty() {
             return String::new();
         }
@@ -172,26 +243,8 @@ impl Batch {
         self.apart(&right, again.difference_of(runs))
     }
 
-    /// The members in which a run of them all tells of an error.
-    fn refused(&self, run: &Run) -> Vec<&str> {
-        let places = run
-            .stderr
-            .lines()
-            .filter_map(|line| line.split_once(": error: "));
-        let folders = places.filter_map(|(place, _)| place.split_once('/'));
-        let wrong: HashSet<&str> = folders.map(|(folder, _)| folder).collect();
-        let members = self.members.iter().map(|member| &*member.name);
-        members.filter(|member| wrong.contains(member)).collect()
-    }
-
     fn together(&self, members: &[&Given]) -> (Check, Runs) {
-        let names = members.iter().map(|member| &*member.name);
-        let names: Vec<String> = names.map(|name| format!("{name}: \"{name}\"")).collect();
-        let names = names.join(", ");
-        let mark = Fixture::MARK;
-        let mut text = format!("{mark}workspace.hon\nWorkspace(members: ({names}))\n");
-        text.extend(members.iter().map(|member| &*member.text));
-        let check = self.check(".", &self.name, text);
+        let check = self.check(".", &self.name, Given::workspace(members));
         let runs = check.runs();
         (check, runs)
     }
@@ -276,4 +329,55 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
         }
     });
     written.collect()
+}
+
+#[test]
+fn of_a_workspace_those_with_no_error_are_accepted() {
+    let member = |nth: usize, name: &str, main: &str| {
+        let text = format!(
+            "//- package.hon\nPackage(name: \"corpus.{name}\")\n//- src/main.hype\n{main}\n"
+        );
+        Given::member(name, nth, &Fixture::parse(name, &text))
+    };
+    let members = [
+        ("right", "fn main() {}"),
+        ("wrong", "fn main() { let n: i32 = true }"),
+        // A warning is no error.
+        ("warned", "use core.mem.size_of\nfn main() {}"),
+        ("unknown", "fn main() { nothing() }"),
+    ];
+    let members = members.iter().enumerate();
+    let members: Vec<Given> = members
+        .map(|(nth, (name, main))| member(nth, name, main).unwrap())
+        .collect();
+    let accepted = Given::accepted(members.iter().collect(), TARGETS[0].0);
+    let names: Vec<&str> = accepted.iter().map(|it| &*it.name).collect();
+    assert_eq!(names, ["right", "warned"]);
+    assert!(Given::accepted(Vec::new(), TARGETS[0].0).is_empty());
+}
+
+#[test]
+fn a_case_of_one_package_alone_is_a_member() {
+    let member = |text: &str| Given::member("in", 3, &Fixture::parse("it", text));
+    let manifest = "//- package.hon\nPackage(name: \"corpus.it\")\n";
+    let main = "//- src/main.hype\nfn main() {}\n";
+    assert_eq!(
+        member(&format!("{manifest}{main}")).unwrap().text,
+        "//- in/package.hon\nPackage(name: \"corpus.copy_3\")\n//- in/src/main.hype\nfn main() {}\n"
+    );
+    let has_unsafe = manifest.replace("\")", "\", has_unsafe: true)");
+    let has_unsafe = member(&format!("{has_unsafe}{main}")).unwrap().text;
+    assert!(has_unsafe.contains("Package(name: \"corpus.copy_3\", has_unsafe: true)\n"));
+
+    let other = manifest.replace("corpus.it", "corpus.other");
+    let depends = manifest.replace("\")", "\", dependencies: (lib: Path(\"lib\")))");
+    for none in [
+        main.to_owned(),
+        format!("{other}{main}"),
+        format!("{depends}{main}"),
+        format!("{manifest}{main}//- lib/src/lib.hype\nfn f() {{}}\n"),
+        format!("{manifest}{main}").trim_end().to_owned(),
+    ] {
+        assert!(member(&none).is_none(), "{none}");
+    }
 }

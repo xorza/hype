@@ -2,12 +2,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::path::Path;
 
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
 use crate::asked::{Compiler, NOWHERE};
-use crate::changed::{at_least, is_tested};
+use crate::changed::{at_least, is_past_shared_limit, is_tested};
 use crate::compared::{Batch, Check, Expects, Files, Given, hold};
 use crate::host::TARGETS;
 use crate::program::Program;
@@ -84,17 +83,8 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     mutants
 }
 
-/// Whether a case is past a limit of a whole program. Both compilers take seconds to reach it, and the copies asked nothing
-/// else of them, for most of the time of all copies. The members of a workspace share the limit besides.
-fn is_past_shared_limit(case: &Path) -> bool {
-    fs::read_to_string(case.with_extension("err"))
-        .is_ok_and(|told| told.contains(" a program may have\n"))
-}
-
 /// The copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
-    const MANIFEST: &str = "package.hon";
-
     let suite = format!("mutants/{}", suite.name());
     let mut checks = Vec::new();
     let mut batches: BTreeMap<String, Batch> = BTreeMap::new();
@@ -106,21 +96,9 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         let is_new = names.insert(mutant_name.clone());
         assert!(is_new, "two changed copies are {mutant_name}");
         let case = mutant.case.with_text(mutant.file, &mutant.text);
-        let own_name = format!("Package(name: \"corpus.{}\"", mutant.case.case());
-        let mut files = case.files().iter().enumerate();
-        // One with no end of its last line has no other file behind it.
-        let is_ended = mutant.text.is_empty() || mutant.text.ends_with('\n');
-        let is_batched = is_ended
-            && files.all(|(nth, &(path, text))| {
-                if path != MANIFEST {
-                    return path.starts_with("src/");
-                }
-                let rest = text.strip_prefix(&*own_name);
-                let is_plain =
-                    rest.is_some_and(|rest| [")\n", ", has_unsafe: true)\n"].contains(&rest));
-                is_plain && nth != mutant.file
-            });
-        if !is_batched {
+        // One that does not parse keeps every other package from being checked.
+        let count = &mut counts[usize::from(mutant.parses)];
+        let Some(member) = Given::member(&mutant_name, *count, &case) else {
             let name = format!("{suite}/{mutant_name}");
             let text = Program::given("", &case);
             checks.push(Check {
@@ -131,28 +109,16 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
                 expects: Expects::Anything,
             });
             continue;
-        }
-        // One that does not parse keeps every other package from being checked.
-        let count = &mut counts[usize::from(mutant.parses)];
+        };
         let kind = if mutant.parses { "parsed" } else { "unparsed" };
         let group = format!("{suite}/{kind}_{}", *count / Batch::MEMBERS_MAX);
-        // No two packages of a workspace have one name, and that of a case may be as long as one can be.
-        let mut files = case.files().iter();
-        let manifest = files.position(|&(path, _)| path == MANIFEST).unwrap();
-        let name = format!("Package(name: \"corpus.copy_{count}\"");
-        let renamed = case.files()[manifest].1.replace(&own_name, &name);
-        let case = case.with_text(manifest, &renamed);
         *count += 1;
-        let text = Program::given(&format!("{mutant_name}/"), &case);
         let batch = batches.entry(group).or_insert_with_key(|group| Batch {
             name: group.clone(),
             members: Vec::new(),
             dump,
         });
-        batch.members.push(Given {
-            name: mutant_name,
-            text,
-        });
+        batch.members.push(member);
     }
     (checks, batches.into_values().collect())
 }

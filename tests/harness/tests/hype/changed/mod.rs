@@ -8,6 +8,9 @@ mod refactorings;
 mod served;
 mod soundness;
 
+use std::fs;
+use std::path::Path;
+
 use harness::Mutator;
 
 use crate::compiler::is_whole_run;
@@ -16,7 +19,7 @@ use crate::compiler::is_whole_run;
 const SHARE: usize = 4;
 
 /// Whether this run tests the changed copy, or the copies of the case, of that name. Two runs on a machine test the same.
-fn is_tested(name: &str) -> bool {
+pub(crate) fn is_tested(name: &str) -> bool {
     is_whole_run() || is_of_the_share(name)
 }
 
@@ -33,6 +36,13 @@ fn at_least(of_all: usize) -> usize {
     } else {
         of_all / (2 * SHARE)
     }
+}
+
+/// Whether a case is past a limit of a whole program. Both compilers take seconds to reach it, and the copies asked nothing
+/// else of them, for most of the time of all copies. The members of a workspace share the limit besides.
+fn is_past_shared_limit(case: &Path) -> bool {
+    fs::read_to_string(case.with_extension("err"))
+        .is_ok_and(|told| told.contains(" a program may have\n"))
 }
 
 /// Of the copies of one case too, whose names differ in the number at the end.

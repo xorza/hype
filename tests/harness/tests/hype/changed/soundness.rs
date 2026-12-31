@@ -1,5 +1,6 @@
 //! What a checker lets pass is run: a program without `unsafe` never does what has no meaning.
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::time::Duration;
@@ -7,8 +8,8 @@ use std::time::Duration;
 use harness::{Fixture, Mutator, Suite, is_hon_path, side_by_side};
 
 use crate::asked::{Compiler, NOWHERE};
-use crate::changed::{at_least, is_tested};
-use crate::compared::Given;
+use crate::changed::{at_least, is_past_shared_limit, is_tested};
+use crate::compared::{Batch, Given};
 use crate::host::HOST;
 use crate::program::Program;
 use crate::run::End;
@@ -148,14 +149,33 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
     changed
 }
 
+/// Those that nothing is told against by a check of many as one workspace, as the interpreter reads the library anew for each,
+/// and with them each that no workspace can have.
+fn accepted<'c, 't>(changed: &'c [Changed<'t>]) -> Vec<&'c Changed<'t>> {
+    let members = changed.iter().enumerate().map(|(nth, it)| {
+        let case = it.case.with_text(it.file, &it.text);
+        Given::member(&it.name, nth, &case)
+    });
+    let members: Vec<Option<Given>> = members.collect();
+    let given: Vec<&Given> = members.iter().flatten().collect();
+    let batches: Vec<&[&Given]> = given.chunks(Batch::MEMBERS_MAX).collect();
+    let accepted = side_by_side(&batches, |_, batch| Given::accepted(batch.to_vec(), *HOST));
+    let accepted: HashSet<&str> = accepted.iter().flatten().map(|it| &*it.name).collect();
+    let with = changed.iter().zip(&members);
+    let with = with.filter(|(it, member)| member.is_none() || accepted.contains(&*it.name));
+    with.map(|(it, _)| it).collect()
+}
+
 #[test]
 #[ignore = "`cargo gate-changed` runs it"]
 fn no_accepted_program_does_what_is_undefined() {
+    let mut checked_count = 0;
     let mut run_count = 0;
     let mut ended_count = 0;
     let mut wrong = String::new();
     for (suite, count) in [(Suite::Check, 24), (Suite::Mir, 24), (Suite::Run, 2)] {
-        let paths = suite.corpus().cases();
+        let mut paths = suite.corpus().cases();
+        paths.retain(|path| !is_past_shared_limit(path));
         let written: Vec<(&str, String)> = paths
             .iter()
             .map(|path| {
@@ -168,12 +188,14 @@ fn no_accepted_program_does_what_is_undefined() {
             .map(|(name, text)| Fixture::parse(name, text));
         let cases: Vec<Fixture<'_>> = cases.filter(is_safe_to_run).collect();
         let changed = changed(&cases, count);
-        let runs = side_by_side(&changed, |_, it| {
+        checked_count += changed.len();
+        let accepted = accepted(&changed);
+        let runs = side_by_side(&accepted, |_, it| {
             let case = it.case.with_text(it.file, &it.text);
             Compiler::Peer.interpret_given(*HOST, &Program::given("", &case), LIMIT)
         });
         run_count += runs.len();
-        for (it, run) in changed.iter().zip(runs) {
+        for (it, run) in accepted.iter().zip(runs) {
             // A panic is an end that the language gives a program.
             ended_count += usize::from(matches!(run.end, End::Status(0 | 101)));
             if matches!(run.end, End::Status(UNDEFINED_STATUS) | End::Signal) {
@@ -186,8 +208,10 @@ fn no_accepted_program_does_what_is_undefined() {
             }
         }
     }
-    println!("{run_count} programs were checked, and {ended_count} ran to an end");
-    assert!(run_count > at_least(1000), "{run_count}");
+    println!(
+        "{checked_count} programs were checked, {run_count} run, and {ended_count} ran to an end"
+    );
+    assert!(checked_count > at_least(1000), "{checked_count}");
     assert!(ended_count > at_least(50), "{ended_count}");
     assert!(
         wrong.is_empty(),
