@@ -1,7 +1,6 @@
 #include "finalize.h"
 #include "base/arena.h"
 #include "sema/borrowck/loans.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/destructor.h"
 #include "sema/mir/drops.h"
 #include "sema/mir/frame.h"
@@ -31,12 +30,10 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     }
     if (stage != CHECK_ALTERNATIVES && !f->invalid) {
         const size_t flags_start = mir->count;
-        // The last block written is where the body ends.
-        const Expr *end = mir->end->last->at;
         if (mir->has_moves) {
             elaborate_drops(&flow);
         }
-        join_ways_out(&scratch, mir, flags_start, end);
+        join_ways_out(arena, &scratch, mir, flags_start);
     }
     arena_clear(&scratch);
 }

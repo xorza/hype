@@ -155,3 +155,48 @@ test "a run pays for the bytes it writes" fn(heap: Heap) -> Result<(), OutOfMemo
     assert(checked.outcome(110, CALLS_MAX) == .Returned)
     Ok(())
 }
+
+test "what several ways out share is written where the body ends, also of one that never comes there" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let lines = "
+        {
+            let kept = Kept(n: 9)
+            mut n = kept.n
+            loop {
+                n -= 1
+                if n == 7 { return 1 }
+                if n == 3 { return 2 }
+            }
+        }
+    "
+    let body = lines.trim()
+    let text = String.from(heap, "
+        struct Kept { n: u32 }
+
+        fn leaves() -> u32 ${body}
+        fn once(f: fn() -> u32) -> u32 { f() }
+
+        fn main() {
+            leaves().drop()
+            once(|| -> u32 ${body}).drop()
+        }
+    ")?
+    let checked = Checked.new(heap, &text)?
+    let program = &checked.program
+    mut found = 0_usize
+    for made in program.instances.made() {
+        let file = program.def_file(program.instances[made.instance].def)
+        let source = &program.sources.files()[file]
+        for block in &program.mir(made.instance).blocks {
+            if block.terminator is .Return {
+                let span = program.sources.ast(file).span(source.text(), block.node)
+                if &source.text()[span.start()..span.end()] == body {
+                    found += 1
+                }
+            }
+        }
+    }
+    assert(found == 2)
+    Ok(())
+}

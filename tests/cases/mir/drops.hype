@@ -221,3 +221,17 @@ fn starts_in_a_loop(n: &mut u32) {
         *n -= 1
     }
 }
+
+// It never ends by its last line, and each way out ends the one value it holds, which is there once.
+fn leaves_a_loop(n: &mut u32) -> Result<u32, u32> {
+    let pack = make(*n)
+    loop {
+        *n -= 1
+        if *n == 7 {
+            fail 1
+        }
+        if *n == 3 {
+            return Ok(pack.weight)
+        }
+    }
+}

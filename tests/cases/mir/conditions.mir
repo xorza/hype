@@ -36,7 +36,7 @@ bb6:
 bb7:
     StorageDead(_6)
     StorageDead(_4)
-    drop _3 -> bb8
+    goto bb23
 bb8:
     StorageDead(_3)
     StorageDead(_2)
@@ -68,7 +68,7 @@ bb17:
 bb18:
     StorageDead(_7)
     StorageDead(_4)
-    drop _3 -> bb8
+    goto bb23
 bb19:
     _0 = _3.n
     StorageDead(_7)
@@ -83,6 +83,8 @@ bb21:
     goto bb22
 bb22:
     return
+bb23:
+    drop _3 -> bb8
 main.discard
     _0: ()
     _1: i64 n
@@ -183,7 +185,7 @@ bb8:
     goto bb10
 bb9:
     StorageDead(_5)
-    drop _3 -> bb15
+    goto bb14
 bb10:
     StorageLive(_6)
     _6 = Eq(_3.n, 2_i64)

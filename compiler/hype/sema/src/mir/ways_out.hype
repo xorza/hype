@@ -4,8 +4,11 @@ use collections.id.Run
 use collections.slices.Slices
 use collections.table.Table
 use core.hash.Hasher
-use mir.{Block, BlockId, Case, ENTRY, Mir, Place}
+use mir.{Block, BlockId, Case, ENTRY, LocalId, Mir, Place, Terminator}
+use mir.body_builder.BodyBuilder
+use program.ty.TyId
 use syntax.node.NodeId
+use value.ValueId
 
 /// The blocks that only end something, one of each kind. Every `return` and every `?` is lowered with all that it ends, so a
 /// body grows by its ways out times what it holds. As rustc's
@@ -20,7 +23,8 @@ struct WaysOut {
     /// The first of a kind by its hash, the last found first, and behind each the one before it with the same hash.
     by_hash: Map<u64, BlockId>,
     earlier: Vec<Option<BlockId>>,
-    joined_count: usize,
+    /// The first of the blocks that `split` made.
+    split_start: usize,
 }
 
 /// A block that is gone into, and how many of those it leads to were.
@@ -34,6 +38,9 @@ pub fn join_ways_out(
     flags_start: usize,
     end: NodeId,
 ) -> Result<Mir, OutOfMemory> {
+    let split_start = mir.blocks.len()
+    mut mir = mir.move()
+    split(&mut mir)?
     let count = mir.blocks.len()
     mut ways = WaysOut(
         mir: mir.move(),
@@ -41,14 +48,25 @@ pub fn join_ways_out(
         stands: Vec.filled(heap, count, None)?,
         by_hash: Map.new(heap),
         earlier: Vec.filled(heap, count, None)?,
-        joined_count: 0,
+        split_start:,
     )
     ways.find(heap, end)?
-    if ways.joined_count > 0 {
-        ways.leave_out(heap)?
-    }
+    ways.leave_out(heap)?
     let WaysOut(mir:, ..) = ways.move()
     Ok(mir.move())
+}
+
+/// Gives each drop that comes after a statement a block of its own, as the statement may be what one way out has alone.
+fn split(mir: &mut Mir) -> Result<(), OutOfMemory> {
+    for id in mir.blocks.ids() {
+        let Block(statements:, terminator:, node:) = mir.blocks[id]
+        if terminator is .Drop(..) && statements.len() > 0 {
+            let none = Run.new(statements.end(), statements.end())
+            let apart = mir.blocks.push(Block(statements: none, terminator:, node:))?
+            mir.blocks[id].terminator = .Goto(apart)
+        }
+    }
+    Ok(())
 }
 
 impl WaysOut {
@@ -91,7 +109,6 @@ impl WaysOut {
             if self.is_same(block, other) {
                 self.stands[block.index()] = Some(other)
                 self.mir.blocks[other].node = end
-                self.joined_count += 1
                 return Ok(())
             }
             found = self.earlier[other.index()]
@@ -177,14 +194,36 @@ impl WaysOut {
             )
     }
 
-    /// Writes the body again without the blocks that another stands for.
+    /// Writes the body again without the blocks that another stands for. A drop that one block alone goes on to is its end
+    /// again.
     fn leave_out(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
+        // How many ways lead to each block from those that stay.
+        mut counts = Vec.filled(heap, self.stands.len(), 0_usize)?
+        for id in self.mir.blocks.ids() {
+            if self.stand(id) == id {
+                for next in self.mir.successors(id) {
+                    counts[self.stand(next).index()] += 1
+                }
+            }
+        }
+        mut is_taken_back = Vec.filled(heap, self.stands.len(), false)?
+        for id in self.mir.blocks.ids() {
+            if self.stand(id) == id && self.mir.blocks[id].terminator is .Goto(next) {
+                let next = self.stand(next)
+                if next.index() >= self.split_start && counts[next.index()] == 1 {
+                    let Block(terminator:, node:, ..) = self.mir.blocks[next]
+                    self.mir.blocks[id].terminator = terminator
+                    self.mir.blocks[id].node = node
+                    is_taken_back[next.index()] = true
+                }
+            }
+        }
         mut numbers = Vec<BlockId>.new(heap)
         numbers.reserve(self.stands.len())?
         mut count = 0_usize
         for id in self.mir.blocks.ids() {
             numbers.push(BlockId.new(count))?
-            if self.stand(id) == id {
+            if self.stand(id) == id && !is_taken_back[id.index()] {
                 count += 1
             }
         }
@@ -197,11 +236,15 @@ impl WaysOut {
         mut list = Vec<Case>.new(heap)
         mut len = 0_usize
         for id in self.mir.blocks.ids() {
-            if self.stand(id) != id {
+            if self.stand(id) != id || is_taken_back[id.index()] {
                 continue
             }
             let Block(statements: run, terminator:, node:) = self.mir.blocks[id]
             let start = len
+            // The statements lie in the order of their blocks, so none is written over that is still to be read.
+            if run.len() > 0 {
+                assert(start <= run.start())
+            }
             for nth in run.start()..run.end() {
                 self.mir.statements[len] = self.mir.statements[nth]
                 self.mir.nodes[len] = self.mir.nodes[nth]
@@ -221,4 +264,67 @@ impl WaysOut {
         self.mir.nodes.truncate(len)
         Ok(())
     }
+}
+
+/// A body that goes round for ever, but for `count` ways out which each write a result of their own and then end what it holds.
+/// The last block is the one of the loop.
+@when(test)
+fn left_by(heap: Heap, count: usize) -> Result<Mir, OutOfMemory> {
+    mut builder = BodyBuilder.new(heap)?
+    let ty = TyId.new(0)
+    let result = builder.local(ty)?
+    let held = builder.local(ty)?
+    let turn = builder.block()?
+    mut cases = Vec<Case>.new(heap)
+    for nth in 0..count {
+        cases.push(Case(value: u64.from(nth), target: builder.block()?))?
+    }
+    let listed = builder.cases.push(&cases)?
+    let switch = Terminator.Switch(value: .Copy(result), cases: listed, otherwise: turn)
+    builder.end(switch, NodeId.new(1))?
+    for (at: nth, item: case) in cases.iter().enumerate() {
+        let node = 10 * (nth + 1)
+        let ended = builder.block()?
+        builder.enter(case.target)?
+        builder.push(result, .Use(.Const(ValueId.new(nth))), NodeId.new(node))?
+        builder.end(.Drop(place: held, next: ended), NodeId.new(node + 1))?
+        builder.enter(ended)?
+        builder.end(.Return, NodeId.new(node + 2))?
+    }
+    builder.enter(turn)?
+    builder.end(.Goto(turn), NodeId.new(2))?
+    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))?
+    Ok(mir.move())
+}
+
+@when(test)
+fn assert_ends(mir: &Mir, block: usize, way: Terminator, node: NodeId) {
+    let block = mir.blocks[BlockId.new(block)]
+    assert(block.terminator == way)
+    assert(block.node == node)
+}
+
+test "what several ways out end stands once, where the body ends, and what one ends stays with it" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let end = NodeId.new(99)
+    let held = Place.whole(LocalId.new(1))
+    let id = |index: usize| BlockId.new(index)
+
+    let one = join_ways_out(heap, left_by(heap, 1)?, 2, end)?
+    assert(one.blocks.len() == 4)
+    assert_ends(&one, 1, .Drop(place: held, next: id(2)), NodeId.new(11))
+    assert_ends(&one, 2, .Return, NodeId.new(12))
+    assert_ends(&one, 3, .Goto(id(3)), NodeId.new(2))
+
+    // The entry, a way out, the return of both, the other way out, the loop, and the end of what is held.
+    let two = join_ways_out(heap, left_by(heap, 2)?, 2, end)?
+    assert(two.blocks.len() == 6)
+    assert_ends(&two, 1, .Goto(id(5)), NodeId.new(11))
+    assert_ends(&two, 2, .Return, end)
+    assert_ends(&two, 3, .Goto(id(5)), NodeId.new(21))
+    assert_ends(&two, 4, .Goto(id(4)), NodeId.new(2))
+    assert_ends(&two, 5, .Drop(place: held, next: id(2)), end)
+    assert(two.nodes.as_slice() == &[NodeId.new(10), NodeId.new(20)])
+    Ok(())
 }

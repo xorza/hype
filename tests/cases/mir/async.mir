@@ -219,7 +219,7 @@ bb10:
     StorageDead(_23)
     StorageDead(_22)
     StorageDead(_2)
-    drop _1 -> bb29
+    goto bb30
 bb11:
     _2 = Add(_22, _23)
     StorageDead(_24)
@@ -270,7 +270,7 @@ bb18:
     StorageDead(_29)
     StorageDead(_28)
     StorageDead(_2)
-    drop _1 -> bb29
+    goto bb30
 bb19:
     StorageLive(_39)
     _39 = move _32
@@ -337,9 +337,11 @@ bb28:
     StorageDead(_50)
     _0 = Result<(), OutOfMemory>.Ok(value: ())
     StorageDead(_2)
-    drop _1 -> bb29
+    goto bb30
 bb29:
     return
+bb30:
+    drop _1 -> bb29
 main.all.{closure#0}
     _0: i32
     _1: &mut main.all.{closure#0} captures
@@ -414,12 +416,6 @@ main.boxed
     _33: OutOfMemory ?
     _34: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
     _35: ()
-    _36: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
-    _37: ()
-    _38: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
-    _39: ()
-    _40: &mut Box<async fn() -> Result<i32, OutOfMemory>, Heap>
-    _41: ()
 bb0:
     StorageLive(_3)
     StorageLive(_4)
@@ -464,7 +460,7 @@ bb7:
     StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
-    drop _1 -> bb30
+    goto bb32
 bb8:
     StorageLive(_13)
     _13 = move _4
@@ -535,7 +531,7 @@ bb19:
     StorageDead(_19)
     StorageDead(_18)
     StorageDead(_17)
-    goto bb32
+    goto bb31
 bb20:
     StorageLive(_26)
     StorageLive(_27)
@@ -580,7 +576,7 @@ bb27:
     StorageDead(_19)
     StorageDead(_18)
     StorageDead(_17)
-    goto bb33
+    goto bb31
 bb28:
     _17 = Add(_18, _26)
     _0 = Result<i32, OutOfMemory>.Ok(value: _17)
@@ -595,24 +591,19 @@ bb28:
     StorageDead(_19)
     StorageDead(_18)
     StorageDead(_17)
-    goto bb34
+    goto bb31
 bb29:
     StorageDead(_3)
-    drop _1 -> bb30
+    goto bb32
 bb30:
     return
 bb31:
+    goto bb33
+bb32:
+    drop _1 -> bb30
+bb33:
     _34 = &mut _3
     _35 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _34) -> bb29
-bb32:
-    _36 = &mut _3
-    _37 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _36) -> bb29
-bb33:
-    _38 = &mut _3
-    _39 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _38) -> bb29
-bb34:
-    _40 = &mut _3
-    _41 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> hype.core/result.Result<i32, hype.core/alloc.OutOfMemory>, hype.core/alloc.Heap>(move _40) -> bb29
 main.boxed.{closure#0}
     _0: Result<i32, OutOfMemory>
     _1: &main.boxed.{closure#0} captures

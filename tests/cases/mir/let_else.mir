@@ -42,16 +42,18 @@ bb6:
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb8
+    goto bb9
 bb7:
     _2 = Shape.Named(name: move _3)
     _0 = Result<Shape, OutOfMemory>.Ok(value: move _2)
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb8
+    goto bb9
 bb8:
     return
+bb9:
+    drop _1 -> bb8
 main.read
     _0: i32
     _1: &Shape shape
@@ -134,7 +136,7 @@ bb6:
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb18
+    goto bb19
 bb7:
     _8 = discriminant(_3)
     switch _8 [1: bb8, else: bb9]
@@ -143,7 +145,7 @@ bb8:
     Deinit(_3)
     goto bb12
 bb9:
-    goto bb20
+    goto bb21
 bb10:
     goto bb11
 bb11:
@@ -168,7 +170,7 @@ bb15:
     _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _11)
     StorageDead(_11)
     StorageDead(_2)
-    drop _1 -> bb18
+    goto bb19
 bb16:
     StorageLive(_12)
     _12 = &_1
@@ -179,12 +181,14 @@ bb17:
     StorageDead(_12)
     _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _2)
     StorageDead(_2)
-    drop _1 -> bb18
+    goto bb19
 bb18:
     return
 bb19:
+    drop _1 -> bb18
+bb20:
     _14 = &mut (_3 as Named).name.bytes
     _15 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _14) -> bb10
-bb20:
+bb21:
     _16 = discriminant(_3)
-    switch _16 [1: bb19, else: bb10]
+    switch _16 [1: bb20, else: bb10]

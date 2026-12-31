@@ -289,7 +289,7 @@ bb9:
     StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
-    drop _2 -> bb19
+    goto bb23
 bb10:
     StorageDead(_9)
     StorageDead(_8)
@@ -335,7 +335,7 @@ bb18:
     StorageDead(_15)
     StorageDead(_14)
     StorageDead(_3)
-    drop _2 -> bb19
+    goto bb23
 bb19:
     StorageDead(_2)
     StorageDead(_1)
@@ -353,6 +353,8 @@ bb22:
     StorageDead(_1)
     _0 = Result<(), OutOfMemory>.Ok(value: ())
     return
+bb23:
+    drop _2 -> bb19
 main.start.{closure#0}
     _0: Result<(), OutOfMemory>
     _1: &main.start.{closure#0} captures

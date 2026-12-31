@@ -8,7 +8,7 @@ use check.unread.warn_unread_results
 use core.mem.replace
 use hir.{ExprId, Hir, HirTables}
 use hir.dump.dump
-use mir.{BlockId, Mir, keep_mir}
+use mir.{Mir, keep_mir}
 use mir.dataflow.{CheckedMoves, Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
 use mir.lower.Lowerer
@@ -175,8 +175,10 @@ fn lower_checked(
             (mir: lowered.mir.move(), flow: flow.move())
         }
         let flags_start = mir.locals.len()
-        // The last block written is where the body ends.
-        let end = mir.blocks[BlockId.new(mir.blocks.len() - 1)].node
+        let end = hir.tables.nodes[match root {
+            .Function(_) => hir.root,
+            .Closure(nth) => hir.tables.closures[nth].root,
+        }]
         let decided = match &flow {
             Some(flow) => Elaborator.run(program, mir.move(), flow)?,
             None => mir.move(),
