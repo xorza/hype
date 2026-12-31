@@ -6,7 +6,6 @@ use std::fs;
 use std::iter;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use harness::{
@@ -36,11 +35,19 @@ of_both! {
     what_other_suites_only_check_runs,
 }
 
-/// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
+/// `HYPE_BLESS=1` writes what the bootstrap gives, which both compilers are held to.
+fn mode(asked: Compiler) -> Mode {
+    match asked {
+        Compiler::InC | Compiler::Peer => Mode::from_env(),
+        Compiler::InHype => Mode::Compare,
+    }
+}
+
+/// The source files and the manifests alone.
 fn syntax(asked: Compiler) {
     for suite in [Suite::Syntax, Suite::Hon] {
         let corpus = suite.corpus();
-        corpus.check(Mode::from_env(), |case, text| {
+        corpus.check(mode(asked), |case, text| {
             let tree = if asked == Compiler::InHype {
                 let run = asked.run(&corpus.folder, &["syntax", case]);
                 assert_eq!((run.end, &*run.stderr), (End::Status(0), ""), "{case}");
@@ -62,7 +69,7 @@ fn check(asked: Compiler) {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = asked.place(&format!("{}_{form}", suite.name()));
         let corpus = suite.corpus();
-        corpus.check(Mode::from_env(), |case, text| {
+        corpus.check(mode(asked), |case, text| {
             let program = Program::of_case(&group, case, text);
             let run = program.checked(asked, form);
             // An expectation leaves out where in the library something is.
@@ -97,7 +104,7 @@ fn checked_outcomes(run: Run, form: &'static str) -> Vec<Outcome> {
 
 fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
     let folder = asked.place(suite.name());
-    suite.corpus().check(Mode::from_env(), |case, text| {
+    suite.corpus().check(mode(asked), |case, text| {
         let program = Program::of_case(&folder, case, text);
         vec![Outcome {
             extension: "out",
@@ -111,8 +118,7 @@ fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run +
 fn run(asked: Compiler) {
     let corpus = Suite::Run.corpus();
     let cases = corpus.cases();
-    let wrong = Mutex::new(String::new());
-    corpus.check(Mode::from_env(), |case, text| {
+    corpus.check(mode(asked), |case, text| {
         let program = Program::of_case(&asked.place("run"), case, text);
         let path = corpus.folder.join(case);
         let other = if asked == Compiler::InHype {
@@ -124,12 +130,12 @@ fn run(asked: Compiler) {
         };
         executable(&program.executable(*HOST), mark(*HOST));
         let ran = transcript(ended(&mut program.native(), &program.above));
-        if let Some(Interpreted { given, expected }) = other
-            && given != *expected.as_ref().unwrap_or(&ran)
-        {
+        if let Some(Interpreted { given, expected }) = other {
             let expected = expected.as_ref().unwrap_or(&ran);
-            let mut wrong = wrong.lock().unwrap();
-            writeln!(wrong, "{case}, interpreted:\n{given}expected:\n{expected}").unwrap();
+            assert!(
+                given == *expected,
+                "interpreted:\n{given}expected:\n{expected}"
+            );
         }
         // Most of what is written for a case, and made again by a build.
         remove_folder(&program.folder().join("build"));
@@ -138,8 +144,6 @@ fn run(asked: Compiler) {
             text: ran,
         }]
     });
-    let wrong = wrong.into_inner().unwrap();
-    assert!(wrong.is_empty(), "{wrong}");
 }
 
 struct Interpreted {
@@ -395,9 +399,8 @@ fn what_is_no_case_is_refused(asked: Compiler) {
 /// for it, with a part of the `.out` each. Where this machine is the target, the executable runs to what the interpreter gives, but
 /// where that refuses to: it alone knows the types of the functions it answers. `hype` has none, so for it the parts are what the case says.
 fn target(asked: Compiler) {
-    let wrong = Mutex::new(String::new());
     let corpus = Suite::Target.corpus();
-    corpus.check(Mode::from_env(), |case, text| {
+    corpus.check(mode(asked), |case, text| {
         let program = Program::of_case(&asked.place("target"), case, text);
         let Program { above, name } = &program;
         let said = corpus.folder.join(case).with_extension("out");
@@ -421,10 +424,10 @@ fn target(asked: Compiler) {
             let is_refused = interpreted.contains("error: the interpreter ");
             if target == *HOST && !is_refused {
                 let native = transcript(ended(&mut program.native(), above));
-                if native != interpreted {
-                    let mut wrong = wrong.lock().unwrap();
-                    writeln!(wrong, "{name}:\n{native}expected:\n{interpreted}").unwrap();
-                }
+                assert!(
+                    native == interpreted,
+                    "{name}:\n{native}interpreted:\n{interpreted}"
+                );
             }
             out.push_str(&start);
             out.push_str(&interpreted);
@@ -434,8 +437,6 @@ fn target(asked: Compiler) {
             text: out,
         }]
     });
-    let wrong = wrong.into_inner().unwrap();
-    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// The programs that are no executable, whatever the target.

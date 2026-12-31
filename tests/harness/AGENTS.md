@@ -32,7 +32,9 @@ cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-all
 
 A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
 
-- **A corpus test compares each case of a folder with the file beside it** and lists every one that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed. The bootstrap writes what both compilers are held to.
+- **A corpus test compares each case of a folder with the file beside it** and lists every one that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed. Without it nothing is written, and of the two compilers the bootstrap alone writes, as both are held to it.
+- **A run with `HYPE_BLESS=1` writes all that differs in a suite, or nothing**: nothing where a case gives [a file of another kind](../AGENTS.md) or does not end by itself. It tells of each file that it changed, with its lines before and after, as an error that hides all others leaves a file of the right kind.
+  - Cost: one broken case keeps the others from being written.
 - **Each compiler is asked for a build of each `run/` case, which runs**, and the C test interpreter gives what both are held to, from the same check as the C compiler's build. Where a library call needs a real machine, `.interpret` holds the expected refusal on x86-64 Linux so the system call number is fixed. Every executable runs on its own target in CI.
   - Refused: every case for every target on every machine, five times as long.
   - Cost: a mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.

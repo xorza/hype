@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::corpus::Corpus;
+use crate::corpus::{Corpus, Expected};
 use crate::repository::repository;
 
 /// A folder of the repository's `tests` that holds cases, each named after the folder. They
@@ -49,19 +49,34 @@ impl Suite {
     }
 
     pub fn corpus(self) -> Corpus {
+        let alone = |extension| Expected {
+            extension,
+            besides: &[],
+        };
         Corpus {
             folder: cases_folder().join(self.name()),
             case_extension: match self {
                 Self::Hon => "hon",
                 _ => "hype",
             },
-            expectation_extensions: match self {
-                Self::Syntax | Self::Hon => &["ast", "err"],
-                Self::Fmt => &["fmt"],
-                Self::Check => &["hir", "err"],
-                Self::Mir => &["mir"],
-                Self::Ir => &["ir", "x86_64-linux.ir", "x86_64-windows.ir"],
-                Self::Run | Self::Target | Self::Build | Self::Interpret => &["out"],
+            expected: match self {
+                Self::Syntax | Self::Hon => alone("ast"),
+                Self::Fmt => alone("fmt"),
+                Self::Check => Expected {
+                    extension: "hir",
+                    // Of warnings.
+                    besides: &["err"],
+                },
+                Self::Mir => alone("mir"),
+                Self::Ir => Expected {
+                    extension: "ir",
+                    besides: &["x86_64-linux.ir", "x86_64-windows.ir"],
+                },
+                Self::Run | Self::Target | Self::Build | Self::Interpret => alone("out"),
+            },
+            expected_of_errors: match self {
+                Self::Syntax | Self::Hon | Self::Check => Some(alone("err")),
+                _ => None,
             },
         }
     }

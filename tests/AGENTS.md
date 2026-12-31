@@ -1,6 +1,6 @@
 # Tests
 
-The compilers in C and Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it is a case, and in `hon/` a `.hon` one. The file beside it holds the expected result, with its extension naming what is checked.
+The compilers in C and Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it is a case, and in `hon/` a `.hon` one. The file beside it holds the expected result, with its extension naming what is checked. In `syntax/`, `hon/` and `check/` a case that starts with `err_` has errors, and any other has none.
 
 - **`syntax/`** and **`hon/`** — a source file or a file of a value, `.hon`, alone: its tree, `.ast`, or, where it does not parse, its errors as they print and the tree recovered, `.err`.
 - **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`.
@@ -27,6 +27,8 @@ A case of the suites from `check/` on holds the files of a package, and one of `
 Decisions:
 
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds the program gives it. `.err` is the same diagnostic from each compiler that reads the case. The C test tool `texts` supplies `.ast`, and `bootstrap-c check` supplies `.hir` and `.mir`. The compiler in Hype must agree.
+- **The name of a case says which file it gives**, and the harness holds it to that: `err_…` gives `.err` alone. So a case that breaks, or one whose error is gone, is told as that, and never gets a file of the other kind.
+  - Refused: the kind stated in the case, as rustc's [`//@ check-pass`](https://rustc-dev-guide.rust-lang.org/tests/ui.html), which says again what its name does.
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization) have those in its own.
   - Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   - Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.

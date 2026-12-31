@@ -1,13 +1,13 @@
 //! The corpus runner against folders it writes itself.
 
 use std::fs::{self, File, TryLockError};
-use std::panic;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use harness::{
-    Corpus, ENDED_BY_A_SIGNAL, Fixture, Mismatch, MismatchKind, Mode, NOT_ENDED, Outcome, Scratch,
+    Corpus, ENDED_BY_A_SIGNAL, Expected, Fixture, Mismatch, Mode, NOT_ENDED, Outcome, Scratch,
     Suite, cases_folder,
 };
 
@@ -24,11 +24,19 @@ fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
     SCRATCH.folder(name, &files)
 }
 
+/// Of cases that give `.out`, and may give `.err` besides, but those named `err_…`, which give that alone.
 fn corpus(folder: &Path) -> Corpus {
     Corpus {
         folder: folder.to_path_buf(),
         case_extension: "hype",
-        expectation_extensions: &["out", "err"],
+        expected: Expected {
+            extension: "out",
+            besides: &["err"],
+        },
+        expected_of_errors: Some(Expected {
+            extension: "err",
+            besides: &[],
+        }),
     }
 }
 
@@ -69,13 +77,13 @@ fn a_corpus_that_matches_has_no_mismatch() {
         &[
             ("a.hype", "one\n"),
             ("a.out", "ONE\n"),
-            ("b.hype", "!two"),
-            ("b.err", "!TWO"),
+            ("err_b.hype", "!two"),
+            ("err_b.err", "!TWO"),
             ("notes.txt", "no part of the corpus"),
         ],
     );
     let seen = Mutex::new(Vec::new());
-    let mismatches = corpus(&folder).run(Mode::Compare, |name, text| {
+    let mismatches = corpus(&folder).mismatches(|name, text| {
         seen.lock().unwrap().push(name.to_owned());
         shout(name, text)
     });
@@ -83,7 +91,7 @@ fn a_corpus_that_matches_has_no_mismatch() {
     // Every case ran once, in whatever order.
     let mut seen = seen.into_inner().unwrap();
     seen.sort_unstable();
-    assert_eq!(seen, ["a.hype", "b.hype"]);
+    assert_eq!(seen, ["a.hype", "err_b.hype"]);
 }
 
 #[test]
@@ -96,9 +104,6 @@ fn every_mismatch_is_listed() {
             ("a.out", "ONE\nTOO\n"),
             // No expectation.
             ("b.hype", "x"),
-            // The expectation has the other extension.
-            ("c.hype", "!x"),
-            ("c.out", "!X"),
             // No case.
             ("d.err", "left behind"),
             // The case gives a line more, and one less.
@@ -114,42 +119,30 @@ fn every_mismatch_is_listed() {
             ("h.err", "?X"),
         ],
     );
-    let at = |file: &str, kind| Mismatch {
-        path: folder.join(file),
-        kind,
-    };
-    let differs = |line, expected: Option<&str>, actual: Option<&str>| MismatchKind::Differs {
-        line,
-        expected: expected.map(str::to_owned),
-        actual: actual.map(str::to_owned),
-    };
-    let mismatches = corpus(&folder).run(Mode::Compare, shout);
-    assert_eq!(
-        mismatches,
-        [
-            at("a.out", differs(2, Some("TOO"), Some("TWO"))),
-            at("b.out", MismatchKind::Missing),
-            at("c.err", MismatchKind::Missing),
-            at("e.out", differs(2, None, Some("TWO"))),
-            at("f.out", differs(2, Some("TWO"), None)),
-            at("g.out", differs(2, None, None)),
-            at("h.out", MismatchKind::Missing),
-            at("c.out", MismatchKind::Stale),
-            at("d.err", MismatchKind::Stale),
-        ]
-    );
-    let shown = mismatches[0].to_string();
-    assert!(
-        shown.ends_with("a.out:2: expected \"TOO\", the case gives \"TWO\""),
-        "{shown}"
-    );
-    let shown = mismatches[3].to_string();
-    assert!(
-        shown.ends_with(
-            "e.out:2: expected nothing: the text ends before it, the case gives \"TWO\""
+    let expected = [
+        ("a.out:2", "expected \"TOO\", the case gives \"TWO\""),
+        ("b.out", "the case has no expectation"),
+        (
+            "e.out:2",
+            "expected nothing: the text ends before it, the case gives \"TWO\"",
         ),
-        "{shown}"
-    );
+        (
+            "f.out:2",
+            "expected \"TWO\", the case gives nothing: the text ends before it",
+        ),
+        (
+            "g.out:2",
+            "expected nothing: the text ends before it, the case gives nothing: the text ends before it",
+        ),
+        ("h.out", "the case has no expectation"),
+        ("d.err", "no case gives this expectation"),
+    ];
+    let expected = expected.map(|(at, told)| format!("{}: {told}", folder.join(at).display()));
+    let before = files(&folder);
+    let mismatches = corpus(&folder).mismatches(shout);
+    let told: Vec<String> = mismatches.iter().map(Mismatch::to_string).collect();
+    assert_eq!(told, expected);
+    assert_eq!(files(&folder), before);
 }
 
 #[test]
@@ -158,64 +151,142 @@ fn bless_writes_what_the_cases_give() {
         "bless",
         &[
             ("a.hype", "one"),
-            ("a.out", "stale"),
-            ("b.hype", "!two"),
-            ("b.out", "of the other extension"),
+            ("a.out", "stale\nand longer"),
             ("c.hype", "three"),
+            ("c.err", "a warning that is gone"),
             ("d.err", "left behind"),
             ("e.hype", "?five"),
+            ("err_b.hype", "!two"),
             ("notes.txt", "kept"),
         ],
     );
-    assert_eq!(corpus(&folder).run(Mode::Bless, shout), []);
+    let told = corpus(&folder).bless(&corpus(&folder).mismatches(shout));
+    let expected = [
+        "a.out: lines 2 -> 1",
+        "c.out: new, lines 1",
+        "e.out: new, lines 1",
+        "e.err: new, lines 1",
+        "err_b.err: new, lines 1",
+        "c.err: deleted",
+        "d.err: deleted",
+    ];
+    assert_eq!(
+        told.unwrap(),
+        format!(
+            "\nHYPE_BLESS=1 changed 7 in {}:\n  {}\n",
+            folder.display(),
+            expected.join("\n  ")
+        )
+    );
     let text = |name: &str, text: &str| (name.to_owned(), text.to_owned());
     assert_eq!(
         files(&folder),
         [
             text("a.hype", "one"),
             text("a.out", "ONE"),
-            text("b.err", "!TWO"),
-            text("b.hype", "!two"),
             text("c.hype", "three"),
             text("c.out", "THREE"),
             text("e.err", "?FIVE"),
             text("e.hype", "?five"),
             text("e.out", "?FIVE"),
+            text("err_b.err", "!TWO"),
+            text("err_b.hype", "!two"),
             text("notes.txt", "kept"),
         ]
     );
-    assert_eq!(corpus(&folder).run(Mode::Compare, shout), []);
+    let mismatches = corpus(&folder).mismatches(shout);
+    assert_eq!(corpus(&folder).bless(&mismatches), None);
+}
+
+/// What [`Corpus::check`] panics with, and that it leaves the files of `folder` as they are.
+fn refused(
+    folder: &Path,
+    mode: Mode,
+    run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
+) -> String {
+    let before = files(folder);
+    let refused = panic::catch_unwind(AssertUnwindSafe(|| corpus(folder).check(mode, run_case)));
+    assert_eq!(files(folder), before);
+    *refused.unwrap_err().downcast::<String>().unwrap()
+}
+
+#[test]
+fn nothing_is_written_where_a_case_gives_what_its_name_does_not_say() {
+    let folder = folder(
+        "kinds",
+        &[
+            // Would be written, if the others were not wrong.
+            ("a.hype", "one"),
+            ("b.hype", "!two\nmore"),
+            ("b.out", "TWO"),
+            ("err_c.hype", "three"),
+            ("err_c.err", "!THREE"),
+            // Of a program that is right but for a warning.
+            ("err_d.hype", "?four"),
+        ],
+    );
+    let at = |case: &str| folder.join(case).display().to_string();
+    let wrong = format!(
+        "  {}: by its name the case gives `.out`, and it gives `.err`: !TWO\n  \
+           {}: by its name the case gives `.err`, and it gives `.out`: THREE\n  \
+           {}: by its name the case gives `.err`, and it gives `.out`: ?FOUR\n",
+        at("b.hype"),
+        at("err_c.hype"),
+        at("err_d.hype"),
+    );
+    assert_eq!(
+        refused(&folder, Mode::Bless, shout),
+        format!("nothing is written, as 3 of the corpus give what is no expectation:\n{wrong}")
+    );
+    assert_eq!(
+        refused(&folder, Mode::Compare, shout),
+        format!(
+            "4 of the corpus differ; HYPE_BLESS=1 writes what a case may give, to be read in the diff:\n  \
+             {}: the case has no expectation\n{wrong}",
+            at("a.out")
+        )
+    );
 }
 
 #[test]
 fn a_run_that_did_not_end_by_itself_is_no_expectation() {
     let folder = folder(
         "unended",
-        &[("a.hype", ""), ("b.hype", ""), ("b.out", "well\n")],
+        &[
+            ("a.hype", ""),
+            ("b.hype", ""),
+            ("b.out", "well\n"),
+            ("c.hype", ""),
+        ],
     );
     let unended = |name: &str, _: &str| {
-        let text = if name == "a.hype" {
-            format!("{ENDED_BY_A_SIGNAL}\n")
-        } else {
-            format!("some\n{NOT_ENDED} 10s\n")
+        let text = match name {
+            "a.hype" => format!("{ENDED_BY_A_SIGNAL}\n"),
+            "b.hype" => format!("some\n{NOT_ENDED} 10s\n"),
+            _ => String::from("well\n"),
         };
         vec![Outcome {
             extension: "out",
             text,
         }]
     };
-    let blessed = corpus(&folder).run(Mode::Bless, unended);
-    assert_eq!(blessed, corpus(&folder).run(Mode::Compare, unended));
-    let paths: Vec<&Path> = blessed.iter().map(|one| &*one.path).collect();
-    assert_eq!(paths, [folder.join("a.out"), folder.join("b.out")]);
-    assert_eq!(files(&folder).len(), 3);
+    assert_eq!(
+        refused(&folder, Mode::Bless, unended),
+        format!(
+            "nothing is written, as 2 of the corpus give what is no expectation:\n  \
+             {}: the case has no expectation\n  \
+             {}:1: expected \"well\", the case gives \"some\"\n",
+            folder.join("a.out").display(),
+            folder.join("b.out").display()
+        )
+    );
 }
 
 #[test]
 #[should_panic(expected = "no .hype case")]
 fn a_corpus_with_no_case_is_a_wrong_path() {
     let folder = folder("empty", &[("a.out", "x")]);
-    corpus(&folder).run(Mode::Compare, shout);
+    let _ = corpus(&folder).mismatches(shout);
 }
 
 #[test]

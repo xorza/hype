@@ -1,30 +1,52 @@
 use std::collections::BTreeSet;
 use std::env;
-use std::fmt::Write;
+use std::fmt::Write as _;
 use std::fs;
+use std::io::{self, Write as _};
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::mismatch::{Mismatch, MismatchKind};
 use crate::side_by_side::side_by_side;
 
 /// A folder of cases: every file with the case extension, and beside each a file for each thing
-/// it gives, with one of the expectation extensions.
+/// it gives. What that is the name of a case says, so one that gives anything else is wrong, and no
+/// file is written for it.
 #[derive(Debug)]
 pub struct Corpus {
     pub folder: PathBuf,
     /// The extension of a case, as `hype`.
     pub case_extension: &'static str,
-    /// Every extension an expectation may have, so one that no case gives is found.
-    pub expectation_extensions: &'static [&'static str],
+    pub expected: Expected,
+    /// What a case gives whose name starts with `err_`, where such a name says so.
+    pub expected_of_errors: Option<Expected>,
 }
 
-/// What stands last where the program of a case did not end by itself. No case is to do so: neither is written as an expectation.
-pub const ENDED_BY_A_SIGNAL: &str = "--- ended by a signal";
-pub const NOT_ENDED: &str = "--- not ended after";
+/// The extensions of what a case gives.
+#[derive(Debug, Clone, Copy)]
+pub struct Expected {
+    /// Of what it gives always.
+    pub extension: &'static str,
+    /// Of what it may give besides.
+    pub besides: &'static [&'static str],
+}
 
-fn ends_by_itself(text: &str) -> bool {
-    let last = text.lines().next_back().unwrap_or_default();
-    last != ENDED_BY_A_SIGNAL && !last.starts_with(NOT_ENDED)
+impl Expected {
+    /// The first of `outcomes` that tells that a case gives something else.
+    fn wrong_among(self, outcomes: &[Outcome]) -> Option<&Outcome> {
+        let is_there = outcomes.iter().any(|it| it.extension == self.extension);
+        outcomes
+            .iter()
+            .find(|it| !is_there || !self.has(it.extension))
+    }
+
+    fn has(self, extension: &str) -> bool {
+        self.extensions().any(|it| it == extension)
+    }
+
+    fn extensions(self) -> impl Iterator<Item = &'static str> {
+        iter::once(self.extension).chain(self.besides.iter().copied())
+    }
 }
 
 /// One thing a case gives: the text its expectation file must hold, and that file's extension.
@@ -38,7 +60,8 @@ pub struct Outcome {
 pub enum Mode {
     /// Report each expectation that is not what its case gives.
     Compare,
-    /// Write what each case gives, and delete the expectations none does. What did not end by itself is reported all the same.
+    /// Write what each case gives, delete the expectations none does, and tell of each. Nothing is written where a case gives
+    /// what is no expectation.
     Bless,
 }
 
@@ -54,75 +77,115 @@ impl Mode {
 }
 
 impl Corpus {
-    /// Runs every case and panics with the list of every mismatch: what a test calls, with
+    /// Runs every case and panics with the list of every mismatch, or writes them: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
     pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync) {
-        let mismatches = self.run(mode, run_case);
-        if mismatches.is_empty() {
+        let mismatches = self.mismatches(run_case);
+        if mode == Mode::Compare {
+            assert!(
+                mismatches.is_empty(),
+                "{} of the corpus differ; HYPE_BLESS=1 writes what a case may give, to be read in the diff:\n{}",
+                mismatches.len(),
+                list(&mismatches, Mismatch::to_string)
+            );
             return;
         }
-        let mut list = String::new();
-        for mismatch in &mismatches {
-            writeln!(list, "  {mismatch}").unwrap();
+        if let Some(told) = self.bless(&mismatches) {
+            // Past what the test runner captures, as it shows nothing of a test that passes.
+            io::stderr().write_all(told.as_bytes()).unwrap();
         }
-        panic!(
-            "{} of the corpus differ; HYPE_BLESS=1 rewrites them, to be read in the diff:\n{list}",
-            mismatches.len()
-        );
     }
 
-    /// Runs every case and returns the mismatches in the order of the file names, the stale expectations last. A corpus with no case is a wrong path, and panics,
-    /// as does a file that cannot be read or written.
-    pub fn run(
+    /// Writes what the cases give, and tells of each file that is changed: `None` where none is. It panics, and has written
+    /// nothing, where one gives what is no expectation.
+    pub fn bless(&self, mismatches: &[Mismatch]) -> Option<String> {
+        let refused = mismatches.iter().filter(|it| !it.can_be_written());
+        let refused: Vec<&Mismatch> = refused.collect();
+        assert!(
+            refused.is_empty(),
+            "nothing is written, as {} of the corpus give what is no expectation:\n{}",
+            refused.len(),
+            list(refused.iter().copied(), Mismatch::to_string)
+        );
+        for mismatch in mismatches {
+            mismatch.write();
+        }
+        (!mismatches.is_empty()).then(|| {
+            format!(
+                "\nHYPE_BLESS=1 changed {} in {}:\n{}",
+                mismatches.len(),
+                self.folder.display(),
+                list(mismatches, Mismatch::written)
+            )
+        })
+    }
+
+    /// Runs every case and returns the mismatches in the order of the file names, the stale expectations last. It writes
+    /// nothing. A corpus with no case is a wrong path, and panics, as does a file that cannot be read.
+    pub fn mismatches(
         &self,
-        mode: Mode,
         run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
     ) -> Vec<Mismatch> {
         let cases = self.cases();
-        let outcomes = side_by_side(&cases, |_, case| {
+        let given = side_by_side(&cases, |_, case| {
             let name = case.file_name().unwrap().to_str().unwrap();
             let outcomes = run_case(name, &read(case));
             assert!(!outcomes.is_empty(), "{name}: gives nothing");
-            let expectations = outcomes.into_iter().map(|Outcome { extension, text }| {
-                assert!(
-                    self.expectation_extensions.contains(&extension),
-                    "{name}: .{extension} is not an expectation of this corpus"
-                );
-                (case.with_extension(extension), text)
-            });
-            expectations.collect::<Vec<_>>()
+            (self.expected_of(name), outcomes)
         });
-        let mut stale = self.files(|extension| self.expectation_extensions.contains(&extension));
+        let extensions = iter::once(self.expected)
+            .chain(self.expected_of_errors)
+            .flat_map(Expected::extensions);
+        let extensions: Vec<&str> = extensions.collect();
+        let mut stale = self.files(|extension| extensions.contains(&extension));
 
         let mut mismatches = Vec::new();
-        for (path, text) in outcomes.into_iter().flatten() {
-            let expected = stale.remove(&path).then(|| read(&path));
-            if expected.as_deref() == Some(&text) {
+        for (case, (expected, outcomes)) in cases.iter().zip(given) {
+            if let Some(wrong) = expected.wrong_among(&outcomes) {
+                // What lies beside it is no news.
+                for extension in &extensions {
+                    stale.remove(&case.with_extension(extension));
+                }
+                mismatches.push(Mismatch {
+                    path: case.clone(),
+                    kind: MismatchKind::OfAnotherKind {
+                        expected: expected.extension,
+                        given: wrong.extension,
+                        line: wrong.text.lines().next().unwrap_or_default().to_owned(),
+                    },
+                });
                 continue;
             }
-            if mode == Mode::Bless && ends_by_itself(&text) {
-                write(&path, &text);
-                continue;
-            }
-            mismatches.push(match expected {
-                Some(expected) => Mismatch::differs(path, &expected, &text),
-                None => Mismatch {
-                    path,
-                    kind: MismatchKind::Missing,
-                },
-            });
-        }
-        for path in stale {
-            match mode {
-                Mode::Bless => fs::remove_file(&path)
-                    .unwrap_or_else(|error| panic!("{}: {error}", path.display())),
-                Mode::Compare => mismatches.push(Mismatch {
-                    path,
-                    kind: MismatchKind::Stale,
-                }),
+            for Outcome { extension, text } in outcomes {
+                let path = case.with_extension(extension);
+                let kind = if stale.remove(&path) {
+                    let expected = read(&path);
+                    if expected == text {
+                        continue;
+                    }
+                    MismatchKind::Differs {
+                        expected,
+                        given: text,
+                    }
+                } else {
+                    MismatchKind::Missing { given: text }
+                };
+                mismatches.push(Mismatch { path, kind });
             }
         }
+        mismatches.extend(stale.into_iter().map(|path| Mismatch {
+            path,
+            kind: MismatchKind::Stale,
+        }));
         mismatches
+    }
+
+    /// What the case of the file name `name` gives.
+    fn expected_of(&self, name: &str) -> Expected {
+        match self.expected_of_errors {
+            Some(expected) if name.starts_with("err_") => expected,
+            _ => self.expected,
+        }
     }
 
     /// All case paths in file name order. An empty folder usually means a wrong path.
@@ -155,6 +218,13 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-fn write(path: &PathBuf, text: &str) {
-    fs::write(path, text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+fn list<'a>(
+    mismatches: impl IntoIterator<Item = &'a Mismatch>,
+    show: impl Fn(&Mismatch) -> String,
+) -> String {
+    let mut list = String::new();
+    for mismatch in mismatches {
+        writeln!(list, "  {}", show(mismatch)).unwrap();
+    }
+    list
 }
