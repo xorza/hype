@@ -145,11 +145,13 @@ static bool version(const char *text) {
     return true;
 }
 static uint16_t macos_version(const Syntax *s, const Node *value) {
-    const NumberText number =
-        number_text(value->kind == N_INT ? spelling(s, value->first) : (Text){.data = ""});
+    if (value->kind != N_INT) {
+        return 0;
+    }
+    const NumberText number = scan_number(spelling(s, value->first));
     uint64_t whole = 0;
-    const bool is_one = number.digits.length && !number.suffix.length &&
-                        whole_number(number, UINT16_MAX, &whole) && whole > MACOS_MIN;
+    const bool is_one =
+        !number.suffix.length && whole_number(number, UINT16_MAX, &whole) && whole > MACOS_MIN;
     return is_one ? (uint16_t)whole : 0;
 }
 // Whether `path` is names with a `/` between them, so that it stays in the folder it is read from,

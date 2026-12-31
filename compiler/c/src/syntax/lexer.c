@@ -1,5 +1,7 @@
 #include "lexer.h"
+#include "ascii.h"
 #include "base/arena.h"
+#include "number_text.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax_error.h"
@@ -74,27 +76,6 @@ static void finish(Lexer *l) {
     }
     arena_clear(&l->scratch);
 }
-static bool digit(char c) {
-    return c >= '0' && c <= '9';
-}
-static bool alpha(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-static bool word(char c) {
-    return alpha(c) || digit(c) || c == '_';
-}
-static unsigned hex(char c) {
-    if (digit(c)) {
-        return (unsigned)(c - '0');
-    }
-    if (c >= 'a' && c <= 'f') {
-        return (unsigned)(c - 'a') + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return (unsigned)(c - 'A') + 10;
-    }
-    return 16;
-}
 static bool line_end(const Lexer *l) {
     return l->pos == l->text.length || current(l) == '\n' || current(l) == '\r';
 }
@@ -150,8 +131,8 @@ static uint32_t escape(Lexer *l) {
     }
     const size_t digits = l->pos;
     unsigned value = 0;
-    while (l->pos - digits < (c == 'x' ? 2U : 6U) && hex(current(l)) < 16) {
-        value = value * 16 + hex(current(l));
+    while (l->pos - digits < (c == 'x' ? 2U : 6U) && digit_value(current(l)) < 16) {
+        value = value * 16 + digit_value(current(l));
         ++l->pos;
     }
     const size_t n = l->pos - digits;
@@ -207,113 +188,15 @@ static Kind character(Lexer *l) {
     return T_CHAR;
 }
 
-bool int_suffix(Text suffix) {
-    if (equals(suffix, "isize") || equals(suffix, "usize")) {
-        return true;
-    }
-    if (suffix.length < 2 || suffix.length > 3 ||
-        (suffix.data[0] != 'i' && suffix.data[0] != 'u') || suffix.data[1] == '0') {
-        return false;
-    }
-    unsigned bits = 0;
-    for (size_t i = 1; i < suffix.length; i++) {
-        if (!digit(suffix.data[i])) {
-            return false;
-        }
-        bits = bits * 10 + hex(suffix.data[i]);
-    }
-    return bits <= 64;
-}
-
-// Whether an `e` that digits follow is at `at`.
-static bool exponent_at(const Lexer *l, size_t at) {
-    if (byte(l, at) != 'e' && byte(l, at) != 'E') {
-        return false;
-    }
-    const char sign = byte(l, at + 1);
-    return digit(byte(l, at + (sign == '+' || sign == '-' ? 2 : 1)));
-}
-
 static Kind number(Lexer *l) {
     const size_t start = l->pos;
-    unsigned base = 10;
-    if (pair(l, '0', 'x')) {
-        base = 16;
+    const NumberText read =
+        scan_number((Text){.data = l->text.data + start, .length = l->text.length - start});
+    l->pos += read.length;
+    if (read.is_wrong) {
+        error(l, read.error, start + read.wrong_at.start, start + read.wrong_at.end);
     }
-    if (pair(l, '0', 'b')) {
-        base = 2;
-    }
-    if (pair(l, '0', 'o')) {
-        base = 8;
-    }
-    if (base != 10) {
-        l->pos += 2;
-    }
-    bool any = false;
-    size_t exponent = SIZE_MAX, whole_end = start;
-    Kind kind = T_INT;
-    size_t bad = SIZE_MAX;
-    for (;;) {
-        const size_t from = l->pos;
-        while (hex(current(l)) < base || current(l) == '_') {
-            if (current(l) != '_') {
-                any = true;
-            } else if (bad == SIZE_MAX &&
-                       (l->pos == from || byte(l, l->pos + 1) == '_' ||
-                        (hex(byte(l, l->pos + 1)) >= base && !alpha(byte(l, l->pos + 1))) ||
-                        (base == 10 && exponent == SIZE_MAX && exponent_at(l, l->pos + 1)))) {
-                bad = l->pos;
-            }
-            ++l->pos;
-        }
-        if (from == start) {
-            whole_end = l->pos;
-        }
-        if (base != 10 || exponent != SIZE_MAX) {
-            break;
-        }
-        if (kind == T_INT && current(l) == '.' && digit(byte(l, l->pos + 1))) {
-            ++l->pos;
-        } else if (exponent_at(l, l->pos)) {
-            exponent = l->pos;
-            l->pos += digit(byte(l, l->pos + 1)) ? 1 : 2;
-        } else {
-            break;
-        }
-        kind = T_FLOAT;
-    }
-    const size_t rest = l->pos;
-    while (word(current(l))) {
-        ++l->pos;
-    }
-    if (!any) {
-        error(l, ERR_NO_DIGITS, start, l->pos);
-    } else if (bad != SIZE_MAX) {
-        error(l, ERR_MISPLACED_UNDERSCORE, bad, bad + 1);
-    } else if (base == 10 && byte(l, start) == '0' &&
-               whole_end > start + (byte(l, start + 1) == '_' ? 2U : 1U)) {
-        error(l, ERR_LEADING_ZERO, start, whole_end);
-    } else if (exponent != SIZE_MAX && (byte(l, exponent) == 'E' || byte(l, exponent + 1) == '+')) {
-        error(l, ERR_EXPONENT_FORM, exponent, rest);
-    } else if (rest != l->pos) {
-        const Text suffix = {.data = l->text.data + rest, .length = l->pos - rest};
-        if (!alpha(byte(l, rest))) {
-            error(l, ERR_INVALID_DIGIT, rest, rest + 1);
-        } else if (byte(l, rest - 1) != '_') {
-            error(l, ERR_SUFFIX_WITHOUT_UNDERSCORE, rest, l->pos);
-        } else if (int_suffix(suffix)) {
-            if (kind == T_FLOAT) {
-                error(l, ERR_INT_SUFFIX_ON_FLOAT, rest, l->pos);
-            }
-        } else if (equals(suffix, "f16") || equals(suffix, "f32") || equals(suffix, "f64")) {
-            if (base != 10) {
-                error(l, ERR_FLOAT_SUFFIX_ON_PREFIXED, rest, l->pos);
-            }
-        } else {
-            error(l, ERR_UNKNOWN_SUFFIX, rest, l->pos);
-        }
-    }
-    return kind;
+    return read.is_float ? T_FLOAT : T_INT;
 }
 
 static size_t quotes(const Lexer *l, size_t at) {

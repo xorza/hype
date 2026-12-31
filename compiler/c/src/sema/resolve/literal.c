@@ -11,7 +11,7 @@
 #include "syntax/token.h"
 
 Number number_token(Checker *c, const Node *n) {
-    const NumberText text = number_text(spelling(c->syntax, n->first));
+    const NumberText text = scan_number(spelling(c->syntax, n->first));
     const Type suffix =
         text.suffix.length ? primitive(copy_text(c->arena, text.suffix)) : unknown_type();
     return (Number){.suffix = suffix, .text = text};
