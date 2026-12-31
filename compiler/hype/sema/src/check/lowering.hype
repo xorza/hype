@@ -50,8 +50,8 @@ pub fn keep_lowered(
 }
 
 /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
-/// its borrows: `root` is its value, of the type `signature` returns. The `Mir` of each
-/// closure in it is kept likewise.
+/// its borrows, nor with a closure in it: `root` is its value, of the type `signature` returns.
+/// The `Mir` of each closure is kept likewise.
 pub fn lower_body(
     checker: &mut Checker,
     def: DefId,
@@ -90,12 +90,15 @@ pub fn lower_body(
     warn_unread_results(checker, def, &hir)?
     // A closure before the body it is written in, which answers for it.
     mut closures = Map<DefId, ClosureFacts>.new(checker.heap)
+    mut is_closure_wrong = false
     for nth in 0..hir.tables.closures.len() {
         let closure = &hir.tables.closures[nth]
         let signature = checker.names.program.signature(closure.def)
         let root = Root.Closure(nth)
         if lower_checked(checker, def, &hir, root, signature, &mut closures)? is Some(mir) {
             keep_lowered(checker, closure.def, mir.move(), signature)?
+        } else {
+            is_closure_wrong = true
         }
     }
     let root = Root.Function(signature.ret)
@@ -115,7 +118,7 @@ pub fn lower_body(
             editor.record.bodies.insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))?
         }
     }
-    Ok(mir.move())
+    Ok(if is_closure_wrong { None } else { mir.move() })
 }
 
 /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its

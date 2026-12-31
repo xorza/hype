@@ -64,3 +64,10 @@ fn body() -> Result<i32, Wrong> {
     }
     Ok(given(true)?)
 }
+
+// What is wrong with the borrows of a closure is wrong with the value it stands in.
+fn first(words: &[&Str]) -> &Str { words[0] }
+comptime BY_CLOSURE: &Str = {
+    let twice = |word: &Str| first(&[word, word])
+    twice("ab")
+}

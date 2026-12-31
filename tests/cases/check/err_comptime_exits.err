@@ -113,3 +113,9 @@ src/main.hype:54:32: note: failed here
 src/main.hype:59:27: error: `?` cannot leave a deferred call
         defer given(false)?.drop()
                           ^
+src/main.hype:68:36: error: the result refers to `[word, word]`, which ends with the call
+    let twice = |word: &Str| first(&[word, word])
+                                   ^^^^^^^^^^^^^
+src/main.hype:68:30: note: a value in no place ends with its statement
+    let twice = |word: &Str| first(&[word, word])
+                             ^^^^^^^^^^^^^^^^^^^^
