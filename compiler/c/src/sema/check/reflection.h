@@ -73,6 +73,8 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop);
 // Whether what `n` asks, a call of a function that the compiler answers, stands in `< >`, or the
 // error.
 bool known_right(Checker *c, const Node *n, const Node *callee);
+// The value that `of`, a text, a `bool`, a number or an `id`, stands for at `n`.
+Expr *reflected_literal(Checker *c, const Node *n, Reflected of);
 Expr *reflected_value(Checker *c, const Node *n);
 Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value);
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee);

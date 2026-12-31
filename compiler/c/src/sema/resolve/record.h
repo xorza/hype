@@ -12,6 +12,8 @@ typedef struct {
 void derived_fields(Record *record);
 void begin_record(Checker *c, Item *item);
 Type declared_type(Checker *c, const Item *item);
+// That of one that nothing which is read names.
+Type item_type(const Item *item);
 // Reads the declarations that a value of the type holds.
 void read_held(Checker *c, Type type);
 void declare_fields(Checker *c, Record *record);

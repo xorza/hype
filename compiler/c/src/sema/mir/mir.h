@@ -30,7 +30,7 @@ typedef struct {
     bool moving;
     union {
         const Expr *use;
-        const Expr *literal;
+        const Text *text;
         const Parameter *parameter;
     } source;
     const Projection *field;

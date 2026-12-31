@@ -144,22 +144,19 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     Builder b = {.arena = arena, .mir = mir, .checked = checked};
     BasicBlock *block = fresh(&b);
     place(&b, block);
-    Checker c = {.arena = arena,
-                 .function = f,
-                 .checked = checked,
-                 .module = f->module,
-                 .syntax = f->module->syntax};
+    const Node *node = call->at->node;
     Operand value = pointed_to(arena, call->args[0]);
     const Type target = record_of(part)->members[v->start].type;
     if (!same_type(shown, target)) {
-        Expr *convert = builtin_expr(&c, call->at->node, EXACT, target, NULL);
+        Expr *convert = new_expr(arena, node, BUILTIN, target, NULL);
+        convert->value.operation.op = EXACT;
         const size_t wide = add_local(arena, mir, target, NULL);
         emit(&b, (Instruction){
                      .kind = INTRINSIC, .at = convert, .dest = wide, .args = (Operand[1]){value}});
         value = (Operand){.type = target, .slot = wide};
     }
     const size_t slot = add_local(arena, mir, part, NULL);
-    Expr *part_expr = make_expr(&c, call->at->node, VARIANT, part, NULL);
+    Expr *part_expr = new_expr(arena, node, VARIANT, part, NULL);
     part_expr->value.variant = v;
     Operand *fields = NEW(arena, Operand, 3);
     fields[0] = value;
@@ -167,14 +164,14 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     if (is_number(kind)) {
         const Type fill = record_of(part)->members[v->start + 2].type;
         const size_t spaces = add_local(arena, mir, fill, NULL);
-        Expr *made = make_expr(&c, call->at->node, VARIANT, fill, NULL);
+        Expr *made = new_expr(arena, node, VARIANT, fill, NULL);
         made->value.variant = &record_of(fill)->variants[0];
         emit(&b, (Instruction){.kind = ASSEMBLE, .at = made, .dest = spaces});
         fields[2] = (Operand){.type = fill, .slot = spaces};
     }
     emit(&b, (Instruction){.kind = ASSEMBLE, .at = part_expr, .args = fields, .dest = slot});
     const size_t address = add_local(arena, mir, ref, NULL);
-    Expr *borrowed = make_expr(&c, call->at->node, BORROW, ref, part_expr);
+    Expr *borrowed = new_expr(arena, node, BORROW, ref, part_expr);
     emit(&b, (Instruction){.kind = ADDRESS,
                            .at = borrowed,
                            .args = (Operand[1]){{.type = part, .slot = slot}},
@@ -301,40 +298,48 @@ static Expr *text(Checker *c, const Node *n, Buffer decoded) {
     return e;
 }
 
+// Adds what `piece` writes, which is no substitution.
+static void add_piece(Checker *c, const Node *piece, Buffer *decoded) {
+    if (piece->kind == N_LINE_END) {
+        repeat(decoded, '\n', 1);
+    } else {
+        decode_piece(c->syntax, piece->first, decoded);
+    }
+}
+
+Expr *plain_text(Checker *c, const Node *n) {
+    Buffer decoded = {.arena = c->arena};
+    for (const Node *p = child(n, R_PIECES); p; p = p->next) {
+        add_piece(c, p, &decoded);
+    }
+    return text(c, n, decoded);
+}
+
 Expr *check_string(Checker *c, const Node *n, Type want) {
     const Node *pieces = child(n, R_PIECES);
     bool formatted = is_lang(want, LI_FMT);
     for (const Node *p = pieces; p && !formatted; p = p->next) {
         formatted = p->kind == N_SUBST;
     }
-    Type fmt = unknown_type(), part = unknown_type();
-    if (formatted) {
-        const Item *item = require_lang(c->syntax, &c->checked->lang, LI_FMT, span_of(n),
-                                        "a literal with a substitution is");
-        if (!item) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
-        fmt = declared_type(c, item);
-        const Item *element = c->checked->lang.items[LI_PIECE];
-        if (element) {
-            part = declared_type(c, element);
-        }
+    if (!formatted) {
+        return plain_text(c, n);
     }
+    const Item *item = require_lang(c->syntax, &c->checked->lang, LI_FMT, span_of(n),
+                                    "a literal with a substitution is");
+    if (!item) {
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    }
+    const Type fmt = declared_type(c, item);
+    const Item *element = c->checked->lang.items[LI_PIECE];
+    const Type part = element ? declared_type(c, element) : unknown_type();
     Buffer decoded = {.arena = c->arena};
     Expr *first = NULL, **tail = &first;
     size_t length = 0;
     bool valid = true;
     for (const Node *p = pieces;; p = p->next) {
-        if (p && p->kind == N_STR_TEXT) {
-            decode_piece(c->syntax, p->first, &decoded);
+        if (p && p->kind != N_SUBST) {
+            add_piece(c, p, &decoded);
             continue;
-        }
-        if (p && p->kind == N_LINE_END) {
-            repeat(&decoded, '\n', 1);
-            continue;
-        }
-        if (!formatted) {
-            return text(c, n, decoded);
         }
         if (decoded.length) {
             *tail = piece(c, n, part, P_TEXT, text(c, n, decoded), (Format){0});

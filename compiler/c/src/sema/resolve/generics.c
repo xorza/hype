@@ -91,7 +91,7 @@ static Type value_type(Checker *c, const Node *n, const Node *owner) {
     return unknown_type();
 }
 typedef struct {
-    const Expr *literal;
+    Text text;
     size_t at;
 } TextArgument;
 static uint64_t text_hash(Text text) {
@@ -102,7 +102,7 @@ static uint64_t text_hash(Text text) {
     return hash;
 }
 static bool has_text(const void *known, const void *text) {
-    return same_text(((const TextArgument *)known)->literal->value.text, *(const Text *)text);
+    return same_text(((const TextArgument *)known)->text, *(const Text *)text);
 }
 Argument literal_argument(Checker *c, const Expr *e) {
     if (!is_text(e->type)) {
@@ -117,11 +117,11 @@ Argument literal_argument(Checker *c, const Expr *e) {
         Expr *literal = NEW(arena, Expr, 1);
         *literal = *e;
         TextArgument *made = NEW(arena, TextArgument, 1);
-        *made = (TextArgument){.literal = literal, .at = promote(checked, literal)};
+        *made = (TextArgument){.text = text, .at = promote(checked, literal)};
         intern(arena, &checked->texts, hash, made);
         known = made;
     }
-    return (Argument){.type = e->type, .bits = known->at, .text = known->literal};
+    return (Argument){.type = e->type, .bits = known->at, .text = &known->text};
 }
 const char *expected_value(Arena *arena, Type type) {
     return combine(arena, combine(arena, "expected a `", type.name, "`: "),
@@ -295,18 +295,14 @@ static bool text_argument(Checker *c, const Node *n, Type type, Argument *out) {
             return false;
         }
     }
-    const Expr *e = check_string(c, n, type);
-    if (e->type.kind == UNKNOWN) {
-        return false;
-    }
-    *out = literal_argument(c, e);
+    *out = literal_argument(c, plain_text(c, n));
     return true;
 }
 // What is read of a type at `n`: the name of a field, or the index of a variant.
 static bool reflected_argument(Checker *c, const Node *n, Reflected read, Type type,
                                Argument *out) {
     if (read.kind == REFLECT_TEXT || read.kind == REFLECT_INDEX) {
-        const Expr *e = reflected_value(c, n);
+        const Expr *e = reflected_literal(c, n, read);
         if (same_type(e->type, type)) {
             *out = literal_argument(c, e);
             return true;

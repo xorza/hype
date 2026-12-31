@@ -321,7 +321,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
         } else {
             value->kind = LITERAL;
             if (arg.text) {
-                value->value.text = arg.text->value.text;
+                value->value.text = *arg.text;
             } else {
                 value->value.bits = arg.bits;
             }

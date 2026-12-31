@@ -2,14 +2,12 @@
 #include "base/arena.h"
 #include "base/bytes.h"
 #include "mir.h"
-#include "sema/check/expr.h"
 #include "sema/hir/hir.h"
 #include "sema/machine/interpret.h"
 #include "sema/machine/operands.h"
 #include "sema/machine/storage.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
@@ -397,25 +395,27 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
     }
     return true;
 }
-static Expr *refuse_value(Checker *c, const Retention *keep) {
+static Expr *refuse_value(const Function *f, const Retention *keep) {
     if (!keep->storage->fault) {
-        const Item *item = c->function->constant->item;
-        diagnose(c->syntax, (Problem){.span = item->at->span,
-                                      .text = combine(c->arena, "`", item->name, keep->reason)});
+        const Item *item = f->constant->item;
+        Syntax *syntax = f->module->syntax;
+        diagnose(syntax, (Problem){.span = item->at->span,
+                                   .text = combine(syntax->arena, "`", item->name, keep->reason)});
     }
     return NULL;
 }
-static Expr *keep_value(Checker *c, Storage *s) {
-    const Type type = c->function->result;
-    Constant *constant = c->function->constant;
-    Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
+static Expr *keep_value(Checked *checked, const Function *f, Storage *s) {
+    const Type type = f->result;
+    Constant *constant = f->constant;
+    Arena *arena = checked->program->arena;
+    Expr *value = new_expr(arena, f->node, LITERAL, type, NULL);
     const Layout layout = layout_of(type);
     KeptBlock root = kept_block(s->arena, s->root, layout, layout.size);
     Retention keep = {.storage = s, .blocks = &root};
     if (is_number(type) || type.kind == UNIT) {
         retain_numbers(&keep, s->root, type, 1);
         if (refused(&keep)) {
-            return refuse_value(c, &keep);
+            return refuse_value(f, &keep);
         }
         value->value.bits = read_bits(s->root.bytes, layout.size) & mask_of(type);
         return value;
@@ -434,17 +434,17 @@ static Expr *keep_value(Checker *c, Storage *s) {
         const Text found = {.data = (const char *)at.bytes, .length = length};
         // Code that is `unsafe` may give other bytes.
         if (utf8_valid(found)) {
-            value->value.text = (Text){.data = copy_text(c->arena, found), .length = length};
+            value->value.text = (Text){.data = copy_text(arena, found), .length = length};
             return value;
         }
     }
     reach(&keep, &root, 0, type, 1);
-    if (!retain_blocks(c->checked, &root, &keep)) {
-        return refuse_value(c, &keep);
+    if (!retain_blocks(checked, &root, &keep)) {
+        return refuse_value(f, &keep);
     }
     constant->offset = root.start;
     // The root is the last of the blocks, so its references are the last that were added.
-    constant->references = c->checked->relocations;
+    constant->references = checked->relocations;
     for (const KeptLink *link = root.links; link; link = link->next) {
         constant->reference_count++;
     }
@@ -452,21 +452,22 @@ static Expr *keep_value(Checker *c, Storage *s) {
     value->named = constant;
     return value;
 }
-Expr *keep_result(Checker *c) {
-    Constant *constant = c->function->constant;
-    Storage *s = constant_storage(c->checked->machine);
-    Expr *value = keep_value(c, s);
+Expr *keep_result(Checked *checked, const Function *f) {
+    const Constant *constant = f->constant;
+    Storage *s = constant_storage(checked->machine);
+    Expr *value = keep_value(checked, f, s);
     if (s->fault) {
         const char *name = constant->item->name;
+        Syntax *syntax = f->module->syntax;
+        Arena *arena = syntax->arena;
         const Span span = constant->item->at->span;
-        diagnose(
-            c->syntax,
-            (Problem){.span = span,
-                      .text = combine(c->arena, "computing `", name,
-                                      combine(c->arena, "`: ", undefined_message(s->fault), "")),
-                      .note = "here",
-                      .note_file = &constant->item->module->syntax->file,
-                      .note_span = span});
+        diagnose(syntax,
+                 (Problem){.span = span,
+                           .text = combine(arena, "computing `", name,
+                                           combine(arena, "`: ", undefined_message(s->fault), "")),
+                           .note = "here",
+                           .note_file = &constant->item->module->syntax->file,
+                           .note_span = span});
         return NULL;
     }
     return value;

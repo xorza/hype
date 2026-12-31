@@ -154,7 +154,7 @@ static Operand constant_operand(Builder *b, const Expr *e) {
                          .slot = SIZE_MAX,
                          .value = promote(b->checked, e),
                          .kind = TEXT_OPERAND,
-                         .source.literal = e};
+                         .source.text = &e->value.text};
     }
     return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
 }

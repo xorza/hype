@@ -536,7 +536,7 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
         }
         out->function = origin->function;
         out->at = call;
-        const Text start = call->args[0].source.literal->value.text;
+        const Text start = *call->args[0].source.text;
         // Formatting the message can itself panic after printing part of it.
         for (size_t end = out->message.length; end >= start.length && end; end--) {
             const char *last = out->message.data + end - start.length;

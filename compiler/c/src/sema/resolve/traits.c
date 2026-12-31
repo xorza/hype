@@ -306,15 +306,18 @@ static bool inherit_up_to(Arena *arena, Parameter *p, size_t max) {
 static void inherit(Arena *arena, Parameter *p) {
     (void)inherit_up_to(arena, p, SIZE_MAX);
 }
-void associated_bounds(Checker *c, Parameter *p, const Node *node) {
+void associated_bounds(const Trait *trait, Generics args, Parameter *p, const Node *node) {
+    const Item *item = trait->item;
+    Checker c = item_context(trait->checked, item->module, args,
+                             (Reading){.exposure = tag_of(item->node, R_VISIBILITY)});
     Type self = {.kind = TYPE_PARAM, .name = p->name, .data.parameter = p};
     for (const Node *attr = child(node, R_ATTRIBUTES); attr; attr = attr->next) {
-        if (marker_kind(c->syntax, attr) == MARK_UNSIZED) {
+        if (marker_kind(c.syntax, attr) == MARK_UNSIZED) {
             p->unsized = true;
         }
     }
-    collect_bound(c, p, self, child(node, R_BOUNDS));
-    inherit(c->arena, p);
+    collect_bound(&c, p, self, child(node, R_BOUNDS));
+    inherit(c.arena, p);
 }
 void read_bounds(Checker *c, Generics args, size_t first) {
     Generics old = c->generics;

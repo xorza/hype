@@ -749,6 +749,12 @@ Type declared_type(Checker *c, const Item *item) {
     }
     return type;
 }
+Type item_type(const Item *item) {
+    Module *m = item->module;
+    Checker c = {
+        .checked = m->scope->checked, .arena = m->syntax->arena, .module = m, .syntax = m->syntax};
+    return declared_type(&c, item);
+}
 LayoutOrder order_layouts(Checker *c) {
     LayoutOrder order = {.items = (Record **)NEW(c->arena, Record *, c->checked->declared_records)};
     for (const Package *p = c->checked->program->first; p; p = p->following) {

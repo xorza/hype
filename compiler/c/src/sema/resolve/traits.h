@@ -43,7 +43,7 @@ bool implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
 typedef enum { ALL_BOUNDS, STATING_BOUNDS } AskedBounds;
 const Bound *bounds_of(Checker *c, Type type);
-void associated_bounds(Checker *c, Parameter *p, const Node *node);
+void associated_bounds(const Trait *trait, Generics args, Parameter *p, const Node *node);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
 bool thread_marks(Checker *c, const Node *n, ThreadMarks *out);
 Bound goal_for(Arena *arena, Trait *trait, Type owner);

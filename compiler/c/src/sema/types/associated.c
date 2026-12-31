@@ -107,9 +107,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
         bounds_as_of_self(arena, &a->value, projected, goal, &own->value);
         return projected;
     }
-    Checker c = item_context(trait->checked, m, goal->args,
-                             (Reading){.exposure = tag_of(trait->item->node, R_VISIBILITY)});
-    associated_bounds(&c, &a->value, node);
+    associated_bounds(trait, goal->args, &a->value, node);
     a->has_bounds = true;
     return projected;
 }
@@ -347,14 +345,7 @@ static Type find_projection(Arena *arena, const Parameter *param, const Bound *a
         (goal.trait->lang == LI_INTO_ITERATOR && select_impl(arena, &goal).kind == BUILT_IN)) {
         if (goal.trait->lang == LI_PARSE) {
             const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
-            if (!item) {
-                return unknown_type();
-            }
-            Checker c = {.checked = goal.trait->checked,
-                         .arena = arena,
-                         .module = item->module,
-                         .syntax = item->module->syntax};
-            return declared_type(&c, item);
+            return item ? item_type(item) : unknown_type();
         }
         return type;
     }

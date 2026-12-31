@@ -259,7 +259,7 @@ typedef struct {
     const Parameter *symbol;
     // Of a text, where the program's constants hold the reference to it: each text has one there.
     uint64_t bits;
-    const struct Expr *text;
+    const Text *text;
 } Argument;
 
 typedef struct {

@@ -52,7 +52,7 @@ static Operand argument(const Instance *in, Operand arg) {
             arg.source.parameter = value->symbol;
         } else {
             arg.kind = value->text ? TEXT_OPERAND : PLAIN_OPERAND;
-            arg.source.literal = value->text;
+            arg.source.text = value->text;
         }
         arg.value = value->bits;
     }

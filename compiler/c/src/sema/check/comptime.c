@@ -508,7 +508,7 @@ static void evaluate(Checker *c) {
         f->invalid = true;
         return;
     }
-    constant->value = keep_result(c);
+    constant->value = keep_result(c->checked, f);
     if (!constant->value) {
         f->invalid = true;
         return;

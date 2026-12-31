@@ -2,9 +2,8 @@
 #include "mir.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
-#include "sema/resolve/checker.h"
 
-Expr *keep_result(Checker *c);
+Expr *keep_result(Checked *checked, const Function *f);
 bool promotable(const Expr *e);
 size_t promote(Checked *checked, const Expr *e);
 Links sort_links(const Checked *checked);

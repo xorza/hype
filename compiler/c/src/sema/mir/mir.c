@@ -258,7 +258,7 @@ static void value(Buffer *out, Operand op) {
         return;
     }
     if (op.kind == TEXT_OPERAND) {
-        show_text(out, op.source.literal->value.text);
+        show_text(out, *op.source.text);
         return;
     }
     show_literal(out, op.type, op.value);

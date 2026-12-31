@@ -439,29 +439,30 @@ static Expr *counted(Checker *c, const Node *n, size_t count) {
     e->value.bits = count;
     return e;
 }
+Expr *reflected_literal(Checker *c, const Node *n, Reflected of) {
+    if (of.kind == REFLECT_TEXT) {
+        const Type text = reference_to(c->arena, SHARED_REF, primitive("Str"));
+        Expr *e = make_expr(c, n, LITERAL, text, NULL);
+        e->value.text = (Text){.data = of.part.text, .length = strlen(of.part.text)};
+        return e;
+    }
+    assert(of.kind == REFLECT_BOOL || of.kind == REFLECT_INDEX || of.kind == REFLECT_ID);
+    const char *type = of.kind == REFLECT_BOOL ? "bool" : of.kind == REFLECT_ID ? "u64" : "usize";
+    Expr *e = make_expr(c, n, LITERAL, primitive(type), NULL);
+    e->value.bits = of.part.number;
+    return e;
+}
+
 Expr *reflected_value(Checker *c, const Node *n) {
     const Reflected value = read_reflected(c, n);
     switch (value.kind) {
     case NOT_REFLECTED:
         return NULL;
-    case REFLECT_TEXT: {
-        Expr *e =
-            make_expr(c, n, LITERAL, reference_to(c->arena, SHARED_REF, primitive("Str")), NULL);
-        e->value.text = (Text){.data = value.part.text, .length = strlen(value.part.text)};
-        return e;
-    }
-    case REFLECT_BOOL: {
-        Expr *e = make_expr(c, n, LITERAL, primitive("bool"), NULL);
-        e->value.bits = value.part.number;
-        return e;
-    }
+    case REFLECT_TEXT:
+    case REFLECT_BOOL:
     case REFLECT_INDEX:
-        return counted(c, n, value.part.number);
-    case REFLECT_ID: {
-        Expr *e = make_expr(c, n, LITERAL, primitive("u64"), NULL);
-        e->value.bits = value.part.number;
-        return e;
-    }
+    case REFLECT_ID:
+        return reflected_literal(c, n, value);
     case REFLECT_DEFAULT:
         return option_value(c, n, value.part.field->type,
                             value.part.field->fallback ? field_default(c, n, value) : NULL,
