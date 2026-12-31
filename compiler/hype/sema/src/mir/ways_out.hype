@@ -1,0 +1,224 @@
+//! Has the ways out of a body share what they end.
+
+use collections.id.Run
+use collections.slices.Slices
+use collections.table.Table
+use core.hash.Hasher
+use mir.{Block, BlockId, Case, ENTRY, Mir, Place}
+use syntax.node.NodeId
+
+/// The blocks that only end something, one of each kind. Every `return` and every `?` is lowered with all that it ends, so a
+/// body grows by its ways out times what it holds. As rustc's
+/// [drop tree](https://github.com/rust-lang/rust/blob/main/compiler/rustc_mir_build/src/builder/scope.rs), but made once each
+/// drop is decided: an error is told of the way out that has it, and two that end different values need no flag.
+struct WaysOut {
+    mir: Mir,
+    /// The first of the locals that say whether a place holds a value.
+    flags_start: usize,
+    /// The block that stands for each, by its index: itself for the first of its kind. `None` for one not reached yet.
+    stands: Vec<Option<BlockId>>,
+    /// The first of a kind by its hash, the last found first, and behind each the one before it with the same hash.
+    by_hash: Map<u64, BlockId>,
+    earlier: Vec<Option<BlockId>>,
+    joined_count: usize,
+}
+
+/// A block that is gone into, and how many of those it leads to were.
+struct Entered { block: BlockId, count: usize }
+
+/// `mir` with one block of each kind that only ends something. One that stands for several was written at `end`, where the body
+/// ends. The locals from `flags_start` on say whether a place holds a value.
+pub fn join_ways_out(
+    heap: Heap,
+    mir: Mir,
+    flags_start: usize,
+    end: NodeId,
+) -> Result<Mir, OutOfMemory> {
+    let count = mir.blocks.len()
+    mut ways = WaysOut(
+        mir: mir.move(),
+        flags_start:,
+        stands: Vec.filled(heap, count, None)?,
+        by_hash: Map.new(heap),
+        earlier: Vec.filled(heap, count, None)?,
+        joined_count: 0,
+    )
+    ways.find(heap, end)?
+    if ways.joined_count > 0 {
+        ways.leave_out(heap)?
+    }
+    let WaysOut(mir:, ..) = ways.move()
+    Ok(mir.move())
+}
+
+impl WaysOut {
+    /// Finds what stands for each block, those it leads to first.
+    fn find(self: &mut Self, heap: Heap, end: NodeId) -> Result<(), OutOfMemory> {
+        mut open = Vec<Entered>.new(heap)
+        for start in self.mir.blocks.ids() {
+            if self.stands[start.index()] is Some(_) {
+                continue
+            }
+            self.stands[start.index()] = Some(start)
+            open.push(Entered(block: start, count: 0))?
+            while open.last_mut() is Some(entered) {
+                if self.mir.successors(entered.block).at(entered.count) is Some(next) {
+                    entered.count += 1
+                    if self.stands[next.index()] is None {
+                        self.stands[next.index()] = Some(next)
+                        open.push(Entered(block: next, count: 0))?
+                    }
+                    continue
+                }
+                let block = entered.block
+                open.pop().drop()
+                self.settle(block, end)?
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds what stands for `block`, where that is known of each block it leads to but those a loop leads back to.
+    fn settle(self: &mut Self, block: BlockId, end: NodeId) -> Result<(), OutOfMemory> {
+        // No other stands for the one that the function starts at.
+        if block == ENTRY || !self.only_ends(block) {
+            return Ok(())
+        }
+        let hash = self.hash_of(block)
+        let first = self.by_hash.get(&hash).map(|found| *found)
+        mut found = first
+        while found is Some(other) {
+            if self.is_same(block, other) {
+                self.stands[block.index()] = Some(other)
+                self.mir.blocks[other].node = end
+                self.joined_count += 1
+                return Ok(())
+            }
+            found = self.earlier[other.index()]
+        }
+        self.earlier[block.index()] = first
+        self.by_hash.insert(hash, block)?.drop()
+        Ok(())
+    }
+
+    fn stand(self: &Self, block: BlockId) -> BlockId {
+        self.stands[block.index()] else { panic("each block that another leads to was found") }
+    }
+
+    /// Whether nothing can tell the block from another that does the same: it ends values and storage, and notes that it did.
+    fn only_ends(self: &Self, block: BlockId) -> bool {
+        let Block(statements:, terminator:, ..) = self.mir.blocks[block]
+        let is_end = match terminator {
+            .Drop(..) | .Goto(_) | .Return => true,
+            .Switch(value: .Copy(place), ..) => place.local.index() >= self.flags_start,
+            _ => false,
+        }
+        is_end &&
+            self.mir.statements[statements.start()..statements.end()]
+                .iter()
+                .all(|statement| match *statement {
+                    .StorageDead(_) => true,
+                    .Assign(place:, value: .Use(.Const(_))) =>
+                        place.local.index() >= self.flags_start,
+                    _ => false,
+                })
+    }
+
+    fn hash_of(self: &Self, block: BlockId) -> u64 {
+        let Block(statements:, terminator:, ..) = self.mir.blocks[block]
+        mut hasher = Hasher.new()
+        statements.len().hash(&mut hasher)
+        if statements.len() > 0 && self.mir.statements[statements.start()] is .StorageDead(local) {
+            local.hash(&mut hasher)
+        }
+        match terminator {
+            .Drop(place:, next:) => {
+                place.local.hash(&mut hasher)
+                self.stand(next).hash(&mut hasher)
+            },
+            .Goto(next) => self.stand(next).hash(&mut hasher),
+            .Switch(value: .Copy(place), otherwise:, ..) => {
+                place.local.hash(&mut hasher)
+                self.stand(otherwise).hash(&mut hasher)
+            },
+            _ => { },
+        }
+        hasher.finish()
+    }
+
+    fn is_same(self: &Self, one: BlockId, other: BlockId) -> bool {
+        let Block(statements: one_run, terminator: one_end, ..) = self.mir.blocks[one]
+        let Block(statements: other_run, terminator: other_end, ..) = self.mir.blocks[other]
+        let is_end_same = match one_end, other_end {
+            .Drop(place: one, next: one_next), .Drop(place: other, next: other_next) =>
+                self.is_same_place(one, other) && self.stand(one_next) == self.stand(other_next),
+            .Goto(one), .Goto(other) => self.stand(one) == self.stand(other),
+            .Return, .Return => true,
+            .Switch(value: one, cases: one_cases, otherwise: one_next),
+            .Switch(value: other, cases: other_cases, otherwise: other_next) => one == other &&
+                self.stand(one_next) == self.stand(other_next) &&
+                self.are_same_cases(&self.mir.cases[one_cases], &self.mir.cases[other_cases]),
+            _, _ => false,
+        }
+        is_end_same &&
+            self.mir.statements[one_run.start()..one_run.end()] ==
+                self.mir.statements[other_run.start()..other_run.end()]
+    }
+
+    fn is_same_place(self: &Self, one: Place, other: Place) -> bool {
+        one.local == other.local && self.mir.projection(one) == self.mir.projection(other)
+    }
+
+    fn are_same_cases(self: &Self, one: &[Case], other: &[Case]) -> bool {
+        one.len() == other.len() &&
+            (0..one.len()).all(
+                |nth| one[nth].value == other[nth].value &&
+                    self.stand(one[nth].target) == self.stand(other[nth].target),
+            )
+    }
+
+    /// Writes the body again without the blocks that another stands for.
+    fn leave_out(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
+        mut numbers = Vec<BlockId>.new(heap)
+        numbers.reserve(self.stands.len())?
+        mut count = 0_usize
+        for id in self.mir.blocks.ids() {
+            numbers.push(BlockId.new(count))?
+            if self.stand(id) == id {
+                count += 1
+            }
+        }
+        for id in self.mir.blocks.ids() {
+            numbers[id.index()] = numbers[self.stand(id).index()]
+        }
+        mut blocks = Table<Block>.new(heap)
+        blocks.reserve(count)?
+        mut cases = Slices<Case>.new(heap)
+        mut list = Vec<Case>.new(heap)
+        mut len = 0_usize
+        for id in self.mir.blocks.ids() {
+            if self.stand(id) != id {
+                continue
+            }
+            let Block(statements: run, terminator:, node:) = self.mir.blocks[id]
+            let start = len
+            for nth in run.start()..run.end() {
+                self.mir.statements[len] = self.mir.statements[nth]
+                self.mir.nodes[len] = self.mir.nodes[nth]
+                len += 1
+            }
+            let terminator = terminator.renumbered(
+                &numbers,
+                &self.mir.cases,
+                &mut cases,
+                &mut list,
+            )?
+            blocks.push(Block(statements: Run.new(start, len), terminator:, node:))?.drop()
+        }
+        self.mir.blocks = blocks.move()
+        self.mir.cases = cases.move()
+        self.mir.statements.truncate(len)
+        self.mir.nodes.truncate(len)
+        Ok(())
+    }
+}

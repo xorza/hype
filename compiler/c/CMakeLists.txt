@@ -130,6 +130,7 @@ add_library(compiler OBJECT
     src/sema/mir/scopes.c
     src/sema/mir/table.c
     src/sema/mir/values.c
+    src/sema/mir/ways_out.c
     src/sema/program/checked.c
     src/sema/program/lang.c
     src/sema/program/notes.c

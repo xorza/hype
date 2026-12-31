@@ -28,7 +28,7 @@ bb2:
 bb3:
     _3 = move _5
     StorageDead(_5)
-    goto bb8
+    goto bb7
 bb4:
     StorageLive(_7)
     _7 = move (_4 as Err).error
@@ -42,17 +42,15 @@ bb6:
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb7
+    drop _1 -> bb8
 bb7:
-    return
-bb8:
     _2 = Shape.Named(name: move _3)
     _0 = Result<Shape, OutOfMemory>.Ok(value: move _2)
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb9
-bb9:
+    drop _1 -> bb8
+bb8:
     return
 main.read
     _0: i32
@@ -70,23 +68,21 @@ bb1:
 bb2:
     switch ((*_1) as Circle).r [1: bb3, else: bb4]
 bb3:
-    goto bb7
+    goto bb6
 bb4:
     _4 = discriminant(*_1)
-    switch _4 [2: bb5, else: bb6]
+    switch _4 [2: bb3, else: bb5]
 bb5:
     goto bb7
 bb6:
     goto bb8
 bb7:
+    _2 = Add(_2, 1_i32)
     goto bb9
 bb8:
-    _2 = Add(_2, 1_i32)
-    goto bb10
-bb9:
     _2 = Add(_2, 2_i32)
     goto bb1
-bb10:
+bb9:
     _0 = _2
     StorageDead(_2)
     return
@@ -124,7 +120,7 @@ bb2:
 bb3:
     _3 = move _5
     StorageDead(_5)
-    goto bb8
+    goto bb7
 bb4:
     StorageLive(_7)
     _7 = move (_4 as Err).error
@@ -138,61 +134,57 @@ bb6:
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    drop _1 -> bb7
+    drop _1 -> bb18
 bb7:
-    return
-bb8:
     _8 = discriminant(_3)
-    switch _8 [1: bb9, else: bb10]
-bb9:
+    switch _8 [1: bb8, else: bb9]
+bb8:
     _2 = move (_3 as Named).name
     Deinit(_3)
-    goto bb13
-bb10:
-    goto bb22
-bb11:
     goto bb12
+bb9:
+    goto bb20
+bb10:
+    goto bb11
+bb11:
+    StorageDead(_4)
+    StorageDead(_3)
+    goto bb13
 bb12:
     StorageDead(_4)
     StorageDead(_3)
-    goto bb14
+    goto bb16
 bb13:
-    StorageDead(_4)
-    StorageDead(_3)
-    goto bb18
-bb14:
     StorageLive(_9)
     _9 = &_1
     StorageLive(_10)
-    _10 = call main.after(_9) -> bb15
-bb15:
+    _10 = call main.after(_9) -> bb14
+bb14:
     StorageDead(_10)
     StorageDead(_9)
     StorageLive(_11)
-    _11 = call hype.core/string.String.new<hype.core/alloc.Heap>(_1) -> bb16
-bb16:
+    _11 = call hype.core/string.String.new<hype.core/alloc.Heap>(_1) -> bb15
+bb15:
     _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _11)
     StorageDead(_11)
     StorageDead(_2)
-    drop _1 -> bb17
-bb17:
-    return
-bb18:
+    drop _1 -> bb18
+bb16:
     StorageLive(_12)
     _12 = &_1
     StorageLive(_13)
-    _13 = call main.after(_12) -> bb19
-bb19:
+    _13 = call main.after(_12) -> bb17
+bb17:
     StorageDead(_13)
     StorageDead(_12)
     _0 = Result<String<Heap>, OutOfMemory>.Ok(value: move _2)
     StorageDead(_2)
-    drop _1 -> bb20
-bb20:
+    drop _1 -> bb18
+bb18:
     return
-bb21:
+bb19:
     _14 = &mut (_3 as Named).name.bytes
-    _15 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _14) -> bb11
-bb22:
+    _15 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _14) -> bb10
+bb20:
     _16 = discriminant(_3)
-    switch _16 [1: bb21, else: bb11]
+    switch _16 [1: bb19, else: bb10]

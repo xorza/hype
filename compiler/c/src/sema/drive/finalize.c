@@ -1,6 +1,7 @@
 #include "finalize.h"
 #include "base/arena.h"
 #include "sema/borrowck/loans.h"
+#include "sema/hir/hir.h"
 #include "sema/mir/destructor.h"
 #include "sema/mir/drops.h"
 #include "sema/mir/frame.h"
@@ -9,11 +10,12 @@
 #include "sema/mir/mir.h"
 #include "sema/mir/moves.h"
 #include "sema/mir/paths.h"
+#include "sema/mir/ways_out.h"
 #include "sema/program/checked.h"
 #include "sema/program/notes.h"
 
 static void check_flow(Function *f, Arena *arena, FlowStage stage) {
-    const Mir *mir = f->mir;
+    Mir *mir = f->mir;
     Arena scratch = {.memory = arena->memory};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     const size_t first = f->module->syntax->problems.count;
@@ -27,8 +29,14 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
             note_instance(f, first);
         }
     }
-    if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
-        elaborate_drops(&flow);
+    if (stage != CHECK_ALTERNATIVES && !f->invalid) {
+        const size_t flags_start = mir->count;
+        // The last block written is where the body ends.
+        const Expr *end = mir->end->last->at;
+        if (mir->has_moves) {
+            elaborate_drops(&flow);
+        }
+        join_ways_out(&scratch, mir, flags_start, end);
     }
     arena_clear(&scratch);
 }
@@ -56,7 +64,7 @@ void check_mir(Checked *checked, Function *f) {
         f->mir = chosen->all_branches;
         check_flow(f, arena, CHECK_ALTERNATIVES);
         f->mir = chosen;
-        if (!f->invalid && chosen->has_moves) {
+        if (!f->invalid) {
             check_flow(f, arena, DROP_CHOSEN);
         }
     } else {

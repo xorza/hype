@@ -165,3 +165,59 @@ fn assigned_through(player: &mut Player) {
 fn assigned_from_none(mut pack: Pack, none: Never) {
     pack = none.move()
 }
+
+fn checked(weight: u32) -> Result<Pack, u32> {
+    if weight > 9 {
+        fail weight
+    }
+    Ok(make(weight))
+}
+
+// Each way out ends what there is, and what two have in common is there once.
+fn several_ways_out(n: u32) -> Result<u32, u32> {
+    let first = checked(n)?
+    let second = checked(n + 1)?
+    if n == 2 {
+        fail n
+    }
+    let third = checked(n + 2)?
+    Ok(first.weight + second.weight + third.weight)
+}
+
+// What one way out has given away it does not end, so it shares only what comes after that.
+fn ways_out_that_differ(n: u32) -> Result<(), u32> {
+    let first = checked(n)?
+    let second = checked(n + 1)?
+    if n == 2 {
+        keep(second.move())
+        fail n
+    }
+    let third = checked(n + 2)?
+    keep(first.move())
+    checked(n + 3)?.drop()
+    Ok(())
+}
+
+// Whether a turn has given `first` away is known only as it runs, and one test of that serves every way out.
+fn ways_out_behind_a_flag(n: u32) -> Result<(), u32> {
+    let first = checked(n)?
+    if n == 2 {
+        keep(first.move())
+    }
+    checked(n + 1)?.drop()
+    checked(n + 2)?.drop()
+    Ok(())
+}
+
+// It starts with a jump into the loop, as a turn ends with one: no other block is where the function starts.
+fn starts_in_a_loop(n: &mut u32) {
+    loop {
+        match *n {
+            0 => return,
+            1 => { },
+            2 => continue,
+            _ => make(*n).drop(),
+        }
+        *n -= 1
+    }
+}

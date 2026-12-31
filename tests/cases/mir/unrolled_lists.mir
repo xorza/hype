@@ -238,12 +238,10 @@ bb5:
     _0 = _2
     StorageDead(_2)
     StorageDead(_1)
-    goto bb8
+    goto bb7
 bb6:
-    goto bb7
+    goto bb6
 bb7:
-    goto bb7
-bb8:
     return
 main.Mark
     _0: Mark

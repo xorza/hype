@@ -779,6 +779,17 @@ impl Iterator for Points {
 /// The blocks that the end of one may go on to.
 export struct Successors { cases: &[Case], next: usize, last: Option<BlockId> }
 
+impl Successors {
+    /// The one `index` after the next, for a walk that comes back to a block. `None` past the last.
+    pub fn at(self: Self, index: usize) -> Option<BlockId> {
+        let index = self.next + index
+        if index < self.cases.len() {
+            return Some(self.cases[index].target)
+        }
+        if index == self.cases.len() { self.last } else { None }
+    }
+}
+
 impl Iterator for Successors {
     type Item = BlockId
 

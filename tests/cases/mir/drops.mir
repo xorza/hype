@@ -73,38 +73,36 @@ main.a_part_or_the_whole
 bb0:
     _5 = true
     _6 = true
-    switch _1 [0: bb3, else: bb1]
+    switch _1 [0: bb2, else: bb1]
 bb1:
     _6 = false
-    _0 = call main.keep(move _3.pack) -> bb2
+    _0 = call main.keep(move _3.pack) -> bb5
 bb2:
-    goto bb7
+    switch _2 [0: bb5, else: bb3]
 bb3:
-    switch _2 [0: bb6, else: bb4]
-bb4:
     StorageLive(_4)
     _5 = false
     _6 = false
-    _4 = call main.store(move _3) -> bb5
-bb5:
+    _4 = call main.store(move _3) -> bb4
+bb4:
     StorageDead(_4)
+    goto bb5
+bb5:
     goto bb6
 bb6:
-    goto bb7
+    switch _6 [0: bb10, else: bb11]
 bb7:
-    switch _6 [0: bb11, else: bb12]
-bb8:
     return
-bb9:
+bb8:
     _5 = false
     _6 = false
-    goto bb8
+    goto bb7
+bb9:
+    drop _3.spare -> bb8
 bb10:
-    drop _3.spare -> bb9
+    switch _5 [0: bb8, else: bb9]
 bb11:
-    switch _5 [0: bb9, else: bb10]
-bb12:
-    drop _3.pack -> bb11
+    drop _3.pack -> bb10
 main.assigned
     _0: ()
     _1: Pack pack
@@ -227,6 +225,29 @@ bb1:
 bb2:
     (*_1).pack = move _2
     StorageDead(_2)
+    return
+main.checked
+    _0: Result<Pack, u32>
+    _1: u32 weight
+    _2: bool
+    _3: Pack
+bb0:
+    StorageLive(_2)
+    _2 = Gt(_1, 9_u32)
+    switch _2 [0: bb1, else: bb2]
+bb1:
+    StorageDead(_2)
+    goto bb3
+bb2:
+    StorageDead(_2)
+    _0 = Result<Pack, u32>.Err(error: _1)
+    return
+bb3:
+    StorageLive(_3)
+    _3 = call main.make(_1) -> bb4
+bb4:
+    _0 = Result<Pack, u32>.Ok(value: move _3)
+    StorageDead(_3)
     return
 main.flag_in_a_loop
     _0: ()
@@ -413,10 +434,7 @@ bb22:
 bb23:
     _0 = _2.weight
     StorageDead(_3)
-    drop _2 -> bb24
-bb24:
-    StorageDead(_2)
-    return
+    drop _2 -> bb19
 main.make
     _0: Pack
     _1: u32 weight
@@ -539,6 +557,187 @@ bb3:
 bb4:
     StorageDead(_2)
     return
+main.several_ways_out
+    _0: Result<u32, u32>
+    _1: u32 n
+    _2: Pack first
+    _3: Result<Pack, u32>
+    _4: Pack ?
+    _5: u8
+    _6: u32 ?
+    _7: Pack second
+    _8: Result<Pack, u32>
+    _9: u32
+    _10: Pack ?
+    _11: u8
+    _12: u32 ?
+    _13: bool
+    _14: Pack third
+    _15: Result<Pack, u32>
+    _16: u32
+    _17: Pack ?
+    _18: u8
+    _19: u32 ?
+    _20: u32
+    _21: u32
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = call main.checked(_1) -> bb1
+bb1:
+    _5 = discriminant(_3)
+    switch _5 [0: bb2, else: bb4]
+bb2:
+    StorageLive(_4)
+    _4 = move (_3 as Ok).value
+    Deinit(_3)
+    goto bb3
+bb3:
+    _2 = move _4
+    StorageDead(_4)
+    goto bb6
+bb4:
+    StorageLive(_6)
+    _6 = move (_3 as Err).error
+    Deinit(_3)
+    goto bb5
+bb5:
+    _0 = Result<u32, u32>.Err(error: _6)
+    StorageDead(_6)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+bb6:
+    StorageDead(_3)
+    StorageLive(_7)
+    StorageLive(_8)
+    StorageLive(_9)
+    _9 = Add(_1, 1_u32)
+    _8 = call main.checked(_9) -> bb7
+bb7:
+    _11 = discriminant(_8)
+    switch _11 [0: bb8, else: bb10]
+bb8:
+    StorageLive(_10)
+    _10 = move (_8 as Ok).value
+    Deinit(_8)
+    goto bb9
+bb9:
+    _7 = move _10
+    StorageDead(_10)
+    goto bb12
+bb10:
+    StorageLive(_12)
+    _12 = move (_8 as Err).error
+    Deinit(_8)
+    goto bb11
+bb11:
+    _0 = Result<u32, u32>.Err(error: _12)
+    StorageDead(_12)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    drop _2 -> bb24
+bb12:
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageLive(_13)
+    _13 = Eq(_1, 2_u32)
+    switch _13 [0: bb13, else: bb14]
+bb13:
+    StorageDead(_13)
+    goto bb15
+bb14:
+    StorageDead(_13)
+    _0 = Result<u32, u32>.Err(error: _1)
+    drop _7 -> bb23
+bb15:
+    StorageLive(_14)
+    StorageLive(_15)
+    StorageLive(_16)
+    _16 = Add(_1, 2_u32)
+    _15 = call main.checked(_16) -> bb16
+bb16:
+    _18 = discriminant(_15)
+    switch _18 [0: bb17, else: bb19]
+bb17:
+    StorageLive(_17)
+    _17 = move (_15 as Ok).value
+    Deinit(_15)
+    goto bb18
+bb18:
+    _14 = move _17
+    StorageDead(_17)
+    goto bb21
+bb19:
+    StorageLive(_19)
+    _19 = move (_15 as Err).error
+    Deinit(_15)
+    goto bb20
+bb20:
+    _0 = Result<u32, u32>.Err(error: _19)
+    StorageDead(_19)
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageDead(_14)
+    drop _7 -> bb23
+bb21:
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageLive(_20)
+    StorageLive(_21)
+    _21 = Add(_2.weight, _7.weight)
+    _20 = Add(_21, _14.weight)
+    _0 = Result<u32, u32>.Ok(value: _20)
+    StorageDead(_21)
+    StorageDead(_20)
+    drop _14 -> bb22
+bb22:
+    StorageDead(_14)
+    drop _7 -> bb23
+bb23:
+    StorageDead(_7)
+    drop _2 -> bb24
+bb24:
+    StorageDead(_2)
+    return
+main.starts_in_a_loop
+    _0: ()
+    _1: &mut u32 n
+    _2: Pack
+bb0:
+    goto bb1
+bb1:
+    switch *_1 [0: bb2, else: bb4]
+bb2:
+    goto bb3
+bb3:
+    return
+bb4:
+    switch *_1 [1: bb5, else: bb7]
+bb5:
+    goto bb6
+bb6:
+    goto bb14
+bb7:
+    switch *_1 [2: bb8, else: bb10]
+bb8:
+    goto bb9
+bb9:
+    goto bb1
+bb10:
+    goto bb11
+bb11:
+    StorageLive(_2)
+    _2 = call main.make(*_1) -> bb12
+bb12:
+    drop _2 -> bb13
+bb13:
+    StorageDead(_2)
+    goto bb14
+bb14:
+    *_1 = Sub(*_1, 1_u32)
+    goto bb1
 main.store
     _0: ()
     _1: Player player
@@ -596,57 +795,54 @@ bb3:
 bb4:
     StorageDead(_4)
     StorageDead(_3)
-    goto bb7
+    goto bb6
 bb5:
     StorageDead(_4)
     StorageDead(_3)
     _0 = _2.weight
-    drop _2 -> bb6
+    drop _2 -> bb17
 bb6:
-    StorageDead(_2)
-    return
+    goto bb7
 bb7:
-    goto bb8
-bb8:
     StorageLive(_5)
     StorageLive(_6)
     StorageLive(_7)
     _7 = &_2
-    _6 = call main.weigh(_7) -> bb9
-bb9:
+    _6 = call main.weigh(_7) -> bb8
+bb8:
     StorageLive(_8)
-    _8 = call main.make(_1) -> bb10
-bb10:
+    _8 = call main.make(_1) -> bb9
+bb9:
     _5 = Gt(_6, _8.weight)
-    switch _5 [0: bb11, else: bb13]
+    switch _5 [0: bb10, else: bb12]
+bb10:
+    drop _8 -> bb11
 bb11:
-    drop _8 -> bb12
-bb12:
     StorageDead(_8)
     StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
-    goto bb17
+    goto bb16
+bb12:
+    drop _8 -> bb13
 bb13:
-    drop _8 -> bb14
-bb14:
     StorageDead(_8)
     StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
     StorageLive(_9)
-    _9 = call main.make(1_u32) -> bb15
-bb15:
+    _9 = call main.make(1_u32) -> bb14
+bb14:
     StorageLive(_10)
-    _10 = call main.keep(move _9) -> bb16
-bb16:
+    _10 = call main.keep(move _9) -> bb15
+bb15:
     StorageDead(_10)
     StorageDead(_9)
-    goto bb8
-bb17:
+    goto bb7
+bb16:
     _0 = 0_u32
-    drop _2 -> bb18
-bb18:
+    drop _2 -> bb17
+bb17:
     StorageDead(_2)
     return
 main.temporary_in_a_statement
@@ -672,6 +868,347 @@ bb4:
     StorageDead(_4)
     _0 = _3
     StorageDead(_3)
+    return
+main.ways_out_behind_a_flag
+    _0: Result<(), u32>
+    _1: u32 n
+    _2: Pack first
+    _3: Result<Pack, u32>
+    _4: Pack ?
+    _5: u8
+    _6: u32 ?
+    _7: bool
+    _8: ()
+    _9: Pack
+    _10: Result<Pack, u32>
+    _11: u32
+    _12: Pack ?
+    _13: u8
+    _14: u32 ?
+    _15: Pack
+    _16: Result<Pack, u32>
+    _17: u32
+    _18: Pack ?
+    _19: u8
+    _20: u32 ?
+    _21: bool
+bb0:
+    _21 = false
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = call main.checked(_1) -> bb1
+bb1:
+    _5 = discriminant(_3)
+    switch _5 [0: bb2, else: bb4]
+bb2:
+    StorageLive(_4)
+    _4 = move (_3 as Ok).value
+    Deinit(_3)
+    goto bb3
+bb3:
+    _2 = move _4
+    _21 = true
+    StorageDead(_4)
+    goto bb6
+bb4:
+    StorageLive(_6)
+    _6 = move (_3 as Err).error
+    Deinit(_3)
+    goto bb5
+bb5:
+    _0 = Result<(), u32>.Err(error: _6)
+    StorageDead(_6)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+bb6:
+    StorageDead(_3)
+    StorageLive(_7)
+    _7 = Eq(_1, 2_u32)
+    switch _7 [0: bb7, else: bb8]
+bb7:
+    StorageDead(_7)
+    goto bb10
+bb8:
+    StorageDead(_7)
+    StorageLive(_8)
+    _21 = false
+    _8 = call main.keep(move _2) -> bb9
+bb9:
+    StorageDead(_8)
+    goto bb10
+bb10:
+    StorageLive(_9)
+    StorageLive(_10)
+    StorageLive(_11)
+    _11 = Add(_1, 1_u32)
+    _10 = call main.checked(_11) -> bb11
+bb11:
+    _13 = discriminant(_10)
+    switch _13 [0: bb12, else: bb14]
+bb12:
+    StorageLive(_12)
+    _12 = move (_10 as Ok).value
+    Deinit(_10)
+    goto bb13
+bb13:
+    _9 = move _12
+    StorageDead(_12)
+    goto bb16
+bb14:
+    StorageLive(_14)
+    _14 = move (_10 as Err).error
+    Deinit(_10)
+    goto bb15
+bb15:
+    _0 = Result<(), u32>.Err(error: _14)
+    StorageDead(_14)
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageDead(_9)
+    switch _21 [0: bb26, else: bb27]
+bb16:
+    drop _9 -> bb17
+bb17:
+    StorageDead(_9)
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageLive(_15)
+    StorageLive(_16)
+    StorageLive(_17)
+    _17 = Add(_1, 2_u32)
+    _16 = call main.checked(_17) -> bb18
+bb18:
+    _19 = discriminant(_16)
+    switch _19 [0: bb19, else: bb21]
+bb19:
+    StorageLive(_18)
+    _18 = move (_16 as Ok).value
+    Deinit(_16)
+    goto bb20
+bb20:
+    _15 = move _18
+    StorageDead(_18)
+    goto bb23
+bb21:
+    StorageLive(_20)
+    _20 = move (_16 as Err).error
+    Deinit(_16)
+    goto bb22
+bb22:
+    _0 = Result<(), u32>.Err(error: _20)
+    StorageDead(_20)
+    StorageDead(_17)
+    StorageDead(_16)
+    StorageDead(_15)
+    switch _21 [0: bb26, else: bb27]
+bb23:
+    drop _15 -> bb24
+bb24:
+    StorageDead(_15)
+    StorageDead(_17)
+    StorageDead(_16)
+    _0 = Result<(), u32>.Ok(value: ())
+    switch _21 [0: bb26, else: bb27]
+bb25:
+    StorageDead(_2)
+    return
+bb26:
+    _21 = false
+    goto bb25
+bb27:
+    drop _2 -> bb26
+main.ways_out_that_differ
+    _0: Result<(), u32>
+    _1: u32 n
+    _2: Pack first
+    _3: Result<Pack, u32>
+    _4: Pack ?
+    _5: u8
+    _6: u32 ?
+    _7: Pack second
+    _8: Result<Pack, u32>
+    _9: u32
+    _10: Pack ?
+    _11: u8
+    _12: u32 ?
+    _13: bool
+    _14: ()
+    _15: Pack third
+    _16: Result<Pack, u32>
+    _17: u32
+    _18: Pack ?
+    _19: u8
+    _20: u32 ?
+    _21: ()
+    _22: Pack
+    _23: Result<Pack, u32>
+    _24: u32
+    _25: Pack ?
+    _26: u8
+    _27: u32 ?
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = call main.checked(_1) -> bb1
+bb1:
+    _5 = discriminant(_3)
+    switch _5 [0: bb2, else: bb4]
+bb2:
+    StorageLive(_4)
+    _4 = move (_3 as Ok).value
+    Deinit(_3)
+    goto bb3
+bb3:
+    _2 = move _4
+    StorageDead(_4)
+    goto bb6
+bb4:
+    StorageLive(_6)
+    _6 = move (_3 as Err).error
+    Deinit(_3)
+    goto bb5
+bb5:
+    _0 = Result<(), u32>.Err(error: _6)
+    StorageDead(_6)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+bb6:
+    StorageDead(_3)
+    StorageLive(_7)
+    StorageLive(_8)
+    StorageLive(_9)
+    _9 = Add(_1, 1_u32)
+    _8 = call main.checked(_9) -> bb7
+bb7:
+    _11 = discriminant(_8)
+    switch _11 [0: bb8, else: bb10]
+bb8:
+    StorageLive(_10)
+    _10 = move (_8 as Ok).value
+    Deinit(_8)
+    goto bb9
+bb9:
+    _7 = move _10
+    StorageDead(_10)
+    goto bb12
+bb10:
+    StorageLive(_12)
+    _12 = move (_8 as Err).error
+    Deinit(_8)
+    goto bb11
+bb11:
+    _0 = Result<(), u32>.Err(error: _12)
+    StorageDead(_12)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    drop _2 -> bb23
+bb12:
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageLive(_13)
+    _13 = Eq(_1, 2_u32)
+    switch _13 [0: bb13, else: bb14]
+bb13:
+    StorageDead(_13)
+    goto bb16
+bb14:
+    StorageDead(_13)
+    StorageLive(_14)
+    _14 = call main.keep(move _7) -> bb15
+bb15:
+    StorageDead(_14)
+    _0 = Result<(), u32>.Err(error: _1)
+    StorageDead(_7)
+    drop _2 -> bb23
+bb16:
+    StorageLive(_15)
+    StorageLive(_16)
+    StorageLive(_17)
+    _17 = Add(_1, 2_u32)
+    _16 = call main.checked(_17) -> bb17
+bb17:
+    _19 = discriminant(_16)
+    switch _19 [0: bb18, else: bb20]
+bb18:
+    StorageLive(_18)
+    _18 = move (_16 as Ok).value
+    Deinit(_16)
+    goto bb19
+bb19:
+    _15 = move _18
+    StorageDead(_18)
+    goto bb24
+bb20:
+    StorageLive(_20)
+    _20 = move (_16 as Err).error
+    Deinit(_16)
+    goto bb21
+bb21:
+    _0 = Result<(), u32>.Err(error: _20)
+    StorageDead(_20)
+    StorageDead(_17)
+    StorageDead(_16)
+    StorageDead(_15)
+    drop _7 -> bb22
+bb22:
+    StorageDead(_7)
+    drop _2 -> bb23
+bb23:
+    StorageDead(_2)
+    return
+bb24:
+    StorageDead(_17)
+    StorageDead(_16)
+    StorageLive(_21)
+    _21 = call main.keep(move _2) -> bb25
+bb25:
+    StorageDead(_21)
+    StorageLive(_22)
+    StorageLive(_23)
+    StorageLive(_24)
+    _24 = Add(_1, 3_u32)
+    _23 = call main.checked(_24) -> bb26
+bb26:
+    _26 = discriminant(_23)
+    switch _26 [0: bb27, else: bb29]
+bb27:
+    StorageLive(_25)
+    _25 = move (_23 as Ok).value
+    Deinit(_23)
+    goto bb28
+bb28:
+    _22 = move _25
+    StorageDead(_25)
+    goto bb31
+bb29:
+    StorageLive(_27)
+    _27 = move (_23 as Err).error
+    Deinit(_23)
+    goto bb30
+bb30:
+    _0 = Result<(), u32>.Err(error: _27)
+    StorageDead(_27)
+    StorageDead(_24)
+    StorageDead(_23)
+    StorageDead(_22)
+    drop _15 -> bb33
+bb31:
+    drop _22 -> bb32
+bb32:
+    StorageDead(_22)
+    StorageDead(_24)
+    StorageDead(_23)
+    _0 = Result<(), u32>.Ok(value: ())
+    drop _15 -> bb33
+bb33:
+    StorageDead(_15)
+    drop _7 -> bb34
+bb34:
+    StorageDead(_7)
+    StorageDead(_2)
     return
 main.weigh
     _0: u32

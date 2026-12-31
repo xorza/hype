@@ -28,7 +28,7 @@ bb4:
     goto bb5
 bb5:
     StorageDead(_2)
-    goto bb22
+    goto bb21
 bb6:
     StorageLive(_6)
     _6 = Gt(_4, 0_i64)
@@ -40,7 +40,7 @@ bb7:
 bb8:
     StorageDead(_3)
     StorageDead(_2)
-    goto bb22
+    goto bb21
 bb9:
     StorageDead(_6)
     StorageLive(_7)
@@ -52,7 +52,7 @@ bb11:
     switch (_7 as Bare).n [1: bb12, else: bb13]
 bb12:
     Deinit(_7)
-    goto bb20
+    goto bb19
 bb13:
     _9 = discriminant(_7)
     switch _9 [1: bb14, else: bb16]
@@ -60,7 +60,7 @@ bb14:
     switch (_7 as Bare).n [2: bb15, else: bb16]
 bb15:
     Deinit(_7)
-    goto bb20
+    goto bb19
 bb16:
     drop _7 -> bb17
 bb17:
@@ -68,24 +68,20 @@ bb17:
 bb18:
     StorageDead(_7)
     StorageDead(_4)
-    drop _3 -> bb19
+    drop _3 -> bb8
 bb19:
-    StorageDead(_3)
-    StorageDead(_2)
-    goto bb22
-bb20:
     _0 = _3.n
     StorageDead(_7)
     StorageDead(_4)
-    drop _3 -> bb21
-bb21:
+    drop _3 -> bb20
+bb20:
     StorageDead(_3)
     StorageDead(_2)
-    goto bb23
-bb22:
+    goto bb22
+bb21:
     _0 = _1
-    goto bb23
-bb23:
+    goto bb22
+bb22:
     return
 main.discard
     _0: ()
@@ -177,42 +173,38 @@ bb5:
     goto bb6
 bb6:
     StorageDead(_2)
-    goto bb17
+    goto bb16
 bb7:
     StorageLive(_5)
     _5 = Eq(_3.n, 1_i64)
     switch _5 [0: bb8, else: bb9]
 bb8:
     StorageDead(_5)
-    goto bb11
+    goto bb10
 bb9:
     StorageDead(_5)
-    drop _3 -> bb10
+    drop _3 -> bb15
 bb10:
-    StorageDead(_3)
-    StorageDead(_2)
-    goto bb1
-bb11:
     StorageLive(_6)
     _6 = Eq(_3.n, 2_i64)
-    switch _6 [0: bb12, else: bb13]
+    switch _6 [0: bb11, else: bb12]
+bb11:
+    StorageDead(_6)
+    goto bb14
 bb12:
     StorageDead(_6)
-    goto bb15
+    drop _3 -> bb13
 bb13:
-    StorageDead(_6)
-    drop _3 -> bb14
-bb14:
     StorageDead(_3)
     StorageDead(_2)
-    goto bb17
+    goto bb16
+bb14:
+    drop _3 -> bb15
 bb15:
-    drop _3 -> bb16
-bb16:
     StorageDead(_3)
     StorageDead(_2)
     goto bb1
-bb17:
+bb16:
     return
 main.value
     _0: bool

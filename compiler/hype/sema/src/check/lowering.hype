@@ -8,13 +8,14 @@ use check.unread.warn_unread_results
 use core.mem.replace
 use hir.{ExprId, Hir, HirTables}
 use hir.dump.dump
-use mir.{Mir, keep_mir}
+use mir.{BlockId, Mir, keep_mir}
 use mir.dataflow.{CheckedMoves, Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
 use mir.lower.Lowerer
 use mir.lowered.Root
 use mir.move_paths.MovePaths
 use mir.prepare.prepare
+use mir.ways_out.join_ways_out
 use program.def.DefId
 use program.error.SemaError
 use program.instance.Instance
@@ -173,10 +174,14 @@ fn lower_checked(
         } else {
             (mir: lowered.mir.move(), flow: flow.move())
         }
-        lowered_mir = Some(match &flow {
+        let flags_start = mir.locals.len()
+        // The last block written is where the body ends.
+        let end = mir.blocks[BlockId.new(mir.blocks.len() - 1)].node
+        let decided = match &flow {
             Some(flow) => Elaborator.run(program, mir.move(), flow)?,
             None => mir.move(),
-        })
+        }
+        lowered_mir = Some(join_ways_out(program.heap, decided.move(), flags_start, end)?)
     }
     for (node:, ty:) in destroyed_moves.move() {
         let at = checker.names.at(node)

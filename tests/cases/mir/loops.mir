@@ -99,18 +99,15 @@ bb1:
 bb2:
     StorageLive(_2)
     _2 = Gt(_1, 1_u32)
-    switch _2 [0: bb3, else: bb4]
+    switch _2 [0: bb3, else: bb3]
 bb3:
     StorageDead(_2)
-    goto bb5
+    goto bb4
 bb4:
-    StorageDead(_2)
     goto bb5
 bb5:
-    goto bb6
-bb6:
     StorageLive(_3)
     StorageDead(_3)
-    goto bb7
-bb7:
+    goto bb6
+bb6:
     return
