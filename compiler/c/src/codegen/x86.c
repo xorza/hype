@@ -1,6 +1,7 @@
 #include "x86.h"
 #include "abi.h"
 #include "base/arena.h"
+#include "code.h"
 #include "data.h"
 #include "image.h"
 #include "imports.h"
@@ -16,11 +17,16 @@
 #include "sema/value/integer.h"
 #include "source/text.h"
 #include "syntax/node.h"
-#include "target/platform.h"
 #include "x86_ops.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+
+struct Fixup {
+    size_t at;
+    const size_t *destination;
+    Fixup *next;
+};
 
 // A number of an instruction, which most of them extend by its sign.
 void imm32(Buffer *out, uint64_t value) {
@@ -37,17 +43,17 @@ size_t displacement(Buffer *out) {
 void set_displacement(Buffer *out, size_t at, size_t to) {
     patch(out, at, to - (at + 4), 4);
 }
-static void relative(Emitter *e, const size_t *to) {
-    Fixup *fix = NEW(e->code->arena, Fixup, 1);
-    *fix = (Fixup){.at = displacement(e->code), .destination = to, .next = e->fixups};
+static void relative(X86 *e, const size_t *to) {
+    Fixup *fix = NEW(e->code.out->arena, Fixup, 1);
+    *fix = (Fixup){.at = displacement(e->code.out), .destination = to, .next = e->fixups};
     e->fixups = fix;
 }
 
-static void panic_exit(Emitter *e, Text message) {
-    Buffer *out = e->code;
+static void panic_exit(X86 *e, Text message) {
+    Buffer *out = e->code.out;
     if (e->windows) {
         BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
-        relative(e, &e->sites.imports[STD_HANDLE]);
+        relative(e, &e->code.sites.imports[STD_HANDLE]);
         BYTES(out, "\x48\x89\xc1\x48\x8d\x15");
     } else {
         BYTES(out, "\xb8\x01\0\0\0\xbf\x02\0\0\0\x48\x8d\x35");
@@ -61,9 +67,9 @@ static void panic_exit(Emitter *e, Text message) {
     const size_t length = displacement(out);
     if (e->windows) {
         BYTES(out, "\x4c\x8d\x4c\x24\x28\x48\xc7\x44\x24\x20\0\0\0\0\xff\x15");
-        relative(e, &e->sites.imports[WRITE_FILE]);
+        relative(e, &e->code.sites.imports[WRITE_FILE]);
         BYTES(out, "\xb9\x65\0\0\0\xff\x15");
-        relative(e, &e->sites.imports[EXIT_PROCESS]);
+        relative(e, &e->code.sites.imports[EXIT_PROCESS]);
     } else {
         BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
@@ -72,9 +78,9 @@ static void panic_exit(Emitter *e, Text message) {
     set_displacement(out, address, start);
     patch(out, length, out->length - start, 4);
 }
-void x86_trap(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
-    Buffer *out = e->code;
-    if (e->is_asked) {
+void x86_trap(X86 *e, const Instruction *i, unsigned condition, Trap trap) {
+    Buffer *out = e->code.out;
+    if (e->code.is_asked) {
         // R8B accumulates the conjunction of the conversion's checks.
         BYTES(out, "\x0f");
         little(out, (condition ^ 1U) + 0x10U, 1);
@@ -84,13 +90,12 @@ void x86_trap(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
     BYTES(out, "\x0f");
     little(out, condition ^ 1U, 1);
     const size_t skip = displacement(out);
-    if (e->panic_lock && trap != FINISH_PANIC) {
+    const Function *lock = lock_before(&e->code, trap);
+    if (lock) {
         BYTES(out, "\xe8");
-        relative(e, &e->entries[e->panic_lock->index]);
+        relative(e, &e->code.entries[lock->index]);
     }
-    e->message.length = 0;
-    trap_text(&e->message, e->function, i->at, trap);
-    panic_exit(e, (Text){.data = e->message.data, .length = e->message.length});
+    panic_exit(e, panic_line(&e->code, i, trap));
     set_displacement(out, skip, out->length);
 }
 
@@ -158,14 +163,14 @@ static Place after(Place at, size_t offset) {
 static Place on_stack(size_t offset) {
     return (Place){.base = RSP, .offset = offset};
 }
-static Place slot_place(const Emitter *e, size_t slot) {
-    const Mir *mir = e->function->mir;
+static Place slot_place(const X86 *e, size_t slot) {
+    const Mir *mir = e->code.function->mir;
     return (Place){.base = RBP, .offset = mir->offsets[slot] - mir->frame_size};
 }
 // Changes R10 and R11 alone, and the place holds until the next one is asked for. The value travels
 // in RAX.
-static Place place(const Emitter *e, size_t slot, const Projection *field) {
-    Buffer *out = e->code;
+static Place place(const X86 *e, size_t slot, const Projection *field) {
+    Buffer *out = e->code.out;
     size_t offset = 0;
     while (field && (field->kind == FIELD_PATH || field->kind == BYTE_PATH)) {
         offset += member_offset(field);
@@ -225,8 +230,8 @@ static void load_memory(Buffer *out, Place at, size_t width) {
         abort();
     }
 }
-void x86_load(const Emitter *e, Operand value) {
-    Buffer *out = e->code;
+void x86_load(const X86 *e, Operand value) {
+    Buffer *out = e->code.out;
     if (value.slot == SIZE_MAX) {
         BYTES(out, "\x48\xb8");
         little(out, stored_bits(value.type, value.value), 8);
@@ -237,10 +242,10 @@ void x86_load(const Emitter *e, Operand value) {
         x86_normalize(out, value.type);
     }
 }
-static void discriminant(const Emitter *e, Operand value) {
+static void discriminant(const X86 *e, Operand value) {
     const Record *r = record_of(value.type);
     const EnumTag tag = r->tag;
-    Buffer *out = e->code;
+    Buffer *out = e->code.out;
     load_memory(out, after(place(e, value.slot, value.field), tag.offset), tag.width);
     if (tag.holder == SIZE_MAX) {
         return;
@@ -266,46 +271,45 @@ static void discriminant(const Emitter *e, Operand value) {
     imm32(out, r->variant_count);
     BYTES(out, "\x48\x89\xc2\x48\x29\xca\x48\x0f\x43\xc2");
 }
-static void store(const Emitter *e, size_t slot, const Projection *field, size_t offset,
-                  size_t bytes) {
+static void store(const X86 *e, size_t slot, const Projection *field, size_t offset, size_t bytes) {
     if (!bytes || slot == SIZE_MAX) {
         return;
     }
     const Place at = after(place(e, slot, field), offset);
     switch (bytes) {
     case 1:
-        access(e->code, 0x88, RAX, at);
+        access(e->code.out, 0x88, RAX, at);
         break;
     case 2:
-        access(e->code, after_66 | mov_out, RAX, at);
+        access(e->code.out, after_66 | mov_out, RAX, at);
         break;
     case 4:
-        access(e->code, mov_out, RAX, at);
+        access(e->code.out, mov_out, RAX, at);
         break;
     case 8:
-        access(e->code, wide | mov_out, RAX, at);
+        access(e->code.out, wide | mov_out, RAX, at);
         break;
     default:
         abort();
     }
 }
-static void store_result(const Emitter *e, const Instruction *i) {
+static void store_result(const X86 *e, const Instruction *i) {
     store(e, i->dest, i->field, 0, layout_of(i->type).size);
 }
 
-static void jump(Emitter *e, const BasicBlock *block) {
-    BYTES(e->code, "\xe9");
-    relative(e, &e->blocks[block->id]);
+static void jump(X86 *e, const BasicBlock *block) {
+    BYTES(e->code.out, "\xe9");
+    relative(e, &e->code.blocks[block->id]);
 }
 // Takes back a jump to `block` that would be right before it.
-static void begin_block(Emitter *e, const BasicBlock *block) {
-    size_t *start = &e->blocks[block->id];
+static void begin_block(X86 *e, const BasicBlock *block) {
+    size_t *start = &e->code.blocks[block->id];
     const Fixup *last = e->fixups;
-    if (last && last->destination == start && last->at + 4 == e->code->length) {
-        e->code->length -= 5;
+    if (last && last->destination == start && last->at + 4 == e->code.out->length) {
+        e->code.out->length -= 5;
         e->fixups = last->next;
     }
-    *start = e->code->length;
+    *start = e->code.out->length;
 }
 static void forward_copy(Buffer *out, size_t bytes) {
     if (bytes > INT32_MAX) {
@@ -348,16 +352,16 @@ static void copy_bytes(Buffer *out, Place from, Place to, size_t bytes) {
         }
     }
 }
-static Place data_place(const Emitter *e, size_t offset) {
-    BYTES(e->code, "\x4c\x8d\x1d");
-    set_displacement(e->code, displacement(e->code),
-                     e->sites.data + data_offset(e->values, offset));
+static Place data_place(const X86 *e, size_t offset) {
+    BYTES(e->code.out, "\x4c\x8d\x1d");
+    set_displacement(e->code.out, displacement(e->code.out),
+                     e->code.sites.data + data_offset(e->code.link->values, offset));
     return (Place){.base = R11};
 }
-static Place operand_place(const Emitter *e, Operand arg) {
+static Place operand_place(const X86 *e, Operand arg) {
     return arg.kind == TEXT_OPERAND ? data_place(e, arg.value) : place(e, arg.slot, arg.field);
 }
-static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Operand arg) {
+static void copy_value(const X86 *e, const Instruction *i, size_t offset, Operand arg) {
     const size_t size = layout_of(arg.type).size;
     if (!size) {
         return;
@@ -366,18 +370,18 @@ static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Op
         Place from = operand_place(e, arg);
         if (from.base != RBP) {
             // The other place may need R11.
-            take_address(e->code, RSI, from);
+            take_address(e->code.out, RSI, from);
             from = (Place){.base = RSI};
         }
-        copy_bytes(e->code, from, after(place(e, i->dest, i->field), offset), size);
+        copy_bytes(e->code.out, from, after(place(e, i->dest, i->field), offset), size);
     } else {
         x86_load(e, arg);
         store(e, i->dest, i->field, offset, size);
     }
 }
 
-static void sequence_length(const Emitter *e, Operand of) {
-    Buffer *out = e->code;
+static void sequence_length(const X86 *e, Operand of) {
+    Buffer *out = e->code.out;
     if (of.type.kind == ARRAY_TYPE) {
         BYTES(out, "\x48\xb8");
         little(out, array_length(of.type), 8);
@@ -391,59 +395,56 @@ static void sequence_length(const Emitter *e, Operand of) {
 
 // Touches each page and the new end, so that no step is over the page that guards the stack's end,
 // and Windows grows the stack.
-static void reserve_stack(const Emitter *e, size_t reserve) {
+static void reserve_stack(const X86 *e, size_t reserve) {
     if (!reserve) {
         return;
     }
     if (reserve >= 4096) {
-        BYTES(e->code, "\x41\xbb");
-        imm32(e->code, reserve / 4096);
-        BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\x41\xff\xcb\x75\xf1");
+        BYTES(e->code.out, "\x41\xbb");
+        imm32(e->code.out, reserve / 4096);
+        BYTES(e->code.out, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\x41\xff\xcb\x75\xf1");
         reserve %= 4096;
     }
     if (reserve) {
-        BYTES(e->code, "\x48\x81\xec");
-        imm32(e->code, reserve);
-        BYTES(e->code, "\x85\x04\x24");
+        BYTES(e->code.out, "\x48\x81\xec");
+        imm32(e->code.out, reserve);
+        BYTES(e->code.out, "\x85\x04\x24");
     }
 }
 
-static Target x86_target(const Emitter *e) {
-    return (Target){.arch = ARCH_X86_64, .os = e->windows ? OS_WINDOWS : OS_LINUX};
-}
-static void transfer_registers(const Emitter *e, const unsigned *integers, const CRegister *regs,
+static void transfer_registers(const X86 *e, const unsigned *integers, const CRegister *regs,
                                size_t count, Transfer direction) {
     const bool loads = direction == TO_REGISTERS;
     for (size_t j = 0; j < count; ++j) {
         const CRegister r = regs[j];
         if (r.kind == C_FLOAT) {
-            access(e->code, loads ? after_f3 | 0x0f7eU : after_66 | 0x0fd6U, r.index,
+            access(e->code.out, loads ? after_f3 | 0x0f7eU : after_66 | 0x0fd6U, r.index,
                    on_stack(r.offset));
         } else {
-            access(e->code, wide | (loads ? mov_in : mov_out), integers[r.index],
+            access(e->code.out, wide | (loads ? mov_in : mov_out), integers[r.index],
                    on_stack(r.offset));
         }
     }
 }
-static void c_inputs(const Emitter *e, const CCall *call, Transfer direction) {
+static void c_inputs(const X86 *e, const CCall *call, Transfer direction) {
     static const unsigned windows[] = {1, 2, 8, 9};
     static const unsigned system_v[] = {7, 6, 2, 1, 8, 9};
     transfer_registers(e, e->windows ? windows : system_v, call->inputs, call->input_count,
                        direction);
 }
-static void c_outputs(const Emitter *e, const CCall *call, Transfer direction) {
+static void c_outputs(const X86 *e, const CCall *call, Transfer direction) {
     static const unsigned result[] = {0, 2};
     transfer_registers(e, result, call->outputs, call->output_count, direction);
 }
 static void to_stack(Buffer *out, size_t offset) {
     access(out, wide | mov_out, RAX, on_stack(offset));
 }
-static void external_call(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+static void external_call(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     const Function *callee = i->data.call.callee;
     const bool by_pointer = i->data.call.kind == CALL_ADDRESS;
     const Operand *args = foreign_arguments(i);
-    const CCall call = foreign_layout(out->arena, x86_target(e), i);
+    const CCall call = foreign_layout(out->arena, code_target(&e->code), i);
     const CArgument result = call.result;
     reserve_stack(e, call.frame_size);
     if (result.by_address) {
@@ -481,7 +482,7 @@ static void external_call(Emitter *e, const Instruction *i) {
         BYTES(out, "\x41\xff\xd3");
     } else {
         BYTES(out, "\xe8");
-        relative(e, &e->entries[callee->index]);
+        relative(e, &e->code.entries[callee->index]);
     }
     if (!result.by_address && i->dest != SIZE_MAX && result.size) {
         c_outputs(e, &call, FROM_REGISTERS);
@@ -494,9 +495,9 @@ static void external_call(Emitter *e, const Instruction *i) {
     jump(e, i->target);
 }
 
-static void callback_parameters(const Emitter *e) {
-    Buffer *out = e->code;
-    const CCall *call = e->callback;
+static void callback_parameters(const X86 *e) {
+    Buffer *out = e->code.out;
+    const CCall *call = e->code.callback;
     if (e->windows) {
         // The caller owns the home space. Hype's copies may change RDI and RSI.
         BYTES(out, "\x48\x89\x7d\x10\x48\x89\x75\x18");
@@ -516,10 +517,10 @@ static void callback_parameters(const Emitter *e) {
         copy_bytes(out, from, slot_place(e, j + 1), arg.size);
     }
 }
-static void callback_result(const Emitter *e) {
-    Buffer *out = e->code;
-    const CArgument result = e->callback->result;
-    const Type type = e->function->result;
+static void callback_result(const X86 *e) {
+    Buffer *out = e->code.out;
+    const CArgument result = e->code.callback->result;
+    const Type type = e->code.function->result;
     if (result.size && fills_register(type)) {
         x86_load(e, (Operand){.type = type, .slot = 0});
     } else if (result.size) {
@@ -529,7 +530,7 @@ static void callback_result(const Emitter *e) {
             to = (Place){.base = RDI};
         }
         copy_bytes(out, slot_place(e, 0), to, result.size);
-        c_outputs(e, e->callback, TO_REGISTERS);
+        c_outputs(e, e->code.callback, TO_REGISTERS);
     }
     if (e->windows) {
         BYTES(out, "\x48\x8b\x7d\x10\x48\x8b\x75\x18");
@@ -538,24 +539,21 @@ static void callback_result(const Emitter *e) {
 static void prologue(Buffer *out) {
     BYTES(out, "\x55\x48\x89\xe5");
 }
-static void epilogue(Emitter *e) {
+static void epilogue(X86 *e) {
     if (e->windows) {
         // Windows recognizes only a restricted instruction sequence while unwinding.
-        BYTES(e->code, "\x48\x8d\x65\0\x5d\xc3");
+        BYTES(e->code.out, "\x48\x8d\x65\0\x5d\xc3");
     } else {
-        BYTES(e->code, "\xc9\xc3");
+        BYTES(e->code.out, "\xc9\xc3");
     }
 }
-static void frame(Emitter *e, size_t start, size_t info) {
+static void frame(X86 *e, size_t start, size_t info) {
     WindowsImage *api = e->windows;
     api->frames[api->frame_count++] =
-        (WindowsFrame){.start = start, .end = e->code->length, .info = info};
+        (WindowsFrame){.start = start, .end = e->code.out->length, .info = info};
 }
-static const size_t *import_slot(const Emitter *e, const Function *f) {
-    return &e->sites.imports[import_index(e->imports, f)];
-}
-static void emit(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+static void emit(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     switch (i->kind) {
     case LIVE:
     case DEAD:
@@ -612,10 +610,10 @@ static void emit(Emitter *e, const Instruction *i) {
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
             BYTES(out, "\x48\x8b\x05");
-            relative(e, import_slot(e, i->data.function));
+            relative(e, import_slot(&e->code, i->data.function));
         } else {
             BYTES(out, "\x48\x8d\x05");
-            relative(e, &e->entries[i->data.function->index]);
+            relative(e, &e->code.entries[i->data.function->index]);
         }
         store_result(e, i);
         break;
@@ -728,10 +726,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x50");
         }
         for (size_t a = i->arg_count; a; a--) {
-            Operand arg = i->args[a - 1];
-            if (a == 1 && call_by_table(i)) {
-                arg.type = primitive("usize");
-            }
+            const Operand arg = passed_argument(i, a - 1);
             if (indirect(arg.type)) {
                 take_address(out, RAX, operand_place(e, arg));
             } else {
@@ -752,7 +747,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\xff\xd0");
         } else {
             BYTES(out, "\xe8");
-            relative(e, &e->entries[i->data.call.callee->index]);
+            relative(e, &e->code.entries[i->data.call.callee->index]);
         }
         if (pushed) {
             BYTES(out, "\x48\x81\xc4");
@@ -780,44 +775,40 @@ static void emit(Emitter *e, const Instruction *i) {
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (arm->value) {
                 BYTES(out, "\x48\xb9");
-                little(out,
-                       negative(i->args[0].type, arm->value)
-                           ? arm->value | ~mask_of(i->args[0].type)
-                           : arm->value,
-                       8);
+                little(out, stored_bits(i->args[0].type, arm->value), 8);
                 BYTES(out, "\x48\x39\xc8");
             } else {
                 BYTES(out, "\x48\x85\xc0");
             }
             BYTES(out, "\x0f\x84");
-            relative(e, &e->blocks[arm->target->id]);
+            relative(e, &e->code.blocks[arm->target->id]);
         }
         jump(e, branch->other);
         break;
     }
     case RET:
-        if (e->callback) {
+        if (e->code.callback) {
             callback_result(e);
-        } else if (indirect(e->function->result)) {
+        } else if (indirect(e->code.function->result)) {
             access(out, wide | mov_in, RDI, (Place){.base = RBP, .offset = 16});
             copy_bytes(out, slot_place(e, 0), (Place){.base = RDI},
-                       layout_of(e->function->result).size);
-        } else if (e->function->result.kind == UNIT) {
+                       layout_of(e->code.function->result).size);
+        } else if (e->code.function->result.kind == UNIT) {
             BYTES(out, "\x31\xc0");
         } else {
-            x86_load(e, (Operand){.type = e->function->result, .slot = 0});
+            x86_load(e, (Operand){.type = e->code.function->result, .slot = 0});
         }
         epilogue(e);
         break;
     }
 }
 
-static void state_address(Emitter *e) {
-    BYTES(e->code, "\x48\x8d\x05");
-    relative(e, &e->sites.state);
+static void state_address(X86 *e) {
+    BYTES(e->code.out, "\x48\x8d\x05");
+    relative(e, &e->code.sites.state);
 }
-static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
-    Buffer *out = e->code;
+static void heap_call(X86 *e, const Function *f, const Function *runtime) {
+    Buffer *out = e->code.out;
     const size_t hidden = indirect(f->result) ? 1U : 0U;
     const size_t passed = hidden + f->arity;
     prologue(out);
@@ -837,30 +828,30 @@ static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
         BYTES(out, "\x41\xff\x73\x08");
     }
     BYTES(out, "\xe8");
-    relative(e, &e->entries[runtime->index]);
+    relative(e, &e->code.entries[runtime->index]);
     epilogue(e);
     if (e->windows) {
-        frame(e, e->entries[f->index], e->windows->frame_info);
+        frame(e, e->code.entries[f->index], e->windows->frame_info);
     }
 }
-static bool primitive_body(Emitter *e, const Checked *checked, const Function *f) {
-    Buffer *out = e->code;
-    const Function *runtime = runtime_function(checked, f->intrinsic);
+static bool primitive_body(X86 *e, const Function *f) {
+    Buffer *out = e->code.out;
+    const Function *runtime = runtime_function(e->code.link->checked, f->intrinsic);
     switch (f->intrinsic) {
     case NO_INTRINSIC:
         if (f->node->kind == N_EXTERN_LET) {
             BYTES(out, "\x48\x8b\x05");
-            relative(e, import_slot(e, f));
+            relative(e, import_slot(&e->code, f));
             BYTES(out, "\xc3");
         } else {
             BYTES(out, "\xff\x25");
-            relative(e, import_slot(e, f));
+            relative(e, import_slot(&e->code, f));
         }
         break;
     case THREAD_ENTRY: {
         if (!e->windows) {
             BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3\x57\xe8");
-            relative(e, &e->entries[runtime->index]);
+            relative(e, &e->code.entries[runtime->index]);
             BYTES(out, "\x31\xc0\x48\x83\xc4\x08\xc3");
             break;
         }
@@ -868,7 +859,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3");
         const size_t callback = out->length;
         BYTES(out, "\x56\x57\x51\xe8");
-        relative(e, &e->entries[runtime->index]);
+        relative(e, &e->code.entries[runtime->index]);
         BYTES(out, "\x31\xc0\x48\x83\xc4\x08\x5f\x5e\xc3");
         frame(e, callback, e->windows->thread_info);
         break;
@@ -886,7 +877,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
             // Only the parent has a return address. The child's stack already holds the
             // runtime's sole argument, and the child exits without ending any other thread.
             BYTES(out, "\x48\x85\xc0\x74\x01\xc3\x31\xed\xe8");
-            relative(e, &e->entries[runtime->index]);
+            relative(e, &e->code.entries[runtime->index]);
             BYTES(out, "\x31\xff\xb8\x3c\0\0\0\x0f\x05\x0f\x0b");
         }
         break;
@@ -915,7 +906,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
             BYTES(out, "\x52\x56");
         }
         BYTES(out, "\xe8");
-        relative(e, &e->entries[runtime->index]);
+        relative(e, &e->code.entries[runtime->index]);
         if (e->windows) {
             BYTES(out, "\x31\xc0");
         }
@@ -940,12 +931,10 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     case PANIC_TEXT:
     case START_THREAD:
         BYTES(out, "\xe9");
-        relative(e, &e->entries[runtime->index]);
+        relative(e, &e->code.entries[runtime->index]);
         break;
     default:
-        write_string(&checked->program->diagnostics, "error: no native implementation for `");
-        write_string(&checked->program->diagnostics, f->name);
-        write_string(&checked->program->diagnostics, "`\n");
+        tell_no_code(&e->code, f);
         return false;
     }
     return true;
@@ -969,39 +958,37 @@ static void move_data(Buffer *out) {
                "\x4c\x01\x10\x48\x83\xc0\x08\xff\xcb\x75\xf0\x48\xff\xc9\x75\xca"
                "\xba\x01\x00\x00\x00\xb8\x0a\x00\x00\x00\x0f\x05\x48\x85\xc0");
 }
-static void require_equal(Emitter *e, const char *message) {
-    BYTES(e->code, "\x0f\x84");
-    const size_t ok = displacement(e->code);
+static void require_equal(X86 *e, const char *message) {
+    BYTES(e->code.out, "\x0f\x84");
+    const size_t ok = displacement(e->code.out);
     panic_exit(e, (Text){.data = message, .length = strlen(message)});
-    set_displacement(e->code, ok, e->code->length);
+    set_displacement(e->code.out, ok, e->code.out->length);
 }
-static void linux_entry(Emitter *e) {
-    Buffer *out = e->code;
-    if (e->sites.moved != UNPLACED) {
+static void linux_entry(X86 *e) {
+    Buffer *out = e->code.out;
+    if (e->code.sites.moved != UNPLACED) {
         BYTES(out, "\x4c\x8d\x05");
-        set_displacement(out, displacement(out), e->sites.moved);
+        set_displacement(out, displacement(out), e->code.sites.moved);
         move_data(out);
         require_equal(e, NOT_MOVED);
     }
     state_address(e);
     BYTES(out, "\x48\x8b\x0c\x24\x48\x89\x08\x48\x8d\x54\x24\x08\x48\x89\x50\x08"
                "\x48\x8d\x54\xca\x08\x48\x89\x50\x10");
-    if (started_by_libc(x86_target(e), e->imports)) {
+    if (started_by_libc(&e->code)) {
         BYTES(out, "\x48\x89\xce\x48\x8d\x54\x24\x08\x31\xc9\x45\x31\xc0\x48\x8d\x3d");
         const size_t main_at = displacement(out);
         BYTES(out, "\x50\x54\xff\x15");
-        set_displacement(out, displacement(out), e->sites.imports[LIBC_START]);
+        set_displacement(out, displacement(out), e->code.sites.imports[LIBC_START]);
         BYTES(out, "\x0f\x0b");
         set_displacement(out, main_at, out->length);
         prologue(out);
     }
 }
-bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
-    Buffer *image = e->code;
+bool x86_code(X86 *e) {
+    Buffer *image = e->code.out;
+    const Checked *checked = e->code.link->checked;
     const size_t start_code = image->length;
-    e->message.arena = image->arena;
-    e->entries = unplaced(image->arena, checked->count);
-    e->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
     if (e->windows) {
         BYTES(image, "\x48\x83\xec\x28");
     } else {
@@ -1016,40 +1003,33 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     const Function *startup = language_function(checked, LI_RUNTIME_START);
     if (startup) {
         BYTES(image, "\xe8");
-        relative(e, &e->entries[startup->index]);
+        relative(e, &e->code.entries[startup->index]);
     }
     BYTES(image, "\xe8");
-    relative(e, &e->entries[checked->entry->index]);
+    relative(e, &e->code.entries[checked->entry->index]);
     if (e->windows) {
         BYTES(image, "\x89\xc1\xff\x15");
-        relative(e, &e->sites.imports[EXIT_PROCESS]);
+        relative(e, &e->code.sites.imports[EXIT_PROCESS]);
         frame(e, start_code, e->windows->entry_info);
-    } else if (started_by_libc(x86_target(e), e->imports)) {
+    } else if (started_by_libc(&e->code)) {
         epilogue(e);
     } else {
         BYTES(image, "\x89\xc7\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (!reachable[f->index]) {
+        if (!e->code.link->reachable[f->index]) {
             continue;
         }
+        begin_function(&e->code, f);
         if (!f->mir) {
-            e->entries[f->index] = image->length;
-            if (!primitive_body(e, checked, f)) {
+            if (!primitive_body(e, f)) {
                 return false;
             }
             continue;
         }
-        e->function = f;
-        e->entries[f->index] = image->length;
-        e->blocks = unplaced(image->arena, f->mir->block_count);
         prologue(image);
-        CCall callback = {0};
-        e->callback = NULL;
-        if (c_function(f)) {
-            callback = c_call(image->arena, x86_target(e), f, NULL, f->arity);
-            e->callback = &callback;
-            reserve_stack(e, f->mir->frame_size + callback.frame_size);
+        if (e->code.callback) {
+            reserve_stack(e, f->mir->frame_size + e->code.callback->frame_size);
             callback_parameters(e);
         } else {
             reserve_stack(e, f->mir->frame_size);
@@ -1058,7 +1038,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 const Type type = f->params[j].type;
                 const size_t size = layout_of(type).size;
                 const Place given = {.base = RBP, .offset = start + j * 8};
-                if (indirect(type) || (!j && f->enclosing && !reference(type))) {
+                if (given_by_address(f, j)) {
                     access(image, wide | mov_in, RSI, given);
                     copy_bytes(image, (Place){.base = RSI}, slot_place(e, j + 1), size);
                 } else {
@@ -1076,18 +1056,15 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
-        e->callback = NULL;
         if (e->windows) {
-            frame(e, e->entries[f->index], e->windows->frame_info);
+            frame(e, e->code.entries[f->index], e->windows->frame_info);
         }
     }
-    if (started_by_libc(x86_target(e), e->imports)) {
-        linked_entries(checked, e->entries, reachable);
-    }
+    end_functions(&e->code);
     return true;
 }
-void x86_finish(const Emitter *e) {
+void x86_finish(const X86 *e) {
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
-        set_displacement(e->code, fix->at, placed(*fix->destination));
+        set_displacement(e->code.out, fix->at, placed(*fix->destination));
     }
 }

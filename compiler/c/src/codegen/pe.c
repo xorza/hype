@@ -1,5 +1,6 @@
 #include "pe.h"
 #include "base/arena.h"
+#include "code.h"
 #include "data.h"
 #include "image.h"
 #include "imports.h"
@@ -174,7 +175,6 @@ static void window_resources(Buffer *image, size_t index) {
 }
 bool pe_executable(const Link *link, Buffer *image) {
     const Checked *checked = link->checked;
-    const bool *reachable = link->reachable;
     const ImageData *values = link->values;
     repeat(image, 0, PAGE);
     const size_t state = image->length;
@@ -197,16 +197,13 @@ bool pe_executable(const Link *link, Buffer *image) {
     section(image, 1, ".rdata", read_only, image->length, 0x40000040);
     align_page(image);
     const size_t code = image->length;
-    Emitter e = {.code = image,
-                 .values = values,
-                 .imports = &link->imports,
-                 .sites = {.data = data, .state = state, .moved = UNPLACED, .imports = slots},
-                 .windows = &api};
-    if (!x86_code(&e, checked, reachable)) {
+    const Sites sites = {.data = data, .state = state, .moved = UNPLACED, .imports = slots};
+    X86 e = {.code = code_for(image, link, sites), .windows = &api};
+    if (!x86_code(&e)) {
         return false;
     }
     x86_finish(&e);
-    patch_tables(image, values, data, data, e.entries);
+    patch_tables(image, values, data, data, e.code.entries);
     const size_t end = image->length;
     section(image, 2, ".text", code, end, 0x60000020);
     align_page(image);

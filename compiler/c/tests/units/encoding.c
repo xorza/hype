@@ -13,6 +13,7 @@
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include "target/platform.h"
 #include "units.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,9 +133,9 @@ static Samples samples_for(Arena *arena, BasicBlock *target) {
     return s;
 }
 
-const Checked *checked_with(Arena *arena, Function *runtime) {
+const Checked *checked_with(Arena *arena, Target target, Function *runtime) {
     Program *program = NEW(arena, Program, 1);
-    *program = (Program){.arena = arena};
+    *program = (Program){.arena = arena, .target = target};
     Item *item = NEW(arena, Item, 1);
     *item = (Item){.value.function = runtime};
     Checked *checked = NEW(arena, Checked, 1);

@@ -10,8 +10,8 @@
 #include "x86.h"
 #include <stdlib.h>
 
-static void divide(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+static void divide(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     const bool rem = i->data.op == V_REM;
     BYTES(out, "\x48\x85\xc9");
     x86_trap(e, i, 0x84, ZERO_DIVISION);
@@ -100,19 +100,19 @@ static void floating(Buffer *out, Tag op, unsigned width) {
         BYTES(out, "\x66\x48\x0f\x7e\xc0");
     }
 }
-static void checked_width(Emitter *e, const Instruction *i, Type to) {
+static void checked_width(X86 *e, const Instruction *i, Type to) {
     if (to.bits == 64) {
         return;
     }
-    Buffer *out = e->code;
+    Buffer *out = e->code.out;
     BYTES(out, "\x48\x89\xc1");
     x86_normalize(out, to);
     BYTES(out, "\x48\x39\xc8");
     x86_trap(e, i, 0x85, OVERFLOW);
 }
 
-void x86_calculate(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+void x86_calculate(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     const Type type = i->args[0].type;
     const bool sign = type.kind == SIGNED;
     if (i->data.op != V_NEG && i->data.op != V_NOT) {
@@ -212,8 +212,8 @@ static void compare_double(Buffer *out, uint64_t limit) {
     little(out, limit, 8);
     BYTES(out, "\x66\x48\x0f\x6e\xc8\x66\x0f\x2e\xc1");
 }
-static void float_to_int(Emitter *e, const Instruction *i, Type to) {
-    Buffer *out = e->code;
+static void float_to_int(X86 *e, const Instruction *i, Type to) {
+    Buffer *out = e->code.out;
     if (i->args[0].type.bits < 64) {
         BYTES(out, "\xf3\x0f\x5a\xc0");
     }
@@ -246,8 +246,8 @@ static void float_to_int(Emitter *e, const Instruction *i, Type to) {
     }
     checked_width(e, i, to);
 }
-static void convert(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+static void convert(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     const Type from = i->args[0].type, to = converted_to(i);
     if (i->data.builtin.op == WRAPPING) {
         x86_normalize(out, to);
@@ -313,8 +313,8 @@ static void convert(Emitter *e, const Instruction *i) {
         checked_width(e, i, to);
     }
 }
-void x86_intrinsic(Emitter *e, const Instruction *i) {
-    Buffer *out = e->code;
+void x86_intrinsic(X86 *e, const Instruction *i) {
+    Buffer *out = e->code.out;
     const Builtin op = i->data.builtin.op;
     const Type type = i->args[0].type;
     if (op == MUL_ADD) {
@@ -330,9 +330,9 @@ void x86_intrinsic(Emitter *e, const Instruction *i) {
     switch (op) {
     case FITS:
         BYTES(out, "\x41\xb8\x01\0\0\0");
-        e->is_asked = true;
+        e->code.is_asked = true;
         convert(e, i);
-        e->is_asked = false;
+        e->code.is_asked = false;
         BYTES(out, "\x44\x89\xc0");
         return;
     case EXACT:

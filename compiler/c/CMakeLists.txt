@@ -40,6 +40,7 @@ add_library(compiler OBJECT
     src/base/intern.c
     src/base/sha256.c
     src/codegen/abi.c
+    src/codegen/code.c
     src/codegen/data.c
     src/codegen/elf.c
     src/codegen/elf_dynamic.c

@@ -2,6 +2,7 @@
 #include "abi.h"
 #include "arm_ops.h"
 #include "base/arena.h"
+#include "code.h"
 #include "data.h"
 #include "image.h"
 #include "imports.h"
@@ -13,7 +14,6 @@
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
-#include "sema/types/type.h"
 #include "sema/value/integer.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -32,7 +32,7 @@ struct ArmFix {
 };
 
 void inst(Arm *a, uint32_t bits) {
-    little(a->code, bits, 4);
+    little(a->code.out, bits, 4);
 }
 void immediate(Arm *a, unsigned reg, uint64_t bits) {
     uint32_t op = 0xd2800000;
@@ -45,9 +45,9 @@ void immediate(Arm *a, unsigned reg, uint64_t bits) {
     }
 }
 static void fix(Arm *a, ArmFix item) {
-    ArmFix *f = NEW(a->code->arena, ArmFix, 1);
+    ArmFix *f = NEW(a->code.out->arena, ArmFix, 1);
     *f = item;
-    f->at = a->code->length;
+    f->at = a->code.out->length;
     f->next = a->fixes;
     a->fixes = f;
     inst(a, 0);
@@ -56,7 +56,7 @@ static void fix(Arm *a, ArmFix item) {
     }
 }
 bool arm_finish(const Arm *a) {
-    Buffer *out = a->code;
+    Buffer *out = a->code.out;
     for (const ArmFix *f = a->fixes; f; f = f->next) {
         const size_t to = (f->base ? placed(*f->base) : 0) + f->offset;
         if (f->kind == ADDRESS_FIX) {
@@ -82,25 +82,25 @@ bool arm_finish(const Arm *a) {
 }
 
 static void jump(Arm *a, const BasicBlock *block) {
-    fix(a, (ArmFix){.base = &a->blocks[block->id], .kind = JUMP_FIX});
+    fix(a, (ArmFix){.base = &a->code.blocks[block->id], .kind = JUMP_FIX});
 }
 static void call(Arm *a, size_t index) {
-    fix(a, (ArmFix){.base = &a->entries[index], .kind = CALL_FIX});
+    fix(a, (ArmFix){.base = &a->code.entries[index], .kind = CALL_FIX});
 }
 
 static void service(Arm *a, SystemCall call) {
-    if (a->os == OS_LINUX) {
+    if (code_target(&a->code).os == OS_LINUX) {
         immediate(a, 8, call == SYSTEM_WRITE ? 64 : 94);
         inst(a, 0xd4000001);
     } else {
-        fix(a, (ArmFix){.base = &a->sites.imports[call], .kind = ADDRESS_FIX, .reg = 16});
+        fix(a, (ArmFix){.base = &a->code.sites.imports[call], .kind = ADDRESS_FIX, .reg = 16});
         inst(a, 0xf9400210);
         inst(a, 0xd63f0200);
     }
 }
 
 static void panic_exit(Arm *a, Text line) {
-    Buffer *out = a->code;
+    Buffer *out = a->code.out;
     immediate(a, 0, 2);
     size_t *message = unplaced(out->arena, 1);
     fix(a, (ArmFix){.base = message, .kind = ADDRESS_FIX, .reg = 1});
@@ -118,33 +118,31 @@ static void panic_exit(Arm *a, Text line) {
     repeat(out, 0, align_up(out->length, 4) - out->length);
 }
 static void require_equal(Arm *a, const char *message) {
-    const size_t at = a->code->length;
+    const size_t at = a->code.out->length;
     inst(a, 0);
     panic_exit(a, (Text){.data = message, .length = strlen(message)});
-    patch(a->code, at, 0x54000000U | ((a->code->length - at) << 3U), 4);
+    patch(a->code.out, at, 0x54000000U | ((a->code.out->length - at) << 3U), 4);
 }
 
 void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
-    if (a->is_asked) {
+    if (a->code.is_asked) {
         // csel w8, wzr, w8, condition clears the result on any failed check.
         inst(a, 0x1a8803e8U | ((unsigned)condition << 12U));
         return;
     }
-    Buffer *out = a->code;
+    Buffer *out = a->code.out;
     const size_t at = out->length;
     inst(a, 0);
-    if (a->panic_lock && trap != FINISH_PANIC) {
-        call(a, a->panic_lock->index);
+    const Function *lock = lock_before(&a->code, trap);
+    if (lock) {
+        call(a, lock->index);
     }
-    a->message.length = 0;
-    a->message.arena = out->arena;
-    trap_text(&a->message, a->function, i->at, trap);
-    panic_exit(a, (Text){.data = a->message.data, .length = a->message.length});
+    panic_exit(a, panic_line(&a->code, i, trap));
     patch(out, at, 0x54000000U | ((out->length - at) << 3U) | ((unsigned)condition ^ 1U), 4);
 }
 
 static void local_address(Arm *a, unsigned reg, size_t slot) {
-    const Mir *mir = a->function->mir;
+    const Mir *mir = a->code.function->mir;
     const size_t distance = mir->frame_size - mir->offsets[slot];
     if (distance <= 4095) {
         inst(a, 0xd10003a0U | ((uint32_t)distance << 10U) | reg);
@@ -177,8 +175,8 @@ static void address(Arm *a, size_t slot, const Projection *field) {
 }
 
 static void data_address(Arm *a, size_t offset) {
-    fix(a, (ArmFix){.base = &a->sites.data,
-                    .offset = data_offset(a->values, offset),
+    fix(a, (ArmFix){.base = &a->code.sites.data,
+                    .offset = data_offset(a->code.link->values, offset),
                     .kind = ADDRESS_FIX,
                     .reg = 9});
 }
@@ -354,9 +352,6 @@ static void reserve_stack(Arm *a, size_t reserve) {
         inst(a, 0xf90003ff);
     }
 }
-static Target arm_target(const Arm *a) {
-    return (Target){.arch = ARCH_AARCH64, .os = a->os};
-}
 static void transfer_registers(Arm *a, const CRegister *regs, size_t count, Transfer direction) {
     for (size_t j = 0; j < count; ++j) {
         const CRegister r = regs[j];
@@ -369,7 +364,7 @@ static void transfer_registers(Arm *a, const CRegister *regs, size_t count, Tran
 static void external_call(Arm *a, const Instruction *i) {
     const Function *callee = i->data.call.callee;
     const Operand *args = foreign_arguments(i);
-    const CCall call_layout = foreign_layout(a->code->arena, arm_target(a), i);
+    const CCall call_layout = foreign_layout(a->code.out->arena, code_target(&a->code), i);
     const CArgument result = call_layout.result;
     reserve_stack(a, call_layout.frame_size);
     if (result.by_address) {
@@ -423,7 +418,7 @@ static void external_call(Arm *a, const Instruction *i) {
     jump(a, i->target);
 }
 static void callback_parameters(Arm *a) {
-    const CCall *layout = a->callback;
+    const CCall *layout = a->code.callback;
     transfer_registers(a, layout->inputs, layout->input_count, FROM_REGISTERS);
     for (size_t j = 0; j < layout->count; ++j) {
         const CArgument arg = layout->args[j];
@@ -445,8 +440,8 @@ static void callback_parameters(Arm *a) {
     }
 }
 static void callback_result(Arm *a) {
-    const CArgument result = a->callback->result;
-    const Type type = a->function->result;
+    const CArgument result = a->code.callback->result;
+    const Type type = a->code.function->result;
     if (!result.size) {
         return;
     }
@@ -458,7 +453,7 @@ static void callback_result(Arm *a) {
     immediate(a, 12, result.offset);
     inst(a, result.by_address ? 0xf86c6be9U : 0x8b2c63e9U);
     copy_bytes(a, result.size);
-    transfer_registers(a, a->callback->outputs, a->callback->output_count, TO_REGISTERS);
+    transfer_registers(a, a->code.callback->outputs, a->code.callback->output_count, TO_REGISTERS);
 }
 static void invoke(Arm *a, const Instruction *i) {
     if (foreign_call(i)) {
@@ -474,10 +469,7 @@ static void invoke(Arm *a, const Instruction *i) {
         argument_slot(a, 0, 9);
     }
     for (size_t k = 0; k < i->arg_count; k++) {
-        Operand arg = i->args[k];
-        if (!k && call_by_table(i)) {
-            arg.type = primitive("usize");
-        }
+        const Operand arg = passed_argument(i, k);
         if (indirect(arg.type)) {
             arm_operand_address(a, arg);
             argument_slot(a, k + (via ? 1U : 0U), 9);
@@ -506,8 +498,8 @@ static void invoke(Arm *a, const Instruction *i) {
     jump(a, i->target);
 }
 static void finish(Arm *a) {
-    const Type type = a->function->result;
-    if (a->callback) {
+    const Type type = a->code.function->result;
+    if (a->code.callback) {
         callback_result(a);
     } else if (indirect(type)) {
         local_address(a, 10, 0);
@@ -521,9 +513,6 @@ static void finish(Arm *a) {
     inst(a, 0x910003bf);
     inst(a, 0xa8c17bfd);
     inst(a, 0xd65f03c0);
-}
-static const size_t *import_slot(const Arm *a, const Function *f) {
-    return &a->sites.imports[import_index(a->imports, f)];
 }
 static void emit(Arm *a, const Instruction *i) {
     switch (i->kind) {
@@ -572,10 +561,11 @@ static void emit(Arm *a, const Instruction *i) {
     }
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
-            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = import_slot(a, i->data.function)});
+            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = import_slot(&a->code, i->data.function)});
             inst(a, 0xf9400000);
         } else {
-            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = &a->entries[i->data.function->index]});
+            fix(a,
+                (ArmFix){.kind = ADDRESS_FIX, .base = &a->code.entries[i->data.function->index]});
         }
         store_result(a, i);
         break;
@@ -680,9 +670,7 @@ static void emit(Arm *a, const Instruction *i) {
         arm_load(a, 0, i->args[0]);
         const Switch *branch = &i->data.branch;
         for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
-            immediate(a, 1,
-                      negative(i->args[0].type, arm->value) ? arm->value | ~mask_of(i->args[0].type)
-                                                            : arm->value);
+            immediate(a, 1, stored_bits(i->args[0].type, arm->value));
             inst(a, 0xeb01001f);
             inst(a, 0x54000041);
             jump(a, arm->target);
@@ -705,8 +693,8 @@ static void emit(Arm *a, const Instruction *i) {
 static void prologue(Arm *a, const Function *f) {
     inst(a, 0xa9bf7bfd);
     inst(a, 0x910003fd);
-    if (a->callback) {
-        reserve_stack(a, f->mir->frame_size + a->callback->frame_size);
+    if (a->code.callback) {
+        reserve_stack(a, f->mir->frame_size + a->code.callback->frame_size);
         callback_parameters(a);
         return;
     }
@@ -714,7 +702,7 @@ static void prologue(Arm *a, const Function *f) {
     const size_t first = indirect(f->result) ? 3 : 2;
     for (size_t j = 0; j < f->arity; j++) {
         const Type type = f->params[j].type;
-        const unsigned reg = indirect(type) || (!j && f->enclosing && !reference(type)) ? 10 : 0;
+        const unsigned reg = given_by_address(f, j) ? 10 : 0;
         if (j + first < 4096) {
             inst(a, 0xf94003a0U | ((uint32_t)(j + first) << 10U) | reg);
         } else {
@@ -732,7 +720,8 @@ static void prologue(Arm *a, const Function *f) {
 }
 
 static void state_address(Arm *a, unsigned reg, size_t offset) {
-    fix(a, (ArmFix){.base = &a->sites.state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
+    fix(a,
+        (ArmFix){.base = &a->code.sites.state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
 }
 static void heap_call(Arm *a, const Function *f, const Function *runtime) {
     const size_t hidden = indirect(f->result) ? 1U : 0U;
@@ -803,11 +792,11 @@ static void arm_atomic(Arm *a, Intrinsic op) {
     inst(a, 0xd65f03c0);
     inst(a, 0xd5033f5f);
 }
-static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
-    const Function *runtime = runtime_function(checked, f->intrinsic);
+static bool primitive_body(Arm *a, const Function *f) {
+    const Function *runtime = runtime_function(a->code.link->checked, f->intrinsic);
     switch (f->intrinsic) {
     case NO_INTRINSIC:
-        fix(a, (ArmFix){.base = import_slot(a, f), .kind = ADDRESS_FIX, .reg = 16});
+        fix(a, (ArmFix){.base = import_slot(&a->code, f), .kind = ADDRESS_FIX, .reg = 16});
         if (f->node->kind == N_EXTERN_LET) {
             inst(a, 0xf9400200);
             inst(a, 0xd65f03c0);
@@ -868,12 +857,10 @@ static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
     case UNLOCK:
     case PANIC_TEXT:
     case START_THREAD:
-        fix(a, (ArmFix){.base = &a->entries[runtime->index], .kind = JUMP_FIX});
+        fix(a, (ArmFix){.base = &a->code.entries[runtime->index], .kind = JUMP_FIX});
         return true;
     default:
-        write_string(&checked->program->diagnostics, "error: no native implementation for `");
-        write_string(&checked->program->diagnostics, f->name);
-        write_string(&checked->program->diagnostics, "`\n");
+        tell_no_code(&a->code, f);
         return false;
     }
     inst(a, 0xd65f03c0);
@@ -944,20 +931,21 @@ static void move_data(Arm *a) {
     inst(a, 0xf10005bf);
 }
 static void linux_start(Arm *a) {
-    if (started_by_libc(arm_target(a), a->imports)) {
+    if (started_by_libc(&a->code)) {
         inst(a, 0xaa0003e5);
     }
     check_processor(a);
     require_equal(a, "this program needs an ARMv8.1 processor that computes on 16-bit floats and "
                      "has AES, as the Neoverse N1\n");
-    if (a->sites.moved != UNPLACED) {
-        fix(a, (ArmFix){.base = &a->sites.moved, .kind = ADDRESS_FIX, .reg = 9});
+    if (a->code.sites.moved != UNPLACED) {
+        fix(a, (ArmFix){.base = &a->code.sites.moved, .kind = ADDRESS_FIX, .reg = 9});
         move_data(a);
         require_equal(a, NOT_MOVED);
     }
 }
-static void startup(Arm *a, const Checked *checked) {
-    if (a->os == OS_LINUX) {
+static void startup(Arm *a) {
+    const Checked *checked = a->code.link->checked;
+    if (code_target(&a->code).os == OS_LINUX) {
         inst(a, 0xf94003e0);
         inst(a, 0x910023e1);
         inst(a, 0x8b000c22);
@@ -966,19 +954,20 @@ static void startup(Arm *a, const Checked *checked) {
     state_address(a, 9, 0);
     inst(a, 0xb9000120);
     inst(a, 0xa9008921);
-    if (started_by_libc(arm_target(a), a->imports)) {
+    if (started_by_libc(&a->code)) {
         inst(a, 0xaa0103e2);
         inst(a, 0xaa0003e1);
         immediate(a, 3, 0);
         immediate(a, 4, 0);
         inst(a, 0x910003e6);
-        size_t *main_at = unplaced(a->code->arena, 1);
+        size_t *main_at = unplaced(a->code.out->arena, 1);
         fix(a, (ArmFix){.base = main_at, .kind = ADDRESS_FIX});
-        fix(a, (ArmFix){.base = &a->sites.imports[LIBC_START], .kind = ADDRESS_FIX, .reg = 16});
+        fix(a,
+            (ArmFix){.base = &a->code.sites.imports[LIBC_START], .kind = ADDRESS_FIX, .reg = 16});
         inst(a, 0xf9400210);
         inst(a, 0xd63f0200);
         inst(a, 0xd4200000);
-        *main_at = a->code->length;
+        *main_at = a->code.out->length;
         inst(a, 0xa9bf7bfd);
         inst(a, 0x910003fd);
     }
@@ -987,43 +976,34 @@ static void startup(Arm *a, const Checked *checked) {
         call(a, start->index);
     }
     call(a, checked->entry->index);
-    if (started_by_libc(arm_target(a), a->imports)) {
+    if (started_by_libc(&a->code)) {
         inst(a, 0xa8c17bfd);
         inst(a, 0xd65f03c0);
     } else {
         service(a, SYSTEM_EXIT);
     }
 }
-bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
-    Buffer *image = a->code;
+bool arm_code(Arm *a) {
+    const Buffer *image = a->code.out;
     assert(image->length % 4 == 0);
-    a->entries = unplaced(image->arena, checked->count);
-    a->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
-    if (a->os == OS_LINUX) {
+    if (code_target(&a->code).os == OS_LINUX) {
         linux_start(a);
     }
-    startup(a, checked);
-    for (const Function *f = checked->functions; f; f = f->next) {
-        if (!reachable[f->index]) {
+    startup(a);
+    for (const Function *f = a->code.link->checked->functions; f; f = f->next) {
+        if (!a->code.link->reachable[f->index]) {
             continue;
         }
-        a->function = f;
-        a->entries[f->index] = image->length;
+        begin_function(&a->code, f);
         if (!f->mir) {
-            if (!primitive_body(a, checked, f)) {
+            if (!primitive_body(a, f)) {
                 return false;
             }
             continue;
         }
-        a->blocks = unplaced(image->arena, f->mir->block_count);
-        CCall callback = {0};
-        if (c_function(f)) {
-            callback = c_call(image->arena, arm_target(a), f, NULL, f->arity);
-            a->callback = &callback;
-        }
         prologue(a, f);
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
-            a->blocks[block->id] = image->length;
+            a->code.blocks[block->id] = image->length;
             for (const Instruction *i = block->first; i; i = i->next) {
                 emit(a, i);
             }
@@ -1031,10 +1011,7 @@ bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
-        a->callback = NULL;
     }
-    if (started_by_libc(arm_target(a), a->imports)) {
-        linked_entries(checked, a->entries, reachable);
-    }
+    end_functions(&a->code);
     return true;
 }

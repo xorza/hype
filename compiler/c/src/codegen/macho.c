@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/bytes.h"
 #include "base/sha256.h"
+#include "code.h"
 #include "data.h"
 #include "image.h"
 #include "imports.h"
@@ -11,7 +12,6 @@
 #include "sema/program/program.h"
 #include "sema/types/layout.h"
 #include "source/text.h"
-#include "target/platform.h"
 #include <assert.h>
 #include <string.h>
 
@@ -284,7 +284,6 @@ static void sign_image(Buffer *out, Mach m, size_t count) {
 
 bool macho_executable(const Link *link, Buffer *image) {
     const Checked *checked = link->checked;
-    const bool *reachable = link->reachable;
     const ImageData *values = link->values;
     const Imports api = link->imports;
     if (api.library_count > LIBRARIES_MAX) {
@@ -298,21 +297,19 @@ bool macho_executable(const Link *link, Buffer *image) {
         api.names[i] = TEXT(image->arena, "_", api.names[i]);
         bytes += strlen(api.names[i]) + 1;
     }
-    Arm arm = {.code = image,
-               .values = values,
-               .imports = &link->imports,
-               .sites = {.data = UNPLACED,
-                         .state = UNPLACED,
-                         .moved = UNPLACED,
-                         .imports = unplaced(image->arena, api.count)},
-               .os = OS_MACOS};
+    const Sites unknown = {.data = UNPLACED,
+                           .state = UNPLACED,
+                           .moved = UNPLACED,
+                           .imports = unplaced(image->arena, api.count)};
+    Arm arm = {.code = code_for(image, link, unknown)};
+    Sites *sites = &arm.code.sites;
     Mach m = {.api = api, .macos = MACOS_MIN};
     // Reserve room for the optional constants section before any PC-relative code is written.
     m.data_end = api.count * 8 + 1;
     const Header header = header_of(image->arena, m);
     m.text_start = align_up(header.bytes.length, 16);
     repeat(image, 0, m.text_start);
-    if (!arm_code(&arm, checked, reachable)) {
+    if (!arm_code(&arm)) {
         return false;
     }
     m.text_end = image->length;
@@ -324,19 +321,19 @@ bool macho_executable(const Link *link, Buffer *image) {
     pad(image, PAGE_SIZE);
     m.slots = image->length;
     for (size_t i = 0; i < m.api.count; i++) {
-        arm.sites.imports[i] = image->length;
+        sites->imports[i] = image->length;
         little(image, (UINT64_C(1) << 63U) | i, 8);
     }
-    arm.sites.data = emit_data(values, image, 0);
+    sites->data = emit_data(values, image, 0);
     m.data_end = image->length;
     pad(image, PAGE_SIZE);
-    m.state = arm.sites.state = image->length;
+    m.state = sites->state = image->length;
     repeat(image, 0, PAGE_SIZE);
     m.linkedit = image->length;
     if ((m.state - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm)) {
         return false;
     }
-    patch_tables(image, values, arm.sites.data, arm.sites.data, arm.entries);
+    patch_tables(image, values, sites->data, sites->data, arm.code.entries);
     chained_fixups(image, m, values);
     symbols(image, &m);
     if (image->length > INT32_MAX) {

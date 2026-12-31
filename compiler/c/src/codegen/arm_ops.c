@@ -251,9 +251,9 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
     switch (op) {
     case FITS:
         immediate(a, 8, 1);
-        a->is_asked = true;
+        a->code.is_asked = true;
         convert(a, i);
-        a->is_asked = false;
+        a->code.is_asked = false;
         inst(a, 0xaa0803e0);
         return;
     case EXACT:

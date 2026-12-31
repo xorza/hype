@@ -42,7 +42,7 @@ typedef struct {
     Instruction external, method;
 } Samples;
 // A program that starts with `runtime`, which is what a system or an allocation calls too.
-const Checked *checked_with(Arena *arena, Function *runtime);
+const Checked *checked_with(Arena *arena, Target target, Function *runtime);
 
 void hold_arm(Buffer *code, const Function *function, const Samples *samples);
 void hold_x86(Buffer *code, const Function *function, const Samples *samples);

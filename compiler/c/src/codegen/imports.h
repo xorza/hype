@@ -16,10 +16,6 @@ typedef struct {
 static inline bool external_function(const Function *f) {
     return !f->mir && f->intrinsic == NO_INTRINSIC;
 }
-// Whether the C library starts the program and calls it, which is so on Linux where one is linked.
-static inline bool started_by_libc(Target target, const Imports *imports) {
-    return target.os == OS_LINUX && imports->count;
-}
 size_t import_index(const Imports *imports, const Function *f);
 const char *library_file(Target target, const char *library);
 bool system_imports(const Checked *checked, const Reached *reached, Imports *api);

@@ -1,6 +1,7 @@
 #include "elf.h"
 #include "arm.h"
 #include "base/bytes.h"
+#include "code.h"
 #include "data.h"
 #include "elf_dynamic.h"
 #include "image.h"
@@ -246,32 +247,25 @@ static void write_sections(Buffer *image, ElfSections *sections) {
 }
 // The place of the state follows from the length of the code.
 static bool write_code(Buffer *image, Elf *elf, const Link *link, Sites sites) {
-    const Checked *checked = link->checked;
-    const bool *reachable = link->reachable;
     const size_t *entries = NULL;
-    if (checked->program->target.arch == ARCH_X86_64) {
-        Emitter e = {
-            .code = image, .values = link->values, .imports = &link->imports, .sites = sites};
-        if (!x86_code(&e, checked, reachable)) {
+    if (link->checked->program->target.arch == ARCH_X86_64) {
+        X86 e = {.code = code_for(image, link, sites)};
+        if (!x86_code(&e)) {
             return false;
         }
-        elf->state = e.sites.state = align_up(image->length, SEGMENT_ALIGN);
+        elf->state = e.code.sites.state = align_up(image->length, SEGMENT_ALIGN);
         x86_finish(&e);
-        entries = e.entries;
+        entries = e.code.entries;
     } else {
-        Arm a = {.code = image,
-                 .values = link->values,
-                 .imports = &link->imports,
-                 .sites = sites,
-                 .os = OS_LINUX};
-        if (!arm_code(&a, checked, reachable)) {
+        Arm a = {.code = code_for(image, link, sites)};
+        if (!arm_code(&a)) {
             return false;
         }
-        elf->state = a.sites.state = align_up(image->length, SEGMENT_ALIGN);
+        elf->state = a.code.sites.state = align_up(image->length, SEGMENT_ALIGN);
         if (!arm_finish(&a)) {
             return false;
         }
-        entries = a.entries;
+        entries = a.code.entries;
     }
     patch_tables(image, link->values, elf->data, sites.data, entries);
     return true;

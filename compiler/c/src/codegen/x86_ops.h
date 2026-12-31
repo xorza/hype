@@ -1,6 +1,6 @@
 #pragma once
-#include "codegen/image.h"
+#include "codegen/x86.h"
 #include "sema/mir/mir.h"
 
-void x86_calculate(Emitter *e, const Instruction *i);
-void x86_intrinsic(Emitter *e, const Instruction *i);
+void x86_calculate(X86 *e, const Instruction *i);
+void x86_intrinsic(X86 *e, const Instruction *i);
