@@ -852,6 +852,8 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
     let node = checker.node(place)
     match reach {
         .Owned => push_move(checker, place),
+        // What is wrong with it is told of already.
+        _ if ty == checker.error => place,
         .Borrowed(..) | .Indexed | .Captured(..) | .Guarded(..) => {
             let at = checker.names.at(node)
             checker.names

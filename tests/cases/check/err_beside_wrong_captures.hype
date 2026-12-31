@@ -24,3 +24,8 @@ fn l(key: Key) { run(|| takes(key.move()) catch _ { 3 }).drop() }
 // What a call that is wrong is given leaves the closure all the same.
 fn lent(f: &fn()) { f() }
 fn m(key: Key) { lent(move || missing(key.move())) }
+// Nor is one told of whose value is wrong itself.
+fn n() { let of = missing
+    let f = |y: i32| { of.drop()
+        y }
+    f(1).drop() }

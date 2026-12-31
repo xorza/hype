@@ -70,3 +70,6 @@ fn m(key: Key) { lent(move || missing(key.move())) }
 src/main.hype:23:39: error: the closure moves `key` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
 fn m(key: Key) { lent(move || missing(key.move())) }
                                       ^^^
+src/main.hype:25:19: error: `missing` is not declared
+fn n() { let of = missing
+                  ^^^^^^^
