@@ -1,0 +1,16 @@
+//- package.hon
+Package(name: "corpus.err_impl_of_unknown")
+//- src/main.hype
+// A method of an impl that names a type which is not there is still the impl's: the body of the trait, which reads a private field here,
+// is no part of it and tells nothing.
+
+struct Slot { index: usize }
+
+impl Eq for Slot {
+    fn eq(self: &Self, other: &text) -> bool { true }
+}
+
+fn main() {
+    let slot = Slot(index: 1)
+    assert(slot == slot)
+}

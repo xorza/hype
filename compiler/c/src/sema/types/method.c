@@ -60,8 +60,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
         return instance;
     }
     signature(f->trait->checked, method);
-    if (method->invalid ||
-        method->generics.count - method->impl_count != all.count - f->impl_count) {
+    if (method->generics.count - method->impl_count != all.count - f->impl_count) {
         return instance;
     }
     Generics args = fresh_arguments(arena, method->generics);

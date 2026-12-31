@@ -1,0 +1,3 @@
+src/main.hype:7:32: error: `text` is not declared
+    fn eq(self: &Self, other: &text) -> bool { true }
+                               ^^^^
