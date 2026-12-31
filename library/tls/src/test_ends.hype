@@ -7,10 +7,16 @@ use conn.Connection
 use core.cmp.min
 use error.Error
 use server_config.ServerConfig
+use server_name.ServerName
 use std.clock.Clock
 use std.random.Random
 use trust.Trust
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name}
+
+/// The server that a text names.
+pub fn named(text: &Str) -> ServerName {
+    ServerName.parse(text) catch why { panic("${why}") }
+}
 
 /// Everybody of a test: an authority, whom it is the word of that the others are who they say.
 pub struct Cast { heap: Heap, pub root: Party, of_root: Vec<u8> }

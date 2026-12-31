@@ -9,6 +9,7 @@ use core.sync.Mutex
 use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue, session, session_of_tls12}
 use provider.kx.KxGroup
 use server_name.{OwnedServerName, ServerName}
+use test_ends.named
 use webpki.test_pki.some
 
 /// The most servers there are, of which the one that came first makes room for another.
@@ -147,11 +148,11 @@ test "a server's tickets are taken once each, the newest first, and there are ei
     heap: Heap,
 ) {
     let cache = ClientSessionMemoryCache.new(heap)
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     for i in 0..9_u8 {
         cache.insert_tls13_ticket(name, session(heap, &[i]))
     }
-    assert(cache.take_tls13_ticket(some(ServerName.parse("example.org"))) is None)
+    assert(cache.take_tls13_ticket(named("example.org")) is None)
     for i in 1..9_u8 {
         let taken = some(cache.take_tls13_ticket(name))
         assert(taken.common.ticket.as_slice() == &[9 - i])
@@ -168,7 +169,7 @@ test "a session of 1.2 is there for each connection until it is removed or anoth
     heap: Heap,
 ) {
     let cache = ClientSessionMemoryCache.new(heap)
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     let ticket = || Some(some(cache.tls12_session(heap, name)).common.ticket.move())
     assert(cache.tls12_session(heap, name) is None)
     cache.set_tls12_session(name, session_of_tls12(heap, &[1]))
@@ -176,7 +177,7 @@ test "a session of 1.2 is there for each connection until it is removed or anoth
     assert(some(ticket()).as_slice() == &[1])
     cache.set_tls12_session(name, session_of_tls12(heap, &[2]))
     assert(some(ticket()).as_slice() == &[2])
-    cache.remove_tls12_session(some(ServerName.parse("example.org")))
+    cache.remove_tls12_session(named("example.org"))
     assert(some(ticket()).as_slice() == &[2])
     cache.remove_tls12_session(name)
     assert(cache.tls12_session(heap, name) is None)
@@ -187,15 +188,15 @@ test "the server that came first makes room for one more" fn(heap: Heap) {
     let name = |i: usize| String.from(heap, "server-${i}.example")
     let group = KxGroup.Secp384r1
     for i in 0..MAX_SERVERS {
-        cache.set_kx_hint(some(ServerName.parse(&name(i))), group)
+        cache.set_kx_hint(named(&name(i)), group)
     }
-    let first = some(ServerName.parse("server-0.example"))
-    let second = some(ServerName.parse("SERVER-1.example"))
+    let first = named("server-0.example")
+    let second = named("SERVER-1.example")
     assert(cache.kx_hint(first) == Some(group))
     // One that is known takes no room.
     cache.set_kx_hint(second, .X25519)
     assert(cache.kx_hint(first) == Some(group))
-    cache.set_kx_hint(some(ServerName.parse("another.example")), group)
+    cache.set_kx_hint(named("another.example"), group)
     assert(cache.kx_hint(first) is None)
     assert(cache.kx_hint(second) == Some(.X25519))
 }

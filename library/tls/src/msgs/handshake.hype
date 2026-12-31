@@ -321,9 +321,9 @@ impl Codec for ServerNamePayload {
 fn host_name(heap: Heap, raw: &[u8]) -> ServerNamePayload {
     let text = Str.from_bytes(raw) else { return .Invalid }
     match ServerName.parse(text) {
-        Some(.DnsName(name)) => .SingleDnsName(String.from(heap, name.as_str())),
-        Some(.IpAddress(_)) => .IpAddress,
-        None => .Invalid,
+        Ok(.DnsName(name)) => .SingleDnsName(String.from(heap, name.as_str())),
+        Ok(.IpAddress(_)) => .IpAddress,
+        Err(_) => .Invalid,
     }
 }
 

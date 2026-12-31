@@ -28,22 +28,19 @@ says nothing of a translation.
 
 ```
 use tls.client_config.ClientConfig
-use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls.trust.Trust
 
 let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
 
-let name = ServerName.parse("example.com") else { fail .NoName }
-let tcp = Net.connect{Tasks}(heap, "example.com", 443).await()?
-let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
+let stream = TlsStream.connect_by_name{Clock, Net, Random, Tasks}(
     heap,
-    tcp.move(),
+    "example.com",
+    443,
     &config,
-    name,
     &["http/1.1"],
-    Duration(ns: 10_000_000_000),
+    Duration.from_s(10),
 ).await()?
 defer stream.move().close{Net}()
 stream.write{Net}(request).await()?
@@ -66,7 +63,7 @@ let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
     tcp.move(),
     &config,
     &["http/1.1"],
-    Duration(ns: 10_000_000_000),
+    Duration.from_s(10),
 ).await()?
 defer stream.move().close{Net}()
 ```
@@ -74,7 +71,8 @@ defer stream.move().close{Net}()
 - **The settings and who is trusted are made once** and lent to each connection.
 - **A connection that ends without the other end's word is an error**, `TlsError.CutOff`, as anybody on the way can cut it. Some servers never say it,
   Google's among them, so a protocol that tells the length of what it sends, as HTTP does, goes by that and asks for no more.
-- **`connect` and `accept` take the time that a handshake may last**, as whoever says nothing holds up the other end without it. `Tasks.timeout` bounds
+- **`connect` does so over a connection that there is**, for a protocol that starts another way, and takes the name as `ServerName.parse` gives it.
+- **`connect`, `connect_by_name` and `accept` take the time that they may last**, as whoever says nothing holds up the other end without it. `Tasks.timeout` bounds
   any other wait.
 - **A second connection by the same settings goes on with the session of the first**, which saves the certificates and their signatures. A client keeps
   the sessions of 256 servers in its settings, and a server gives its own to the clients, sealed by a key of its settings, so two processes that share a
@@ -82,6 +80,7 @@ defer stream.move().close{Net}()
 - **`ServerConfig.add_certificate` serves another name**, chosen by the one that the client asks for.
 - **`ServerConfig.ask_certificate` has clients show who they are**, by one of the `Authorities` that the program lists, and `peer_certificates` gives what one showed.
   A client shows its own by `ClientConfig.present_certificate`.
+- **`version`, `protocol`, `server_name` and `peer_certificates` of a connection** tell what the two ends agreed on, at either of them.
 - **`conn.Connection` is the same with no input or output**, for a protocol that starts in the clear or runs over something else.
 - **`Trust.verify_server` answers about a certificate alone.**
 

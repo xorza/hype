@@ -35,6 +35,8 @@ pub struct CommonState {
     /// The protocols that this side offers to speak, or takes, the first one before the others.
     pub offered_protocols: Vec<ProtocolName>,
     pub alpn_protocol: Option<ProtocolName>,
+    /// The DNS name of the server, if the client sent one.
+    pub server_name: Option<String>,
     pub aligned_handshake: bool,
     pub may_send_application_data: bool,
     pub may_receive_application_data: bool,
@@ -109,6 +111,7 @@ impl CommonState {
             kx_group: None,
             offered_protocols: offered_protocols.move(),
             alpn_protocol: None,
+            server_name: None,
             aligned_handshake: true,
             may_send_application_data: false,
             may_receive_application_data: false,

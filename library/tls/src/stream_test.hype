@@ -10,18 +10,17 @@ use enums.{AlertDescription, ProtocolVersion}
 use error.Error
 use provider.secret.SecretBlock
 use server_config.{ClientCertificate, ServerConfig}
-use server_name.ServerName
 use std.clock.{Clock, Duration}
 use std.clock.set_clock.SetClock
 use std.net.Net
-use std.net.address.Address
+use std.net.address.{Address, Ip}
 use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use std.time.Time
-use stream.{TlsError, TlsStream}
-use test_ends.Cast
+use stream.{TlsError, TlsStream, TlsVersion}
+use test_ends.{Cast, named}
 use trust.Trust
 use webpki.test_pki.{Params, Party, certificate, some}
 
@@ -39,6 +38,9 @@ comptime FOREVER: Duration = Duration(ns: 0x7fff_ffff_ffff_ffff)
 /// What one end saw of a connection.
 struct Seen {
     kind: HandshakeKind,
+    version: TlsVersion,
+    /// The name that the client asked for, or nothing.
+    name: String,
     protocol: String,
     /// The certificate of the other end, or nothing.
     peer: Vec<u8>,
@@ -111,7 +113,7 @@ async fn ask{Clock, Net, Random, Tasks}(
     name: &Str,
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
-    let name = some(ServerName.parse(name))
+    let name = named(name)
     let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
     defer tls.move().close()
     tls.write("the question".as_bytes()).await()?
@@ -124,6 +126,8 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
     let certificates = tls.peer_certificates(heap)
     Seen(
         kind: tls.handshake_kind(),
+        version: tls.version(),
+        name: tls.server_name(heap) else String.from(heap, ""),
         protocol: tls.protocol(heap) else String.from(heap, ""),
         peer: if certificates.is_empty() {
             Vec.new(heap)
@@ -161,6 +165,8 @@ fn hold(ends: Ends, kind: HandshakeKind) -> (client: Seen, server: Seen) {
     assert(client.kind == kind)
     assert(server.kind == kind)
     assert(client.protocol.as_str() == server.protocol.as_str())
+    assert(client.version == server.version)
+    assert(client.name.as_str() == server.name.as_str())
     (client: client.move(), server: server.move())
 }
 
@@ -201,6 +207,90 @@ fn wrong(ends: Ends) -> (client: TlsError, server: TlsError) {
 /// Whether an end was told of what the other found wrong. An end that is gone with something unread may take its last word with it.
 fn is_told(why: TlsError, alert: AlertDescription) -> bool {
     why == .Tls(.AlertReceived(alert)) || why == .Net(.Reset)
+}
+
+test "both ends tell the version they speak, and the name that was asked for" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    with Clock = SetClock.at(NOW) {
+        for (highest:, version:) in &[
+            (highest: ProtocolVersion.Tls13, version: TlsVersion.Tls13),
+            (highest: .Tls12, version: .Tls12),
+        ] {
+            let client = ClientConfig.new(heap, &trust)
+            mut server = cast.server("example.com", 2)
+            server.highest = *highest
+            for kind in &[HandshakeKind.Full, .Resumed] {
+                // `hold` has both ends say the same.
+                let (server: seen, ..) = hold(meet(heap, &client, &server, "example.com."), *kind)
+                assert(seen.version == *version)
+                assert(seen.name.as_str() == "example.com")
+            }
+        }
+    }
+}
+
+/// Why a server is not reached by its name.
+async fn missed{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    name: &Str,
+    config: &ClientConfig,
+) -> TlsError {
+    match TlsStream.connect_by_name(heap, name, 443, config, &[], TIME).await() {
+        Ok(tls) => {
+            tls.move().close()
+            panic("`${name}` was reached")
+        },
+        Err(why) => why,
+    }
+}
+
+test "a server is connected to by its name, all in one time" fn{Random, Tasks}(heap: Heap) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
+    // A connection may take most of the time that there is.
+    let world = World.new(heap, Weather(delay_max: Duration.from_s(3), cuts_max: 0, losses_max: 0))
+    let at = Ip.V4([192, 0, 2, 7])
+    let nobody = Ip.V4([192, 0, 2, 8])
+    world.name("example.com", &[at])
+    world.name("nobody.example", &[nobody])
+    world.silence(nobody)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run{Random}(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.move().close{Net}()
+                assert(missed(heap, "a b", &client).await() == .Name(.Character(1)))
+                assert(missed(heap, "other.example", &client).await() == .Net(.NameNotFound))
+                let since = Clock.now()
+                assert(missed(heap, "nobody.example", &client).await() == .Net(.TimedOut))
+                assert(Clock.now() - since == TIME)
+
+                // One that takes the connection and says nothing: what is left of the time is for the handshake.
+                let since = Clock.now()
+                let both = Tasks.join(
+                    async || {
+                        let why = missed(heap, "example.com", &client).await()
+                        (why:, at: Clock.now())
+                    },
+                    async || {
+                        let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
+                        let accepted_at = Clock.now()
+                        Tasks.sleep(TIME).await().drop()
+                        tcp.move().close{Net}()
+                        accepted_at
+                    },
+                ).await()
+                let (left: missed, right: accepted_at) = both
+                assert(missed.why == .Net(.TimedOut))
+                assert(accepted_at > since)
+                assert(missed.at - since == TIME)
+            })
+        }
+    }
 }
 
 test "a protocol is the first of the server's that the client offers" fn{Random, Tasks}(
@@ -249,6 +339,7 @@ test "a server shows the certificate of the name that is asked for" fn{Random, T
 
         let (client: seen, ..) = hold(meet(heap, &client, &server, "TWO.example"), .Full)
         assert(seen.peer == of_two)
+        assert(seen.name.as_str() == "TWO.example")
         let of_one = cast.of_server(&Party.new(heap, "one.example", 2), "one.example")
         let (client: seen, ..) = hold(meet(heap, &client, &server, "one.example"), .Full)
         assert(seen.peer == of_one)
@@ -272,7 +363,7 @@ test "a server asks for another hello where the keys are of a group that is not 
     with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         let server = cast.server("example.com", 2)
-        let name = some(ServerName.parse("example.com"))
+        let name = named("example.com")
         client.sessions.set_kx_hint(name, .Secp256r1)
         hold(meet(heap, &client, &server, "example.com"), .FullWithHelloRetryRequest).drop()
         assert(client.sessions.kx_hint(name) == Some(.X25519MlKem768))
@@ -342,7 +433,7 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     with Clock = SetClock.at(Time.from_unix(end_s - HOUR_S, 0)) {
         hold(meet(heap, &known, &required, "example.com"), .Resumed).drop()
     }
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     mut session = some(known.sessions.take_tls13_ticket(name))
     session.common.secret = SecretBlock.zeros(session.common.secret.as_slice().len())
     known.sessions.insert_tls13_ticket(name, session.move())
@@ -418,7 +509,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("example.com", 2)
@@ -488,7 +579,7 @@ async fn wear_out{Clock, Net, Random, Tasks}(
     tcp: Stream,
     config: &ClientConfig,
 ) -> Result<(), TlsError> {
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     let tls = TlsStream.connect(heap, tcp.move(), config, name, &[], TIME).await()?
     defer tls.move().close()
     // An end that is gone with something unread takes its last word with it.
@@ -607,7 +698,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                 heap,
                                 tcp.move(),
                                 &client,
-                                some(ServerName.parse("example.com")),
+                                named("example.com"),
                                 &[],
                                 TIME,
                             ).await() catch why { panic("${why}") }
@@ -640,7 +731,7 @@ async fn connected{Clock, Net, Random, Tasks}(
     client: &ClientConfig,
     server: &ServerConfig,
 ) -> (client: TlsStream, server: TlsStream) from (Net, client, listener, server) {
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     let both = Tasks.join(
         async || {
             let at = Address(ip: .V4([192, 0, 2, 7]), port: 443)

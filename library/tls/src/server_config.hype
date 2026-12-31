@@ -118,7 +118,7 @@ impl ServerConfig {
 /// Whether a client that asks for `name` may be shown it. One that names none takes any.
 fn is_for(certified: &CertifiedKey, name: Option<&Str>) -> bool {
     let name = name else { return true }
-    let name = DnsName.parse(name) else { return false }
+    let name = DnsName.parse(name) catch _ { return false }
     let cert = EndEntityCert.from_der(&certified.cert[0].bytes) catch _ { return false }
     cert.verify_is_valid_for_subject_name(.DnsName(name)) is Ok(_)
 }

@@ -47,7 +47,7 @@ impl End {
     /// A client of the server that the name `a` leads to.
     async fn connected{Web}(heap: Heap, config: &ClientConfig) -> End from (Net, config) {
         let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-        let name = ServerName.parse("a") else { panic("it is one") }
+        let name = ServerName.parse("a") catch why { panic("${why}") }
         let tls = TlsStream.connect{Web}(
             heap,
             tcp.move(),

@@ -135,6 +135,7 @@ impl ExpectClientHello {
             Some(name) => Some(name.as_str()),
             None => None,
         }
+        common.server_name = name.map(|name| String.from(common.heap, name))
         let certified = config.certified_for(name, &signature_schemes)
         let (suite:, group:) = choose_suite_and_kx_group(
             client_hello,

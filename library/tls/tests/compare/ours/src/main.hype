@@ -29,7 +29,7 @@ fn answer(heap: Heap, line: &Str) -> &Str from static {
     let authorities = certificates(heap, word()) else { return "error" }
     let end_entity = certificates(heap, word()) else { return "error" }
     let intermediates = certificates(heap, word()) else { return "error" }
-    let name = ServerName.parse(word()) else { return "NoName" }
+    let name = ServerName.parse(word()) catch _ { return "NoName" }
     let seconds = i64.parse(word()) catch _ { panic("a time is no number") }
     let nanoseconds = u32.parse(word()) catch _ { panic("a time is no number") }
 

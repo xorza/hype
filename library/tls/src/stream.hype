@@ -12,7 +12,7 @@ use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
 use msgs.message.PlainMessage
 use server_config.ServerConfig
-use server_name.ServerName
+use server_name.{ServerName, ServerNameError}
 use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration, Instant}
@@ -47,11 +47,47 @@ export enum TlsError {
     Tls(error: Error),
     /// The connection beneath.
     Net(error: NetError),
+    /// What was to be connected to is no name of a server.
+    Name(error: ServerNameError),
     /// It ended with no word of the other end that no more comes, so what was read may lack its end.
     CutOff,
 }
 
+/// The version of TLS that is spoken.
+@non_exhaustive
+@derive(Copy, Eq, Logged)
+export enum TlsVersion { Tls12, Tls13 }
+
+impl Show for TlsVersion {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .Tls12 => "TLS 1.2",
+            .Tls13 => "TLS 1.3",
+        })
+    }
+}
+
 impl TlsStream {
+    /// Connects to the port of a name, or of an address as a text, as `Net.connect`, and has who is there show that it is that server,
+    /// as `connect`. All of it takes no longer than `time`.
+    export async fn connect_by_name{Clock, Net, Random, Tasks}(
+        heap: Heap,
+        name: &Str,
+        port: u16,
+        config: &ClientConfig,
+        protocols: &[&Str],
+        time: Duration,
+    ) -> Result<TlsStream, TlsError> from (Net, config) {
+        let server_name = ServerName.parse(name) catch error { fail .Name(error) }
+        let since = Clock.now()
+        let stream = Tasks.timeout(
+            time,
+            async || Net.connect{Tasks}(heap, name, port).await(),
+        ).await()?
+        let left = time - (Clock.now() - since)
+        TlsStream.connect(heap, stream.move(), config, server_name, protocols, left).await()
+    }
+
     /// Has the server that `stream` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
     /// keys. It offers to speak `protocols`, such as `h2` and `http/1.1`, the first of them before the others, and `protocol` tells
     /// which it is. `stream` is closed where that fails, or takes longer than `time`.
@@ -117,6 +153,23 @@ impl TlsStream {
     /// Who is at the other end.
     export fn peer(self: &Self) -> Peer {
         self.stream.peer()
+    }
+
+    /// The version that both ends agreed on.
+    export fn version(self: &Self) -> TlsVersion {
+        self.core.lock(|core| match core.common_state.negotiated_version {
+            Some(.Tls13) => TlsVersion.Tls13,
+            Some(.Tls12) => .Tls12,
+            _ => unreachable(),
+        })
+    }
+
+    /// The DNS name by which the client asked for the server, at either end, or `None` where it asked for none, as for an address.
+    export fn server_name<A: Alloc + Copy>(self: &Self, alloc: A) -> Option<String<A>> {
+        self.core.lock(|core| match core.common_state.server_name.as_ref() {
+            Some(name) => Some(String.from(alloc, name)),
+            None => None,
+        })
     }
 
     /// Which sort of handshake there was.
@@ -415,6 +468,7 @@ impl Show for TlsError {
         match *self {
             .Tls(error) => out.write("${error}"),
             .Net(error) => out.write("${error}"),
+            .Name(error) => out.write("${error}"),
             .CutOff => out.put("the connection was cut off"),
         }
     }

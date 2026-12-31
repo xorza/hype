@@ -270,6 +270,7 @@ fn emit_client_hello_for_retry{Clock}(
     // We only want to send the SNI extension if the server name contains a DNS name.
     if input.server_name.as_ref() is .DnsName(name) {
         exts.server_name = Some(ServerNamePayload.of(heap, name))
+        common.server_name = Some(String.from(heap, name.as_str()))
     }
     exts.key_shares = Some(key_shares.entries(heap))
     if retryreq is Some(hrr) && hrr.extensions.cookie.as_ref() is Some(cookie) {

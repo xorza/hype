@@ -11,10 +11,9 @@ use std.clock.Duration
 use std.fs.Fs
 use std.log.logged.Logged
 use std.time.Time
+use test_ends.named
 use verification.{system, webpki}
-use webpki.test_pki.{
-    IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some,
-}
+use webpki.test_pki.{IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem}
 
 /// For how long Windows may ask the network of one certificate. It takes 15 s by itself, which networks of today do not need.
 pub comptime NETWORK_TIME_MAX: Duration = Duration.from_s(10)
@@ -211,7 +210,7 @@ fn hold(heap: Heap, mut trust: Trust) {
     let of_client = certificate(heap, &server, &middle, params.move())
     // What the server says of its being revoked is nothing that can be read, and counts for nothing.
     let verify = |trust: &Trust, end_entity: &[u8], name: &Str, unix_s: i64| {
-        let name = some(ServerName.parse(name))
+        let name = named(name)
         let time = Time.from_unix(unix_s, 0)
         trust.verify_server(heap, end_entity, &[&of_middle], name, &[1, 2, 3], time)
     }
@@ -275,7 +274,7 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
     mut trust = Trust.of(Authorities.new(heap))
     assert(trust.add_der(&of_root) is Ok(_))
     let san = dns_name(heap, "example.com")
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     let now = Time.from_unix(1_750_000_000, 0)
     let refused: Result<(), CertificateError> = Err(.InvalidPurpose)
     let none: &[u8] = &[]

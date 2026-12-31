@@ -15,12 +15,11 @@ use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
 use msgs.message.PlainMessage
 use msgs.persist.{session, session_of_tls12}
 use provider.kx.{KX_GROUPS, KxGroup}
-use server_name.ServerName
 use std.clock.Clock
 use std.clock.set_clock.SetClock
 use std.random.Random
 use std.time.Time
-use test_ends.{Cast, Joined, given, joined}
+use test_ends.{Cast, Joined, given, joined, named}
 use webpki.test_pki.some
 
 /// 15 June 2025.
@@ -66,7 +65,7 @@ comptime IS_TLS13: Array<u8, 6> = [0, 43, 0, 2, 3, 4]
 test "both ends agree, and each opens what the other seals" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         for highest in &[ProtocolVersion.Tls13, .Tls12] {
             let by_client = ClientConfig.new(heap, &trust)
@@ -103,7 +102,7 @@ test "both ends agree, and each opens what the other seals" fn{Random}(heap: Hea
 test "a client that somebody keeps from 1.3 goes on by no older version" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         let by_client = ClientConfig.new(heap, &trust)
         let by_server = cast.server("example.com", 2)
@@ -160,7 +159,7 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
 ) {
     let trust = Cast.new(heap).trust()
     let config = ClientConfig.new(heap, &trust)
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     let ticket = Vec.filled(heap, SESSION_SIZE_MAX, 9_u8)
     for (len:, is_taken:) in &[
         (len: COOKIE_SIZE_MAX, is_taken: true),
@@ -208,7 +207,7 @@ struct Kept { group: Option<KxGroup>, has_old_session: bool, ends: Joined }
 fn kept{Random}(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Kept {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         let by_client = ClientConfig.new(heap, &trust)
         by_client.sessions.set_tls12_session(name, session_of_tls12(heap, &[1]))
@@ -255,7 +254,7 @@ test "a server that echoes another session ID is refused" fn{Random}(heap: Heap)
 test "a new key for sending waits for nothing that is received" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     with Clock = SetClock.at(NOW) {
         let by_client = ClientConfig.new(heap, &trust)
         let by_server = cast.server("example.com", 2)
@@ -306,7 +305,7 @@ test "a record of a handshake or an alert that holds nothing ends the connection
 ) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     for typ in &[ContentType.Handshake, .Alert] {
         with Clock = SetClock.at(NOW) {
             let by_client = ClientConfig.new(heap, &trust)
@@ -404,7 +403,7 @@ comptime SEALED_TYPES: Array<ContentType, 4> = [
 test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
-    let name = some(ServerName.parse("example.com"))
+    let name = named("example.com")
     mut numbers = Numbers(state: 1)
     with Clock = SetClock.at(NOW) {
         let by_client = ClientConfig.new(heap, &trust)

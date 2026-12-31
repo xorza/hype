@@ -5,7 +5,6 @@ use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
-use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls.trust.Trust
 
@@ -17,15 +16,13 @@ export async fn ask{Clock, Fs, Net, Random, Tasks}(
     let trust = Trust.system{Fs}(heap)?
     let config = ClientConfig.new(heap, &trust)
 
-    let name = ServerName.parse("example.com") else { fail .NoName }
-    let tcp = Net.connect{Tasks}(heap, "example.com", 443).await()?
-    let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
+    let stream = TlsStream.connect_by_name{Clock, Net, Random, Tasks}(
         heap,
-        tcp.move(),
+        "example.com",
+        443,
         &config,
-        name,
         &["http/1.1"],
-        Duration(ns: 10_000_000_000),
+        Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
     stream.write{Net}(request).await()?

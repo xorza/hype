@@ -240,7 +240,7 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                     (asks: "GET /cut HTTP/1.0\r\n\r\n", end: Err(TlsError.CutOff)),
                 ] {
                     let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-                    let name = ServerName.parse("a") else { panic("it is one") }
+                    let name = ServerName.parse("a") catch why { panic("${why}") }
                     let connected = TlsStream.connect{Web}(
                         heap,
                         tcp.move(),
@@ -301,7 +301,7 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
             },
             async || {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-                let name = ServerName.parse("a") else { panic("it is one") }
+                let name = ServerName.parse("a") catch why { panic("${why}") }
                 let transport = Transport.connect(
                     heap,
                     tcp.move(),
@@ -351,7 +351,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             },
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-                let name = ServerName.parse("a") else { panic("it is one") }
+                let name = ServerName.parse("a") catch why { panic("${why}") }
                 let tls = TlsStream.connect{Web}(
                     heap,
                     tcp.move(),

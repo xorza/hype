@@ -23,7 +23,7 @@ export async fn answer{Clock, Net, Random, Tasks}(
         tcp.move(),
         &config,
         &["http/1.1"],
-        Duration(ns: 10_000_000_000),
+        Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
     Ok(())

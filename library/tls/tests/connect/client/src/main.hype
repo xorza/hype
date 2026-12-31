@@ -43,7 +43,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
-    let server_name = ServerName.parse(&asked.name) else { panic("no name of a server") }
+    let server_name = ServerName.parse(&asked.name) catch why { panic("${why}") }
     let input = In.read_text(heap) catch _ { panic("no input") }
 
     mut trust = Trust.of(Authorities.new(heap))

@@ -4,6 +4,7 @@
 
 use core.hash.Hasher
 use core.number.Parse
+use std.log.logged.Logged
 use std.net.address.Ip
 
 /// Encodes ways a client can know the expected name of the server.
@@ -17,13 +18,41 @@ export enum ServerName {
     IpAddress(address: Ip),
 }
 
-impl ServerName {
-    /// The server that a text names, by its DNS name or by its address.
-    export fn parse(text: &Str) -> Option<ServerName> {
-        if DnsName.parse(text) is Some(name) {
-            return Some(.DnsName(name))
+/// Why a text names no server.
+@non_exhaustive
+@derive(Copy, Eq, Logged)
+export enum ServerNameError {
+    /// It is empty, or a part of it is, as before a dot that it starts with.
+    EmptyLabel,
+    /// A name has 253 characters at most, and a part between two dots 63.
+    TooLong,
+    /// A part of it starts or ends with `-`.
+    HyphenAtEdge,
+    /// This byte is of no letter from `a` to `z`, no digit, and none of `-`, `_` and `.`.
+    Character(at: usize),
+    /// It ends in a number, as an address does, and is no address.
+    EndsInNumber,
+}
+
+impl Show for ServerNameError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .EmptyLabel => out.put("a name of a server with an empty part"),
+            .TooLong => out.put("a name of a server that is too long"),
+            .HyphenAtEdge => out.put("a part of a server's name starts or ends with `-`"),
+            .Character(at) => out.write("no name of a server has what is at byte ${at}"),
+            .EndsInNumber => out.put("a name of a server ends in a number, and is no address"),
         }
-        Some(.IpAddress(Ip.parse(text) catch _ { return None }))
+    }
+}
+
+impl ServerName {
+    /// The server that a text names, by its DNS name or by its address. The error is why it is no DNS name.
+    export fn parse(text: &Str) -> Result<ServerName, ServerNameError> {
+        match DnsName.parse(text) {
+            Ok(name) => Ok(.DnsName(name)),
+            Err(error) => Ok(.IpAddress(Ip.parse(text) catch _ { fail error })),
+        }
     }
 }
 
@@ -70,11 +99,9 @@ export struct DnsName { text: &Str }
 
 impl DnsName {
     /// The name a text is, without a dot at its end.
-    export fn parse(text: &Str) -> Option<DnsName> {
-        if !validate(text.as_bytes()) {
-            return None
-        }
-        Some(DnsName(text: text.strip_suffix(".") else text))
+    export fn parse(text: &Str) -> Result<DnsName, ServerNameError> {
+        validate(text.as_bytes())?
+        Ok(DnsName(text: text.strip_suffix(".") else text))
     }
 
     export fn as_str(self: &Self) -> &Str from inner(self) {
@@ -106,9 +133,12 @@ comptime LABEL_LENGTH_MAX = 63_usize
 /// https://devblogs.microsoft.com/oldnewthing/20120412-00/?p=7873
 comptime NAME_LENGTH_MAX = 253_usize
 
-fn validate(input: &[u8]) -> bool {
-    if input.is_empty() || input.len() > NAME_LENGTH_MAX {
-        return false
+fn validate(input: &[u8]) -> Result<(), ServerNameError> {
+    if input.is_empty() {
+        fail .EmptyLabel
+    }
+    if input.len() > NAME_LENGTH_MAX {
+        fail .TooLong
     }
 
     mut start = 0_usize
@@ -117,8 +147,14 @@ fn validate(input: &[u8]) -> bool {
         let c = if idx < input.len() { input[idx] } else { DOT }
         if c == DOT {
             let len = idx - start
-            if len == 0 || len > LABEL_LENGTH_MAX || state is .EndsInHyphen {
-                return false
+            if len == 0 {
+                fail .EmptyLabel
+            }
+            if len > LABEL_LENGTH_MAX {
+                fail .TooLong
+            }
+            if state is .EndsInHyphen {
+                fail .HyphenAtEdge
             }
 
             // Break on a trailing dot as well as on the end of input, keeping `state` intact for the final numeric check below.
@@ -145,8 +181,10 @@ fn validate(input: &[u8]) -> bool {
             }
         } else if c == HYPHEN && idx != start {
             LabelState.EndsInHyphen
+        } else if c == HYPHEN {
+            fail .HyphenAtEdge
         } else {
-            return false
+            fail .Character(idx)
         }
     }
 
@@ -154,7 +192,10 @@ fn validate(input: &[u8]) -> bool {
     // an IPv4 address. This follows the "ends in a number" rule of the WHATWG URL standard
     // <https://url.spec.whatwg.org/#ends-in-a-number-checker>, and the rule RFC 9849 section 6.1.7 gives for ECH public names
     // <https://www.rfc-editor.org/info/rfc9849#section-6.1.7-7>.
-    !(state is .AllNumeric | .Zero | .HexNumber)
+    if state is .AllNumeric | .Zero | .HexNumber {
+        fail .EndsInNumber
+    }
+    Ok(())
 }
 
 comptime DOT = 0x2e_u8
@@ -193,58 +234,74 @@ test "a name is one of the domain name system's" {
         "1000-sans.badssl.com",
         "twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfiftythreecharacters.twohundredandfi",
     ] {
-        if DnsName.parse(*text) is None {
-            panic("`${*text}` is refused")
+        if DnsName.parse(*text) is Err(why) {
+            panic("`${*text}`: ${why}")
         }
     }
-    for text in &[
-        "",
-        ".localhost",
-        "..localhost",
-        "1.2.3.4",
-        "127.0.0.1",
-        "absolute..",
-        "-prefixhypheninvalid.com",
-        "suffixhypheninvalid--",
-        "suffixhypheninvalid-.com",
-        "foo.lastlabelendswithhyphen-",
-        "sixtyfoursixtyfoursixtyfoursixtyfoursixtyfoursixtyfoursixtyfours.com",
-        "0123456789012345678901234567890123456789012345678901234567890123.com",
-        "01234567890123456789012345678901234567890123456789012345678901-.com",
-        "012345678901234567890123456789012345678901234567890123456789012-.com",
-        "numeric-only-final-label.1",
-        "numeric-only-final-label.absolute.1.",
-        "0",
-        "example.0",
-        "example.00",
-        "0x7f000001",
-        "example.0x7f000001",
-        "example.0X1f",
-        "example.0xABCdef",
-        "example.0x",
-        "example.0x.",
-        "example.0x1f.",
-        "twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourc",
+    for (text:, why:) in &[
+        (text: "", why: ServerNameError.EmptyLabel),
+        (text: ".localhost", why: .EmptyLabel),
+        (text: "..localhost", why: .EmptyLabel),
+        (text: "1.2.3.4", why: .EndsInNumber),
+        (text: "127.0.0.1", why: .EndsInNumber),
+        (text: "absolute..", why: .EmptyLabel),
+        (text: "-prefixhypheninvalid.com", why: .HyphenAtEdge),
+        (text: "suffixhypheninvalid--", why: .HyphenAtEdge),
+        (text: "suffixhypheninvalid-.com", why: .HyphenAtEdge),
+        (text: "foo.lastlabelendswithhyphen-", why: .HyphenAtEdge),
+        (
+            text: "sixtyfoursixtyfoursixtyfoursixtyfoursixtyfoursixtyfoursixtyfours.com",
+            why: .TooLong,
+        ),
+        (
+            text: "0123456789012345678901234567890123456789012345678901234567890123.com",
+            why: .TooLong,
+        ),
+        (
+            text: "01234567890123456789012345678901234567890123456789012345678901-.com",
+            why: .HyphenAtEdge,
+        ),
+        (
+            text: "012345678901234567890123456789012345678901234567890123456789012-.com",
+            why: .TooLong,
+        ),
+        (text: "numeric-only-final-label.1", why: .EndsInNumber),
+        (text: "numeric-only-final-label.absolute.1.", why: .EndsInNumber),
+        (text: "0", why: .EndsInNumber),
+        (text: "example.0", why: .EndsInNumber),
+        (text: "example.00", why: .EndsInNumber),
+        (text: "0x7f000001", why: .EndsInNumber),
+        (text: "example.0x7f000001", why: .EndsInNumber),
+        (text: "example.0X1f", why: .EndsInNumber),
+        (text: "example.0xABCdef", why: .EndsInNumber),
+        (text: "example.0x", why: .EndsInNumber),
+        (text: "example.0x.", why: .EndsInNumber),
+        (text: "example.0x1f.", why: .EndsInNumber),
+        (
+            text:
+                "twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourcharacters.twohundredandfiftyfourc",
+            why: .TooLong,
+        ),
     ] {
-        if DnsName.parse(*text) is Some(_) {
-            panic("`${*text}` is taken")
+        if DnsName.parse(*text) is Err(found) && found == *why {
+            continue
         }
+        panic("`${*text}` is not told to be: ${*why}")
     }
 }
 
 test "a server is named by its name or its address" {
+    assert(ServerName.parse("Example.com.") is Ok(.DnsName(name)) && name.as_str() == "Example.com")
     assert(
-        ServerName.parse("Example.com.") is Some(.DnsName(name)) && name.as_str() == "Example.com",
-    )
-    assert(
-        DnsName.parse("example.com") is Some(name) &&
-            DnsName.parse("EXAMPLE.com.") is Some(other) &&
+        DnsName.parse("example.com") is Ok(name) &&
+            DnsName.parse("EXAMPLE.com.") is Ok(other) &&
             name == other,
     )
-    assert(ServerName.parse("192.0.2.1") is Some(.IpAddress(ip)) && ip == .V4([192, 0, 2, 1]))
-    assert(ServerName.parse("2001:db8::1") is Some(.IpAddress(.V6(_))))
-    assert(ServerName.parse("192.0.2.") is None)
-    assert(ServerName.parse("a b") is None)
+    assert(ServerName.parse("192.0.2.1") is Ok(.IpAddress(ip)) && ip == .V4([192, 0, 2, 1]))
+    assert(ServerName.parse("2001:db8::1") is Ok(.IpAddress(.V6(_))))
+    assert(ServerName.parse("192.0.2.") is Err(.EndsInNumber))
+    assert(ServerName.parse("a b") is Err(.Character(1)))
+    assert(ServerName.parse("fe80::1%1") is Err(.Character(4)))
 }
 
 test "names that are equal have one hash" {
@@ -253,7 +310,7 @@ test "names that are equal have one hash" {
         name.hash(&mut hasher)
         hasher.finish()
     }
-    let of = |text: &Str| hash_of(ServerName.parse(text) else { panic("it is a name") })
+    let of = |text: &Str| hash_of(ServerName.parse(text) catch why { panic("${why}") })
     assert(of("Example.com") == of("example.COM."))
     assert(of("example.com") != of("example.org"))
     assert(of("192.0.2.1") == of("192.0.2.1"))

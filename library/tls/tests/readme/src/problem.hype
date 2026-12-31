@@ -5,7 +5,6 @@ use tls.trust.TrustError
 
 /// What each `?` of an example may give.
 export enum Problem {
-    NoName,
     Key(error: KeyError),
     Net(error: NetError),
     Tls(error: TlsError),

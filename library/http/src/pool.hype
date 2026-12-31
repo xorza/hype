@@ -256,7 +256,7 @@ impl Pool {
             return Ok(.Plain(self.tcp(host, origin.port).await()?))
         }
         // What is no name of a server has no address either.
-        let name = ServerName.parse(host) else { fail .Net(.NameNotFound) }
+        let name = ServerName.parse(host) catch _ { fail .Net(.NameNotFound) }
         let tcp = self.tcp(host, origin.port).await()?
         Transport.connect(
             self.heap,

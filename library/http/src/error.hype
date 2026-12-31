@@ -135,6 +135,7 @@ impl From<TlsError> for HttpError {
             .Tls(error) => .Tls(error),
             .Net(error) => .Net(error),
             .CutOff => .CutOff,
+            // No call here connects by a name.
             _ => unreachable(),
         }
     }

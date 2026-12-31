@@ -356,7 +356,7 @@ async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Q
     if !opts.key_file.is_empty() {
         config.present_certificate(certified(heap, opts))
     }
-    let server_name = ServerName.parse(opts.host_name) else { panic("no name of a server") }
+    let server_name = ServerName.parse(opts.host_name) catch why { panic("${why}") }
     let start = Clock.time()
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, start, i) {
