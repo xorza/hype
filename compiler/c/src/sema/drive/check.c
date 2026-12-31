@@ -107,7 +107,7 @@ static void read_defaults(Checker *c, Item *item) {
     }
     const Generics g = item->value.record->generics;
     for (size_t i = 0; i < g.count; i++) {
-        if (child(g.params[i]->node, R_DEFAULT)) {
+        if (child_if_any(g.params[i]->node, R_DEFAULT)) {
             (void)default_type(c, item, g.params[i]);
         }
     }
@@ -216,8 +216,8 @@ bool check_declarations(Checked *checked) {
     check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
         if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
-            (child(f->node, R_GENERICS) || child(f->node, R_EFFECTS)) && !is_brought(f->package) &&
-            !f->qualified) {
+            (child_if_any(f->node, R_GENERICS) || child(f->node, R_EFFECTS)) &&
+            !is_brought(f->package) && !f->qualified) {
             Checker header = signature_context(checked, f);
             function_bounds(&header, f);
         }
@@ -325,7 +325,7 @@ void check_body(Checked *checked, Function *f) {
         return;
     }
     signature(checked, f);
-    const Node *body = child(f->node, R_BODY);
+    const Node *body = child_if_any(f->node, R_BODY);
     if (f->missing_body) {
         missing_body(c->syntax, f->node);
         f->invalid = true;

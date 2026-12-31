@@ -94,7 +94,7 @@ static void forbidden(Module *m, const Node *when) {
                                "an item of a trait where the trait is: none takes a condition"});
 }
 static void annotated(Module *m, const Node *n) {
-    const Node *when = child(n, R_WHEN);
+    const Node *when = child_if_any(n, R_WHEN);
     const BuildCondition *outer = known_at(m, n->first);
     const BuildCondition *needs = outer;
     if (when) {
@@ -184,8 +184,8 @@ void read_conditions(Checked *checked) {
                     block(m, n);
                 }
                 derived(m, n);
-                for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
-                    const Node *when = child(method, R_WHEN);
+                for (const Node *method = child_if_any(n, R_ITEMS); method; method = method->next) {
+                    const Node *when = child_if_any(method, R_WHEN);
                     if (when && (n->kind != N_IMPL || child(n, R_IMPLEMENTED))) {
                         forbidden(m, when);
                     } else {
@@ -219,7 +219,7 @@ bool test_present(const Function *test) {
 }
 
 static void compute(Checker *c, const Node *n) {
-    const Node *when = child(n, R_WHEN);
+    const Node *when = child_if_any(n, R_WHEN);
     if (when) {
         const Node *expr = required(when, R_CONDITION);
         Constant *value = constant_definition(c, when, expr->first, "when");

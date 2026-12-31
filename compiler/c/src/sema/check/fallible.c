@@ -212,7 +212,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
         check_error(c, required(n, R_VALUE),
                     TEXT(c->arena, message, type_phrase(c->arena, type), suffix));
     }
-    const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
+    const Node *handler = child_if_any(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {
         check_aside(c, handler, wrong_place(PLACE));
     }

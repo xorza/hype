@@ -222,7 +222,7 @@ void malformed_lang(Syntax *s, const Node *attr) {
                                   "a built-in type `@lang` alone, or `@lang(integer)`"});
 }
 static const Node *single_name(const Node *value) {
-    const Node *arg = child(value, R_ARGS);
+    const Node *arg = child_if_any(value, R_ARGS);
     return arg && arg->kind == N_NAME && !arg->next ? arg : NULL;
 }
 ImplMark impl_mark(const Syntax *s, const Node *block, const Node **wrong) {
@@ -286,7 +286,7 @@ static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
 Lang read_lang(Syntax *s, const Node *n) {
     const size_t before = s->problems.error_count;
     Lang found = LI_NONE;
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+    for (const Node *a = child_if_any(n, R_ATTRIBUTES); a; a = a->next) {
         if (marker_kind(s, a) != MARK_LANG) {
             continue;
         }

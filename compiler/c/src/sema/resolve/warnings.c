@@ -43,7 +43,7 @@ static const Deprecation *lookup(const Module *m, const Token *name) {
 
 static Text message(Syntax *s, const Node *attr) {
     const Node *value = required(attr, R_VALUE);
-    const Node *arg = child(value, R_ARGS);
+    const Node *arg = child_if_any(value, R_ARGS);
     if (!arg || arg->next || arg->kind != N_STR) {
         return (Text){0};
     }
@@ -100,7 +100,7 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     }
     place_markers(s, n, parent);
     bool deprecated = false;
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+    for (const Node *a = child_if_any(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(s, a);
         if (!takes_marker(kind, n, parent)) {
             continue;

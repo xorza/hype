@@ -182,7 +182,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
         return wrong_value(c, n);
     }
     // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
-    const Node *written = n->kind == N_GENERIC ? NULL : child(n, R_ARGS);
+    const Node *written = n->kind == N_GENERIC ? NULL : child_if_any(n, R_ARGS);
     for (const Node *arg = written; arg; arg = arg->next) {
         // How many fields a block writes is not known where it stands, so it names each.
         if (arg->kind == N_COMPTIME) {

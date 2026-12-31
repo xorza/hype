@@ -175,7 +175,7 @@ void check_value(Checker *c) {
         f->result = primitive("usize");
     } else {
         value = required(n, R_VALUE);
-        const Node *type = child(n, R_TY);
+        const Node *type = child_if_any(n, R_TY);
         if (value->kind == N_COMPTIME_FN) {
             c->exposure = exposed_by(c->module, n, exposure_of_member(f));
             if (!heap_function(c, value, type)) {
@@ -236,7 +236,7 @@ void check_value(Checker *c) {
     }
     if (f->result.kind == UNKNOWN) {
         // One that states a type which is wrong has none.
-        if (n->kind == N_FIELD_DECL || child(n, R_TY)) {
+        if (n->kind == N_FIELD_DECL || child_if_any(n, R_TY)) {
             f->invalid = true;
         } else {
             f->result = f->body->type;

@@ -242,7 +242,10 @@ Tag tag_of(const Node *node, Role role);
 Span span_of(const Node *node);
 // What `node` is written as, without parentheses around it.
 const char *node_text(Arena *arena, const Syntax *s, const Node *node);
+// What a node holds as `role`, which nodes of its kind have. NULL where it is left out.
 const Node *child(const Node *node, Role role);
+// The same of a node of any kind.
+const Node *child_if_any(const Node *node, Role role);
 const Node *required(const Node *node, Role role);
 // The expression that is all a block holds, or NULL.
 const Node *only_expression(const Node *n);

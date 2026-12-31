@@ -38,7 +38,7 @@ Tag tag_of(const Node *node, Role role) {
     return lookup(node, role, TAG)->value.tag;
 }
 
-const Node *child(const Node *node, Role role) {
+const Node *child_if_any(const Node *node, Role role) {
     for (size_t i = 0; i < node->count; i++) {
         const Field *const f = &node->fields[i];
         if (f->role == role) {
@@ -47,6 +47,18 @@ const Node *child(const Node *node, Role role) {
         }
     }
     return NULL;
+}
+
+const Node *child(const Node *node, Role role) {
+    size_t i = 0;
+    while (i < node->count && node->fields[i].role != role) {
+        ++i;
+    }
+    if (i == node->count) {
+        abort();
+    }
+    assert(node->fields[i].kind == CHILD || node->fields[i].kind == LIST);
+    return node->fields[i].value.node;
 }
 
 const Node *required(const Node *node, Role role) {

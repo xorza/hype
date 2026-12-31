@@ -367,7 +367,7 @@ static void imports(Program *program, Module *m) {
 // Has every file see `item`, where a marker of it says so.
 static void read_prelude(LangItems *lang, const Package *package, const Item *item) {
     Syntax *s = item->module->syntax;
-    for (const Node *a = child(item->node, R_ATTRIBUTES); a; a = a->next) {
+    for (const Node *a = child_if_any(item->node, R_ATTRIBUTES); a; a = a->next) {
         if (marker_kind(s, a) != MARK_PRELUDE) {
             continue;
         }

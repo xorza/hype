@@ -100,7 +100,7 @@ MarkerKind marker_kind(const Syntax *s, const Node *attr) {
             if (!equals(name, specs[kind].name)) {
                 continue;
             }
-            const bool lacks_trait = kind == MARK_DERIVE && !child(value, R_ARGS);
+            const bool lacks_trait = kind == MARK_DERIVE && !child_if_any(value, R_ARGS);
             return (call && specs[kind].bare) || lacks_trait ? MARK_UNKNOWN : kind;
         }
     }
@@ -179,7 +179,7 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
         return;
     }
     const Node *firsts[MARK_COUNT] = {0};
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+    for (const Node *a = child_if_any(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(s, a);
         assert(kind < MARK_COUNT);
         const Span span = span_of(a);

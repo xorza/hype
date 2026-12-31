@@ -128,7 +128,7 @@ static void from_error(Checker *c, const Node *from, const char *text) {
 }
 
 bool named_sources(Checker *c, Function *f) {
-    const Node *from = child(f->node, R_FROM);
+    const Node *from = child_if_any(f->node, R_FROM);
     for (const Node *source = from; source; source = source->next) {
         if (source->kind == N_STATIC) {
             if (from->next) {
@@ -174,7 +174,7 @@ static bool lends(Checker *c, const Function *f, const Binding *b) {
 }
 
 bool held_sources(Checker *c, Function *f) {
-    const Node *from = child(f->node, R_FROM);
+    const Node *from = child_if_any(f->node, R_FROM);
     const bool result = region_count(f->result) != 0;
     if (from && !result && !in_doubt(f->result)) {
         from_error(c, from,

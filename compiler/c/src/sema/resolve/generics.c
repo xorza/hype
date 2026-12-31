@@ -130,7 +130,7 @@ const char *expected_value(Arena *arena, Type type) {
                 ", a value parameter of the type, or a comptime value of it");
 }
 Generics parameters(Checker *c, Generics outer, const Node *owner) {
-    const Node *list = child(owner, R_GENERICS);
+    const Node *list = child_if_any(owner, R_GENERICS);
     if (!list) {
         return outer;
     }
@@ -161,7 +161,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                          .index = g.count,
                          .by_value = owner->kind != N_STRUCT && owner->kind != N_ENUM,
                          .unread_bound = !declares && owner->kind == N_FN};
-        const Node *def = child(n, R_DEFAULT);
+        const Node *def = child_if_any(n, R_DEFAULT);
         if (def && owner->kind != N_STRUCT && owner->kind != N_ENUM) {
             check_error(c, def,
                         "only a struct's or an enum's type parameter takes a default: a function's "
@@ -276,7 +276,7 @@ static bool all_stated(Checker *c, const Item *item, const Node *site) {
     const Generics g = item->value.record->generics;
     const size_t written = n->kind == N_GENERIC ? count(child(n, R_ARGS)) : 0;
     size_t min = g.count;
-    while (min && child(g.params[min - 1]->node, R_DEFAULT)) {
+    while (min && child_if_any(g.params[min - 1]->node, R_DEFAULT)) {
         --min;
     }
     if (written >= min && written <= g.count) {

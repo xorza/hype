@@ -116,8 +116,9 @@ static bool classify(Head first) {
         one->kind = CLASSIFYING;
         one->previous = path;
         path = one;
-        at = child(item->node, R_TY) ? (Head){0}
-                                     : head(item->module, required(item->node, R_VALUE), NULL);
+        at = child_if_any(item->node, R_TY)
+                 ? (Head){0}
+                 : head(item->module, required(item->node, R_VALUE), NULL);
     }
     const bool result = at.next ? at.next->kind == TYPE_NAME : at.is_type;
     while (path) {

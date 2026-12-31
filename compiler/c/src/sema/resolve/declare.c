@@ -68,7 +68,7 @@ void function_bounds(Checker *c, Function *f) {
     c->exposure = f->trait            ? tag_of(f->trait->item->node, R_VISIBILITY)
                   : n->kind == N_TEST ? V_PRIVATE
                                       : exposed_by(c->module, n, outer);
-    if (f->generics.count == f->impl_count && child(n, R_GENERICS)) {
+    if (f->generics.count == f->impl_count && child_if_any(n, R_GENERICS)) {
         const size_t before = c->syntax->problems.error_count;
         f->generics = parameters(c, f->generics, n);
         c->generics = f->generics;

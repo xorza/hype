@@ -47,7 +47,7 @@ static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
         if (marker_kind(c->syntax, a) != MARK_CASES) {
             continue;
         }
-        const Node *arg = child(required(a, R_VALUE), R_ARGS);
+        const Node *arg = child_if_any(required(a, R_VALUE), R_ARGS);
         if (arg && !arg->next) {
             Argument value = {0};
             if (!read_generic_value(c, arg, primitive("u32"), &value)) {

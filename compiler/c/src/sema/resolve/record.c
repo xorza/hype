@@ -440,7 +440,7 @@ void begin_record(Checker *c, Item *item) {
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         switch (marker_kind(c->syntax, a)) {
         case MARK_LAYOUT: {
-            const Node *arg = child(required(a, R_VALUE), R_ARGS);
+            const Node *arg = child_if_any(required(a, R_VALUE), R_ARGS);
             if (n->kind != N_STRUCT) {
                 break;
             }

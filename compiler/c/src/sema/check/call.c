@@ -96,7 +96,7 @@ Expr *check_argument(Checker *c, const Node *n, Expect expect) {
 Expr *failed_call(Checker *c, const Node *n) {
     // What it gives away is given all the same, as a closure's capture.
     Expr *parts = NULL, **tail = &parts;
-    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
+    for (const Node *arg = child_if_any(n, R_ARGS); arg; arg = arg->next) {
         // A word of a loop, as `f` of `value.field<f.name>()`, may be right, were what takes it
         // known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {

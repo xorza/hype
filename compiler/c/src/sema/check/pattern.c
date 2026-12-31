@@ -319,7 +319,7 @@ static Expr *patterns_alone(Pattern p, const Node *n) {
     p.via = UNKNOWN;
     Expr *recovery = make_expr(p.c, n, WILD, error, NULL);
     Expr **tail = &recovery->first;
-    for (const Node *a = child(n, n->kind == N_TUPLE ? R_FIELDS : R_ARGS); a; a = a->next) {
+    for (const Node *a = child_if_any(n, n->kind == N_TUPLE ? R_FIELDS : R_ARGS); a; a = a->next) {
         if (a->kind != N_REST) {
             *tail = read_pattern(p, a->kind == N_LABELED ? required(a, R_VALUE) : a, error);
             tail = &(*tail)->next;
@@ -353,7 +353,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
     for (size_t i = 0; i < count; i++) {
         patterns[i] = NULL;
     }
-    const Node *fields = child(n, type.kind == TUPLE_TYPE ? R_FIELDS : R_ARGS);
+    const Node *fields = child_if_any(n, type.kind == TUPLE_TYPE ? R_FIELDS : R_ARGS);
     const Node *rest = NULL;
     bool labeled = true;
     // Whether the fields are as the type has them, each once.
@@ -617,7 +617,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     if (p.never && (n->kind == N_TUPLE || n->kind == N_UNIT)) {
         Expr *out = make_expr(c, n, STRUCT, type, NULL);
         Expr **tail = &out->first;
-        for (const Node *field = child(n, R_FIELDS); field; field = field->next) {
+        for (const Node *field = child_if_any(n, R_FIELDS); field; field = field->next) {
             if (field->kind != N_REST) {
                 const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
                 *tail = read_pattern(p, value, type);
