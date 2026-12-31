@@ -161,15 +161,6 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 15: the inside of `resolve/`
-
-`resolve/`.
-
-- [ ] Design how the shape of a language item and of an intrinsic is written as its text in Hype, with one function that matches it.
-- [ ] `lang_shape.c`, `intrinsic.c` and the table of `lang.c`, 1,645 lines in two private languages, become that. What [`special-cases.md`](../proposals/special-cases.md) adds later is then text too.
-- [ ] `derive` reads the parameters and bounds of a type again for each trait: copy them.
-- [ ] Four fields of `Trait` serve one pass: an array of that pass.
-
 ## Batch 16: diagnostics and texts
 
 `syntax/token.*`, `source/`, then each file with a message. Last, as it touches some 400 lines everywhere.
@@ -204,9 +195,11 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 - **`before_dot` says what stands before a dot, and tells itself where that is wrong.** `failed_call` stays at each place that fails, as what is given has to be checked there all the same, which a `NULL` would leave to who asks, and a `NULL` says already that a module stands there.
 - **Nine functions walk the parts of a type, not 20.** The others treat a result, a length or an argument in a way of its own, or make a type of the parts. `part_value` is new: the value of an argument, or the length of an array.
 - **`wrong_expr` asks also whether its function is marked as wrong**, which the end of a build holds to an error: what a closure lets go untold is told of by its place later.
+- **A shape is told and matched from the one text**, so `lang.c` has it beside the marker, and `shape.c` the matcher that intrinsics share: 985 lines for 1,662. A name `any` stands for a field that the library names as it likes.
 
 ## Declined
 
+- **`derive` reads the parameters and bounds of its type again for each trait**: each impl has parameters of its own, to which the derived trait is added, so a copy would have each bound rewritten to name them, and its associated types made anew, which is what reading does.
 - **A `kind` for `Parameter`**: that one is an associated type or a reflected one is told by the pointer that holds what it is of, and a kind beside it would have to agree with it.
 - **An `Operand` stays as it is.** A slot of `SIZE_MAX` is "no local" at each place that has a slot, where nothing is written and what is lent among them, so a kind that tells it again would be a second home. A union of its parts would spare 8 bytes of 64.
 - **An instruction holds its type, its count and its data by itself, and takes 112 bytes for 64**: a build of Hype peaks at 1,303 MiB for 1,219, and takes 1 to 2% longer.
