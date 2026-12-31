@@ -58,9 +58,10 @@ static const Target linux_x86 = {.arch = ARCH_X86_64, .os = OS_LINUX};
 static void body_of(X86 *e, Intrinsic op) {
     Function runtime = {.arity = 1, .result = {.kind = UNIT}, .intrinsic = op};
     const Link link = {.checked = checked_with(e->code.out->arena, linux_x86, &runtime)};
+    const Link *before = e->code.link;
     e->code.link = &link;
     (void)primitive_body(e, &runtime);
-    e->code.link = NULL;
+    e->code.link = before;
 }
 static void jumped(const X86 *e, size_t to) {
     BYTES(e->code.out, "\xe9");
@@ -1180,7 +1181,9 @@ static void starts(X86 *e) {
 }
 void hold_x86(Buffer *code, const Function *function, const Samples *samples) {
     size_t entry = 0;
+    const Link link = {.checked = checked_with(code->arena, linux_x86, NULL)};
     X86 e = {.code = {.out = code,
+                      .link = &link,
                       .entries = &entry,
                       .function = function,
                       .message = {.arena = code->arena}}};
