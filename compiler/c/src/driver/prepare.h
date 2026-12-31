@@ -1,9 +1,9 @@
 #pragma once
 #include "base/arena.h"
-#include "graph.h"
-#include "host.h"
-#include "metrics.h"
-#include "programs.h"
+#include "driver/graph.h"
+#include "driver/host.h"
+#include "driver/metrics.h"
+#include "driver/programs.h"
 #include "sema/program/checked.h"
 #include "source/text.h"
 

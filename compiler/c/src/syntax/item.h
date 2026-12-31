@@ -1,6 +1,6 @@
 #pragma once
-#include "node.h"
-#include "parser.h"
+#include "syntax/node.h"
+#include "syntax/parser.h"
 
 bool at_item(const Parser *p);
 bool at_constant(const Parser *p);

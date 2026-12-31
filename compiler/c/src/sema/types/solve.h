@@ -3,7 +3,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
-#include "stated.h"
+#include "sema/types/stated.h"
 #include "syntax/token.h"
 
 enum { SOLVE_DEPTH_MAX = 128 };

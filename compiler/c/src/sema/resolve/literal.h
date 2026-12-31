@@ -1,7 +1,7 @@
 #pragma once
-#include "checker.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/number_text.h"

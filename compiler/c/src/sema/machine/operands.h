@@ -1,9 +1,9 @@
 #pragma once
+#include "sema/machine/storage.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "source/text.h"
-#include "storage.h"
 
 typedef struct {
     const Function *function;

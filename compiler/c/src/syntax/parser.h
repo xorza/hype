@@ -1,6 +1,6 @@
 #pragma once
-#include "node.h"
-#include "token.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 enum { DEPTH_MAX = 256 };
 typedef struct Lost Lost;

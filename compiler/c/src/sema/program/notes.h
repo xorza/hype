@@ -1,6 +1,6 @@
 #pragma once
 #include "base/arena.h"
-#include "checked.h"
+#include "sema/program/checked.h"
 #include "syntax/token.h"
 
 void note_instance(const Function *f, size_t first);

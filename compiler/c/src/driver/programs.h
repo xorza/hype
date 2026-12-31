@@ -1,5 +1,5 @@
 #pragma once
-#include "graph.h"
+#include "driver/graph.h"
 #include "sema/program/program.h"
 #include "target/platform.h"
 

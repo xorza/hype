@@ -1,9 +1,9 @@
 #pragma once
 #include "base/arena.h"
-#include "checker.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 #define TYPES_OF_VALUE                                                                             \

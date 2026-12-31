@@ -1,6 +1,6 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 Type type_expression(Checker *c, const Node *n);

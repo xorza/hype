@@ -1,6 +1,6 @@
 #pragma once
 #include "source/text.h"
-#include "token.h"
+#include "syntax/token.h"
 
 void decode_piece(Syntax *s, const Token *token, Buffer *out);
 void lex(Syntax *s);

@@ -1,6 +1,6 @@
 #pragma once
-#include "builtin.h"
 #include "sema/program/ty.h"
+#include "sema/value/builtin.h"
 #include "syntax/node.h"
 
 // Halfway from the largest finite binary16 to 2^16.

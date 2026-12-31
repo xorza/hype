@@ -1,8 +1,8 @@
 #pragma once
-#include "checker.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 // Whether the trait has a `dyn`, once that states what it has to.

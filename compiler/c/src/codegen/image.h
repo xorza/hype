@@ -1,7 +1,7 @@
 #pragma once
-#include "abi.h"
 #include "base/arena.h"
-#include "data.h"
+#include "codegen/abi.h"
+#include "codegen/data.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"

@@ -1,6 +1,6 @@
 #pragma once
-#include "node.h"
-#include "parser.h"
+#include "syntax/node.h"
+#include "syntax/parser.h"
 
 bool same_power(Tag a, Tag b);
 Node *statement(Parser *p);

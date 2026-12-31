@@ -1,4 +1,4 @@
 #pragma once
-#include "loans.h"
+#include "sema/borrowck/loans.h"
 
 const ClosureUse *check_withs(Loans *loans);

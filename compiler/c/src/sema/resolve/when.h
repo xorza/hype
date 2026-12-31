@@ -1,7 +1,7 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 

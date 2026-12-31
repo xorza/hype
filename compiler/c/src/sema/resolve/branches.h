@@ -1,8 +1,8 @@
 #pragma once
-#include "checker.h"
-#include "reflection.h"
 #include "sema/program/checked.h"
 #include "sema/program/reflected.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/reflection.h"
 #include "syntax/node.h"
 
 typedef struct {

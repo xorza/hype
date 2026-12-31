@@ -1,5 +1,5 @@
 #pragma once
-#include "mir.h"
+#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 
 void operator_method_body(Checked *checked, Function *f);

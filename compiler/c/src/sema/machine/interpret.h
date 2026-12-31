@@ -1,8 +1,8 @@
 #pragma once
+#include "sema/machine/storage.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "source/text.h"
-#include "storage.h"
 
 // A step is an instruction, or this many bytes that one writes: so many steps are never hours.
 enum {

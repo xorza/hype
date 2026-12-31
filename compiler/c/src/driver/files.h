@@ -1,6 +1,6 @@
 #pragma once
 #include "base/arena.h"
-#include "host.h"
+#include "driver/host.h"
 #include "source/text.h"
 #include "syntax/token.h"
 

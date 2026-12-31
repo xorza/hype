@@ -1,7 +1,7 @@
 #pragma once
 #include "base/arena.h"
-#include "mir.h"
 #include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/ty.h"

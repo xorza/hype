@@ -1,4 +1,4 @@
 #pragma once
-#include "parser.h"
+#include "syntax/parser.h"
 
 void find_unclosed(Parser *p);

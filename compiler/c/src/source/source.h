@@ -1,6 +1,6 @@
 #pragma once
 #include "base/arena.h"
-#include "text.h"
+#include "source/text.h"
 
 typedef struct {
     uint32_t start, end;

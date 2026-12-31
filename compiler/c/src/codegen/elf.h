@@ -1,5 +1,5 @@
 #pragma once
-#include "image.h"
+#include "codegen/image.h"
 #include "source/text.h"
 
 enum { ELF_SYMBOL_SIZE = 24, ELF_TABLE_BASE = SEGMENT_ALIGN };

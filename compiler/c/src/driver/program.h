@@ -1,6 +1,6 @@
 #pragma once
-#include "graph.h"
-#include "programs.h"
+#include "driver/graph.h"
+#include "driver/programs.h"
 #include "sema/program/program.h"
 #include "source/text.h"
 

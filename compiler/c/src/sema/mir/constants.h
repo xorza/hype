@@ -1,6 +1,6 @@
 #pragma once
-#include "mir.h"
 #include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 

@@ -1,9 +1,9 @@
 #pragma once
 #include "base/arena.h"
-#include "checker.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 bool condition_operand(const Node *site, const Node *name);

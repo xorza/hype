@@ -1,6 +1,6 @@
 #pragma once
-#include "elf.h"
-#include "image.h"
+#include "codegen/elf.h"
+#include "codegen/image.h"
 #include "source/text.h"
 #include "target/platform.h"
 

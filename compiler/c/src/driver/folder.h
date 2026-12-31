@@ -1,6 +1,6 @@
 #pragma once
 #include "base/arena.h"
-#include "files.h"
+#include "driver/files.h"
 #include "sema/program/program.h"
 #include "source/text.h"
 

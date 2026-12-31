@@ -1,6 +1,6 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/checked.h"
+#include "sema/resolve/checker.h"
 
 // What the result of `f` depends on: what `from` names, held to the types by `held_sources`, which
 // asks the structs whether they hold a reference.

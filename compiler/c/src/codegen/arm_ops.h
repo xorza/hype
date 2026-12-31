@@ -1,5 +1,5 @@
 #pragma once
-#include "arm.h"
+#include "codegen/arm.h"
 #include "sema/mir/mir.h"
 
 void arm_calculate(Arm *a, const Instruction *i);

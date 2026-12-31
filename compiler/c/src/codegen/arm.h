@@ -1,7 +1,7 @@
 #pragma once
-#include "abi.h"
-#include "data.h"
-#include "image.h"
+#include "codegen/abi.h"
+#include "codegen/data.h"
+#include "codegen/image.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"

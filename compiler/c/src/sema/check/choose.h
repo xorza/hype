@@ -1,5 +1,5 @@
 #pragma once
-#include "expect.h"
+#include "sema/check/expect.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"

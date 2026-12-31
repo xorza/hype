@@ -1,5 +1,5 @@
 #pragma once
-#include "loans.h"
+#include "sema/borrowck/loans.h"
 #include "sema/mir/mir.h"
 #include "syntax/node.h"
 

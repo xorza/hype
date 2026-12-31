@@ -1,6 +1,6 @@
 #pragma once
 #include "base/arena.h"
-#include "host.h"
+#include "driver/host.h"
 #include "sema/program/checked.h"
 #include "source/text.h"
 

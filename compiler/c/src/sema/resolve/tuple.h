@@ -1,7 +1,7 @@
 #pragma once
 #include "base/arena.h"
-#include "checker.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "source/source.h"
 #include "syntax/node.h"
 

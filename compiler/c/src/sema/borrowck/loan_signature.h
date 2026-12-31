@@ -1,5 +1,5 @@
 #pragma once
-#include "loans.h"
+#include "sema/borrowck/loans.h"
 
 void check_signature(Loans *loans);
 const ClosureTie *given_ties(Loans *loans);

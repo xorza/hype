@@ -1,11 +1,11 @@
 #pragma once
+#include "sema/check/variant.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "source/source.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
-#include "variant.h"
 
 typedef enum { WRITTEN_FIELD, IMPLICIT_FIELD } FieldAccess;
 typedef struct {

@@ -1,7 +1,7 @@
 #pragma once
 #include "base/arena.h"
 #include "source/source.h"
-#include "token.h"
+#include "syntax/token.h"
 
 typedef enum {
     N_FILE,

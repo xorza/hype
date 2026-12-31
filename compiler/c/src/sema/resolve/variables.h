@@ -1,6 +1,6 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 // Arguments that stand together, of which a variable stands for one at least.

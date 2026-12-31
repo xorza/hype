@@ -1,7 +1,7 @@
 #pragma once
-#include "checked.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "syntax/node.h"
-#include "ty.h"
 
 typedef struct {
     enum {

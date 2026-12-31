@@ -1,8 +1,8 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 // How a declaration is read.

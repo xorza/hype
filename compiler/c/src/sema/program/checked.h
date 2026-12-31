@@ -1,13 +1,13 @@
 #pragma once
 #include "base/arena.h"
 #include "base/intern.h"
-#include "intrinsic.h"
-#include "lang.h"
-#include "program.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
-#include "ty.h"
 
 typedef struct Constant Constant;
 typedef struct BuildCondition BuildCondition;

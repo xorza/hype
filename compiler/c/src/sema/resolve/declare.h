@@ -1,7 +1,7 @@
 #pragma once
-#include "checker.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
 bool c_field(Type type);
