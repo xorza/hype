@@ -58,6 +58,9 @@ typedef struct {
     const Function *function, *panic_lock;
     size_t *entries, *blocks;
     Fixup *fixups;
+    // Whether a conversion asks if its value fits: a check that fails clears a register, and none
+    // panics.
+    bool is_asked;
 } Emitter;
 
 #define NOT_MOVED "the system does not let the program write its own addresses\n"

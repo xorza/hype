@@ -41,20 +41,17 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
     *start->mir = (Mir){0};
     enqueue(checked, start);
     *b = (Builder){.storage = arena, .function = start, .mir = start->mir, .checked = checked};
+    // Where the function itself is written, as the text has nothing for what it does.
+    b->body = new_expr(arena, start->node, BLOCK, result, NULL);
     (void)temporary(b, start->result);
     place(b, fresh(b));
     return start;
 }
-static Expr *source(Builder *b, ExprKind kind, Type type) {
-    return new_expr(b->storage, b->function->node, kind, type, NULL);
-}
 static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlock *next) {
-    Expr *at = source(b, CALL, f->result);
-    at->value.callee = f;
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = dest,
                           .args = args,
-                          .at = at,
+                          .at = b->body,
                           .target = next,
                           .arg_count = f->arity,
                           .data.call.callee = f});
@@ -82,7 +79,8 @@ static void lend(Builder *b, Operand value, Operand dest) {
     emit(b, (Instruction){.kind = ADDRESS,
                           .dest = dest.slot,
                           .args = (Operand[1]){value},
-                          .at = source(b, BORROW, dest.type)});
+                          .at = b->body,
+                          .type = dest.type});
 }
 static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
     const Record *r = record_of(result.type);
@@ -103,14 +101,15 @@ static void fallible(Builder *b, Operand dest, Operand result, Function *failed)
     emit(b, (Instruction){.kind = ERASE_TYPE,
                           .args = (Operand[1]){ref},
                           .dest = shown->slot,
-                          .at = source(b, ERASE, shown->type)});
+                          .at = b->body,
+                          .type = shown->type});
     Operand unit = temporary(b, failed->result);
     BasicBlock *drop = fresh(b);
     invoke(b, failed, shown, unit.slot, drop);
     place(b, drop);
     BasicBlock *done = fresh(b);
     emit(b, (Instruction){.kind = DESTROY,
-                          .args = (Operand[1]){{.type = error.type}},
+                          .type = error.type,
                           .dest = error.slot,
                           .field = error.field,
                           .target = done});
@@ -130,7 +129,7 @@ static Function *instance(Checked *checked, Function *entry, Generics g) {
 }
 
 static Operand text_arg(Builder *b, const char *text, Type type) {
-    Expr *literal = source(b, LITERAL, type);
+    Expr *literal = new_expr(b->storage, b->function->node, LITERAL, type, NULL);
     literal->value.text = (Text){.data = text, .length = strlen(text)};
     return operand(b, literal);
 }
@@ -185,10 +184,7 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     status(&b, (Operand){.type = all->result}, 0);
     jump(&b, end);
     place(&b, end);
-    emit(&b, (Instruction){.kind = DESTROY,
-                           .args = (Operand[1]){{.type = held.type}},
-                           .dest = held.slot,
-                           .target = done});
+    emit(&b, (Instruction){.kind = DESTROY, .type = held.type, .dest = held.slot, .target = done});
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, all);
@@ -291,12 +287,14 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
                           .dest = made.slot,
                           .args = fields,
                           .arg_count = count,
-                          .at = source(b, CLOSURE, ty)});
+                          .at = b->body,
+                          .type = ty});
     lend(b, made, borrowed);
     emit(b, (Instruction){.kind = ERASE_TYPE,
                           .dest = job->slot,
                           .args = (Operand[1]){borrowed},
-                          .at = source(b, ERASE, job->type)});
+                          .at = b->body,
+                          .type = job->type});
     BasicBlock *done = fresh(b);
     invoke(b, runtime, job, unit.slot, done);
     place(b, done);

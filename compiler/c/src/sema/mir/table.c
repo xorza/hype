@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "base/bytes.h"
 #include "mir.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/dynamic.h"
@@ -10,8 +9,8 @@
 #include <stdlib.h>
 
 VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) {
-    const bool owning = i->at->kind == OWN;
-    Type object = owning ? i->at->type : *element_of(i->at->type);
+    const bool owning = i->data.erased.owned != NULL;
+    Type object = owning ? i->type : *element_of(i->type);
     Type owner = owning ? i->args[0].type : *element_of(i->args[0].type);
     // The thread bounds restrict which values may be erased, not the methods they call.
     object.threads = LOCAL_ONLY;
@@ -26,7 +25,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
         for (const Bound *b = object_bound(owner)->next; b; b = b->next, slot++) {
             if (b == sup) {
                 i->kind = UPCAST_TYPE;
-                i->data.constant = slot * 8;
+                i->data.link = slot * 8;
                 return NULL;
             }
         }
@@ -38,7 +37,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
     Arena *arena = checked->program->arena;
     const VTable *old = checked->tables;
     VTable *table = table_for(checked, object, owner);
-    i->data.table = table;
+    i->data.erased.table = table;
     if (old == checked->tables || !bound_if_any(object)) {
         return table;
     }

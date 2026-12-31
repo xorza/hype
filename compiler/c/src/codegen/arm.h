@@ -19,6 +19,9 @@ typedef struct {
     const size_t *external;
     const CCall *callback;
     const Function *panic_lock;
+    // Whether a conversion asks if its value fits: a check that fails clears a register, and none
+    // panics.
+    bool is_asked;
     Os os;
     LinuxStart start;
     ArmFix *fixes;

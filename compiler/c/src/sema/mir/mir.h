@@ -105,27 +105,68 @@ typedef enum {
 } CallKind;
 typedef struct {
     CallKind kind;
+    // Whether it is an operation on what a `with` of the body put in force, which was held to
+    // answer there.
+    bool is_answered;
     // What one that is not direct is declared as.
     Function *callee;
     size_t method_slot;
 } Invocation;
+typedef enum { CAST_SAME_BYTES, CAST_TO_POINTER, CAST_TO_ADDRESS, CAST_FROM_ADDRESS } CastKind;
 struct Instruction {
     InstructionKind kind;
-    // An ADDRESS a match holds its subject by keeps the path to it unchanged.
-    bool matched;
+    // What the source has here, by which an error or a panic names the place. What is done is told
+    // by the rest.
     const Expr *at;
     size_t dest;
     const Projection *field;
+    // Of what is written, or of what a `DESTROY` ends.
+    Type type;
     Operand *args;
     size_t arg_count;
     Instruction *next;
     BasicBlock *target;
     union {
+        // Of a `CALCULATE`.
         Tag op;
+        // Of an `INTRINSIC`, and what one of `FITS` asks for.
+        struct {
+            Builtin op;
+            const Type *target;
+        } builtin;
+        // Of an `ADDRESS`.
+        struct {
+            // What is lent, as the source writes it. Where the operand has no slot it is a constant
+            // instead, whose data begins at `start`.
+            const Expr *of;
+            size_t start;
+            // Whether a match holds its subject by it, which keeps the path there unchanged.
+            bool is_matched;
+            // Whether it is a `&mut` that lends as `&` until the call it is given to.
+            bool is_reserved;
+        } address;
+        // Of an `ERASE_TYPE`: the value that is given away, where that is not a reference.
+        struct {
+            const Expr *owned;
+            const VTable *table;
+        } erased;
+        // Of an `UPCAST_TYPE`: where in its table the word stands that leads to the other.
+        size_t link;
+        // Of an `ASSEMBLE`, where that makes an enum.
+        const Variant *variant;
+        Function *function;
+        // Of an `OFFSET`: one of `PTR_ADD`, `PTR_SUB` and `PTR_DISTANCE`.
+        Intrinsic step;
+        CastKind cast;
+        // The word of a table that has the layout, and of a `QUERY_LAYOUT` the type.
+        struct {
+            size_t word;
+            const Type *of;
+        } measured;
+        // Of a `DESTROY`: what ends the value, if the source has it.
+        const Expr *end;
         Invocation call;
         Switch branch;
-        size_t constant;
-        const VTable *table;
         Trap trap;
     } data;
 };
@@ -165,12 +206,18 @@ size_t stride_of(const Projection *field);
 size_t field_count(const Expr *e);
 size_t field_start(const Expr *e);
 size_t field_offset(Type type, size_t index);
-size_t operand_count(const Instruction *i);
-// The count of what each of its kind is made of need not be stated.
+// What an instruction writes that does not state its type.
+Type written_type(const Instruction *i);
+// What an `EXACT`, a `WRAPPING` or a `FITS` converts to.
+Type converted_to(const Instruction *i);
+// The first of the members that an `ASSEMBLE` writes.
+size_t first_member(const Instruction *i);
+// The count of the operands and the type are stated where the kind and the operands do not tell
+// them.
 Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
 // Ends `block` by going to a case whose value `key` has, and else to `other`.
-Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
-                         size_t count, BasicBlock *other);
+void make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
+                 size_t count, BasicBlock *other);
 size_t layout_value(const Instruction *i);
 typedef struct {
     enum { FIXED_LAYOUT, SLICE_SIZE, TABLE_LAYOUT } kind;
@@ -178,7 +225,6 @@ typedef struct {
 } LayoutQuery;
 void measure_pointee(Instruction *i);
 LayoutQuery value_layout(const Instruction *i);
-Type written_type(const Instruction *i);
 static inline size_t member_offset(const Projection *p) {
     return p->kind == FIELD_PATH ? p->member->offset : p->offset;
 }

@@ -103,27 +103,22 @@ static Function *shared_lender(Builder *b, const Function *callee) {
 }
 static Operand lend(Builder *b, Reach *r, const Expr *call, Operand from) {
     const Expr *lent = call->first;
+    Function *callee = call->value.callee;
+    Type as = lent->type, result = call->type;
     if (r->kind == SHARED_REF) {
-        Expr *shared = NEW(b->storage, Expr, 1), *borrow = NEW(b->storage, Expr, 1);
-        *borrow = *lent;
-        borrow->type = reference_to(b->checked->program->arena, SHARED_REF, lent->first->type);
-        borrow->value.reserved = false;
-        *shared = *call;
-        shared->value.callee = shared_lender(b, call->value.callee);
-        shared->type = shared->value.callee->result;
-        shared->first = borrow;
-        call = shared;
-        lent = borrow;
+        callee = shared_lender(b, callee);
+        as = reference_to(b->checked->program->arena, SHARED_REF, lent->first->type);
+        result = callee->result;
     }
-    const size_t arity = call->value.callee->arity;
+    const size_t arity = callee->arity;
     Operand *args = NEW(b->storage, Operand, arity);
-    args[0] = lend_place(b, lent, from);
+    args[0] = lend_place(b, lent, as, from);
     if (arity > 1) {
         args[1] = next_position(r);
     }
-    const size_t dest = local(b, call->type, NULL);
-    call_item(b, call, args, arity, dest);
-    return (Operand){.type = call->type, .slot = dest};
+    const size_t dest = local(b, result, NULL);
+    call_item(b, call, callee, args, arity, dest);
+    return (Operand){.type = result, .slot = dest};
 }
 static Operand reach_part(Builder *b, Reach *r, const Expr *e) {
     const Expr *of = e->first;

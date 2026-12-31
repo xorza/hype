@@ -54,8 +54,11 @@ Operand in_temp(Builder *b, const Expr *e);
 bool inert(const Expr *e);
 // That of a place that is not lent late.
 Operand place_operand(Builder *b, const Expr *e);
-Operand lend_place(Builder *b, const Expr *borrow, Operand of);
-void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t dest);
+// Lends `of`, which `borrow` lends in the source, as `type`.
+Operand lend_place(Builder *b, const Expr *borrow, Type type, Operand of);
+// Calls `callee` where the source has `call`.
+void call_item(Builder *b, const Expr *call, Function *callee, Operand *args, size_t arity,
+               size_t dest);
 
 void lower_body(Checked *checked, Function *f, Arena *storage);
 void lower(Checked *checked, Function *first);

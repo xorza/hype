@@ -24,8 +24,11 @@ static void without_loads(const Emitter *e, size_t count) {
 }
 static void calculated(Emitter *e, Tag op, const char *type) {
     Tested t = {0};
-    tested_operator(&t, INTRINSIC, op, type);
+    tested_operator(&t, op, type);
+    // What it checks is then as short as where a conversion is asked if it fits.
+    e->is_asked = true;
     calculate(e, &t.instruction);
+    e->is_asked = false;
     without_loads(e, op == V_NEG || op == V_NOT ? 1 : 2);
 }
 static void built_in(Emitter *e, Builtin op, const char *type) {
@@ -42,7 +45,9 @@ static void built_in(Emitter *e, Builtin op, const char *type) {
 static void converted(Emitter *e, Builtin op, const char *from, const char *to) {
     Tested t = {0};
     tested_builtin(&t, op, from, to);
+    e->is_asked = op == FITS;
     convert(e, &t.instruction);
+    e->is_asked = false;
 }
 
 static void body_of(Emitter *e, Intrinsic op) {

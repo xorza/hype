@@ -29,10 +29,12 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3] = {0};
     for (size_t i = 0; i < 3; ++i) {
-        Expr *variant = new_expr(b->storage, call->at->node, VARIANT, result, NULL);
-        variant->value.variant = &record_of(result)->variants[i];
-        outcomes[i] = assign_operator(
-            b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
+        const Instruction made = {.kind = ASSEMBLE,
+                                  .at = call->at,
+                                  .type = result,
+                                  .dest = call->dest,
+                                  .data.variant = &record_of(result)->variants[i]};
+        outcomes[i] = assign_operator(b, made, call->target);
     }
     const Type boolean = primitive("bool");
     BasicBlock *otherwise = outcomes[2];

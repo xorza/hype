@@ -91,7 +91,7 @@ void collect_paths(Flow *flow) {
             if (i->kind == DEINIT || i->kind == DESTROY) {
                 Path *local = root(flow, i->dest);
                 // Only a must-close drop needs the state of that field alone.
-                if (i->field && (i->kind == DEINIT || must_close(i->args[0].type))) {
+                if (i->field && (i->kind == DEINIT || must_close(i->type))) {
                     (void)record_path(flow, local, i->field);
                 }
             }

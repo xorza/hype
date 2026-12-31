@@ -1,6 +1,5 @@
 #include "arm_ops.h"
 #include "arm.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
@@ -178,8 +177,8 @@ static void compare_double(Arm *a, uint64_t bits) {
     inst(a, 0x1e612000);
 }
 static void convert(Arm *a, const Instruction *i) {
-    const Type from = i->args[0].type, to = converted_type(i->at);
-    if (i->at->value.operation.op == WRAPPING) {
+    const Type from = i->args[0].type, to = converted_to(i);
+    if (i->data.builtin.op == WRAPPING) {
         arm_narrow(a, 0, to);
     } else if (to.kind == CHARACTER) {
         immediate(a, 1, 0x10ffff);
@@ -243,7 +242,7 @@ static void convert(Arm *a, const Instruction *i) {
     }
 }
 void arm_intrinsic(Arm *a, const Instruction *i) {
-    const Builtin op = i->at->value.operation.op;
+    const Builtin op = i->data.builtin.op;
     const Type type = i->args[0].type;
     const size_t count = i->arg_count;
     for (size_t reg = 0; reg < count; ++reg) {
@@ -252,7 +251,9 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
     switch (op) {
     case FITS:
         immediate(a, 8, 1);
+        a->is_asked = true;
         convert(a, i);
+        a->is_asked = false;
         inst(a, 0xaa0803e0);
         return;
     case EXACT:

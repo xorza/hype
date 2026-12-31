@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "lower.h"
 #include "mir.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
@@ -10,7 +9,6 @@
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "sema/value/builtin.h"
-#include "syntax/node.h"
 
 bool is_number_piece(PieceKind kind) {
     return kind >= P_SIGNED && kind <= P_FIXED;
@@ -68,40 +66,43 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     Builder b = {.storage = arena, .mir = mir, .checked = checked};
     BasicBlock *block = fresh(&b);
     place(&b, block);
-    const Node *node = call->at->node;
     Operand value = pointed_to(arena, call->args[0]);
     const Type target = record_of(part)->members[v->start].type;
     if (!same_type(shown, target)) {
-        Expr *convert = new_expr(arena, node, BUILTIN, target, NULL);
-        convert->value.operation.op = EXACT;
         const size_t wide = add_local(arena, mir, target, NULL);
-        emit(&b, (Instruction){
-                     .kind = INTRINSIC, .at = convert, .dest = wide, .args = (Operand[1]){value}});
+        emit(&b, (Instruction){.kind = INTRINSIC,
+                               .at = call->at,
+                               .type = target,
+                               .dest = wide,
+                               .args = (Operand[1]){value},
+                               .data.builtin.op = EXACT});
         value = (Operand){.type = target, .slot = wide};
     }
     const size_t slot = add_local(arena, mir, part, NULL);
-    Expr *part_expr = new_expr(arena, node, VARIANT, part, NULL);
-    part_expr->value.variant = v;
     Operand *fields = NEW(arena, Operand, 3);
     fields[0] = value;
     fields[1] = (Operand){.type = primitive("usize"), .slot = SIZE_MAX};
     if (is_number_piece(kind)) {
         const Type fill = record_of(part)->members[v->start + 2].type;
         const size_t spaces = add_local(arena, mir, fill, NULL);
-        Expr *made = new_expr(arena, node, VARIANT, fill, NULL);
-        made->value.variant = &record_of(fill)->variants[0];
-        emit(&b, (Instruction){.kind = ASSEMBLE, .at = made, .dest = spaces});
+        emit(&b, (Instruction){.kind = ASSEMBLE,
+                               .at = call->at,
+                               .type = fill,
+                               .dest = spaces,
+                               .data.variant = &record_of(fill)->variants[0]});
         fields[2] = (Operand){.type = fill, .slot = spaces};
     }
     emit(&b, (Instruction){.kind = ASSEMBLE,
-                           .at = part_expr,
+                           .at = call->at,
+                           .type = part,
+                           .data.variant = v,
                            .args = fields,
                            .arg_count = v->count,
                            .dest = slot});
     const size_t address = add_local(arena, mir, ref, NULL);
-    Expr *borrowed = new_expr(arena, node, BORROW, ref, part_expr);
     emit(&b, (Instruction){.kind = ADDRESS,
-                           .at = borrowed,
+                           .at = call->at,
+                           .type = ref,
                            .args = (Operand[1]){{.type = part, .slot = slot}},
                            .dest = address});
     Operand *args = NEW(arena, Operand, 2);

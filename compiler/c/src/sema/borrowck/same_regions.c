@@ -582,7 +582,7 @@ static void plan_call(Plan *plan, Generics arguments, const Instruction *i) {
 }
 
 static void plan_erasure(Plan *plan, const Instruction *i) {
-    const Type type = i->at->type;
+    const Type type = i->type;
     const Type object = element_if_any(type) ? *element_of(type) : type;
     if (object.kind != DYN_TYPE || !element_if_any(i->args[0].type)) {
         return;
@@ -617,7 +617,7 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
 // A closure has the parameters of the function it is written in, which are held to their bounds
 // there.
 static bool made_record(const Instruction *i) {
-    const Type type = i->at->type;
+    const Type type = i->type;
     return (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) && !is_closure(type);
 }
 
@@ -633,7 +633,7 @@ void plan_regions(Loans *loans) {
             } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX) {
                 plan_erasure(&plan, i);
             } else if (i->kind == ASSEMBLE && i->dest != SIZE_MAX && made_record(i)) {
-                plan_call(&plan, named_record(i->at->type)->generics, i);
+                plan_call(&plan, named_record(i->type)->generics, i);
             }
         }
     }
@@ -655,7 +655,7 @@ void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
 
 // The type's own region stands before those of its arguments.
 static Lifetime *made_region(Loans *loans, const Instruction *i, Position p) {
-    const Type type = i->at->type;
+    const Type type = i->type;
     size_t pos = p.position + (own_region(type) ? 1U : 0U);
     for (size_t j = 0; j < p.argument; ++j) {
         pos += region_count(named_record(type)->generics.args[j].type);
@@ -678,7 +678,7 @@ static Lifetime *erased_region(Loans *loans, const Instruction *i, Position p) {
         const size_t pos = p.position + (reference(i->args[0].type) ? 1U : 0U);
         return argument_lifetime(loans, i->args[0], pos);
     }
-    const Type type = i->at->type;
+    const Type type = i->type;
     const Type object = element_if_any(type) ? *element_of(type) : type;
     size_t pos = p.position + (reference(type) ? 2U : 1U);
     for (size_t j = 1; j < p.argument; ++j) {

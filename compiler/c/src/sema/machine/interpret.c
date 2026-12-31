@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "base/bytes.h"
 #include "operands.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
@@ -145,8 +144,8 @@ static bool convert(Type from, Type to, uint64_t a, Builtin op, uint64_t *result
     return negative(to, *result) == minus && (minus ? (*result | ~mask) : *result) == extended;
 }
 static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, uint64_t *result) {
-    const Builtin op = i->at->value.operation.op;
-    const Type to = i->at->type, from = i->args[0].type;
+    const Builtin op = i->data.builtin.op;
+    const Type to = i->type, from = i->args[0].type;
     const uint64_t a = read_value(mir, stack, &i->args[0]);
     const uint64_t b = method_arity(op) ? read_value(mir, stack, &i->args[1]) : 0;
     const uint64_t mask = mask_of(to);
@@ -156,7 +155,7 @@ static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, 
         return convert(from, to, a, op, result);
     case FITS: {
         uint64_t converted = 0;
-        *result = convert(from, converted_type(i->at), a, op, &converted) ? 1U : 0U;
+        *result = convert(from, converted_to(i), a, op, &converted) ? 1U : 0U;
         return true;
     }
     case WRAP_ADD:
@@ -410,7 +409,7 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
     return true;
 }
 static void offset_pointer(const Stack *stack, const Mir *mir, const Instruction *i, Cells dest) {
-    const Intrinsic op = i->at->value.callee->intrinsic;
+    const Intrinsic op = i->data.step;
     const Word left = operand_word(mir, stack, &i->args[0]);
     const size_t stride = layout_of(*element_of(i->args[0].type)).size;
     Word result = {0};
@@ -605,7 +604,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 layout = mir->layouts[i->dest];
                 dest = local_cells(stack, mir, i->dest);
             } else {
-                layout = layout_of(written_type(i));
+                layout = layout_of(i->type);
                 dest = place_cells(stack, mir, i->dest, i->field, layout, MODIFY);
                 if (s->fault) {
                     return;
@@ -677,7 +676,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     if (!table) {
                         return;
                     }
-                    bytes = (size_t)table_word(checked, table, i->data.constant);
+                    bytes = (size_t)table_word(checked, table, i->data.measured.word);
                 } else if (query.kind == SLICE_SIZE) {
                     const Cells descriptor = place_cells(
                         stack, mir, i->args[0].slot, i->args[0].field, laid_out(16, 8), OBSERVE);
@@ -690,7 +689,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             // A comptime value that reaches one is refused.
             assert(externals);
             if (dest.bytes) {
-                put_number(dest, 8, i->at->value.callee->index + 1);
+                put_number(dest, 8, i->data.function->index + 1);
             }
             break;
         case QUERY_LAYOUT:
@@ -712,23 +711,23 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 if (!table) {
                     return;
                 }
-                const unsigned char *offset = (const unsigned char *)checked->constants.data +
-                                              table->offset + i->data.constant;
+                const unsigned char *offset =
+                    (const unsigned char *)checked->constants.data + table->offset + i->data.link;
                 put_word(dest, operand_word(mir, stack, &i->args[0]));
                 put_number(cells_at(dest, 8), 8, table->offset + read_bits(offset, 8));
             }
             break;
         case ERASE_TYPE:
-            if (!i->data.table) {
+            if (!i->data.erased.table) {
                 storage_error(s, BAD_VALUE);
                 return;
             }
             if (dest.bytes) {
-                const Word ptr = i->at->kind == OWN
+                const Word ptr = i->data.erased.owned
                                      ? lent_address(checked, stack, mir, &i->args[0], 0)
                                      : operand_word(mir, stack, &i->args[0]);
                 put_word(dest, ptr);
-                put_number(cells_at(dest, 8), 8, i->data.table->offset);
+                put_number(cells_at(dest, 8), 8, i->data.erased.table->offset);
             }
             break;
         case TO_SLICE:
@@ -743,9 +742,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 const uint64_t second = unsized(of->type) ? sequence_length(stack, mir, of) : 0;
                 Word ptr = {0};
                 if (of->slot == SIZE_MAX) {
-                    const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-                    ptr = borrow_data(s, i->data.constant, layout_of(of->type),
-                                      (DataSource){.kind = GLOBAL_BYTES, .expr = value});
+                    ptr =
+                        borrow_data(s, i->data.address.start, layout_of(of->type),
+                                    (DataSource){.kind = GLOBAL_BYTES, .expr = i->data.address.of});
                 } else {
                     ptr = lent_address(checked, stack, mir, of, second);
                 }
@@ -756,16 +755,16 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             break;
         case ASSEMBLE:
-            if (i->at->kind == VARIANT) {
-                const Record *r = record_of(i->at->type);
+            if (i->data.variant) {
+                const Record *r = record_of(i->type);
                 uint64_t tag = 0;
-                if (tag_bits(r, i->at->value.variant->index, &tag)) {
+                if (tag_bits(r, i->data.variant->index, &tag)) {
                     put_number(cells_at(dest, r->tag.offset), r->tag.width, tag);
                 }
             }
             for (size_t j = 0; j < i->arg_count; j++) {
-                copy_value(cells_at(dest, field_offset(i->at->type, field_start(i->at) + j)), mir,
-                           stack, &i->args[j]);
+                copy_value(cells_at(dest, field_offset(i->type, first_member(i) + j)), mir, stack,
+                           &i->args[j]);
             }
             break;
         case CALCULATE: {
@@ -804,19 +803,19 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 return;
             }
             if (dest.bytes) {
-                put_number(dest, width, stored_bits(written_type(i), result));
+                put_number(dest, width, stored_bits(i->type, result));
             }
             break;
         }
         case INTRINSIC: {
             uint64_t result = 0;
             if (!intrinsic(mir, i, stack, &result)) {
-                out->trap = i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW;
+                out->trap = i->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW;
                 out->status = PANICKED;
                 return;
             }
             if (dest.bytes) {
-                put_number(dest, width, stored_bits(written_type(i), result));
+                put_number(dest, width, stored_bits(i->type, result));
             }
             break;
         }

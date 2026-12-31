@@ -1,7 +1,6 @@
 #include "held.h"
 #include "base/arena.h"
 #include "mir.h"
-#include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/ty.h"
@@ -62,7 +61,7 @@ static uint64_t indices(size_t first, const Projection *field) {
 }
 
 static bool own(const Instruction *i) {
-    return i->kind == ERASE_TYPE && i->at->kind == OWN;
+    return i->kind == ERASE_TYPE && i->data.erased.owned;
 }
 
 static bool elsewhere(const Spot *locals, size_t slot, const Projection *path) {

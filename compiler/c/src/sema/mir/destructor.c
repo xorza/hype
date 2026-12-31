@@ -38,20 +38,26 @@ static BasicBlock *call_with_address(Builder *b, Function *callee, Type paramete
     const Type reference = reference_to(b->storage, MUT_REF, value.type);
     *arg = temporary(b, reference);
     arg->moving = true;
-    const Expr *borrow = new_expr(b->storage, b->body->node, BORROW, reference, NULL);
-    emit(b, (Instruction){
-                .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .args = (Operand[1]){value},
+                          .at = b->body,
+                          .type = reference,
+                          .dest = arg->slot});
     if (parameter.kind == MUT_PTR) {
         Operand *lent = arg;
         arg = NEW(b->storage, Operand, 1);
         *arg = temporary(b, parameter);
-        const Expr *at = new_expr(b->storage, b->body->node, TO_POINTER, parameter, NULL);
-        emit(b, (Instruction){.kind = CAST, .args = lent, .at = at, .dest = arg->slot});
+        emit(b, (Instruction){.kind = CAST,
+                              .args = lent,
+                              .at = b->body,
+                              .type = parameter,
+                              .dest = arg->slot,
+                              .data.cast = CAST_TO_POINTER});
     }
     const Operand dest = temporary(b, callee->result);
     emit(b, (Instruction){.kind = INVOKE,
                           .args = arg,
-                          .at = borrow,
+                          .at = b->body,
                           .dest = dest.slot,
                           .target = next,
                           .arg_count = 1,
@@ -265,8 +271,8 @@ void expand_destructors(Checked *checked, Function *f) {
     BasicBlock *last = mir->end;
     for (BasicBlock *block = mir->blocks; block; block = block->next) {
         Instruction *i = block->last;
-        if (i->kind == DESTROY && checked->lang.items[LI_DESTROY] && may_destroy(i->args[0].type)) {
-            const Operand value = {.type = i->args[0].type, .field = i->field, .slot = i->dest};
+        if (i->kind == DESTROY && checked->lang.items[LI_DESTROY] && may_destroy(i->type)) {
+            const Operand value = {.type = i->type, .field = i->field, .slot = i->dest};
             BasicBlock *first = end_value(&b, value, i->target);
             *i = (Instruction){.kind = GOTO, .target = first};
         }
@@ -286,7 +292,7 @@ void drop_method(Checked *checked, Function *drop) {
     const Operand value = pointed_to(arena, ptr);
     BasicBlock *next = fresh(&b);
     emit(&b, (Instruction){.kind = DESTROY,
-                           .args = (Operand[1]){{.type = value.type}},
+                           .type = value.type,
                            .field = value.field,
                            .dest = value.slot,
                            .target = next});

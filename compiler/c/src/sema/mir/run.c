@@ -54,9 +54,10 @@ static void assign(Run *r, Operand dest, Operand source) {
 
 static Operand address(Run *r, Operand source) {
     const Type pointer = r->signature->params[0].type;
-    const Expr *at = new_expr(r->b.storage, r->at->node, BORROW, pointer, NULL);
     Operand dest = temp_slot(r, pointer);
-    emit(&r->b, (Instruction){.kind = ADDRESS, .dest = dest.slot, .args = &source, .at = at});
+    emit(&r->b,
+         (Instruction){
+             .kind = ADDRESS, .dest = dest.slot, .args = &source, .at = r->at, .type = pointer});
     return dest;
 }
 
@@ -73,7 +74,7 @@ static Operand closure_room(Run *r, Operand job) {
                               .dest = at.slot,
                               .args = &job,
                               .at = r->at,
-                              .data.constant = TABLE_ROOM});
+                              .data.measured.word = TABLE_ROOM});
     Operand bytes = pointed_to(r->b.storage, part(r, job, 0, ptr));
     Projection *index = NEW(r->b.storage, Projection, 1);
     *index = (Projection){.kind = INDEX_PATH,
@@ -101,8 +102,10 @@ static void poll(Run *r, Invocation call, Operand job, size_t dest) {
     args[0] = job;
     args[1] = r->task;
     BasicBlock *after = fresh(&r->b);
+    // The one that is called may not have become a run yet.
     emit(&r->b, (Instruction){.kind = INVOKE,
                               .at = r->at,
+                              .type = r->signature->result,
                               .dest = dest,
                               .args = args,
                               .target = after,

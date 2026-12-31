@@ -120,7 +120,7 @@ size_t field_offset(Type type, size_t index) {
 static size_t made_of(const Instruction *i) {
     switch (i->kind) {
     case INTRINSIC:
-        return 1 + method_arity(i->at->value.operation.op);
+        return 1 + method_arity(i->data.builtin.op);
     case OFFSET:
     case MAKE_SLICE:
         return 2;
@@ -154,57 +154,56 @@ static size_t made_of(const Instruction *i) {
     }
     return 0;
 }
-size_t operand_count(const Instruction *i) {
-    // The drop and layout queries carry a type without reading a value.
-    return i->kind == DESTROY || i->kind == QUERY_LAYOUT ? 1 : i->arg_count;
+Type written_type(const Instruction *i) {
+    switch (i->kind) {
+    case INVOKE:
+        return i->data.call.callee->result;
+    case DISCRIMINANT:
+        return tag_type(record_if_any(i->args[0].type));
+    case LENGTH:
+    case DYNAMIC_LAYOUT:
+    case QUERY_LAYOUT:
+        return primitive("usize");
+    case CALCULATE:
+        return i->data.op >= V_EQ && i->data.op <= V_GE ? primitive("bool") : i->args[0].type;
+    case COPY:
+        return i->args[0].type;
+    default:
+        return i->type;
+    }
+}
+Type converted_to(const Instruction *i) {
+    return i->data.builtin.op == FITS ? *i->data.builtin.target : i->type;
+}
+size_t first_member(const Instruction *i) {
+    return i->data.variant ? i->data.variant->start : 0;
 }
 Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value) {
-    value.arg_count = made_of(&value);
-    // Constructors and calls assemble their variable-length argument lists in the arena.
-    if (value.args && value.kind != ASSEMBLE && value.kind != INVOKE) {
-        const Operand *args = value.args;
-        const size_t count = operand_count(&value);
-        value.args = NEW(arena, Operand, count);
-        memcpy(value.args, args, count * sizeof(Operand));
-    }
     Instruction *i = NEW(arena, Instruction, 1);
     *i = value;
+    i->arg_count = made_of(i);
+    if (i->type.kind == UNKNOWN) {
+        i->type = written_type(i);
+    }
+    // Constructors and calls assemble their variable-length argument lists in the arena.
+    if (i->arg_count && i->kind != ASSEMBLE && i->kind != INVOKE) {
+        i->args = NEW(arena, Operand, i->arg_count);
+        memcpy(i->args, value.args, i->arg_count * sizeof(Operand));
+    }
     append_instruction(block, i);
     return i;
 }
-Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
-                         size_t count, BasicBlock *other) {
+void make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
+                 size_t count, BasicBlock *other) {
     assert(count);
     SwitchCase *kept = NEW(arena, SwitchCase, count);
     memcpy(kept, cases, count * sizeof(SwitchCase));
-    return make_instruction(
-        arena, block,
-        (Instruction){.kind = SWITCH,
-                      .args = &key,
-                      .data.branch = {.cases = kept, .count = count, .other = other}});
+    make_instruction(arena, block,
+                     (Instruction){.kind = SWITCH,
+                                   .args = &key,
+                                   .data.branch = {.cases = kept, .count = count, .other = other}});
 }
 
-Type written_type(const Instruction *i) {
-    if (i->kind == INVOKE) {
-        return i->data.call.callee->result;
-    }
-    if (i->kind == DISCRIMINANT) {
-        return tag_type(record_if_any(i->args[0].type));
-    }
-    if (i->kind == LENGTH || i->kind == DYNAMIC_LAYOUT) {
-        return primitive("usize");
-    }
-    if (i->kind == COPY) {
-        return i->args[0].type;
-    }
-    if (i->kind == CALCULATE) {
-        if (i->data.op >= V_EQ && i->data.op <= V_GE) {
-            return primitive("bool");
-        }
-        return i->args[0].type;
-    }
-    return i->at->type;
-}
 const char *trap_message(Trap trap) {
     static const char *const messages[] = {[INDEX_BOUNDS] = "index out of bounds",
                                            [ALLOC_FAILED] = "memory allocation failed",
@@ -256,12 +255,14 @@ void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
 
 void measure_pointee(Instruction *i) {
     assert(element_if_any(i->args[0].type));
-    const Type pointee = *element_of(i->args[0].type);
-    if (unsized(pointee)) {
+    const Type *pointee = element_of(i->args[0].type);
+    if (unsized(*pointee)) {
         i->kind = DYNAMIC_LAYOUT;
     } else {
         i->kind = QUERY_LAYOUT;
-        i->args[0] = (Operand){.type = pointee, .slot = SIZE_MAX};
+        i->args = NULL;
+        i->arg_count = 0;
+        i->data.measured.of = pointee;
     }
 }
 
@@ -271,7 +272,7 @@ LayoutQuery value_layout(const Instruction *i) {
     if (value.kind == DYN_TYPE || value.kind == FUNCTION_TYPE) {
         return (LayoutQuery){.kind = TABLE_LAYOUT};
     }
-    const bool size = i->data.constant == TABLE_SIZE;
+    const bool size = i->data.measured.word == TABLE_SIZE;
     const Layout layout = layout_of(value.kind == SLICE_TYPE ? *element_of(value) : value);
     if (size && (value.kind == STR_TYPE || value.kind == SLICE_TYPE)) {
         return (LayoutQuery){.kind = SLICE_SIZE, .bytes = value.kind == STR_TYPE ? 1 : layout.size};
@@ -280,6 +281,6 @@ LayoutQuery value_layout(const Instruction *i) {
 }
 
 size_t layout_value(const Instruction *i) {
-    const Layout layout = layout_of(i->args[0].type);
-    return i->data.constant == TABLE_SIZE ? layout.size : layout.alignment;
+    const Layout layout = layout_of(*i->data.measured.of);
+    return i->data.measured.word == TABLE_SIZE ? layout.size : layout.alignment;
 }

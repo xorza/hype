@@ -45,7 +45,7 @@ static void only_operation(const Arm *a, size_t count) {
 }
 static void calculated(Arm *a, Tag op, const char *type) {
     Tested t = {0};
-    tested_operator(&t, CALCULATE, op, type);
+    tested_operator(&t, op, type);
     arm_calculate(a, &t.instruction);
     only_operation(a, op == V_NEG || op == V_NOT ? 1 : 2);
 }

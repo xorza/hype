@@ -37,11 +37,12 @@ static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand sid
     emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){side}, .dest = copy, .at = call});
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, side.type);
     const size_t slot = local(b, ref, NULL);
-    const Expr *at = new_expr(b->storage, call->node, BORROW, ref, source);
     emit(b, (Instruction){.kind = ADDRESS,
                           .args = (Operand[1]){{.type = side.type, .slot = copy}},
                           .dest = slot,
-                          .at = at});
+                          .at = call,
+                          .type = ref,
+                          .data.address.of = source});
     return (Operand){.type = ref, .slot = slot};
 }
 static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand side, Type target) {
@@ -62,8 +63,11 @@ static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand si
                          literal_text(b, call, str, (Text){.data = name, .length = strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
-    const Expr *at = new_expr(b->storage, call->node, ERASE, target, source);
-    emit(b, (Instruction){.kind = ERASE_TYPE, .args = (Operand[1]){side}, .dest = slot, .at = at});
+    emit(b, (Instruction){.kind = ERASE_TYPE,
+                          .args = (Operand[1]){side},
+                          .dest = slot,
+                          .at = call,
+                          .type = target});
     return (Operand){.type = target, .slot = slot};
 }
 bool lower_comparison_assertion(Builder *b, const Expr *call) {
@@ -193,10 +197,11 @@ static Operand library_files(Builder *b, const Expr *call) {
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, call->type);
     const size_t slot = local(b, ref, NULL);
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = new_expr(b->storage, call->node, BORROW, ref, slice),
+                          .at = call,
+                          .type = ref,
                           .dest = slot,
                           .args = (Operand[1]){{.type = call->type, .slot = SIZE_MAX}},
-                          .data.constant = promote(b->checked, slice)});
+                          .data.address = {.of = slice, .start = promote(b->checked, slice)}});
     return pointed_to(b->storage, (Operand){.type = ref, .slot = slot});
 }
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
@@ -216,35 +221,44 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         const char *name = op == TARGET_OS ? os_variant(target.os) : arch_variant(target.arch);
         const Variant *variant = variant_named(record_if_any(expr->type), name);
         assert(variant && !variant->count);
-        Expr *value = new_expr(b->storage, expr->node, VARIANT, expr->type, NULL);
-        value->value.variant = variant;
-        into(b, value, dest);
-        return true;
+        i.kind = ASSEMBLE;
+        i.type = expr->type;
+        i.data.variant = variant;
+        i.args = NULL;
+        break;
     }
     case ARRAY_FILLED:
         i.kind = REPEAT_VALUE;
+        i.type = expr->type;
         break;
     case SIZE_OF:
     case ALIGN_OF:
         i.kind = QUERY_LAYOUT;
-        i.data.constant = op == SIZE_OF ? TABLE_SIZE : TABLE_ALIGNMENT;
-        computed_value = (Operand){.type = f->generics.args[0].type, .slot = SIZE_MAX};
-        i.args = &computed_value;
+        i.args = NULL;
+        i.data.measured.word = op == SIZE_OF ? TABLE_SIZE : TABLE_ALIGNMENT;
+        i.data.measured.of = &f->generics.args[0].type;
         break;
     case PTR_ADD:
     case PTR_SUB:
     case PTR_DISTANCE:
         i.kind = OFFSET;
+        i.type = expr->type;
+        i.data.step = op;
         break;
     case FROM_PARTS:
     case FROM_PARTS_MUT:
         i.kind = MAKE_SLICE;
+        i.type = expr->type;
         break;
     case PTR_CAST:
     case PTR_CAST_MUT:
     case PTR_ADDRESS:
     case FROM_ADDRESS:
         i.kind = CAST;
+        i.type = expr->type;
+        i.data.cast = op == PTR_ADDRESS    ? CAST_TO_ADDRESS
+                      : op == FROM_ADDRESS ? CAST_FROM_ADDRESS
+                                           : CAST_SAME_BYTES;
         if (layout_of(expr->type).size < layout_of(args[0].type).size) {
             args[0].type = primitive("usize");
         }
@@ -254,6 +268,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     case STR_BYTES:
     case STR_FROM_BYTES:
         i.kind = CAST;
+        i.type = expr->type;
         args[0].moving = false;
         if (layout_of(expr->type).size < layout_of(args[0].type).size) {
             args[0].type = primitive("usize");
@@ -261,7 +276,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         break;
     case VALUE_SIZE:
     case VALUE_ALIGN:
-        i.data.constant = op == VALUE_SIZE ? TABLE_SIZE : TABLE_ALIGNMENT;
+        i.data.measured.word = op == VALUE_SIZE ? TABLE_SIZE : TABLE_ALIGNMENT;
         measure_pointee(&i);
         break;
     case SEQ_LEN:

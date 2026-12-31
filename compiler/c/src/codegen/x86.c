@@ -3,7 +3,6 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
@@ -77,7 +76,7 @@ static void panic_exit(Emitter *e, Text message) {
 }
 static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
     Buffer *out = e->code;
-    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
+    if (e->is_asked) {
         // R8B accumulates the conjunction of the conversion's checks.
         BYTES(out, "\x0f");
         little(out, (condition ^ 1U) + 0x10U, 1);
@@ -293,7 +292,7 @@ static void store(const Emitter *e, size_t slot, const Projection *field, size_t
     }
 }
 static void store_result(const Emitter *e, const Instruction *i) {
-    store(e, i->dest, i->field, 0, layout_of(written_type(i)).size);
+    store(e, i->dest, i->field, 0, layout_of(i->type).size);
 }
 
 static void divide(Emitter *e, const Instruction *i) {
@@ -534,8 +533,8 @@ static void float_to_int(Emitter *e, const Instruction *i, Type to) {
 }
 static void convert(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Type from = i->args[0].type, to = converted_type(i->at);
-    if (i->at->value.operation.op == WRAPPING) {
+    const Type from = i->args[0].type, to = converted_to(i);
+    if (i->data.builtin.op == WRAPPING) {
         normalize(out, to);
     } else if (to.kind == CHARACTER) {
         BYTES(out, "\x48\x3d\xff\xff\x10\x00");
@@ -601,7 +600,7 @@ static void convert(Emitter *e, const Instruction *i) {
 }
 static void intrinsic(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Builtin op = i->at->value.operation.op;
+    const Builtin op = i->data.builtin.op;
     const Type type = i->args[0].type;
     if (op == MUL_ADD) {
         load(e, i->args[2]);
@@ -616,7 +615,9 @@ static void intrinsic(Emitter *e, const Instruction *i) {
     switch (op) {
     case FITS:
         BYTES(out, "\x41\xb8\x01\0\0\0");
+        e->is_asked = true;
         convert(e, i);
+        e->is_asked = false;
         BYTES(out, "\x44\x89\xc0");
         return;
     case EXACT:
@@ -961,7 +962,7 @@ static void emit(Emitter *e, const Instruction *i) {
         }
         break;
     case REPEAT_VALUE: {
-        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->at->type).size;
+        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->type).size;
         if (i->dest != SIZE_MAX && total) {
             copy_value(e, i, 0, i->args[0]);
             if (total > size) {
@@ -983,7 +984,7 @@ static void emit(Emitter *e, const Instruction *i) {
             access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
             if (query.kind == TABLE_LAYOUT) {
                 BYTES(out, "\x48\x8b\x40");
-                little(out, i->data.constant * 8, 1);
+                little(out, i->data.measured.word * 8, 1);
             } else if (query.bytes != 1) {
                 BYTES(out, "\x48\xb9");
                 little(out, query.bytes, 8);
@@ -994,12 +995,12 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     }
     case FUNCTION_REF:
-        if (external_function(i->at->value.callee)) {
+        if (external_function(i->data.function)) {
             BYTES(out, "\x48\x8b\x05");
-            relative(e, &e->external[i->at->value.callee->index]);
+            relative(e, &e->external[i->data.function->index]);
         } else {
             BYTES(out, "\x48\x8d\x05");
-            relative(e, &e->entries[i->at->value.callee->index]);
+            relative(e, &e->entries[i->data.function->index]);
         }
         store_result(e, i);
         break;
@@ -1008,7 +1009,7 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case OFFSET: {
-        const Intrinsic op = i->at->value.callee->intrinsic;
+        const Intrinsic op = i->data.step;
         load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
         load(e, i->args[0]);
@@ -1036,17 +1037,17 @@ static void emit(Emitter *e, const Instruction *i) {
         store(e, i->dest, i->field, 0, 8);
         access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
         BYTES(out, "\x48\x03\x80");
-        imm32(out, i->data.constant);
+        imm32(out, i->data.link);
         store(e, i->dest, i->field, 8, 8);
         break;
     case ERASE_TYPE:
-        if (i->at->kind == OWN) {
+        if (i->data.erased.owned) {
             take_address(out, RAX, operand_place(e, i->args[0]));
         } else {
             load(e, i->args[0]);
         }
         store(e, i->dest, i->field, 0, 8);
-        take_address(out, RAX, data_place(e, i->data.table->offset));
+        take_address(out, RAX, data_place(e, i->data.erased.table->offset));
         store(e, i->dest, i->field, 8, 8);
         break;
     case TO_SLICE:
@@ -1062,21 +1063,21 @@ static void emit(Emitter *e, const Instruction *i) {
             store(e, i->dest, i->field, 8, 8);
         }
         take_address(out, RAX,
-                     i->args[0].slot == SIZE_MAX ? data_place(e, i->data.constant)
+                     i->args[0].slot == SIZE_MAX ? data_place(e, i->data.address.start)
                                                  : place(e, i->args[0].slot, i->args[0].field));
         store(e, i->dest, i->field, 0, 8);
         break;
     case ASSEMBLE: {
-        if (i->at->kind == VARIANT) {
-            const Record *r = record_of(i->at->type);
+        if (i->data.variant) {
+            const Record *r = record_of(i->type);
             uint64_t tag = 0;
-            if (tag_bits(r, i->at->value.variant->index, &tag)) {
+            if (tag_bits(r, i->data.variant->index, &tag)) {
                 load(e, (Operand){.type = primitive("u64"), .slot = SIZE_MAX, .value = tag});
                 store(e, i->dest, i->field, r->tag.offset, r->tag.width);
             }
         }
         for (size_t j = 0; j < i->arg_count; j++) {
-            copy_value(e, i, field_offset(i->at->type, field_start(i->at) + j), i->args[j]);
+            copy_value(e, i, field_offset(i->type, first_member(i) + j), i->args[j]);
         }
         break;
     }

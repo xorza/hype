@@ -74,10 +74,11 @@ static void roots(ImageData *data, const Mir *mir) {
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             if (i->kind == ADDRESS && i->args[0].slot == SIZE_MAX) {
-                include(data, i->data.constant, layout_of(i->args[0].type));
+                include(data, i->data.address.start, layout_of(i->args[0].type));
             }
-            if (i->kind == ERASE_TYPE && i->data.table) {
-                include(data, i->data.table->offset, table_layout(i->data.table->object));
+            if (i->kind == ERASE_TYPE && i->data.erased.table) {
+                include(data, i->data.erased.table->offset,
+                        table_layout(i->data.erased.table->object));
             }
             const size_t count = i->arg_count;
             for (size_t j = 0; j < count; j++) {

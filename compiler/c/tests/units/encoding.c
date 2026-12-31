@@ -53,21 +53,22 @@ static void with_constants(Tested *t, const char *type) {
     for (size_t i = 0; i < sizeof t->args / sizeof *t->args; i++) {
         t->args[i] = constant(type, 0);
     }
-    t->expr.node = &place;
+    t->at.node = &place;
     t->instruction.args = t->args;
-    t->instruction.at = &t->expr;
+    t->instruction.at = &t->at;
     t->instruction.dest = SIZE_MAX;
 }
-void tested_operator(Tested *t, InstructionKind kind, Tag op, const char *type) {
+void tested_operator(Tested *t, Tag op, const char *type) {
     const size_t count = op == V_NEG || op == V_NOT ? 1 : 2;
-    *t = (Tested){.instruction = {.kind = kind, .arg_count = count, .data.op = op},
-                  .expr = {.value.operation.op = FITS}};
+    *t = (Tested){.instruction = {.kind = CALCULATE, .arg_count = count, .data.op = op}};
     with_constants(t, type);
 }
 void tested_builtin(Tested *t, Builtin op, const char *from, const char *to) {
-    *t = (Tested){.instruction = {.kind = INTRINSIC, .arg_count = 1 + method_arity(op)},
-                  .to = primitive(to)};
-    t->expr = (Expr){.type = t->to, .value.operation = {.op = op, .target = &t->to}};
+    *t = (Tested){.to = primitive(to)};
+    t->instruction = (Instruction){.kind = INTRINSIC,
+                                   .type = t->to,
+                                   .arg_count = 1 + method_arity(op),
+                                   .data.builtin = {.op = op, .target = &t->to}};
     with_constants(t, from);
 }
 
@@ -81,11 +82,7 @@ static Instruction sample(Arena *arena, InstructionKind kind, size_t count, Type
 static Instruction moved(Arena *arena, Intrinsic op) {
     const Type element = *element_of(tested_numbers(arena));
     Instruction i = sample(arena, OFFSET, 2, reference_to(arena, RAW_PTR, element));
-    Function *callee = NEW(arena, Function, 1);
-    *callee = (Function){.intrinsic = op};
-    Expr *at = NEW(arena, Expr, 1);
-    *at = (Expr){.value.callee = callee};
-    i.at = at;
+    i.data.step = op;
     i.args[0].slot = i.args[1].slot = SIZE_MAX;
     return i;
 }
@@ -122,7 +119,7 @@ static Samples samples_for(Arena *arena, BasicBlock *target) {
         .external = called(arena, 2, 0, primitive("f64")),
         .method = called(arena, 1, 5, (Type){.kind = UNIT}),
     };
-    s.upcast.data.constant = 40;
+    s.upcast.data.link = 40;
     s.copy.dest = FAR;
     s.same_text.data.op = V_EQ;
     SwitchCase *cases = NEW(arena, SwitchCase, 2);

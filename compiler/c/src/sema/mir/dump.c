@@ -157,25 +157,25 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         break;
     case FUNCTION_REF:
         write_string(out, "extern fn ");
-        write_string(out, symbol_name(out->arena, i->at->value.callee, checked));
+        write_string(out, symbol_name(out->arena, i->data.function, checked));
         break;
     case COPY:
         value(out, i->args[0]);
         break;
     case ADDRESS:
-        write_string(out,
-                     i->args[0].slot != SIZE_MAX && i->at->type.kind == MUT_REF ? "&mut " : "&");
+        write_string(out, i->args[0].slot != SIZE_MAX && i->type.kind == MUT_REF ? "&mut " : "&");
         if (i->args[0].slot == SIZE_MAX) {
-            const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-            show_constant(out, dumped, (DataSource){.kind = GLOBAL_BYTES, .expr = value},
-                          i->data.constant, layout_of(i->args[0].type));
+            show_constant(out, dumped,
+                          (DataSource){.kind = GLOBAL_BYTES, .expr = i->data.address.of},
+                          i->data.address.start, layout_of(i->args[0].type));
         } else {
             slot(out, i->args[0].slot, i->args[0].field);
         }
         break;
     case UPCAST_TYPE:
-    case ERASE_TYPE:
-        if (i->at->kind == OWN) {
+    case ERASE_TYPE: {
+        const bool own = i->kind == ERASE_TYPE && i->data.erased.owned;
+        if (own) {
             write_string(out, "Own(");
             slot(out, i->args[0].slot, i->args[0].field);
         } else {
@@ -183,10 +183,10 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
             value(out, i->args[0]);
         }
         write_string(out, " as ");
-        if (i->at->kind == OWN) {
-            write_string(out, i->at->type.name);
+        if (own) {
+            write_string(out, i->type.name);
         } else {
-            const Type to = *element_of(i->at->type);
+            const Type to = *element_of(i->type);
             if (bound_if_any(to)) {
                 write_string(out, "dyn ");
                 write_string(out, bound_name(out->arena, object_bound(to)));
@@ -196,6 +196,7 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         }
         repeat(out, ')', 1);
         break;
+    }
     case MAKE_SLICE:
         write_string(out, "Parts(");
         value(out, i->args[0]);
@@ -208,12 +209,11 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
     case LENGTH:
     case DISCRIMINANT:
         if (i->kind == CAST) {
-            const Intrinsic op =
-                i->at->kind == CALL ? i->at->value.callee->intrinsic : NO_INTRINSIC;
-            write_string(out, i->at->kind == TO_POINTER ? "Pointer("
-                              : op == FROM_ADDRESS      ? "FromAddress("
-                              : op == PTR_ADDRESS       ? "Address("
-                                                        : "Cast(");
+            static const char *const names[] = {[CAST_SAME_BYTES] = "Cast(",
+                                                [CAST_TO_POINTER] = "Pointer(",
+                                                [CAST_TO_ADDRESS] = "Address(",
+                                                [CAST_FROM_ADDRESS] = "FromAddress("};
+            write_string(out, names[i->data.cast]);
         } else {
             write_string(out, i->kind == DISCRIMINANT ? "discriminant("
                               : i->kind == LENGTH     ? "Len("
@@ -223,13 +223,14 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         repeat(out, ')', 1);
         break;
     case ASSEMBLE: {
-        const Record *tuple = whole_record(i->at->type);
-        if ((i->at->type.kind == STRUCT_TYPE && i->at->kind != CLOSURE) || i->at->kind == VARIANT) {
-            write_string(out, i->at->type.name);
+        const Record *tuple = whole_record(i->type);
+        const Variant *variant = i->data.variant;
+        if ((i->type.kind == STRUCT_TYPE && !is_closure(i->type)) || variant) {
+            write_string(out, i->type.name);
         }
-        if (i->at->kind == VARIANT) {
+        if (variant) {
             repeat(out, '.', 1);
-            write_string(out, i->at->value.variant->name);
+            write_string(out, variant->name);
             if (!i->arg_count) {
                 break;
             }
@@ -240,7 +241,7 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
                 write_string(out, ", ");
             }
             if (tuple) {
-                write_string(out, tuple->members[field_start(i->at) + j].name);
+                write_string(out, tuple->members[first_member(i) + j].name);
                 write_string(out, ": ");
             }
             value(out, i->args[j]);
@@ -252,21 +253,21 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         write_string(out, "Repeat(");
         value(out, i->args[0]);
         write_string(out, " as ");
-        write_string(out, i->at->type.name);
+        write_string(out, i->type.name);
         repeat(out, ')', 1);
         break;
     case DYNAMIC_LAYOUT:
-        write_string(out, i->data.constant == TABLE_SIZE ? "SizeOfValue(" : "AlignOfValue(");
+        write_string(out, i->data.measured.word == TABLE_SIZE ? "SizeOfValue(" : "AlignOfValue(");
         value(out, i->args[0]);
         repeat(out, ')', 1);
         break;
     case QUERY_LAYOUT:
-        write_string(out, i->data.constant == TABLE_SIZE ? "SizeOf(" : "AlignOf(");
-        write_string(out, i->args[0].type.name);
+        write_string(out, i->data.measured.word == TABLE_SIZE ? "SizeOf(" : "AlignOf(");
+        write_string(out, i->data.measured.of->name);
         repeat(out, ')', 1);
         break;
     case OFFSET: {
-        const Intrinsic op = i->at->value.callee->intrinsic;
+        const Intrinsic op = i->data.step;
         write_string(out, op == PTR_DISTANCE ? "Distance(" : "Offset(");
         value(out, i->args[0]);
         write_string(out, op == PTR_ADD ? " + " : " - ");
@@ -285,13 +286,13 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         write_string(out, ")");
         break;
     case INTRINSIC: {
-        const Builtin op = i->at->value.operation.op;
+        const Builtin op = i->data.builtin.op;
         write_string(out, builtin_name(op));
         repeat(out, '(', 1);
         value(out, i->args[0]);
         if (op == EXACT || op == WRAPPING || op == FITS) {
             write_string(out, " to ");
-            write_string(out, converted_type(i->at).name);
+            write_string(out, converted_to(i).name);
         } else if (method_arity(op)) {
             write_string(out, ", ");
             value(out, i->args[1]);

@@ -83,7 +83,7 @@ static void assign(Keeping *k, const Instruction *i) {
         return;
     }
     if ((i->kind != ADDRESS && i->kind != COPY && i->kind != TO_SLICE &&
-         (i->kind != CAST || i->at->kind != TO_POINTER)) ||
+         (i->kind != CAST || i->data.cast != CAST_TO_POINTER)) ||
         from->slot == SIZE_MAX) {
         return;
     }
@@ -134,7 +134,7 @@ static void end(const Keeping *k, const Instruction *dead) {
 static bool makes_pointers(const Mir *mir) {
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == CAST && i->at->kind == TO_POINTER) {
+            if (i->kind == CAST && i->data.cast == CAST_TO_POINTER) {
                 return true;
             }
         }

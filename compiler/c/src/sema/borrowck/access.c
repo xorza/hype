@@ -81,11 +81,15 @@ static bool past_pointer(const Projection *path, size_t first) {
     }
     return false;
 }
+// What an `ADDRESS` lends, or the value that an `ERASE_TYPE` is given.
+static const Expr *lent_by(const Instruction *loan) {
+    return loan->kind == ADDRESS ? loan->data.address.of : loan->data.erased.owned;
+}
 // What is lent as the source writes it, where that is one line: the place shown under the error
 // has the rest.
 static const char *lent_name(const Loans *loans, const Instruction *loan) {
     const Local *local = loans->locals[loan->args[0].slot].local;
-    const Expr *of = loan->at->first;
+    const Expr *of = lent_by(loan);
     const char *name = of->kind == BOUND && local->name
                            ? local->name
                            : node_text(loans->arena, loans->syntax, of->node);
@@ -112,7 +116,7 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         }
     }
     Arena *arena = loans->arena;
-    const char *lent = loan->at->type.kind == MUT_REF ? " is lent as `&mut`" : " is lent";
+    const char *lent = loan->type.kind == MUT_REF ? " is lent as `&mut`" : " is lent";
     const char *start = combine(arena, lent_name(loans, loan), lent, "");
     diagnose(
         loans->syntax,
@@ -125,8 +129,8 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
 void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
     const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
-    const Expr *of = loan->at->first;
-    const char *name = loan->at->kind == OWN ? "this value" : lent_name(loans, loan);
+    const Expr *of = lent_by(loan);
+    const char *name = loan->kind == ERASE_TYPE ? "this value" : lent_name(loans, loan);
     const char *text =
         escape == OUTLIVES_CONSTANT
             ? combine(loans->arena, name,
@@ -149,7 +153,7 @@ void ended_value(const Loans *loans, const Instruction *loan, Escape escape, con
             (Note){.text = "a closure lives as long as the program where it captures nothing and "
                            "its function has no type parameter: another is bound first, as `let f "
                            "= |x: i32| x + n`, and is lent as `&f` or given as `f.move()`"};
-    } else if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
+    } else if (!local->name && loan->type.kind == SHARED_REF && !copyable(local->type) &&
                (base->kind == GLOBAL || promotable(of))) {
         why = NEW(loans->arena, Note, 1);
         *why = (Note){.text = combine(
@@ -224,14 +228,15 @@ static void access_place(Visit visit, size_t slot, const Projection *field, cons
                          Access how) {
     const Instruction *loan = visit.made;
     const Projection *lent = visit.loan->field;
+    const bool is_matched = loan->kind == ADDRESS && loan->data.address.is_matched;
     // Of what is matched, what leads to it stays too. What a pointer leads to is none of it.
     if (slot != loan->args[0].slot || !at ||
-        !overlaps(lent, field, loan->matched && how != DESTROY_VALUE ? MOVE_VALUE : how) ||
-        (loan->matched && past_pointer(field, length(lent)))) {
+        !overlaps(lent, field, is_matched && how != DESTROY_VALUE ? MOVE_VALUE : how) ||
+        (is_matched && past_pointer(field, length(lent)))) {
         return;
     }
     if ((how == READ || how == LEND || how == RESERVE) && loan->kind == ADDRESS &&
-        (loan->at->type.kind == SHARED_REF || (loan->at->value.reserved && !visit.activated))) {
+        (loan->type.kind == SHARED_REF || (loan->data.address.is_reserved && !visit.activated))) {
         return;
     }
     if (how == DESTROY_VALUE && !through_destructor(lent, field)) {
@@ -266,7 +271,7 @@ static bool check_point(Visit *v) {
         }
     } else if (v->point->destroying) {
         if (i->dest == lent) {
-            const Expr *end = i->args[0].source.use ? i->args[0].source.use : i->at;
+            const Expr *end = i->data.end ? i->data.end : i->at;
             access_place(*v, lent, i->field, end ? end->node : f->body->node, DESTROY_VALUE);
         }
     } else {
@@ -276,12 +281,12 @@ static bool check_point(Visit *v) {
                 continue;
             }
             if (i->kind == ADDRESS) {
-                const Access how = i->at->value.reserved         ? RESERVE
-                                   : i->at->type.kind == MUT_REF ? LEND_MUT
-                                                                 : LEND;
-                access_place(*v, lent, arg.field, i->at->first->node, how);
-            } else if (i->kind == ERASE_TYPE && i->at->kind == OWN) {
-                access_place(*v, lent, arg.field, i->at->first->node, MOVE_VALUE);
+                const Access how = i->data.address.is_reserved ? RESERVE
+                                   : i->type.kind == MUT_REF   ? LEND_MUT
+                                                               : LEND;
+                access_place(*v, lent, arg.field, lent_by(i)->node, how);
+            } else if (i->kind == ERASE_TYPE && i->data.erased.owned) {
+                access_place(*v, lent, arg.field, lent_by(i)->node, MOVE_VALUE);
             } else if (arg.source.use) {
                 const Access how = arg.moving ? MOVE_VALUE : READ;
                 access_place(*v, lent, arg.field, use_site(arg.source.use), how);
@@ -298,7 +303,7 @@ static bool check_point(Visit *v) {
                     v->activated = true;
                 } else if (reserved) {
                     access_place(*v, reserved->args[0].slot, reserved->args[0].field,
-                                 reserved->at->first->node, LEND_MUT);
+                                 lent_by(reserved)->node, LEND_MUT);
                 }
             }
         }

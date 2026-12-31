@@ -20,7 +20,7 @@ bool holds_room(const Mir *mir) {
     }
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == QUERY_LAYOUT && names_room(i->args[0].type)) {
+            if (i->kind == QUERY_LAYOUT && names_room(*i->data.measured.of)) {
                 return true;
             }
         }
@@ -80,14 +80,14 @@ void require_layouts(Function *f) {
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             require_path(f, i->field);
-            const size_t count = operand_count(i);
-            for (size_t j = 0; j < count; ++j) {
+            if (i->kind == QUERY_LAYOUT) {
+                require_layout(f, *i->data.measured.of);
+            }
+            for (size_t j = 0; j < i->arg_count; ++j) {
                 const Type type = i->args[j].type;
                 require_path(f, i->args[j].field);
-                if (i->kind == QUERY_LAYOUT) {
-                    require_layout(f, type);
-                } else if ((i->kind == OFFSET || i->kind == ERASE_TYPE) &&
-                           (pointer(type) || reference(type))) {
+                if ((i->kind == OFFSET || i->kind == ERASE_TYPE) &&
+                    (pointer(type) || reference(type))) {
                     require_layout(f, *element_of(type));
                 }
             }

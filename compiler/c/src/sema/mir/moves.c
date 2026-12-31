@@ -176,7 +176,8 @@ static void write_place(Scan *scan, const Instruction *i) {
     if (!local) {
         return;
     }
-    if (i->field && i->at && (i->at->kind == BINARY || i->field->kind == DEREF_PATH)) {
+    if (i->field && i->at &&
+        ((i->kind >= COPY && i->kind <= INVOKE) || i->field->kind == DEREF_PATH)) {
         Path *parent = find_path(local, i->field->parent).path;
         observe(scan, effect(scan, parent), (Read){.use = i->at});
     }
@@ -352,15 +353,15 @@ static void check_closing(Scan *scan) {
     for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
         const Drop *drop = &flow->drops[block->id];
         const Instruction *i = block->last;
-        if (i->kind != DESTROY || !i->args[0].source.use) {
+        if (i->kind != DESTROY || !i->data.end) {
             continue;
         }
-        const Type type = i->args[0].type;
+        const Type type = i->type;
         if (drop->at.exact ? !is_open(drop, drop->at.path, type)
                            : !must_close(type) || !may_drop(drop)) {
             continue;
         }
-        const Expr *end = i->args[0].source.use;
+        const Expr *end = i->data.end;
         const char *name = flow->locals[i->dest]->local->name;
         const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
         const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";

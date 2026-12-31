@@ -63,17 +63,14 @@ static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
     field.moving = value.moving;
     return field;
 }
-static Expr *loan_of(Builder *b, const Expr *site, Type type) {
-    Expr *place_expr = NEW(b->storage, Expr, 1);
-    *place_expr = *site;
-    return new_expr(b->storage, site->node, BORROW, type, place_expr);
-}
 static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
     source.moving = false;
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = loan_of(b, site, type),
+                          .at = site,
+                          .type = type,
                           .dest = dest,
-                          .args = (Operand[1]){source}});
+                          .args = (Operand[1]){source},
+                          .data.address.of = site});
 }
 static Operand matches_text(Builder *b, Operand value, const Expr *p) {
     Operand *args = NEW(b->storage, Operand, 2);
@@ -152,10 +149,11 @@ static void protect(Builder *b, Subject *s) {
     Operand held = s->value;
     held.moving = false;
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = loan_of(b, s->source, ty),
+                          .at = s->source,
+                          .type = ty,
                           .dest = s->loan.slot,
                           .args = (Operand[1]){held},
-                          .matched = true});
+                          .data.address = {.of = s->source, .is_matched = true}});
 }
 static void release(Builder *b, Subjects subjects) {
     for (size_t j = 0; j < subjects.count; ++j) {

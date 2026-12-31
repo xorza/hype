@@ -40,7 +40,7 @@ Instruction *emit(Builder *b, Instruction value) {
     }
     if (value.dest == SIZE_MAX && value.kind >= COPY && value.kind <= INVOKE) {
         assert(value.at);
-        value.dest = local(b, value.at->type, NULL);
+        value.dest = local(b, written_type(&value), NULL);
     }
     Instruction *i = make_instruction(b->storage, b->block, value);
     if (i->kind >= INVOKE) {
@@ -84,11 +84,12 @@ void destroy(Builder *b, Operand target, const Expr *end) {
     b->mir->has_moves = true;
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = DESTROY,
-                          .args = (Operand[1]){{.type = target.type, .source.use = end}},
+                          .type = target.type,
                           .dest = target.slot,
                           .field = target.field,
                           .target = next,
-                          .at = target.source.use});
+                          .at = target.source.use,
+                          .data.end = end});
     place(b, next);
 }
 static void end_local(Builder *b, const Local *l, const Expr *end) {
@@ -146,14 +147,12 @@ static const Binding *place_binding(const Expr *e) {
 static Operand named_data(Builder *b, const Expr *e) {
     const Type ref = reference_to(b->checked->program->arena, SHARED_REF, e->type);
     size_t slot = local(b, ref, NULL);
-    Expr *address = NEW(b->storage, Expr, 1);
-    *address = *e;
-    address->type = ref;
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = address,
+                          .at = e,
                           .dest = slot,
+                          .type = ref,
                           .args = (Operand[1]){{.type = e->type, .slot = SIZE_MAX}},
-                          .data.constant = e->named->offset});
+                          .data.address = {.of = e, .start = e->named->offset}});
     Operand stored = pointed_to(b->storage, (Operand){.type = ref, .slot = slot});
     return stored;
 }
@@ -478,7 +477,7 @@ Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op)
     value = arg;
     for (size_t i = 0; late && i < arity; i++, value = value->next) {
         if (value->kind == BORROW && value->value.reserved && late_place(value->first)) {
-            args[i] = lend_place(b, value, reach_place(b, &late[i], MUT_REF, true));
+            args[i] = lend_place(b, value, value->type, reach_place(b, &late[i], MUT_REF, true));
         }
     }
     return args;
@@ -769,11 +768,11 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     const Member *to = record_of(expr->type)->members;
     Operand *args = NEW(b->storage, Operand, 2);
     args[0] = (Operand){.type = to[0].type, .slot = local(b, to[0].type, NULL)};
-    const Expr *cast = new_expr(b->storage, expr->node, expr->kind, to[0].type, NULL);
     Operand pointer_value = project(b->storage, whole, &from[0]);
     pointer_value.moving = false;
     emit(b, (Instruction){.kind = expr->kind == ERASE ? ERASE_TYPE : TO_SLICE,
-                          .at = cast,
+                          .at = expr,
+                          .type = to[0].type,
                           .args = (Operand[1]){pointer_value},
                           .dest = args[0].slot});
     args[1] = (Operand){.type = to[1].type, .slot = local(b, to[1].type, NULL), .moving = true};
@@ -782,8 +781,12 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     emit(b, (Instruction){
                 .kind = COPY, .at = expr, .args = (Operand[1]){alloc}, .dest = args[1].slot});
     emit(b, (Instruction){.kind = DEINIT, .dest = whole.slot, .at = expr});
-    const Expr *box = new_expr(b->storage, expr->node, STRUCT, expr->type, NULL);
-    emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .arg_count = 2, .dest = dest});
+    emit(b, (Instruction){.kind = ASSEMBLE,
+                          .at = expr,
+                          .type = expr->type,
+                          .args = args,
+                          .arg_count = 2,
+                          .dest = dest});
 }
 // Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
 // its value on each way to where it is read. The result is read by nothing in the body.
@@ -871,13 +874,17 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
         }
         return;
     }
-    call_item(b, expr, args, arity, dest);
+    call_item(b, expr, expr->value.callee, args, arity, dest);
 }
-void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t dest) {
+void call_item(Builder *b, const Expr *call, Function *callee, Operand *args, size_t arity,
+               size_t dest) {
     const bool value = call->kind == CALL_FN;
     const CallKind kind = !value                                      ? CALL_DIRECT
                           : call->first->type.kind == EXTERN_FUNCTION ? CALL_ADDRESS
                                                                       : CALL_VALUE;
+    // What a `with` put in force was held to answer there.
+    const Expr *of = call->first;
+    const bool is_answered = of && of->kind == BINDING && of->value.binding->effect;
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = dest,
@@ -886,7 +893,8 @@ void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t
                           .at = call,
                           .arg_count = arity,
                           .data.call = {.kind = kind,
-                                        .callee = call->value.callee,
+                                        .is_answered = is_answered,
+                                        .callee = callee,
                                         .method_slot = kind == CALL_VALUE ? TABLE_METHODS : 0}});
     place(b, next);
     if (call->type.kind == NEVER) {
@@ -897,7 +905,13 @@ void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t
 static void lower_builtin(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     Operand inputs[3] = {{.slot = SIZE_MAX}, {.slot = SIZE_MAX}, {.slot = SIZE_MAX}};
-    Instruction op = {.kind = INTRINSIC, .at = expr, .dest = dest, .args = inputs};
+    Instruction op = {
+        .kind = INTRINSIC,
+        .at = expr,
+        .type = expr->type,
+        .dest = dest,
+        .args = inputs,
+        .data.builtin = {.op = expr->value.operation.op, .target = expr->value.operation.target}};
     Evaluation plan = evaluation(arg);
     inputs[0] = capture(b, arg, &plan);
     if (arg->next) {
@@ -965,27 +979,32 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
     if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
         const Type ref = reference_to(b->checked->program->arena, MUT_REF, arg->type);
         const size_t ptr = local(b, ref, NULL);
-        const Expr *at =
-            new_expr(b->storage, arg->node, BORROW,
-                     reference_to(b->checked->program->arena, SHARED_REF, arg->type), expr->first);
-        emit(b, (Instruction){.kind = ADDRESS,
-                              .at = at,
-                              .dest = ptr,
-                              .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
-                              .data.constant = promote(b->checked, arg)});
+        emit(b,
+             (Instruction){.kind = ADDRESS,
+                           .at = arg,
+                           .type = reference_to(b->checked->program->arena, SHARED_REF, arg->type),
+                           .dest = ptr,
+                           .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
+                           .data.address = {.of = arg, .start = promote(b->checked, arg)}});
         source = pointed_to(b->storage, (Operand){.slot = ptr, .type = ref});
     } else if (expr->kind == OWN && arg->kind == TAKE) {
         source = in_temp(b, arg);
     } else {
         source = operand(b, arg);
     }
-    emit(b, (Instruction){.kind = (expr->kind == ERASE || expr->kind == OWN) ? ERASE_TYPE
-                                  : expr->kind == UNMARK                     ? COPY
-                                  : expr->kind == UNSIZE                     ? TO_SLICE
-                                                                             : CAST,
-                          .args = (Operand[1]){source},
-                          .dest = dest,
-                          .at = expr});
+    Instruction cast = {.at = expr, .type = expr->type, .dest = dest, .args = (Operand[1]){source}};
+    if (expr->kind == ERASE || expr->kind == OWN) {
+        cast.kind = ERASE_TYPE;
+        cast.data.erased.owned = expr->kind == OWN ? arg : NULL;
+    } else if (expr->kind == UNMARK) {
+        cast.kind = COPY;
+    } else if (expr->kind == UNSIZE) {
+        cast.kind = TO_SLICE;
+    } else {
+        cast.kind = CAST;
+        cast.data.cast = expr->kind == TO_POINTER ? CAST_TO_POINTER : CAST_SAME_BYTES;
+    }
+    emit(b, cast);
 }
 
 static void lower_parts(Builder *b, const Expr *expr, size_t dest) {
@@ -998,33 +1017,48 @@ static void lower_parts(Builder *b, const Expr *expr, size_t dest) {
         args[item->label ? item->label->index - field_start(expr) : index++] =
             capture(b, item, &plan);
     }
-    emit(b, (Instruction){
-                .kind = ASSEMBLE, .at = expr, .args = args, .arg_count = count, .dest = dest});
+    emit(b, (Instruction){.kind = ASSEMBLE,
+                          .at = expr,
+                          .type = expr->type,
+                          .args = args,
+                          .arg_count = count,
+                          .dest = dest,
+                          .data.variant = expr->kind == VARIANT ? expr->value.variant : NULL});
 }
 
+// Lends `of`, which `borrow` does as the source has it, as `type`: a `&mut` may be lent as a `&`.
+static void lend_to(Builder *b, const Expr *borrow, Type type, Operand of, size_t dest) {
+    of.moving = false;
+    const bool is_reserved = type.kind == MUT_REF && borrow->value.reserved;
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .at = borrow,
+                          .type = type,
+                          .dest = dest,
+                          .args = (Operand[1]){of},
+                          .data.address = {.of = borrow->first, .is_reserved = is_reserved}});
+}
 static void lower_borrow(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     if ((arg->kind == CLOSURE || (expr->type.kind == SHARED_REF && copyable(arg->type))) &&
         promotable(arg)) {
         emit(b, (Instruction){.kind = ADDRESS,
                               .at = expr,
+                              .type = expr->type,
                               .dest = dest,
                               .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
-                              .data.constant = promote(b->checked, arg)});
+                              .data.address = {.of = arg, .start = promote(b->checked, arg)}});
         return;
     }
     Operand of = arg->kind == GLOBAL || arg->kind == BINDING || arg->kind == PROJECT ||
                          arg->kind == DEREF || arg->kind == INDEX || arg->kind == SLICE
                      ? operand(b, arg)
                      : in_temp(b, arg);
-    of.moving = false;
-    emit(b, (Instruction){.kind = ADDRESS, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+    lend_to(b, expr, expr->type, of, dest);
 }
-Operand lend_place(Builder *b, const Expr *borrow, Operand of) {
-    const size_t slot = local(b, borrow->type, NULL);
-    of.moving = false;
-    emit(b, (Instruction){.kind = ADDRESS, .at = borrow, .dest = slot, .args = (Operand[1]){of}});
-    return (Operand){.type = borrow->type, .slot = slot, .moving = !copyable(borrow->type)};
+Operand lend_place(Builder *b, const Expr *borrow, Type type, Operand of) {
+    const size_t slot = local(b, type, NULL);
+    lend_to(b, borrow, type, of, slot);
+    return (Operand){.type = type, .slot = slot, .moving = !copyable(type)};
 }
 void into(Builder *b, const Expr *expr, size_t dest) {
     // What is wrong was told of, and its body is not lowered.
@@ -1038,7 +1072,11 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         lower_block(b, expr, dest);
         break;
     case FUNCTION_ADDRESS:
-        emit(b, (Instruction){.kind = FUNCTION_REF, .at = expr, .dest = dest});
+        emit(b, (Instruction){.kind = FUNCTION_REF,
+                              .at = expr,
+                              .type = expr->type,
+                              .dest = dest,
+                              .data.function = expr->value.callee});
         break;
     case CALL_FN:
     case CALL:

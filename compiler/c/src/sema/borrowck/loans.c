@@ -135,7 +135,7 @@ static void borrow_place(Loans *loans, Point *point) {
     const Projection *field = arg.field;
     for (const Projection *p = arg.field; p; p = p->parent) {
         if (p->kind == DEREF_PATH && pointer(p->container)) {
-            if (!i->matched) {
+            if (!i->data.address.is_matched) {
                 return;
             }
             field = p->parent;
@@ -145,7 +145,7 @@ static void borrow_place(Loans *loans, Point *point) {
     *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point, .field = field};
     *loans->tail = loan;
     loans->tail = &loan->next;
-    if (i->kind == ADDRESS && i->at->value.reserved) {
+    if (i->kind == ADDRESS && i->data.address.is_reserved) {
         loans->locals[i->dest].reserved = i;
     }
     add_constraint(loans, &loan->lifetime, dest(loans, i, 0), i);
@@ -176,7 +176,7 @@ const Function *function_inside(Type type) {
 static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
     const size_t count = region_count(arg.type);
     const bool borrowed = i->kind == ADDRESS || i->kind == MAKE_SLICE;
-    const bool mutable_borrow = borrowed && i->at->type.kind == MUT_REF;
+    const bool mutable_borrow = borrowed && i->type.kind == MUT_REF;
     const size_t offset = borrowed ? 1U : 0U;
     for (size_t j = 0; j < count; ++j) {
         const bool invariant = mutable_borrow || region_info(arg.type, j).invariant;
@@ -209,7 +209,7 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
 }
 
 static void field_values(Loans *loans, const Instruction *i) {
-    const Type type = i->at->type;
+    const Type type = i->type;
     const size_t inputs = i->arg_count;
     for (size_t n = 0; n < inputs; ++n) {
         const Operand arg = i->args[n];
@@ -218,12 +218,12 @@ static void field_values(Loans *loans, const Instruction *i) {
         }
         const size_t regions = region_count(arg.type);
         for (size_t j = 0; j < regions; ++j) {
-            const Projection part = {
-                .kind = FIELD_PATH,
-                .parent = i->field,
-                .container = type,
-                .member =
-                    record_if_any(type) ? &record_of(type)->members[field_start(i->at) + n] : NULL};
+            const Projection part = {.kind = FIELD_PATH,
+                                     .parent = i->field,
+                                     .container = type,
+                                     .member = record_if_any(type)
+                                                   ? &record_of(type)->members[first_member(i) + n]
+                                                   : NULL};
             Lifetime *into =
                 record_if_any(type) ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
             relate(loans, argument_lifetime(loans, arg, j), into,
@@ -243,7 +243,7 @@ static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegio
     if (region.kind == CAPTURED_REGION) {
         return argument_lifetime(loans, i->args[0], captured + region.position);
     }
-    const Function *fn = function_inside(i->at->type);
+    const Function *fn = function_inside(i->type);
     size_t nth = 0;
     while (fn->given[nth] != region.position) {
         ++nth;
@@ -271,11 +271,11 @@ static void tie_given(Loans *loans, const Instruction *i, const Function *closur
 static void erase(Loans *loans, Point *point) {
     const Instruction *i = point->instruction;
     const Operand arg = i->args[0];
-    const bool own = i->at->kind == OWN;
-    if (own && !promotable(i->at->first)) {
+    const Expr *owned = i->data.erased.owned;
+    if (owned && !promotable(owned)) {
         borrow_place(loans, point);
     }
-    const Type type = i->at->type;
+    const Type type = i->type;
     const size_t count = region_count(type);
     const size_t start = reference(type) ? 1U : 0U;
     const Function *fn = function_inside(type);
@@ -305,7 +305,7 @@ static void erase(Loans *loans, Point *point) {
         Lifetime *from = argument_lifetime(loans, arg, k);
         const bool apart = closure || (reference(arg.type) && !k);
         const size_t end = apart && asked > start + 1 ? start + 1 : asked;
-        for (size_t j = own ? 1U : 0U; j < end; ++j) {
+        for (size_t j = owned ? 1U : 0U; j < end; ++j) {
             add_constraint(loans, from, dest(loans, i, j), i);
         }
     }
@@ -340,12 +340,11 @@ static void constrain(Loans *loans, Point *point) {
         flow_value(loans, i, i->args[0]);
     } else if (i->kind == ERASE_TYPE) {
         erase(loans, point);
-    } else if (i->kind == COPY && i->at && i->at->kind == UNMARK &&
-               region_count(i->args[0].type) != region_count(i->at->type) &&
-               function_inside(i->at->type)) {
-        narrowed(loans, i, i->at->type);
+    } else if (i->kind == COPY && region_count(i->args[0].type) != region_count(i->type) &&
+               function_inside(i->type)) {
+        narrowed(loans, i, i->type);
     } else if (i->kind == CAST) {
-        const Type to = i->at->type;
+        const Type to = i->type;
         if (pointer(to) && reference(i->args[0].type)) {
             const size_t count = region_count(to);
             for (size_t j = 0; j < count; ++j) {

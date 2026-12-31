@@ -221,7 +221,7 @@ static bool runs_in_compiler(const Function *f) {
     }
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == QUERY_LAYOUT && incomplete_layout(i->args[0].type)) {
+            if (i->kind == QUERY_LAYOUT && incomplete_layout(*i->data.measured.of)) {
                 return false;
             }
         }
@@ -244,6 +244,7 @@ static void reach_call(Reach *r, Function *caller, Instruction *at) {
             pending_bodies(checked, *pending);
         }
         call->callee = callee;
+        at->type = callee->result;
     }
     request(r, caller, callee, at);
 }
@@ -295,7 +296,7 @@ static void reach_body(Reach *r, Function *caller, Arena *storage) {
                 r->broken = true;
             } else if (i->kind == FUNCTION_REF) {
                 // What is given it calls it, as the system does a callback.
-                request(r, caller, i->at->value.callee, i);
+                request(r, caller, i->data.function, i);
             }
         }
     }

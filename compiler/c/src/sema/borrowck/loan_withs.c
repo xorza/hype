@@ -123,9 +123,7 @@ static void direct(Withs *w, const Instruction *i) {
     const Invocation *call = &i->data.call;
     const Function *f = call->callee;
     if (operation(f)) {
-        // What a `with` put in force was held to answer there.
-        const Expr *of = i->at->first;
-        if (of && of->kind == BINDING && of->value.binding->effect) {
+        if (call->is_answered) {
             return;
         }
         const Trait *effect = is_effect(f->trait) ? f->trait : f->implementation->header.trait;
@@ -168,7 +166,7 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
     // A parameter supplied by a type argument shares a region with the writer.
     // Every other argument is chosen independently by the caller.
     loans->at = taken;
-    const Type type = taken->at->type;
+    const Type type = taken->type;
     const Function *signature = function_inside(type);
     assert(signature);
     const size_t given = region_count(signature->result) + position;
@@ -209,7 +207,7 @@ static void needs_declaration(Withs *w, const ClosureUse *use) {
 
 static void closure(Withs *w, const Instruction *i) {
     const bool made = i->kind == ASSEMBLE;
-    Type type = made ? i->at->type : i->args[0].type;
+    Type type = made ? i->type : i->args[0].type;
     if (!made && (reference(type) || pointer(type))) {
         type = *element_of(type);
     }
@@ -339,7 +337,7 @@ static void through_parameters(Withs *w, const Outside *o) {
                 continue;
             }
             loans->at = i;
-            const size_t count = region_count(i->at->type);
+            const size_t count = region_count(i->type);
             for (size_t j = 0; j < count; ++j) {
                 Lifetime *hidden = place_lifetime(loans, i->dest, i->field, j);
                 if (hidden && hidden != &loans->constant) {
@@ -361,7 +359,7 @@ const ClosureUse *check_withs(Loans *loans) {
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             loans->at = i;
-            if (i->kind == INVOKE && i->at && (i->at->kind == CALL || i->at->kind == CALL_FN)) {
+            if (i->kind == INVOKE) {
                 direct(&w, i);
             } else if ((i->kind == ASSEMBLE || i->kind == ERASE_TYPE) && i->dest != SIZE_MAX) {
                 closure(&w, i);

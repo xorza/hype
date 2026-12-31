@@ -183,8 +183,8 @@ void liveness(Loans *loans, const Drop *drops) {
         Region *region = &loans->regions[b->id];
         // The last use of a loan may be an implicit destructor. A drop after a move only reads the
         // place on paths where some part of it still has a value.
-        region->destroying = b->last->kind == DESTROY && may_destroy(b->last->args[0].type) &&
-                             may_drop(&drops[b->id]);
+        region->destroying =
+            b->last->kind == DESTROY && may_destroy(b->last->type) && may_drop(&drops[b->id]);
         uses(loans, region, b, &f, read, written);
         for (size_t j = 0; j < successor_count(b->last); ++j) {
             add(&f.scratch, &f.before[successor(b->last, j)->id], b->id);

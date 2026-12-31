@@ -617,7 +617,7 @@ void lay_out_frames(Checked *checked) {
         for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
             for (const Instruction *i = b->first; i; i = i->next) {
                 if (i->kind == QUERY_LAYOUT) {
-                    (void)settle(&frames, i->args[0].type);
+                    (void)settle(&frames, *i->data.measured.of);
                 }
             }
         }

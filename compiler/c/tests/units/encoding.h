@@ -20,13 +20,12 @@ enum { NEAR = 0, FAR = 1, FRAME_SIZE = 8192 };
 
 typedef struct {
     Instruction instruction;
-    Expr expr;
+    Expr at;
     Type to;
     Operand args[3];
 } Tested;
-// An operator of two constants of a type. Of the kind INTRINSIC, what it checks clears a register
-// where it fails, as in a conversion that may.
-void tested_operator(Tested *t, InstructionKind kind, Tag op, const char *type);
+// An operator of two constants of a type.
+void tested_operator(Tested *t, Tag op, const char *type);
 void tested_builtin(Tested *t, Builtin op, const char *from, const char *to);
 Operand constant(const char *type, uint64_t value);
 // Three arrays of 1024 bytes.

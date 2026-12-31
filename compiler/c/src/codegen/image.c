@@ -346,7 +346,7 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
             for (const Instruction *op = b->first; op; op = op->next) {
-                const VTable *table = op->kind == ERASE_TYPE ? op->data.table : NULL;
+                const VTable *table = op->kind == ERASE_TYPE ? op->data.erased.table : NULL;
                 // `reach_program` makes it for each body that is reached.
                 assert(table || op->kind != ERASE_TYPE);
                 if (!table && op->kind != FUNCTION_REF &&
@@ -356,7 +356,7 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
                 const size_t end = table ? table->count : 1;
                 for (size_t k = table ? first_method(checked) : 0; k < end; k++) {
                     const Function *called = table                      ? table->methods[k]
-                                             : op->kind == FUNCTION_REF ? op->at->value.callee
+                                             : op->kind == FUNCTION_REF ? op->data.function
                                                                         : op->data.call.callee;
                     if (!called || called->index >= checked->count ||
                         (called->body && !called->mir)) {

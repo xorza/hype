@@ -66,54 +66,50 @@ static Function *called(const Instance *in, Function *f) {
 }
 // A generic body reads an associated constant through a place. Even a scalar
 // needs an address when the parameters become concrete.
-static void put_constant(const Instance *in, Instruction *i, Expr *at) {
+static void put_constant(const Instance *in, Instruction *i) {
+    const Expr *of = i->data.address.of;
     Function *f = in->function;
     Checker c = {.arena = in->arena,
                  .checked = f->module->scope->checked,
                  .function = f,
                  .module = f->module,
                  .syntax = f->module->syntax};
-    const Function *from = at->named->function;
+    const Function *from = of->named->function;
     Generics args = substitute_arguments(in->arena, f->generics, from->generics);
-    Expr *value = constant_instance(&c, at->node, from->origin, args);
+    Expr *value = constant_instance(&c, of->node, from->origin, args);
     if (!value->named || !value->named->value) {
         f->invalid = true;
         return;
     }
-    *at = (Expr){.node = at->node, .kind = BORROW, .first = value, .type = at->type};
-    i->data.constant = promote(c.checked, value);
+    i->data.address.of = value;
+    i->data.address.start = promote(c.checked, value);
 }
 static Instruction *instruction(const Instance *in, const Instruction *source) {
     Instruction *i = NEW(in->storage, Instruction, 1);
     *i = *source;
-    const bool constant =
-        i->kind == ADDRESS && i->at && i->at->kind == GLOBAL && !i->at->named->value;
-    if (i->at && (constant || depends_on_arguments(i->at->type))) {
-        Expr *at = NEW(in->storage, Expr, 1);
-        *at = *source->at;
-        at->type = substitute(in->arena, in->function->generics, at->type);
-        i->at = at;
-        if (constant) {
-            put_constant(in, i, at);
-        }
-    }
+    i->type = substitute(in->arena, in->function->generics, source->type);
     i->field = projected(in, source->field);
-    if (i->kind == INVOKE) {
-        i->data.call.callee = called(in, source->data.call.callee);
-    }
-    if (source->args) {
-        const size_t count = operand_count(source);
-        i->args = NEW(in->storage, Operand, count);
-        for (size_t j = 0; j < count; ++j) {
+    if (source->arg_count) {
+        i->args = NEW(in->storage, Operand, source->arg_count);
+        for (size_t j = 0; j < source->arg_count; ++j) {
             i->args[j] = argument(in, source->args[j]);
         }
     }
-    if (i->kind == DYNAMIC_LAYOUT) {
+    if (i->kind == ADDRESS) {
+        const Expr *of = i->data.address.of;
+        if (of && of->kind == GLOBAL && !of->named->value) {
+            put_constant(in, i);
+        }
+    } else if (i->kind == DYNAMIC_LAYOUT) {
         measure_pointee(i);
-    }
-    if (i->kind == INVOKE && i->data.call.kind != CALL_DIRECT) {
+    } else if (i->kind == QUERY_LAYOUT) {
+        Type *of = NEW(in->storage, Type, 1);
+        *of = substitute(in->arena, in->function->generics, *source->data.measured.of);
+        i->data.measured.of = of;
+    } else if (i->kind == INVOKE && i->data.call.kind == CALL_DIRECT) {
+        i->data.call.callee = called(in, source->data.call.callee);
+    } else if (i->kind == INVOKE) {
         assert(call_by_value(i));
-        assert(i->args);
         const Type receiver = i->args[0].type;
         i->data.call.callee =
             reference(receiver) ? signature_of(*element_of(receiver)) : signature_of(receiver);
@@ -173,8 +169,8 @@ bool holds_too_large(const Mir *mir) {
     }
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            if ((i->kind == QUERY_LAYOUT || i->kind == DYNAMIC_LAYOUT) &&
-                oversized(i->args[0].type.nested)) {
+            if ((i->kind == QUERY_LAYOUT && oversized(i->data.measured.of->nested)) ||
+                (i->kind == DYNAMIC_LAYOUT && oversized(i->args[0].type.nested))) {
                 return true;
             }
         }

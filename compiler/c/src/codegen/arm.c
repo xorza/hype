@@ -4,7 +4,6 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
-#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
@@ -13,7 +12,6 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
-#include "sema/value/builtin.h"
 #include "sema/value/integer.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -131,7 +129,7 @@ static void require_equal(Arm *a, const char *message) {
 }
 
 void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
-    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
+    if (a->is_asked) {
         // csel w8, wzr, w8, condition clears the result on any failed check.
         inst(a, 0x1a8803e8U | ((unsigned)condition << 12U));
         return;
@@ -268,7 +266,7 @@ static void store(Arm *a, const Instruction *i, size_t offset, size_t size) {
     }
 }
 static void store_result(Arm *a, const Instruction *i) {
-    store(a, i, 0, layout_of(written_type(i)).size);
+    store(a, i, 0, layout_of(i->type).size);
 }
 
 // X9 holds the destination and X10 the source, which are read again as they are written where the
@@ -543,7 +541,7 @@ static void emit(Arm *a, const Instruction *i) {
         copy_value(a, i, 0, i->args[0]);
         break;
     case REPEAT_VALUE: {
-        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->at->type).size;
+        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->type).size;
         if (i->dest != SIZE_MAX && total) {
             copy_value(a, i, 0, i->args[0]);
             if (total > size) {
@@ -564,7 +562,7 @@ static void emit(Arm *a, const Instruction *i) {
             arm_operand_address(a, i->args[0]);
             inst(a, 0xf9400520);
             if (query.kind == TABLE_LAYOUT) {
-                inst(a, 0xf9400000U | ((uint32_t)i->data.constant << 10U));
+                inst(a, 0xf9400000U | ((uint32_t)i->data.measured.word << 10U));
             } else if (query.bytes != 1) {
                 immediate(a, 1, query.bytes);
                 inst(a, 0x9b017c00);
@@ -574,13 +572,13 @@ static void emit(Arm *a, const Instruction *i) {
         break;
     }
     case FUNCTION_REF:
-        if (external_function(i->at->value.callee)) {
+        if (external_function(i->data.function)) {
             fix(a, (ArmFix){.kind = ADDRESS_FIX,
                             .base = &a->imports,
-                            .offset = placed(a->external[i->at->value.callee->index]) * 8});
+                            .offset = placed(a->external[i->data.function->index]) * 8});
             inst(a, 0xf9400000);
         } else {
-            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = &a->entries[i->at->value.callee->index]});
+            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = &a->entries[i->data.function->index]});
         }
         store_result(a, i);
         break;
@@ -589,7 +587,7 @@ static void emit(Arm *a, const Instruction *i) {
         store_result(a, i);
         break;
     case OFFSET: {
-        const Intrinsic op = i->at->value.callee->intrinsic;
+        const Intrinsic op = i->data.step;
         arm_load(a, 1, i->args[1]);
         arm_load(a, 0, i->args[0]);
         immediate(a, 2, layout_of(*element_of(i->args[0].type)).size);
@@ -612,20 +610,20 @@ static void emit(Arm *a, const Instruction *i) {
         store(a, i, 0, 8);
         arm_operand_address(a, i->args[0]);
         inst(a, 0xf940052a);
-        immediate(a, 12, i->data.constant);
+        immediate(a, 12, i->data.link);
         inst(a, 0xf86c694c);
         inst(a, 0x8b0c0140);
         store(a, i, 8, 8);
         break;
     case ERASE_TYPE:
-        if (i->at->kind == OWN) {
+        if (i->data.erased.owned) {
             arm_operand_address(a, i->args[0]);
             inst(a, 0xaa0903e0);
         } else {
             arm_load(a, 0, i->args[0]);
         }
         store(a, i, 0, 8);
-        data_address(a, i->data.table->offset);
+        data_address(a, i->data.erased.table->offset);
         inst(a, 0xaa0903e0);
         store(a, i, 8, 8);
         break;
@@ -641,7 +639,7 @@ static void emit(Arm *a, const Instruction *i) {
             store(a, i, 8, 8);
         }
         if (i->args[0].slot == SIZE_MAX) {
-            data_address(a, i->data.constant);
+            data_address(a, i->data.address.start);
         } else {
             address(a, i->args[0].slot, i->args[0].field);
         }
@@ -649,16 +647,16 @@ static void emit(Arm *a, const Instruction *i) {
         store(a, i, 0, 8);
         break;
     case ASSEMBLE:
-        if (i->at->kind == VARIANT) {
-            const Record *r = record_of(i->at->type);
+        if (i->data.variant) {
+            const Record *r = record_of(i->type);
             uint64_t tag = 0;
-            if (tag_bits(r, i->at->value.variant->index, &tag)) {
+            if (tag_bits(r, i->data.variant->index, &tag)) {
                 immediate(a, 0, tag);
                 store(a, i, r->tag.offset, r->tag.width);
             }
         }
         for (size_t k = 0; k < i->arg_count; ++k) {
-            copy_value(a, i, field_offset(i->at->type, field_start(i->at) + k), i->args[k]);
+            copy_value(a, i, field_offset(i->type, first_member(i) + k), i->args[k]);
         }
         break;
     case DISCRIMINANT: {
