@@ -63,7 +63,7 @@ comptime LIKELY_GROWTH_MAX = 32_usize
 
 comptime LARGEST: usize = !0_usize
 
-impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
+impl<S: Stages, A: Alloc> Unpacking<S, A> {
     pub fn new(alloc: A, stages: S) -> Unpacking<S, A> {
         Unpacking(
             stages: stages.move(),

@@ -38,7 +38,7 @@ pub struct Component<A: Alloc = Heap> {
 
 pub comptime UNSENT = 255_u8
 
-impl<A: Alloc + Copy> Frame<A> {
+impl<A: Alloc> Frame<A> {
     /// How many units stand across and down.
     pub fn units(self: &Self) -> (across: usize, down: usize) {
         (
@@ -89,7 +89,7 @@ impl<A: Alloc + Copy> Frame<A> {
     }
 }
 
-impl<A: Alloc + Copy> Component<A> {
+impl<A: Alloc> Component<A> {
     pub fn new(alloc: A, id: u8, across: u32, down: u32, table: u8) -> Component<A> {
         Component(
             id:,

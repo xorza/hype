@@ -603,7 +603,7 @@ impl Connection {
 
     /// The certificates that the other side showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc + Copy>(
+    export fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {

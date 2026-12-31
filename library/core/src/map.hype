@@ -48,7 +48,7 @@ comptime PLACES_MIN = 8_usize
 comptime BLOCK = 512_usize
 comptime LOST = "a place of a map says an entry that is none"
 
-impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
+impl<K: Hash + Eq, V, A: Alloc> Map<K, V, A> {
     export fn new(alloc: A) -> Map<K, V, A> {
         Map(
             entries: Vec.new(alloc),
@@ -170,7 +170,7 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
     }
 }
 
-impl<K, V, A: Alloc + Copy> Map<K, V, A> {
+impl<K, V, A: Alloc> Map<K, V, A> {
     export fn len(self: &Self) -> usize {
         self.len
     }
@@ -397,14 +397,14 @@ impl<@unsized K: Hash + Eq, A: Alloc> KeyOf<Box<K, A>> for K {
 }
 
 /// Maps are equal where each key of one is in the other with an equal value, whatever their order.
-impl<K: Hash + Eq, V: Eq, A: Alloc + Copy> Eq for Map<K, V, A> {
+impl<K: Hash + Eq, V: Eq, A: Alloc> Eq for Map<K, V, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.len == other.len && self.iter().all(|(key:, value:)| other.get(key) == Some(value))
     }
 }
 
 /// `{"a": 1, "b": 2}`, in the order the keys came in.
-impl<K: Show, V: Show, A: Alloc + Copy> Show for Map<K, V, A> {
+impl<K: Show, V: Show, A: Alloc> Show for Map<K, V, A> {
     fn show(self: &Self, out: &mut Writer) {
         out.put("{")
         for (at:, item: (key:, value:)) in self.iter().enumerate() {
@@ -505,7 +505,7 @@ impl<K, V> DoubleEndedIterator for IterMut<K, V> {
     }
 }
 
-impl<K, V, A: Alloc + Copy> IntoIterator for &Map<K, V, A> {
+impl<K, V, A: Alloc> IntoIterator for &Map<K, V, A> {
     type IntoIter = Iter<K, V>
 
     fn into_iter(self: Self) -> Iter<K, V> {
@@ -513,7 +513,7 @@ impl<K, V, A: Alloc + Copy> IntoIterator for &Map<K, V, A> {
     }
 }
 
-impl<K, V, A: Alloc + Copy> IntoIterator for &mut Map<K, V, A> {
+impl<K, V, A: Alloc> IntoIterator for &mut Map<K, V, A> {
     type IntoIter = IterMut<K, V>
 
     fn into_iter(self: Self) -> IterMut<K, V> {
@@ -522,7 +522,7 @@ impl<K, V, A: Alloc + Copy> IntoIterator for &mut Map<K, V, A> {
 }
 
 /// Each key and its value given away, in the order the keys came in.
-impl<K, V, A: Alloc + Copy> IntoIterator for Map<K, V, A> {
+impl<K, V, A: Alloc> IntoIterator for Map<K, V, A> {
     type IntoIter = Drain<K, V, A>
 
     fn into_iter(self: Self) -> Drain<K, V, A> {

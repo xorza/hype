@@ -33,9 +33,9 @@ Ok(()) }
 fn of_wrong() -> Result<(), OutOfMemory> { let b: Missing = Box.new(never(), It(x: 1))?
 Ok(()) }
 
-fn kept(b: Box<It, Arena<Heap>>) { take(b) }
+fn kept(b: Box<It, &Arena>) { take(b) }
 
-fn given(b: Box<It, Arena<Heap>>) { let c: Box<dyn Told> = b.move() }
+fn given(b: Box<It, &Arena>) { let c: Box<dyn Told> = b.move() }
 
 fn of_one(b: Box<It>) { take(b) }
 

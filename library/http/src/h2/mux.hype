@@ -518,7 +518,7 @@ impl Mux {
         self.transport.peer()
     }
 
-    pub fn peer_certificates<A: Alloc + Copy>(
+    pub fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {

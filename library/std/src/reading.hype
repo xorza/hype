@@ -21,7 +21,7 @@ pub fn all_bytes<A: Alloc>(
     expected: u64,
     read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
 ) -> Result<Vec<u8, A>, IoError> {
-    mut bytes = Vec<u8, A>.new(alloc.move())
+    mut bytes = Vec<u8, A>.new(alloc)
     // Those after `len` are zeros to read into.
     mut len = 0_usize
     mut more = MORE_MIN
@@ -51,7 +51,7 @@ pub fn all_text<A: Alloc>(
     expected: u64,
     read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
 ) -> Result<String<A>, IoError> {
-    match String.from_bytes(all_bytes(alloc.move(), expected, read)?) {
+    match String.from_bytes(all_bytes(alloc, expected, read)?) {
         Some(text) => Ok(text.move()),
         None => fail .NotUtf8,
     }

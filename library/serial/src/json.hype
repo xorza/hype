@@ -38,7 +38,7 @@ impl From<OutOfMemory> for WriteError {
     }
 }
 
-export fn write<T: Encode, A: Alloc + Copy>(
+export fn write<T: Encode, A: Alloc>(
     alloc: A,
     value: &T,
     layout: Layout,
@@ -49,7 +49,7 @@ export fn write<T: Encode, A: Alloc + Copy>(
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
-export fn write_to<T: Encode, A: Alloc + Copy>(
+export fn write_to<T: Encode, A: Alloc>(
     alloc: A,
     value: &T,
     layout: Layout,

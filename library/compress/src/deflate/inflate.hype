@@ -102,7 +102,7 @@ impl Bits {
 comptime INPUT_MIN = 24_usize
 pub comptime ROOM_MIN = 288_usize
 
-impl<A: Alloc + Copy> Inflate<A> {
+impl<A: Alloc> Inflate<A> {
     pub fn new(alloc: A) -> Result<Inflate<A>, OutOfMemory> {
         Ok(
             Inflate(

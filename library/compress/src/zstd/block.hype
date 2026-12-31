@@ -142,7 +142,7 @@ impl Table {
 @derive(Copy)
 struct Literals { is_own: bool, start: usize, len: usize, past: usize }
 
-impl<A: Alloc + Copy> Memory<A> {
+impl<A: Alloc> Memory<A> {
     pub fn new(alloc: A) -> Result<Memory<A>, OutOfMemory> {
         Ok(
             Memory(

@@ -62,7 +62,7 @@ impl<T, A: Alloc> Channel<T, A> {
     /// One that holds `length` values. Where that is 0 a value goes from a task to a task, each of which
     /// waits for the other.
     export fn new(alloc: A, length: usize) -> Result<Channel<T, A>, OutOfMemory> {
-        mut values = Vec<Option<T>, A>.new(alloc.move())
+        mut values = Vec<Option<T>, A>.new(alloc)
         values.reserve(length)?
         for _ in 0..length {
             values.push(None)?

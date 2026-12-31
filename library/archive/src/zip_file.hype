@@ -28,7 +28,7 @@ enum Unpacker<A: Alloc = Heap> {
     Zstd(unpacker: zstd.Unpacker<A>),
 }
 
-impl<A: Alloc + Copy> ZipFile<A> {
+impl<A: Alloc> ZipFile<A> {
     pub fn new(
         alloc: A,
         listed: &Listed,

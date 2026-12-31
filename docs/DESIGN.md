@@ -248,7 +248,8 @@ export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> Result<String<A>, OutOfM
   - Refused: `&dyn Alloc`, as C++'s [`std::pmr`](https://en.cppreference.com/w/cpp/memory/polymorphic_allocator), 16 bytes in each container and an indirect call at each allocation; one choice for a program, as Rust's [`#[global_allocator]`](https://doc.rust-lang.org/std/alloc/index.html), by which a test chooses for no call of its own.
 - **The allocator is part of the container's type**: `Vec<T>` is on the heap, `Vec<T, &Arena>` on an arena. So the compiler stops a container from outliving its arena.
 - `Heap` takes zero bytes, so a heap container stores nothing for it. An arena container stores a reference.
-- Memory is allocated through `&arena`, as several containers live on one arena. Allocators are written in unsafe code.
+- **An allocator is `Copy`, by `trait Alloc: Copy`, and a copy is the same allocator**, so `A: Alloc` is all that a type with several containers asks. One with a state of its own implements `Alloc` for the reference to it, `impl Alloc for &Arena`, and is given as `&arena`. As in C++, whose [`Allocator`](https://en.cppreference.com/w/cpp/named_req/Allocator) is copied and equals its copies, and in Zig, which passes one by value. Allocators are written in unsafe code.
+  - Cost: no container owns its arena.
 
 **Where there is no more memory**
 

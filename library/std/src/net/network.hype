@@ -134,7 +134,7 @@ pub enum Answer<T> {
     NotBefore(ns: i64),
 }
 
-impl<A: Alloc + Copy> Network<A> {
+impl<A: Alloc> Network<A> {
     pub fn new(alloc: A, weather: Weather) -> Network<A> {
         assert(weather.delay_max.ns >= 0)
         Network(
@@ -678,7 +678,7 @@ impl<A: Alloc + Copy> Network<A> {
     }
 }
 
-fn kind_of<A: Alloc + Copy>(socket: &Option<Box<Socket<A>, A>>) -> Option<&Kind<A>> {
+fn kind_of<A: Alloc>(socket: &Option<Box<Socket<A>, A>>) -> Option<&Kind<A>> {
     match socket {
         Some(socket) => Some(&socket.kind),
         None => None,
@@ -690,7 +690,7 @@ fn takes(at: Address, to: Address) -> bool {
     at.port == to.port && (at.ip == to.ip || at.ip.is_any() && (at.ip is .V6(_) || to.ip is .V4(_)))
 }
 
-impl<A: Alloc + Copy> Stream<A> {
+impl<A: Alloc> Stream<A> {
     fn new(alloc: A, peer: usize, is_of_path: bool) -> Result<Stream<A>, OutOfMemory> {
         mut stream = Stream(
             peer: Some(peer),

@@ -15,7 +15,7 @@ comptime NOBODY = 256_usize
 /// As long as a code may be before it is made to fit: of 257 symbols each is beside all that are rarer.
 comptime LONGEST = 256_usize
 
-impl<A: Alloc + Copy> MadeCodes<A> {
+impl<A: Alloc> MadeCodes<A> {
     /// By how often each of the 256 symbols comes.
     pub fn new(alloc: A, times: &Array<u64, 256>) -> Result<MadeCodes<A>, OutOfMemory> {
         let lens = lens_of(times)

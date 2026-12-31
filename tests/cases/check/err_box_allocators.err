@@ -7,12 +7,12 @@ fn beside_wrong() -> Result<(), OutOfMemory> { missing(Box.new(never(), It(x: 1)
 src/main.hype:30:51: error: `Missing` is not declared
 fn of_wrong() -> Result<(), OutOfMemory> { let b: Missing = Box.new(never(), It(x: 1))?
                                                   ^^^^^^^
-src/main.hype:33:41: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
-fn kept(b: Box<It, Arena<Heap>>) { take(b) }
-                                        ^
-src/main.hype:35:60: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
-fn given(b: Box<It, Arena<Heap>>) { let c: Box<dyn Told> = b.move() }
-                                                           ^
+src/main.hype:33:36: error: expected `Box<dyn Told, Heap>`, found `Box<It, &Arena<Heap>>`
+fn kept(b: Box<It, &Arena>) { take(b) }
+                                   ^
+src/main.hype:35:55: error: expected `Box<dyn Told, Heap>`, found `Box<It, &Arena<Heap>>`
+fn given(b: Box<It, &Arena>) { let c: Box<dyn Told> = b.move() }
+                                                      ^
 src/main.hype:37:30: error: `Box<It, Heap>` is not copyable: `.move()` gives it away
 fn of_one(b: Box<It>) { take(b) }
                              ^

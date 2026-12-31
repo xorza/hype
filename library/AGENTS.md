@@ -12,7 +12,7 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
   - Cost: a `_` arm in each `match` outside.
 - **Each effect of `std` that a test takes the place of has an implementation for that, exported beside it**, as `SetClock`, `GivenEnv`, `SeededRandom`, `KeptLog` and `World`, so no package writes its own. One that a test makes to answer from a script of its own stays with the test.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case of `tests/cases/run/`, which every compiler is held to and the interpreter runs too.
-- **What allocates takes any allocator**, by the [design](../docs/DESIGN.md#allocators): `A: Alloc`, and `A: Alloc + Copy` where what it fills has several containers. What it only reads may lie on another, `entry: &Entry<B>`. On the `Heap` alone is what cannot be asked for elsewhere:
+- **What allocates takes any allocator**, by the [design](../docs/DESIGN.md#allocators): `A: Alloc`. What it only reads may lie on another, `entry: &Entry<B>`. On the `Heap` alone is what cannot be asked for elsewhere:
   - What hands its heap on to an operation of an effect or to a function of a `dyn`, whose table has one function for every type, as `Tasks.each`, `Net.connect`, `TempFolder` and `Session`.
   - What a derived trait reads into a type of the program's, by `Decode` or `Args`. That type names its allocator itself, so the trait would need it as a type parameter, in each derive and each bound of every program.
   - What a connection of `tls` or `http` holds, as `tls` [keeps to its source](#what-is-translated), which has no allocator of its caller's. What they hand to the caller lies on any.

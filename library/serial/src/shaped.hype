@@ -273,7 +273,7 @@ impl<T: Shaped, B: Alloc> Shaped for Deque<T, B> {
     }
 }
 
-impl<T: Shaped + Hash + Eq, B: Alloc + Copy> Shaped for Set<T, B> {
+impl<T: Shaped + Hash + Eq, B: Alloc> Shaped for Set<T, B> {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         let of = T.shape(to)?
         to.list(of)
@@ -294,7 +294,7 @@ impl<T: Shaped, N: usize> Shaped for Array<T, N> {
     }
 }
 
-impl<K: Shaped + Hash + Eq, V: Shaped, B: Alloc + Copy> Shaped for Map<K, V, B> {
+impl<K: Shaped + Hash + Eq, V: Shaped, B: Alloc> Shaped for Map<K, V, B> {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         let key = K.shape(to)?
         let value = V.shape(to)?
@@ -302,7 +302,7 @@ impl<K: Shaped + Hash + Eq, V: Shaped, B: Alloc + Copy> Shaped for Map<K, V, B> 
     }
 }
 
-impl<K: Shaped + Ord, V: Shaped, B: Alloc + Copy> Shaped for OrderedMap<K, V, B> {
+impl<K: Shaped + Ord, V: Shaped, B: Alloc> Shaped for OrderedMap<K, V, B> {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
         let key = K.shape(to)?
         let value = V.shape(to)?

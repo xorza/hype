@@ -202,14 +202,14 @@ impl Fs {
     export fn read_all<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<Vec<u8, A>, IoError> {
         let file = File.open(path, .Read)?
         defer file.move().close()
-        file.read_all(alloc.move())
+        file.read_all(alloc)
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<String<A>, IoError> {
         let file = File.open(path, .Read)?
         defer file.move().close()
-        file.read_text(alloc.move())
+        file.read_text(alloc)
     }
 
     /// Has the file at `path` hold `bytes` alone, and makes it where there is none. Where it fails the file may hold a part of them, and
@@ -294,12 +294,12 @@ impl File {
 
     /// The bytes from where the file was read to, to its end.
     export fn read_all<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError> {
-        all_bytes(alloc.move(), self.fs.size_of(self.number), |into| self.read(into))
+        all_bytes(alloc, self.fs.size_of(self.number), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<String<A>, IoError> {
-        all_text(alloc.move(), self.fs.size_of(self.number), |into| self.read(into))
+        all_text(alloc, self.fs.size_of(self.number), |into| self.read(into))
     }
 
     /// Writes every byte.

@@ -45,7 +45,7 @@ unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Leases<
 unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Send for Lease<T, A> { }
 unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Lease<T, A> { }
 
-impl<@must_close T, A: Alloc + Copy> Leases<T, A> {
+impl<@must_close T, A: Alloc> Leases<T, A> {
     /// None yet, and `count_max` at the most.
     export fn new(alloc: A, count_max: usize) -> Leases<T, A> {
         Leases(alloc:, count_max:, places: Mutex.new(Places(list: Vec.new(alloc), free_count: 0)))
@@ -136,7 +136,7 @@ impl<@must_close T, A: Alloc + Copy> Leases<T, A> {
     }
 }
 
-impl<@must_close T, A: Alloc + Copy> Lease<T, A> {
+impl<@must_close T, A: Alloc> Lease<T, A> {
     export fn value(self: &Self) -> &T {
         unsafe { &(*self.place).value }
     }
@@ -172,7 +172,7 @@ impl<@must_close T, A: Alloc + Copy> Lease<T, A> {
 }
 
 /// The value of a place that is in the list no more, whose memory is given back.
-unsafe fn ended<@must_close T, A: Alloc + Copy>(alloc: A, place: *mut Place<T>) -> T {
+unsafe fn ended<@must_close T, A: Alloc>(alloc: A, place: *mut Place<T>) -> T {
     unsafe {
         let Place(value:, ..) = place.read()
         alloc.free(place.cast(), size_of<Place<T>>(), align_of<Place<T>>())

@@ -14,7 +14,7 @@ pub struct Chains<A: Alloc = Heap> {
     pub known: usize,
 }
 
-impl<A: Alloc + Copy> Chains<A> {
+impl<A: Alloc> Chains<A> {
     /// For `len` bytes, by up to so many bits of a hash and of a window. It takes no more memory than has something in it.
     pub fn new(
         alloc: A,

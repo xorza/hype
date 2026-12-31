@@ -63,7 +63,7 @@ export struct ZipWriter<A: Alloc = Heap> {
     names: Set<String<A>, A>,
 }
 
-impl<A: Alloc + Copy> ZipWriter<A> {
+impl<A: Alloc> ZipWriter<A> {
     export fn new(alloc: A, method: ZipMethod) -> ZipWriter<A> {
         ZipWriter(
             alloc:,

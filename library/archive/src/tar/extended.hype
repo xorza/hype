@@ -14,7 +14,7 @@ pub struct Extended<A: Alloc = Heap> {
     pub modified: Option<Time>,
 }
 
-impl<A: Alloc + Copy> Extended<A> {
+impl<A: Alloc> Extended<A> {
     pub fn new() -> Extended<A> {
         Extended(name: None, link: None, size: None, modified: None)
     }
@@ -69,7 +69,7 @@ impl<A: Alloc + Copy> Extended<A> {
 }
 
 /// Puts a line behind `out`, which starts with how long it is, these digits too.
-pub fn write_line<A: Alloc + Copy>(
+pub fn write_line<A: Alloc>(
     out: &mut Vec<u8, A>,
     alloc: A,
     key: &Str,

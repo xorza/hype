@@ -11,7 +11,7 @@ use jpeg.writer.write_file
 use read_limits.ReadLimits
 
 /// The picture of a file, gray or in color. Its samples are those that libjpeg-turbo gives by its defaults, to the bit. One that Exif says was turned is turned back.
-export fn read<A: Alloc + Copy>(
+export fn read<A: Alloc>(
     alloc: A,
     bytes: &[u8],
     limits: ReadLimits,
@@ -31,7 +31,7 @@ export fn read<A: Alloc + Copy>(
 
 /// The file of a picture, of a quality from 1 to 100, any other of which is a panic. 75 is usual for the web, and from 90 on the colors are as fine as the brightness. Only a picture with an alpha that nothing
 /// shows through has a file, of 16 bits the 8 upper ones count, and gray is written as such. The same picture gives the same bytes everywhere.
-export fn write<A: Alloc + Copy, B: Alloc + Copy>(
+export fn write<A: Alloc, B: Alloc>(
     alloc: A,
     image: &Image<B>,
     quality: u8,
@@ -39,7 +39,7 @@ export fn write<A: Alloc + Copy, B: Alloc + Copy>(
     write_file(alloc, image, quality)
 }
 
-fn samples_of<A: Alloc + Copy>(
+fn samples_of<A: Alloc>(
     alloc: A,
     frame: &Frame<A>,
     is_rgb: bool,

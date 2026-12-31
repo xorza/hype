@@ -41,7 +41,7 @@ comptime LOWER: Array<u8, 32> = [
 ]
 
 impl Widening {
-    fn of<A: Alloc + Copy>(frame: &Frame<A>, part: &Component<A>) -> Widening {
+    fn of<A: Alloc>(frame: &Frame<A>, part: &Component<A>) -> Widening {
         let across = usize.from(frame.across / part.across)
         let down = usize.from(frame.down / part.down)
         // As narrow as this there is no sample between two others.
@@ -60,7 +60,7 @@ impl Widening {
     }
 }
 
-impl<A: Alloc + Copy> Widener<A> {
+impl<A: Alloc> Widener<A> {
     pub fn new(alloc: A, frame: &Frame<A>, part: &Component<A>) -> Result<Widener<A>, OutOfMemory> {
         Ok(
             Widener(
@@ -156,7 +156,7 @@ fn sixteen(bytes: &[u8]) -> Sixteen {
 }
 
 /// The samples of a row, without those that fill its last block.
-fn line<A: Alloc + Copy>(part: &Component<A>, y: usize) -> &[u8] {
+fn line<A: Alloc>(part: &Component<A>, y: usize) -> &[u8] {
     let start = y * part.blocks_across * 8
     &part.samples.as_slice()[start..start + part.width]
 }

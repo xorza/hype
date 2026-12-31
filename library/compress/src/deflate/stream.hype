@@ -60,7 +60,7 @@ fn first(format: Format) -> Stage {
     }
 }
 
-impl<A: Alloc + Copy> Stream<A> {
+impl<A: Alloc> Stream<A> {
     pub fn new(alloc: A, format: Format) -> Result<Stream<A>, OutOfMemory> {
         Ok(
             Stream(
@@ -85,7 +85,7 @@ impl<A: Alloc + Copy> Stream<A> {
     }
 }
 
-impl<A: Alloc + Copy> Stages for Stream<A> {
+impl<A: Alloc> Stages for Stream<A> {
     fn run(
         self: &mut Self,
         input: &[u8],

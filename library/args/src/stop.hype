@@ -43,7 +43,7 @@ impl Stop {
             },
             .Wrong(error:, command:) => {
                 let text = String.from(
-                    alloc.move(),
+                    alloc,
                     "${error_label()}: ${error}\nfor more: ${command} --help\n",
                 )?
                 Out.write_error(text.as_str().as_bytes()) catch _ { return Ok(1) }

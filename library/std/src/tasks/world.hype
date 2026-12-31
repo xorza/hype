@@ -79,7 +79,7 @@ impl Weather {
     )
 }
 
-impl<A: Alloc + Copy> World<A> {
+impl<A: Alloc> World<A> {
     export fn new(alloc: A, weather: Weather) -> World<A> {
         World(
             now_ns: Atomic.new(0),

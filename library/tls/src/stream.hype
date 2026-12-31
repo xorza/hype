@@ -175,7 +175,7 @@ impl TlsStream {
     }
 
     /// The DNS name by which the client asked for the server, at either end, or `None` where it asked for none, as for an address.
-    export fn server_name<A: Alloc + Copy>(
+    export fn server_name<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Option<String<A>>, OutOfMemory> {
@@ -194,7 +194,7 @@ impl TlsStream {
 
     /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates<A: Alloc + Copy>(
+    export fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {
@@ -202,10 +202,7 @@ impl TlsStream {
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
-    export fn protocol<A: Alloc + Copy>(
-        self: &Self,
-        alloc: A,
-    ) -> Result<Option<String<A>>, OutOfMemory> {
+    export fn protocol<A: Alloc>(self: &Self, alloc: A) -> Result<Option<String<A>>, OutOfMemory> {
         self.core.lock(|core| {
             Ok(match core.common_state.protocol() {
                 Some(name) => Some(String.from(alloc, name)?),

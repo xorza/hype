@@ -16,13 +16,13 @@ use std.time.Time
 /// Of two fields of one name the inner stands, as the one of the record itself before that of a `Log.under` around it.
 export struct JsonForm<A: Alloc = Heap> { alloc: A }
 
-impl<A: Alloc + Copy> JsonForm<A> {
+impl<A: Alloc> JsonForm<A> {
     export fn new(alloc: A) -> JsonForm<A> {
         JsonForm(alloc:)
     }
 }
 
-impl<A: Alloc + Copy + Send + Sync> LogForm for JsonForm<A> {
+impl<A: Alloc + Send + Sync> LogForm for JsonForm<A> {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
         match line_of(self.alloc, time, record) {
             Ok(line) => out.put(&line),
@@ -34,11 +34,7 @@ impl<A: Alloc + Copy + Send + Sync> LogForm for JsonForm<A> {
     }
 }
 
-fn line_of<A: Alloc + Copy>(
-    alloc: A,
-    time: Time,
-    record: &Record,
-) -> Result<String<A>, WriteError> {
+fn line_of<A: Alloc>(alloc: A, time: Time, record: &Record) -> Result<String<A>, WriteError> {
     let line = Line(
         time: String.from(alloc, time)?,
         level: String.from(alloc, record.level)?,
@@ -59,7 +55,7 @@ impl<A: Alloc> Encode for Line<A> { }
 
 pub struct LineFields<A: Alloc = Heap> { pub alloc: A, pub of: &dyn Fields }
 
-impl<A: Alloc + Copy> LineFields<A> {
+impl<A: Alloc> LineFields<A> {
     /// Writes a value as the text that it shows.
     fn shown<S: Sink>(self: &Self, value: &dyn Show, to: &mut S) {
         match String.from(self.alloc, value) {
@@ -80,7 +76,7 @@ impl<A: Alloc + Copy> LineFields<A> {
     }
 }
 
-impl<A: Alloc + Copy> Encode for LineFields<A> {
+impl<A: Alloc> Encode for LineFields<A> {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         mut len = 0_usize
         mut at = 0_usize

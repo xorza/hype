@@ -65,7 +65,7 @@ enum Slot<T> {
     Retired,
 }
 
-impl<T, A: Alloc + Copy> SlotMap<T, A> {
+impl<T, A: Alloc> SlotMap<T, A> {
     export fn new(alloc: A) -> SlotMap<T, A> {
         SlotMap(slots: Runs.new(alloc), taken: Runs.new(alloc), free: 0, len: 0)
     }
@@ -345,7 +345,7 @@ impl<T, A: Alloc> Iterator for IterMut<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> IntoIterator for &SlotMap<T, A> {
+impl<T, A: Alloc> IntoIterator for &SlotMap<T, A> {
     type IntoIter = Iter<T, A>
 
     fn into_iter(self: Self) -> Iter<T, A> {
@@ -353,7 +353,7 @@ impl<T, A: Alloc + Copy> IntoIterator for &SlotMap<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> IntoIterator for &mut SlotMap<T, A> {
+impl<T, A: Alloc> IntoIterator for &mut SlotMap<T, A> {
     type IntoIter = IterMut<T, A>
 
     fn into_iter(self: Self) -> IterMut<T, A> {
@@ -362,7 +362,7 @@ impl<T, A: Alloc + Copy> IntoIterator for &mut SlotMap<T, A> {
 }
 
 /// Each value given away, with the id it had.
-impl<T, A: Alloc + Copy> IntoIterator for SlotMap<T, A> {
+impl<T, A: Alloc> IntoIterator for SlotMap<T, A> {
     type IntoIter = Drain<T, A>
 
     fn into_iter(self: Self) -> Drain<T, A> {
@@ -371,9 +371,9 @@ impl<T, A: Alloc + Copy> IntoIterator for SlotMap<T, A> {
 }
 
 /// The values of a map given away.
-export struct Drain<T, A: Alloc + Copy> { map: SlotMap<T, A>, walk: Walk<T> }
+export struct Drain<T, A: Alloc> { map: SlotMap<T, A>, walk: Walk<T> }
 
-impl<T, A: Alloc + Copy> Iterator for Drain<T, A> {
+impl<T, A: Alloc> Iterator for Drain<T, A> {
     type Item = (id: Id<T>, value: T)
 
     fn next(self: &mut Self) -> Option<(id: Id<T>, value: T)> {
@@ -391,7 +391,7 @@ impl<T, A: Alloc + Copy> Iterator for Drain<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> Index<Id<T>> for SlotMap<T, A> {
+impl<T, A: Alloc> Index<Id<T>> for SlotMap<T, A> {
     type Output = T
 
     fn index(self: &Self, id: Id<T>) -> &T {
@@ -399,7 +399,7 @@ impl<T, A: Alloc + Copy> Index<Id<T>> for SlotMap<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> IndexMut<Id<T>> for SlotMap<T, A> {
+impl<T, A: Alloc> IndexMut<Id<T>> for SlotMap<T, A> {
     fn index_mut(self: &mut Self, id: Id<T>) -> &mut T {
         self.get_mut(id) else { panic("the value of ${id} is gone") }
     }

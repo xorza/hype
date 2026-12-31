@@ -90,7 +90,7 @@ unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
 
 impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
     export fn new(alloc: A) -> OrderedMap<K, V, A> {
-        OrderedMap(root: None, len: 0, alloc: alloc.move())
+        OrderedMap(root: None, len: 0, alloc:)
     }
 
     /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept.

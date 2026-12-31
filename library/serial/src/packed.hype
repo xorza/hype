@@ -27,7 +27,7 @@ use packed.byte_sink.ByteSink
 use packed.byte_source.ByteSource
 use read_error.ReadError
 
-export fn write<T: Encode, A: Alloc + Copy>(
+export fn write<T: Encode, A: Alloc>(
     alloc: A,
     value: &T,
     lists: Lists,
@@ -38,7 +38,7 @@ export fn write<T: Encode, A: Alloc + Copy>(
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was. `alloc` is for columns alone.
-export fn write_to<T: Encode, A: Alloc + Copy>(
+export fn write_to<T: Encode, A: Alloc>(
     alloc: A,
     value: &T,
     lists: Lists,

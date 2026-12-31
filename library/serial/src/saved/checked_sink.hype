@@ -35,7 +35,7 @@ struct Open {
     count: usize,
 }
 
-impl<A: Alloc + Copy> CheckedSink<A> {
+impl<A: Alloc> CheckedSink<A> {
     /// Writes after what is in `out`, `stated` first, which is `schema` as bytes.
     pub fn new(
         alloc: A,
@@ -68,7 +68,7 @@ impl<A: Alloc + Copy> CheckedSink<A> {
     }
 }
 
-impl<A: Alloc + Copy> Checked<A> {
+impl<A: Alloc> Checked<A> {
     fn finish(self: &Self) {
         self.hold_written()
         if !self.open.is_empty() {
@@ -244,7 +244,7 @@ impl<A: Alloc + Copy> Checked<A> {
     }
 }
 
-impl<A: Alloc + Copy> Sink for CheckedSink<A> {
+impl<A: Alloc> Sink for CheckedSink<A> {
     fn boolean(self: &mut Self, value: bool) {
         if self.shape.as_mut() is Some(shape) {
             shape.plain(.Bool)

@@ -30,7 +30,7 @@ fn weights() -> Array<State, 12> {
 }
 
 impl Codes {
-    pub fn new<A: Alloc + Copy>(alloc: A) -> Result<Box<Codes, A>, OutOfMemory> {
+    pub fn new<A: Alloc>(alloc: A) -> Result<Box<Codes, A>, OutOfMemory> {
         Box.new(
             alloc,
             Codes(

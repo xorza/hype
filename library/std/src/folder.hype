@@ -52,7 +52,7 @@ struct Place { variable: &Str, inner: &Str }
 impl Folder {
     /// The path of this user's folder for what `program` keeps, which no other program is given. `program` is one name, the same on
     /// every system. Nothing is made there: `Fs.make_folders` stands before the first write.
-    export fn of<A: Alloc + Copy>{Env}(
+    export fn of<A: Alloc>{Env}(
         self: Self,
         alloc: A,
         program: &Str,
@@ -123,7 +123,7 @@ impl Folder {
     }
 }
 
-fn below<A: Alloc + Copy>{Env}(
+fn below<A: Alloc>{Env}(
     alloc: A,
     place: Place,
     program: &Str,

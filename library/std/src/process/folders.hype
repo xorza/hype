@@ -4,7 +4,7 @@ use core.alloc.Alloc
 
 /// The folders of a list whose parts `part` separates, an empty one passed over. Where that is the `;` of Windows, quotes
 /// around a part keep it from ending one and are none of it.
-pub fn folders_of<A: Alloc + Copy>(
+pub fn folders_of<A: Alloc>(
     alloc: A,
     list: &Str,
     part: u8,

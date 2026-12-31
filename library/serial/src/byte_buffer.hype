@@ -20,7 +20,7 @@ pub struct ByteBuffer<A: Alloc = Heap> {
     is_short: bool,
 }
 
-impl<A: Alloc + Copy> ByteBuffer<A> {
+impl<A: Alloc> ByteBuffer<A> {
     pub fn new(alloc: A) -> ByteBuffer<A> {
         ByteBuffer.after(Vec.new(alloc))
     }

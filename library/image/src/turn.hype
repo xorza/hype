@@ -74,7 +74,7 @@ impl Turn {
     }
 
     /// The upright picture of one of this size, with so many numbers a pixel.
-    pub fn back<T: Copy, A: Alloc + Copy>(
+    pub fn back<T: Copy, A: Alloc>(
         self: Self,
         alloc: A,
         samples: Vec<T, A>,
@@ -98,7 +98,7 @@ impl Turn {
     }
 
     /// The same of `COUNT` numbers a pixel, block by block: where the rows are columns, one row takes a pixel of every row there is, more than a cache keeps.
-    fn turned<COUNT: usize, T: Copy, A: Alloc + Copy>(
+    fn turned<COUNT: usize, T: Copy, A: Alloc>(
         self: Self,
         alloc: A,
         samples: &[T],

@@ -31,7 +31,7 @@ fn way_of(effort: Effort) -> Way {
     }
 }
 
-pub fn pack<A: Alloc + Copy>(
+pub fn pack<A: Alloc>(
     alloc: A,
     format: Format,
     bytes: &[u8],
@@ -90,7 +90,7 @@ pub fn pack<A: Alloc + Copy>(
     Ok(writer.move().into_bytes())
 }
 
-fn deflate<A: Alloc + Copy>(
+fn deflate<A: Alloc>(
     alloc: A,
     writer: &mut BitWriter<A>,
     bytes: &[u8],
@@ -148,10 +148,7 @@ fn deflate<A: Alloc + Copy>(
 }
 
 /// What literals take, if these bytes are all of them. One that is not among them takes what the rarest may.
-fn prices_of<A: Alloc + Copy>(
-    lengths: &mut CodeLengths<A>,
-    bytes: &[u8],
-) -> Result<Prices, OutOfMemory> {
+fn prices_of<A: Alloc>(lengths: &mut CodeLengths<A>, bytes: &[u8]) -> Result<Prices, OutOfMemory> {
     mut counts = Array<u32, 256>.filled(0)
     for byte in bytes {
         counts[usize.from(*byte)] += 1

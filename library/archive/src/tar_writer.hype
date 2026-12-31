@@ -18,7 +18,7 @@ export struct TarWriter<A: Alloc = Heap> {
 comptime NAME_MAX: usize = 100
 comptime NUMBER_MAX: u64 = (1 << 33) - 1
 
-impl<A: Alloc + Copy> TarWriter<A> {
+impl<A: Alloc> TarWriter<A> {
     export fn new(alloc: A) -> TarWriter<A> {
         TarWriter(alloc:, out: Vec.new(alloc), left: 0, filling: 0)
     }
@@ -144,7 +144,7 @@ impl<A: Alloc + Copy> TarWriter<A> {
 }
 
 /// What a head has no room for, in the order that Python has.
-pub fn lines_of<A: Alloc + Copy>(
+pub fn lines_of<A: Alloc>(
     alloc: A,
     name: &Str,
     link: &Str,
@@ -177,7 +177,7 @@ fn fits(name: &Str) -> bool {
 }
 
 /// As much of a name as a head has room for, for who does not read the lines before it.
-fn cut<A: Alloc + Copy>(alloc: A, name: &Str) -> Result<Vec<u8, A>, OutOfMemory> {
+fn cut<A: Alloc>(alloc: A, name: &Str) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
     for each in name.chars() {
         if out.len() == NAME_MAX {
@@ -189,7 +189,7 @@ fn cut<A: Alloc + Copy>(alloc: A, name: &Str) -> Result<Vec<u8, A>, OutOfMemory>
 }
 
 /// Since 1970, with as many digits behind the `.` as say something.
-fn seconds<A: Alloc + Copy>(alloc: A, time: Time) -> Result<String<A>, OutOfMemory> {
+fn seconds<A: Alloc>(alloc: A, time: Time) -> Result<String<A>, OutOfMemory> {
     // A part of a second counts away from zero on both sides.
     let is_before = time.unix_s() < 0
     let has_part = time.ns() > 0

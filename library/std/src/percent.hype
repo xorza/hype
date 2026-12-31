@@ -58,7 +58,7 @@ impl Show for Percent {
 /// error at the first of them.
 export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, TextError> {
     let bytes = text.as_bytes()
-    mut read = Vec<u8>.new(alloc.move())
+    mut read = Vec<u8>.new(alloc)
     read.reserve(bytes.len())?
     mut at = 0_usize
     while at < bytes.len() {

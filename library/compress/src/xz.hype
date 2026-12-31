@@ -7,7 +7,7 @@ use unpacking.Unpacking
 use xz.streams.Streams
 
 /// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 100 bytes may give 600 KiB. Of several files behind one another it is all they have.
-export fn unpack<A: Alloc + Copy>(
+export fn unpack<A: Alloc>(
     alloc: A,
     bytes: &[u8],
     bytes_max: usize,
@@ -19,7 +19,7 @@ export fn unpack<A: Alloc + Copy>(
 /// Unpacks what comes piece by piece, and keeps as many of the last bytes as what was packed asks for.
 export struct Unpacker<A: Alloc = Heap> { unpacking: Unpacking<Streams<A>, A> }
 
-impl<A: Alloc + Copy> Unpacker<A> {
+impl<A: Alloc> Unpacker<A> {
     /// One of which no more than `window_max` bytes may be asked. `xz` packs for 8 MiB unless it is told otherwise, and for 64 at its best. It takes the memory
     /// only as it is given what fills it.
     export fn new(alloc: A, window_max: usize) -> Result<Unpacker<A>, OutOfMemory> {

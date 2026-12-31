@@ -19,7 +19,7 @@ export struct Shapes<A: Alloc> {
 @derive(Copy)
 struct Known { id: u64, at: usize }
 
-impl<A: Alloc + Copy> Shapes<A> {
+impl<A: Alloc> Shapes<A> {
     pub fn new(alloc: A) -> Shapes<A> {
         Shapes(nodes: Vec.new(alloc), members: Vec.new(alloc), known: Vec.new(alloc))
     }

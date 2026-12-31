@@ -36,7 +36,7 @@ pub struct Page<A: Alloc = Heap> {
 /// The items of a list of numbers alone, with a comma and a space between, and how many characters they may take.
 struct Held<A: Alloc = Heap> { items: Text<A>, room: usize }
 
-impl<A: Alloc + Copy> Page<A> {
+impl<A: Alloc> Page<A> {
     pub fn new(out: String<A>, layout: Layout, style: Style) -> Page<A> {
         let line_start = out.len()
         Page(

@@ -19,7 +19,7 @@ impl<T, A: Alloc> Box<T, A> {
     export fn new(alloc: A, value: T) -> Result<Box<T, A>, OutOfMemory> {
         let pointer: *mut T = alloc.alloc(size_of<T>(), align_of<T>())?.cast()
         unsafe { pointer.write(value.move()) }
-        Ok(Box(pointer:, alloc: alloc.move()))
+        Ok(Box(pointer:, alloc:))
     }
 
     /// The value, whose box gives its memory back.
@@ -36,7 +36,7 @@ impl<T, A: Alloc> Box<T, A> {
 impl<@unsized T, A: Alloc> Box<T, A> {
     /// The box of the value at `pointer`, in memory `alloc` gave for it alone.
     pub unsafe fn from_parts(pointer: *mut T, alloc: A) -> Box<T, A> {
-        Box(pointer:, alloc: alloc.move())
+        Box(pointer:, alloc:)
     }
 
     /// Where the value is, which from here on is the caller's to end and to free with `alloc`.

@@ -28,7 +28,7 @@ use tasks.world.{Weather, World}
 /// come after a later one.
 export struct WorldNet<A: Alloc = Heap> { world: &World<A> }
 
-impl<A: Alloc + Copy> WorldNet<A> {
+impl<A: Alloc> WorldNet<A> {
     pub fn new(world: &World<A>) -> WorldNet<A> {
         WorldNet(world:)
     }
@@ -97,7 +97,7 @@ async unsafe fn ready(
     Ok(())
 }
 
-impl<A: Alloc + Copy + Send> Net for WorldNet<A> {
+impl<A: Alloc + Send> Net for WorldNet<A> {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
         self.world.network(|network| network.listen(at))
     }

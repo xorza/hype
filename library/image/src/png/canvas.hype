@@ -39,7 +39,7 @@ pub trait Sample: Copy {
     ) -> Result<(), OutOfMemory>
 }
 
-impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
+impl<T: Sample, A: Alloc> Canvas<T, A> {
     pub fn new(alloc: A, layout: &Layout) -> Result<Canvas<T, A>, OutOfMemory> {
         let header = layout.header
         let count = usize.from(header.width) * usize.from(header.height) * layout.channels().count()

@@ -73,7 +73,7 @@ fn symbol_of_len(len: u32) -> u8 {
     if past < 128 { LEN_SYMBOLS[usize.from(past)] } else { u8.wrapping_from(log_of(past) + 36) }
 }
 
-impl<A: Alloc + Copy> Coder<A> {
+impl<A: Alloc> Coder<A> {
     fn new(alloc: A, log_max: u32, usual: &Shares) -> Result<Coder<A>, OutOfMemory> {
         Ok(
             Coder(
@@ -158,7 +158,7 @@ impl<A: Alloc + Copy> Coder<A> {
     }
 }
 
-impl<A: Alloc + Copy> BlockWriter<A> {
+impl<A: Alloc> BlockWriter<A> {
     pub fn new(alloc: A) -> Result<BlockWriter<A>, OutOfMemory> {
         Ok(
             BlockWriter(

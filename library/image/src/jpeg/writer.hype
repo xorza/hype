@@ -37,7 +37,7 @@ struct Blocks<A: Alloc = Heap> {
     of_unit: usize,
 }
 
-pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
+pub fn write_file<A: Alloc, B: Alloc>(
     alloc: A,
     image: &Image<B>,
     quality: u8,
@@ -133,7 +133,7 @@ fn put_profile<A: Alloc>(file: &mut Vec<u8, A>, icc: &[u8]) -> Result<(), Unwrit
     Ok(())
 }
 
-fn is_opaque<A: Alloc + Copy>(image: &Image<A>) -> bool {
+fn is_opaque<A: Alloc>(image: &Image<A>) -> bool {
     let count = image.channels().count()
     let pixels = image.samples().len() / count
     for nth in 1..pixels + 1 {
@@ -158,7 +158,7 @@ fn steps_of(usual: &Array<u8, 64>, quality: u8) -> Array<u8, 64> {
     steps
 }
 
-fn blocks_of<A: Alloc + Copy, B: Alloc + Copy>(
+fn blocks_of<A: Alloc, B: Alloc>(
     alloc: A,
     image: &Image<B>,
     is_halved: bool,
@@ -212,7 +212,7 @@ fn blocks_of<A: Alloc + Copy, B: Alloc + Copy>(
 }
 
 /// Those of the first frequencies and of the others, of brightness and then of the differences.
-fn codes_of<A: Alloc + Copy>(
+fn codes_of<A: Alloc>(
     alloc: A,
     blocks: &Blocks<A>,
     tables: usize,
@@ -229,7 +229,7 @@ fn codes_of<A: Alloc + Copy>(
     Ok(codes.move())
 }
 
-fn put_blocks<A: Alloc + Copy>(
+fn put_blocks<A: Alloc>(
     file: Vec<u8, A>,
     blocks: &Blocks<A>,
     codes: &[MadeCodes<A>],
@@ -243,7 +243,7 @@ fn put_blocks<A: Alloc + Copy>(
     writer.move().end()
 }
 
-impl<A: Alloc + Copy> Blocks<A> {
+impl<A: Alloc> Blocks<A> {
     /// Calls `put` with each symbol, the table it is of, and the bits of the number after it, whose count are the symbol's low 4.
     fn each_symbol(
         self: &Self,

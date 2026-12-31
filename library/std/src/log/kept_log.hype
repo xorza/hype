@@ -15,7 +15,7 @@ struct Records<A: Alloc = Heap> {
 
 struct Kept<A: Alloc = Heap> { level: Level, text: String<A>, line: String<A> }
 
-impl<A: Alloc + Copy> KeptLog<A> {
+impl<A: Alloc> KeptLog<A> {
     export fn new(alloc: A) -> KeptLog<A> {
         KeptLog(alloc:, records: Mutex.new(Records(list: Vec.new(alloc), is_short: false)))
     }
@@ -46,7 +46,7 @@ impl<A: Alloc + Copy> KeptLog<A> {
     }
 }
 
-impl<A: Alloc + Copy + Send + Sync> Log for KeptLog<A> {
+impl<A: Alloc + Send + Sync> Log for KeptLog<A> {
     fn is_on(self: &Self, _level: Level) -> bool {
         true
     }
@@ -63,7 +63,7 @@ impl<A: Alloc + Copy + Send + Sync> Log for KeptLog<A> {
     }
 }
 
-fn kept_of<A: Alloc + Copy>(alloc: A, record: &Record) -> Result<Kept<A>, OutOfMemory> {
+fn kept_of<A: Alloc>(alloc: A, record: &Record) -> Result<Kept<A>, OutOfMemory> {
     let text = String.from(alloc, record.text)?
     let line = String.from(alloc, LogLine(time: None, record:))?
     Ok(Kept(level: record.level, text: text.move(), line: line.move()))

@@ -40,7 +40,7 @@ impl Show for Digits {
     }
 }
 
-impl<A: Alloc + Copy> HonSink<A> {
+impl<A: Alloc> HonSink<A> {
     /// Writes after what is in `out`.
     pub fn new(alloc: A, out: String<A>, layout: Layout) -> HonSink<A> {
         HonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_bare: false)
@@ -52,7 +52,7 @@ impl<A: Alloc + Copy> HonSink<A> {
     }
 }
 
-impl<A: Alloc + Copy> Sink for HonSink<A> {
+impl<A: Alloc> Sink for HonSink<A> {
     fn lose(self: &mut Self) {
         self.page.out.lose()
     }
@@ -155,7 +155,7 @@ impl<A: Alloc + Copy> Sink for HonSink<A> {
     }
 }
 
-impl<A: Alloc + Copy> HonSink<A> {
+impl<A: Alloc> HonSink<A> {
     /// The entry before the next key, or before the end of its map, ends.
     fn entry_end(self: &mut Self) {
         if !self.page.is_first {

@@ -28,7 +28,7 @@ struct Empty { }
 // The allocator is counted: what is asked, and what has not come back.
 struct Counted { asked: *mut i64, held: *mut i64, heap: Heap }
 
-unsafe impl Alloc for Counted {
+unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         unsafe {
             *self.asked += 1
@@ -161,8 +161,8 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         // Of 40, 80 and on to 10240 bytes each: where the arena is, 32, and runs of 4096 to 32768.
         Out.print(unsafe { *alloc.held })
         // A block larger than any run, and one of another alignment.
-        let large = arena.alloc(100000, 1)?
-        let paged = arena.alloc(8, 1024)?
+        let large = Alloc.alloc(&&arena, 100000, 1)?
+        let paged = Alloc.alloc(&&arena, 8, 1024)?
         unsafe {
             large.add(99999).write(7)
             paged.write(8)
@@ -170,17 +170,17 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         }
         // One too large for a run has its own, of 24 bytes more, and the run that was cut from has its room yet.
         let before = unsafe { *alloc.held }
-        arena.alloc(0x40_0000, 1)?.drop()
+        Alloc.alloc(&&arena, 0x40_0000, 1)?.drop()
         Out.print(unsafe { *alloc.held } - before)
-        arena.alloc(1, 1)?.drop()
+        Alloc.alloc(&&arena, 1, 1)?.drop()
         Out.print(unsafe { *alloc.held } - before - 0x40_0018)
         // A run is twice the one before, and 2 MiB at the most.
         for _ in 0..0x1_0000_usize {
-            arena.alloc(1024, 1)?.drop()
+            Alloc.alloc(&&arena, 1024, 1)?.drop()
         }
         let before = unsafe { *alloc.held }
         while unsafe { *alloc.held } == before {
-            arena.alloc(1024, 1)?.drop()
+            Alloc.alloc(&&arena, 1024, 1)?.drop()
         }
         Out.print(unsafe { *alloc.held } - before)
         // The list's bytes are given to the arena, which holds them until it ends.
@@ -192,9 +192,9 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
         let arena = Arena.new(&alloc)?
         let empty = unsafe { *alloc.held }
-        arena.alloc(5000, 1)?.drop()
+        Alloc.alloc(&&arena, 5000, 1)?.drop()
         Out.print(unsafe { *alloc.held } - empty)
-        arena.alloc(1, 1)?.drop()
+        Alloc.alloc(&&arena, 1, 1)?.drop()
         Out.print(unsafe { *alloc.held } - empty)
     }
     Out.print(held)

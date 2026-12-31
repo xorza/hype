@@ -45,7 +45,7 @@ impl FailingAlloc {
     }
 }
 
-unsafe impl Alloc for FailingAlloc {
+unsafe impl Alloc for &FailingAlloc {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         let nth = self.asked_count.add(1)
         if nth == self.nth || self.is_lasting && nth > self.nth {
@@ -67,16 +67,16 @@ test "each block that is asked for is refused once alone and once with those aft
 ) {
     mut seen = String.new(heap)
     FailingAlloc.each(heap, |alloc| {
-        let first = alloc.alloc(8, 8)
-        let second = alloc.alloc(8, 8)
-        let third = alloc.alloc(8, 8)
+        let first = Alloc.alloc(&alloc, 8, 8)
+        let second = Alloc.alloc(&alloc, 8, 8)
+        let third = Alloc.alloc(&alloc, 8, 8)
         mut is_whole = true
         for block in &[first, second, third] {
             let is_there = block is Ok(_)
             seen.append(if is_there { "1" } else { "0" }) catch _ { panic("the test has memory") }
             is_whole = is_whole && is_there
             if *block is Ok(block) {
-                unsafe { alloc.free(block, 8, 8) }
+                unsafe { Alloc.free(&alloc, block, 8, 8) }
             }
         }
         if !is_whole {

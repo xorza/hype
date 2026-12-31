@@ -26,7 +26,7 @@ comptime GROWTH_MAX = 1_032_usize
 /// The most bytes of an ICC profile. Those of printers have a few MiB.
 comptime PROFILE_MAX = 16_777_216_usize
 
-impl<A: Alloc + Copy> Parts<A> {
+impl<A: Alloc> Parts<A> {
     pub fn of(alloc: A, bytes: &[u8], limits: ReadLimits) -> Result<Parts<A>, ImageError> {
         if !bytes.starts_with(SIGNATURE) {
             // What is as far as it goes is cut short.
@@ -138,7 +138,7 @@ impl<A: Alloc + Copy> Parts<A> {
 }
 
 /// What a chunk has after a name that ends by a 0 and one more for how it is packed.
-fn profile_of<A: Alloc + Copy>(alloc: A, data: &[u8]) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
+fn profile_of<A: Alloc>(alloc: A, data: &[u8]) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
     let name_len = data.iter().position(|byte| *byte == 0) else { return Ok(None) }
     if data.len() < name_len + 2 || data[name_len + 1] != 0 {
         return Ok(None)

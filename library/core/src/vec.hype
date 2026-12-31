@@ -78,12 +78,12 @@ unsafe impl<T: Sync, A: Alloc + Sync> Sync for Vec<T, A> { }
 impl<T, A: Alloc> Vec<T, A> {
     /// A list of no value, which holds no memory yet.
     export fn new(alloc: A) -> Vec<T, A> {
-        Vec(start: ptr.dangling(), len: 0, room: 0, alloc: alloc.move())
+        Vec(start: ptr.dangling(), len: 0, room: 0, alloc:)
     }
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
     export fn from<N: usize>(alloc: A, values: Array<T, N>) -> Result<Vec<T, A>, OutOfMemory> {
-        mut list = Vec<T, A>.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc)
         list.reserve(N)?
         // The array's bytes are its values', one after another.
         let whole: *mut Array<T, N> = list.start.cast()
@@ -290,14 +290,14 @@ impl<T: Eq, A: Alloc> Vec<T, A> {
 impl<T: Copy, A: Alloc> Vec<T, A> {
     /// `count` values, each `value`.
     export fn filled(alloc: A, count: usize, value: T) -> Result<Vec<T, A>, OutOfMemory> {
-        mut list = Vec<T, A>.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc)
         list.resize(count, value)?
         Ok(list.move())
     }
 
     /// The values of a slice, copied.
     export fn from_slice(alloc: A, values: &[T]) -> Result<Vec<T, A>, OutOfMemory> {
-        mut list = Vec<T, A>.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc)
         list.push_all(values)?
         Ok(list.move())
     }

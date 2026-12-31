@@ -6,7 +6,7 @@ use core.cmp.min
 
 pub struct Held<A: Alloc = Heap> { bytes: Vec<u8, A>, count: usize }
 
-impl<A: Alloc + Copy> Held<A> {
+impl<A: Alloc> Held<A> {
     pub fn new(alloc: A) -> Result<Held<A>, OutOfMemory> {
         Ok(Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0)?, count: 0))
     }

@@ -15,7 +15,7 @@ fn answer(heap: Heap, request: &Request) -> Response {
     render(&limited, request) catch _ { Response.too_large() }
 }
 
-fn render<A: Alloc + Copy>(alloc: A, request: &Request) -> Result<String<A>, OutOfMemory> {
+fn render<A: Alloc>(alloc: A, request: &Request) -> Result<String<A>, OutOfMemory> {
     mut out = String.new(alloc)                          // takes no memory yet, so it can not fail
     out.append("<h1>${request.title}</h1>")?
     Ok(out.move())

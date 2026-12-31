@@ -23,13 +23,15 @@ impl From<OutOfMemory> for OutOfMemory {
 }
 
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type
-/// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
-/// too.
+/// that holds memory holds the allocator it came from. It is `Copy`, so a type with several
+/// containers gives each the same one: an allocator with a state of its own is lent, and
+/// `Alloc` is implemented for the reference to it, as for `&Arena`.
 ///
 /// An implementation promises that each block it gives is as large and as aligned as asked, overlaps
-/// no other that is in use, and stays where it is until `free`, wherever the allocator is moved to:
-/// safe code writes to what `alloc` gives, and nothing checks it.
-export unsafe trait Alloc {
+/// no other that is in use, and stays where it is until `free`, wherever the allocator is copied to:
+/// safe code writes to what `alloc` gives, and nothing checks it. A copy of it is the same allocator:
+/// what one gave, the other takes back.
+export unsafe trait Alloc: Copy {
     /// `size` bytes at a multiple of `align`, a power of two.
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory>
 
@@ -55,16 +57,6 @@ unsafe impl Alloc for Heap {
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
         unsafe { heap_free(pointer, size, align) }
-    }
-}
-
-unsafe impl<A: Alloc> Alloc for &A {
-    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
-        (**self).alloc(size, align)
-    }
-
-    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
-        unsafe { (**self).free(pointer, size, align) }
     }
 }
 

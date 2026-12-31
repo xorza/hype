@@ -8,7 +8,7 @@ pub struct Text<A: Alloc = Heap> {
     is_short: bool,
 }
 
-impl<A: Alloc + Copy> Text<A> {
+impl<A: Alloc> Text<A> {
     pub fn new(alloc: A) -> Text<A> {
         Text.after(String.new(alloc))
     }

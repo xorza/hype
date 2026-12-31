@@ -139,7 +139,7 @@ impl CommonState {
     }
 
     /// Copies of the certificates that the peer showed.
-    pub fn peer_certificates<A: Alloc + Copy>(
+    pub fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {

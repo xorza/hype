@@ -37,7 +37,7 @@ pub struct Search {
     pub len_enough: usize,
 }
 
-impl<A: Alloc + Copy> Matches<A> {
+impl<A: Alloc> Matches<A> {
     /// For `len` bytes.
     pub fn new(alloc: A, len: usize) -> Result<Matches<A>, OutOfMemory> {
         Ok(Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS)?))

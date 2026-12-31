@@ -10,7 +10,7 @@ use map.KeyOf
 @prelude
 export struct Set<T, A: Alloc = Heap> { values: Map<T, (), A> }
 
-impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
+impl<T: Hash + Eq, A: Alloc> Set<T, A> {
     export fn new(alloc: A) -> Set<T, A> {
         Set(values: Map.new(alloc))
     }
@@ -56,7 +56,7 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> Set<T, A> {
+impl<T, A: Alloc> Set<T, A> {
     export fn len(self: &Self) -> usize {
         self.values.len()
     }
@@ -100,7 +100,7 @@ impl<T> DoubleEndedIterator for Iter<T> {
 /// The values that are in `other`, or those that are not.
 export struct Among<T, A: Alloc> { values: Iter<T>, other: &Set<T, A>, is_in: bool }
 
-impl<T: Hash + Eq, A: Alloc + Copy> Iterator for Among<T, A> {
+impl<T: Hash + Eq, A: Alloc> Iterator for Among<T, A> {
     type Item = &T
 
     fn next(self: &mut Self) -> Option<&T> {
@@ -115,7 +115,7 @@ impl<T: Hash + Eq, A: Alloc + Copy> Iterator for Among<T, A> {
 
 export struct Union<T, A: Alloc> { values: Iter<T>, others: Among<T, A> }
 
-impl<T: Hash + Eq, A: Alloc + Copy> Iterator for Union<T, A> {
+impl<T: Hash + Eq, A: Alloc> Iterator for Union<T, A> {
     type Item = &T
 
     fn next(self: &mut Self) -> Option<&T> {
@@ -130,7 +130,7 @@ impl<T: Hash + Eq, A: Alloc + Copy> Iterator for Union<T, A> {
     }
 }
 
-impl<T, A: Alloc + Copy> IntoIterator for &Set<T, A> {
+impl<T, A: Alloc> IntoIterator for &Set<T, A> {
     type IntoIter = Iter<T>
 
     fn into_iter(self: Self) -> Iter<T> {
@@ -139,7 +139,7 @@ impl<T, A: Alloc + Copy> IntoIterator for &Set<T, A> {
 }
 
 /// Each value given away, in the order they came in.
-impl<T, A: Alloc + Copy> IntoIterator for Set<T, A> {
+impl<T, A: Alloc> IntoIterator for Set<T, A> {
     type IntoIter = Drain<T, A>
 
     fn into_iter(self: Self) -> Drain<T, A> {
@@ -170,14 +170,14 @@ impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
 }
 
 /// Sets are equal where they hold the same values, whatever their order.
-impl<T: Hash + Eq, A: Alloc + Copy> Eq for Set<T, A> {
+impl<T: Hash + Eq, A: Alloc> Eq for Set<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.values == other.values
     }
 }
 
 /// `{1, 2, 3}`, in the order the values came in.
-impl<T: Show, A: Alloc + Copy> Show for Set<T, A> {
+impl<T: Show, A: Alloc> Show for Set<T, A> {
     fn show(self: &Self, out: &mut Writer) {
         out.put("{")
         for (at:, item: value) in self.iter().enumerate() {

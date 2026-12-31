@@ -27,7 +27,7 @@ unsafe extern "kernel32.dll" fn WideCharToMultiByte(
 ) -> i32
 
 /// The units of `text`, and a zero after them.
-export fn wide<A: Alloc + Copy>(alloc: A, text: &Str) -> Result<Vec<u16, A>, OutOfMemory> {
+export fn wide<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u16, A>, OutOfMemory> {
     // Each unit takes a byte of UTF-8 at least.
     mut units = Vec.filled(alloc, text.len() + 1, 0_u16)?
     if !text.is_empty() {
@@ -48,7 +48,7 @@ export fn wide<A: Alloc + Copy>(alloc: A, text: &Str) -> Result<Vec<u16, A>, Out
 }
 
 /// The text of `units`, up to the first zero among them. Half a character is U+FFFD.
-export fn narrow<A: Alloc + Copy>(alloc: A, units: &[u16]) -> Result<String<A>, OutOfMemory> {
+export fn narrow<A: Alloc>(alloc: A, units: &[u16]) -> Result<String<A>, OutOfMemory> {
     let len = units.iter().position(|it| *it == 0) else units.len()
     // Each unit is 3 bytes of UTF-8 at most.
     mut bytes = Vec.filled(alloc, len * 3, 0_u8)?

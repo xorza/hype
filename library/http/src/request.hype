@@ -74,7 +74,7 @@ impl Request {
 
     /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
     /// of its settings of TLS.
-    export fn peer_certificates<A: Alloc + Copy>(
+    export fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {

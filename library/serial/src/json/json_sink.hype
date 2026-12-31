@@ -19,7 +19,7 @@ pub struct JsonSink<A: Alloc = Heap> {
     is_finite: bool,
 }
 
-impl<A: Alloc + Copy> JsonSink<A> {
+impl<A: Alloc> JsonSink<A> {
     /// Writes after what is in `out`.
     pub fn new(alloc: A, out: String<A>, layout: Layout) -> JsonSink<A> {
         JsonSink(alloc:, page: Page.new(out.move(), layout, STYLE), is_key: false, is_finite: true)
@@ -76,7 +76,7 @@ impl<A: Alloc + Copy> JsonSink<A> {
     }
 }
 
-impl<A: Alloc + Copy> Sink for JsonSink<A> {
+impl<A: Alloc> Sink for JsonSink<A> {
     fn lose(self: &mut Self) {
         self.page.out.lose()
     }

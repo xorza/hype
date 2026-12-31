@@ -25,7 +25,7 @@ export struct SideTable<T, V, A: Alloc = Heap> {
 
 struct Entry<T, V> { id: Id<T>, value: V }
 
-impl<T, V, A: Alloc + Copy> SideTable<T, V, A> {
+impl<T, V, A: Alloc> SideTable<T, V, A> {
     export fn new(alloc: A) -> SideTable<T, V, A> {
         SideTable(pages: Vec.new(alloc), entries: Runs.new(alloc), alloc:)
     }
@@ -94,7 +94,7 @@ impl<T, V, A: Alloc + Copy> SideTable<T, V, A> {
     }
 
     /// Ends each value whose id is gone from `map`. That of one that `update` lends stays.
-    export fn sweep<B: Alloc + Copy>(self: &mut Self, map: &SlotMap<T, B>) {
+    export fn sweep<B: Alloc>(self: &mut Self, map: &SlotMap<T, B>) {
         // From the last on, so what takes the place of one that ends has been looked at.
         mut number = self.entries.end()
         while number > FIRST {
@@ -184,7 +184,7 @@ impl<T, V, A: Alloc> Iterator for IterMut<T, V, A> {
     }
 }
 
-impl<T, V, A: Alloc + Copy> IntoIterator for &SideTable<T, V, A> {
+impl<T, V, A: Alloc> IntoIterator for &SideTable<T, V, A> {
     type IntoIter = Iter<T, V, A>
 
     fn into_iter(self: Self) -> Iter<T, V, A> {
@@ -192,7 +192,7 @@ impl<T, V, A: Alloc + Copy> IntoIterator for &SideTable<T, V, A> {
     }
 }
 
-impl<T, V, A: Alloc + Copy> IntoIterator for &mut SideTable<T, V, A> {
+impl<T, V, A: Alloc> IntoIterator for &mut SideTable<T, V, A> {
     type IntoIter = IterMut<T, V, A>
 
     fn into_iter(self: Self) -> IterMut<T, V, A> {
@@ -201,7 +201,7 @@ impl<T, V, A: Alloc + Copy> IntoIterator for &mut SideTable<T, V, A> {
 }
 
 /// Each value given away, with its id, the last first.
-impl<T, V, A: Alloc + Copy> IntoIterator for SideTable<T, V, A> {
+impl<T, V, A: Alloc> IntoIterator for SideTable<T, V, A> {
     type IntoIter = Drain<T, V, A>
 
     fn into_iter(self: Self) -> Drain<T, V, A> {
@@ -226,7 +226,7 @@ impl<T, V, A: Alloc> Iterator for Drain<T, V, A> {
     }
 }
 
-impl<T, V, A: Alloc + Copy> Index<Id<T>> for SideTable<T, V, A> {
+impl<T, V, A: Alloc> Index<Id<T>> for SideTable<T, V, A> {
     type Output = V
 
     fn index(self: &Self, id: Id<T>) -> &V {
@@ -234,7 +234,7 @@ impl<T, V, A: Alloc + Copy> Index<Id<T>> for SideTable<T, V, A> {
     }
 }
 
-impl<T, V, A: Alloc + Copy> IndexMut<Id<T>> for SideTable<T, V, A> {
+impl<T, V, A: Alloc> IndexMut<Id<T>> for SideTable<T, V, A> {
     fn index_mut(self: &mut Self, id: Id<T>) -> &mut V {
         self.get_mut(id) else { panic("the table has no value of ${id}") }
     }

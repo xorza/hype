@@ -18,7 +18,7 @@ pub struct CodeLengths<A: Alloc = Heap> {
 @derive(Copy)
 struct Used { symbol: u32, count: u32 }
 
-impl<A: Alloc + Copy> CodeLengths<A> {
+impl<A: Alloc> CodeLengths<A> {
     pub fn new(alloc: A) -> CodeLengths<A> {
         CodeLengths(
             used: Vec.new(alloc),

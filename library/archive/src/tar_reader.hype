@@ -58,7 +58,7 @@ export enum TarPart<A: Alloc = Heap> {
 /// How long what stands before a head may be, as Go's reader has it.
 comptime EXTENDED_MAX: u64 = 1 << 20
 
-impl<A: Alloc + Copy> TarReader<A> {
+impl<A: Alloc> TarReader<A> {
     export fn new(alloc: A) -> TarReader<A> {
         TarReader(
             alloc:,

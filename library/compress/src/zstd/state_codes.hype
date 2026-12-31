@@ -172,10 +172,7 @@ pub fn share_out(counts: &[u32], log_max: u32, shares: &mut Shares) {
 }
 
 /// Writes shares as `read_shares` reads them, from a whole byte to a whole byte.
-pub fn put_shares<A: Alloc + Copy>(
-    writer: &mut BitWriter<A>,
-    shares: &Shares,
-) -> Result<(), OutOfMemory> {
+pub fn put_shares<A: Alloc>(writer: &mut BitWriter<A>, shares: &Shares) -> Result<(), OutOfMemory> {
     writer.reserve(16 * u64.from(shares.count) + 16)?
     writer.put(u64.from(shares.log - 5), 4)
     mut half = 1_u32 << shares.log

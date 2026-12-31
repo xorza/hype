@@ -38,7 +38,7 @@ struct Reader<A: Alloc = Heap> {
     profile_count: u8,
 }
 
-impl<A: Alloc + Copy> File<A> {
+impl<A: Alloc> File<A> {
     pub fn read(alloc: A, bytes: &[u8], limits: ReadLimits) -> Result<File<A>, ImageError> {
         if !bytes.starts_with(&[0xff, 0xd8]) {
             fail if bytes.len() == 1 && bytes[0] == 0xff {
@@ -105,7 +105,7 @@ impl<A: Alloc + Copy> File<A> {
     }
 }
 
-impl<A: Alloc + Copy> Reader<A> {
+impl<A: Alloc> Reader<A> {
     fn segment(
         self: &mut Self,
         start: usize,
@@ -377,7 +377,7 @@ fn is_open(bytes: &[u8], start: usize) -> bool {
 }
 
 /// What stands before the bits of a scan, by B.2.3.
-fn scan_of<A: Alloc + Copy>(
+fn scan_of<A: Alloc>(
     alloc: A,
     frame: &Frame<A>,
     data: &[u8],

@@ -94,7 +94,7 @@ impl<N: usize> Codes<N> {
         Codes(bits:, lens:)
     }
 
-    fn put<A: Alloc + Copy>(self: &Self, writer: &mut BitWriter<A>, symbol: Symbol) {
+    fn put<A: Alloc>(self: &Self, writer: &mut BitWriter<A>, symbol: Symbol) {
         let len = u32.from(self.lens[symbol.symbol])
         let bits = u64.from(self.bits[symbol.symbol]) | symbol.more << u64.from(len)
         writer.put(bits, len + symbol.more_bits)
@@ -138,7 +138,7 @@ fn fixed_symbols() -> Codes<286> {
 comptime FIXED_SYMBOLS: Codes<286> = fixed_symbols()
 comptime FIXED_DISTANCES: Codes<30> = Codes.of(Array.filled(5))
 
-impl<A: Alloc + Copy> Block<A> {
+impl<A: Alloc> Block<A> {
     pub fn new(alloc: A) -> Block<A> {
         Block(
             steps: Vec.new(alloc),

@@ -105,7 +105,7 @@ comptime HEAD_LEN = 12_usize
 comptime PART = 65_536_usize
 comptime LZMA2 = 0x21_u64
 
-impl<A: Alloc + Copy> Streams<A> {
+impl<A: Alloc> Streams<A> {
     /// Blocks that need a larger window than `window_max` are an error.
     pub fn new(alloc: A, window_max: u64) -> Result<Streams<A>, OutOfMemory> {
         Ok(
@@ -519,7 +519,7 @@ impl<A: Alloc + Copy> Streams<A> {
     }
 }
 
-impl<A: Alloc + Copy> Stages for Streams<A> {
+impl<A: Alloc> Stages for Streams<A> {
     fn room_min(self: &Self) -> usize {
         PART + COPY_MAX + PAD
     }

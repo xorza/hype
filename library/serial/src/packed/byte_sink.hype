@@ -45,7 +45,7 @@ struct OpenList {
     next: Option<usize>,
 }
 
-impl<A: Alloc + Copy> ByteSink<A> {
+impl<A: Alloc> ByteSink<A> {
     /// Writes after what is in `out`.
     pub fn new(alloc: A, out: Vec<u8, A>, lists: Lists) -> ByteSink<A> {
         let columns = if lists == .ByColumns {
@@ -87,7 +87,7 @@ impl<A: Alloc + Copy> ByteSink<A> {
     }
 }
 
-impl<A: Alloc + Copy> Columns<A> {
+impl<A: Alloc> Columns<A> {
     /// Has `out` be the column `to`, or what all else goes to.
     fn go(self: &mut Self, out: &mut ByteBuffer<A>, to: Option<usize>) {
         let was = replace(&mut self.at, to)
@@ -170,7 +170,7 @@ impl<A: Alloc + Copy> Columns<A> {
     }
 }
 
-impl<A: Alloc + Copy> Sink for ByteSink<A> {
+impl<A: Alloc> Sink for ByteSink<A> {
     fn lose(self: &mut Self) {
         self.out.lose()
     }

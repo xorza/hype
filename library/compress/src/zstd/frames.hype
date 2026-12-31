@@ -45,7 +45,7 @@ comptime MAGIC = 0xfd2f_b528_u32
 /// The lowest four bits are any.
 comptime MAGIC_SKIPPED = 0x184d_2a50_u32
 
-impl<A: Alloc + Copy> Frames<A> {
+impl<A: Alloc> Frames<A> {
     /// Ones that need a larger window than `window_max` are an error.
     pub fn new(alloc: A, window_max: u64) -> Result<Frames<A>, OutOfMemory> {
         Ok(
@@ -61,7 +61,7 @@ impl<A: Alloc + Copy> Frames<A> {
     }
 }
 
-impl<A: Alloc + Copy> Stages for Frames<A> {
+impl<A: Alloc> Stages for Frames<A> {
     fn room_min(self: &Self) -> usize {
         self.frame.block_max + PAD
     }
@@ -185,7 +185,7 @@ impl<A: Alloc + Copy> Stages for Frames<A> {
     }
 }
 
-impl<A: Alloc + Copy> Frames<A> {
+impl<A: Alloc> Frames<A> {
     fn set_frame(self: &mut Self, place: &mut Place) -> Result<(), UnpackError> {
         let first = self.held.byte(0)
         if first & 8 != 0 {

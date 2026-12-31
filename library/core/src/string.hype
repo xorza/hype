@@ -12,12 +12,12 @@ export struct String<A: Alloc = Heap> { bytes: Vec<u8, A> }
 impl<A: Alloc> String<A> {
     /// A text of no byte, which holds no memory yet.
     export fn new(alloc: A) -> String<A> {
-        String(bytes: Vec.new(alloc.move()))
+        String(bytes: Vec.new(alloc))
     }
 
     /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
     export fn from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory> {
-        mut string = String.new(alloc.move())
+        mut string = String.new(alloc)
         string.append(value.move())?
         Ok(string.move())
     }
@@ -46,7 +46,7 @@ impl<A: Alloc> String<A> {
         let (pointer:, alloc:) = bytes.move().into_box()?.into_parts()
         // The bytes are of a `Str`, or were read as one.
         let text: *Str = unsafe { Str.from_bytes_unchecked(&*pointer) }
-        Ok(unsafe { Box.from_parts(text.cast_mut(), alloc.move()) })
+        Ok(unsafe { Box.from_parts(text.cast_mut(), alloc) })
     }
 
     /// How many bytes it has.

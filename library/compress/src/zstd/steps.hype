@@ -20,7 +20,7 @@ pub struct Steps<A: Alloc = Heap> {
 @derive(Copy)
 pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
 
-impl<A: Alloc + Copy> Steps<A> {
+impl<A: Alloc> Steps<A> {
     /// Of `len` bytes in all.
     pub fn new(alloc: A, len: usize) -> Result<Steps<A>, OutOfMemory> {
         Ok(

@@ -292,7 +292,7 @@ impl<T: Encode, B: Alloc> Encode for Deque<T, B> {
     }
 }
 
-impl<T: Encode + Hash + Eq, B: Alloc + Copy> Encode for Set<T, B> {
+impl<T: Encode + Hash + Eq, B: Alloc> Encode for Set<T, B> {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.list(self.len())
         for item in self.iter() {
@@ -317,7 +317,7 @@ impl<T: Encode, N: usize> Encode for Array<T, N> {
     }
 }
 
-impl<K: Encode + Shaped + Hash + Eq, V: Encode, B: Alloc + Copy> Encode for Map<K, V, B> {
+impl<K: Encode + Shaped + Hash + Eq, V: Encode, B: Alloc> Encode for Map<K, V, B> {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         to.map(self.len())
@@ -331,7 +331,7 @@ impl<K: Encode + Shaped + Hash + Eq, V: Encode, B: Alloc + Copy> Encode for Map<
     }
 }
 
-impl<K: Encode + Shaped + Ord, V: Encode, B: Alloc + Copy> Encode for OrderedMap<K, V, B> {
+impl<K: Encode + Shaped + Ord, V: Encode, B: Alloc> Encode for OrderedMap<K, V, B> {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         to.map(self.len())

@@ -18,7 +18,7 @@ export struct Zip<A: Alloc = Heap> {
     names: Map<String<A>, usize, A>,
 }
 
-impl<A: Alloc + Copy> Zip<A> {
+impl<A: Alloc> Zip<A> {
     /// An error also where a program that reads it from the front would see other files than one that reads its directory, as far as that shows before a file
     /// is unpacked. One with more than `files_max` entries is `TooLarge`: each may be a link, whose text of up to 4 KiB is unpacked here.
     export fn open(alloc: A, bytes: &[u8], files_max: usize) -> Result<Zip<A>, ArchiveError> {
@@ -130,7 +130,7 @@ impl<A: Alloc + Copy> Zip<A> {
     }
 
     /// What `read` gives, piece by piece. Where one by zstd says that more than `window_max` of its last bytes have to be kept, it is an error.
-    export fn file<B: Alloc + Copy>(
+    export fn file<B: Alloc>(
         self: &Self,
         alloc: B,
         nth: usize,

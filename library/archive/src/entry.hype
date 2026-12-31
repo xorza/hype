@@ -30,11 +30,7 @@ impl<A: Alloc> Show for EntryKind<A> { }
 
 /// The text of a name, or of where a link leads: of one byte or more, with no zero. Nothing else makes one of what an archive holds, and `at` is
 /// the place that is wrong where it is none.
-pub fn text_of<A: Alloc + Copy>(
-    alloc: A,
-    bytes: &[u8],
-    at: u64,
-) -> Result<String<A>, ArchiveError> {
+pub fn text_of<A: Alloc>(alloc: A, bytes: &[u8], at: u64) -> Result<String<A>, ArchiveError> {
     if bytes.is_empty() || bytes.contains(&0) {
         fail .Malformed(at)
     }

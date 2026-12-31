@@ -193,7 +193,7 @@ impl Bits {
     }
 }
 
-impl<A: Alloc + Copy> Lzma<A> {
+impl<A: Alloc> Lzma<A> {
     pub fn new(alloc: A) -> Result<Lzma<A>, OutOfMemory> {
         Ok(
             Lzma(

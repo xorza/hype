@@ -72,7 +72,7 @@ impl Body {
             Some(left) => usize.from(left),
             None => bytes_max,
         }
-        mut bytes = Vec<u8>.new(alloc.move())
+        mut bytes = Vec<u8>.new(alloc)
         mut length = 0_usize
         loop {
             // One byte more than there may be, so that its end is seen.

@@ -30,7 +30,7 @@ unsafe impl<T: Sync, A: Alloc + Sync> Sync for Runs<T, A> { }
 impl<T, A: Alloc> Runs<T, A> {
     /// Runs of no value, which hold no memory yet.
     pub fn new(alloc: A) -> Runs<T, A> {
-        Runs(starts: Array.filled(None), end: FIRST, alloc: alloc.move())
+        Runs(starts: Array.filled(None), end: FIRST, alloc:)
     }
 
     /// The number the next value gets.

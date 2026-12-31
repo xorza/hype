@@ -55,7 +55,7 @@ test "leases lie on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
 /// The heap, which counts what is asked of it and may be shared by threads.
 struct Counted { heap: Heap, count: Atomic<u32> }
 
-unsafe impl Alloc for Counted {
+unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.count.add(1).drop()
         self.heap.alloc(size, align)

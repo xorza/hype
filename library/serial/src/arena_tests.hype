@@ -19,11 +19,11 @@ struct Page<A: Alloc = Heap> {
     by_name: OrderedMap<String<A>, bool, A>,
 }
 
-impl<A: Alloc + Copy> Encode for Page<A> { }
+impl<A: Alloc> Encode for Page<A> { }
 
-impl<A: Alloc + Copy> Shaped for Page<A> { }
+impl<A: Alloc> Shaped for Page<A> { }
 
-fn page_on<A: Alloc + Copy>(alloc: A) -> Result<Page<A>, OutOfMemory> {
+fn page_on<A: Alloc>(alloc: A) -> Result<Page<A>, OutOfMemory> {
     mut by_name = OrderedMap<String<A>, bool>.new(alloc)
     by_name.insert(String.from(alloc, "a")?, true)?
     Ok(

@@ -157,7 +157,7 @@ impl Transport {
     }
 
     /// The certificates that the other end showed, each in DER and its own first.
-    pub fn peer_certificates<A: Alloc + Copy>(
+    pub fn peer_certificates<A: Alloc>(
         self: &Self,
         alloc: A,
     ) -> Result<Vec<Vec<u8, A>, A>, OutOfMemory> {

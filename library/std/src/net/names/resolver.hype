@@ -58,7 +58,7 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
 
 /// What a file holds, which is nothing where a machine has none for the program to read. Any other error is that of the lookup: who took
 /// a file it had no room to open for an empty one would give the name another address.
-unsafe fn read_file<A: Alloc + Copy>(alloc: A, path: &Str) -> Result<Vec<u8, A>, NetError> {
+unsafe fn read_file<A: Alloc>(alloc: A, path: &Str) -> Result<Vec<u8, A>, NetError> {
     unsafe {
         let read = match files.open(path, .Read) {
             Ok(file) => {

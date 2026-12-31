@@ -48,7 +48,7 @@ struct State {
 }
 
 /// Reads the scan whose bits start at `at`, and gives where the next marker is. None where it is malformed.
-pub fn read_scan<A: Alloc + Copy>(
+pub fn read_scan<A: Alloc>(
     frame: &mut Frame<A>,
     scan: &Scan<A>,
     tables: &Tables,
@@ -106,7 +106,7 @@ pub fn read_scan<A: Alloc + Copy>(
 
 impl State {
     /// Reads the block at a place of its component. None where it is malformed.
-    fn block<A: Alloc + Copy>(
+    fn block<A: Alloc>(
         self: &mut Self,
         component: &mut Component<A>,
         scan: &Scan<A>,
@@ -195,7 +195,7 @@ impl State {
         if at > 63 { None } else { Some(at) }
     }
 
-    fn others<A: Alloc + Copy>(
+    fn others<A: Alloc>(
         self: &mut Self,
         block: &mut [i16],
         scan: &Scan<A>,
@@ -246,7 +246,7 @@ impl State {
     }
 
     /// One bit more of each frequency that is known, and those that are 1 or -1 by it.
-    fn finer<A: Alloc + Copy>(
+    fn finer<A: Alloc>(
         self: &mut Self,
         block: &mut [i16],
         scan: &Scan<A>,
@@ -304,7 +304,7 @@ impl State {
 }
 
 /// Makes the samples of a progressive picture, once all of its scans are read, and lets go of what they are made of. None where a component had none.
-pub fn finish<A: Alloc + Copy>(alloc: A, frame: &mut Frame<A>) -> Option<()> {
+pub fn finish<A: Alloc>(alloc: A, frame: &mut Frame<A>) -> Option<()> {
     for part in &mut frame.parts {
         let steps = part.steps.as_ref()?
         let stride = part.blocks_across * 8

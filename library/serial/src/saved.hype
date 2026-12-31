@@ -43,7 +43,7 @@ use source.Source
 /// What a file starts with: what it is, and its version.
 comptime HEAD: Array<u8, 5> = [0x93, 0x48, 0x53, 0x56, 1]
 
-export fn write<T: Encode + Shaped, A: Alloc + Copy>(
+export fn write<T: Encode + Shaped, A: Alloc>(
     alloc: A,
     value: &T,
     lists: Lists,
@@ -54,7 +54,7 @@ export fn write<T: Encode + Shaped, A: Alloc + Copy>(
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
-export fn write_to<T: Encode + Shaped, A: Alloc + Copy>(
+export fn write_to<T: Encode + Shaped, A: Alloc>(
     alloc: A,
     value: &T,
     lists: Lists,

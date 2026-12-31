@@ -20,7 +20,7 @@ impl Counted {
     }
 }
 
-unsafe impl Alloc for Counted {
+unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.blocks.add(1).drop()
         self.bytes.add(u64.from(size)).drop()

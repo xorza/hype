@@ -10,7 +10,7 @@ use sync.Atomic
 /// A heap that counts the bytes it was asked for.
 struct Counted { heap: Heap, asked: Atomic<usize> }
 
-unsafe impl Alloc for Counted {
+unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.asked.add(size).drop()
         self.heap.alloc(size, align)

@@ -9,7 +9,7 @@ pub struct BitWriter<A: Alloc = Heap> {
     count: u32,
 }
 
-impl<A: Alloc + Copy> BitWriter<A> {
+impl<A: Alloc> BitWriter<A> {
     /// After what a file has by then.
     pub fn new(file: Vec<u8, A>) -> BitWriter<A> {
         BitWriter(file: file.move(), held: 0, count: 0)

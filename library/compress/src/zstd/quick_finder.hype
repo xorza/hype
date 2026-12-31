@@ -19,7 +19,7 @@ pub comptime AHEAD = 16_usize
 /// After so many bytes with no copy it passes over one place more each time, as what is like this has seldom been there.
 comptime ALONE = 256_usize
 
-impl<A: Alloc + Copy> QuickFinder<A> {
+impl<A: Alloc> QuickFinder<A> {
     /// Tables of so many places, by a power of two. With 0 there is none of 8 bytes.
     pub fn new(
         alloc: A,

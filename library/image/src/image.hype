@@ -36,7 +36,7 @@ impl Channels {
     }
 }
 
-impl<A: Alloc + Copy> Samples<A> {
+impl<A: Alloc> Samples<A> {
     export fn len(self: &Self) -> usize {
         match self {
             .Bits8(samples) => samples.len(),
@@ -45,7 +45,7 @@ impl<A: Alloc + Copy> Samples<A> {
     }
 }
 
-impl<A: Alloc + Copy> Image<A> {
+impl<A: Alloc> Image<A> {
     /// One with these samples, of which there have to be as many as the size and the channels ask. A side is 1 pixel at the least and 2,147,483,647 at the
     /// most, as PNG has it.
     export fn new(width: u32, height: u32, channels: Channels, samples: Samples<A>) -> Image<A> {

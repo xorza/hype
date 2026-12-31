@@ -90,9 +90,7 @@ export fn read<A: Alloc>(
     alphabet: Alphabet,
 ) -> Result<Vec<u8, A>, TextError> {
     let all = text.as_bytes()
-    let bytes = read_letters(alloc.move(), all, alphabet)? else {
-        fail .Wrong(first_wrong(all, alphabet))
-    }
+    let bytes = read_letters(alloc, all, alphabet)? else { fail .Wrong(first_wrong(all, alphabet)) }
     Ok(bytes.move())
 }
 
@@ -123,7 +121,7 @@ fn read_letters<A: Alloc>(
     if left == 1 {
         return Ok(None)
     }
-    mut bytes = Vec.filled(alloc.move(), letters.len() * 3 / 4, 0_u8)?
+    mut bytes = Vec.filled(alloc, letters.len() * 3 / 4, 0_u8)?
     let into = bytes.as_mut_slice()
     for nth in 0..whole {
         let (a:, b:, c:, d:) = (

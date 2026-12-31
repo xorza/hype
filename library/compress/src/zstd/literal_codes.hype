@@ -15,7 +15,7 @@ pub struct LiteralCodes<A: Alloc = Heap> {
     states: StateCodes,
 }
 
-impl<A: Alloc + Copy> LiteralCodes<A> {
+impl<A: Alloc> LiteralCodes<A> {
     pub fn new(alloc: A) -> LiteralCodes<A> {
         LiteralCodes(
             codes: Array.filled(0),

@@ -60,7 +60,7 @@ pub struct Head<A: Alloc = Heap> {
     pub is_program: bool,
 }
 
-impl<A: Alloc + Copy> Head<A> {
+impl<A: Alloc> Head<A> {
     /// The one that `block` is, or `None` where it is none.
     pub fn read(alloc: A, block: &[u8]) -> Result<Option<Head<A>>, OutOfMemory> {
         let sum = number_of(block, SUM) else { return Ok(None) }

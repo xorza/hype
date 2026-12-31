@@ -12,7 +12,7 @@ use png.parts.SIGNATURE
 /// The filter of every row where it is to be quick.
 comptime FAST = 4_u8
 
-pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
+pub fn write_file<A: Alloc, B: Alloc>(
     alloc: A,
     image: &Image<B>,
     effort: Effort,
@@ -46,7 +46,7 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
     Ok(file.move())
 }
 
-fn put_color<A: Alloc + Copy, B: Alloc>(
+fn put_color<A: Alloc, B: Alloc>(
     alloc: A,
     file: &mut Vec<u8, A>,
     color: &Color<B>,
@@ -76,7 +76,7 @@ fn put_color<A: Alloc + Copy, B: Alloc>(
 }
 
 /// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
-fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
+fn filtered<A: Alloc, B: Alloc>(
     alloc: A,
     image: &Image<B>,
     effort: Effort,

@@ -24,7 +24,7 @@ fn window_bits_of(effort: Effort) -> u32 {
     }
 }
 
-pub fn pack_frame<A: Alloc + Copy>(
+pub fn pack_frame<A: Alloc>(
     alloc: A,
     bytes: &[u8],
     effort: Effort,

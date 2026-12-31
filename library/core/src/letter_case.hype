@@ -129,7 +129,7 @@ pub fn text_of<A: Alloc>(
     text: &Str,
     other: &fn(char) -> CaseChars,
 ) -> Result<String<A>, OutOfMemory> {
-    mut into = Vec<u8, A>.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc)
     into.reserve(text.len())?
     for c in text.chars() {
         push(&mut into, other(c))?
@@ -139,7 +139,7 @@ pub fn text_of<A: Alloc>(
 }
 
 pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, OutOfMemory> {
-    mut into = Vec<u8, A>.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc)
     into.reserve(text.len())?
     mut chars = text.chars()
     loop {
@@ -160,7 +160,7 @@ pub fn text_of_ascii<A: Alloc>(
     text: &Str,
     other: &fn(char) -> char,
 ) -> Result<String<A>, OutOfMemory> {
-    mut into = Vec<u8, A>.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc)
     into.reserve(text.len())?
     for byte in text.as_bytes() {
         into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })?

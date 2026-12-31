@@ -31,9 +31,9 @@ struct Difference<A: Alloc = Heap> {
     halves: Vec<u8, A>,
 }
 
-impl<A: Alloc + Copy> Planes<A> {
+impl<A: Alloc> Planes<A> {
     /// Units of 8 by 8 samples, or where `is_halved` of 16 by 16 of brightness.
-    pub fn new<B: Alloc + Copy>(
+    pub fn new<B: Alloc>(
         alloc: A,
         image: &Image<B>,
         is_halved: bool,
@@ -58,7 +58,7 @@ impl<A: Alloc + Copy> Planes<A> {
     }
 
     /// Reads the rows from `first` on.
-    pub fn read<B: Alloc + Copy>(self: &mut Self, image: &Image<B>, first: usize) {
+    pub fn read<B: Alloc>(self: &mut Self, image: &Image<B>, first: usize) {
         let there = min(self.rows, usize.from(image.height()) - first)
         for y in 0..there {
             self.read_row(image, first + y, y)
@@ -77,7 +77,7 @@ impl<A: Alloc + Copy> Planes<A> {
         }
     }
 
-    fn read_row<B: Alloc + Copy>(self: &mut Self, image: &Image<B>, from: usize, y: usize) {
+    fn read_row<B: Alloc>(self: &mut Self, image: &Image<B>, from: usize, y: usize) {
         let width = usize.from(image.width())
         let count = image.channels().count()
         let from = from * width * count
@@ -118,7 +118,7 @@ impl<A: Alloc + Copy> Planes<A> {
     }
 }
 
-impl<A: Alloc + Copy> Difference<A> {
+impl<A: Alloc> Difference<A> {
     /// Makes the rows of a unit whole, of which so many are there. Below them stands the last one of those that go to the file.
     fn settle(self: &mut Self, stride: usize, there: usize, rows: usize) {
         if rows < ROWS {

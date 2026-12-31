@@ -40,7 +40,7 @@ impl Show for Hex {
 /// The bytes that a text writes, in letters of either case, so two texts may write the same: whoever compares does it by the bytes.
 export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u8, A>, TextError> {
     // Of an odd one the last digit has no byte, and the text is told to end too early.
-    mut bytes = Vec.filled(alloc.move(), text.len() / 2 + text.len() % 2, 0_u8)?
+    mut bytes = Vec.filled(alloc, text.len() / 2 + text.len() % 2, 0_u8)?
     read_into(text, &mut bytes)?
     Ok(bytes.move())
 }
