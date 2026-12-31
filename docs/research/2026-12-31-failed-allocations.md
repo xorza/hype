@@ -25,3 +25,12 @@ Instructions and cycles are in billions, on the eight fast cores alone, and hard
 
 - **The heap is as fast as it was**: 563 million cycles of a check went to `runtime_alloc`, and 552 million go to what took its place.
 - **What is left is the ways out themselves.** A call that allocates has one more, so there are more blocks for the same functions. Moves and loans are checked before the ways out are joined, so joining them makes a build cheaper and not a check.
+
+## The limit of the heap, where threads ask at once
+
+Eight threads each asked for one block of 256 KiB to 1 MiB and gave it back, 20,000 times, so at most 8 MiB were in use. The limit was 8.25, 8.5 or 9 MiB, with eight runs of each.
+
+| | Runs in which a block was refused | Blocks refused in a run, at the most |
+|---|---:|---:|
+| Pools give back what they keep, and the thread asks once more | 19 of 24 | 4 of 160,000 |
+| And no pool keeps anything until it has asked | 0 of 24 | 0 |
