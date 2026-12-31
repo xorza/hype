@@ -31,6 +31,7 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "source/diagnostic.h"
+#include "source/source.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"

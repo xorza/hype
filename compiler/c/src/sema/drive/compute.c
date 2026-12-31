@@ -13,6 +13,7 @@
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
 #include "sema/program/notes.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/circle.h"
