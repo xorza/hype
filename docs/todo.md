@@ -53,5 +53,4 @@ Later:
 - `Simd.le_each` without inversions
 
 memory limited gates
-all effects - immutable by & with interior mutability by design`
 drop() like move - once in chain and make drops explicit?
