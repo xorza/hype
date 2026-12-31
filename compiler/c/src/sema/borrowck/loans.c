@@ -449,6 +449,17 @@ static void prepare(Loans *loans) {
         loans->params[loans->param_count++] =
             (ParamRegion){.parameter = p, .region = new_lifetimes(loans, 1)};
     }
+    for (size_t i = 0; i < mir->count; ++i) {
+        const LocalInfo *info = &loans->locals[i];
+        for (size_t j = 0; j < info->count; ++j) {
+            for (size_t k = 0; k < loans->param_count; ++k) {
+                if (outlived_by_parameter(info->local->type, j, loans->params[k].parameter)) {
+                    append_constraint(loans, loans->params[k].region, &info->regions[j], NULL);
+                    add_constraint(loans, loans->params[k].region, &info->regions[j], NULL);
+                }
+            }
+        }
+    }
 }
 
 void check_loans(const Flow *paths) {

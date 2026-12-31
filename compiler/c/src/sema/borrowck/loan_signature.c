@@ -237,7 +237,8 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
                       : (p->from == from && p->owner == owner && p->hidden == hidden))) {
             return;
         }
-        if (hidden && owner && p->owner && p->at == node) {
+        if (hidden && !constant && !p->constant && (p->owner != NULL) == (owner != NULL) &&
+            p->at == node) {
             return;
         }
     }
@@ -369,7 +370,7 @@ static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
         violation(s, prior, p.region, &loans->constant, p.parameter);
         return;
     }
-    forget(s.known);
+    reach_promised(s.known, p.region);
     for (size_t i = 0; i <= loans->function->arity; ++i) {
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {

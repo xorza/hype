@@ -67,28 +67,49 @@ local struct Constraints {
 }
 
 impl Constraints {
-    /// The regions of the locals' types, and what holds of any value of each: that is asked of the
-    /// body, as one it calls may go by it.
+    /// The regions of the locals' types and of the type parameters in scope, and what holds of any value of each type: that is
+    /// asked of the body, as one it calls may go by it.
     local fn new(of: CheckedBody) -> Result<Self, OutOfMemory> {
         let heap = of.program.heap
         let regions = Regions.new(of.program, of.mir)?
+        mut region_count = regions.of_locals_count()
+        mut params = Vec<(param: usize, region: RegionId)>.new(heap)
+        // A closure is part of the function it is written in.
+        let generics = of.program.defs.generics[of.body.def]
+        for param in 0..generics.len() {
+            // An effect's implementation is reached through the reference passed for it alone.
+            if of.program.defs.generic_params[generics.start() + param].origin == .Written {
+                params.push((param:, region: RegionId.new(region_count)))?
+                region_count += 1
+            }
+        }
         mut all = Vec<Outlives>.new(heap)
         for local in of.mir.locals.ids() {
             let own = regions.of_local(local)
-            if own.len() > 1 {
-                nested_regions(of.program, of.mir.locals[local].ty, 0, |outer, inner| {
-                    let long = regions.nth(own, inner)
-                    all.push(Outlives(long:, short: regions.nth(own, outer), at: None))
-                })?.drop()
+            if own.len() == 0 {
+                continue
             }
+            nested_regions(of.program, of.mir.locals[local].ty, |outer, inner| {
+                let short = regions.nth(own, outer)
+                match inner {
+                    .Region(inner) =>
+                        all.push(Outlives(long: regions.nth(own, inner), short:, at: None))?,
+                    .Param(inner) => for (param:, region: long) in &params {
+                        if *param == inner {
+                            all.push(Outlives(long: *long, short:, at: None))?
+                        }
+                    },
+                }
+                Ok(())
+            })?
         }
         Ok(
             Constraints(
-                region_count: regions.of_locals_count(),
+                region_count:,
                 regions: regions.move(),
                 all: all.move(),
                 loans: Table.new(heap),
-                params: Vec.new(heap),
+                params: params.move(),
                 parts: Map.new(heap),
                 found: Vec.new(heap),
             ),

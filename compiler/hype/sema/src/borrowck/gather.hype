@@ -72,7 +72,6 @@ local fn gather(
     heap: Heap,
     closures: &Map<DefId, ClosureFacts>,
 ) -> Result<Constraints, OutOfMemory> {
-    let program = of.program
     mut gatherer = Gatherer(
         of:,
         to: Constraints.new(of)?,
@@ -81,15 +80,6 @@ local fn gather(
         stated: Vec.new(heap),
         contract: ContractScratch.new(heap),
     )
-    // Each type parameter in scope has a region. A closure is part of the function it is written in.
-    let generics = program.defs.generics[of.body.def]
-    for param in 0..generics.len() {
-        // An effect's implementation is reached through the reference passed for it alone.
-        if program.defs.generic_params[generics.start() + param].origin == .Written {
-            let region = gatherer.to.add()
-            gatherer.to.params.push((param:, region:))?
-        }
-    }
     constrain(&mut gatherer, heap, closures)?
     // What the body is given is asked for once the regions are solved.
     for given in &of.lowered.given {

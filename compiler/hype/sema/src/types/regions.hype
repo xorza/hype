@@ -444,60 +444,76 @@ pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> Result<usize, O
     Ok((if program.adts.facts().regions.contains(&def) { 1 } else { 0 }) + before)
 }
 
-/// Each pair of regions of a type, by their positions from `first` on, of which the second
-/// outlives the first in any value of it: what a reference refers to outlives the
-/// reference, and an argument a struct's own region it stands behind a reference of.
-/// Returns the position after the type's.
+/// What outlives a region of a type in any value of it.
+@derive(Copy)
+pub enum Outliving {
+    /// Another region of the type, by its position.
+    Region(position: usize),
+    /// What a value of a type parameter in scope refers to, by the parameter's position.
+    Param(index: usize),
+}
+
+/// Calls `each` with the position of a region of a type and with what outlives it in any value of the type: what a
+/// reference refers to outlives the reference, and an argument a struct's own region it stands behind a reference of. A
+/// region around another is told of the next alone, as that one outlives it in turn.
 pub fn nested_regions(
     program: &Program,
     ty: TyId,
+    each: &mut fn(usize, Outliving) -> Result<(), OutOfMemory>,
+) -> Result<(), OutOfMemory> {
+    nested_in(program, ty, None, 0, each)?.drop()
+    Ok(())
+}
+
+/// Those of a type whose regions are at `first` and on, and which stands behind the region at `around`. Returns the position
+/// after the type's.
+fn nested_in(
+    program: &Program,
+    ty: TyId,
+    around: Option<usize>,
     first: usize,
-    each: &mut fn(usize, usize) -> Result<(), OutOfMemory>,
+    each: &mut fn(usize, Outliving) -> Result<(), OutOfMemory>,
 ) -> Result<usize, OutOfMemory> {
+    let has_own = match program.types[ty] {
+        .Ref(..) | .Dyn(..) => true,
+        .Adt(def:, ..) => program.adts.facts().regions.contains(&def),
+        _ => false,
+    }
+    if has_own && around is Some(outer) {
+        each(outer, .Region(first))?
+    }
+    mut next = first + (if has_own { 1 } else { 0 })
     match program.types[ty] {
-        .Ref(pointee:, ..) => {
-            let end = nested_regions(program, pointee, first + 1, each)?
-            for inner in Run.new(first + 1, end) {
-                each(first, inner)?
-            }
-            Ok(end)
-        },
-        .Closure(..) => nested_regions(program, captures(program, ty), first, each),
+        .Param(param) => if around is Some(outer) { each(outer, .Param(param.index))? },
+        .Ref(pointee:, ..) => next = nested_in(program, pointee, Some(first), next, each)?,
+        .Closure(..) => next = nested_in(program, captures(program, ty), around, next, each)?,
         .Adt(def:, args:) => {
-            let has_own = program.adts.facts().regions.contains(&def)
             let start = program.defs.generics[def].start()
-            mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.types.args[args].len() {
-                let arg = program.types.args[args][nth]
-                let .Ty(arg) = arg else { continue }
-                let end = nested_regions(program, arg, next, each)?
-                if has_own && program.defs.generic_params[start + nth].held.lent {
-                    for inner in Run.new(next, end) {
-                        each(first, inner)?
-                    }
-                }
-                next = end
+                let .Ty(arg) = program.types.args[args][nth] else { continue }
+                let is_lent = has_own && program.defs.generic_params[start + nth].held.lent
+                let around = if is_lent { Some(first) } else { around }
+                next = nested_in(program, arg, around, next, each)?
             }
-            Ok(next)
         },
-        .Tuple(fields) => {
-            mut next = first
-            for field in &program.types.tuples[fields] {
-                next = nested_regions(program, field.ty, next, each)?
-            }
-            Ok(next)
+        .Tuple(fields) => for field in &program.types.tuples[fields] {
+            next = nested_in(program, field.ty, around, next, each)?
         },
-        .Dyn(DynTy(args:, ..)) => {
-            mut next = first + 1
-            for arg in &program.types.args[args] {
-                if *arg is .Ty(arg) {
-                    next = nested_regions(program, arg, next, each)?
-                }
+        .Dyn(DynTy(args:, ..)) => for arg in &program.types.args[args] {
+            if *arg is .Ty(arg) {
+                next = nested_in(program, arg, around, next, each)?
             }
-            Ok(next)
         },
         .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) =>
-            nested_regions(program, inner, first, each),
-        _ => Ok(first + region_count(program, ty)?),
+            next = nested_in(program, inner, around, next, each)?,
+        _ => {
+            next += region_count(program, ty)?
+            if around is Some(outer) {
+                for inner in first..next {
+                    each(outer, .Region(inner))?
+                }
+            }
+        },
     }
+    Ok(next)
 }

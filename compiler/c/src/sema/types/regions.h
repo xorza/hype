@@ -38,6 +38,9 @@ RegionPart region_part(Type type, size_t position);
 size_t signature_start(const Function *f, size_t nth);
 RegionPart signature_part(const Function *f, size_t position);
 RegionInfo region_info(Type type, size_t position);
+// Whether what a value of the parameter refers to outlives the region in any value of the type: it
+// stands behind the reference, or for a struct's own region behind one of the struct's.
+bool outlived_by_parameter(Type type, size_t position, const Parameter *p);
 // Whether what is wrong with a type leaves unknown what a value of it refers to.
 bool in_doubt(Type type);
 // Whether a value of the type refers to something, whatever is in doubt of it.

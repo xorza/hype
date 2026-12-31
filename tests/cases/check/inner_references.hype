@@ -25,6 +25,19 @@ fn picked(far: &i64) {
 struct Last<I: Iterator> { kept: &i64, last: Option<&I.Item>, of: I }
 fn keep(s: &mut Last<Refs<&i64>>) { s.kept = s.of.of }
 
+// So does a `T` that a function does not know, with what its values refer to.
+trait Lends { fn lend(self: Self) -> &i64 }
+impl Lends for &i64 { fn lend(self: Self) -> &i64 { self } }
+struct Linked<T> { kept: &i64, link: Option<&T>, held: T }
+struct Around<T> { kept: &i64, of: Option<Linked<T>>, held: T }
+fn keep_lent<T: Lends + Copy>(s: &mut Linked<T>) { s.kept = s.held.lend() }
+fn keep_around<T: Lends + Copy>(s: &mut Around<T>) { s.kept = s.held.lend() }
+fn linked<T: Lends + Copy>(held: T, far: &i64) -> Linked<T> {
+    mut s = Linked(kept: far, link: None, held:)
+    keep_lent(&mut s)
+    s
+}
+
 // A function of C gives a `T` as a closure does.
 struct Calls<@exact T> { f: extern fn() -> *T }
 

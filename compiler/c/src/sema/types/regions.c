@@ -299,6 +299,46 @@ void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields)
         }
     }
 }
+// Whether a value of the type may be one of the parameter's, or have one: what a `fn` gives is of
+// no value, and an associated type may refer to nothing of its owner's.
+static bool stands_in(Type type, const Parameter *p) {
+    if (type.kind == FUNCTION_TYPE) {
+        return false;
+    }
+    if (parameter_if_any(type)) {
+        return parameter_if_any(type) == p;
+    }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (stands_in(type_part(type, i), p)) {
+            return true;
+        }
+    }
+    return false;
+}
+bool outlived_by_parameter(Type type, size_t position, const Parameter *p) {
+    for (;;) {
+        if (type.kind == FUNCTION_TYPE) {
+            return false;
+        }
+        const RegionPart in = region_part(type, position);
+        if (in.nth == SIZE_MAX) {
+            break;
+        }
+        type = type_part(type, in.nth);
+        position = in.position;
+    }
+    if (reference(type)) {
+        return stands_in(*element_of(type), p);
+    }
+    const Record *r = record_if_any(type);
+    for (size_t i = 0; r && i < r->generics.count; ++i) {
+        if (r->generics.params[i]->lent && stands_in(r->generics.args[i].type, p)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 RegionInfo region_info(Type type, size_t position) {
     RegionInfo info = {.outer = SIZE_MAX};
     // Where the regions of `type` start among those of the one that is asked of.

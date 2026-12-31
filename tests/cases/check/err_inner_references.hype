@@ -53,6 +53,30 @@ fn last() -> i64 {
 struct Apart<T> { kept: &i64, held: T }
 fn store_apart(s: &mut Apart<&i64>) { s.kept = s.held }
 
+// Of a `T` that a function does not know, too: who calls it is held to it, by a type it does not know as well.
+trait Lends { fn lend(self: Self) -> &i64 }
+impl Lends for &i64 { fn lend(self: Self) -> &i64 { self } }
+fn store_lent<T: Lends + Copy>(s: &mut Linked<T>) { s.kept = s.held.lend() }
+fn lent() -> i64 {
+    let far = 1_i64
+    let kept = {
+        let near = 2_i64
+        mut s = Linked<&i64>(kept: &far, link: None, held: &near)
+        store_lent(&mut s)
+        s.kept
+    }
+    *kept
+}
+fn hidden<T: Lends + Copy>(held: T, far: &i64) -> &i64 {
+    mut s = Linked(kept: far, link: None, held:)
+    store_lent(&mut s)
+    s.kept
+}
+fn lent_apart<T: Lends + Copy>(s: &mut Apart<T>) { s.kept = s.held.lend() }
+
+// What an associated type is may refer to nothing of its owner's.
+fn lent_item<I: Iterator + Lends + Copy>(s: &mut Linked<I.Item>, of: I) { s.kept = of.lend() }
+
 // What a closure in a function that a `comptime` value calls does is known where it is made.
 fn run(f: fn()) { f() }
 fn escaped() -> i64 {

@@ -19,9 +19,24 @@ src/main.hype:45:5: note: it ends here
 src/main.hype:51:39: error: a reference from `s` is stored in what `s` reaches, which no signature can show: the function returns a new value instead
 fn store_apart(s: &mut Apart<&i64>) { s.kept = s.held }
                                       ^^^^^^^^^^^^^^^
-src/main.hype:60:24: error: `near` ends while a reference to it is still used
+src/main.hype:61:60: error: `near` ends while a reference to it is still used
+        mut s = Linked<&i64>(kept: &far, link: None, held: &near)
+                                                           ^^^^^
+src/main.hype:64:5: note: it ends here
+    }
+    ^
+src/main.hype:70:5: error: the result refers to `T`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
+    s.kept
+    ^^^^^^
+src/main.hype:72:52: error: a reference from `T` is stored in what `s` reaches, which no signature can show: the function returns a new value instead
+fn lent_apart<T: Lends + Copy>(s: &mut Apart<T>) { s.kept = s.held.lend() }
+                                                   ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:75:75: error: a reference from `I` is stored in what `s` reaches, which no signature can show: the function returns a new value instead
+fn lent_item<I: Iterator + Lends + Copy>(s: &mut Linked<I.Item>, of: I) { s.kept = of.lend() }
+                                                                          ^^^^^^^^^^^^^^^^^^
+src/main.hype:84:24: error: `near` ends while a reference to it is still used
         run(|| kept = &near)
                        ^^^^
-src/main.hype:61:5: note: it ends here
+src/main.hype:85:5: note: it ends here
     }
     ^

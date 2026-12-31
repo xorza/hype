@@ -253,9 +253,26 @@ fn check_params(
         return Ok(())
     }
     let handed = handed_over(borrowck, heap)?
+    // The regions that what a parameter's value refers to outlives in any value of the signature's types.
+    mut outlived = Vec<(param: usize, region: RegionId)>.new(heap)
+    for each in 0..=borrowck.of.mir.param_count {
+        let local = LocalId.new(each)
+        let own = borrowck.solved.regions.of_local(local)
+        nested_regions(borrowck.of.program, borrowck.of.mir.locals[local].ty, |outer, inner| {
+            if inner is .Param(param) {
+                outlived.push((param:, region: borrowck.solved.regions.nth(own, outer)))?
+            }
+            Ok(())
+        })?
+    }
     mut known = BitSet<Region>.new(heap, assumed.region_count())?
     for (param:, region: long) in &borrowck.solved.params {
         known.clear()
+        for (param: of, region:) in &outlived {
+            if *of == *param {
+                assumed.add_outlived_by(*region, &mut known)?
+            }
+        }
         know_of_closure(borrowck, *long, of_closure, assumed, &mut known)?
         for short in shorts {
             if *short != CONSTANT &&
@@ -282,7 +299,15 @@ fn check_params(
                     .Assoc | .Param => ResultRule.Unseen,
                     rule => rule,
                 }
-                errors.push(.Borrow(.ResultSource(at:, from:, rule:, can_name: rule.gives_way())))?
+                let is_reported = errors.iter().any(|error| match *error {
+                    .Borrow(.ResultSource(at: other, ..)) => other == at,
+                    _ => false,
+                })
+                if !is_reported {
+                    errors.push(
+                        .Borrow(.ResultSource(at:, from:, rule:, can_name: rule.gives_way())),
+                    )?
+                }
                 break
             }
             let is_reported = errors.iter().any(|error| match *error {
@@ -408,10 +433,14 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Result<Assumed, OutOfMemory> {
     for each in 0..=mir.param_count {
         let local = LocalId.new(each)
         let regions = borrowck.solved.regions.of_local(local)
-        nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
-            let long = borrowck.solved.regions.nth(regions, inner)
-            stated.push(Stated(long:, short: borrowck.solved.regions.nth(regions, outer)))
-        })?.drop()
+        nested_regions(program, mir.locals[local].ty, |outer, inner| {
+            // What a type parameter's value refers to is held to its own in `check_params`.
+            if inner is .Region(inner) {
+                let long = borrowck.solved.regions.nth(regions, inner)
+                stated.push(Stated(long:, short: borrowck.solved.regions.nth(regions, outer)))?
+            }
+            Ok(())
+        })?
     }
     let signature = borrowck.of.body.signature
     if borrowck.of.closure_env() is Some(env) {

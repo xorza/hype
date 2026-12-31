@@ -1,3 +1,6 @@
+main.<&i64 as Lends>.lend(self: &i64) -> &i64
+  Block: &i64
+    value: Binding self: &i64
 main.<Refs<T> as Iterator>.next(self: &mut Refs<T>) -> Option<i32>
   Block: Option<i32>
     value: Variant None: Option<i32>
@@ -23,6 +26,38 @@ main.keep(s: &mut Last<Refs<&i64>>) -> ()
         Field of: Refs<&i64>
           Deref: Last<Refs<&i64>>
             Binding s: &mut Last<Refs<&i64>>
+main.keep_around(s: &mut Around<T>) -> ()
+  Block: ()
+    value: Assign: ()
+      Field kept: &i64
+        Deref: Around<T>
+          Binding s: &mut Around<T>
+      Call Lends.lend<T>: &i64
+        Field held: T
+          Deref: Around<T>
+            Binding s: &mut Around<T>
+main.keep_lent(s: &mut Linked<T>) -> ()
+  Block: ()
+    value: Assign: ()
+      Field kept: &i64
+        Deref: Linked<T>
+          Binding s: &mut Linked<T>
+      Call Lends.lend<T>: &i64
+        Field held: T
+          Deref: Linked<T>
+            Binding s: &mut Linked<T>
+main.linked(held: T, far: &i64) -> Linked<T>
+  Block: Linked<T>
+    Let mut s: Linked<T>
+      Struct: Linked<T>
+        kept: Binding far: &i64
+        link: Variant None: Option<&T>
+        held: Binding held: T
+    Call keep_lent<T>: ()
+      Ref mut: &mut Linked<T>
+        Binding s: Linked<T>
+    value: Move: Linked<T>
+      Binding s: Linked<T>
 main.main() -> ()
   Block: ()
 main.pick(items: I, other: J) -> I.IntoIter
