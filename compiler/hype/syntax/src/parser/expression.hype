@@ -1012,8 +1012,17 @@ fn closure(parser: &mut Parser) -> Result<NodeId, OutOfMemory> {
         parser.expected(.Token(.Pipe))?
         return parser.finish(start, .Error)
     }
-    let body = action(parser)?
-    parser.finish(start, .Closure(asyncness:, capture:, params:, body:))
+    let ret = parser.ty_after(.Arrow)?
+    parser.refuse_unit(ret)?
+    // The brace is where the type ends.
+    let body = if ret is Some(_) {
+        let body = block(parser)?
+        parser.after_block()
+        body
+    } else {
+        action(parser)?
+    }
+    parser.finish(start, .Closure(asyncness:, capture:, params:, ret:, body:))
 }
 
 fn closure_param(parser: &mut Parser) -> Result<NodeId, OutOfMemory> {

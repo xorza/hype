@@ -602,16 +602,14 @@ fn minus_inverse_mod_w(x: u64) -> u64 {
     0_u64.wrapping_sub(y)
 }
 
-/// Holds a number to one in hexadecimal digits.
-@when(test)
-fn holds(heap: Heap, found: &Nat<16>, text: &Str) -> Result<(), OutOfMemory> {
-    mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)?
-    found.write_bytes(&mut bytes)
-    assert(hex(heap, &bytes)?.as_str() == text)
-    Ok(())
-}
-
 test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    // Holds a number to one in hexadecimal digits.
+    let holds = |found: &Nat<16>, text: &Str| -> Result<(), OutOfMemory> {
+        mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)?
+        found.write_bytes(&mut bytes)
+        assert(hex(heap, &bytes)?.as_str() == text)
+        Ok(())
+    }
     for (m:, a:, b: b_text, sum:, diff:, product:, power:, root:) in &[
         (
             m: "c164d8399f767c45",
@@ -695,12 +693,12 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) -> Resul
         let modulus = some(Modulus<16>.new(&unhex(heap, *m)))
         let read = |text: &Str| some(Nat.from_bytes(&unhex(heap, text), &modulus))
         let (a:, b:) = (a: read(*a), b: read(*b_text))
-        holds(heap, &a.add(&b, &modulus), *sum)?
-        holds(heap, &a.sub(&b, &modulus), *diff)?
-        holds(heap, &a.mul(&b, &modulus), *product)?
-        holds(heap, &a.mul_by_even(&b, &modulus), *product)?
-        holds(heap, &a.exp(&unhex(heap, *b_text), &modulus), *power)?
-        holds(heap, &a.exp_short_var_time(65_537, &modulus), *root)?
+        holds(&a.add(&b, &modulus), *sum)?
+        holds(&a.sub(&b, &modulus), *diff)?
+        holds(&a.mul(&b, &modulus), *product)?
+        holds(&a.mul_by_even(&b, &modulus), *product)?
+        holds(&a.exp(&unhex(heap, *b_text), &modulus), *power)?
+        holds(&a.exp_short_var_time(65_537, &modulus), *root)?
     }
     Ok(())
 }

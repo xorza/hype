@@ -43,29 +43,27 @@ impl KeyWriter {
     }
 }
 
-@when(test)
-fn key_of(heap: Heap, parts: &[&Str]) -> Result<Key, OutOfMemory> {
-    mut writer = KeyWriter.new(heap)
-    for part in parts {
-        writer.put_text(*part)?
-    }
-    Ok(writer.key())
-}
-
 test "parts run together in no key" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    let key_of = |parts: &[&Str]| -> Result<Key, OutOfMemory> {
+        mut writer = KeyWriter.new(heap)
+        for part in parts {
+            writer.put_text(*part)?
+        }
+        Ok(writer.key())
+    }
     // Of nothing.
     assert(
-        String.from(heap, key_of(heap, &[])?)?.as_str() ==
+        String.from(heap, key_of(&[])?)?.as_str() ==
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     )
     let keys = [
-        key_of(heap, &[])?,
-        key_of(heap, &[""])?,
-        key_of(heap, &["", ""])?,
-        key_of(heap, &["ab", "c"])?,
-        key_of(heap, &["a", "bc"])?,
-        key_of(heap, &["abc"])?,
-        key_of(heap, &["c", "ab"])?,
+        key_of(&[])?,
+        key_of(&[""])?,
+        key_of(&["", ""])?,
+        key_of(&["ab", "c"])?,
+        key_of(&["a", "bc"])?,
+        key_of(&["abc"])?,
+        key_of(&["c", "ab"])?,
     ]
     for nth in 0..keys.len() {
         for other in 0..keys.len() {

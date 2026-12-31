@@ -256,20 +256,18 @@ test "a body is moved to the end of its header" fn(heap: Heap) -> Result<(), Out
     Ok(())
 }
 
-@when(test)
-fn coalesced(heap: Heap, header: Array<u8, 4>) -> Result<(), InvalidMessage> {
-    mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
-    mut hs = HandshakeDeframer.new(heap)?
-    add_bytes(&mut hs, &input, 0, 3)?
-    add_bytes(&mut hs, &input, 4, 6)?
-    hs.coalesce(&mut input)
-}
-
 test "a message of 64 KiB is refused, also by a header that came in parts" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    assert(coalesced(heap, [0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
-    assert(coalesced(heap, [0x21, 0x00, 0xff, 0xff]) == Ok(()))
+    let coalesced = |header: Array<u8, 4>| -> Result<(), InvalidMessage> {
+        mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
+        mut hs = HandshakeDeframer.new(heap)?
+        add_bytes(&mut hs, &input, 0, 3)?
+        add_bytes(&mut hs, &input, 4, 6)?
+        hs.coalesce(&mut input)
+    }
+    assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
+    assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))
     Ok(())
 }
 

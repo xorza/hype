@@ -422,6 +422,18 @@ static bool takes_other(Checker *c, Type want) {
     return want.kind != UNKNOWN && want.kind != INFER_TYPE && want.kind != FUNCTION_TYPE &&
            !is_closure(want);
 }
+// Whether `stated`, which is written at `annotation`, is the type that its place has, which is told
+// where it is not.
+static bool holds_stated(Checker *c, const Node *annotation, Type place, Type stated) {
+    const Type taken = resolve_type(c->arena, place);
+    if (stated.kind == NEVER && taken.kind != NEVER && taken.kind != UNKNOWN &&
+        taken.kind != INFER_TYPE) {
+        // A value of `Never` fits any type, and what is stated to be one takes no other value.
+        mismatch(c, annotation, taken, type_phrase(c->arena, stated));
+        return false;
+    }
+    return require_type(c, annotation, place, stated);
+}
 static bool closure_params(Checker *inner, Function *f, Type want, const Function *target,
                            Function *named, bool unstated, Expr ***before) {
     const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
@@ -454,14 +466,9 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         const Node *annotation = named ? NULL : child(p, R_TY);
         Type type = target ? target->params[i].type : unknown_type();
         if (annotation) {
-            Type stated = read_type(inner, annotation);
-            const Type taken = resolve_type(inner->arena, type);
-            if (stated.kind == NEVER && taken.kind != NEVER && taken.kind != UNKNOWN &&
-                taken.kind != INFER_TYPE) {
-                // A value of `Never` fits any type, and a parameter of one takes no other value.
-                mismatch(inner, annotation, taken, type_phrase(inner->arena, stated));
-            } else if (require_type(inner, annotation, type, stated) &&
-                       !unresolved_projection(type) && stated.kind != UNKNOWN) {
+            const Type stated = read_type(inner, annotation);
+            if (holds_stated(inner, annotation, type, stated) && !unresolved_projection(type) &&
+                stated.kind != UNKNOWN) {
                 type = stated;
             }
         } else if (named && (type.kind == UNKNOWN ||
@@ -928,8 +935,15 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (!closure_params(&inner, f, want, target, named, unstated, &tail)) {
         return wrong_expr(c, n, NULL);
     }
+    const Node *ret = named ? NULL : child(n, R_RET);
+    if (ret) {
+        const Type stated = read_type(&inner, ret);
+        // Where its place has another, no telling which is meant, so the body is held to neither.
+        f->result = holds_stated(&inner, ret, f->result, stated) ? stated : unknown_type();
+        f->misread_result = f->misread_result || f->result.kind == UNKNOWN;
+    }
     const bool valid_params = before == c->syntax->problems.error_count;
-    if (!named) {
+    if (!named && !ret) {
         f->result = stated_result(c, f->result, required(n, R_BODY));
     }
     Expect returned = expects(f->result, RETURNED);

@@ -129,7 +129,7 @@ local fn expression(
             f.space()?
             return Ok(Some(block(f, body, place)?))
         },
-        .Closure(params:, body:, ..) => return closure(f, params, body),
+        .Closure(params:, ret:, body:, ..) => return closure(f, params, ret, body),
         .Return(given) => {
             f.take(.KwReturn)?
             if given is Some(given) {
@@ -476,12 +476,27 @@ fn last_place(f: &Formatter, last: NodeId) -> Place {
     }
 }
 
-fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Result<Option<Mark>, OutOfMemory> {
+fn closure(
+    f: &mut Formatter,
+    params: NodeList,
+    ret: Option<NodeId>,
+    body: NodeId,
+) -> Result<Option<Mark>, OutOfMemory> {
     f.eat_word(.KwAsync)?
     f.eat_word(.KwMove)?
+    // The line ends of the parameters are those of the whole head, as a function's are.
+    let head = f.open()?
     if !f.eat(.PipePipe)? {
-        comma_list(f, .Pipe, params, .Tight, .ClosureParam)?.drop()
+        f.take(.Pipe)?
+        if params.is_empty() {
+            empty(f, .Tight)?
+        } else {
+            comma_items(f, params, .Tight, .ClosureParam)?.drop()
+            f.take(.Pipe)?
+        }
     }
+    returned(f, ret, NO_NODES)?
+    f.close(head, None)?
     f.space()?
     expression(f, body, .Value)
 }

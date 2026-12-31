@@ -1,0 +1,60 @@
+src/main.hype:21:31: error: expected `i64`, found `i32`
+    let a = |x: i32| -> i64 { x }
+                              ^
+src/main.hype:22:49: error: `Other` does not implement `From<Broken>`
+    let b = |x: i32| -> Result<i32, Other> { Ok(half(x)?) }
+                                                ^^^^^^^^
+src/main.hype:23:39: error: expected `Option<i32>`, found `i32`: write `Some(x)`
+    let c = |x: i32| -> Option<i32> { x }
+                                      ^
+src/main.hype:24:31: error: `?` takes an `Option` or a `Result`, and this is `i32`
+    let d = |x: i32| -> i32 { x? }
+                              ^
+src/main.hype:26:26: error: expected `i32`, found `i64`
+    let e = apply(|x| -> i64 { 1 })
+                         ^^^
+src/main.hype:27:31: error: expected `i32`, found `Never`
+    let f = apply(|x: i32| -> Never { panic("no") })
+                              ^^^^^
+src/main.hype:28:22: error: expected `i32`, found `i64`
+    pair(|x: i32| -> i64 { 1 })
+                     ^^^
+src/main.hype:29:18: error: expected `i32`, found `i64`
+    let g: i32 = call(|| -> i64 { 1 })
+                 ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:55: error: expected `i32`, found `Option<i32>`
+    let h: Box<fn(i32) -> i32> = Box.new(heap, |x| -> Option<i32> { Some(x) })?
+                                                      ^^^^^^^^^^^
+src/main.hype:31:42: error: expected `i32`, found `i64`
+    let m = twice(|| -> i32 { 1 }, || -> i64 { 1 })
+                                         ^^^
+src/main.hype:32:19: error: expected `()`, found `i32`
+    nothing(|| -> i32 { 1 })
+                  ^^^
+src/main.hype:34:26: error: expected `i32`, found `i64`
+    let r = apply(|x| -> i64 { x })
+                         ^^^
+src/main.hype:35:26: error: expected `i32`, found `Option<i32>`
+    let s = apply(|x| -> Option<i32> { x == 1 })
+                         ^^^^^^^^^^^
+src/main.hype:36:26: error: expected `i32`, found `i64`
+    let t = apply(|x| -> i64 { half(x)? })
+                         ^^^
+src/main.hype:38:19: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+    let n = || -> Str { panic("no") }
+                  ^^^
+src/main.hype:40:25: error: `Missing` is not declared
+    let i = |x: i32| -> Missing { x }
+                        ^^^^^^^
+src/main.hype:41:26: error: `Missing` is not declared
+    let j = apply(|x| -> Missing { x })
+                         ^^^^^^^
+src/main.hype:43:33: error: `Missing` is not declared
+    let o = |x: Option<i32>| -> Missing { x? }
+                                ^^^^^^^
+src/main.hype:44:37: error: `Missing` is not declared
+    let p = |x: i32| -> Result<i32, Missing> { fail half(x)? }
+                                    ^^^^^^^
+src/main.hype:45:40: error: `Missing` is not declared
+    let q = |x: Option<i32>| -> Option<Missing> { return Some(x?) }
+                                       ^^^^^^^

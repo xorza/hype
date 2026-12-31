@@ -1,0 +1,34 @@
+//- package.hon
+Package(name: "corpus.err_closure_result_borrows")
+//- src/main.hype
+// What a closure states that it returns a reference to is what it is lent, or, where that is nothing, what it captured.
+
+struct Pair { left: i32, right: i32 }
+
+fn own() {
+    let ended = || -> &i32 {
+        let n = 1_i32
+        &n
+    }
+    let copied = |x: &i32, y: i32| -> &i32 { &y }
+}
+
+fn lent(pair: &Pair) {
+    let other = 1_i32
+    let captured = |x: &i32| -> &i32 { &other }
+    let left = |of: &Pair| -> &i32 { &of.left }
+    let kept = {
+        let inner = Pair(left: 1, right: 2)
+        left(&inner)
+    }
+    let n = *kept
+}
+
+fn held() -> i32 {
+    let last = {
+        let n = 1_i32
+        let of = || -> &i32 { &n }
+        of()
+    }
+    *last
+}

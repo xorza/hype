@@ -814,9 +814,15 @@ static Node *function_expression(Parser *p) {
         }
         params = commas(p, T_PIPE, closure_param);
     }
-    Node *body = action(p);
+    Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
+    refuse_unit(p, ret);
+    // The brace is where the type ends.
+    Node *body = ret ? block(p) : action(p);
+    if (ret) {
+        p->block_end = p->at;
+    }
     return MAKE(p, start, CLOSURE, TAG_OF(ASYNCNESS, asyncness), TAG_OF(CAPTURE, capture),
-                LIST_OF(PARAMS, params), CHILD_OF(BODY, body));
+                LIST_OF(PARAMS, params), CHILD_OF(RET, ret), CHILD_OF(BODY, body));
 }
 static const NodeKind atoms[T_GT + 1] = {
     [T_IDENT] = N_NAME,  [T_BLANK] = N_WILDCARD, [T_INT] = N_INT,

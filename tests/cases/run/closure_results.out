@@ -1,0 +1,13 @@
+quarter of 12: 3
+quarter of 6: broken at 3
+quarter of 5: broken at 5
+3 -1 7
+called: 11
+called: broken at 7
+5 2
+long 7 9 held 3
+kept: 9
+kept: broken at 9
+first: broken at 7
+second: 5
+--- status 0

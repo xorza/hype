@@ -5,7 +5,6 @@
 //! so no later stage knows them.
 
 use check.{Checker, pattern}
-use check.captures.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.expect.Expect
 use check.fit.{adapted, allowed, could_be, given, known, unify, viewed}
@@ -258,13 +257,7 @@ fn exit_result(
         if open is Some(open) {
             // It is told of once.
             forget_ty(checker, open)
-            error = .Check(
-                if is_in_own_closure(checker) {
-                    CheckError.OwnClosureResult(at)
-                } else {
-                    CheckError.ClosureResult(at)
-                },
-            )
+            error = .Check(.ClosureResult(at))
         }
     }
     checker.names.error(error.move())?.drop()

@@ -49,10 +49,10 @@ src/main.hype:71:14: error: nothing here states what the closure takes, so its p
 src/main.hype:71:24: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let c = |(a:, b:), _| a
                        ^
-src/main.hype:72:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+src/main.hype:72:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let d = |x: Option<i32>| x? + 1
                               ^
-src/main.hype:73:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+src/main.hype:73:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let e = |x: i32| fail x
                      ^^^^
 src/main.hype:75:30: error: expected `fn(i64) -> i64`, found `fn(i32) -> i32`

@@ -1,0 +1,12 @@
+// A closure that states its result has a block, as the brace is where the type ends, and one that gives nothing
+// states none.
+fn f() {
+    let a = |x: i32| -> i32 x + 1
+    let b = || -> { 1 }
+    let c = |x: i32| -> () { x }
+    let d = |x: i32| -> Option<i32> => x
+    // Nothing goes on after the block.
+    let e = |x: i32| -> i32 { x } + 1
+    let f = |x: i32| -> i32 { x + 1 }(1)
+    let g = |x: i32| -> Option<i32> { Some(x) } else 1
+}

@@ -204,29 +204,28 @@ test "keys that come at once are each one" fn(heap: Heap) -> Result<(), OutOfMem
     Ok(())
 }
 
-/// The characters that `bytes` give.
-fn shown(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
-    mut shown = String.new(heap)
-    for event in &events(heap, &[bytes])? {
-        match event {
-            .Pressed(key: .Char(c), held: _) => shown.append(*c)?,
-            _ => panic("it is no character"),
-        }
-    }
-    Ok(shown.move())
-}
-
 test "bytes that are no character" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    // The characters that `bytes` give.
+    let shown = |bytes: &[u8]| -> Result<String, OutOfMemory> {
+        mut shown = String.new(heap)
+        for event in &events(heap, &[bytes])? {
+            match event {
+                .Pressed(key: .Char(c), held: _) => shown.append(*c)?,
+                _ => panic("it is no character"),
+            }
+        }
+        Ok(shown.move())
+    }
     // Latin-1's `é`, the end of a character with no start, and one past the last that there is.
-    assert(shown(heap, &[0xe9])?.as_str() == "\u{fffd}")
-    assert(shown(heap, &[0xe9, 0x61])?.as_str() == "\u{fffd}a")
-    assert(shown(heap, &[0xe9, 0x61, 0x62, 0x63])?.as_str() == "\u{fffd}abc")
-    assert(shown(heap, &[0x80, 0x61])?.as_str() == "\u{fffd}a")
+    assert(shown(&[0xe9])?.as_str() == "\u{fffd}")
+    assert(shown(&[0xe9, 0x61])?.as_str() == "\u{fffd}a")
+    assert(shown(&[0xe9, 0x61, 0x62, 0x63])?.as_str() == "\u{fffd}abc")
+    assert(shown(&[0x80, 0x61])?.as_str() == "\u{fffd}a")
     // As much of a character as is there is one.
-    assert(shown(heap, &[0xe2, 0x82, 0x62])?.as_str() == "\u{fffd}b")
-    assert(shown(heap, &[0xe2, 0x82])?.as_str() == "\u{fffd}")
-    assert(shown(heap, &[0xf4, 0x90, 0x80, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
-    assert(shown(heap, &[0xed, 0xa0, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}")
+    assert(shown(&[0xe2, 0x82, 0x62])?.as_str() == "\u{fffd}b")
+    assert(shown(&[0xe2, 0x82])?.as_str() == "\u{fffd}")
+    assert(shown(&[0xf4, 0x90, 0x80, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
+    assert(shown(&[0xed, 0xa0, 0x80])?.as_str() == "\u{fffd}\u{fffd}\u{fffd}")
     Ok(())
 }
 

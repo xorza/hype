@@ -108,20 +108,6 @@ fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> Result<Str
     outcome.output.text(heap)
 }
 
-/// What the case of the test of a list writes where it is handed `numbers`.
-fn handed{Processes}(
-    heap: Heap,
-    place: TestPlace,
-    numbers: &Numbers,
-) -> Result<String, OutOfMemory> {
-    let args = ["main: a list", "numbers"]
-    let input = numbers.input(heap)?
-    let run = Run.start{Processes}(heap, place, &args, &input) catch cause { panic("${cause}") }
-    let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
-    assert(outcome.is_passed())
-    outcome.output.text(heap)
-}
-
 test "a case is made of the numbers that it is handed" fn{
     Clock,
     Env,
@@ -136,20 +122,29 @@ test "a case is made of the numbers that it is handed" fn{
     let folder = "build/protocol-tests"
     let executable = built(heap, folder, .Test)?
     let place = TestPlace(executable: &executable, folder: ".")
+    // What the case of the test of a list writes where it is handed `numbers`.
+    let handed = |numbers: &Numbers| -> Result<String, OutOfMemory> {
+        let args = ["main: a list", "numbers"]
+        let input = numbers.input(heap)?
+        let run = Run.start{Processes}(heap, place, &args, &input) catch cause { panic("${cause}") }
+        let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
+        assert(outcome.is_passed())
+        outcome.output.text(heap)
+    }
     // A 1 says that the list goes on, and each number that there is none for is 0.
     mut numbers = Numbers(of_values: Vec.from(heap, [1_u64])?, of_test: Vec.new(heap))
-    assert(handed(heap, place, &numbers)?.as_str() == "list: [0]\nafter: 0\n")
+    assert(handed(&numbers)?.as_str() == "list: [0]\nafter: 0\n")
     numbers.of_values.clear()
-    assert(handed(heap, place, &numbers)?.as_str() == "list: []\nafter: 0\n")
+    assert(handed(&numbers)?.as_str() == "list: []\nafter: 0\n")
     // Those of the test itself are none of its values.
     numbers.of_test.push(1)?
-    assert(handed(heap, place, &numbers)?.as_str() == "list: []\nafter: 0\n")
+    assert(handed(&numbers)?.as_str() == "list: []\nafter: 0\n")
 
     // The case at 3 of a seed, by its place and by what it is made of.
     let by_seed = written(heap, &executable, &["main: a list", "7", "3", "4"])?
     assert(by_seed.as_str().starts_with("list: ["))
-    assert(handed(heap, place, &Numbers.of_case(heap, 7, 3)?)? == by_seed)
-    assert(handed(heap, place, &Numbers.of_case(heap, 7, 2)?)? != by_seed)
+    assert(handed(&Numbers.of_case(heap, 7, 3)?)? == by_seed)
+    assert(handed(&Numbers.of_case(heap, 7, 2)?)? != by_seed)
     Fs.remove_all(heap, folder)
 }
 

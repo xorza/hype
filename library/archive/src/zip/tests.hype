@@ -210,18 +210,17 @@ test "a file comes in pieces, none of them larger than it has to be" fn(
     Ok(())
 }
 
-/// A name of `len` bytes.
-fn long(heap: Heap, len: usize) -> Result<String, OutOfMemory> {
-    mut text = String.new(heap)
-    for _ in 0..len {
-        text.append("n")?
-    }
-    Ok(text.move())
-}
-
 test "what a zip has no room for is an error, and leaves it as it was" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
+    // A name of `len` bytes.
+    let long = |len: usize| -> Result<String, OutOfMemory> {
+        mut text = String.new(heap)
+        for _ in 0..len {
+            text.append("n")?
+        }
+        Ok(text.move())
+    }
     let folder = |name: String| Entry(name: name.move(), kind: .Folder)
     let file = |name: String| Entry(name: name.move())
     let link = |name: String, to: String| Entry(name: name.move(), kind: .Link(to.move()))
@@ -230,13 +229,13 @@ test "what a zip has no room for is an error, and leaves it as it was" fn(
         (entry: file(String.from(heap, "a")?), result: Ok(())),
         (entry: file(String.from(heap, "a")?), result: Err(ZipAddError.NameTaken)),
         (entry: folder(String.from(heap, "a/")?), result: Err(.NameTaken)),
-        (entry: file(long(heap, 65_535)?), result: Ok(())),
-        (entry: file(long(heap, 65_536)?), result: Err(.NameTooLong)),
+        (entry: file(long(65_535)?), result: Ok(())),
+        (entry: file(long(65_536)?), result: Err(.NameTooLong)),
         // With the `/` behind it.
-        (entry: folder(long(heap, 65_534)?), result: Ok(())),
-        (entry: folder(long(heap, 65_535)?), result: Err(.NameTooLong)),
-        (entry: link(String.from(heap, "b")?, long(heap, 4_097)?), result: Err(.LinkTooLong)),
-        (entry: link(String.from(heap, "b")?, long(heap, 4_096)?), result: Ok(())),
+        (entry: folder(long(65_534)?), result: Ok(())),
+        (entry: folder(long(65_535)?), result: Err(.NameTooLong)),
+        (entry: link(String.from(heap, "b")?, long(4_097)?), result: Err(.LinkTooLong)),
+        (entry: link(String.from(heap, "b")?, long(4_096)?), result: Ok(())),
         (
             entry: Entry(name: String.from(heap, "c")?, kind: .SameAs(String.from(heap, "a")?)),
             result: Err(.SameAs),

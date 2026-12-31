@@ -865,7 +865,10 @@ module.exports = grammar({
           optional(field("asyncness", "async")),
           optional(field("capture", "move")),
           $._closure_params,
-          field("body", $._expression),
+          choice(
+            field("body", $._expression),
+            seq("->", field("ret", $._type), field("body", $.block)),
+          ),
         ),
       ),
 

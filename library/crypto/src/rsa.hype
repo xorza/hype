@@ -454,22 +454,20 @@ test "a public key is refused by its size and its exponent" {
     assert(!of(256, 0x80, 1, &[1, 0, 0]))
 }
 
-/// A key of `size` bytes, the last of them `last`.
-@when(test)
-fn key(heap: Heap, size: usize, last: u8, e: &[u8]) -> Result<PublicKey, OutOfMemory> {
-    mut n = Vec.filled(heap, size, 0xa5_u8)?
-    n[size - 1] = last
-    Ok(some(PublicKey.from_parts(&n, e)))
-}
-
 test "two public keys are equal by both of their numbers" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    let one = key(heap, 256, 1, &[3])?
-    assert(one == key(heap, 256, 1, &[0, 3])?)
-    assert(one != key(heap, 256, 3, &[3])?)
-    assert(one != key(heap, 256, 1, &[5])?)
-    assert(one != key(heap, 384, 1, &[3])?)
+    // A key of `size` bytes, the last of them `last`.
+    let key = |size: usize, last: u8, e: &[u8]| -> Result<PublicKey, OutOfMemory> {
+        mut n = Vec.filled(heap, size, 0xa5_u8)?
+        n[size - 1] = last
+        Ok(some(PublicKey.from_parts(&n, e)))
+    }
+    let one = key(256, 1, &[3])?
+    assert(one == key(256, 1, &[0, 3])?)
+    assert(one != key(256, 3, &[3])?)
+    assert(one != key(256, 1, &[5])?)
+    assert(one != key(384, 1, &[3])?)
     Ok(())
 }
 

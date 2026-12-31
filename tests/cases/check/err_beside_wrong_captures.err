@@ -37,13 +37,13 @@ fn g(key: u32) { let b = run(|| takes(Key(id: key.move()))) }
 src/main.hype:16:31: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn h(key: Key) { part(|| made(key.move())?) }
                               ^^^
-src/main.hype:16:42: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
+src/main.hype:16:42: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
 fn h(key: Key) { part(|| made(key.move())?) }
                                          ^
 src/main.hype:17:30: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn i(key: Key) { run(|| made(key.move())?).drop() }
                              ^^^
-src/main.hype:17:41: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
+src/main.hype:17:41: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
 fn i(key: Key) { run(|| made(key.move())?).drop() }
                                         ^
 src/main.hype:18:25: error: `?` takes an `Option` or a `Result`, and this is `i32`

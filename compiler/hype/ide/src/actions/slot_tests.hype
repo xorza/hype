@@ -60,7 +60,7 @@ comptime PLACES: Array<&Str, 45> = [
 ]
 
 /// A value of each kind.
-comptime VALUES: Array<&Str, 41> = [
+comptime VALUES: Array<&Str, 42> = [
     "a",
     "1",
     "'c'",
@@ -94,6 +94,7 @@ comptime VALUES: Array<&Str, 41> = [
     "a else b",
     "a catch c { b }",
     "|a| b",
+    "|a| -> b { c }",
     "return a",
     "if a { b } else { c }",
     "match a { b => c }",

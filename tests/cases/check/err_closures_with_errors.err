@@ -67,13 +67,13 @@ src/exits.hype:20:5: error: this value is not used: `.drop()` discards it
 src/exits.hype:20:7: error: expected `i32`, found `bool`
     f(true)
       ^^^^
-src/exits.hype:23:25: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+src/exits.hype:23:25: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let f = |n: i32| { b? }
                         ^
-src/exits.hype:27:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+src/exits.hype:27:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let f = |n: i32| { let x = b?
                                 ^
-src/exits.hype:32:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+src/exits.hype:32:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let f = |n: i32| { let x = b?
                                 ^
 src/exits.hype:38:38: error: `missing` is not declared

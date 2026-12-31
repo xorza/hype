@@ -55,13 +55,15 @@ local struct Taken {
 }
 
 /// `|p| …` or `move |p| …`, as what `expect` states of a `&fn`, a `&mut fn` and a `fn`, or as a
-/// value of its own type, whose parameters state theirs and whose body says how it is called.
+/// value of its own type, whose parameters state theirs and whose body says how it is called. What it returns is
+/// what `written_ret` says, where that is there.
 local fn closure(
     checker: &mut Checker,
     node: NodeId,
     asyncness: Asyncness,
     written: Capture,
     params: NodeList,
+    written_ret: Option<NodeId>,
     body: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
@@ -85,7 +87,11 @@ local fn closure(
                 return checker.error_expr(node)
             }
             (
-                ret: stated_result(checker, taken.fn_ty.ret, body)?,
+                ret: if written_ret is Some(_) {
+                    taken.fn_ty.ret
+                } else {
+                    stated_result(checker, taken.fn_ty.ret, body)?
+                },
                 env: taken.env,
                 env_by: EnvBy.Place,
             )
@@ -155,10 +161,16 @@ local fn closure(
         enter_fn_effects(checker, taken.fn_ty, node)?
     }
     let params = Run.new(first, checker.body.hir.bindings.len())
+    let left_with = if written_ret is Some(written) {
+        written_ty(checker, written, ret)?
+    } else {
+        ret
+    }
+    checker.flow.ret = Some(left_with)
     let stmts = take_apart(checker, taken_apart.move())?
     let is_taken_wrong = checker.names.program.told.count_here() > told
     checker.walk.pat_names.truncate(names)
-    let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
+    let expect = if left_with == checker.unit { Expect.Discard } else { Expect.Returned(left_with) }
     mut root = checker.expr(body, expect)?
     if stated is None && checker.ty(root)? == checker.never {
         never_where_unstated(checker, ret, checker.names.at(body))?
@@ -193,6 +205,7 @@ local fn closure(
         return Ok(value)
     }
     let env = env_found(&frame)
+    // `ret` and not what is written, as only a type put in for a variable may refer to what is captured.
     let taken = Taken(env:, fn_ty: fn_found(checker, params, ret)?, ty: None)
     closure_value(checker, node, taken, frame.move(), params, root)
 }
@@ -220,14 +233,22 @@ fn closure_param(
             checker.error
         })
     }
+    let declared = declared else { return types.ty(&mut checker.names, ty, .Module) }
+    written_ty(checker, ty, declared)?.drop()
+    resolved(checker, declared)
+}
+
+/// The type written at `ty`, held to `declared`, which its place has for it. Where it is another, no telling which of them is
+/// meant, so what has it is held to neither.
+fn written_ty(checker: &mut Checker, ty: NodeId, declared: TyId) -> Result<TyId, OutOfMemory> {
     let written = types.ty(&mut checker.names, ty, .Module)?
-    let declared = declared else { return Ok(written) }
     let at = checker.names.at(ty)
     let declared = resolved(checker, declared)?
     if !is_stated(checker, written, declared, at)? {
         checker.names.error(.Check(.Mismatch(expected: declared, found: written, at:)))?.drop()
+        return Ok(checker.error)
     }
-    Ok(declared)
+    Ok(written)
 }
 
 /// Whether something in `exprs`, or in what a function called there states, is wrong, which is told.

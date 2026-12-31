@@ -559,35 +559,33 @@ test "what is written goes in records of 16 KiB, as many as there is room for" f
     Ok(())
 }
 
-/// A client of TLS 1.2 whose key seals `max_messages`.
-@when(test)
-fn wears_out_after(heap: Heap, max_messages: u64) -> Result<CommonState, OutOfMemory> {
-    let aead = Tls13CipherSuite.Aes128GcmSha256.aead()
-    mut common = CommonState.new(heap, .Client, &[])?
-    common.negotiated_version = Some(.Tls12)
-    common.start_traffic()
-    let cipher = Tls12MessageEncrypter(
-        enc_key: LessSafeKey.new(aead, &AeadKey.zeros(aead.key_len())),
-        iv: Iv(bytes: Array.filled(0)),
-        explicit_nonce_len: 8,
-    )
-    common.record_layer.set_message_encrypter(.Tls12(cipher.move()), max_messages)
-    Ok(common.move())
-}
-
 test "by TLS 1.2 what is too long for the key is not sent in part" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
+    // A client of TLS 1.2 whose key seals `max_messages`.
+    let wears_out_after = |max_messages: u64| -> Result<CommonState, OutOfMemory> {
+        let aead = Tls13CipherSuite.Aes128GcmSha256.aead()
+        mut common = CommonState.new(heap, .Client, &[])?
+        common.negotiated_version = Some(.Tls12)
+        common.start_traffic()
+        let cipher = Tls12MessageEncrypter(
+            enc_key: LessSafeKey.new(aead, &AeadKey.zeros(aead.key_len())),
+            iv: Iv(bytes: Array.filled(0)),
+            explicit_nonce_len: 8,
+        )
+        common.record_layer.set_message_encrypter(.Tls12(cipher.move()), max_messages)
+        Ok(common.move())
+    }
     let payload = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 5_u8)?
     // A record has a header, 8 bytes of a nonce, what it is of, and 16 to tell a change by.
-    mut common = wears_out_after(heap, 1)?
+    mut common = wears_out_after(1)?
     assert(common.buffer_plaintext(&payload) == Err(.EncryptError))
     assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
     assert(&common.sendable_tls.peek()[..5] == &[21, 3, 3, 0, 26])
     assert(common.buffer_plaintext(&[1]) == Err(.EncryptError))
     assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
 
-    mut common = wears_out_after(heap, 2)?
+    mut common = wears_out_after(2)?
     assert(common.buffer_plaintext(&payload) == Ok(MAX_FRAGMENT_LEN + 1))
     assert(common.sendable_tls.len() == (5 + 8 + 16) * 2 + MAX_FRAGMENT_LEN + 1)
     // Nothing takes no record.

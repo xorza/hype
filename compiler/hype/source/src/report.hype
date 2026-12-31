@@ -140,31 +140,27 @@ test "a file of which the name alone is known prints with its message" fn(
     Ok(())
 }
 
-@when(test)
-fn shown(heap: Heap, report: Report) -> Result<String, OutOfMemory> {
-    mut out = String.new(heap)
-    report.render(Page(), &mut out)?
-    Ok(out.move())
-}
-
 test "an error about no file, or about another, is told of the file it is shown in" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
+    let shown = |report: Report| -> Result<String, OutOfMemory> {
+        mut out = String.new(heap)
+        report.render(Page(), &mut out)?
+        Ok(out.move())
+    }
     let text = |text: &Str| String.from(heap, text)
     mut nowhere = Report.nowhere(heap, text("no `git`")?)?
     nowhere.remark(heap, "it fetches")?
-    assert(shown(heap, nowhere.move())?.as_str() == "error: no `git`\nnote: it fetches\n")
+    assert(shown(nowhere.move())?.as_str() == "error: no `git`\nnote: it fetches\n")
     mut nowhere = Report.nowhere(heap, text("no `git`")?)?
     nowhere.remark(heap, "it fetches")?
     assert(
-        shown(heap, nowhere.move().told_of(heap, text("p")?)?)?.as_str() ==
+        shown(nowhere.move().told_of(heap, text("p")?)?)?.as_str() ==
             "p: error: no `git`\nnote: it fetches\n",
     )
     let of_it = Report.of_path(heap, text("p")?, text("gone")?)?
-    assert(shown(heap, of_it.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: gone\n")
+    assert(shown(of_it.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: gone\n")
     let of_other = Report.of_path(heap, text("q")?, text("gone")?)?
-    assert(
-        shown(heap, of_other.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: q: gone\n",
-    )
+    assert(shown(of_other.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: q: gone\n")
     Ok(())
 }

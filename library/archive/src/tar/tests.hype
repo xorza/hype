@@ -132,29 +132,28 @@ test "a head of which a byte is another one is none" fn(heap: Heap) -> Result<()
     Ok(())
 }
 
-/// What stands before the file `a`.
-fn head(heap: Heap, kind: Kind, size: u64) -> Result<Head, OutOfMemory> {
-    Ok(
-        Head(
-            kind:,
-            name: Vec.from_slice(heap, "a".as_bytes())?,
-            link: Vec.new(heap),
-            size:,
-            modified_s: 0,
-            is_program: false,
-        ),
-    )
-}
-
 test "a file is as long as its number of 64 bits says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+    // What stands before the file `a`.
+    let head = |kind: Kind, size: u64| -> Result<Head, OutOfMemory> {
+        Ok(
+            Head(
+                kind:,
+                name: Vec.from_slice(heap, "a".as_bytes())?,
+                link: Vec.new(heap),
+                size:,
+                modified_s: 0,
+                is_program: false,
+            ),
+        )
+    }
     let size = 5_u64 << 40
     mut out = Vec<u8>.new(heap)
     let lines = lines_of(heap, "a", "", size, Time.from_unix(0, 0))?
     assert(lines.as_slice() == "22 size=5497558138880\n".as_bytes())
-    head(heap, .More(.Lines), 22)?.write(&mut out)?
+    head(.More(.Lines), 22)?.write(&mut out)?
     out.push_all(&lines)?
     out.resize(1024, 0)?
-    head(heap, .File, 0)?.write(&mut out)?
+    head(.File, 0)?.write(&mut out)?
 
     mut reader = TarReader.new(heap)
     let step = reader.step(&out) catch _ { panic("it is right") }

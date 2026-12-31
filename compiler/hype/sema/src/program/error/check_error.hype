@@ -63,8 +63,6 @@ pub enum CheckError {
     AwaitPlace(callee: AwaitCallee, why: AwaitWhy, at: Location),
     /// `?` or `fail` in a closure whose result nothing states yet.
     ClosureResult(at: Location),
-    /// As `ClosureResult`, in a closure that no place takes as a `fn`.
-    OwnClosureResult(at: Location),
     /// A parameter of a closure that no `fn` type tells the type of, written without one.
     ClosureParamType(at: Location),
     /// A closure's own type among what a `fn` takes or gives.
@@ -381,14 +379,7 @@ impl CheckError {
             .ClosureResult(at) => (
                 message: String.from(
                     program.heap,
-                    "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`",
-                )?,
-                location: at,
-            ),
-            .OwnClosureResult(at) => (
-                message: String.from(
-                    program.heap,
-                    "this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`",
+                    "this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`",
                 )?,
                 location: at,
             ),

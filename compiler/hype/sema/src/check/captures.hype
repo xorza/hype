@@ -163,11 +163,6 @@ local fn captured_reach(checker: &Checker, binding: BindingId) -> Option<Reach> 
     }
 }
 
-/// Whether the code being checked is of a closure that no `fn` type states the result of.
-local fn is_in_own_closure(checker: &Checker) -> bool {
-    checker.walk.closure_frames.last() is Some(frame) && frame.env_by == .Body
-}
-
 /// The code being checked changes `binding`, or what a `&mut` it holds refers to, at `at`.
 /// Each closure around it that captures it, up to one that holds a value of its own, is
 /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.

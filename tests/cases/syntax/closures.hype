@@ -23,6 +23,12 @@ fn f() {
     map(|x, n: i32,| { x })
     Tasks.join(async || fetch(a).await(), async move |x| fetch(x).await())
     return async || 1
+    let parse = |text: &Str| -> Result<i32, Error> { Ok(number(text)? + 1) }
+    let make = move || -> Box<fn(i32) -> i32> {
+        add(n)
+    }
+    run(async |x| -> &T { x }, || -> fn() -> i32 { one })
+    let called = (|x: i32| -> i32 { x + 1 })(1)
     timed("update", || {
         move_units(w)
         resolve_hits(w)

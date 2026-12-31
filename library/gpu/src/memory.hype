@@ -273,29 +273,27 @@ fn units_of(size: u64) -> u32 {
 
 comptime MIB = 1_048_576_u64
 
-/// Those that are asked for, for a thing of `size`.
-@when(test)
-fn sizes(heap: Heap, size: u64) -> Result<Vec<BlockSize>, OutOfMemory> {
-    mut sizes = Vec<BlockSize>.new(heap)
-    mut last: Option<BlockSize> = None
-    while BlockSize.next(size, last) is Some(next) {
-        sizes.push(next)?
-        last = Some(next)
-    }
-    Ok(sizes.move())
-}
-
 test "a block is asked for in smaller sizes, and then as large as what is needed" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
+    // Those that are asked for, for a thing of `size`.
+    let sizes = |size: u64| -> Result<Vec<BlockSize>, OutOfMemory> {
+        mut sizes = Vec<BlockSize>.new(heap)
+        mut last: Option<BlockSize> = None
+        while BlockSize.next(size, last) is Some(next) {
+            sizes.push(next)?
+            last = Some(next)
+        }
+        Ok(sizes.move())
+    }
     let shared = |mib: u64| BlockSize.Shared(mib * MIB)
-    let small = sizes(heap, 1)?
+    let small = sizes(1)?
     assert(small.as_slice() == &[shared(64), shared(32), shared(16), shared(8), .Alone(256)])
     // Of 16 MiB and a byte there is no room in 16.
-    let over_16 = sizes(heap, 16 * MIB + 1)?
+    let over_16 = sizes(16 * MIB + 1)?
     assert(over_16.as_slice() == &[shared(64), shared(32), .Alone(16 * MIB + 256)])
-    assert(sizes(heap, 32 * MIB)?.as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
-    assert(sizes(heap, 32 * MIB + 1)?.as_slice() == &[.Alone(32 * MIB + 256)])
+    assert(sizes(32 * MIB)?.as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
+    assert(sizes(32 * MIB + 1)?.as_slice() == &[.Alone(32 * MIB + 256)])
     Ok(())
 }
 

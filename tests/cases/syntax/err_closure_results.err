@@ -1,0 +1,114 @@
+err_closure_results.hype:4:29: error: expected `{`, found a name
+    let a = |x: i32| -> i32 x + 1
+                            ^
+err_closure_results.hype:5:24: error: expected `{`, found the end of the line
+    let b = || -> { 1 }
+                       ^
+err_closure_results.hype:6:25: error: a function that returns nothing has no `-> ()`
+    let c = |x: i32| -> () { x }
+                        ^
+err_closure_results.hype:7:37: error: expected `{`, found `=>`
+    let d = |x: i32| -> Option<i32> => x
+                                    ^^
+err_closure_results.hype:9:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let e = |x: i32| -> i32 { x } + 1
+                                  ^
+err_closure_results.hype:10:38: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let f = |x: i32| -> i32 { x + 1 }(1)
+                                     ^
+err_closure_results.hype:11:49: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let g = |x: i32| -> Option<i32> { Some(x) } else 1
+                                                ^^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name x
+                  ty: Name i32
+              ret: Name i32
+              body: Error x
+          Let
+            pattern: Name b
+            value: Closure asyncness=Plain capture=ByRef
+              ret: Block
+                statements:
+                  Int 1
+              body: Error
+          Let
+            pattern: Name c
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name x
+                  ty: Name i32
+              ret: Unit
+              body: Block
+                statements:
+                  Name x
+          Let
+            pattern: Name d
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name x
+                  ty: Name i32
+              ret: Generic
+                base: Name Option
+                args:
+                  Name i32
+              body: Error =>
+          Let
+            pattern: Name e
+            value: Binary op=Add
+              lhs: Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                    ty: Name i32
+                ret: Name i32
+                body: Block
+                  statements:
+                    Name x
+              rhs: Int 1
+          Let
+            pattern: Name f
+            value: Call
+              callee: Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                    ty: Name i32
+                ret: Name i32
+                body: Block
+                  statements:
+                    Binary op=Add
+                      lhs: Name x
+                      rhs: Int 1
+              args:
+                Int 1
+          Let
+            pattern: Name g
+            value: Else
+              value: Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                    ty: Name i32
+                ret: Generic
+                  base: Name Option
+                  args:
+                    Name i32
+                body: Block
+                  statements:
+                    Call
+                      callee: Name Some
+                      args:
+                        Name x
+              otherwise: Int 1

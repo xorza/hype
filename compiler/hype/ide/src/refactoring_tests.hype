@@ -148,6 +148,12 @@ test "a value is taken out into a `let`" fn(heap: Heap) -> Result<(), OutOfMemor
             written:
                 "fn f(a: Option<u16>) -> bool {\n    let value: Option<u16> = Some(3)\n    a == value\n}\n",
         ),
+        // A closure's result is stated, whatever its numbers are.
+        (
+            text: "fn g(h: fn() -> u8) -> u8 { h() }\nfn f() -> u8 { g(‹|| -> u8 { 1 }›) }\n",
+            written:
+                "fn g(h: fn() -> u8) -> u8 { h() }\nfn f() -> u8 {\n    let value = || -> u8 { 1 }\n    g(value.move())\n}\n",
+        ),
         // Nothing in it says the type, and all of it, and a part of it is of another.
         (
             text: "fn f(a: Result<u16, u8>, b: u16) -> bool { a == ‹Ok(b)› }\n",
@@ -371,6 +377,13 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
             text: "fn f(a: u8, p: Part) -> u8 { let c = || { ‹a + p.n› }\n    c() }\n",
             written:
                 "fn f(a: u8, p: Part) -> u8 {\n    let c = || { taken_out(a, &p) }\n    c()\n}\n\nfn taken_out(a: u8, p: &Part) -> u8 {\n    a + p.n\n}\n",
+        ),
+        // One whose result is stated, which gives a type that the part names nowhere.
+        (
+            text:
+                "fn f(a: u8) -> u8 { let c = |b: u8| -> Option<u8> { ‹if b > a { None } else { Some(b) }› }\n    c(1) else 0 }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let c = |b: u8| -> Option<u8> { taken_out(a, b) }\n    c(1) else 0\n}\n\nfn taken_out(a: u8, b: u8) -> Option<u8> {\n    if b > a { None } else { Some(b) }\n}\n",
         ),
         // Of a type, and of its trait.
         (

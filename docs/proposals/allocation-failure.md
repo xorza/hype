@@ -60,8 +60,6 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 - **A closure given to `map` that allocates gives way to a loop**, in which `?` leaves the function around it. One given to what hands on whatever it gives, as `Mutex.lock` or `Tasks.join`, gives a `Result`, and the `?` stands after that call.
 - **`Tasks.each` has room for a run before it asks for the next item**, so it holds no item that it can not hand over. Where there is none it waits for one that runs to end, and goes on with its room. It gives the error where none runs.
 - **A destructor asks for no memory**, as it has nowhere to report to. Eight of `gpu` and `window` do, as each gives back by a queue that may grow: what they need is asked for as the thing is made.
-- **A closure may state its result, `|x: i32| -> Result<i32, OutOfMemory> { … }`, and its body is a block then**, as in [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html), where the block tells the end of the type. The user's choice. A closure that a `let` holds has no other place that says what a `?` in it leaves with: 72 of some 390 had to be written in another way for this change, 26 of them as a function that is given what they captured.
-  - Refused: `let f: &fn(i32) -> R = |x| …` for one that captures, by which a reference is to a value with no name.
 - **The language server has a limit of its heap, 4 GiB, and ends at it**, so that a mistake in it takes the server and not the machine. The user asked for a limit; the number is a proposal. It takes 1.2 GB at most for the 248,000 lines of this repository, and no more after 24 edits, so the limit is near 850,000 lines. It is far above what is needed, as an editor that starts the server again would only meet it again.
 - **Two panics stay**: a program out of stack, and one that has no memory to start its runtime, before `main`.
 
@@ -77,7 +75,6 @@ What is left, the change itself being made.
    - A body whose unpacked bytes find no memory gives that error from there on, and none of the next bytes.
    - `Authorities.add_pem` and `Trust.add_pem` trust none of a text that they fail on.
    - `Watch.next` tells after an error what it had not told.
-4. **A closure states its result**, in both compilers, `hype fmt`, the grammars of the editors and `DESIGN.md`, and the functions that stood in for closures are closures again where that reads better.
-5. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
+4. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
 
 Then `DESIGN.md` has the rules under "Allocators", and this file is deleted.

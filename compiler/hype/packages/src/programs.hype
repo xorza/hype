@@ -111,6 +111,15 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         "two/workspace.hon: error: several members have a program: `two/b`, `two/a`: the command takes the folder of one\n"
     let far =
         "far/workspace.hon: error: the member `in/a` is behind a link, or in a workspace of its own\n"
+    // The folders of `nodes` as they are shown, a space between them.
+    let shown = |graph: &PackageGraph, nodes: &[usize]| -> Result<String, OutOfMemory> {
+        mut text = String.new(heap)
+        for node in nodes {
+            text.append(if text.is_empty() { "" } else { " " })?
+            text.append(graph.nodes[*node].folder.shown.as_str())?
+        }
+        Ok(text.move())
+    }
     for (folder:, packages:, programs:, program:) in &[
         (folder: "all", packages: "all/b all/a all/in/c", programs: "all/a", program: "all/a"),
         (folder: "./all/b", packages: "all/b", programs: "all/b", program: "all/b"),
@@ -193,17 +202,6 @@ test "two programs of a workspace have two names" fn(heap: Heap) -> Result<(), O
         }
     }
     Ok(())
-}
-
-/// The folders of `nodes` as they are shown, a space between them.
-@when(test)
-fn shown(graph: &PackageGraph, nodes: &[usize]) -> Result<String, OutOfMemory> {
-    mut text = String.new(graph.heap)
-    for node in nodes {
-        text.append(if text.is_empty() { "" } else { " " })?
-        text.append(graph.nodes[*node].folder.shown.as_str())?
-    }
-    Ok(text.move())
 }
 
 @when(test)

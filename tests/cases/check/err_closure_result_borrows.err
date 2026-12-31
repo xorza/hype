@@ -1,0 +1,27 @@
+src/main.hype:8:9: error: the result refers to `n`, which ends with the call
+        &n
+        ^^
+src/main.hype:9:5: note: it ends here
+    }
+    ^
+src/main.hype:10:46: error: the result refers to `y`, which ends with the call
+    let copied = |x: &i32, y: i32| -> &i32 { &y }
+                                             ^^
+src/main.hype:10:49: note: it ends here
+    let copied = |x: &i32, y: i32| -> &i32 { &y }
+                                                ^
+src/main.hype:15:40: error: the result refers to `other`, and a closure's result depends on what its `fn` type says alone
+    let captured = |x: &i32| -> &i32 { &other }
+                                       ^^^^^^
+src/main.hype:19:14: error: `inner` ends while a reference to it is still used
+        left(&inner)
+             ^^^^^^
+src/main.hype:20:5: note: it ends here
+    }
+    ^
+src/main.hype:27:32: error: `n` ends while a reference to it is still used
+        let of = || -> &i32 { &n }
+                               ^
+src/main.hype:29:5: note: it ends here
+    }
+    ^

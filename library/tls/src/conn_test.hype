@@ -279,13 +279,6 @@ fn carry{Clock, Random}(
     Ok(())
 }
 
-fn send_part(server: &mut Connection, heap: Heap, part: &[u8]) -> Result<(), OutOfMemory> {
-    let payload = Vec.from_slice(heap, part)?
-    server.core.common_state.send_msg(
-        &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
-    )
-}
-
 test "a new key for sending waits for nothing that is received" fn{Random}(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
@@ -301,7 +294,13 @@ test "a new key for sending waits for nothing that is received" fn{Random}(
 
         // A ticket for a second, with a nonce of none and one byte of its own, in two halves.
         let ticket = message(heap, 4, &[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 9, 0, 0])?
-        send_part(&mut server, heap, &ticket[..7])?
+        let send_part = |server: &mut Connection, part: &[u8]| -> Result<(), OutOfMemory> {
+            let payload = Vec.from_slice(heap, part)?
+            server.core.common_state.send_msg(
+                &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
+            )
+        }
+        send_part(&mut server, &ticket[..7])?
         carry(heap, &mut client, &mut server)?
 
         client.core.common_state.record_layer.lower_write_seq_max(1)
@@ -312,7 +311,7 @@ test "a new key for sending waits for nothing that is received" fn{Random}(
         // A `key_update` of 5 bytes before it.
         assert(client.sendable().len() == 23 + (5 + 5 + 1 + 16) + 23)
         // It is on its way before the server hears of the new key, and answers by one of its own.
-        send_part(&mut server, heap, &ticket[7..])?
+        send_part(&mut server, &ticket[7..])?
         carry(heap, &mut client, &mut server)?
         mut room = [0_u8, 0, 0]
         assert(server.read(&mut room) == 2)

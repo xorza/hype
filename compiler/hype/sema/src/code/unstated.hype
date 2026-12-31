@@ -71,7 +71,7 @@ impl Open {
             .Unsafe(value) |
             .Comptime(value) |
             .With(body: value, ..) |
-            .Closure(body: value, ..) |
+            .Closure(ret: None, body: value, ..) |
             .Try(value) |
             .Await(value) |
             .Index(base: value, ..) |
@@ -84,7 +84,7 @@ impl Open {
                 rhs:,
             ) => self.alike(&[lhs, rhs]),
             // A comparison is a `bool`, and an assignment has no value.
-            .Binary(..) | .Is(..) => Ok(.Type),
+            .Binary(..) | .Is(..) | .Closure(ret: Some(_), ..) => Ok(.Type),
             .Field(base:, ..) => match self.name(node)? {
                 .Type => self.said(base),
                 said => Ok(said),

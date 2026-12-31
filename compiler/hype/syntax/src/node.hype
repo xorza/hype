@@ -560,8 +560,14 @@ export enum Node {
     Comptime(inner: NodeId),
     /// `with Fs = value { … }`
     With(effect_path: NodeId, value: NodeId, body: NodeId),
-    /// `async move |x| x`
-    Closure(asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId),
+    /// `async move |x| x`, or `|x| -> T { x }`, whose body is a block.
+    Closure(
+        asyncness: Asyncness,
+        capture: Capture,
+        params: NodeList,
+        ret: Option<NodeId>,
+        body: NodeId,
+    ),
     ClosureParam(pattern: NodeId, ty: Option<NodeId>),
     Return(value: Option<NodeId>),
     Break,

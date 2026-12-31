@@ -252,20 +252,18 @@ fn late{Clock, Processes}(heap: Heap, name: &Str) -> Run from Processes {
     }
 }
 
-@when(test)
-fn is_whole(heap: Heap, outcome: &Outcome) -> Result<bool, OutOfMemory> {
-    Ok(outcome.ended == .Exited(3) && outcome.output.text(heap)?.as_str() == "out")
-}
-
 test "a run is read until it ends, or a moment is past" fn{Clock}(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
+    let is_whole = |outcome: &Outcome| -> Result<bool, OutOfMemory> {
+        Ok(outcome.ended == .Exited(3) && outcome.output.text(heap)?.as_str() == "out")
+    }
     with Processes = &children {
         let run = late(heap, "ends")
-        assert(&run.move().to_end() is Ok(outcome) && is_whole(heap, outcome)?)
-        assert(&run_to_end(heap, place, &["ends"]) is Ok(outcome) && is_whole(heap, outcome)?)
+        assert(&run.move().to_end() is Ok(outcome) && is_whole(outcome)?)
+        assert(&run_to_end(heap, place, &["ends"]) is Ok(outcome) && is_whole(outcome)?)
         late(heap, "never").stop()
     }
     children.children.lock(|children| {

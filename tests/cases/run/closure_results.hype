@@ -1,0 +1,107 @@
+//- package.hon
+Package(
+    name: "corpus.closure_results",
+)
+//- src/main.hype
+// A closure that states what it returns, where nothing else does: it leaves with an error, a `None` or a value, and gives
+// a reference to what it is lent or captured.
+use std.out.Out
+use std.tasks.Tasks
+
+struct Broken { at: i32 }
+
+struct Pair { left: i32, right: i32 }
+
+fn half(n: i32) -> Result<i32, Broken> {
+    if n % 2 == 1 {
+        fail Broken(at: n)
+    }
+    Ok(n / 2)
+}
+
+fn call<T>(f: &fn() -> T) -> T {
+    f()
+}
+
+trait Named {
+    type Name
+
+    fn name(self: &Self) -> Self.Name
+}
+
+struct Held<T> { value: T }
+
+impl<T: Copy> Held<T> {
+    fn get(self: &Self) -> T {
+        let me = || -> &Self { self }
+        let value = |of: &Self| -> T { of.value }
+        value(me())
+    }
+}
+
+impl Named for Held<i32> {
+    type Name = &Str
+
+    fn name(self: &Self) -> &Str {
+        "held"
+    }
+}
+
+/// What a generic parameter, one of a value and a type of a trait are here.
+fn named<N: Named, COUNT: usize>(n: &N) -> (name: N.Name, count: usize) {
+    let name = || -> N.Name { n.name() }
+    let zeros = || -> Array<u8, COUNT> { Array.filled(0) }
+    (name: name(), count: zeros().len())
+}
+
+fn shown{Out}(name: &Str, result: Result<i32, Broken>) {
+    match result.move() {
+        Ok(n) => Out.print("${name}: ${n}"),
+        Err(error) => Out.print("${name}: broken at ${error.at}"),
+    }
+}
+
+async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
+    let quarter = |x: i32| -> Result<i32, Broken> { half(half(x)?) }
+    shown("quarter of 12", quarter(12))
+    shown("quarter of 6", quarter(6))
+    shown("quarter of 5", quarter(5))
+
+    mut total = 0_i32
+    mut add = |x: i32| -> Option<i32> {
+        total += (if x > 0 { Some(x) } else { None })?
+        Some(total)
+    }
+    Out.print("${add(3) else -1} ${add(0) else -1} ${add(4) else -1}")
+
+    let n = 7_i32
+    shown("called", call(|| -> Result<i32, Broken> { Ok(half(n + 1)? + n) }))
+    shown("called", call(|| -> Result<i32, Broken> { Ok(half(n)? + n) }))
+
+    let pair = Pair(left: 1, right: 2)
+    let left = |of: &Pair| -> &i32 { &of.left }
+    let held = || -> &Pair { &pair }
+    Out.print("${*left(&Pair(left: 5, right: 6))} ${held().right}")
+
+    let word = |is_long: bool| -> &Str { if is_long { "long" } else { "no" } }
+    mut numbers = Vec.from(heap, [1_i32, 2])?
+    let last = |of: &mut Vec<i32>| -> &mut i32 { &mut of[1] }
+    *last(&mut numbers) += 5
+    let (name:, count:) = named<Held<i32>, 3>(&Held(value: 1))
+    Out.print("${word(true)} ${numbers[1]} ${Held(value: 9_i64).get()} ${name} ${count}")
+
+    let kept: Box<fn(i32) -> Result<i32, Broken>> = Box.new(
+        heap,
+        move |x: i32| -> Result<i32, Broken> { Ok(half(x)? + n) },
+    )?
+    shown("kept", kept(4))
+    shown("kept", kept(9))
+
+    let (left:, right:) = Tasks.join(
+        async || -> Result<i32, Broken> { half(n) },
+        async || -> Result<i32, Broken> { half(n + 3) },
+    ).await()
+    shown("first", left.move())
+    shown("second", right.move())
+    Ok(())
+}

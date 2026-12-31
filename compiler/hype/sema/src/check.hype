@@ -275,8 +275,8 @@ impl Checker {
             .Unit => constant(self, .Unit, self.unit, node),
             .StrLiteral(pieces) => string(self, pieces, node, expect),
             .Name => name(self, node, expect),
-            .Closure(asyncness:, capture:, params:, body:) =>
-                closure(self, node, asyncness, capture, params, body, expect),
+            .Closure(asyncness:, capture:, params:, ret:, body:) =>
+                closure(self, node, asyncness, capture, params, ret, body, expect),
             .Block(statements) => block(self, statements, node, expect),
             .Unsafe(body) => unsafe_block(self, body, node, expect),
             .With(effect_path: effect_def, value:, body:) =>

@@ -1,0 +1,50 @@
+//- package.hon
+Package(name: "corpus.err_closure_results")
+//- src/main.hype
+// What a closure states of its result and does not keep, or its place states otherwise. Each is told once.
+
+struct Broken { }
+
+struct Other { }
+
+fn half(n: i32) -> Result<i32, Broken> { Ok(n / 2) }
+
+fn call<T>(f: &fn() -> T) -> T { f() }
+
+fn pair<T>(f: &fn(T) -> T) { }
+
+fn twice<T: Copy>(a: &fn() -> T, b: &fn() -> T) -> T { a() }
+
+fn nothing(f: &fn()) { f() }
+
+fn apply(f: &fn(i32) -> i32) -> i32 { f(4) }
+
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    // Its body gives another.
+    let a = |x: i32| -> i64 { x }
+    let b = |x: i32| -> Result<i32, Other> { Ok(half(x)?) }
+    let c = |x: i32| -> Option<i32> { x }
+    let d = |x: i32| -> i32 { x? }
+    // Its place takes another.
+    let e = apply(|x| -> i64 { 1 })
+    let f = apply(|x: i32| -> Never { panic("no") })
+    pair(|x: i32| -> i64 { 1 })
+    let g: i32 = call(|| -> i64 { 1 })
+    let h: Box<fn(i32) -> i32> = Box.new(heap, |x| -> Option<i32> { Some(x) })?
+    let m = twice(|| -> i32 { 1 }, || -> i64 { 1 })
+    nothing(|| -> i32 { 1 })
+    // Its body gives what its place takes, or neither, or leaves by an error.
+    let r = apply(|x| -> i64 { x })
+    let s = apply(|x| -> Option<i32> { x == 1 })
+    let t = apply(|x| -> i64 { half(x)? })
+    // One that has no size.
+    let n = || -> Str { panic("no") }
+    // It is no type.
+    let i = |x: i32| -> Missing { x }
+    let j = apply(|x| -> Missing { x })
+    let k = i(1) + 1
+    let o = |x: Option<i32>| -> Missing { x? }
+    let p = |x: i32| -> Result<i32, Missing> { fail half(x)? }
+    let q = |x: Option<i32>| -> Option<Missing> { return Some(x?) }
+    Ok(())
+}

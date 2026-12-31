@@ -246,6 +246,82 @@ File
           Return
             value: Closure asyncness=Async capture=ByRef
               body: Int 1
+          Let
+            pattern: Name parse
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name text
+                  ty: Unary op=Ref
+                    operand: Name Str
+              ret: Generic
+                base: Name Result
+                args:
+                  Name i32
+                  Name Error
+              body: Block
+                statements:
+                  Call
+                    callee: Name Ok
+                    args:
+                      Binary op=Add
+                        lhs: Try
+                          value: Call
+                            callee: Name number
+                            args:
+                              Name text
+                        rhs: Int 1
+          Let
+            pattern: Name make
+            value: Closure asyncness=Plain capture=ByValue
+              ret: Generic
+                base: Name Box
+                args:
+                  FnType asyncness=Plain
+                    params:
+                      Name i32
+                    ret: Name i32
+              body: Block
+                statements:
+                  Call
+                    callee: Name add
+                    args:
+                      Name n
+          Call
+            callee: Name run
+            args:
+              Closure asyncness=Async capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                ret: Unary op=Ref
+                  operand: Name T
+                body: Block
+                  statements:
+                    Name x
+              Closure asyncness=Plain capture=ByRef
+                ret: FnType asyncness=Plain
+                  ret: Name i32
+                body: Block
+                  statements:
+                    Name one
+          Let
+            pattern: Name called
+            value: Call
+              callee: Paren
+                inner: Closure asyncness=Plain capture=ByRef
+                  params:
+                    ClosureParam
+                      pattern: Name x
+                      ty: Name i32
+                  ret: Name i32
+                  body: Block
+                    statements:
+                      Binary op=Add
+                        lhs: Name x
+                        rhs: Int 1
+              args:
+                Int 1
           Call
             callee: Name timed
             args:

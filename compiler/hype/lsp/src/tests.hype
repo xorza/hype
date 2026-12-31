@@ -1078,32 +1078,6 @@ test "what is asked of all waits for all" fn(heap: Heap) -> Result<(), OutOfMemo
     Ok(())
 }
 
-/// The answer to `method` at the `line` of the module `a`, whose dependency is taken for right where `is_proven`.
-fn answered(
-    heap: Heap,
-    files: &[(path: &Str, text: &Str)],
-    a: &Str,
-    asked: (method: &Str, line: usize, is_in_it: bool),
-    is_proven: bool,
-) -> Result<String, OutOfMemory> {
-    let (method:, line:, is_in_it:) = asked
-    let more = ",\"newName\":\"c\",\"context\":{\"includeDeclaration\":true}"
-    let wrong = "expected `u8`, found `bool`"
-    mut talk = Talk.started(heap, "", files)?
-    talk.right = if is_proven { Right.Dependencies } else { Right.Nothing }
-    let first = talk.say(&open(heap, "/w/src/a.hype", 1, a)?)?
-    assert(first.as_str().contains(wrong) == !is_proven)
-    let asked = ask_at(heap, method, "/w/src/a.hype", line, 9, more)?
-    let said = talk.say(&asked)?
-    assert(said.as_str().contains(wrong) == (is_proven && is_in_it))
-    for line in said.as_str().lines() {
-        if line.contains("\"id\":7") {
-            return String.from(heap, line)
-        }
-    }
-    panic("it is answered")
-}
-
 test "a dependency that is right is checked where what is asked for may be in it" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
@@ -1118,7 +1092,9 @@ test "a dependency that is right is checked where what is asked for may be in it
         ),
     ]
     let a = "use lib.lib.one\nfn a() { one() }\nfn b() { a() }\n"
-    for asked in &[
+    let more = ",\"newName\":\"c\",\"context\":{\"includeDeclaration\":true}"
+    let wrong = "expected `u8`, found `bool`"
+    for (method:, line:, is_in_it:) in &[
         (method: "references", line: 1_usize, is_in_it: true),
         (method: "rename", line: 1, is_in_it: true),
         // Of what the package itself declares.
@@ -1126,11 +1102,26 @@ test "a dependency that is right is checked where what is asked for may be in it
         (method: "rename", line: 2, is_in_it: false),
         (method: "definition", line: 1, is_in_it: false),
     ] {
-        let (method:, is_in_it:, ..) = *asked
-        let whole = answered(heap, &files, a, *asked, false)?
+        // The answer where the dependency is taken for right, or not.
+        let answered = |is_proven: bool| -> Result<String, OutOfMemory> {
+            mut talk = Talk.started(heap, "", &files)?
+            talk.right = if is_proven { Right.Dependencies } else { Right.Nothing }
+            let first = talk.say(&open(heap, "/w/src/a.hype", 1, a)?)?
+            assert(first.as_str().contains(wrong) == !is_proven)
+            let asked = ask_at(heap, *method, "/w/src/a.hype", *line, 9, more)?
+            let said = talk.say(&asked)?
+            assert(said.as_str().contains(wrong) == (is_proven && *is_in_it))
+            for line in said.as_str().lines() {
+                if line.contains("\"id\":7") {
+                    return String.from(heap, line)
+                }
+            }
+            panic("it is answered")
+        }
+        let whole = answered(false)?
         assert(whole.as_str().contains("\"result\":"))
-        assert(whole.as_str().contains("lib.hype") == (is_in_it || method == "definition"))
-        assert(answered(heap, &files, a, *asked, true)? == whole)
+        assert(whole.as_str().contains("lib.hype") == (*is_in_it || *method == "definition"))
+        assert(answered(true)? == whole)
     }
     Ok(())
 }
@@ -1469,12 +1460,6 @@ test "no more questions wait than are kept" fn(heap: Heap) -> Result<(), OutOfMe
     Ok(())
 }
 
-/// Whether what is declared as `at_` is found in either package.
-fn places(heap: Heap, talk: &mut Talk) -> Result<(w: bool, v: bool), OutOfMemory> {
-    let found = talk.say(&search(heap, "at_")?)?
-    Ok((w: found.as_str().contains("/w/src/a.hype"), v: found.as_str().contains("/v/src/b.hype")))
-}
-
 test "a workspace goes with its last file, and no other does" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
@@ -1485,16 +1470,26 @@ test "a workspace goes with its last file, and no other does" fn(
         (path: "/v/src/b.hype", text: "fn at_v() -> u8 { true }\n"),
     ]
     mut talk = Talk.started(heap, "", &files)?
+    // Whether what is declared as `at_` is found in either package.
+    let places = |talk: &mut Talk| -> Result<(w: bool, v: bool), OutOfMemory> {
+        let found = talk.say(&search(heap, "at_")?)?
+        Ok(
+            (
+                w: found.as_str().contains("/w/src/a.hype"),
+                v: found.as_str().contains("/v/src/b.hype"),
+            ),
+        )
+    }
     let of_w = talk.errors(&open(heap, "/w/src/a.hype", 1, "fn at_w() { }")?)?
     assert(of_w.as_str() == "file:///w/src/a.hype 1:\n")
     let of_v = talk.errors(&open(heap, "/v/src/b.hype", 1, "fn at_v() -> u8 { true }")?)?
     assert(of_v.as_str() == "file:///v/src/b.hype 1: 0-0 expected `u8`, found `bool`;\n")
-    let (w:, v:) = places(heap, &mut talk)?
+    let (w:, v:) = places(&mut talk)?
     assert(w)
     assert(v)
     let closed = talk.errors(&tell(heap, "didClose", "/v/src/b.hype")?)?
     assert(closed.as_str() == "file:///v/src/b.hype:\n")
-    let (w:, v:) = places(heap, &mut talk)?
+    let (w:, v:) = places(&mut talk)?
     assert(w)
     assert(!v)
     Ok(())

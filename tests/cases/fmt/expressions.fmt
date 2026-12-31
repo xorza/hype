@@ -175,6 +175,24 @@ fn closures() {
         the_third: Type,
     | 1
     let d = || 1
+    let d = |
+        a: i32, // the item
+    | -> i32 { a }
+    let e = |x: i32| -> Result<i32, Error> { Ok(x) }
+    let f = async move || -> Option<i32> {
+        let a = 1
+        Some(a)
+    }
+    names
+        .iter()
+        .map(|name: &Str| -> Result<String<Heap>, OutOfMemory> {
+            String.from(the_heap_of_it, name)
+        })
+        .ok()
+    let g = move |
+        the_first_parameter: &OfALongType,
+        the_second_parameter: &OfALongType,
+    | -> Result<i32, Error> { Ok(1) }
     xs.each(|the_first_parameter: &OfALongType, the_second_parameter: &OfALongType, third: T| {
         f(1)
     })
