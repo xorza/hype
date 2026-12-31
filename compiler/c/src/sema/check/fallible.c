@@ -26,7 +26,7 @@
 #include "syntax/token.h"
 #include <string.h>
 
-static bool holds(Type type, Lang lang) {
+static bool wraps(Type type, Lang lang) {
     if (!is_lang(type, lang)) {
         return false;
     }
@@ -66,7 +66,7 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
     }
     const Type type = result_type(c);
     const bool open_error =
-        lang == LI_RESULT && holds(type, LI_RESULT) && record_of(type)->members[1].type.open;
+        lang == LI_RESULT && wraps(type, LI_RESULT) && record_of(type)->members[1].type.open;
     if (!c->function->enclosing ||
         (type.kind != UNKNOWN && type.kind != INFER_TYPE && !open_error)) {
         return false;
@@ -94,7 +94,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
     }
     if (returns_wrong_type(c) || missing_result(c, LI_RESULT, n->first)) {
         // It is told of.
-    } else if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
+    } else if (!standalone_constant(c->function) && wraps(result, LI_RESULT)) {
         const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
@@ -111,10 +111,10 @@ Expr *fail_expr(Checker *c, const Node *n) {
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }
 const char *wrapper(Type result) {
-    return holds(result, LI_RESULT) ? "Ok" : "Some";
+    return wraps(result, LI_RESULT) ? "Ok" : "Some";
 }
 Type success_type(Type result) {
-    if (holds(result, LI_RESULT) || holds(result, LI_OPTION)) {
+    if (wraps(result, LI_RESULT) || wraps(result, LI_OPTION)) {
         return record_of(result)->members[0].type;
     }
     return result;
@@ -150,7 +150,7 @@ static Type option_of(Checker *c, const Node *n, Type type, const char *gives) {
     Generics g = fresh_arguments(c->arena, item->value.record->generics);
     g.args[0].type = type;
     const Type option = record_instance(c->arena, item->value.record, g);
-    return holds(option, LI_OPTION) ? option : unknown_type();
+    return wraps(option, LI_OPTION) ? option : unknown_type();
 }
 Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char *gives) {
     const Type option = option_of(c, n, type, gives);
@@ -218,8 +218,8 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
         const char *message = n->kind == N_TRY ? "`?` takes an `Option` or a `Result`, and this is "
                               : n->kind == N_ELSE ? "`else` takes an `Option`, and this is "
                                                   : "`catch` takes a `Result`, and this is ";
-        const char *suffix = holds(type, LI_RESULT)   ? ", which `catch _ { ... }` takes"
-                             : holds(type, LI_OPTION) ? ", which `else` takes"
+        const char *suffix = wraps(type, LI_RESULT)   ? ", which `catch _ { ... }` takes"
+                             : wraps(type, LI_OPTION) ? ", which `else` takes"
                                                       : "";
         check_error(c, required(n, R_VALUE),
                     combine(c->arena, message, type_phrase(c->arena, type), suffix));
@@ -297,8 +297,8 @@ Expr *split_fallible(Checker *c, const Node *n) {
     if (!known_for(c, type, LI_NONE, operand)) {
         return make_expr(c, n, BLOCK, unknown_type(), source);
     }
-    const bool option = holds(type, LI_OPTION);
-    const bool result = holds(type, LI_RESULT);
+    const bool option = wraps(type, LI_OPTION);
+    const bool result = wraps(type, LI_RESULT);
     if ((!option && !result) || (n->kind == N_ELSE && !option) || (n->kind == N_CATCH && !result)) {
         return wrong_type(c, n, source);
     }
@@ -308,7 +308,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
             return make_expr(c, n, BLOCK, unknown_type(), source);
         }
-        if (standalone_constant(c->function) || !holds(result_type(c), expected)) {
+        if (standalone_constant(c->function) || !wraps(result_type(c), expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "

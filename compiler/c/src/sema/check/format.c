@@ -292,7 +292,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
     }
     return piece(c, n, type, kind, value, fmt);
 }
-static Expr *text(Checker *c, const Node *n, Buffer decoded) {
+static Expr *text_expr(Checker *c, const Node *n, Buffer decoded) {
     Expr *e = make_expr(c, n, LITERAL, reference_to(c->arena, SHARED_REF, primitive("Str")), NULL);
     e->value.text = (Text){.data = decoded.data, .length = decoded.length};
     return e;
@@ -312,7 +312,7 @@ Expr *plain_text(Checker *c, const Node *n) {
     for (const Node *p = child(n, R_PIECES); p; p = p->next) {
         add_piece(c, p, &decoded);
     }
-    return text(c, n, decoded);
+    return text_expr(c, n, decoded);
 }
 
 Expr *check_string(Checker *c, const Node *n, Type want) {
@@ -342,7 +342,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
             continue;
         }
         if (decoded.length) {
-            *tail = piece(c, n, part, P_TEXT, text(c, n, decoded), (Format){0});
+            *tail = piece(c, n, part, P_TEXT, text_expr(c, n, decoded), (Format){0});
             tail = &(*tail)->next;
             ++length;
             decoded = (Buffer){.arena = c->arena};

@@ -489,39 +489,45 @@ static void report_destroyed(const Function *f) {
     }
 }
 typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
+static void check_moves(Flow *flow, FlowStage stage) {
+    Function *f = flow->function;
+    const Mir *mir = f->mir;
+    Arena *arena = flow->arena;
+    const size_t before = f->module->syntax->error_count;
+    if (stage != DROP_CHOSEN) {
+        report_destroyed(f);
+    }
+    collect_paths(flow);
+    const ArenaMark mark = arena_mark(arena);
+    const bool *starts = chain_starts(arena, mir);
+    Scan scan = {.flow = flow, .syntax = f->module->syntax};
+    for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+        if (starts[scan.block->id]) {
+            scan.first_block = scan.block->id;
+        }
+        scan_block(&scan);
+    }
+    propagate(&scan);
+    arena_rewind(arena, mark);
+    if (stage != DROP_CHOSEN) {
+        for (const MovedUse *use = scan.missing; use; use = use->next) {
+            report_move(scan.syntax, use);
+        }
+        if (!f->origin || f->origin->reflecting) {
+            check_closing(&scan);
+        }
+    }
+    if (scan.syntax->error_count != before) {
+        f->invalid = true;
+    }
+}
 static void check_flow(Function *f, Arena *arena, FlowStage stage) {
-    Mir *mir = f->mir;
+    const Mir *mir = f->mir;
     Arena scratch = {.memory = arena->memory};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     const size_t first = f->module->syntax->problem_count;
     if (mir->has_moves) {
-        const size_t before = f->module->syntax->error_count;
-        if (stage != DROP_CHOSEN) {
-            report_destroyed(f);
-        }
-        collect_paths(&flow);
-        const ArenaMark mark = arena_mark(arena);
-        const bool *starts = chain_starts(arena, mir);
-        Scan scan = {.flow = &flow, .syntax = f->module->syntax};
-        for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
-            if (starts[scan.block->id]) {
-                scan.first_block = scan.block->id;
-            }
-            scan_block(&scan);
-        }
-        propagate(&scan);
-        arena_rewind(arena, mark);
-        if (stage != DROP_CHOSEN) {
-            for (const MovedUse *use = scan.missing; use; use = use->next) {
-                report_move(scan.syntax, use);
-            }
-            if (!f->origin || f->origin->reflecting) {
-                check_closing(&scan);
-            }
-        }
-        if (scan.syntax->error_count != before) {
-            f->invalid = true;
-        }
+        check_moves(&flow, stage);
     }
     if (stage != DROP_CHOSEN) {
         check_loans(&flow);

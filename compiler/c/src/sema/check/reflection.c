@@ -167,7 +167,7 @@ const Turn *variant_call(Checker *c, const Node *call) {
     const Turn *turn = call->kind == N_CALL ? turn_named(c, required(call, R_CALLEE)) : NULL;
     return turn && turn->value.kind == REFLECT_VARIANT ? turn : NULL;
 }
-static bool property(Checker *c, const Node *n, const char *name) {
+static bool asks(Checker *c, const Node *n, const char *name) {
     return n->kind == N_FIELD && equals(spelling(c->syntax, token_of(n, R_NAME)), name);
 }
 static Reflected reflected_base(Checker *c, const Node *n) {
@@ -239,15 +239,15 @@ Reflected read_reflected(Checker *c, const Node *n) {
             // The type is wrong, which is told of, and nothing is known of it.
             return (Reflected){.kind = INVALID_REFLECTION};
         }
-        if (property(c, n, "name")) {
+        if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = type.name};
         }
-        if ((property(c, n, "fields") || property(c, n, "variants")) && record_if_any(type) &&
+        if ((asks(c, n, "fields") || asks(c, n, "variants")) && record_if_any(type) &&
             whole_record(type)->invalid_fields) {
             // Which it has is not known, as one of them is wrong, which is told of.
             return (Reflected){.kind = INVALID_REFLECTION};
         }
-        if (property(c, n, "fields")) {
+        if (asks(c, n, "fields")) {
             if (type.kind == ENUM_TYPE) {
                 diagnose(
                     c->syntax,
@@ -260,21 +260,21 @@ Reflected read_reflected(Checker *c, const Node *n) {
             }
             return (Reflected){.kind = REFLECT_FIELDS, .owner = type};
         }
-        if (property(c, n, "variants")) {
+        if (asks(c, n, "variants")) {
             return (Reflected){.kind = REFLECT_VARIANTS, .owner = type};
         }
-        if (property(c, n, "is_number")) {
+        if (asks(c, n, "is_number")) {
             return (Reflected){.kind = REFLECT_BOOL,
                                .part.number = type.kind == SIGNED || type.kind == UNSIGNED ||
                                               type.kind == FLOAT};
         }
-        if (property(c, n, "is_copy")) {
+        if (asks(c, n, "is_copy")) {
             return (Reflected){.kind = REFLECT_BOOL, .part.number = copyable(type)};
         }
-        if (property(c, n, "is_enum")) {
+        if (asks(c, n, "is_enum")) {
             return (Reflected){.kind = REFLECT_BOOL, .part.number = type.kind == ENUM_TYPE};
         }
-        if (property(c, n, "id")) {
+        if (asks(c, n, "id")) {
             return (Reflected){.kind = REFLECT_ID, .part.number = type_id(c, type)};
         }
         if (ident(c, base, "Self") && c->function && !c->function->trait) {
@@ -285,27 +285,27 @@ Reflected read_reflected(Checker *c, const Node *n) {
             "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read "
             "of one");
     case REFLECT_FIELD:
-        if (property(c, n, "name")) {
+        if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.field->name};
         }
-        if (property(c, n, "type")) {
+        if (asks(c, n, "type")) {
             return (Reflected){.kind = REFLECT_TYPE, .owner = of.part.field->type};
         }
-        if (property(c, n, "default")) {
+        if (asks(c, n, "default")) {
             return (Reflected){.kind = REFLECT_DEFAULT, .owner = type, .part = of.part};
         }
         return no_property(c, n, "a field of a type",
                            "`name`, `type` and `default` are read of one");
     case REFLECT_VARIANT:
-        if (property(c, n, "name")) {
+        if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT,
                                .part.text = of.part.variant ? of.part.variant->name : type.name};
         }
-        if (property(c, n, "index")) {
+        if (asks(c, n, "index")) {
             return (Reflected){.kind = REFLECT_INDEX,
                                .part.number = of.part.variant ? of.part.variant->index : 0};
         }
-        if (property(c, n, "fields")) {
+        if (asks(c, n, "fields")) {
             return (Reflected){
                 .kind = REFLECT_FIELDS, .owner = type, .part.variant = of.part.variant};
         }
@@ -572,7 +572,7 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) 
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     const Node *base = required(callee, R_BASE);
     const bool plain = required(n, R_CALLEE)->kind != N_GENERIC;
-    if (plain && !child(n, R_ARGS) && property(c, callee, "len")) {
+    if (plain && !child(n, R_ARGS) && asks(c, callee, "len")) {
         const Reflected list = read_reflected(c, base);
         if (list.kind == REFLECT_FIELDS || list.kind == REFLECT_VARIANTS) {
             return counted(c, n, list_count(list));
@@ -586,10 +586,10 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (!arg) {
         return NULL;
     }
-    if (property(c, callee, "attr")) {
+    if (asks(c, callee, "attr")) {
         return marker_call(c, n, callee, arg);
     }
-    if (!property(c, callee, "field") || base->kind != N_NAME) {
+    if (!asks(c, callee, "field") || base->kind != N_NAME) {
         return NULL;
     }
     const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
