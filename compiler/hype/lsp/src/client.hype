@@ -169,7 +169,7 @@ impl Abilities {
     }
 }
 
-test "a client is what its `initialize` says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a client is what its `initialize` says" fn(heap: Heap) {
     for (said:, client:) in &[
         (said: "", client: Client()),
         (
@@ -237,5 +237,4 @@ test "a client is what its `initialize` says" fn(heap: Heap) -> Result<(), OutOf
         assert(read.move() is Ok(read) && read == *client)
     }
     assert(Client.read(heap, "{\"params\":{}}") is Err(.BadParams))
-    Ok(())
 }

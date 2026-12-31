@@ -113,7 +113,7 @@ pub fn hex(bytes: &[u8]) -> Option<u64> {
     Some(parse_digits(Str.from_bytes(bytes)?, 16) catch _ { return None })
 }
 
-test "digits are a number, and nothing else is" {
+test "digits are a number, and nothing else is" fn() {
     assert(decimal("0".as_bytes()) == Some(0))
     assert(decimal("0042".as_bytes()) == Some(42))
     assert(decimal("18446744073709551615".as_bytes()) == Some(0xffff_ffff_ffff_ffff))
@@ -130,7 +130,7 @@ test "digits are a number, and nothing else is" {
     }
 }
 
-test "a name has no byte that parts one from the next" {
+test "a name has no byte that parts one from the next" fn() {
     assert(is_token("X-Forwarded_For~1".as_bytes()))
     for text in &["", "a b", "a:", "a\t", "a,b", "\"a\"", "a/b", "é", "a\0"] {
         assert(!is_token(text.as_bytes()))

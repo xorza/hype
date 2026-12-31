@@ -103,7 +103,7 @@ pub fn unescape(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     }
 }
 
-test "a text is its characters with each escape read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is its characters with each escape read" fn(heap: Heap) {
     let cases = [
         // What `out` held stays before it.
         (text: "", read: ">"),
@@ -117,10 +117,9 @@ test "a text is its characters with each escape read" fn(heap: Heap) -> Result<(
         unescape(*text, &mut out)?
         assert(out.as_str() == *read)
     }
-    Ok(())
 }
 
-test "every escape gives its character" {
+test "every escape gives its character" fn() {
     let cases = [
         (text: "\\n", c: '\n'),
         (text: "\\r", c: '\r'),
@@ -148,7 +147,7 @@ test "every escape gives its character" {
     }
 }
 
-test "a wrong escape ends where its form does" {
+test "a wrong escape ends where its form does" fn() {
     let unknown = [
         // No such escape: it takes the character, whole.
         (text: "\\q", end: 2_usize),
@@ -190,7 +189,7 @@ test "a wrong escape ends where its form does" {
     }
 }
 
-test "an escape is scanned from its own backslash" {
+test "an escape is scanned from its own backslash" fn() {
     // "ab\tc": the backslash is byte 2.
     let escape = Escape.scan("ab\\tc", 2)
     assert(escape.value == Ok('\t'))

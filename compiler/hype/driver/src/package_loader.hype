@@ -215,16 +215,8 @@ fn share{Fs}(
     Ok(())
 }
 
-test "the files of a program are in the order its packages need each other" fn{
-    Clock,
-    Env,
-    Fs,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the files of a program are in the order its packages need each other"
+fn{Clock, Env, Fs, Out, Processes, Threads}(heap: Heap) {
     let app = "Package(name: \"mona.app\", dependencies: (b: Workspace, a: Workspace))"
     let b = "Package(name: \"mona.b\", dependencies: (a: Workspace))"
     let ordered =
@@ -294,7 +286,6 @@ test "the files of a program are in the order its packages need each other" fn{
         }
         assert(told.as_str() == *expected)
     }
-    Ok(())
 }
 
 /// What is wrong with the package `app` of `listed`.
@@ -315,16 +306,8 @@ fn told_of{Clock, Env, Fs, Out, Processes, Threads}(
     Ok(told.move())
 }
 
-test "a program is the same whichever thread parses each file" fn{
-    Clock,
-    Env,
-    Fs,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program is the same whichever thread parses each file"
+fn{Clock, Env, Fs, Out, Processes, Threads}(heap: Heap) {
     // Three of the files are each as much as a thread is taken for, and each has an error, after a tree as
     // high as one gets.
     mut texts = Vec<String>.new(heap)
@@ -364,5 +347,4 @@ test "a program is the same whichever thread parses each file" fn{
         "app/src/c.hype:1:7: error: expected a name, found `{`",
     ]
     assert(errors.as_slice() == &expected)
-    Ok(())
 }

@@ -111,7 +111,7 @@ pub fn key_of(symbol: u32, character: u32) -> Key {
     }
 }
 
-test "a key has the place that a keyboard for the US has there" {
+test "a key has the place that a keyboard for the US has there" fn() {
     assert(code_of(1) == .Escape)
     assert(code_of(2) == .Digit(1))
     assert(code_of(11) == .Digit(0))
@@ -125,7 +125,7 @@ test "a key has the place that a keyboard for the US has there" {
     assert(code_of(240) == .Unknown(240))
 }
 
-test "a symbol is a character, a named key or the start of a character" {
+test "a symbol is a character, a named key or the start of a character" fn() {
     assert(key_of(0x61, 0x61) == .Char('a'))
     // `Cyrillic_es`, whose character has another number.
     assert(key_of(0x6d3, 0x441) == .Char('с'))

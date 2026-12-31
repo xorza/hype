@@ -86,7 +86,7 @@ local fn without_mark(real: &mut [u16]) -> &[u16] {
     real
 }
 
-test "a path loses the mark that keeps a `/` from parting names" {
+test "a path loses the mark that keeps a `/` from parting names" fn() {
     // `\\?\C:\a`, `\\?\UNC\s\t` and `\\?\V\a`.
     mut drive = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x43, 0x3a, 0x5c, 0x61]
     assert(without_mark(&mut drive) == &[0x43_u16, 0x3a, 0x5c, 0x61])
@@ -101,9 +101,7 @@ fn wide(heap: Heap, text: &Str) -> Result<Vec<u16>, OutOfMemory> {
     Ok(Units.new(text.as_bytes()).collect(heap)?)
 }
 
-test "a path that says where it is goes to the system as it is, but for a long one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a path that says where it is goes to the system as it is, but for a long one" fn(heap: Heap) {
     let as_it_is = [
         "",
         "C:\\",
@@ -129,7 +127,6 @@ test "a path that says where it is goes to the system as it is, but for a long o
         path.push(0x61)?
         assert(!is_given_as_it_is(&path))
     }
-    Ok(())
 }
 
 /// Checks how a path of 246 units and one of 247 are marked that start with `start`.
@@ -147,13 +144,13 @@ fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) -> Result<()
     Ok(())
 }
 
-test "a long path is marked by what it starts with" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a long path is marked by what it starts with" fn(heap: Heap) {
     check_mark(heap, "C:\\", "\\\\?\\", 0)?
     check_mark(heap, "\\\\s\\t\\", "\\\\?\\UNC\\", 2)?
     check_mark(heap, "\\\\.\\a\\", "\\\\?\\", 4)?
     check_mark(heap, "\\\\?\\C:\\", "", 0)?
     check_mark(heap, "\\??\\C:\\", "", 0)?
-    check_mark(heap, "/a/", "", 0)
+    check_mark(heap, "/a/", "", 0)?
 }
 
 @when(test)
@@ -161,12 +158,11 @@ fn start_of(heap: Heap, path: &Str) -> Result<usize, OutOfMemory> {
     Ok(start_of_names(&wide(heap, path)?))
 }
 
-test "the names of a marked path start after its root" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the names of a marked path start after its root" fn(heap: Heap) {
     assert(start_of(heap, "C:\\a")? == 0)
     assert(start_of(heap, "\\\\s\\t\\a")? == 0)
     assert(start_of(heap, "\\\\?\\C:\\a\\b")? == 7)
     assert(start_of(heap, "\\??\\C:\\a")? == 7)
     assert(start_of(heap, "\\\\?\\UNC\\server\\share\\a")? == 21)
     assert(start_of(heap, "\\\\?\\C:")? == 6)
-    Ok(())
 }

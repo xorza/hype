@@ -52,7 +52,7 @@ fn number_of(cursor: Cursor) -> Option<usize> {
     Some(number)
 }
 
-test "a wheel says parts of a notch, down and to the right above 0" {
+test "a wheel says parts of a notch, down and to the right above 0" fn() {
     assert(scroll_of(120, false) == .Notches(x: 0.0, y: -1.0))
     assert(scroll_of(-60, false) == .Notches(x: 0.0, y: 0.5))
     assert(scroll_of(180, true) == .Notches(x: 1.5, y: 0.0))

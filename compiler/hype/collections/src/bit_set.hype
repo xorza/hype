@@ -127,7 +127,7 @@ fn bit(index: usize) -> u64 {
     1 << u64.from(index % 64)
 }
 
-test "a set holds what was put in it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a set holds what was put in it" fn(heap: Heap) {
     // Either side of a word's edge, and the last row there is.
     let rows = [0_usize, 63, 64, 129]
     mut set = BitSet<u8>.new(heap, 130)?
@@ -165,10 +165,9 @@ test "a set holds what was put in it" fn(heap: Heap) -> Result<(), OutOfMemory> 
     assert(!other.intersects(&set))
     other.insert(Id.new(129))
     assert(other.intersects(&set))
-    Ok(())
 }
 
-test "the rows of a part" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the rows of a part" fn(heap: Heap) {
     // Some either side of a word's edge, and the last there are.
     mut set = BitSet<u8>.new(heap, 130)?
     for row in [62_usize, 63, 64, 70, 128, 129].as_slice() {
@@ -187,5 +186,4 @@ test "the rows of a part" fn(heap: Heap) -> Result<(), OutOfMemory> {
         }
         assert(found.as_str() == *held)
     }
-    Ok(())
 }

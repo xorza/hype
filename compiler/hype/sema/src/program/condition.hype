@@ -446,9 +446,7 @@ pub fn condition_of(program: &mut Program, def: DefId) -> Result<ConditionId, Ou
     program.conditions.both(own, around)
 }
 
-test "a condition implies what holds in each of its builds" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a condition implies what holds in each of its builds" fn(heap: Heap) {
     mut all = Conditions.new(heap)?
     let tested = all.fact(.Built(.Test), true)?
     let shipped = all.fact(.Built(.Test), false)?
@@ -518,10 +516,9 @@ test "a condition implies what holds in each of its builds" fn(
         // Asked again, it is the same.
         assert(all.implies(*known, *needed)? == *is_implied)
     }
-    Ok(())
 }
 
-test "a condition is written as it is taken" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a condition is written as it is taken" fn(heap: Heap) {
     mut all = Conditions.new(heap)?
     let tested = all.fact(.Built(.Test), true)?
     let shipped = all.fact(.Built(.Test), false)?
@@ -545,5 +542,4 @@ test "a condition is written as it is taken" fn(heap: Heap) -> Result<(), OutOfM
     let is_mute = all.fact(audio, false)?
     assert(all.text(is_small)?.as_str() == "!(ROWS > 8)")
     assert(all.text(is_mute)?.as_str() == "!options.audio")
-    Ok(())
 }

@@ -372,9 +372,7 @@ impl Checker {
     }
 }
 
-test "a type with a variable in it is an error as a body ends" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)?
     let text = "fn main() { missing() }"
     let module = program.add_module(package, &["main"], file_of(heap, "src/main.hype", text)?)?
@@ -389,5 +387,4 @@ test "a type with a variable in it is an error as a body ends" fn(
     assert(settled(&mut checker, row)? == checker.error)
     checker.body.infer.bind(InferVar(kind: .Any, index: 0), byte)
     assert(settled(&mut checker, row)? == bytes)
-    Ok(())
 }

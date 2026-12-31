@@ -3,7 +3,6 @@
 
 @when(test) module
 
-use core.io_error.IoError
 use destination
 use executable
 use host.host
@@ -39,8 +38,8 @@ comptime PROGRAM = "
     @cases(5)
     test "a list" fn(list: Vec<u64>, after: u8) { }
 
-    bench "a block" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-        bench.move().run(|| Vec.filled(heap, 9, 0_u8))
+    bench "a block" fn(heap: Heap, bench: Bench) {
+        bench.move().run(|| Vec.filled(heap, 9, 0_u8))?
     }
 
     bench "nothing" fn(bench: Bench) { }
@@ -108,17 +107,8 @@ fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> Result<Str
     outcome.output.text(heap)
 }
 
-test "a case is made of the numbers that it is handed" fn{
-    Clock,
-    Env,
-    Fs,
-    Metrics,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a case is made of the numbers that it is handed"
+fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
     let folder = "build/protocol-tests"
     let executable = built(heap, folder, .Test)?
     let place = TestPlace(executable: &executable, folder: ".")
@@ -145,20 +135,11 @@ test "a case is made of the numbers that it is handed" fn{
     assert(by_seed.as_str().starts_with("list: ["))
     assert(handed(&Numbers.of_case(heap, 7, 3)?)? == by_seed)
     assert(handed(&Numbers.of_case(heap, 7, 2)?)? != by_seed)
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
-test "a bench tells its name and what a turn of it found" fn{
-    Clock,
-    Env,
-    Fs,
-    Metrics,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a bench tells its name and what a turn of it found"
+fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
     let folder = "build/protocol-benches"
     let executable = built(heap, folder, .Bench)?
     let names = written(heap, &executable, &[])?
@@ -172,5 +153,5 @@ test "a bench tells its name and what a turn of it found" fn{
     assert(turn.allocations == turn.calls)
     let text = written(heap, &executable, &["main: nothing"])?
     assert(Turn.of_text(&text) is None)
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }

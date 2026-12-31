@@ -89,9 +89,7 @@ impl Imports {
     }
 }
 
-test "the tables of the imports are those of each library in turn" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the tables of the imports are those of each library in turn" fn(heap: Heap) {
     mut object = Object.new(heap)
     object.add_import("f", "kernel32.dll")?.drop()
     object.add_import("g", "a.dll")?.drop()
@@ -136,5 +134,4 @@ test "the tables of the imports are those of each library in turn" fn(
     let none = Imports.new(heap, &Object.new(heap), 0x3000)?
     assert(none.file.len() == 0)
     assert(none.descriptors.size == 0)
-    Ok(())
 }

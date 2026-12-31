@@ -86,7 +86,7 @@ fn is_value<T: Decode + Encode + Eq + Show>(
     Ok(())
 }
 
-test "each valid file is the value beside it" fn{Fs}(heap: Heap) -> Result<(), OutOfMemory> {
+test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
     for name in names(heap, "valid")? {
         let text = text_of(heap, "valid", &name)?
         let stem = name.as_str().strip_suffix(".hon") else { panic("it ends so") }
@@ -98,7 +98,6 @@ test "each valid file is the value beside it" fn{Fs}(heap: Heap) -> Result<(), O
             is_value<Package>(heap, stem, &text, &expected)?
         }
     }
-    Ok(())
 }
 
 /// `text` is refused, at the line that its first comment names.
@@ -117,7 +116,7 @@ fn is_refused<T: Decode>(heap: Heap, name: &Str, text: &Str) {
     }
 }
 
-test "each invalid file is refused where it says" fn{Fs}(heap: Heap) -> Result<(), OutOfMemory> {
+test "each invalid file is refused where it says" fn{Fs}(heap: Heap) {
     for name in names(heap, "invalid")? {
         let text = text_of(heap, "invalid", &name)?
         if text.as_str().contains("Save(") {
@@ -126,5 +125,4 @@ test "each invalid file is refused where it says" fn{Fs}(heap: Heap) -> Result<(
             is_refused<Package>(heap, &name, &text)
         }
     }
-    Ok(())
 }

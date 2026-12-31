@@ -100,7 +100,7 @@ pub fn is_device(stem: &Str) -> bool {
     DEVICES.iter().any(|device| stem.eq_ignoring_ascii_case(*device))
 }
 
-test "a path is one file on every system" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path is one file on every system" fn(heap: Heap) {
     let paths = [
         (path: "src/main.hype", is_well: true),
         (path: "src/parse.hype", is_well: true),
@@ -127,10 +127,9 @@ test "a path is one file on every system" fn(heap: Heap) -> Result<(), OutOfMemo
     for one in &paths {
         assert(names.add(one.path)? == one.is_well)
     }
-    Ok(())
 }
 
-test "a name and a path have so many bytes and no more" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name and a path have so many bytes and no more" fn(heap: Heap) {
     let repeated = |text: &Str, count: usize| -> Result<String, OutOfMemory> {
         mut all = String.new(heap)
         for _ in 0..count {
@@ -145,5 +144,4 @@ test "a name and a path have so many bytes and no more" fn(heap: Heap) -> Result
     assert(path.len() == 1024)
     assert(PortableNames.new(heap).add(&path)?)
     assert(!PortableNames.new(heap).add(&String.from(heap, "${path}c")?)?)
-    Ok(())
 }

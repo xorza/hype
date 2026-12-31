@@ -173,7 +173,7 @@ fn error(code: i32) -> NetError {
     }
 }
 
-test "an address that is none of IPv4 or IPv6 is passed over" {
+test "an address that is none of IPv4 or IPv6 is passed over" fn() {
     let v4 = Address(ip: .V4([192, 0, 2, 7]), port: 0)
     mut raw = RawAddress.of(v4, .V4)
     let address: *u8 = raw.pointer()

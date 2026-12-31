@@ -176,7 +176,7 @@ impl{Fs} Fs for CountedFs {
     }
 }
 
-test "what is asked of files is counted" fn{Fs, Random}(heap: Heap) -> Result<(), IoError> {
+test "what is asked of files is counted" fn{Fs, Random}(heap: Heap) {
     make_empty(heap, "build/fs-counted")?
     let counted = CountedFs.new(Fs)
     with Fs = &counted {
@@ -200,5 +200,5 @@ test "what is asked of files is counted" fn{Fs, Random}(heap: Heap) -> Result<()
     assert(counts.flushed == 1)
     assert(counts.read_bytes == 5)
     assert(counts.written_bytes == 4 + 5)
-    Fs.remove_all(heap, "build/fs-counted")
+    Fs.remove_all(heap, "build/fs-counted")?
 }

@@ -172,7 +172,7 @@ local fn put_list(
     file.put_u8(DW_LLE_END_OF_LIST)
 }
 
-test "a place is an expression" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a place is an expression" fn(heap: Heap) {
     mut object = Object.new(heap)
     add(&mut object, "main.main", &[0, 0], .OfRecord)?.drop()
     let function = add(&mut object, "main.other", &[0, 0], .OfRecord)?
@@ -228,12 +228,9 @@ test "a place is an expression" fn(heap: Heap) -> Result<(), OutOfMemory> {
     put(placed, &pieces, 32, &mut file)?
     let expected = [0x93_u8, 8, 0x31, 0x9f, 0x93, 8, 0x93, 8, 0x50, 0x93, 4]
     assert(file.bytes.as_slice() == expected.as_slice())
-    Ok(())
 }
 
-test "a list of places is of the code from its function on once it is long" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list of places is of the code from its function on once it is long" fn(heap: Heap) {
     let object = Object.new(heap)
     let data = lay_out_data(heap, &object)?
     let addrs = Addresses(
@@ -266,5 +263,4 @@ test "a list of places is of the code from its function on once it is long" fn(
         put_list(placed, &spans[..*count], &pieces, 8, 16, &mut scratch, &mut file)?
         assert(file.bytes.as_slice() == *expected)
     }
-    Ok(())
 }

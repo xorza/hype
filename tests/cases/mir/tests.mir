@@ -60,33 +60,17 @@ bb1:
     _0 = move _1
     return
 main."second"
-    _0: Result<(), i64>
+    _0: u8
 bb0:
-    _0 = Result<(), i64>.Ok(value: ())
+    _0 = 0_u8
     return
 main."second".start
     _0: u8
-    _1: Result<(), i64>
-    _2: u8
-    _3: &i64
-    _4: &dyn Show
-    _5: ()
+    _1: u8
 bb0:
     _1 = call main."second"() -> bb1
 bb1:
-    _2 = discriminant(_1)
-    switch _2 [0: bb2, else: bb3]
-bb2:
-    _0 = 0_u8
-    return
-bb3:
-    _3 = &(_1 as Err).error
-    _4 = Erase(_3 as dyn Show)
-    _5 = call fmt.main_failed(_4) -> bb4
-bb4:
-    drop (_1 as Err).error -> bb5
-bb5:
-    _0 = 1_u8
+    _0 = move _1
     return
 main."states no result"
     _0: u8

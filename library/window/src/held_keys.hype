@@ -84,7 +84,7 @@ impl KeySet {
     }
 }
 
-test "a key is news from when it is pressed until it is up" {
+test "a key is news from when it is pressed until it is up" fn() {
     mut keys = HeldKeys.none()
     // The last that there is, whose neighbors stay as they are.
     for key in &[0_u32, 63, 64, 767] {
@@ -105,7 +105,7 @@ test "a key is news from when it is pressed until it is up" {
     assert(!keys.is_told(KEYS_MAX))
 }
 
-test "a key that a method of input took is pressed once that is done with it" {
+test "a key that a method of input took is pressed once that is done with it" fn() {
     mut keys = HeldKeys.none()
     keys.give_away(14)
     assert(keys.is_here(14))

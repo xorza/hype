@@ -68,7 +68,7 @@ pub fn is_name(name: &Str) -> bool {
     !is_hex && last.find_where(|c| !c.is_ascii_digit()) is Some(_)
 }
 
-test "a name is one to every system" {
+test "a name is one to every system" fn() {
     for name in &[
         "a",
         "example.org",
@@ -99,7 +99,7 @@ test "a name is one to every system" {
     }
 }
 
-test "a name of this machine is one however it is written" {
+test "a name of this machine is one however it is written" fn() {
     for name in &["localhost", "LOCALHOST", "a.LocalHost", "localhost."] {
         assert(is_local(*name))
     }

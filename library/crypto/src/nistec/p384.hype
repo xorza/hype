@@ -264,13 +264,13 @@ impl P384Table {
     }
 }
 
-bench "P-384 by the generator" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "P-384 by the generator" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P384_ELEMENT_LEN>.filled(0x5a)
-    bench.move().run(|| P384Point.scalar_base_mult(&scalar))
+    bench.move().run(|| P384Point.scalar_base_mult(&scalar))?
 }
 
-bench "P-384 by a point" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "P-384 by a point" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P384_ELEMENT_LEN>.filled(0x5a)
     let point = P384_GENERATOR.double()
-    bench.move().run(|| point.scalar_mult(&scalar))
+    bench.move().run(|| point.scalar_mult(&scalar))?
 }

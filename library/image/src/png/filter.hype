@@ -150,7 +150,7 @@ fn apply_by<G: Guess>(row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8
     sum
 }
 
-test "the guess of Paeth is that of the specification" {
+test "the guess of Paeth is that of the specification" fn() {
     for left in 0..256_i32 {
         for up in 0..256_i32 {
             for start in 0..16_i32 {

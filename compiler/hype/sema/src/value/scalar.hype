@@ -121,7 +121,7 @@ export fn bits_of(value: Value) -> u64 {
     }
 }
 
-test "what lies in memory is a value of its type or none" {
+test "what lies in memory is a value of its type or none" fn() {
     let of = |name: &Str| Scalar.Int(int.named(name))
     let cases = [
         (scalar: Scalar.Bool, raw: 1_u64, bits: Some(1_u64), takes_all: false),

@@ -140,7 +140,7 @@ fn time_for(count: u64, rate_min: u32) -> Duration {
     max(GRACE, Duration.from_s(s) + Duration(ns:))
 }
 
-test "bytes may take as long as they do at the least rate, and 5 seconds" {
+test "bytes may take as long as they do at the least rate, and 5 seconds" fn() {
     for (count:, ns:) in &[
         (count: 0_u64, ns: 5_000_000_000_i64),
         (count: 1200, ns: 5_000_000_000),
@@ -152,7 +152,7 @@ test "bytes may take as long as they do at the least rate, and 5 seconds" {
     assert(time_for(0xffff_ffff, 0xffff_ffff) == GRACE)
 }
 
-test "time counts while somebody waits, and once where several do" {
+test "time counts while somebody waits, and once where several do" fn() {
     mut measured = Measured.new()
     let at = |s: i64| Instant(ns: s * 1_000_000_000)
     assert(measured.waited_by(at(9)) == Duration(ns: 0))

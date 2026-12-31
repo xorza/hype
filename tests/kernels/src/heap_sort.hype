@@ -46,7 +46,7 @@ pub fn unsorted(heap: Heap, count: usize) -> Result<Vec<u32>, OutOfMemory> {
     Ok(values.move())
 }
 
-test "values are sorted" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "values are sorted" fn(heap: Heap) {
     for count in &[0_usize, 1, 2, 3, 10, 1000] {
         let values = unsorted(heap, *count)?
         mut sorted = Vec.from_slice(heap, &values)?
@@ -55,10 +55,9 @@ test "values are sorted" fn(heap: Heap) -> Result<(), OutOfMemory> {
         expected.as_mut_slice().sort()
         assert(sorted.as_slice() == expected.as_slice())
     }
-    Ok(())
 }
 
-bench "a heap sort of 20,000" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a heap sort of 20,000" fn(heap: Heap, bench: Bench) {
     let values = unsorted(heap, hidden(20_000))?
-    bench.move().run_on(|| Vec.from_slice(heap, &values), |values| heap_sort(values))
+    bench.move().run_on(|| Vec.from_slice(heap, &values), |values| heap_sort(values))?
 }

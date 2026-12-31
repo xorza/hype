@@ -390,7 +390,7 @@ impl From<OutOfMemory> for UrlError {
     }
 }
 
-test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) {
     let cases = [
         (
             text: "http://example.org",
@@ -451,7 +451,6 @@ test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) -> Result<(), Out
         assert(url.target() == *target)
         assert(String.from(heap, &url)?.as_str() == *shown)
     }
-    Ok(())
 }
 
 test "a text that two programs could read apart is no address" fn(heap: Heap) {
@@ -502,7 +501,7 @@ test "a text that two programs could read apart is no address" fn(heap: Heap) {
 }
 
 // Those of https://www.rfc-editor.org/rfc/rfc3986#section-5.4 whose scheme is known here.
-test "a reference is followed as RFC 3986 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
     let of = |base: &Str| Url.parse(heap, base) catch error { panic("${error}") }
     // One whose path starts with an empty folder.
     for (base:, reference:, shown:) in &[
@@ -574,5 +573,4 @@ test "a reference is followed as RFC 3986 has it" fn(heap: Heap) -> Result<(), O
             Err(refused) => assert(refused == *error),
         }
     }
-    Ok(())
 }

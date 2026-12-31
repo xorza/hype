@@ -25,7 +25,7 @@ pub fn is_boundary(text: &Str, at: usize) -> bool {
     at == text.len() || at < text.len() && text.as_bytes()[at] & 0xc0 != 0x80
 }
 
-test "a name is cut between two characters" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is cut between two characters" fn(heap: Heap) {
     assert(name_of(heap, "")?.as_str() == "\0")
     assert(name_of(heap, "é")?.as_str() == "é\0")
     mut name = String.new(heap)
@@ -40,5 +40,4 @@ test "a name is cut between two characters" fn(heap: Heap) -> Result<(), OutOfMe
     // The one byte before them leaves room for 511.
     assert(sent.len() == 1 + 511 * 2 + 1)
     assert(sent.as_str().as_bytes()[..1023] == longer.as_str().as_bytes()[..1023])
-    Ok(())
 }

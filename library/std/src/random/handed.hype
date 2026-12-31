@@ -19,7 +19,7 @@ impl Random for HandedRandom {
     }
 }
 
-test "the words come in turn, and then zeros" {
+test "the words come in turn, and then zeros" fn() {
     with Random = HandedRandom.new(&[3, 4]) {
         assert(Random.bits() == 3)
         assert(Random.bits() == 4)

@@ -441,7 +441,7 @@ fn push_indent(indent: usize, out: &mut String) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
-test "an item with an error is told apart from the rest" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an item with an error is told apart from the rest" fn(heap: Heap) {
     let cases = [
         // The method alone, and not the block it is in.
         (
@@ -484,12 +484,9 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) -> Resul
             assert(ast.is_broken(Span.new(at, at + 1)) == is_in)
         }
     }
-    Ok(())
 }
 
-test "each item with an error is broken in whatever order the errors are found" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each item with an error is broken in whatever order the errors are found" fn(heap: Heap) {
     // The hidden character is found first, and what opens the string of `c` after what is wrong in it.
     let text = "fn a() { \"\\q\" }\nfn b() { \"\u{202e}\" }\nfn c() { \"\\q }\nfn d() { }"
     let ast = Ast.parse_as(heap, text, .LeftOut)?
@@ -502,10 +499,9 @@ test "each item with an error is broken in whatever order the errors are found" 
         let at = text.find(*item) else { panic("it is a part of the text") }
         assert(ast.is_broken(Span.new(at, at + 1)) == *is_broken)
     }
-    Ok(())
 }
 
-test "a marker is read as it is written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a marker is read as it is written" fn(heap: Heap) {
     let text = "@inline @derive(Eq, Copy) @Own(x: 1) @a.B @Of<i32>(2) @f() fn a() { }"
     let ast = Ast.parse_as(heap, text, .Kept)?
     let item = match ast.node(ast.root()) {
@@ -537,10 +533,9 @@ test "a marker is read as it is written" fn(heap: Heap) -> Result<(), OutOfMemor
         let found = if marker.args is Some(args) { Some(args.len()) } else { None }
         assert(found == *arg_count)
     }
-    Ok(())
 }
 
-test "a list leaves out what cannot be read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list leaves out what cannot be read" fn(heap: Heap) {
     let text = "fn a() { }\n1\nfn b(x: u8, 1) { }"
     for (unreadable:, items:, params:) in &[
         (unreadable: Unreadable.Kept, items: 3_usize, params: 2_usize),
@@ -559,10 +554,9 @@ test "a list leaves out what cannot be read" fn(heap: Heap) -> Result<(), OutOfM
         let first = found[0]
         assert(!ast.is_head_broken(text, first, None))
     }
-    Ok(())
 }
 
-test "a head ends at the body" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a head ends at the body" fn(heap: Heap) {
     for (text:, is_broken:) in &[
         (text: "fn a() { 1 + }", is_broken: false),
         (text: "fn a() {", is_broken: false),
@@ -580,10 +574,9 @@ test "a head ends at the body" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let .Fn(body:, ..) = ast.node(item) else { panic("it is a function") }
         assert(ast.is_head_broken(*text, item, body) == *is_broken)
     }
-    Ok(())
 }
 
-test "a node that declares something says its name" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a node that declares something says its name" fn(heap: Heap) {
     let text = "
         struct S<T, N: u8> { a: T }
         enum E { V(b: u8) }
@@ -591,7 +584,7 @@ test "a node that declares something says its name" fn(heap: Heap) -> Result<(),
         effect F { fn g() }
         extern \"C\" let v: u8
         comptime C = (d: 1)
-        test \"t\" { let l = 1 }
+        test \"t\" fn() { let l = 1 }
         impl I for S { }
     "
     let ast = Ast.parse(heap, text)?
@@ -631,5 +624,4 @@ test "a node that declares something says its name" fn(heap: Heap) -> Result<(),
     ] {
         assert(ast.item_at(text, Span.new(*start, *end)) == *item)
     }
-    Ok(())
 }

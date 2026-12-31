@@ -16,73 +16,64 @@ fn text_of(heap: Heap, len: usize) -> Result<String, OutOfMemory> {
     String.from(heap, Str.from_bytes(&bytes) else "")
 }
 
-bench "two texts of 24 bytes are equal" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "two texts of 24 bytes are equal" fn(heap: Heap, bench: Bench) {
     let (a:, b:) = (a: text_of(heap, 24)?, b: text_of(heap, 24)?)
-    bench.move().run(|| hidden(a.as_str()) == hidden(b.as_str()))
+    bench.move().run(|| hidden(a.as_str()) == hidden(b.as_str()))?
 }
 
-bench "two texts of 7 bytes are equal" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "two texts of 7 bytes are equal" fn(heap: Heap, bench: Bench) {
     let (a:, b:) = (a: text_of(heap, 7)?, b: text_of(heap, 7)?)
-    bench.move().run(|| hidden(a.as_str()) == hidden(b.as_str()))
+    bench.move().run(|| hidden(a.as_str()) == hidden(b.as_str()))?
 }
 
-bench "two texts of 24 bytes are put in order" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "two texts of 24 bytes are put in order" fn(heap: Heap, bench: Bench) {
     let (a:, b:) = (a: text_of(heap, 24)?, b: text_of(heap, 24)?)
-    bench.move().run(|| hidden(a.as_str()).cmp(hidden(b.as_str())))
+    bench.move().run(|| hidden(a.as_str()).cmp(hidden(b.as_str())))?
 }
 
-bench "1 MiB of ASCII is a text" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "1 MiB of ASCII is a text" fn(heap: Heap, bench: Bench) {
     let bytes = letters(heap, MIB)?
-    bench.move().run(|| Str.from_bytes(hidden(bytes.as_slice())))
+    bench.move().run(|| Str.from_bytes(hidden(bytes.as_slice())))?
 }
 
 /// "aб " again and again: three characters of four bytes.
-bench "1 MiB of letters of one and two bytes is a text" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "1 MiB of letters of one and two bytes is a text" fn(heap: Heap, bench: Bench) {
     mut bytes = letters(heap, MIB)?
     for nth in 0..MIB / 4 {
         bytes[nth * 4 + 1] = 0xd0
         bytes[nth * 4 + 2] = 0xb1
         bytes[nth * 4 + 3] = 0x20
     }
-    bench.move().run(|| Str.from_bytes(hidden(bytes.as_slice())))
+    bench.move().run(|| Str.from_bytes(hidden(bytes.as_slice())))?
 }
 
-bench "a number of 20 digits is read" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| u64.parse(hidden("18446744073709551615")))
+bench "a number of 20 digits is read" fn(bench: Bench) {
+    bench.move().run(|| u64.parse(hidden("18446744073709551615")))?
 }
 
-bench "a number of 20 digits is written" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a number of 20 digits is written" fn(heap: Heap, bench: Bench) {
     mut text = String.new(heap)
     bench.move().run<Result<usize, OutOfMemory>>(|| {
         text.clear()
         text.append("${hidden(18_446_744_073_709_551_615_u64)}")?
         Ok(text.len())
-    })
+    })?
 }
 
-bench "a float of 17 digits is read" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| f64.parse(hidden("0.30000000000000004")))
+bench "a float of 17 digits is read" fn(bench: Bench) {
+    bench.move().run(|| f64.parse(hidden("0.30000000000000004")))?
 }
 
-bench "a float of 17 digits is written" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a float of 17 digits is written" fn(heap: Heap, bench: Bench) {
     mut text = String.new(heap)
     bench.move().run<Result<usize, OutOfMemory>>(|| {
         text.clear()
         text.append("${hidden(0.30000000000000004_f64)}")?
         Ok(text.len())
-    })
+    })?
 }
 
-bench "a map of 100,000 loses every other key" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "a map of 100,000 loses every other key" fn(heap: Heap, bench: Bench) {
     bench
         .move()
         .run_on(
@@ -99,5 +90,5 @@ bench "a map of 100,000 loses every other key" fn(
                 }
                 map.len()
             },
-        )
+        )?
 }

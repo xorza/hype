@@ -151,7 +151,7 @@ fn of_palette(nth: usize) -> Array<u8, 3> {
     [STEPS[of / 36], STEPS[of / 6 % 6], STEPS[of % 6]]
 }
 
-test "a color that there is not is the nearest that there is" {
+test "a color that there is not is the nearest that there is" fn() {
     let cases = [
         (color: (r: 255_u8, g: 255_u8, b: 255_u8), palette: 231_u8, sixteen: 15_u8),
         (color: (r: 0, g: 0, b: 0), palette: 16, sixteen: 0),
@@ -172,7 +172,7 @@ test "a color that there is not is the nearest that there is" {
     }
 }
 
-test "no color of the palette is nearer than the one that is taken" {
+test "no color of the palette is nearer than the one that is taken" fn() {
     for at in 0..512_usize {
         // Each part by 36 or 37 of 255.
         let part = |of: usize| u8.wrapping_from(of % 8 * 255 / 7)

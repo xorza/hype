@@ -203,7 +203,7 @@ fn first_char(heap: Heap, at: At) -> Result<char, OutOfMemory> {
     Ok(String.from(heap, at)?.as_str().chars().next() else { panic("it has a text") })
 }
 
-test "the highest version asked for is taken" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the highest version asked for is taken" fn(heap: Heap) {
     // The example of https://go.dev/ref/mod#minimal-version-selection: C 1.4 is taken, and D 1.3 is not,
     // as nobody asks for it.
     let go = [
@@ -229,10 +229,9 @@ test "the highest version asked for is taken" fn(heap: Heap) -> Result<(), OutOf
         choose(heap, needs("a@1.0.0 b@1.10.0"), &ring, "a b c")?.as_str() ==
             "v1.1.0 v1.10.0 v2.0.0",
     )
-    Ok(())
 }
 
-test "a name is of one package" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is of one package" fn(heap: Heap) {
     let packages = [
         Stated(package: "a@1.0.0", needs: "b!y@3.0.0"),
         Stated(package: "b@1.0.0", needs: ""),
@@ -262,10 +261,9 @@ test "a name is of one package" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(choose(heap, root, &without[..1], "a b")?.as_str() == "v1.0.0 none")
     let root = Root(needs: "", folders: "", pins: "b b@1.0.0")
     assert(choose(heap, root, &without, "")?.as_str() == "`mona.b` is pinned twice")
-    Ok(())
 }
 
-test "a folder takes the place of what is fetched" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a folder takes the place of what is fetched" fn(heap: Heap) {
     let packages = [Stated(package: "a@1.0.0", needs: "b@1.5.0")]
     for folder in &["b", "b@1.5.0", "b@2.0.0"] {
         let root = Root(needs: "a@1.0.0", folders: *folder, pins: "")
@@ -279,10 +277,9 @@ test "a folder takes the place of what is fetched" fn(heap: Heap) -> Result<(), 
     // A pin is what the root wants, whatever its version.
     let root = Root(needs: "a@1.0.0", folders: "b@1.4.9", pins: "b")
     assert(choose(heap, root, &packages, "a b")?.as_str() == "v1.0.0 none")
-    Ok(())
 }
 
-test "a package reaches its neighbours" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a package reaches its neighbours" fn(heap: Heap) {
     let packages = [
         Stated(package: "a!r/a@1.0.0", needs: "../b"),
         // They may need each other, which the check reports.
@@ -309,10 +306,9 @@ test "a package reaches its neighbours" fn(heap: Heap) -> Result<(), OutOfMemory
     )
     let root = Root(needs: "a!r/a@1.0.0", folders: "b", pins: "")
     assert(choose(heap, root, &packages, "a b")?.as_str() == "v1.0.0 none")
-    Ok(())
 }
 
-test "a commit is a minimum by its history" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a commit is a minimum by its history" fn(heap: Heap) {
     let packages = [
         Stated(package: "a@1.0.0", needs: ""),
         Stated(package: "a#1", needs: ""),
@@ -340,12 +336,9 @@ test "a commit is a minimum by its history" fn(heap: Heap) -> Result<(), OutOfMe
         )?
         assert(choose(heap, needs(*case), &packages, "")? == expected)
     }
-    Ok(())
 }
 
-test "a question of two commits has the manifest that asks for each" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a question of two commits has the manifest that asks for each" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a#1 b@1.0.0")?
     mut choice = asking(heap, &root)
     while choice.wanted() is Some(Wanted(origin:, ..)) {
@@ -365,7 +358,6 @@ test "a question of two commits has the manifest that asks for each" fn(
     assert(later.by == "package.hon")
     assert(first_char(heap, earlier.origin.at)? == 'v')
     assert(earlier.by == "b@v1.0.0/package.hon")
-    Ok(())
 }
 
 /// A choice with no folder and no pin, of what `root` depends on.
@@ -380,9 +372,7 @@ fn asking(heap: Heap, root: &Manifest) -> Choice {
     choice
 }
 
-test "what each package takes is told by the order of its manifest" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what each package takes is told by the order of its manifest" fn(heap: Heap) {
     let packages = [
         Stated(package: "a!r/a@1.0.0", needs: "c@1.0.0 ../b d@1.0.0 e@1.0.0 ../g"),
         Stated(package: "b!r/b@1.0.0", needs: "c@1.1.0"),
@@ -428,12 +418,9 @@ test "what each package takes is told by the order of its manifest" fn(
         let name = String.from(heap, "mona.${*name}")?
         assert(chosen.names.get(&name).map(|taken| *taken) == *taken)
     }
-    Ok(())
 }
 
-test "a pin puts another package in the place of one that lies in a folder" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a pin puts another package in the place of one that lies in a folder" fn(heap: Heap) {
     let of_folder = manifest(heap, "a", "1.0.0", "")?
     let root = manifest(heap, "root", "", "a@1.0.0")?
     let Dependency(source:, ..) = &root.dependencies()[0]
@@ -457,20 +444,16 @@ test "a pin puts another package in the place of one that lies in a folder" fn(
     assert(roots.is_replaced("mona.a", 1))
     let again = Conflict.TwoPins(String.from(heap, "mona.a")?)
     assert(roots.add_pin(release, "package.hon") == Err(again.move()))
-    Ok(())
 }
 
-test "a commit is taken of no folder that has a version" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a commit is taken of no folder that has a version" fn(heap: Heap) {
     // Which of the two is later nobody says, so the folder is taken as it is.
     let packages = [Stated(package: "a@1.0.0", needs: "b#1")]
     let root = Root(needs: "a@1.0.0 b#2", folders: "b@0.1.0", pins: "")
     assert(choose(heap, root, &packages, "a b")?.as_str() == "v1.0.0 none")
-    Ok(())
 }
 
-test "a release with an error needs nothing and stops nothing" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a release with an error needs nothing and stops nothing" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a!r/a@1.0.0 c@1.0.0")?
     mut choice = asking(heap, &root)
     while choice.wanted() is Some(Wanted(origin:, by:)) {
@@ -491,10 +474,9 @@ test "a release with an error needs nothing and stops nothing" fn(
     assert(chosen.releases[2].needs.is_empty())
     // No name is known of the neighbour.
     assert(chosen.names.len() == 2)
-    Ok(())
 }
 
-test "a path of the workspace is taken from its folder" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path of the workspace is taken from its folder" fn(heap: Heap) {
     let text = "Workspace(members: (a: \"in/a\"), dependencies: (b: Path(\"b\")))"
     let ast = Ast.parse_hon(heap, text)?
     mut symbols = StrInterner.new(heap)
@@ -525,10 +507,9 @@ test "a path of the workspace is taken from its folder" fn(heap: Heap) -> Result
     }
     assert(errors.is_empty())
     assert(folders.as_str() == "all/in/a all/b all/in/c ")
-    Ok(())
 }
 
-test "a build has so many packages and no more" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a build has so many packages and no more" fn(heap: Heap) {
     // Each has the next as its neighbour, so none is named but by its own manifest.
     for (count:, is_read:) in &[
         (count: NODES_MAX, is_read: true),
@@ -546,10 +527,9 @@ test "a build has so many packages and no more" fn(heap: Heap) -> Result<(), Out
         }
         assert(given == (if *is_read { Ok(()) } else { Err(.TooMany) }))
     }
-    Ok(())
 }
 
-test "a package is held to its name and its tag" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a package is held to its name and its tag" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a@1.0.0")?
     let wrong = [
         (
@@ -570,5 +550,4 @@ test "a package is held to its name and its tag" fn(heap: Heap) -> Result<(), Ou
         }
         assert(String.from(heap, &conflict)?.as_str() == one.text)
     }
-    Ok(())
 }

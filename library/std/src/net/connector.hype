@@ -138,7 +138,7 @@ async fn connect_first{Net, Tasks}(
     fail error else .Stopped
 }
 
-test "addresses are tried of the two kinds in turn" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "addresses are tried of the two kinds in turn" fn(heap: Heap) {
     let a = Ip.V4([1, 1, 1, 1])
     let b = Ip.V4([2, 2, 2, 2])
     let c = Ip.V4([3, 3, 3, 3])
@@ -146,5 +146,4 @@ test "addresses are tried of the two kinds in turn" fn(heap: Heap) -> Result<(),
     assert(in_turns(heap, &[a, b, c, x])?.as_slice() == &[a, x, b, c])
     assert(in_turns(heap, &[x, a])?.as_slice() == &[x, a])
     assert(in_turns(heap, &[])?.is_empty())
-    Ok(())
 }

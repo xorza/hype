@@ -171,9 +171,7 @@ pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
     time_s < age_s && time_s > -age_s
 }
 
-test "a file is replaced where it holds what was read" fn{Clock, Fs, Random}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file is replaced where it holds what was read" fn{Clock, Fs, Random}(heap: Heap) {
     let folder = "build/whole-file"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders(folder)?
@@ -198,7 +196,7 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs, Random}(
     assert(entries.len() == 2)
     assert(entries[0] == Ok(Entry(name: String.from(heap, "a")?, kind: .File)))
     assert(entries[1] == Ok(Entry(name: String.from(heap, "c")?, kind: .Folder)))
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
 /// A file at each path in `folder`, which holds that path.
@@ -217,9 +215,7 @@ fn files_in(heap: Heap, folder: &Str, paths: &[&Str]) -> Result<Vec<NewFile>, Ou
     Ok(files.move())
 }
 
-test "files that belong together are written all or none" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "files that belong together are written all or none" fn{Clock, Fs}(heap: Heap) {
     let folder = "build/whole-together"
     Fs.remove_all(heap, folder).drop()
     let infos = write_together(heap, &files_in(heap, folder, &["a", "in/bc"])?) catch _ {
@@ -235,7 +231,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
     let failed = write_together(heap, &files_in(heap, folder, &["c", "far/d"])?)
     match failed.move() {
         Ok(_) => panic("a folder is there"),
-        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(.OutOfMemory) => fail IoError.OutOfMemory,
         Err(.Io(path:, cause:)) => {
             assert(path.as_str() == "build/whole-together/c")
             assert(cause == .AlreadyExists)
@@ -243,10 +239,10 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
     }
     // `a`, `c` and `in`.
     assert(Fs.list(heap, folder)?.len() == 3)
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
-test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) {
     let folder = "build/whole-scratch"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders("build/whole-scratch/.hype-0")?
@@ -254,7 +250,7 @@ test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) -> Resu
         assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-1")
         assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-2")
     }
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
 @when(test)
@@ -263,13 +259,8 @@ fn write_name{Clock, Fs}(heap: Heap, folder: &Str, nth: usize) -> Result<FileInf
     write(heap, &join(heap, folder, &name)?, name.as_str().as_bytes(), .Write)
 }
 
-test "a folder that many write to at once has each file whole and nothing else" fn{
-    Clock,
-    Fs,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a folder that many write to at once has each file whole and nothing else"
+fn{Clock, Fs, Threads}(heap: Heap) {
     let folder = "build/whole-many"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders(folder)?
@@ -290,5 +281,5 @@ test "a folder that many write to at once has each file whole and nothing else" 
         let path = join(heap, folder, &name)?
         assert(Fs.read_text(heap, &path)?.as_str() == name.as_str())
     }
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }

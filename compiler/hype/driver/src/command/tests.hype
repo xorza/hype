@@ -101,7 +101,7 @@ test "a build is written where it is told" fn(heap: Heap) {
     }
 }
 
-test "what follows two dashes is the program's" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what follows two dashes is the program's" fn(heap: Heap) {
     for case in &[
         (args: ["run"].as_slice(), package: ".", rest: 1_usize),
         (args: &["run", "games/pong"], package: "games/pong", rest: 2),
@@ -118,7 +118,6 @@ test "what follows two dashes is the program's" fn(heap: Heap) -> Result<(), Out
             _ => panic("a run is asked for"),
         }
     }
-    Ok(())
 }
 
 test "a run of tests names them, how many at once and their numbers" fn(heap: Heap) {
@@ -213,7 +212,7 @@ fn address(heap: Heap) -> Result<Repository, OutOfMemory> {
     Ok(Repository.new(heap, ADDRESS)? else { panic("an address") })
 }
 
-test "a package is added from an address" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a package is added from an address" fn(heap: Heap) {
     let digits = "0123456789abcdef0123456789abcdef01234567"
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(digits) else { panic("a commit") }
@@ -247,10 +246,9 @@ test "a package is added from an address" fn(heap: Heap) -> Result<(), OutOfMemo
             _ => panic("an addition is asked for"),
         }
     }
-    Ok(())
 }
 
-test "an update names what moves" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an update names what moves" fn(heap: Heap) {
     let args = ["update", "json", "std"]
     for count in &[0_usize, 2] {
         match asked(heap, &args[..*count + 1]) {
@@ -261,10 +259,9 @@ test "an update names what moves" fn(heap: Heap) -> Result<(), OutOfMemory> {
             _ => panic("an update is asked for"),
         }
     }
-    Ok(())
 }
 
-test "a command line that is no command says why" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a command line that is no command says why" fn(heap: Heap) {
     for case in &[
         (
             args: ["check", "a", "b"].as_slice(),
@@ -331,5 +328,4 @@ test "a command line that is no command says why" fn(heap: Heap) -> Result<(), O
         )?
         refused(heap, &["add", ADDRESS, "--at", *at], "hype add", &expected)?
     }
-    Ok(())
 }

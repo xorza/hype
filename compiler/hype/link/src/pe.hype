@@ -453,11 +453,8 @@ test "an image ends no later than 32 bits with a sign reach" fn() {
     assert(after(IMAGE_SIZE_MAX + 1, 1) == Err(.TooLarge))
 }
 
-test "a program with windows holds what the system reads of it, and another has no resources" fn{
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program with windows holds what the system reads of it, and another has no resources"
+fn{Threads}(heap: Heap) {
     let file = resources(heap, 0x5000, "<a/>")?
     let bytes = file.bytes.as_slice()
     // Three tables of 24 bytes, whose entries are the kind, the name and no language, each with where the next is.
@@ -483,5 +480,4 @@ test "a program with windows holds what the system reads of it, and another has 
         let addr = u32.from_le(&file[64 + 24 + 112 + 8 * RESOURCE_DIRECTORY..])
         assert((addr != 0) == *is_windowed)
     }
-    Ok(())
 }

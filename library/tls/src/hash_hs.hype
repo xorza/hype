@@ -100,9 +100,7 @@ impl<A: Alloc> HandshakeHash<A> {
     }
 }
 
-test "messages are hashed the same before and after their hash is known" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "messages are hashed the same before and after their hash is known" fn(heap: Heap) {
     mut buffer = HandshakeHashBuffer.new(heap)
     buffer.add("hello".as_bytes())?
     mut hash = buffer.move().start_hash(.Sha256)
@@ -112,7 +110,6 @@ test "messages are hashed the same before and after their hash is known" fn(
     let of_both = hash.current_hash()
     assert(&of_both.as_slice()[..4] == &[0x93, 0x6a, 0x18, 0x5c])
     assert(of_both.as_slice() == HashAlgorithm.Sha256.hash("helloworld".as_bytes()).as_slice())
-    Ok(())
 }
 
 @when(test)
@@ -122,9 +119,7 @@ fn started(heap: Heap) -> Result<HandshakeHashBuffer, OutOfMemory> {
     Ok(buffer.move())
 }
 
-test "the messages are kept until they are taken, where they are asked for" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the messages are kept until they are taken, where they are asked for" fn(heap: Heap) {
     mut hash = started(heap)?.start_hash_and_keep(.Sha256)
     hash.add(&[3])?
     let kept = hash.take_messages() else { panic("they are kept") }
@@ -133,10 +128,9 @@ test "the messages are kept until they are taken, where they are asked for" fn(
     assert(hash.take_messages() is None)
     assert(hash.current_hash().as_slice() == HashAlgorithm.Sha256.hash(&[1, 2, 3, 4]).as_slice())
     assert(started(heap)?.start_hash(.Sha256).take_messages() is None)
-    Ok(())
 }
 
-test "the messages before a retry are one of their hash" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the messages before a retry are one of their hash" fn(heap: Heap) {
     mut buffer = HandshakeHashBuffer.new(heap)
     buffer.add("hello".as_bytes())?
     let retried = buffer.move().start_hash(.Sha384).into_hrr_buffer(heap)?
@@ -144,5 +138,4 @@ test "the messages before a retry are one of their hash" fn(heap: Heap) -> Resul
     // Of type 254, with the length in three bytes.
     assert(&retried.buffer[..4] == &[254, 0, 0, 48])
     assert(&retried.buffer[4..] == hash.as_slice())
-    Ok(())
 }

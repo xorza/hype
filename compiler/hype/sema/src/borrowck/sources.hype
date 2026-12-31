@@ -62,9 +62,8 @@ fn found(
     found.iter().map(|region| region.index()).collect(heap)
 }
 
-test "a value comes through each region that outlives, and through none that is refused" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value comes through each region that outlives, and through none that is refused"
+fn(heap: Heap) {
     let region = |nth: usize| RegionId.new(nth)
     let outlives = |long: usize, short: usize| Outlives(
         long: region(long),
@@ -88,5 +87,4 @@ test "a value comes through each region that outlives, and through none that is 
     assert(found(heap, &sources, &[region(e)], None)?.as_slice() == &[a, b, c, d, e])
     // One asked for itself is among them, refused or not.
     assert(found(heap, &sources, &[region(b)], Some(b))?.as_slice() == &[a, b])
-    Ok(())
 }

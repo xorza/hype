@@ -154,7 +154,7 @@ unsafe fn ready(file: i32) -> bool {
     unsafe { is_ready(file) } catch _ { panic("it is open") }
 }
 
-test "a file is ready where it holds something or is at its end" {
+test "a file is ready where it holds something or is at its end" fn() {
     unsafe {
         let pipe = new_pipe() catch _ { panic("a pipe") }
         assert(!ready(pipe.from))
@@ -172,9 +172,7 @@ test "a file is ready where it holds something or is at its end" {
     }
 }
 
-test "an input holds as many bytes as one is given at the most" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
     for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
         let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)?
         // It waits for nobody to read it.
@@ -191,5 +189,4 @@ test "an input holds as many bytes as one is given at the most" fn(
         unsafe { close(input) }
         assert(given == bytes)
     }
-    Ok(())
 }

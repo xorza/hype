@@ -160,7 +160,7 @@ fn holds(a: f16, b: f16) {
     assert((a != b) == (x != y))
 }
 
-test "what is done with one number is right for each there is" {
+test "what is done with one number is right for each there is" fn() {
     for of in 0..0x1_0000_u32 {
         let value = f16_of(u16.from(of))
         assert(f16_bits(value) == u16.from(of))
@@ -183,7 +183,7 @@ test "what is done with one number is right for each there is" {
     }
 }
 
-test "a float is rounded to an `f16` once" {
+test "a float is rounded to an `f16` once" fn() {
     for of in 0..0x7c00_u16 {
         // The middle to the next, and what is just at each side of it.
         let next = if of == 0x7bff { 65_536.0 } else { f64.from(f16_of(of + 1)) }
@@ -214,7 +214,7 @@ test "a float is rounded to an `f16` once" {
     assert(bits(f16.from(0.0_f64 / 0.0)) == 0x7e00)
 }
 
-test "each integer that an `f16` does not make infinite becomes one" {
+test "each integer that an `f16` does not make infinite becomes one" fn() {
     for of in -65_540..65_541_i32 {
         let is_past = of.abs() >= 65_520
         let expected = if is_past { None } else { Some(f16_of(nearest(f64.from(of)))) }
@@ -233,7 +233,7 @@ test "each integer that an `f16` does not make infinite becomes one" {
     assert(f16.from(-128_i8) == -128.0)
 }
 
-test "what is done with two numbers is rounded once" {
+test "what is done with two numbers is rounded once" fn() {
     // Each kind of number: none, the smallest with and without a first bit, about 1, the largest, and no number.
     let others = [
         0_u16, 1, 0x03ff, 0x0400, 0x1555, 0x3555, 0x3bff, 0x3c00, 0x3c01, 0x4248, 0x6400, 0x7bff,
@@ -260,7 +260,7 @@ fn all(of: &fn(f16) -> f16) -> u32 {
     hash
 }
 
-test "a function of one number gives the exact result rounded once for each there is" {
+test "a function of one number gives the exact result rounded once for each there is" fn() {
     // Of the results in 113 bits, as `libquadmath` has them.
     assert(all(&|x: f16| x.exp()) == 0x6cfe_f486)
     assert(all(&|x: f16| x.ln()) == 0x3da9_fa73)
@@ -278,7 +278,7 @@ test "a function of one number gives the exact result rounded once for each ther
     assert((-1.0_f16).ln() != (-1.0_f16).ln())
 }
 
-test "a function of two numbers gives the exact result rounded once" {
+test "a function of two numbers gives the exact result rounded once" fn() {
     let others = [
         0_u16, 1, 0x03ff, 0x0400, 0x1555, 0x3555, 0x3bff, 0x3c00, 0x3c01, 0x4248, 0x6400, 0x7bff,
         0x7c00, 0x7e00, 0x8000, 0x8001, 0xb800, 0xbc01, 0xc000, 0xc200, 0xfbff, 0xfc00,

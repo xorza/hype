@@ -602,7 +602,7 @@ fn minus_inverse_mod_w(x: u64) -> u64 {
     0_u64.wrapping_sub(y)
 }
 
-test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
     // Holds a number to one in hexadecimal digits.
     let holds = |found: &Nat<16>, text: &Str| -> Result<(), OutOfMemory> {
         mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)?
@@ -700,12 +700,9 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) -> Resul
         holds(&a.exp(&unhex(heap, *b_text), &modulus), *power)?
         holds(&a.exp_short_var_time(65_537, &modulus), *root)?
     }
-    Ok(())
 }
 
-test "a number is reduced and multiplied modulo an even one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
     let m = some(
         Modulus<8>.new(
             &unhex(heap, "db8e8fb2bff29101f3001cee05da8467f06313fff9a01fe8419521fe0e979cf2"),
@@ -749,7 +746,6 @@ test "a number is reduced and multiplied modulo an even one" fn(
         hex(heap, &bytes)?.as_str() ==
             "0000000000000000000000000000000000000000000000090000000000000007",
     )
-    Ok(())
 }
 
 test "a number at or above the modulus is refused, and one of its size reduced" fn(heap: Heap) {
@@ -779,24 +775,18 @@ test "a number at or above the modulus is refused, and one of its size reduced" 
     assert(one.equal(&Nat.from_uint(1, &m)) == 1)
 }
 
-bench "an RSA-2048 signature is raised to 65537" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "an RSA-2048 signature is raised to 65537" fn(heap: Heap, bench: Bench) {
     mut n = Array<u8, 256>.filled(0xa5)
-    let m = Modulus<128>.new(&n) else { return Ok(()) }
+    let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
-    let x = Nat.from_bytes(&n, &m) else { return Ok(()) }
-    bench.move().run(|| x.exp_short_var_time(65_537, &m))
+    let x = Nat.from_bytes(&n, &m) else { return }
+    bench.move().run(|| x.exp_short_var_time(65_537, &m))?
 }
 
-bench "a number of 1024 bits is raised to one" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "a number of 1024 bits is raised to one" fn(heap: Heap, bench: Bench) {
     mut n = Array<u8, 128>.filled(0xa5)
-    let m = Modulus<128>.new(&n) else { return Ok(()) }
+    let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
-    let x = Nat.from_bytes(&n, &m) else { return Ok(()) }
-    bench.move().run(|| x.exp(&n, &m))
+    let x = Nat.from_bytes(&n, &m) else { return }
+    bench.move().run(|| x.exp(&n, &m))?
 }

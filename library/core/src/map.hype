@@ -568,9 +568,7 @@ impl<K, V, A: Alloc> DoubleEndedIterator for Drain<K, V, A> {
     }
 }
 
-test "a map with few gaps grows, and one with many does not" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     // Of 16 places 12 are taken at most.
     for key in 0..12_u64 {
@@ -596,7 +594,6 @@ test "a map with few gaps grows, and one with many does not" fn(
         before = *key
     }
     assert(before == 18)
-    Ok(())
 }
 
 /// The key that hashes to `hash` with no key of the map's own: the seed's inverse takes the seed out.
@@ -607,7 +604,7 @@ fn chosen(hash: u64) -> u64 {
 
 /// The first half of 1,024 places, by keys that are searched for from the first place on, and by keys each at a
 /// place of its own, whose searches end at once while they come in.
-test "a full block of places has the keys hashed anew" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a full block of places has the keys hashed anew" fn(heap: Heap) {
     for apart in [0_u64, 1 << 54].as_slice() {
         let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
         mut map = Map<u64, u64>.new(heap)
@@ -670,11 +667,10 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) -> Result<
             assert(map.get(&key_of(nth)) == Some(&(nth + 1)))
         }
     }
-    Ok(())
 }
 
 /// 1,000 keys nobody chose, which no block of 2,048 places is full of.
-test "a map of other keys keeps the fast hash" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a map of other keys keeps the fast hash" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     for nth in 0..1000_u64 {
         map.insert(nth, nth)?
@@ -687,5 +683,4 @@ test "a map of other keys keeps the fast hash" fn(heap: Heap) -> Result<(), OutO
     assert(taken == 1000)
     map.clear()
     assert(map.taken[0] == 0)
-    Ok(())
 }

@@ -43,7 +43,7 @@ fn is_wrong<T: Decode>(heap: Heap, line: &Str, told: &Str) -> Result<(), OutOfMe
     Ok(())
 }
 
-test "a value is what it is in a program" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is what it is in a program" fn(heap: Heap) {
     let save = save(heap)?
     is_text(
         heap,
@@ -70,7 +70,6 @@ test "a value is what it is in a program" fn(heap: Heap) -> Result<(), OutOfMemo
     if pretty.as_str() != whole {
         panic("it is ${pretty}")
     }
-    Ok(())
 }
 
 /// One of each kind of value.
@@ -91,7 +90,7 @@ struct All {
 @derive(Decode, Encode, Eq, Show)
 struct Holder<T> { of: T }
 
-test "each kind of value is written and comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each kind of value is written and comes back" fn(heap: Heap) {
     mut sides = OrderedMap<String, Vec<Side>>.new(heap)
     sides.insert(String.from(heap, "k")?, Vec.from(heap, [Side.Right, .Left])?)?
     sides.insert(String.from(heap, "l")?, Vec.new(heap))?
@@ -151,12 +150,9 @@ test "each kind of value is written and comes back" fn(heap: Heap) -> Result<(),
     if pretty.as_str() != whole {
         panic("it is ${pretty}")
     }
-    Ok(())
 }
 
-test "a text and a character come back whatever is in them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text and a character come back whatever is in them" fn(heap: Heap) {
     let texts = [
         "",
         "a\"b\\c\n\r\t\0",
@@ -173,10 +169,10 @@ test "a text and a character come back whatever is in them" fn(
             reads(heap, &written, c)
         }
     }
-    is_text(heap, &String.from(heap, "\${a}\n")?, "\"\\\${a}\\n\"")
+    is_text(heap, &String.from(heap, "\${a}\n")?, "\"\\\${a}\\n\"")?
 }
 
-test "every number comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "every number comes back" fn(heap: Heap) {
     for one in &[0.0_f64, -0.0, 0.1, 1e300, 5e-324, 1.0 / 0.0, -1.0 / 0.0, 123_456_789.125] {
         let written = hon.write(heap, one, .OneLine)?
         let back: f64 = hon.read(heap, &written) catch error { panic("${error}") }
@@ -193,10 +189,10 @@ test "every number comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
         heap,
         "List([Null, Number(-1_0.5), Object([(key: \"a\", value: Bool(true))])])",
     ) catch error { panic("${error}") }
-    is_text(heap, &json, "List([Null, Number(-10.5), Object([(key: \"a\", value: Bool(true))])])")
+    is_text(heap, &json, "List([Null, Number(-10.5), Object([(key: \"a\", value: Bool(true))])])")?
 }
 
-test "a number of JSON is written as `.hon` has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number of JSON is written as `.hon` has it" fn(heap: Heap) {
     for (text:, written:) in &[
         (text: "1E5", written: "1e5"),
         (text: "-1.50e+05", written: "-1.50e05"),
@@ -209,10 +205,9 @@ test "a number of JSON is written as `.hon` has it" fn(heap: Heap) -> Result<(),
         let back: JsonNumber = hon.read(heap, &whole) catch error { panic("${error}") }
         assert(back.as_str() == *written)
     }
-    Ok(())
 }
 
-test "it reads what a person writes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "it reads what a person writes" fn(heap: Heap) {
     let line = "
         // The first.
         Save( // of Ann
@@ -238,7 +233,6 @@ test "it reads what a person writes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     reads(heap, "[1, 2,]", [1_u8, 2])
     let none = Vec<u8>.new(heap)
     reads(heap, "[ ]", none.move())
-    Ok(())
 }
 
 @derive(Decode, Eq, Show)
@@ -259,7 +253,7 @@ test "what was called otherwise is read by its old name too" fn(heap: Heap) {
     reads(heap, "Sword(weight: 2)", Gear.Sword(sharpness: None, weight: 2))
 }
 
-test "what is wrong is told with its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is wrong is told with its place" fn(heap: Heap) {
     is_wrong<Champion>(
         heap,
         "Champoin(level: 1)",
@@ -348,10 +342,10 @@ test "what is wrong is told with its place" fn(heap: Heap) -> Result<(), OutOfMe
     )?
     is_wrong<()>(heap, "None", "expected `()`, at line 1, column 1")?
     is_wrong<()>(heap, "(a: 1)", "a: no field or variant has this name, at line 1, column 2")?
-    is_wrong<Array<u8, 2>>(heap, "[1]", "expected a list of 2, at line 1, column 1")
+    is_wrong<Array<u8, 2>>(heap, "[1]", "expected a list of 2, at line 1, column 1")?
 }
 
-test "a number is by the rules of a literal" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is by the rules of a literal" fn(heap: Heap) {
     let malformed = [
         (line: "1_", at: 2_usize),
         (line: "1__0", at: 2),
@@ -396,10 +390,10 @@ test "a number is by the rules of a literal" fn(heap: Heap) -> Result<(), OutOfM
     is_wrong<f32>(heap, "1e99", "the number does not fit its type, at line 1, column 1")?
     is_wrong<f32>(heap, "0x1", "it is not written by the rules, at line 1, column 1")?
     is_wrong<f32>(heap, "infinite", "expected a number, at line 1, column 1")?
-    is_wrong<f32>(heap, "-NaN", "expected a number, at line 1, column 1")
+    is_wrong<f32>(heap, "-NaN", "expected a number, at line 1, column 1")?
 }
 
-test "a text is by the rules of a literal" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is by the rules of a literal" fn(heap: Heap) {
     is_wrong<String>(heap, "\"a", "it ends within a value, at line 1, column 3")?
     is_wrong<String>(heap, "\"a\nb\"", "it is not written by the rules, at line 1, column 3")?
     is_wrong<String>(heap, "\"\${a}\"", "it is not written by the rules, at line 1, column 2")?
@@ -416,7 +410,7 @@ test "a text is by the rules of a literal" fn(heap: Heap) -> Result<(), OutOfMem
     is_wrong<String>(heap, "'a'", "expected a text, at line 1, column 1")?
     is_wrong<char>(heap, "''", "it ends within a value, at line 1, column 3")?
     is_wrong<char>(heap, "'ab'", "it is not written by the rules, at line 1, column 3")?
-    is_wrong<char>(heap, "\"a\"", "expected one character, at line 1, column 1")
+    is_wrong<char>(heap, "\"a\"", "expected one character, at line 1, column 1")?
 }
 
 /// `count` trees, each in the one before it.
@@ -432,15 +426,12 @@ fn nested(heap: Heap, count: usize) -> Result<String, OutOfMemory> {
     Ok(line.move())
 }
 
-test "128 values in each other are read, and one more is an error" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "128 values in each other are read, and one more is an error" fn(heap: Heap) {
     // The list of the last is one more than its trees.
     let read: Result<Tree, ReadError> = hon.read(heap, &nested(heap, 127)?)
     assert(read is Ok(_))
     let read: Result<Tree, ReadError> = hon.read(heap, &nested(heap, 128)?)
     assert(error_of(read.move()).kind() == .TooDeep)
-    Ok(())
 }
 
 /// One with a map of itself.
@@ -460,18 +451,15 @@ fn webs(heap: Heap, count: usize) -> Result<String, OutOfMemory> {
     Ok(line.move())
 }
 
-test "the brackets of an entry count too" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the brackets of an entry count too" fn(heap: Heap) {
     // Three for each but the last, which has two: 3 * 42 + 2 is 128.
     let read: Result<Web, ReadError> = hon.read(heap, &webs(heap, 43)?)
     assert(read is Ok(_))
     let read: Result<Web, ReadError> = hon.read(heap, &webs(heap, 44)?)
     assert(error_of(read.move()).kind() == .TooDeep)
-    Ok(())
 }
 
-test "a text that is cut short or changed is an error or a value" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text that is cut short or changed is an error or a value" fn(heap: Heap) {
     let written = hon.write(heap, &save(heap)?, .OneLine)?
     for len in 0..written.len() {
         let read: Result<Save, ReadError> = hon.read(heap, &written.as_str()[..len])
@@ -488,5 +476,4 @@ test "a text that is cut short or changed is an error or a value" fn(
         }
         bytes[at] = was
     }
-    Ok(())
 }

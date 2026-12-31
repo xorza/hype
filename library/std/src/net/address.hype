@@ -254,7 +254,7 @@ impl Show for Address {
     }
 }
 
-test "an address is written as RFC 5952 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address is written as RFC 5952 has it" fn(heap: Heap) {
     let cases = [
         (groups: [0_u16, 0, 0, 0, 0, 0, 0, 0], text: "::"),
         (groups: [0, 0, 0, 0, 0, 0, 0, 1], text: "::1"),
@@ -279,10 +279,9 @@ test "an address is written as RFC 5952 has it" fn(heap: Heap) -> Result<(), Out
     }
     let port = Address(ip: .V4([192, 0, 2, 255]), port: 65535)
     assert(String.from(heap, "${port}")?.as_str() == "192.0.2.255:65535")
-    Ok(())
 }
 
-test "an address of both kinds is the plain one" {
+test "an address of both kinds is the plain one" fn() {
     let v4 = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 10, 0, 0, 7]
     assert(Ip.V6(v4).plain() == .V4([10, 0, 0, 7]))
     let other = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0xff, 10, 0, 0, 7]
@@ -298,7 +297,7 @@ test "an address of both kinds is the plain one" {
     assert(Address(ip: .V6(v4), port: 1).reached().ip == .V4([10, 0, 0, 7]))
 }
 
-test "a text is read as an address, or is none" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is read as an address, or is none" fn(heap: Heap) {
     // Each is written as itself, or as what is beside it.
     let good = [
         (text: "0.0.0.0", shown: "0.0.0.0"),
@@ -344,10 +343,9 @@ test "a text is read as an address, or is none" fn(heap: Heap) -> Result<(), Out
             panic("`${*text}` is no address")
         }
     }
-    Ok(())
 }
 
-test "an address with its port is what is written of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address with its port is what is written of it" fn(heap: Heap) {
     for text in &["192.0.2.1:80", "0.0.0.0:0", "[2001:db8::a]:65535", "[::]:1"] {
         let address = Address.parse(*text) catch _ { panic("`${*text}` is an address") }
         assert(String.from(heap, "${address}")?.as_str() == *text)
@@ -377,10 +375,9 @@ test "an address with its port is what is written of it" fn(heap: Heap) -> Resul
         }
     }
     assert(String.from(heap, "${AddressError()}")?.as_str() == "not an address")
-    Ok(())
 }
 
-test "an address made anew is the same key" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address made anew is the same key" fn(heap: Heap) {
     mut ports = Map<Address, u32>.new(heap)
     ports.insert(Address.local(1), 7)?
     ports.insert(Address.any(1), 8)?
@@ -388,5 +385,4 @@ test "an address made anew is the same key" fn(heap: Heap) -> Result<(), OutOfMe
     assert(ports.get(&Address(ip: .V4([127, 0, 0, 1]), port: 1)) == Some(&7))
     assert(ports.get(&Address(ip: .V6(Array.filled(0)), port: 1)) == Some(&8))
     assert(ports.get(&Address.local(3)) is None)
-    Ok(())
 }

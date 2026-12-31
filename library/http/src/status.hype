@@ -111,7 +111,7 @@ impl Show for Status {
     }
 }
 
-test "a status is a number from 200 to 999" {
+test "a status is a number from 200 to 999" fn() {
     for code in &[0_u16, 99, 100, 199, 1000] {
         assert(Status.new(*code) is None)
     }

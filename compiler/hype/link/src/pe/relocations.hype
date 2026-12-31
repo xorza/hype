@@ -29,9 +29,7 @@ local fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> Result<
     Ok(file.move())
 }
 
-test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(heap: Heap) {
     let table = relocation_table(heap, 0x2000, &[0xff8, 0x1000, 0x1010])?
     let expected = [
         // The page, 12 bytes, an address at its end, and an entry that is of nothing.
@@ -41,5 +39,4 @@ test "a block of the relocation table is of a page and a multiple of 4 bytes" fn
     ]
     assert(table.bytes.as_slice() == expected.as_slice())
     assert(relocation_table(heap, 0x2000, &[])?.len() == 0)
-    Ok(())
 }

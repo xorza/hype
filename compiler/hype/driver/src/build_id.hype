@@ -47,13 +47,10 @@ fn of_executable{Fs}(heap: Heap, path: &Str) -> Result<Option<Array<u8, ID_LEN>>
     }
 }
 
-test "an executable of this compiler tells its id" fn{Env, Fs}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an executable of this compiler tells its id" fn{Env, Fs}(heap: Heap) {
     // This test's own.
     assert(of_this_compiler(heap)? is Some(_))
     assert(of_executable(heap, "package.hon")? is None)
     assert(of_executable(heap, "src")? is None)
     assert(of_executable(heap, "none")? is None)
-    Ok(())
 }

@@ -32,9 +32,7 @@ fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
 /// b2:          jump b1(v4)          at 5 + 2
 /// b3:          return v1            at 5 + 3
 /// ```
-test "a value is held to its last read and all around a loop" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[.Word, .Word])?.drop()
     let sum = draft.int(.Add, v(0), v(1))?
@@ -70,5 +68,4 @@ test "a value is held to its last read and all around a loop" fn(
             assert(held[nth].index() == entering[block][nth])
         }
     }
-    Ok(())
 }

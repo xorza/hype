@@ -7,9 +7,7 @@ use ir.function.{BlockId, ENTRY}
 use ir.inst.ValueId
 use plan.Plan
 
-test "a branch falls through past a jump only if the way does nothing else" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a branch falls through past a jump only if the way does nothing else" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[.Word, .Word])?.drop()
     draft.branch(.Eq, ValueId.new(0), ValueId.new(1), (yes: 1, no: 2))
@@ -52,5 +50,4 @@ test "a branch falls through past a jump only if the way does nothing else" fn(
     function.blocks[second].end = .Jump(to: first, args: NO_RUN)
     plan.preds.find(function)?
     assert(plan.over(function, ENTRY, first, second) is None)
-    Ok(())
 }

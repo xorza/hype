@@ -14,7 +14,7 @@ src/main.hype:20:8: error: `of a test` is already declared
 bench "of a test" fn(bench: Bench) { }
        ^^^^^^^^^
 src/main.hype:18:7: note: the first is here
-test "of a test" { }
+test "of a test" fn() { }
       ^^^^^^^^^
 src/main.hype:22:1: error: a bench takes no marker
 @inline
@@ -25,9 +25,9 @@ src/main.hype:25:1: error: a bench takes no marker
 src/main.hype:28:50: error: `missing` is not declared
 bench "no name of the module" fn(bench: Bench) { missing() }
                                                  ^^^^^^^
-src/main.hype:32:26: error: `word` is there only where `bench` holds, which is not known here
-test "does not see it" { word().drop() }
-                         ^^^^
+src/main.hype:32:31: error: `word` is there only where `bench` holds, which is not known here
+test "does not see it" fn() { word().drop() }
+                              ^^^^
 src/text.hype:3:8: note: declared here
 pub fn word() -> u8 { 1 }
        ^^^^

@@ -156,7 +156,7 @@ impl Unrounded {
     }
 }
 
-test "each power of ten is its first 128 bits rounded up" {
+test "each power of ten is its first 128 bits rounded up" fn() {
     let whole = |power: Power| {
         mut bits = Big<40>.new(power.high)
         bits.multiply_pow2(64)
@@ -189,7 +189,7 @@ test "each power of ten is its first 128 bits rounded up" {
     }
 }
 
-test "the powers of ten below those of two are whole numbers rounded down" {
+test "the powers of ten below those of two are whole numbers rounded down" fn() {
     // Whether `10^power` is no more than `quarters * 2^(exponent - 2)`.
     let is_below = |power: i64, quarters: u64, exponent: i64| {
         mut ten = Big<40>.new(1)
@@ -217,7 +217,7 @@ test "the powers of ten below those of two are whole numbers rounded down" {
     }
 }
 
-test "a scaled number says how the exact one is rounded" {
+test "a scaled number says how the exact one is rounded" fn() {
     // 5, 10 and 15 tenths, and those of two more: `value * 2^60 * 10^-1` with `value` in the highest bits.
     for (tenths:, floor:, round:, ceil:) in &[
         (tenths: 5_u64, floor: 0_u64, round: 0_u64, ceil: 1_u64),

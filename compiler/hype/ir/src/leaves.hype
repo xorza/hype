@@ -293,7 +293,7 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) -> Resul
     panic("the program has `${name}`")
 }
 
-test "a type is taken apart into its scalars" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a type is taken apart into its scalars" fn(heap: Heap) {
     let of = Checked.new(heap, TYPES)?
     let tag = leaf(0, .U8)
     // An `i9` lies in two bytes.
@@ -339,5 +339,5 @@ test "a type is taken apart into its scalars" fn(heap: Heap) -> Result<(), OutOf
     taken_apart(&of, "in_part", .InMemory, &[])?
     taken_apart(&of, "holds", .InMemory, &[])?
     // However small, a closure is where it is.
-    taken_apart(&of, "{closure#0}", .ByAddress, &[leaf(0, .Word)])
+    taken_apart(&of, "{closure#0}", .ByAddress, &[leaf(0, .Word)])?
 }

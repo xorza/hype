@@ -45,7 +45,7 @@ fn bytes_of(image: &Image) -> &[u8] {
     }
 }
 
-test "a file cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a file cut anywhere is cut short" fn(heap: Heap) {
     mut file = start(heap, 2, 2, 8, GRAY)?
     end(heap, &mut file, &[0, 1, 2, 0, 3, 4])?
     assert(bytes_of(&picture(heap, &file)) == &[1, 2, 3, 4])
@@ -53,12 +53,9 @@ test "a file cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemory
         assert(read(heap, &file.as_slice()[..len], ReadLimits()) is Err(ImageError.CutShort))
     }
     assert(read(heap, &[], ReadLimits()) is Err(ImageError.NotThisFormat))
-    Ok(())
 }
 
-test "each bit counts, and none that is wrong stops the program" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) {
     mut file = start(heap, 3, 2, 8, PALETTE)?
     put_chunk(&mut file, "PLTE", &[1, 2, 3, 4, 5, 6])?
     end(heap, &mut file, &[0, 0, 1, 0, 1, 1, 0, 1])?
@@ -89,22 +86,16 @@ test "each bit counts, and none that is wrong stops the program" fn(
             sum_up(&mut file)
         }
     }
-    Ok(())
 }
 
 @cases(1_000)
-test "whatever comes is an error or is written again" fn(
-    heap: Heap,
-    pick: u8,
-    edits: Vec<u32>,
-) -> Result<(), OutOfMemory> {
+test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, edits: Vec<u32>) {
     mut file = SUITE[usize.from(pick) % SUITE.len()].bytes(heap)
     change(&mut file, &edits)
     sum_up(&mut file)
-    let first = read(heap, &file, ReadLimits(bytes_max: 1 << 20)) catch _ { return Ok(()) }
+    let first = read(heap, &file, ReadLimits(bytes_max: 1 << 20)) catch _ { return }
     let again = picture(heap, &write(heap, &first, .Fast)?)
     assert(told(heap, &again)?.as_str() == told(heap, &first)?.as_str())
-    Ok(())
 }
 
 /// Sets the checksum of each chunk as far as they can be followed.
@@ -122,9 +113,7 @@ fn sum_up(file: &mut Vec<u8>) {
     }
 }
 
-test "no room is made for what is too large, or cannot be there" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "no room is made for what is too large, or cannot be there" fn(heap: Heap) {
     // As many rows as it has and four more, or twice as many where it is turned and that is more.
     for (width:, height:, depth:, is_turned:, bytes:) in &[
         (width: 4_u8, height: 3_u8, depth: 8_u8, is_turned: false, bytes: 4 * 7_usize),
@@ -173,12 +162,9 @@ test "no room is made for what is too large, or cannot be there" fn(
             Err(error) => assert(error == *wanted),
         }
     }
-    Ok(())
 }
 
-test "parts stand in their order, and a needed one is known" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "parts stand in their order, and a needed one is known" fn(heap: Heap) {
     let rows = Format.Zlib.pack(heap, &[0, 7], .Fast)?
     let whole = rows.as_slice()
     // The header ends at 33. An empty chunk has 12 bytes.
@@ -206,12 +192,9 @@ test "parts stand in their order, and a needed one is known" fn(
             Err(error) => assert(*wanted == Some(error)),
         }
     }
-    Ok(())
 }
 
-test "the data may lie in many chunks, and one more row is passed over" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the data may lie in many chunks, and one more row is passed over" fn(heap: Heap) {
     let packed = Format.Zlib.pack(heap, &[0, 1, 2, 1, 3, 4, 0, 9, 9], .Default)?
     mut file = start(heap, 2, 2, 8, GRAY)?
     for at in 0..packed.len() {
@@ -227,10 +210,9 @@ test "the data may lie in many chunks, and one more row is passed over" fn(
         // A row that is missing a pixel, and a filter that there is not.
         assert(read_all(heap, &file) is Err(ImageError.Malformed(33)))
     }
-    Ok(())
 }
 
-test "a color past the palette is black" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a color past the palette is black" fn(heap: Heap) {
     for (alphas:, channels:, wanted:) in &[
         (
             alphas: None,
@@ -263,10 +245,9 @@ test "a color past the palette is black" fn(heap: Heap) -> Result<(), OutOfMemor
     mut file = start(heap, 3, 1, 2, PALETTE)?
     end(heap, &mut file, &[0, 0])?
     assert(read_all(heap, &file) is Err(ImageError.Malformed(33)))
-    Ok(())
 }
 
-test "one gray is clear, by the bits that it has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "one gray is clear, by the bits that it has" fn(heap: Heap) {
     mut file = start(heap, 4, 1, 2, GRAY)?
     // 0xfffe has 2 in its two bits.
     put_chunk(&mut file, "tRNS", &[0xff, 0xfe])?
@@ -274,12 +255,9 @@ test "one gray is clear, by the bits that it has" fn(heap: Heap) -> Result<(), O
     let image = picture(heap, &file)
     assert(image.channels() == .GrayAlpha)
     assert(bytes_of(&image) == &[0, 255, 85, 255, 170, 0, 255, 255])
-    Ok(())
 }
 
-test "what says most of the colors is taken, in whatever order they stand" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
     let profile = Format.Zlib.pack(heap, &[5, 6, 7], .Default)?
     mut named = Vec<u8>.from_slice(heap, &[0x61, 0, 0])?
     named.push_all(&profile)?
@@ -313,10 +291,9 @@ test "what says most of the colors is taken, in whatever order they stand" fn(
     put_chunk(&mut file, "iCCP", &[0x61, 0, 0, 1, 2, 3])?
     end(heap, &mut file, &[0, 1])?
     assert(picture(heap, &file).color is Color.Srgb)
-    Ok(())
 }
 
-test "a picture that was turned is turned back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a picture that was turned is turned back" fn(heap: Heap) {
     mut file = start(heap, 3, 2, 8, GRAY)?
     end(heap, &mut file, &[0, 2, 4, 6, 0, 1, 3, 5])?
     // After the data and before the end, as it may stand.
@@ -327,5 +304,4 @@ test "a picture that was turned is turned back" fn(heap: Heap) -> Result<(), Out
     assert(image.width() == 2)
     assert(image.height() == 3)
     assert(bytes_of(&image) == &[1, 2, 3, 4, 5, 6])
-    Ok(())
 }

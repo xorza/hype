@@ -160,9 +160,9 @@ fn asks_word() { named_test() }
 src/main.hype:108:4: note: declared here
 fn named_test() { }
    ^^^^^^^^^^
-src/main.hype:111:17: error: `named_test` is there only where `true` holds, which is not known here
-test "a word" { named_test() }
-                ^^^^^^^^^^
+src/main.hype:111:22: error: `named_test` is there only where `true` holds, which is not known here
+test "a word" fn() { named_test() }
+                     ^^^^^^^^^^
 src/main.hype:108:4: note: declared here
 fn named_test() { }
    ^^^^^^^^^^

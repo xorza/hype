@@ -43,9 +43,7 @@ impl Trees {
     }
 }
 
-test "a program read again has the errors of the new texts" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program read again has the errors of the new texts" fn(heap: Heap) {
     let wrong = "
         src/main.hype:2:13: error: expected 0 arguments, found 1
         fn main() { b(1) }
@@ -80,5 +78,4 @@ test "a program read again has the errors of the new texts" fn(
         assert(rendered(&program)?.as_str() == one.errors)
         before = Some(program.move())
     }
-    Ok(())
 }

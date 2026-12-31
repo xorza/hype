@@ -25,9 +25,7 @@ fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     unsafe { folders.make_folder_link(&join(heap, folder, "link")?, &outside) }
 }
 
-test "a folder is there until it is closed, with all in it" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a folder is there until it is closed, with all in it" fn{Fs}(heap: Heap) {
     make_empty(heap, "build/temp")?
     with Random = SeededRandom.new(7) {
         let work = TempFolder.new_in(heap, "build/temp")?
@@ -42,13 +40,13 @@ test "a folder is there until it is closed, with all in it" fn{Fs}(
         assert(Fs.info(&left) is Ok(_))
         assert(left.as_str() != SEVENTH)
     }
-    Fs.remove_all(heap, "build/temp")
+    Fs.remove_all(heap, "build/temp")?
 }
 
 /// The first of the seed 7.
 comptime SEVENTH = "build/temp/tmp-xodetmr4b7shgoym"
 
-test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) {
     make_empty(heap, "build/temp-taken/tmp-aaaaaaaaaaaaaaaa")?
     with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
         let work = TempFolder.new_in(heap, "build/temp-taken")?
@@ -66,7 +64,7 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
         }
     }
     assert(Fs.info("build/temp-taken/tmp-aaaaaaaaaaaaaaaa") is Ok(_))
-    Fs.remove_all(heap, "build/temp-taken")
+    Fs.remove_all(heap, "build/temp-taken")?
 }
 
 /// The folder in which one is made where `TMPDIR` is `folder`, or is not set.
@@ -90,7 +88,7 @@ fn place_by{Fs, Random}(heap: Heap, env: &GivenEnv) -> Result<String, IoError> {
     }
 }
 
-test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "it is made where the system has such" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         let own = place(heap, None)?
         comptime match target.os {
@@ -113,12 +111,11 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
             assert(place(heap, Some("/none/a")) == Err(.NotFound))
             assert(place_by(heap, &no_text) == Err(.NotUtf8))
         }
-        Ok(())
     }
 }
 
 @when(target.os != .Windows)
-test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "nobody else may look into it" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         Fs.make_folders("build")?
         unsafe { files.set_mask(0) }
@@ -126,6 +123,5 @@ test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
         let mode = unsafe { files.permissions_of(work.path()) }
         work.move().close()
         assert(mode? == 0o700)
-        Ok(())
     }
 }

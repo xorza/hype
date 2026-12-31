@@ -15,9 +15,7 @@ fn is_kept(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Result<b
     Ok(format.unpack(heap, &packed, bytes.len()) is Ok(back) && back.as_slice() == bytes)
 }
 
-test "what is packed is what is read, however long it is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is packed is what is read, however long it is" fn(heap: Heap) {
     let noise = noise_of(heap, 300)?
     let log = log_of(heap, 10)?
     for effort in &EFFORTS {
@@ -28,12 +26,9 @@ test "what is packed is what is read, however long it is" fn(
             }
         }
     }
-    Ok(())
 }
 
-test "copies of every length from every short distance are read back" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "copies of every length from every short distance are read back" fn(heap: Heap) {
     let noise = noise_of(heap, 40)?
     mut bytes = Vec<u8>.new(heap)
     for distance in 1..40_usize {
@@ -47,12 +42,9 @@ test "copies of every length from every short distance are read back" fn(
     for effort in &EFFORTS {
         assert(is_kept(heap, .Zlib, &bytes, *effort)?)
     }
-    Ok(())
 }
 
-test "a copy comes from 32768 bytes before and not from one more" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a copy comes from 32768 bytes before and not from one more" fn(heap: Heap) {
     let word = noise_of(heap, 100)?
     mut lens: Array<usize, 2> = [0, 0]
     for nth in 0..2_usize {
@@ -65,12 +57,9 @@ test "a copy comes from 32768 bytes before and not from one more" fn(
     }
     // The word is written twice where it is one too far.
     assert(lens[1] > lens[0] + 60)
-    Ok(())
 }
 
-test "a copy comes from as far away wherever the room is full" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a copy comes from as far away wherever the room is full" fn(heap: Heap) {
     let turn = noise_of(heap, 32_768)?
     mut bytes = Vec<u8>.new(heap)
     for _ in 0..12_u32 {
@@ -89,10 +78,9 @@ test "a copy comes from as far away wherever the room is full" fn(
         ) catch why { panic("${why}") }
         assert(whole.as_slice() == bytes.as_slice())
     }
-    Ok(())
 }
 
-test "what has no shorter form is stored" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what has no shorter form is stored" fn(heap: Heap) {
     let bytes = noise_of(heap, 150_000)?
     for effort in &EFFORTS {
         let packed = Format.Raw.pack(heap, &bytes, *effort)?
@@ -100,12 +88,9 @@ test "what has no shorter form is stored" fn(heap: Heap) -> Result<(), OutOfMemo
         assert(packed.len() <= 150_000 + 10 * 5)
         assert(is_kept(heap, .Raw, &bytes, *effort)?)
     }
-    Ok(())
 }
 
-test "it is as small as what zlib makes, and smaller the more effort it takes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "it is as small as what zlib makes, and smaller the more effort it takes" fn(heap: Heap) {
     for (bytes:, sum:, lens:) in &[
         (bytes: log_of(heap, 2_000)?, sum: LOG_SUM, lens: LOG),
         (bytes: grain_of(heap, 40_000)?, sum: GRAIN_SUM, lens: GRAIN),
@@ -120,10 +105,9 @@ test "it is as small as what zlib makes, and smaller the more effort it takes" f
             assert(is_kept(heap, .Gzip, bytes, EFFORTS[nth])?)
         }
     }
-    Ok(())
 }
 
-test "what stands around it says the effort" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what stands around it says the effort" fn(heap: Heap) {
     for (effort:, zlib:, gzip:) in &[
         (effort: Effort.Fast, zlib: 0x01_u8, gzip: 4_u8),
         (effort: .Default, zlib: 0x9c, gzip: 0),
@@ -138,5 +122,4 @@ test "what stands around it says the effort" fn(heap: Heap) -> Result<(), OutOfM
                 &[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, *gzip, 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         )
     }
-    Ok(())
 }

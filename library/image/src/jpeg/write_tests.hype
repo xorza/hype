@@ -55,9 +55,7 @@ fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Result<Image, OutOfMe
     Ok(Image.new(9, 5, channels, .Bits16(wide.move())))
 }
 
-test "an alpha that hides nothing and the lower bits are left out" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an alpha that hides nothing and the lower bits are left out" fn(heap: Heap) {
     for (channels:, bare:) in &[
         (channels: Channels.Gray, bare: Channels.Gray),
         (channels: .GrayAlpha, bare: .Gray),
@@ -72,10 +70,9 @@ test "an alpha that hides nothing and the lower bits are left out" fn(
             )
         }
     }
-    Ok(())
 }
 
-test "what a JPEG has no way to say is an error" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what a JPEG has no way to say is an error" fn(heap: Heap) {
     let clear = Image.new(1, 2, .Rgba, .Bits8(Vec.from_slice(heap, &[1, 2, 3, 255, 4, 5, 6, 254])?))
     assert(write(heap, &clear, 80) is Err(UnwritableError.HasAlpha))
     let clear = Image.new(1, 2, .GrayAlpha, .Bits16(Vec.from_slice(heap, &[1, 0xfffe, 2, 0xffff])?))
@@ -96,10 +93,9 @@ test "what a JPEG has no way to say is an error" fn(heap: Heap) -> Result<(), Ou
     mut image = slope(heap, .Rgb, false)?
     image.color = .Gamma(2.0)
     assert(write(heap, &image, 80) is Err(UnwritableError.Color))
-    Ok(())
 }
 
-test "a profile is written, in parts where it is long" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a profile is written, in parts where it is long" fn(heap: Heap) {
     let plain = file_of(heap, &slope(heap, .Rgb, false)?, 80)
     mut image = slope(heap, .Rgb, false)?
     image.color = .Srgb
@@ -124,7 +120,6 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) -> Result<
             _ => panic("it has no profile"),
         }
     }
-    Ok(())
 }
 
 /// What libjpeg makes of so many symbols.
@@ -133,7 +128,7 @@ comptime COUNTS: Array<(symbols: usize, counts: Array<u8, 16>), 2> = [
     (symbols: 40, counts: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 2, 27]),
 ]
 
-test "no code is longer than 16 bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "no code is longer than 16 bits" fn(heap: Heap) {
     // Each symbol comes twice as often as the one before it, so by Huffman alone the first would have as many bits as there are symbols.
     for (symbols:, counts:) in &COUNTS {
         mut times = Array<u64, 256>.filled(0)
@@ -153,5 +148,4 @@ test "no code is longer than 16 bits" fn(heap: Heap) -> Result<(), OutOfMemory> 
     let made = MadeCodes.new(heap, &times)?
     assert(made.symbols.as_slice() == &[7])
     assert(made.words[7] == 1)
-    Ok(())
 }

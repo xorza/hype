@@ -150,9 +150,7 @@ fn len_of_first(types: &[u8], depth: usize) -> Option<usize> {
     Some(at + 1)
 }
 
-test "what is written is read, and every part of it that is cut is not" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is written is read, and every part of it that is cut is not" fn(heap: Heap) {
     mut writer = Writer.new(heap)
     writer.byte(9)?
     writer.text("é")?
@@ -180,20 +178,19 @@ test "what is written is read, and every part of it that is cut is not" fn(
     mut reader = Reader.new(whole)
     assert(reader.byte() == Some(9))
     assert(reader.text() == Some("é"))
-    let end = reader.list(8) else { return Ok(assert(false)) }
+    let end = reader.list(8) else { panic("a list is there") }
     assert(reader.align(8) is Some(_))
     assert(reader.text() == Some("one"))
     assert(reader.signature() == Some("as"))
-    let texts = reader.list(4) else { return Ok(assert(false)) }
+    let texts = reader.list(4) else { panic("a list is there") }
     assert(reader.text() == Some("x"))
     assert(reader.is_before(texts))
     assert(reader.text() == Some(""))
     assert(!reader.is_before(texts))
     assert(reader.is_before(end))
-    Ok(())
 }
 
-test "types that are none, and those that never end, are not gone past" {
+test "types that are none, and those that never end, are not gone past" fn() {
     let zeros = Array<u8, 64>.filled(0)
     for types in &["z", "(", "(u", "a", "a{", "a{su", ")", "(a)"] {
         assert(Reader.new(&zeros).skip(*types) is None)

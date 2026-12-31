@@ -53,7 +53,7 @@ impl Reader {
     }
 }
 
-test "bytes are read from the front" {
+test "bytes are read from the front" fn() {
     mut reader = Reader.new(&[1, 2, 3, 4])
     assert(reader.peek(1))
     assert(!reader.peek(2))

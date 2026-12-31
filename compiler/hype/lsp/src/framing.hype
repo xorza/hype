@@ -88,7 +88,7 @@ pub fn write_message(message: &Str, out: &mut String) -> Result<(), OutOfMemory>
     out.append("Content-Length: ${message.len()}\r\n\r\n${message}")
 }
 
-test "messages come in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "messages come in pieces" fn(heap: Heap) {
     let stream = "content-length: 2\r\nX: y\r\n\r\n{}Content-Length: 3\r\n\r\n\"é"
     // However it is cut, the first is there once all its 29 bytes are.
     for cut in 0..=stream.len() {
@@ -108,10 +108,9 @@ test "messages come in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
         }
         assert(frames.next() is Ok(None))
     }
-    Ok(())
 }
 
-test "a stream that says no length ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a stream that says no length ends" fn(heap: Heap) {
     let streams = [
         (text: "X: y\r\n\r\n{}", error: FrameError.NoLength),
         (text: "Content-Length: x\r\n\r\n{}", error: .NoLength),
@@ -131,10 +130,9 @@ test "a stream that says no length ends" fn(heap: Heap) -> Result<(), OutOfMemor
     frames.push(&[0xff])?
     frames.push(": 1\r\n\r\n".as_bytes())?
     assert(frames.next() is Err(.NotUtf8))
-    Ok(())
 }
 
-test "a header has a bound, with an end and without one" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a header has a bound, with an end and without one" fn(heap: Heap) {
     let line = "Content-Length: 0\r\nX: "
     let end = "\r\n\r\n"
     for (len:, has_end:, is_well:) in &[
@@ -161,13 +159,11 @@ test "a header has a bound, with an end and without one" fn(heap: Heap) -> Resul
             },
         }
     }
-    Ok(())
 }
 
-test "a message is written with its bytes counted" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a message is written with its bytes counted" fn(heap: Heap) {
     mut out = String.new(heap)
     write_message("é", &mut out)?
     write_message("{}", &mut out)?
     assert(out.as_str() == "Content-Length: 2\r\n\r\néContent-Length: 2\r\n\r\n{}")
-    Ok(())
 }

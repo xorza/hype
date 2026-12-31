@@ -82,7 +82,7 @@ impl News {
     }
 }
 
-test "a size is told before the picture of it, and once" {
+test "a size is told before the picture of it, and once" fn() {
     let small = Pixels(width: 2, height: 3)
     let large = Pixels(width: 4, height: 3)
     let id = WindowId(number: 7)

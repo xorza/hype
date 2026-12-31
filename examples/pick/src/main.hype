@@ -154,16 +154,15 @@ fn start_of(heap: Heap, text: &Str, columns: usize) -> Result<String, OutOfMemor
     Ok(start.move())
 }
 
-test "a word is cut where the window ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a word is cut where the window ends" fn(heap: Heap) {
     assert(start_of(heap, "abc", 3)?.as_str() == "abc")
     assert(start_of(heap, "abc", 2)?.as_str() == "ab")
     // Each takes two cells.
     assert(start_of(heap, "日本", 3)?.as_str() == "日")
     assert(start_of(heap, "abc", 0)?.as_str() == "")
-    Ok(())
 }
 
-test "the keys go through a list of three, and stop at its ends" {
+test "the keys go through a list of three, and stop at its ends" fn() {
     mut list = List.new(3)
     // Each key, and where it leads.
     for step in &[
@@ -184,7 +183,7 @@ test "the keys go through a list of three, and stop at its ends" {
     assert(list.press(.Char('c'), true) is Some(.Left))
 }
 
-test "the one that is picked is in the window" {
+test "the one that is picked is in the window" fn() {
     mut list = List.new(9)
     // Of 9 in 4 rows: where it is, and the first that is seen then.
     for step in &[

@@ -67,9 +67,9 @@ trait Waits { async fn wait(self: &Self) }
 src/main.hype:61:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
 async unsafe extern fn poll()
                        ^^^^
-src/main.hype:63:16: error: `one` is `async`, and `"waits"`, which calls it, is not
-test "waits" { one(1).await().drop() }
-               ^^^^^^^^^^^^^^
+src/main.hype:63:21: error: `one` is `async`, and `"waits"`, which calls it, is not
+test "waits" fn() { one(1).await().drop() }
+                    ^^^^^^^^^^^^^^
 src/main.hype:77:5: error: `async fn()` does not implement `Runs`
     starts(waits)
     ^^^^^^^^^^^^^

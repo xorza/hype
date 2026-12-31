@@ -189,9 +189,7 @@ fn holds(inbox: &mut Inbox, expected: &[Event]) {
     assert(inbox.next() is None)
 }
 
-test "a window that draws without a pause leaves the others their turn" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a window that draws without a pause leaves the others their turn" fn(heap: Heap) {
     let id = |number: u64| { WindowId(number:) }
     mut inbox = with_windows(heap, &[1, 2, 3])?
     for number in 1..4_u64 {
@@ -211,12 +209,10 @@ test "a window that draws without a pause leaves the others their turn" fn(
     assert(inbox.next() == Some(.Redraw(id(3))))
     assert(inbox.next() == Some(.Redraw(id(2))))
     assert(inbox.next() is None)
-    Ok(())
 }
 
-test "a window that is closed is told nothing more, and the one with the keys keeps them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a window that is closed is told nothing more, and the one with the keys keeps them"
+fn(heap: Heap) {
     let first = WindowId(number: 1)
     let second = WindowId(number: 2)
     let place = Place(x: 1.0, y: 2.0)
@@ -242,12 +238,9 @@ test "a window that is closed is told nothing more, and the one with the keys ke
     inbox.close(second)
     assert(inbox.focused() is None)
     assert(inbox.take_key(30, .Pressed) is None)
-    Ok(())
 }
 
-test "keys and buttons that are held as a window gets the keys are no news" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "keys and buttons that are held as a window gets the keys are no news" fn(heap: Heap) {
     let first = WindowId(number: 1)
     let second = WindowId(number: 2)
     mut inbox = with_windows(heap, &[1, 2])?
@@ -280,5 +273,4 @@ test "keys and buttons that are held as a window gets the keys are no news" fn(
     inbox.blur(second)
     inbox.blur(second)
     holds(&mut inbox, &[.Focused(window: second, is_focused: false)])
-    Ok(())
 }

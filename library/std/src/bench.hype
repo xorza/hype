@@ -174,7 +174,7 @@ fn next_calls(calls: u64, ns: u64, max: u64) -> u64 {
     if wanted == 0 { 1 } else if wanted < most { wanted } else { most }
 }
 
-test "a run has as many calls as take a millisecond" {
+test "a run has as many calls as take a millisecond" fn() {
     let cases = [
         // 1 of 100 us, so 10 of them.
         (calls: 1_u64, ns: 100_000_u64, max: CALLS_MAX, next: 10_u64),
@@ -193,7 +193,7 @@ test "a run has as many calls as take a millisecond" {
     }
 }
 
-test "a turn gives the median of its runs" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a turn gives the median of its runs" fn(heap: Heap) {
     let clock = SetClock.at(Time.from_unix(0, 0))
     mut nth = 0_u64
     mut counts = Vec<u64>.new(heap)
@@ -214,31 +214,29 @@ test "a turn gives the median of its runs" fn(heap: Heap) -> Result<(), OutOfMem
     assert(found.call_ns == 4_000.0)
     assert(found.calls == 25_000)
     assert(found.allocations == 75_000)
-    Ok(())
 }
 
-test "what is hidden is itself" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is hidden is itself" fn(heap: Heap) {
     assert(hidden(7_u8) == 7)
     let text = String.from(heap, "a text")?
     assert(hidden(text.as_str()) == "a text")
     assert(hidden(text.move()).as_str() == "a text")
     hidden(())
-    Ok(())
 }
 
-bench "a call of nothing" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| { })
+bench "a call of nothing" fn(bench: Bench) {
+    bench.move().run(|| { })?
 }
 
-bench "a block of the heap" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| Vec.filled(heap, 16, 0_u8))
+bench "a block of the heap" fn(heap: Heap, bench: Bench) {
+    bench.move().run(|| Vec.filled(heap, 16, 0_u8))?
 }
 
-bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) {
     bench
         .move()
         .run_on(
             || (0..1_000_u64).map(|nth| nth * 7_919 % 1_000).collect(heap),
             |list| list.as_mut_slice().sort(),
-        )
+        )?
 }

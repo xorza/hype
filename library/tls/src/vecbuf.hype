@@ -71,7 +71,7 @@ impl<A: Alloc> ByteQueue<A> {
     }
 }
 
-test "bytes are read in the order they were added" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "bytes are read in the order they were added" fn(heap: Heap) {
     mut queue = ByteQueue.new(heap, 10)
     assert(queue.is_empty())
     queue.bytes.push_all("hello".as_bytes())?
@@ -92,12 +92,9 @@ test "bytes are read in the order they were added" fn(heap: Heap) -> Result<(), 
     assert(&ten[..5] == "world".as_bytes())
     assert(queue.is_empty())
     assert(queue.apply_limit(20) == 10)
-    Ok(())
 }
 
-test "a queue that is never empty does not grow by what was taken" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a queue that is never empty does not grow by what was taken" fn(heap: Heap) {
     mut queue = ByteQueue.new(heap, 100)
     queue.bytes.push_all(&[1, 2, 3])?
     for at in 4..200_u8 {
@@ -107,5 +104,4 @@ test "a queue that is never empty does not grow by what was taken" fn(
         assert(queue.bytes.len() <= 6)
         assert(queue.peek() == &[at - 2, at - 1, at])
     }
-    Ok(())
 }

@@ -171,9 +171,7 @@ fn written(
     )
 }
 
-test "instances of one definition are the same where all that they call is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "instances of one definition are the same where all that they call is" fn(heap: Heap) {
     // Each by its definition, its code, and the two instances that it calls.
     let functions: &[(def: usize, code: u8, calls: Array<usize, 2>)] = &[
         // Two that call each other, and two others that do. The last calls one that is not the same.
@@ -229,12 +227,9 @@ test "instances of one definition are the same where all that they call is" fn(
     assert(set(9) is Some(_))
     assert(set(9) == set(10))
     assert(alike.set(.Start) is None)
-    Ok(())
 }
 
-test "instances are apart where they name another thing of the program" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "instances are apart where they name another thing of the program" fn(heap: Heap) {
     // Each pair in turn names one thing, or two.
     mut names = Names.new(heap)
     let line = |at: usize| LineKey(kind: .Overflow, file: Id.new(0), at:)
@@ -271,12 +266,9 @@ test "instances are apart where they name another thing of the program" fn(
         let alike = Alike.find(heap, &all)?
         assert((alike.set(.Instance(Id.new(2 * pair))) is Some(_)) == is_same[pair])
     }
-    Ok(())
 }
 
-test "instances are apart where a debugger or the link reads other of them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "instances are apart where a debugger or the link reads other of them" fn(heap: Heap) {
     mut names = Names.new(heap)
     names.text("a")?.drop()
     let name = Id<Named>.new(0)
@@ -314,5 +306,4 @@ test "instances are apart where a debugger or the link reads other of them" fn(
         assert(alike.set(.Instance(Id.new(nth))) is None)
     }
     assert(alike.set(.Instance(Id.new(7))) == first)
-    Ok(())
 }

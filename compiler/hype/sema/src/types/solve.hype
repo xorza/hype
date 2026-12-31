@@ -510,9 +510,7 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> Result<bool
     )
 }
 
-test "what holds of a type with no parameter is found once for every bound" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what holds of a type with no parameter is found once for every bound" fn(heap: Heap) {
     let text = "
         trait Shown { }
         impl Shown for u32 { }
@@ -557,5 +555,4 @@ test "what holds of a type with no parameter is found once for every bound" fn(
             assert(program.solver.solution(&Goal(trait_ref: goal, env:)) is None)
         }
     }
-    Ok(())
 }

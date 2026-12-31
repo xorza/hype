@@ -201,9 +201,8 @@ fn common_of(heap: Heap, ticket: &[u8]) -> Result<ClientSessionCommon, OutOfMemo
     )
 }
 
-test "a session ends with its ticket, after seven days, and seven days after its certificates came" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a session ends with its ticket, after seven days, and seven days after its certificates came"
+fn(heap: Heap) {
     let week_s = 7 * 24 * 60 * 60_i64
     mut session = common_of(heap, &[1])?
     assert(!session.has_expired(1060))
@@ -218,23 +217,18 @@ test "a session ends with its ticket, after seven days, and seven days after its
     session.verified_s = 900
     assert(!session.has_expired(900 + week_s))
     assert(session.has_expired(901 + week_s))
-    Ok(())
 }
 
-test "the age of a ticket is in milliseconds, with a number of the server's" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the age of a ticket is in milliseconds, with a number of the server's" fn(heap: Heap) {
     let session = session(heap, &[1])?
     assert(session.obfuscated_ticket_age(1000) == 0xffff_ff00)
     // 2000 - 0x100
     assert(session.obfuscated_ticket_age(1002) == 1744)
     assert(session.obfuscated_ticket_age(999) == 0xffff_ff00)
-    Ok(())
 }
 
-test "what a server knows of a session is read back, and is refused where it is cut" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a server knows of a session is read back, and is refused where it is cut"
+fn(heap: Heap) {
     mut session = ServerSessionValue(
         sni: Some(String.from(heap, "example.com")?),
         cipher_suite: .Tls13Aes256GcmSha384,
@@ -263,5 +257,4 @@ test "what a server knows of a session is read back, and is refused where it is 
     let read = ServerSessionValue<Heap>.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni is None)
     assert(read.client_cert_chain is None)
-    Ok(())
 }

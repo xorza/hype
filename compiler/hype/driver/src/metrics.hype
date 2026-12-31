@@ -224,7 +224,7 @@ impl Usage for SteadyUsage {
     fn limit_heap(self: &Self, _bytes: u64) { }
 }
 
-test "what each stage took is one line" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what each stage took is one line" fn(heap: Heap) {
     let files = FileCounts(
         opened: 1,
         looked_up: 2,
@@ -262,5 +262,4 @@ test "what each stage took is one line" fn(heap: Heap) -> Result<(), OutOfMemory
         let end = if *is_counted { "process: memory_max=77\n" } else { "" }
         assert(told.as_str() == String.from(heap, "${stages}${rest}${end}")?.as_str())
     }
-    Ok(())
 }

@@ -225,9 +225,7 @@ impl{Fs} Fs for GivenFs {
     }
 }
 
-test "a text holds files where each starts with its path in the folder" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text holds files where each starts with its path in the folder" fn(heap: Heap) {
     for (text:, files:) in &[
         (text: "//- a", files: Some("a[]")),
         (text: "//- a\n", files: Some("a[]")),
@@ -257,12 +255,9 @@ test "a text holds files where each starts with its path in the folder" fn(
             None => assert(files is None),
         }
     }
-    Ok(())
 }
 
-test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(heap: Heap) {
     let given = ListedFs.new(
         heap,
         "/w/a",
@@ -309,5 +304,4 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(
             assert(Fs.make_folder("../ab/y") is Err(.NoPermission))
         }
     }
-    Ok(())
 }

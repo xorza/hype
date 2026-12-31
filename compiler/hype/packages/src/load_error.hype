@@ -261,9 +261,7 @@ fn texts(heap: Heap, all: &[&Str]) -> Result<Vec<String>, OutOfMemory> {
     Ok(texts.move())
 }
 
-test "each error prints as a line, and below it what it leaves out" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
     assert(LoadError.of_io(String.from(heap, "p")?, .OutOfMemory) is .OutOfMemory)
     let text = |text: &Str| String.from(heap, text)
     let cases = Vec<(error: LoadError, shown: &Str)>.from(
@@ -365,5 +363,4 @@ test "each error prints as a line, and below it what it leaves out" fn(
         error.move().report(heap)?.render(Page(), &mut out)?
         assert(out.as_str() == shown)
     }
-    Ok(())
 }

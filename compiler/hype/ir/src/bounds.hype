@@ -306,7 +306,7 @@ fn all_of(bytes: Bounds, gives: &fn(u64) -> Option<u64>) -> Option<Bounds> {
     found
 }
 
-test "a test bounds a byte as far as it says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a test bounds a byte as far as it says" fn(heap: Heap) {
     let conds = [Cond.Eq, .Ne, .Below, .BelowEq, .Above, .AboveEq]
     mut tried = Tried.new(heap)?
     let byte = tried.byte
@@ -342,12 +342,9 @@ test "a test bounds a byte as far as it says" fn(heap: Heap) -> Result<(), OutOf
     // Of signed numbers nothing is learned, as those below zero are the largest words.
     tried.learn(.Lt, 7)?
     assert(tried.of(byte) == BYTES)
-    Ok(())
 }
 
-test "what an operator gives is bounded by what it is given" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
     mut tried = Tried.new(heap)?
     let byte = tried.byte
     let ty = int.named("u8")
@@ -424,5 +421,4 @@ test "what an operator gives is bounded by what it is given" fn(
     let value = tried.push(.Int(op: .Add, ty:, lhs: byte, rhs:))?
     tried.known.learn_int(&tried.function, value)?
     assert(tried.of(byte) == BYTES)
-    Ok(())
 }

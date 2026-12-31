@@ -57,9 +57,7 @@ impl<T: Copy> Groups<T> {
     }
 }
 
-test "items are in runs by their keys, in the order they came in" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "items are in runs by their keys, in the order they came in" fn(heap: Heap) {
     mut groups = Groups<char>.new(heap)
     assert(groups.count() == 0)
     let first: &[(key: usize, item: char)] = &[
@@ -94,5 +92,4 @@ test "items are in runs by their keys, in the order they came in" fn(
     assert(groups.of(2) == ['g', 'i'].as_slice())
     groups.fill(0, ' ', |_| { })?
     assert(groups.count() == 0)
-    Ok(())
 }

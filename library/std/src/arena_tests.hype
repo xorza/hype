@@ -21,7 +21,7 @@ use threads.Threads
 @must_close
 struct Number { value: u32 }
 
-test "what a text stands for is read on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what a text stands for is read on an arena" fn(heap: Heap) {
     let arena = Arena.new(heap)
     let bytes: Vec<u8, &Arena> = hex.read(&arena, "00fF") catch _ { panic("it is base 16") }
     assert(bytes.as_slice() == &[0_u8, 0xff])
@@ -33,10 +33,9 @@ test "what a text stands for is read on an arena" fn(heap: Heap) -> Result<(), O
     assert(text.as_str() == "a b")
     let text: String<&Arena> = lossy.shown(&arena, &[0x61, 0xff])?
     assert(text.as_str() == "a\u{fffd}")
-    Ok(())
 }
 
-test "leases lie on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "leases lie on an arena" fn(heap: Heap) {
     let arena = Arena.new(heap)
     let leases = Leases<Number, &Arena>.new(&arena, 1)
     let lease = leases.put(Number(value: 7)) catch number {
@@ -51,7 +50,6 @@ test "leases lie on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
     leases.move().close(|number| {
         let Number(..) = number.move()
     })
-    Ok(())
 }
 
 /// Asks the arena for `lens` in turn, a thousand times over, and writes `mark` to each byte. It gives how many blocks hold
@@ -69,9 +67,7 @@ fn overwritten(arena: &Arena<&Counted>, heap: Heap, mark: u8) -> Result<usize, O
     Ok(blocks.iter().filter(|block| !is_whole(*block)).count())
 }
 
-test "threads that share an arena are given blocks of their own" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "threads that share an arena are given blocks of their own" fn{Threads}(heap: Heap) {
     let counted = Counted(heap:, count: Atomic.new(0))
     {
         let arena = Arena.new(&counted)
@@ -92,7 +88,6 @@ test "threads that share an arena are given blocks of their own" fn{Threads}(
     }
     // Every run went back, whichever thread added it.
     assert(counted.count.load() == 0)
-    Ok(())
 }
 
 test "an arena goes on where a run was refused to it" fn(heap: Heap) {
@@ -115,9 +110,7 @@ test "an arena goes on where a run was refused to it" fn(heap: Heap) {
     })
 }
 
-test "what lies on an arena is made on one thread and ends on another" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what lies on an arena is made on one thread and ends on another" fn{Threads}(heap: Heap) {
     let arena = Arena.new(heap)
     let made = Threads.join(|| Box.new(&arena, 7_u32), || Vec.filled(&arena, 3, 8_u32))
     let (left:, right:) = made.move()
@@ -127,7 +120,6 @@ test "what lies on an arena is made on one thread and ends on another" fn{Thread
     let sums = Threads.join(move || *one, move || several[0] + several[1])
     assert(sums.left == 7)
     assert(sums.right == 16)
-    Ok(())
 }
 
 /// The heap, which counts what is asked of it and may be shared by threads.
@@ -145,9 +137,7 @@ unsafe impl Alloc for &Counted {
     }
 }
 
-test "a kept log lies on an allocator that threads share" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a kept log lies on an allocator that threads share" fn(heap: Heap) {
     let counted = Counted(heap:, count: Atomic.new(0))
     {
         let log = KeptLog.new(&counted)
@@ -160,12 +150,9 @@ test "a kept log lies on an allocator that threads share" fn(
         assert(lines.as_str() == "info served\n")
     }
     assert(counted.count.load() == 0)
-    Ok(())
 }
 
-test "a world lies on the allocator that it was made with" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a world lies on the allocator that it was made with" fn(heap: Heap) {
     let counted = Counted(heap:, count: Atomic.new(0))
     {
         let world = World.new(&counted, Weather.USUAL)
@@ -178,5 +165,4 @@ test "a world lies on the allocator that it was made with" fn(
         assert(found.as_slice() == &[Ip.V4([192, 0, 2, 1])])
     }
     assert(counted.count.load() == 0)
-    Ok(())
 }

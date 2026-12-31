@@ -77,14 +77,10 @@ test "a number at a place picked in the list is below 1000" fn{Out, Random}(list
 }
 
 @cases(MANY)
-test "no price is below 0 with a tag past 2 bytes" fn(
-    order: Order,
-    heap: Heap,
-) -> Result<(), String> {
+test "no price is below 0 with a tag past 2 bytes" fn(order: Order, heap: Heap) {
     if order.price < 0 && order.tags.iter().any(|tag| tag.len() > 2) {
         fail String.from(heap, "at ${order.price}") catch _ { String.new(heap) }
     }
-    Ok(())
 }
 
 @cases(1000)

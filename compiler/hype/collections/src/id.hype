@@ -107,7 +107,7 @@ export fn items_of<T>(items: &[T], run: Run) -> &[T] {
     &items[run.start()..run.end()]
 }
 
-test "a run is its indexes in turn" {
+test "a run is its indexes in turn" fn() {
     let run = Run.new(2, 4)
     mut indexes = run.into_iter()
     assert(indexes.next() == Some(2))

@@ -223,7 +223,7 @@ impl Show for Malformed {
     }
 }
 
-test "an error has the status of what the client did, and HTTP/2 answers what is a message" {
+test "an error has the status of what the client did, and HTTP/2 answers what is a message" fn() {
     for (error:, status:, is_refusal:) in &[
         (error: HttpError.TooLong(.FirstLine), status: Some(Status.URI_TOO_LONG), is_refusal: true),
         (error: .TooLong(.Headers), status: Some(Status.HEADERS_TOO_LARGE), is_refusal: true),

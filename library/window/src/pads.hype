@@ -148,9 +148,7 @@ fn focused(window: WindowId, is_focused: bool) -> Event {
     Event.Focused(window:, is_focused:)
 }
 
-test "a gamepad is told while a window has the keys, and each change of it once" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a gamepad is told while a window has the keys, and each change of it once" fn(heap: Heap) {
     let window = WindowId(number: 7)
     mut pads = Pads.new(heap)
     mut events = EventQueue.new(heap)
@@ -203,5 +201,4 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     // A number is given once.
     let next = pads.plug(String.new(heap), &PadReading(), &mut events)?
     assert(next.number == id.number + 1)
-    Ok(())
 }

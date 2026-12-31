@@ -23,4 +23,4 @@ struct Text { }
 @derive(Copy)
 struct Holder { text: Text }
 
-test "gives an error" fn() -> Result<(), Text> { Ok(()) }
+test "gives an error" fn() { fail Text() }

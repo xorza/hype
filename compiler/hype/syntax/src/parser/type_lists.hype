@@ -179,7 +179,7 @@ fn is_in_types(kind: TokenKind, before: TokenKind) -> bool {
     }
 }
 
-test "one look tells of every list that stands in it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "one look tells of every list that stands in it" fn(heap: Heap) {
     let texts = [
         // The first is none, as an operand follows what would close it, and the others are.
         "a<b(a<b<c>>()), a<c>() > d",
@@ -203,5 +203,4 @@ test "one look tells of every list that stands in it" fn(heap: Heap) -> Result<(
         }
         assert(found == 4)
     }
-    Ok(())
 }

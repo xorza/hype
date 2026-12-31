@@ -108,9 +108,8 @@ fn put_attribute(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
-test "an attribute holds any text" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an attribute holds any text" fn(heap: Heap) {
     mut out = String.new(heap)
     put_attribute("a<\"b&c\">", &mut out)?
     assert(out.as_str() == "a&lt;&quot;b&amp;c&quot;&gt;")
-    Ok(())
 }

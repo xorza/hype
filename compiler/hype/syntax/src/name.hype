@@ -13,7 +13,7 @@ export fn is_name(text: &Str) -> bool {
         TokenKind.of_word(text) == .Ident
 }
 
-test "a name is one word and no keyword" {
+test "a name is one word and no keyword" fn() {
     let names = ["a", "_private", "__", "Map", "world2", "a_b9", "Self"]
     for name in &names {
         assert(is_name(*name))

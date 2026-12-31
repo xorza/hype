@@ -466,7 +466,7 @@ fn refused(heap: Heap, function: &Function, fault: Fault) {
     }
 }
 
-test "a function that is not well formed is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a function that is not well formed is refused" fn(heap: Heap) {
     assert(verify(heap, &a_loop(heap)?, .Finished) is Ok(_))
 
     let below = Test(cond: .Below, lhs: v(2), rhs: v(2))
@@ -578,7 +578,6 @@ test "a function that is not well formed is refused" fn(heap: Heap) -> Result<()
     mut function = a_loop(heap)?
     function.blocks[b(2)].insts = Run.new(6, 6)
     refused(heap, &function, .WrongRow(b(2)))
-    Ok(())
 }
 
 @when(test)
@@ -624,9 +623,7 @@ fn marked(heap: Heap, home: Option<Home>, marks: &[Mark]) -> Result<Function, Ou
     Ok(builder.function.move())
 }
 
-test "a mark tells of what is there, in the order it stands" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {
     let own = Id<Variable>.new(0)
     let home = Some(Home(base: .Value(v(0)), offset: 0))
     // A word and one with a home, of which a block reads its parameter 2 and gives 3 and 4.
@@ -659,5 +656,4 @@ test "a mark tells of what is there, in the order it stands" fn(
     // The second stands before the first.
     let turned = [mark(4, .Nowhere), mark(3, .Nowhere)]
     refused(heap, &marked(heap, home, &turned)?, .WrongMark(block: b(1), nth: 1))
-    Ok(())
 }

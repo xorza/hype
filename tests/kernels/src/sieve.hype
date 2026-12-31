@@ -20,7 +20,7 @@ pub fn primes_below(heap: Heap, end: usize) -> Result<usize, OutOfMemory> {
     Ok(count)
 }
 
-test "the primes below a number are counted" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the primes below a number are counted" fn(heap: Heap) {
     // 2, 3, 5 and 7 are below 10. The two others are known: <https://oeis.org/A006880>.
     for (end:, count:) in &[
         (end: 0_usize, count: 0_usize),
@@ -32,9 +32,8 @@ test "the primes below a number are counted" fn(heap: Heap) -> Result<(), OutOfM
     ] {
         assert(primes_below(heap, *end)? == *count)
     }
-    Ok(())
 }
 
-bench "the primes below 500,000" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| primes_below(heap, hidden(500_000)))
+bench "the primes below 500,000" fn(heap: Heap, bench: Bench) {
+    bench.move().run(|| primes_below(heap, hidden(500_000)))?
 }

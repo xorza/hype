@@ -28,7 +28,7 @@ fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> Result<String,
     }
 }
 
-test "a name is changed wherever it stands for the same" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is changed wherever it stands for the same" fn(heap: Heap) {
     let point = "pub struct Point { pub x: u8 }\nimpl Point { fn new() -> Self { Point(x: 1) } }\n"
     let cases = [
         (
@@ -207,12 +207,9 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) -> Resul
         let renamed = renamed(heap, case.text, case.shapes, case.name)?
         assert(renamed.as_str() == case.renamed)
     }
-    Ok(())
 }
 
-test "a name stays where another would make another program" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a name stays where another would make another program" fn(heap: Heap) {
     let cases = [
         // Taken, and the other way round: what was there would be hidden, or found.
         (
@@ -311,12 +308,9 @@ test "a name stays where another would make another program" fn(
         let why = renamed(heap, case.text, "pub fn free() { }\n", case.name)?
         assert(why.as_str() == case.why)
     }
-    Ok(())
 }
 
-test "an option is one name in the manifest and the code" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let manifest =
         "Package(name: \"a.b\", options: (loud: false), dependencies: (other: Path(\"../other\")), set_options: (other: (deep: 2)))"
     let marked =
@@ -354,7 +348,6 @@ test "an option is one name in the manifest and the code" fn(
         places.as_str() ==
             " /w/package.hon:1:110 /w/src/main.hype:2:19 /w/src/main.hype:6:16 /other/package.hon:1:36",
     )
-    Ok(())
 }
 
 /// Where one of what is at `cursor` of the main file is meant, as ` file:line:column` each.
@@ -369,7 +362,7 @@ fn places(program: &Program, cursor: usize, has_declaration: bool) -> Result<Str
     Ok(places.move())
 }
 
-test "references are of every file" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "references are of every file" fn(heap: Heap) {
     let text =
         "use shapes.{Area, free}\nstruct S { }\nimpl Area for S { fn area(self: &Self) { free() } }\nfn f(s: S) { s.ar|ea() }\n"
     let shapes =
@@ -403,5 +396,4 @@ test "references are of every file" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let ones = TestProgram(main: &text, shapes:, has_other: true).checked(heap)?
         assert(places(&ones, cursor, true)?.as_str() == *expected)
     }
-    Ok(())
 }

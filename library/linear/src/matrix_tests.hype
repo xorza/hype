@@ -31,7 +31,7 @@ fn other() -> Mat4 {
     )
 }
 
-test "a product is each row by each column" {
+test "a product is each row by each column" fn() {
     let product = Mat4.of_columns(
         [
             Vec4(x: 11.0_f32, y: 14.0, z: 17.0, w: 20.0),
@@ -72,7 +72,7 @@ test "a product is each row by each column" {
     assert(small * Vec3(x: 1.0, y: 2.0, z: 0.0) == product.column(0))
 }
 
-test "a place is moved and a direction is not" {
+test "a place is moved and a direction is not" fn() {
     let m = Mat4.of_columns(
         [
             Vec4(x: 0.0_f32, y: 2.0, z: 0.0, w: 0.0),
@@ -88,7 +88,7 @@ test "a place is moved and a direction is not" {
     assert(m * v.with_w(0.0) == m.direction(v).with_w(0.0))
 }
 
-test "the rows of one are the columns of the other" {
+test "the rows of one are the columns of the other" fn() {
     assert(counted().column(1) == Vec4(x: 5.0, y: 6.0, z: 7.0, w: 8.0))
     assert(counted().transposed().column(1) == Vec4(x: 2.0, y: 6.0, z: 10.0, w: 14.0))
     assert(counted().transposed().column(3) == Vec4(x: 4.0, y: 8.0, z: 12.0, w: 16.0))
@@ -97,7 +97,7 @@ test "the rows of one are the columns of the other" {
     assert(small == Mat3.of_columns([Vec3(x: 1.0_f32, y: 1.0, z: 0.0), Vec3.ZERO, Vec3.Z]))
 }
 
-test "what a determinant is" {
+test "what a determinant is" fn() {
     assert(Mat4<f32>.ONE.determinant() == 1.0)
     assert(counted().determinant() == 0.0)
     assert(other().determinant() == 11.0)
@@ -106,7 +106,7 @@ test "what a determinant is" {
     assert(turned.determinant() == -2.0)
 }
 
-test "an inverse undoes" {
+test "an inverse undoes" fn() {
     let m = Mat4.of_columns(
         [
             Vec4(x: 2.0_f32, y: 0.0, z: 0.0, w: 0.0),
@@ -145,7 +145,7 @@ test "an inverse undoes" {
     assert(small.inverse() == Some(undoes))
 }
 
-test "what nothing undoes has no inverse" {
+test "what nothing undoes has no inverse" fn() {
     assert(counted().inverse() is None)
     assert(Mat3<f64>.of_columns([Vec3.X, Vec3.Y, Vec3.ZERO]).inverse() is None)
     let infinite = 1.0_f32 / 0.0
@@ -194,7 +194,7 @@ test "a matrix by its inverse is one" fn(bits: u64) {
     }
 }
 
-test "a thing is scaled, turned and put in its place" {
+test "a thing is scaled, turned and put in its place" fn() {
     let stretched = Placement(
         at: Vec3(x: 1.0_f32, y: 0.0, z: 5.0),
         scaled: Vec3(x: 2.0, y: 3.0, z: 4.0),
@@ -207,7 +207,7 @@ test "a thing is scaled, turned and put in its place" {
     assert(Placement<f64>().matrix() == Mat4.ONE)
 }
 
-test "an eye sees what is before it at negative z" {
+test "an eye sees what is before it at negative z" fn() {
     let view = View(eye: Vec3(x: 0.0_f32, y: 0.0, z: 5.0), target: Vec3.ZERO)
     let m = view.matrix() else { panic("it looks somewhere") }
     assert(m.point(Vec3.ZERO) == Vec3(x: 0.0, y: 0.0, z: -5.0))
@@ -228,7 +228,7 @@ test "an eye sees what is before it at negative z" {
     assert(View(eye: Vec3<f32>.Y, target: Vec3.ZERO).matrix() is None)
 }
 
-test "what is near has a depth of 1 and what is far one of 0" {
+test "what is near has a depth of 1 and what is far one of 0" fn() {
     // 2 * atan(0.5), so what is 2 ahead shows from -1 to 1 in height.
     let m = Perspective(fov_y: 0.9272952, aspect: 2.0, near: 0.5).matrix()
     let near = m * Vec4(x: 0.0, y: 0.0, z: -0.5, w: 1.0)
@@ -244,7 +244,7 @@ test "what is near has a depth of 1 and what is far one of 0" {
     assert(far.z / far.w == 5.0e-31)
 }
 
-test "a box is seen with no perspective" {
+test "a box is seen with no perspective" fn() {
     let screen = Orthographic(left: 0.0, right: 1024.0, bottom: 512.0, top: 0.0).matrix()
     assert(screen.point(Vec3.ZERO) == Vec3(x: -1.0, y: 1.0, z: 0.5))
     assert(screen.point(Vec3(x: 1024.0, y: 512.0, z: 1.0)) == Vec3(x: 1.0, y: -1.0, z: 1.0))
@@ -254,7 +254,7 @@ test "a box is seen with no perspective" {
     assert(room.matrix().point(Vec3(x: 1.0, y: 0.0, z: -10.0)) == Vec3(x: 0.0, y: 0.0, z: 0.0))
 }
 
-test "a matrix is told by its columns" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a matrix is told by its columns" fn(heap: Heap) {
     let shown = String.from(heap, "${Mat3<f32>.ONE}")?
     let three = "
         Mat3<f32>.of_columns([Vec3<f32>(x: 1.0, y: 0.0, z: 0.0), Vec3<f32>(x: 0.0, y: 1.0, z: 0.0), Vec3<f32>(x: 0.0, y: 0.0, z: 1.0)])
@@ -273,5 +273,4 @@ test "a matrix is told by its columns" fn(heap: Heap) -> Result<(), OutOfMemory>
     let product = Mat3.of_columns([Vec3(x: infinite, y: infinite, z: infinite), Vec3.ONE, Vec3.ONE])
     assert(ones * wide == product)
     assert(ones * wide != ones)
-    Ok(())
 }

@@ -489,9 +489,7 @@ fn bytes(base: usize, offset: i32, size: u64) -> Written {
     Written(to: Address(base: ValueId.new(base), index: None, offset:), size:)
 }
 
-test "two runs of bytes are apart where no byte can be in both" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "two runs of bytes are apart where no byte can be in both" fn(heap: Heap) {
     mut function = Function.new(heap)
     let slot = function.slots.push(Slot(size: 16, align: 8))?
     let other_slot = function.slots.push(Slot(size: 16, align: 8))?
@@ -535,5 +533,4 @@ test "two runs of bytes are apart where no byte can be in both" fn(
     indexed.to.index = Some(Scaled(value: ValueId.new(GIVEN), by: 1))
     assert(!is_apart(&function, 2, indexed, bytes(SLOT, 8, 8)))
     assert(is_apart(&function, 2, indexed, bytes(OTHER_SLOT, 8, 8)))
-    Ok(())
 }

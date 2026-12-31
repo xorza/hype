@@ -53,7 +53,7 @@ fn is_plain(byte: u8) -> bool {
     letter >= 'a' && letter <= 'z' || letter.is_ascii_digit()
 }
 
-test "an extension is of letters and digits" {
+test "an extension is of letters and digits" fn() {
     for (text:, is_plain: wanted) in &[
         (text: "09azAZ", is_plain: true),
         (text: "/:@[`{.*?é ", is_plain: false),

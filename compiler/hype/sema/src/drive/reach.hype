@@ -665,9 +665,7 @@ fn measures_unknown(program: &Program, statement: Statement) -> bool {
     statement is .Assign(value: .Measure(ty:, ..), ..) && layout(program, ty) is None
 }
 
-test "what a comptime value was found to reach is not walked for another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a comptime value was found to reach is not walked for another" fn(heap: Heap) {
     let main = "
         comptime ONE: u64 = outer()
         comptime ID: u64 = numbered()
@@ -705,5 +703,4 @@ test "what a comptime value was found to reach is not walked for another" fn(
         assert(reach.run(program, || false)? == Some(Ok(())))
         assert(reach.queue.len() == *count)
     }
-    Ok(())
 }

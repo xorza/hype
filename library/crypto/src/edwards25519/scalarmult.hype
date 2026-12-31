@@ -134,7 +134,7 @@ fn times_16(p: ProjP2) -> ProjP1xP1 {
     ProjP1xP1.double(&p)
 }
 
-test "the precomputed tables are the multiples of the generator" {
+test "the precomputed tables are the multiples of the generator" fn() {
     mut base = GENERATOR
     for table in &BASEPOINT_TABLE {
         mut multiple = base
@@ -155,7 +155,7 @@ test "the precomputed tables are the multiples of the generator" {
     }
 }
 
-test "both multiplications by a scalar agree" {
+test "both multiplications by a scalar agree" fn() {
     mut a = Array<u8, 32>.filled(0)
     for round in 0..20_u8 {
         for i in 0..32_usize {

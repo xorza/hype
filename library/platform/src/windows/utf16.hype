@@ -71,9 +71,7 @@ export fn narrow<A: Alloc>(alloc: A, units: &[u16]) -> Result<String<A>, OutOfMe
     Ok(String.from_bytes(bytes.move()) else String.new(alloc))
 }
 
-test "a text goes to UTF-16 and back, and half a character does not" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text goes to UTF-16 and back, and half a character does not" fn(heap: Heap) {
     assert(wide(heap, "")?.as_slice() == &[0_u16])
     let units = wide(heap, "aé😀")?
     assert(units.as_slice() == &[0x61_u16, 0xe9, 0xd83d, 0xde00, 0])
@@ -81,5 +79,4 @@ test "a text goes to UTF-16 and back, and half a character does not" fn(
     assert(narrow(heap, &units.as_slice()[..3])?.as_str() == "aé\u{fffd}")
     assert(narrow(heap, &[0x61_u16, 0, 0x62])?.as_str() == "a")
     assert(narrow(heap, &[])?.as_str() == "")
-    Ok(())
 }

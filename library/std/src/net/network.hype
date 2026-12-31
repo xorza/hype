@@ -775,7 +775,7 @@ impl<A: Alloc> Stream<A> {
     }
 }
 
-test "who listens at an address is reached by what is sent there" {
+test "who listens at an address is reached by what is sent there" fn() {
     let one = Ip.V4([192, 0, 2, 1])
     let other = Ip.V4([192, 0, 2, 2])
     let wide = Ip.V6([0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
@@ -799,7 +799,7 @@ test "who listens at an address is reached by what is sent there" {
     }
 }
 
-test "a message that cannot be sent is an error" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a message that cannot be sent is an error" fn(heap: Heap) {
     mut network = Network.new(heap, Weather.USUAL)
     let from = Address(ip: .V4([192, 0, 2, 1]), port: 53)
     let bound = network.bind(from) catch why { panic("${why}") }
@@ -809,5 +809,4 @@ test "a message that cannot be sent is an error" fn(heap: Heap) -> Result<(), Ou
     assert(network.send(socket, &bytes[..1], wide) == Err(.Unreachable))
     assert(network.send(socket, &bytes, from) == Err(.TooLong))
     assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))
-    Ok(())
 }

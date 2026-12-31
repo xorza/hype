@@ -448,7 +448,7 @@ struct Inner { a: u8, b: u8, c: u16 }
 @derive(Copy, Eq, GpuData)
 struct Outer { small: u8, inner: Array<Inner, 2>, address: u64, sides: Array<f32, 2> }
 
-test "a struct has its fields where C has them" {
+test "a struct has its fields where C has them" fn() {
     let inner = Inner.layout()
     assert(inner.size == 4)
     assert(inner.align == 2)
@@ -458,7 +458,7 @@ test "a struct has its fields where C has them" {
     assert(outer.align == 8)
 }
 
-test "a struct is written as its fields are and 0 between them" {
+test "a struct is written as its fields are and 0 between them" fn() {
     let outer = Outer(
         small: 1,
         inner: [Inner(a: 2, b: 3, c: 0x0504), Inner(a: 6, b: 7, c: 0x0908)],
@@ -476,7 +476,7 @@ test "a struct is written as its fields are and 0 between them" {
     assert(Outer.read(&bytes) == outer)
 }
 
-test "many values are written as each alone is, and read back" {
+test "many values are written as each alone is, and read back" fn() {
     let corner = |nth: u8| Outer(
         small: nth,
         inner: [Inner(a: nth + 1, b: 2, c: 3), Inner(a: 4, b: 5, c: 6)],
@@ -507,7 +507,7 @@ test "many values are written as each alone is, and read back" {
     u32.write_all(&[], &mut [])
 }
 
-test "an address goes on by whole values" {
+test "an address goes on by whole values" fn() {
     let start = Address<Inner>(number: 0x1000)
     assert(start.at(3).number == 0x100c)
     let floats = Address<Array<f32, 4>>(number: 0x1000)
@@ -518,7 +518,7 @@ test "an address goes on by whole values" {
 @derive(Copy, Eq, GpuData)
 struct Spatial { small: u8, at: Vec3, turn: Mat3, clip: Mat4, turned: Quat, cell: Vec2<u16> }
 
-test "a matrix is its columns with nothing between them" {
+test "a matrix is its columns with nothing between them" fn() {
     // small 0, at 4 to 16, turn to 52, clip to 116, turned to 132, cell to 136.
     let layout = Spatial.layout()
     assert(layout.size == 136)

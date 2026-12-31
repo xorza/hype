@@ -6,6 +6,6 @@ Package(
 // The library has nothing that times a bench, which is told once, of the first whatever it is.
 bench "takes what is no type" fn(a: Missing) { }
 
-bench "is timed by nobody" { }
+bench "is timed by nobody" fn() { }
 
-bench "nor is this" { }
+bench "nor is this" fn() { }

@@ -81,7 +81,7 @@ fn row(at: usize, source: usize) -> CodeRow {
     CodeRow(at:, place: CodePlace(call: None, source:))
 }
 
-test "a row begins where the place changes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a row begins where the place changes" fn(heap: Heap) {
     mut rows = Rows.new(heap)
     // The function at 5, its body at 5 too; a step at 9 with no code before one at 7; one
     // at 7 again; a step at 9 with no code before another at 7; and one at 7 of a call's file.
@@ -101,5 +101,4 @@ test "a row begins where the place changes" fn(heap: Heap) -> Result<(), OutOfMe
     }
     let list = [row(0, 5), row(8, 5), row(12, 7), of_call]
     assert(rows.list.as_slice() == list.as_slice())
-    Ok(())
 }

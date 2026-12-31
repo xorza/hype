@@ -14,9 +14,7 @@ fn at(heap: Heap, folder: &String, inner: &Str) -> Result<String, OutOfMemory> {
     path.join(heap, folder, inner)
 }
 
-test "a program is the first file of the name that may be run" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a program is the first file of the name that may be run" fn{Fs}(heap: Heap) {
     let whole = "build/find-program"
     make_empty(heap, whole)?
     for name in &["folder/tool", "folder/tool.exe", "data", "program"] {
@@ -49,5 +47,5 @@ test "a program is the first file of the name that may be run" fn{Fs}(
     let expected = at(heap, &real, if is_windows { "data/tool.exe" } else { "program/tool" })?
     let expected: Result<Option<String>, IoError> = Ok(Some(expected.move()))
     assert(found == expected)
-    Fs.remove_all(heap, whole)
+    Fs.remove_all(heap, whole)?
 }

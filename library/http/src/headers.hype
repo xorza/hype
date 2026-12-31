@@ -372,7 +372,7 @@ fn text_of(heap: Heap, headers: &Headers) -> Result<Vec<u8>, OutOfMemory> {
     Ok(text.move())
 }
 
-test "a header is found by its name in any case" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a header is found by its name in any case" fn(heap: Heap) {
     mut headers = Headers.new(heap)
     assert(headers.get("a") is None)
     assert(headers.add("Set-Cookie", "a=1") is Ok(_))
@@ -390,12 +390,9 @@ test "a header is found by its name in any case" fn(heap: Heap) -> Result<(), Ou
     assert(text.as_slice() == "set-cookie=a=1;etag=;set-cookie=b=2, c;".as_bytes())
     // 10 + 3, 4 + 0 and 10 + 6 bytes, and 32 for each.
     assert(headers.size() == 13 + 4 + 16 + 3 * 32)
-    Ok(())
 }
 
-test "a header that is taken out leaves the others as they were" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a header that is taken out leaves the others as they were" fn(heap: Heap) {
     mut headers = headers_of(heap, "a: 1\ncookie: x\nb: 22\nCookie: yy\nc: 333")?
     headers.remove("Cookie")
     let text = text_of(heap, &headers)?
@@ -409,7 +406,6 @@ test "a header that is taken out leaves the others as they were" fn(
     assert(headers.size() == 0)
     assert(headers.add("e", "5") is Ok(_))
     assert(headers.get("e") == Some("5"))
-    Ok(())
 }
 
 test "a header that could end the line, or the message, is refused" fn(heap: Heap) {
@@ -448,9 +444,7 @@ test "a header that could end the line, or the message, is refused" fn(heap: Hea
     assert(headers.add("a", "b\tc é \"d\"") is Ok(_))
 }
 
-test "what says where a message ends or whom it is for goes, and nothing else" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what says where a message ends or whom it is for goes, and nothing else" fn(heap: Heap) {
     mut headers = headers_of(
         heap,
         "a: 1\nhost: a\ncontent-length: 5\nTE: trailers\nte: gzip\nconnection: a\nkeep-alive: 1\ntransfer-encoding: chunked\nupgrade: b\nproxy-connection: c\nexpect: d\nte: trailers, gzip",
@@ -460,10 +454,9 @@ test "what says where a message ends or whom it is for goes, and nothing else" f
     assert(headers.get("a") == Some("1"))
     assert(headers.get("te") == Some("trailers"))
     assert(headers.get("expect") == Some("d"))
-    Ok(())
 }
 
-test "bytes that are no UTF-8 are a character each" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "bytes that are no UTF-8 are a character each" fn(heap: Heap) {
     mut headers = Headers.new(heap)
     headers.push("A".as_bytes(), &[0x63_u8, 0x61, 0x66, 0xe9])?
     headers.push("b".as_bytes(), "café".as_bytes())?
@@ -471,10 +464,9 @@ test "bytes that are no UTF-8 are a character each" fn(heap: Heap) -> Result<(),
     assert(headers.get("b") == Some("café"))
     // The é is two bytes in both.
     assert(headers.size() == 2 * (1 + 5 + 32))
-    Ok(())
 }
 
-test "a list has a word whatever stands around it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list has a word whatever stands around it" fn(heap: Heap) {
     let headers = headers_of(
         heap,
         "connection: keep-alive , Close\nconnection: te\nother: upgrade",
@@ -487,22 +479,18 @@ test "a list has a word whatever stands around it" fn(heap: Heap) -> Result<(), 
     for word in &["upgrade", "keep"] {
         assert(!is_listed(&list, *word))
     }
-    Ok(())
 }
 
-test "the headers that a list names go, and nothing else" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the headers that a list names go, and nothing else" fn(heap: Heap) {
     mut headers = headers_of(heap, "a: 1\nab: 2\nX-B: 3\nx-b: 4\nc: 5")?
     headers.strip_listed("x-B,, A ,d")
     let text = text_of(heap, &headers)?
     assert(text.as_slice() == "ab=2;c=5;".as_bytes())
     headers.strip_listed("")
     assert(headers.len() == 2)
-    Ok(())
 }
 
-bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) {
     mut headers = Headers.new(heap)
     for _ in 0..5_u32 {
         for (name:, value:) in &[
@@ -514,5 +502,5 @@ bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) -> Resul
             headers.push(name.as_bytes(), value.as_bytes())?
         }
     }
-    bench.move().run(|| headers.get(hidden("ETag")) is Some(_))
+    bench.move().run(|| headers.get(hidden("ETag")) is Some(_))?
 }

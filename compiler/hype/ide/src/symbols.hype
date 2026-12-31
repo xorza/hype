@@ -75,13 +75,13 @@ impl Found {
     }
 }
 
-test "the best names of a workspace come first" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the best names of a workspace come first" fn(heap: Heap) {
     let main = "
         fn spot() { }
         struct Spots { on_spot: u8, x: u8 }
         impl Spots { fn spot(self: &Self) { } }
         enum E { Spot }
-        test \"a spot\" { }
+        test \"a spot\" fn() { }
         fn s_p_o_t( { }
     "
     let program = TestProgram(main:, shapes: "trait Spot { }").read(heap)?
@@ -96,10 +96,9 @@ test "the best names of a workspace come first" fn(heap: Heap) -> Result<(), Out
         lines.as_str() ==
             "spot main:0 Whole\nspot main:2 Whole\nSpot main:3 Whole\nSpot shapes:0 Whole\nSpots main:1 Start\na spot main:4 Word\non_spot main:1 Word\ns_p_o_t main:5 Apart\n",
     )
-    Ok(())
 }
 
-test "no more names are given than are asked for" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "no more names are given than are asked for" fn(heap: Heap) {
     mut text = String.new(heap)
     for nth in 100..100 + FOUND_COUNT_MAX {
         text.append("fn a${nth}() { }\n")?
@@ -114,5 +113,4 @@ test "no more names are given than are asked for" fn(heap: Heap) -> Result<(), O
     assert(all[FOUND_COUNT_MAX - 1].name.as_str() == "a198")
     assert(found(heap, &programs, "b")?.len() == 2)
     assert(found(heap, &[], "")?.is_empty())
-    Ok(())
 }

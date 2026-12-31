@@ -18,7 +18,7 @@ pub fn next_record(buf: &[u8], at: usize) -> Result<Option<MessageSpan>, Invalid
     Ok(Some(MessageSpan(typ:, version:, start:, end:)))
 }
 
-test "a record is none before all of it was received" {
+test "a record is none before all of it was received" fn() {
     let record: Array<u8, 6> = [0x17, 0x03, 0x03, 0x00, 0x01, 0x00]
     for len in 0..record.len() {
         assert(next_record(&record[..len], 0) is Ok(None))
@@ -30,7 +30,7 @@ test "a record is none before all of it was received" {
     assert(next_record(&record, 6) is Ok(None))
 }
 
-test "a record follows another" {
+test "a record follows another" fn() {
     let records: Array<u8, 12> = [
         0x16, 0x03, 0x01, 0x00, 0x01, 0x00, 0x17, 0x03, 0x03, 0x00, 0x01, 0x00,
     ]
@@ -41,7 +41,7 @@ test "a record follows another" {
     assert(second is Ok(Some(message)) && message.end == 12)
 }
 
-test "what starts no record is refused as soon as it is seen" {
+test "what starts no record is refused as soon as it is seen" fn() {
     let error = |record: &[u8]| {
         match next_record(record, 0) {
             Ok(_) => panic("read"),

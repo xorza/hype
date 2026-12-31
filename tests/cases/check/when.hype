@@ -143,12 +143,12 @@ impl Map {
     fn linux() -> i32 { LINUX_ROWS }
 }
 
-test "tests see what is there for them" {
+test "tests see what is there for them" fn() {
     let _map = Map.sample()
     let _now = Fake.made().now()
 }
 @when(target.os == Os.Linux)
-test "on one system" { let _n = of_linux() + of_tests() }
+test "on one system" fn() { let _n = of_linux() + of_tests() }
 
 struct Counted<T> {
     rows: T,

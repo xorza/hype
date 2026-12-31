@@ -44,7 +44,7 @@ impl From<IoError> for Unwritten {
     }
 }
 
-test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         let folder = "build/fs-replace"
         make_empty(heap, folder)?
@@ -77,11 +77,11 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
         assert(names.len() == 2)
         assert(names[0].as_str() == "a")
         assert(names[1].as_str() == "b")
-        Fs.remove_all(heap, folder)
+        Fs.remove_all(heap, folder)?
     }
 }
 
-test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a name that another file has is passed over" fn{Fs}(heap: Heap) {
     let folder = "build/fs-replace-names"
     make_empty(heap, folder)?
     Fs.write_all("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept".as_bytes())?
@@ -97,14 +97,12 @@ test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<
     assert(Fs.read_text(heap, "build/fs-replace-names/a")?.as_str() == "new")
     let kept = Fs.read_text(heap, "build/fs-replace-names/.new-aaaaaaaaaaaaaaaa")?
     assert(kept.as_str() == "kept")
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
 // On Windows a link is one to a folder here, as one to a file takes a right that few have.
 @when(target.os != .Windows)
-test "a link stays one, and what it leads to is replaced" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a link stays one, and what it leads to is replaced" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-link/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
@@ -122,11 +120,11 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
         // What is no file stays.
         assert(put(heap, "/dev/null", "new") == Err(.AlreadyExists))
         assert(Fs.info("/dev/null")?.kind == .Other)
-        Fs.remove_all(heap, "build/fs-replace-link")
+        Fs.remove_all(heap, "build/fs-replace-link")?
     }
 }
 
-test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
@@ -135,12 +133,12 @@ test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<
             put(heap, "build/fs-replace-below/link/a", *text)?
             assert(Fs.read_text(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
         }
-        Fs.remove_all(heap, "build/fs-replace-below")
+        Fs.remove_all(heap, "build/fs-replace-below")?
     }
 }
 
 @when(target.os != .Windows)
-test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-mode")?
         let at = "build/fs-replace-mode/a"
@@ -162,14 +160,12 @@ test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(),
         assert(put(heap, at, "newer") == Err(.NoPermission))
         assert(Fs.read_text(heap, at)?.as_str() == "new")
         assert(Fs.list(heap, "build/fs-replace-mode")?.len() == 1)
-        Fs.remove_all(heap, "build/fs-replace-mode")
+        Fs.remove_all(heap, "build/fs-replace-mode")?
     }
 }
 
 // The system tells of a file that lost its name meanwhile by another path, where nothing is.
-test "the real path of a file that is replaced meanwhile is its own" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "the real path of a file that is replaced meanwhile is its own" fn{Fs, Threads}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-real")?
         let at = "build/fs-replace-real/a"
@@ -193,13 +189,11 @@ test "the real path of a file that is replaced meanwhile is its own" fn{Fs, Thre
         assert(elsewhere.load() == 0)
         // Nothing is beside it that took its place.
         assert(Fs.list(heap, "build/fs-replace-real")?.len() == 1)
-        Fs.remove_all(heap, "build/fs-replace-real")
+        Fs.remove_all(heap, "build/fs-replace-real")?
     }
 }
 
-test "what takes the place of a file that comes and goes is made" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "what takes the place of a file that comes and goes is made" fn{Fs, Threads}(heap: Heap) {
     make_empty(heap, "build/fs-replace-gone")?
     let at = "build/fs-replace-gone/a"
     let new = "build/fs-replace-gone/new"
@@ -225,7 +219,7 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
         }
     })
     wrong.check()
-    Fs.remove_all(heap, "build/fs-replace-gone")
+    Fs.remove_all(heap, "build/fs-replace-gone")?
 }
 
 /// Has the file of a number hold that number.
@@ -234,9 +228,8 @@ fn put_numbered{Fs, Random}(heap: Heap, folder: &Str, number: usize) -> Result<(
     put(heap, &join(heap, folder, &name)?, &name)
 }
 
-test "a folder that many replace files in has each whole and nothing else" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a folder that many replace files in has each whole and nothing else"
+fn{Fs, Threads}(heap: Heap) {
     with Random = SeededRandom.new(1) {
         let folder = "build/fs-replace-many"
         make_empty(heap, folder)?
@@ -261,13 +254,11 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
             let path = join(heap, folder, name)?
             assert(Fs.read_text(heap, &path)? == *name)
         }
-        Fs.remove_all(heap, folder)
+        Fs.remove_all(heap, folder)?
     }
 }
 
-test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that is written meanwhile has its real path" fn{Fs, Threads}(heap: Heap) {
     make_empty(heap, "build/fs-written")?
     let file = File.open("build/fs-written/a", .Append)?
     defer file.move().close()
@@ -290,5 +281,4 @@ test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
         is_done.store(true)
     })
     wrong.check()
-    Ok(())
 }

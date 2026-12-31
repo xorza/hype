@@ -88,7 +88,7 @@ impl Gap {
     }
 }
 
-test "a gap is its comments and its line ends" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a gap is its comments and its line ends" fn(heap: Heap) {
     // `a` is byte 0 and `b` the last.
     let text = "a, // one \r\n\n  // two\n// three\n\nb"
     mut gap = Gap.new(heap)
@@ -112,5 +112,4 @@ test "a gap is its comments and its line ends" fn(heap: Heap) -> Result<(), OutO
     assert(gap.take() == Some(Comment(at: Span.new(0, 4), line_ends: 1)))
     gap.read(" // a\nb", 1, 6)?
     assert(gap.take_trailing() == Some(Comment(at: Span.new(1, 5), line_ends: 0)))
-    Ok(())
 }

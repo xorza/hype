@@ -57,7 +57,7 @@ impl Crc32 {
     }
 }
 
-test "a sum is that of every other tool, in whatever parts it is made" {
+test "a sum is that of every other tool, in whatever parts it is made" fn() {
     mut bytes = Array<u8, 300>.filled(0)
     for at in 0..300_usize {
         bytes[at] = u8.wrapping_from(at * at)

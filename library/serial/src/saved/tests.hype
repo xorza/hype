@@ -37,9 +37,7 @@ fn becomes<T: Encode + Shaped, U: Decode + Eq + Show + Shaped>(
     Ok(())
 }
 
-test "a file is its head, its schema and what `packed` writes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a file is its head, its schema and what `packed` writes" fn(heap: Heap) {
     let rows = Vec.from(heap, [Row(id: 7, name: String.from(heap, "x")?)])?
     // Five types: the list last, as it is made of the struct, and that is made of a `u8` and a text.
     let schema = [
@@ -59,10 +57,9 @@ test "a file is its head, its schema and what `packed` writes" fn(
     bytes.truncate(bytes.len() - 4)
     bytes.push_all(&[1, 2, 1, 2, 7, 1, 120])?
     assert(saved.write(heap, &rows, .ByColumns)? == bytes)
-    Ok(())
 }
 
-test "what is written comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is written comes back" fn(heap: Heap) {
     becomes(heap, &save(heap)?, &save(heap)?)?
     let under = Tree(value: 2, next: None, under: Vec.new(heap))
     let next = Tree(value: 3, next: None, under: Vec.from(heap, [under.move()])?)
@@ -74,7 +71,6 @@ test "what is written comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let bytes = saved.write(heap, &json, .ByColumns)?
     let read: Result<Json, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(json.move()))
-    Ok(())
 }
 
 /// What a type was, and what it is.
@@ -103,7 +99,7 @@ struct New {
 @derive(Decode, Eq, Shaped, Show)
 struct Older { level: u32, place: Place, hero_name: Option<String> }
 
-test "a field is added, taken out, moved and renamed" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a field is added, taken out, moved and renamed" fn(heap: Heap) {
     let under = Tree(value: 2, next: None, under: Vec.new(heap))
     let lost = Tree(value: 1, next: Some(Box.new(heap, under.move())?), under: Vec.new(heap))
     let place = Place(x: 1.5, y: -2.0)
@@ -123,7 +119,7 @@ test "a field is added, taken out, moved and renamed" fn(heap: Heap) -> Result<(
     // As items of a list, whose fields go by columns.
     let name = String.from(heap, "Ann")?
     let new = New(kept: 9, name: name.move(), lives: 3, level: 300, more: None, place:)
-    becomes(heap, &[old.move()].as_slice(), &Vec.from(heap, [new.move()])?)
+    becomes(heap, &[old.move()].as_slice(), &Vec.from(heap, [new.move()])?)?
 }
 
 @derive(Encode, Shaped)
@@ -160,9 +156,7 @@ struct Wide {
     m: Array<f64, 2>,
 }
 
-test "a number is wider, and what was always there is optional" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a number is wider, and what was always there is optional" fn(heap: Heap) {
     let narrow = Narrow(
         a: 255,
         b: 65_535,
@@ -193,10 +187,10 @@ test "a number is wider, and what was always there is optional" fn(
         l: Vec.from(heap, [200, 0])?,
         m: [1.5, -2.5],
     )
-    becomes(heap, &narrow, &wide)
+    becomes(heap, &narrow, &wide)?
 }
 
-test "a number fits another where that holds each of its values" {
+test "a number fits another where that holds each of its values" fn() {
     let forms = [
         Form.Unsigned(8),
         .Unsigned(16),
@@ -244,9 +238,8 @@ enum NewItem {
     Ring,
 }
 
-test "a variant is added, moved and renamed, and one that is gone is an error where it is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a variant is added, moved and renamed, and one that is gone is an error where it is"
+fn(heap: Heap) {
     let old = Vec.from(heap, [OldItem.Key, .Potion(power: 7, is_strong: true), .Bow])?
     let new = Vec.from(
         heap,
@@ -261,7 +254,6 @@ test "a variant is added, moved and renamed, and one that is gone is an error wh
     assert(error.path() == "[1]")
     // Its place, then a length and a letter.
     assert(error.at() == bytes.len() - 3)
-    Ok(())
 }
 
 @derive(Encode, Shaped)
@@ -293,9 +285,7 @@ fn is_not<T: Encode + Shaped, U: Decode + Shaped>(
     Ok(())
 }
 
-test "any other change is an error with its field and both types" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "any other change is an error with its field and both types" fn(heap: Heap) {
     is_not<u32, u16>(heap, 1, "it was a `u32`, and is a `u16` now")?
     is_not<i8, u32>(heap, 1, "it was an `i8`, and is a `u32` now")?
     is_not<u64, f64>(heap, 1, "it was a `u64`, and is an `f64` now")?
@@ -309,7 +299,7 @@ test "any other change is an error with its field and both types" fn(
     )?
     is_not<Array<u8, 2>, Vec<u8>>(heap, [1, 2], "it was an array of 2, and is a list now")?
     is_not<Place, Side>(heap, Place(x: 1.0, y: 2.0), "it was a struct, and is an enum now")?
-    is_not<Vec<u8>, OrderedMap<u8, u8>>(heap, Vec.new(heap), "it was a list, and is a map now")
+    is_not<Vec<u8>, OrderedMap<u8, u8>>(heap, Vec.new(heap), "it was a list, and is a map now")?
 }
 
 @derive(Encode, Shaped)
@@ -318,9 +308,7 @@ struct First { a: u8 }
 @derive(Decode, Shaped)
 struct Second { b: u8 }
 
-test "a field that was not there and has no default is an error where a value is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a field that was not there and has no default is an error where a value is" fn(heap: Heap) {
     let bytes = saved.write(heap, &[First(a: 1)].as_slice(), .ByRows)?
     let read: Result<Vec<Second>, ReadError> = saved.read(heap, &bytes)
     let error = error_of(read.move())
@@ -330,7 +318,6 @@ test "a field that was not there and has no default is an error where a value is
     let bytes = saved.write(heap, &none, .ByRows)?
     let read: Result<Vec<Second>, ReadError> = saved.read(heap, &bytes)
     assert(read is Ok(_))
-    Ok(())
 }
 
 /// A type that is written as a text.
@@ -356,24 +343,19 @@ impl Shaped for Color {
     }
 }
 
-test "a type that writes itself has the shape of what it writes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a type that writes itself has the shape of what it writes" fn(heap: Heap) {
     becomes(heap, &Color(red: 200), &Color(red: 255))?
     becomes(heap, &Color(red: 200), &String.from(heap, "red")?)?
-    becomes(heap, &"red", &Some(Color(red: 255)))
+    becomes(heap, &"red", &Some(Color(red: 255)))?
 }
 
-test "a length of 128 or more takes two bytes in a schema" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a length of 128 or more takes two bytes in a schema" fn(heap: Heap) {
     let many = Array<bool, 300>.filled(true)
     let bytes = saved.write(heap, &many, .ByRows)?
     // 7 bytes: two types, a `bool`, an array of the first of 300, and the second. 300 is 128 + 300 % 64, and 300 / 64.
     assert(&bytes.as_slice()[5..14] == &[0, 7, 2, 0, 15, 0, 172, 4, 1])
     let read: Result<Array<bool, 300>, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(many))
-    Ok(())
 }
 
 /// Every type that there is.
@@ -413,19 +395,17 @@ fn all(heap: Heap) -> Result<All, OutOfMemory> {
 @derive(Decode, Eq, Shaped, Show)
 struct OneOfAll { i: i32 }
 
-test "every type comes back, and is passed where its field is gone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "every type comes back, and is passed where its field is gone" fn(heap: Heap) {
     let bytes = saved.write(heap, &all(heap)?, .ByRows)?
     let read: Result<All, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(all(heap)?))
     becomes(heap, &all(heap)?, &OneOfAll(i: -300))?
     mut set = Set<u8>.new(heap)
     set.insert(3_u8)?.drop()
-    becomes(heap, &set, &Vec.from(heap, [3_u16])?)
+    becomes(heap, &set, &Vec.from(heap, [3_u16])?)?
 }
 
-test "what is no such file is told as none" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is no such file is told as none" fn(heap: Heap) {
     let bytes = saved.write(heap, &7_u8, .ByRows)?
     // Its head, a schema of 3 bytes, which is one type, a `u8`, and the first of them, and 7.
     assert(bytes.as_slice() == &[0x93, 72, 83, 86, 1, 0, 3, 1, 1, 0, 7])
@@ -437,7 +417,6 @@ test "what is no such file is told as none" fn(heap: Heap) -> Result<(), OutOfMe
     }
     let read: Result<u8, ReadError> = saved.read(heap, "{\"a\": 1}".as_bytes())
     assert(error_of(read.move()) == ReadError.new(heap, .OtherFormat, 0))
-    Ok(())
 }
 
 /// No part of what `value` is as bytes is a `U`, and what else they may be is no panic.
@@ -464,9 +443,7 @@ fn is_held<T: Encode + Shaped, U: Decode + Shaped>(
     Ok(())
 }
 
-test "bytes that are cut short or changed are an error or a value" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "bytes that are cut short or changed are an error or a value" fn(heap: Heap) {
     is_held<Save, Save>(heap, &save(heap)?)?
     is_held<Vec<Row>, Vec<Row>>(
         heap,
@@ -474,5 +451,5 @@ test "bytes that are cut short or changed are an error or a value" fn(
     )?
     let tree = Tree(value: 2, next: None, under: Vec.new(heap))
     is_held<Vec<Tree>, Vec<Tree>>(heap, &Vec.from(heap, [tree.move()])?)?
-    is_held<All, OneOfAll>(heap, &all(heap)?)
+    is_held<All, OneOfAll>(heap, &all(heap)?)?
 }

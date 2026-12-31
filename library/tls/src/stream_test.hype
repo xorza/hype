@@ -183,9 +183,8 @@ fn hold(ends: Ends, kind: HandshakeKind) -> (client: Seen, server: Seen) {
     (client: client.move(), server: server.move())
 }
 
-test "both ends agree, and go on with the session by another connection" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "both ends agree, and go on with the session by another connection"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let client = ClientConfig.new(heap, &trust)
@@ -209,7 +208,6 @@ test "both ends agree, and go on with the session by another connection" fn{Rand
             assert(server.peer.is_empty())
         }
     }
-    Ok(())
 }
 
 /// What went wrong at the two ends.
@@ -225,9 +223,8 @@ fn is_told(why: TlsError, alert: AlertDescription) -> bool {
     why == .Tls(.AlertReceived(alert)) || why == .Net(.Reset)
 }
 
-test "both ends tell the version they speak, and the name that was asked for" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "both ends tell the version they speak, and the name that was asked for"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     with Clock = SetClock.at(NOW) {
@@ -246,7 +243,6 @@ test "both ends tell the version they speak, and the name that was asked for" fn
             }
         }
     }
-    Ok(())
 }
 
 /// Why a server is not reached by its name.
@@ -264,9 +260,7 @@ async fn missed{Clock, Net, Random, Tasks}(
     }
 }
 
-test "a server is connected to by its name, all in one time" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server is connected to by its name, all in one time" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -310,12 +304,10 @@ test "a server is connected to by its name, all in one time" fn{Random, Tasks}(
             })
         }
     }
-    Ok(())
 }
 
-test "a protocol is the first of the server's that the client offers" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a protocol is the first of the server's that the client offers"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     with Clock = SetClock.at(NOW) {
@@ -345,12 +337,9 @@ test "a protocol is the first of the server's that the client offers" fn{Random,
         assert(is_told(client, .NoApplicationProtocol))
         assert(server == .Tls(.NoApplicationProtocol))
     }
-    Ok(())
 }
 
-test "a server shows the certificate of the name that is asked for" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server shows the certificate of the name that is asked for" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     with Clock = SetClock.at(NOW) {
@@ -373,15 +362,10 @@ test "a server shows the certificate of the name that is asked for" fn{Random, T
         assert(client == .Tls(expected))
         assert(is_told(server, .BadCertificate))
     }
-    Ok(())
 }
 
-test "a server asks for another hello where the keys are of a group that is not its best" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server asks for another hello where the keys are of a group that is not its best"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     with Clock = SetClock.at(NOW) {
@@ -395,7 +379,6 @@ test "a server asks for another hello where the keys are of a group that is not 
         client.sessions.set_kx_hint(name, .Secp256r1)?
         hold(meet(heap, &client, &server, "example.com")?, .Resumed).drop()
     }
-    Ok(())
 }
 
 fn asking_server{Random}(
@@ -409,7 +392,7 @@ fn asking_server{Random}(
     }
 }
 
-test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
+test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let someone = Party.new(heap, "someone", 5)?
@@ -475,12 +458,10 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) -> Result<
         let (server:, ..) = wrong(meet(heap, &known, &required, "example.com")?)
         assert(server == .Tls(.PeerMisbehaved(.IncorrectBinder)))
     }
-    Ok(())
 }
 
-test "a session of a client with no certificate is over once one is required" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a session of a client with no certificate is over once one is required"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     with Clock = SetClock.at(NOW) {
@@ -491,12 +472,10 @@ test "a session of a client with no certificate is over once one is required" fn
         let (server: why, ..) = wrong(meet(heap, &client, &server, "example.com")?)
         assert(why == .Tls(.NoCertificatesPresented))
     }
-    Ok(())
 }
 
-test "a server that no authority vouches for is refused, and told so" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server that no authority vouches for is refused, and told so"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let nobody = Trust.of(Authorities.new(heap))
     with Clock = SetClock.at(NOW) {
@@ -507,12 +486,9 @@ test "a server that no authority vouches for is refused, and told so" fn{Random,
         assert(client == .Tls(expected))
         assert(is_told(server, .UnknownCa))
     }
-    Ok(())
 }
 
-test "a handshake takes no longer than it may, whoever says nothing" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a handshake takes no longer than it may, whoever says nothing" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -541,12 +517,10 @@ test "a handshake takes no longer than it may, whoever says nothing" fn{Random, 
             })
         }
     }
-    Ok(())
 }
 
-test "what ends with no word of the other end was cut off, in either version" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what ends with no word of the other end was cut off, in either version"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let name = named("example.com")
@@ -611,7 +585,6 @@ test "what ends with no word of the other end was cut off, in either version" fn
             }
         }
     }
-    Ok(())
 }
 
 /// Writes as an end that has no other key does, by a key that seals one record more.
@@ -642,9 +615,8 @@ async fn read_whole{Clock, Net, Random, Tasks}(
     read_all(heap, &tls).await()
 }
 
-test "the other end is told that a connection closes as its key wore out" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the other end is told that a connection closes as its key wore out"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let world = World.new(heap, Weather.USUAL)
@@ -672,7 +644,6 @@ test "the other end is told that a connection closes as its key wore out" fn{Ran
             })
         }
     }
-    Ok(())
 }
 
 /// How whoever writes goes on until a read failed.
@@ -689,12 +660,8 @@ async fn write_until{Net}(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed
     }
 }
 
-test "a read that fails waits for no room, and whoever has the turn to write says why" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a read that fails waits for no room, and whoever has the turn to write says why"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -766,7 +733,6 @@ test "a read that fails waits for no room, and whoever has the turn to write say
             }
         }
     }
-    Ok(())
 }
 
 /// Both ends of a connection that agreed on keys.
@@ -794,9 +760,8 @@ async fn connected{Clock, Net, Random, Tasks}(
     (client: client.move(), server: server.move())
 }
 
-test "who writes, and who says that no more comes, waits for its turn" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "who writes, and who says that no more comes, waits for its turn"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -844,12 +809,10 @@ test "who writes, and who says that no more comes, waits for its turn" fn{Random
             done?
         }
     }
-    Ok(())
 }
 
-test "what a stopped write sealed goes out before what is written next" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a stopped write sealed goes out before what is written next"
+fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -892,12 +855,9 @@ test "what a stopped write sealed goes out before what is written next" fn{Rando
             done?
         }
     }
-    Ok(())
 }
 
-test "who only reads tells that there is no other handshake" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "who only reads tells that there is no other handshake" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)?
     let trust = cast.trust()
     let by_client = with Clock = SetClock.at(NOW) { ClientConfig.new(heap, &trust) }
@@ -940,5 +900,4 @@ test "who only reads tells that there is no other handshake" fn{Random, Tasks}(
             })
         }
     }
-    Ok(())
 }

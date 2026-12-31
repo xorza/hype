@@ -6,7 +6,7 @@ pub fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
 
-test "each is the sum of the two before it" {
+test "each is the sum of the two before it" fn() {
     for (n:, value:) in &[
         (n: 0_i64, value: 0_i64),
         (n: 1, value: 1),
@@ -17,6 +17,6 @@ test "each is the sum of the two before it" {
     }
 }
 
-bench "fib of 25" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| fib(hidden(25)))
+bench "fib of 25" fn(bench: Bench) {
+    bench.move().run(|| fib(hidden(25)))?
 }

@@ -143,12 +143,12 @@ fn ends_before(heap: Heap, count: usize, expected: usize) -> Result<(), OutOfMem
     Ok(())
 }
 
-test "the maps of the free blocks are stepped over" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the maps of the free blocks are stepped over" fn(heap: Heap) {
     // The header, two maps, the directory's list, and the directory of 4 words.
     ends_before(heap, 1, 6)?
     // A directory of 4095 words takes four blocks, so 4088 blocks more end at 4096.
     ends_before(heap, 4088, 4096)?
     // One more is the block 4096, whose two maps are after it, and the next is past them.
     ends_before(heap, 4089, 4099)?
-    ends_before(heap, 4090, 4100)
+    ends_before(heap, 4090, 4100)?
 }

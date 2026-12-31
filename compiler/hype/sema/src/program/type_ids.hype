@@ -61,7 +61,7 @@ impl TypeIds {
     }
 }
 
-test "what is made of a type's number is known" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is made of a type's number is known" fn(heap: Heap) {
     mut ids = TypeIds.new(heap)
     let (first:, second:) = (first: DefId.new(3), second: DefId.new(4))
     assert(ids.of(TyId.new(9))? == 0)
@@ -78,5 +78,4 @@ test "what is made of a type's number is known" fn(heap: Heap) -> Result<(), Out
     assert(ids.asked() == 4)
     ids.names(.Def(second))
     assert(ids.asked() == 5)
-    Ok(())
 }

@@ -161,7 +161,7 @@ fn in_memory(nth: usize) -> From {
     From.Memory(v(nth))
 }
 
-test "moves that run at once each read what was there" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "moves that run at once each read what was there" fn(heap: Heap) {
     // One to its own place is none.
     runs(heap, &[(to: reg(1), from: of(1)), (to: memory(2), from: in_memory(2))], 0)?
     // A row goes from its end, whichever way it is given.
@@ -195,13 +195,11 @@ test "moves that run at once each read what was there" fn(heap: Heap) -> Result<
         (to: .Passed(offset: 0, bytes: 8), from: in_memory(3)),
         (to: memory(3), from: .Nowhere(v(5))),
     ]
-    runs(heap, &mixed, 9)
+    runs(heap, &mixed, 9)?
 }
 
 /// Four places at once, two registers and two in memory, each of what one of the four holds or of a value that is made: 5^4 lists.
-test "whatever goes where, each place ends with what its source held" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "whatever goes where, each place ends with what its source held" fn(heap: Heap) {
     for (class:, regs:) in &[
         (class: Class.Word, regs: [r(1), r(2)]),
         (class: .F64, regs: [f(1), f(2)]),
@@ -220,7 +218,6 @@ test "whatever goes where, each place ends with what its source held" fn(
             steps_of(heap, *class, &moves)?.drop()
         }
     }
-    Ok(())
 }
 
 fn actions_of(heap: Heap, moves: &[(to: Goal, from: From)]) -> Result<Vec<Action>, OutOfMemory> {
@@ -233,7 +230,7 @@ fn actions_of(heap: Heap, moves: &[(to: Goal, from: From)]) -> Result<Vec<Action
     Ok(actions.move())
 }
 
-test "a vector goes through no general register" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a vector goes through no general register" fn(heap: Heap) {
     let ring = [(to: float(1), from: From.Reg(f(2))), (to: float(2), from: .Reg(f(1)))]
     let of_memory = [
         (to: memory(1), from: in_memory(2)),
@@ -258,12 +255,9 @@ test "a vector goes through no general register" fn(heap: Heap) -> Result<(), Ou
             assert(reg.is_float())
         }
     }
-    Ok(())
 }
 
-test "a ring of vectors and one of words leave each other's place alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a ring of vectors and one of words leave each other's place alone" fn(heap: Heap) {
     let vectors = [
         (to: float(1), from: From.Reg(f(2)), class: Class.V256),
         (to: float(2), from: .Reg(f(1)), class: .V256),
@@ -292,12 +286,9 @@ test "a ring of vectors and one of words leave each other's place alone" fn(
         // 3 for the vectors, 4 for the words and 2 for the one word.
         assert(steps_of_each(heap, &moves)? == 9)
     }
-    Ok(())
 }
 
-test "what is passed on the stack goes first, in one pass" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is passed on the stack goes first, in one pass" fn(heap: Heap) {
     mut list = moves_of_eight(heap)?
     list.push(.Reg(r(1)), of(2), .Word)?
     list.pass(0, 8, of(1), .Word)?
@@ -323,5 +314,4 @@ test "what is passed on the stack goes first, in one pass" fn(
     }
     list.write(scratch, &mut actions)?
     assert(actions.len() == 100_000)
-    Ok(())
 }

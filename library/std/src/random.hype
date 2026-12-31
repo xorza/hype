@@ -103,7 +103,7 @@ impl Random for SeededRandom {
     }
 }
 
-test "a seed gives the same numbers" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a seed gives the same numbers" fn(heap: Heap) {
     with Random = SeededRandom.new(1234567) {
         assert(Random.bits() == 6457827717110365317)
         assert(Random.bits() == 3203168211198807973)
@@ -125,10 +125,9 @@ test "a seed gives the same numbers" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let none: &[u8] = &[]
         assert(Random.pick(none) is None)
     }
-    Ok(())
 }
 
-test "each number below an end is as likely" {
+test "each number below an end is as likely" fn() {
     let most = 0xffff_ffff_ffff_ffff_u64
     with Random = HandedRandom.new(&[most, most - 1, most, 0, most]) {
         // 2^64 is one more than a number of threes, so its last word is passed over, and of fours it is a whole number.

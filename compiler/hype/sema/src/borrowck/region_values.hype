@@ -224,7 +224,7 @@ fn run(start: usize, end: usize) -> Run {
     Run.new(start, end)
 }
 
-test "a region holds what each it outlives does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a region holds what each it outlives does" fn(heap: Heap) {
     // 0 outlives 1 and 2, whose runs touch and overlap, and 1 outlives 3.
     let values = solved(
         heap,
@@ -242,10 +242,9 @@ test "a region holds what each it outlives does" fn(heap: Heap) -> Result<(), Ou
         assert(values.contains(RegionId.new(1), Id.new(element)) == is_held)
     }
     assert(!values.contains(RegionId.new(4), Id.new(0)))
-    Ok(())
 }
 
-test "regions that outlive each other hold the same" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "regions that outlive each other hold the same" fn(heap: Heap) {
     // 0 to 1 to 2 to 0 is a cycle, met from 0 and from 4, and 2 outlives 3 beside it. 5 is in one
     // with itself.
     let values = solved(
@@ -268,12 +267,9 @@ test "regions that outlive each other hold the same" fn(heap: Heap) -> Result<()
     assert(holds(&values, 3, &[run(7, 8)]))
     assert(holds(&values, 4, &[run(0, 2), run(4, 5), run(7, 8)]))
     assert(holds(&values, 5, &[run(3, 4)]))
-    Ok(())
 }
 
-test "a region with nothing of its own shares the runs of the one it outlives" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a region with nothing of its own shares the runs of the one it outlives" fn(heap: Heap) {
     // 0 outlives 1, 1 both 2 and 3, and 3 nothing.
     let values = solved(
         heap,
@@ -286,5 +282,4 @@ test "a region with nothing of its own shares the runs of the one it outlives" f
     for region in 0_usize..3 {
         assert(values.ranges[region] == run(0, 2))
     }
-    Ok(())
 }

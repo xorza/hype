@@ -67,12 +67,8 @@ async fn send_slowly{Web}(heap: Heap, client: &Client, url: &Url, per_s: usize, 
     exchange.answer().await().drop()
 }
 
-test "a body has to come at the least rate, but for the time that its handler takes" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a body has to come at the least rate, but for the time that its handler takes"
+fn{Random, Tasks}(heap: Heap) {
     let any = ServerLimits(body_rate_min: 0)
     for (limits:, per_s:, at_once:, pause_s:, by_one:, by_two:) in &[
         // 100 bytes a second, of 240.
@@ -159,12 +155,9 @@ test "a body has to come at the least rate, but for the time that its handler ta
             })
         }
     }
-    Ok(())
 }
 
-test "an answer has to be taken at the least rate" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap) {
     // No piece takes as long as one may.
     let message = MessageLimits(piece_time: Duration.from_s(100_000))
     for is_two in &[false, true] {
@@ -211,12 +204,9 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(
         assert(time.ns >= least)
         assert(time.ns <= least + least / 50)
     }
-    Ok(())
 }
 
-test "what one body brought is no time for the next" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what one body brought is no time for the next" fn{Random, Tasks}(heap: Heap) {
     for is_two in &[false, true] {
         let read = Mutex<Vec<Result<usize, HttpError>>>.new(Vec.new(heap))
         met(
@@ -239,15 +229,10 @@ test "what one body brought is no time for the next" fn{Random, Tasks}(
         )?
         read.lock(|read| assert(read.as_slice() == &[Ok(100_000_usize), Err(LATE)]))
     }
-    Ok(())
 }
 
-test "a wait goes on where others brought enough, and not behind a `TimedOut` of the system" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a wait goes on where others brought enough, and not behind a `TimedOut` of the system"
+fn{Random, Tasks}(heap: Heap) {
     at_home(heap, CALM, 80, async |_| {
         let pace = Pace.new(Duration.from_s(60), 240)
         mut count = 0_usize
@@ -277,12 +262,10 @@ test "a wait goes on where others brought enough, and not behind a `TimedOut` of
         assert(result == Err(LATE))
         assert(count == 1)
         Ok(())
-    })
+    })?
 }
 
-test "a body that another handler holds up is waited for" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap: Heap) {
     // As much as a connection of HTTP/2 has room for, and more.
     comptime LONG = 2_000_000_usize
     let read = Mutex<usize>.new(0)
@@ -318,5 +301,4 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(
         },
     )?
     assert(read.lock(|read| *read) == LONG + 3000)
-    Ok(())
 }

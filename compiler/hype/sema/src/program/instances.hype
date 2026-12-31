@@ -201,9 +201,8 @@ impl Index<InstanceId> for Instances {
     }
 }
 
-test "a function with one list of arguments is one instance, which its first caller is kept of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a function with one list of arguments is one instance, which its first caller is kept of"
+fn(heap: Heap) {
     mut instances = Instances.new(heap)
     let (one:, other:) = (
         one: Instance(def: DefId.new(3), args: ArgsId.new(1)),
@@ -221,12 +220,9 @@ test "a function with one list of arguments is one instance, which its first cal
     instances.reach(id, first)
     instances.reach(id, Caller(instance: Some(id), at:))
     assert(instances.caller(id) == Some(first))
-    Ok(())
 }
 
-test "an instance is named, checked, and then made or given up" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     let of = Checked.new(heap, "fn main() { }")?
     let program = &of.program
     let main = &program.instances.made()[Id.new(0)]
@@ -254,5 +250,4 @@ test "an instance is named, checked, and then made or given up" fn(
     let of_generic = instances.name(Instance(def: DefId.new(4), args:))?
     instances.keep(heap, of_generic, &main.mir, signature)?
     assert(instances.generic_count() == 1)
-    Ok(())
 }

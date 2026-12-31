@@ -244,9 +244,7 @@ async fn{Net, Tasks}() {
 
 // macOS has room for 128 unless its owner says otherwise.
 @when(target.os != .Macos)
-test "as many connections wait to be accepted as were made" async fn{Net}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.move().close()
     mut streams = Vec<usize>.new(heap)
@@ -256,5 +254,4 @@ test "as many connections wait to be accepted as were made" async fn{Net}(
     for stream in &streams {
         Net.close(*stream)
     }
-    Ok(())
 }

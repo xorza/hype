@@ -23,7 +23,7 @@ impl Random for Late {
     }
 }
 
-test "a key is of the first bytes that are one, up to the fourth" {
+test "a key is of the first bytes that are one, up to the fourth" fn() {
     let after = |late: usize| Late(late:, asked: Atomic.new(0))
     // The words of three tries.
     for (by_ecdh:, by_ecdsa:, words:) in &[

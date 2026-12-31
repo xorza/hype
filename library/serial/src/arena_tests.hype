@@ -35,9 +35,8 @@ fn page_on<A: Alloc>(alloc: A) -> Result<Page<A>, OutOfMemory> {
     )
 }
 
-test "a value that lies on an arena is written there as one of the heap is on the heap" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value that lies on an arena is written there as one of the heap is on the heap"
+fn(heap: Heap) {
     let arena = Arena.new(heap)
     let there = page_on(&arena)?
     let here = page_on(heap)?
@@ -53,7 +52,6 @@ test "a value that lies on an arena is written there as one of the heap is on th
         let bytes: Vec<u8, &Arena> = saved.write(&arena, &there, *lists)?
         assert(bytes.as_slice() == saved.write(heap, &here, *lists)?.as_slice())
     }
-    Ok(())
 }
 
 test "a write that finds no memory says so, and gives back what it took" fn(heap: Heap) {

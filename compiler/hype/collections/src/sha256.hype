@@ -118,7 +118,7 @@ fn digits(heap: Heap, message: &[u8]) -> Result<String, OutOfMemory> {
 /// The examples of FIPS 180-4's
 /// [SHA-256 test vectors](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf),
 /// and the lengths around the end of a block and of the next: 55 bytes leave room for the length, 56 do not.
-test "a message hashes to its published digest" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a message hashes to its published digest" fn(heap: Heap) {
     let texts = [
         (text: "", hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
         (text: "abc", hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
@@ -142,5 +142,4 @@ test "a message hashes to its published digest" fn(heap: Heap) -> Result<(), Out
         let message = Vec.filled(heap, *count, 0x61_u8)?
         assert(digits(heap, &message)?.as_str() == *hash)
     }
-    Ok(())
 }

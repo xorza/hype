@@ -82,7 +82,7 @@ pub fn shown(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     Ok(all.move())
 }
 
-test "values stand at multiples of their sizes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "values stand at multiples of their sizes" fn(heap: Heap) {
     mut writer = Writer.new(heap)
     writer.byte(7)?
     writer.number(0x0403_0201)?
@@ -102,8 +102,7 @@ test "values stand at multiples of their sizes" fn(heap: Heap) -> Result<(), Out
     let shown = shown(heap, &writer.bytes)?
     mut left = shown.as_str()
     for part in &parts {
-        left = left.strip_prefix(*part) else { return Ok(assert(false)) }
+        left = left.strip_prefix(*part) else { panic("${left} starts with no ${*part}") }
     }
     assert(left == "")
-    Ok(())
 }

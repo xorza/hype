@@ -339,10 +339,9 @@ fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> Result<String, OutOfMemo
     Ok(kept.move())
 }
 
-test "of one file nothing below its folder is noted" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "of one file nothing below its folder is noted" fn(heap: Heap) {
     let paths = ["/top/ab", "/top/c/d", "/top/e/"]
     // Each a mark, its bytes and a zero.
     assert(kept_of(heap, .Unwatched, &paths)?.as_str() == "*.. *. ")
     assert(kept_of(heap, .Watched, &paths)?.as_str() == "*.. *... *. ")
-    Ok(())
 }

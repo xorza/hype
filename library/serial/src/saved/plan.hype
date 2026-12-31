@@ -210,7 +210,7 @@ impl Planner {
     }
 }
 
-test "types may lie in each other as deep as they like" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "types may lie in each other as deep as they like" fn(heap: Heap) {
     // A `u8` in 1,000 lists, each of which the type of today may leave out.
     mut was = Shapes.new(heap)
     mut now = Shapes.new(heap)
@@ -235,5 +235,4 @@ test "types may lie in each other as deep as they like" fn(heap: Heap) -> Result
         }
     }
     assert(plan.step(at) is .Plain(.Unsigned(8)))
-    Ok(())
 }

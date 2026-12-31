@@ -449,7 +449,7 @@ fn hold_chain(heap: Heap, function: &Function) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
-test "a chain is searched once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a chain is searched once" fn(heap: Heap) {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
@@ -503,12 +503,9 @@ test "a chain is searched once" fn(heap: Heap) -> Result<(), OutOfMemory> {
         assert(mark.variable.index() == nth)
         assert((mark.shown == .Nowhere) == (nth > 0))
     }
-    Ok(())
 }
 
-test "only a chain that is taken can lose a debug location" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
@@ -574,5 +571,4 @@ test "only a chain that is taken can lose a debug location" fn(
         let run = trace(heap, &function, &[*word])?
         assert(run.ended == .Returned(Vec.from(heap, [*expected])?))
     }
-    Ok(())
 }

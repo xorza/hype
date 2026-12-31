@@ -4,7 +4,7 @@ Package(
 )
 //- src/main.hype
 // What times a bench is not of the shape the compiler takes.
-bench "is timed by nobody" { }
+bench "is timed by nobody" fn() { }
 
 struct Heap {}
 

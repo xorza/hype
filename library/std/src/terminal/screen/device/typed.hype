@@ -97,7 +97,7 @@ fn types(events: &[ConsoleEvent], expected: &Str) {
     assert(typed.is_empty() == expected.is_empty())
 }
 
-test "keys are the characters that they type" {
+test "keys are the characters that they type" fn() {
     let a = key(true, 1, 0x41, 0x61)
     types(&[a], "a")
     // It is let go, and a key held down comes with how often it was repeated.
@@ -119,7 +119,7 @@ test "keys are the characters that they type" {
     types(&[size, ConsoleEvent(words: [2, 1, 1, 0x61_0000, 0])], "")
 }
 
-test "it is full with whole characters, and takes no more than there is room for" {
+test "it is full with whole characters, and takes no more than there is room for" fn() {
     let euro = key(true, 1, 0, 0x20ac)
     let half = key(true, 1, 0, 0xd83d)
     mut typed = Typed()

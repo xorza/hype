@@ -445,7 +445,7 @@ comptime ZETAS: Array<u16, 128> = [
 ]
 
 /// Rounding to the nearest is adding a half and cutting: (2 * x * 2ᵈ + q) / 2q, and (2 * y * q + 2ᵈ) / 2ᵈ⁺¹.
-test "each number is reduced, compressed and decompressed as by a division" {
+test "each number is reduced, compressed and decompressed as by a division" fn() {
     let q = u32.from(Q)
     for a in 0..Q {
         for b in &[0, 1, 2, a, Q / 2, Q - 2, Q - 1] {

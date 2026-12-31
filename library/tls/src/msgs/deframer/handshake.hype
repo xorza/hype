@@ -215,7 +215,7 @@ fn add_bytes<A: Alloc>(
     hs.input_message(.Tls13, start, end, within, end)
 }
 
-test "parts of a message are moved together" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "parts of a message are moved together" fn(heap: Heap) {
     mut input: Array<u8, 12> = [0, 0, 0, 0x21, 0, 0, 0, 0, 0x01, 0xff, 0x00, 0x01]
     mut hs = HandshakeDeframer.new(heap)?
 
@@ -237,10 +237,9 @@ test "parts of a message are moved together" fn(heap: Heap) -> Result<(), OutOfM
     assert(discard == 10)
     assert(hs.is_aligned())
     assert(hs.progress().processed == 0)
-    Ok(())
 }
 
-test "a body is moved to the end of its header" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a body is moved to the end of its header" fn(heap: Heap) {
     mut input: Array<u8, 15> = [0, 0, 0, 0x21, 0, 0, 5, 0, 0, 1, 2, 3, 4, 5, 0]
     mut hs = HandshakeDeframer.new(heap)?
 
@@ -254,12 +253,9 @@ test "a body is moved to the end of its header" fn(heap: Heap) -> Result<(), Out
     let (message:, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x05, 1, 2, 3, 4, 5])
     assert(discard == 14)
-    Ok(())
 }
 
-test "a message of 64 KiB is refused, also by a header that came in parts" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a message of 64 KiB is refused, also by a header that came in parts" fn(heap: Heap) {
     let coalesced = |header: Array<u8, 4>| -> Result<(), InvalidMessage> {
         mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
         mut hs = HandshakeDeframer.new(heap)?
@@ -269,12 +265,9 @@ test "a message of 64 KiB is refused, also by a header that came in parts" fn(
     }
     assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
     assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))
-    Ok(())
 }
 
-test "a record of several messages gives those that are whole" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a record of several messages gives those that are whole" fn(heap: Heap) {
     let input: Array<u8, 18> = [0, 0, 0, 0x21, 0, 0, 1, 0xab, 0x22, 0, 0, 0, 0x23, 0, 0, 2, 7, 0xff]
     mut hs = HandshakeDeframer.new(heap)?
     add_bytes(&mut hs, &input, 3, 17)?
@@ -287,5 +280,4 @@ test "a record of several messages gives those that are whole" fn(
     assert(discard == 0)
     assert(hs.take_message() is None)
     assert(!hs.is_aligned())
-    Ok(())
 }

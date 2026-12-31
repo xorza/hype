@@ -231,9 +231,7 @@ fn goes(
     panic("the program has `${name}`")
 }
 
-test "a struct goes to C in the parts of each system's rules" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a struct goes to C in the parts of each system's rules" fn(heap: Heap) {
     let of = Checked.new(heap, TYPES)?
     let part = |offset: u64, access: Access| Leaf(offset:, access:)
     let each = [Way.Given, .Returned]
@@ -275,5 +273,5 @@ test "a struct goes to C in the parts of each system's rules" fn(
     let large = [part(0, .Word), part(8, .Word), part(16, .Word), part(24, .Word)]
     goes(&of, .SystemV, .Given, "large", &large)?
     goes(&of, .SystemV, .Returned, "large", &[])?
-    goes(&of, .Aapcs64, .Given, "large", &[])
+    goes(&of, .Aapcs64, .Given, "large", &[])?
 }

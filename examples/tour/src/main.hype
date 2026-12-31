@@ -79,12 +79,12 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Ok(())
 } // The shapes are freed here.
 
-test "the largest square has no more area than the rectangle" {
+test "the largest square has no more area than the rectangle" fn() {
     assert(largest_side(&Rect(width: 100, height: 100)) == 100)
     assert(largest_side(&Rect(width: 9, height: 11)) == 9)
 }
 
-test "a rectangle is read of a text" {
+test "a rectangle is read of a text" fn() {
     assert(Rect.parse("5x5") is Ok(rect) && rect.is_square())
     assert(Rect.parse("5by5") is Err(_))
 }

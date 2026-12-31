@@ -58,7 +58,7 @@ fn selects<M: Machine>(
     Ok(())
 }
 
-test "an address takes in the sums it is of" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address takes in the sums it is of" fn(heap: Heap) {
     let (base:, index:, sum:) = (base: ValueId.new(0), index: ValueId.new(1), sum: ValueId.new(4))
     let whole = Address(base:, index: Some(Scaled(value: index, by: 8)), offset: 16)
     selects<X64Assembler>(heap, 3, 16, false, whole)?
@@ -73,7 +73,7 @@ test "an address takes in the sums it is of" fn(heap: Heap) -> Result<(), OutOfM
     let multiplied = Some(Scaled(value: ValueId.new(3), by: 1))
     selects<X64Assembler>(heap, 4, 16, false, Address(base:, index: multiplied, offset: 16))?
     let past = Address(base: ValueId.new(6), index: None, offset: 0)
-    selects<X64Assembler>(heap, 3, 0x8000_0000, false, past)
+    selects<X64Assembler>(heap, 3, 0x8000_0000, false, past)?
 }
 
 /// Holds what each of two calls loses in a block that ends as told after them.
@@ -94,11 +94,11 @@ fn calls_lose<M: Machine>(heap: Heap, is_stopped: bool) -> Result<(), OutOfMemor
     Ok(())
 }
 
-test "a call loses registers unless it does not return" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a call loses registers unless it does not return" fn(heap: Heap) {
     calls_lose<X64Assembler>(heap, true)?
     calls_lose<X64Assembler>(heap, false)?
     calls_lose<A64Assembler>(heap, true)?
-    calls_lose<A64Assembler>(heap, false)
+    calls_lose<A64Assembler>(heap, false)?
 }
 
 /// What stands between a load and an instruction that reads it.
@@ -159,7 +159,7 @@ fn loads<M: Machine>(
     Ok(is_loaded)
 }
 
-test "an instruction does the load that it alone reads" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an instruction does the load that it alone reads" fn(heap: Heap) {
     for use_of in &[Use.Check, .Sum, .Difference] {
         assert(loads<X64Assembler>(heap, *use_of, .Nothing, .Word)?)
         assert(loads<X64Assembler>(heap, *use_of, .Check, .Word)?)
@@ -169,5 +169,4 @@ test "an instruction does the load that it alone reads" fn(heap: Heap) -> Result
         assert(!loads<A64Assembler>(heap, *use_of, .Nothing, .Word)?)
     }
     assert(!loads<X64Assembler>(heap, .First, .Nothing, .Word)?)
-    Ok(())
 }

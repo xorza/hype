@@ -27,7 +27,7 @@ use thread.Threader
 use variable.{Bytes, Home, Mark, Shown, Variable, word_variable}
 use verify.{Stage, verify}
 
-test "a run says how it ended and what it called" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a run says how it ended and what it called" fn(heap: Heap) {
     // Counts a slot up from zero to its parameter, calls with that where it is not 5, and gives it.
     mut builder = Builder.new(heap)?
     let param = builder.start(1)?
@@ -61,7 +61,6 @@ test "a run says how it ended and what it called" fn(heap: Heap) -> Result<(), O
     assert(failed.calls.is_empty())
     // 1000 steps are not 1000 turns of the loop, which takes six.
     assert(of(1000)?.ended == .OutOfSteps)
-    Ok(())
 }
 
 comptime BLOCKS: usize = 10
@@ -426,7 +425,7 @@ impl Held {
     }
 }
 
-test "a step that changes a function keeps what it does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a step that changes a function keeps what it does" fn(heap: Heap) {
     let forms = 400_u64
     let target = Target.from_name("x86_64-linux") else { panic("it is a target") }
     let program = Program.new(heap, target)?
@@ -490,7 +489,6 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) -> Resul
     for count in &changed {
         assert(*count >= 10)
     }
-    Ok(())
 }
 
 /// How many slots `random_memory` has, and the bytes of each.
@@ -634,9 +632,7 @@ fn random_writes(
     Ok(())
 }
 
-test "what a function reads of its memory is what it wrote there" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a function reads of its memory is what it wrote there" fn(heap: Heap) {
     let data = Data.new(heap)
     mut rewriter = Rewriter.new(heap, &data)
     mut sharer = Sharer.new(heap)
@@ -660,12 +656,9 @@ test "what a function reads of its memory is what it wrote there" fn(
     }
     // Of 1800.
     assert(shared == 98)
-    Ok(())
 }
 
-test "a slot that is reached by a parameter or an index alone keeps its memory" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a slot that is reached by a parameter or an index alone keeps its memory" fn(heap: Heap) {
     for is_index in &[false, true] {
         mut builder = Builder.new(heap)?
         let first = builder.start(2)?
@@ -692,10 +685,9 @@ test "a slot that is reached by a parameter or an index alone keeps its memory" 
         assert(!Sharer.new(heap).share(heap, &mut function)?)
         held.hold(heap, &function, .Finished, "`share`")?
     }
-    Ok(())
 }
 
-test "a slot that is only said to end takes no memory" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a slot that is only said to end takes no memory" fn(heap: Heap) {
     mut builder = Builder.new(heap)?
     let first = builder.start(2)?
     for _ in 0..2_usize {
@@ -709,10 +701,9 @@ test "a slot that is only said to end takes no memory" fn(heap: Heap) -> Result<
     assert(verify(heap, &function, .Finished) is Ok(_))
     assert(function.slots.len() == 1)
     assert(function.slots[Id.new(0)] == Slot(size: 0, align: 1))
-    Ok(())
 }
 
-test "a variable is gone once a copy goes over it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a variable is gone once a copy goes over it" fn(heap: Heap) {
     mut builder = Builder.new(heap)?
     let first = builder.start(2)?
     for _ in 0..3_usize {
@@ -736,10 +727,10 @@ test "a variable is gone once a copy goes over it" fn(heap: Heap) -> Result<(), 
     let held = Held.of(heap, 0, &function)?
     assert(Sharer.new(heap).share(heap, &mut function)?)
     assert(function.slots.len() == 2)
-    held.hold(heap, &function, .Finished, "`share`")
+    held.hold(heap, &function, .Finished, "`share`")?
 }
 
-test "a call is given two slots, each where another was" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a call is given two slots, each where another was" fn(heap: Heap) {
     mut builder = Builder.new(heap)?
     let first = builder.start(1)?
     for size in &[24_u64, 24, 16, 16] {
@@ -776,12 +767,9 @@ test "a call is given two slots, each where another was" fn(heap: Heap) -> Resul
         assert(function.marks[nth].variable.index() == variable)
         assert(function.marks[nth].shown == shown)
     }
-    Ok(())
 }
 
-test "a copy back to the same bytes goes away and one over part of them stays" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a copy back to the same bytes goes away and one over part of them stays" fn(heap: Heap) {
     let data = Data.new(heap)
     mut rewriter = Rewriter.new(heap, &data)
     for offset in &[0_usize, 8] {
@@ -822,7 +810,6 @@ test "a copy back to the same bytes goes away and one over part of them stays" f
         let copies = builder.function.insts.iter().filter(|inst| inst.op is .Copy(..)).count()
         assert(copies == if *offset == 0 { 2 } else { 0 })
     }
-    Ok(())
 }
 
 /// An enum copied from a slot to another, which `is_known` has begin anew first.
@@ -855,9 +842,7 @@ fn copied(heap: Heap, is_known: bool) -> Result<Function, OutOfMemory> {
     Ok(builder.function.move())
 }
 
-test "what is made to be copied is made where it is copied to" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is made to be copied is made where it is copied to" fn(heap: Heap) {
     // An enum of 24 bytes in a slot of its own: a tag, one of its two words, and nothing in the other. `is_known` has the
     // slot begin anew first, without which the other may hold something.
     let counts = |function: &Function| {
@@ -867,12 +852,10 @@ test "what is made to be copied is made where it is copied to" fn(
     }
     assert(counts(&copied(heap, true)?) == [1_usize, 0, 2])
     assert(counts(&copied(heap, false)?) == [2_usize, 1, 2])
-    Ok(())
 }
 
-test "what stands beside one that sets how long instructions take stays in its loop" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what stands beside one that sets how long instructions take stays in its loop"
+fn(heap: Heap) {
     mut hoister = Hoister.new(heap)
     for is_timed in &[false, true] {
         mut builder = Builder.new(heap)?
@@ -891,12 +874,9 @@ test "what stands beside one that sets how long instructions take stays in its l
         builder.give(product)?
         assert(hoister.hoist(&mut builder.function, .Aarch64)? != *is_timed)
     }
-    Ok(())
 }
 
-test "a way is led past the tests that say where it goes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a way is led past the tests that say where it goes" fn(heap: Heap) {
     // `f` of `tests/cases/run/shared_ways.hype`, of `x` and `y`, after its first round.
     mut builder = Builder.new(heap)?
     let x = builder.start(2)?
@@ -930,12 +910,9 @@ test "a way is led past the tests that say where it goes" fn(
         let run = trace(heap, &builder.function, &[*x, *y])?
         assert(run.ended == .Returned(Vec.from(heap, [*given])?))
     }
-    Ok(())
 }
 
-test "a loop that is entered in two places is changed as another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a loop that is entered in two places is changed as another" fn(heap: Heap) {
     // 3 and 4 only jump on to each other: once 4 goes on to a copy of 3, that reads what 4 gives.
     mut builder = Builder.new(heap)?
     let first = builder.start(2)?
@@ -977,7 +954,7 @@ test "a loop that is entered in two places is changed as another" fn(
     let held = Held.of(heap, 0, &builder.function)?
     let data = Data.new(heap)
     Rewriter.new(heap, &data).rewrite(&mut builder.function)?.drop()
-    held.hold(heap, &builder.function, .Finished, "`rewrite`")
+    held.hold(heap, &builder.function, .Finished, "`rewrite`")?
 }
 
 /// Three cases of the first word, 1 to 3, of which each tests the second for the same and then calls: with 7 from a
@@ -1028,9 +1005,8 @@ fn shown_word(heap: Heap, word: Option<u64>) -> Result<Vec<Byte>, OutOfMemory> {
         .collect(heap)
 }
 
-test "of the cases that one block stands for a debugger shows what none of them says" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "of the cases that one block stands for a debugger shows what none of them says"
+fn(heap: Heap) {
     mut function = alike_cases(heap, false)?
     let held = Held.of(heap, 0, &function)?
     for (word:, expected:) in &[(word: 2_u64, expected: Some(20_u64)), (word: 4, expected: None)] {
@@ -1041,17 +1017,13 @@ test "of the cases that one block stands for a debugger shows what none of them 
     for word in 1..=3_u64 {
         assert(trace(heap, &function, &[word, word])?.shown == shown_word(heap, None)?)
     }
-    Ok(())
 }
 
-test "what one case holds for true is not taken for true in another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what one case holds for true is not taken for true in another" fn(heap: Heap) {
     mut function = alike_cases(heap, true)?
     // The other two are joined.
     assert(Searcher.new(heap).join(&mut function)?)
     // A run asserts what it is held to on its way.
     let run = trace(heap, &function, &[2, 9])?
     assert(run.ended == .Returned(Vec.from(heap, [0_u64])?))
-    Ok(())
 }

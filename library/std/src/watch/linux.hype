@@ -291,9 +291,8 @@ unsafe fn limit_addresses(bytes: u64) -> u64 {
     }
 }
 
-test "a watch for which there is no memory is an error, and leaves no file open" fn{Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a watch for which there is no memory is an error, and leaves no file open"
+fn{Usage}(heap: Heap) {
     unsafe {
         // The stack has grown by then, as it cannot while there are no addresses.
         let stack = Array<u8, 0x2_0000>.filled(1)
@@ -323,5 +322,4 @@ test "a watch for which there is no memory is an error, and leaves no file open"
         Usage.limit_heap(!0_u64)
         end(start(heap, &folder) catch why { panic("${why}") })
     }
-    Ok(())
 }

@@ -205,9 +205,7 @@ fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Result<Care
     Ok(Caret(start: before, end: before + narrow(heap, &units[start..end])?.len()))
 }
 
-test "a caret is the part that is chosen for, or the cursor" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a caret is the part that is chosen for, or the cursor" fn(heap: Heap) {
     // `ね`, `ん` and `a`: 3 bytes, 3 and 1.
     let units = [0x306d_u16, 0x3093, 0x61]
     assert(caret_in(heap, &units, &[0_u8, 0, 0], 1)? == Caret(start: 3, end: 3))
@@ -215,10 +213,9 @@ test "a caret is the part that is chosen for, or the cursor" fn(
     assert(caret_in(heap, &units, &[2_u8, 1, 1], 0)? == Caret(start: 3, end: 7))
     assert(caret_in(heap, &units, &[3_u8, 2, 2], 3)? == Caret(start: 0, end: 3))
     assert(caret_in(heap, &units, &[], -1)? == Caret(start: 0, end: 0))
-    Ok(())
 }
 
-test "a text area is the caret in whole pixels, all of it" {
+test "a text area is the caret in whole pixels, all of it" fn() {
     let area = TextArea(
         place: Place(x: 10.75, y: 20.0),
         size: Points(width: 1.25, height: 16.0),

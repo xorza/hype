@@ -161,7 +161,7 @@ fn within(home: Home, reach: Reach) -> Variable {
     Variable(instance:, call: None, named:, size: 24, reach:, home: Some(home))
 }
 
-test "a write to a slot is told of the bytes of a variable that it writes" {
+test "a write to a slot is told of the bytes of a variable that it writes" fn() {
     let slot = Id<Slot>.new(1)
     let variable = within(Home(base: .Slot(slot), offset: 8), .Own)
     let value = Shown.Value(ValueId.new(5))
@@ -191,7 +191,7 @@ test "a write to a slot is told of the bytes of a variable that it writes" {
     assert(through.in_slot(slot, Bytes(offset: 16, size: 8), value) is None)
 }
 
-test "a variable is in the slot its address is known to be in" {
+test "a variable is in the slot its address is known to be in" fn() {
     let from = Home(base: .Value(ValueId.new(3)), offset: 0)
     let slot = Id<Slot>.new(1)
     let through = within(from, .Through(16)).reached(slot, 8)

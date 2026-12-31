@@ -239,7 +239,7 @@ fn dot_of(name: &Str) -> Option<usize> {
     if at == 0 { None } else { Some(at) }
 }
 
-test "a path is shown with one separator" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path is shown with one separator" fn(heap: Heap) {
     let paths = [
         (path: "", shown: ""),
         (path: "a/b", shown: "a/b"),
@@ -252,10 +252,9 @@ test "a path is shown with one separator" fn(heap: Heap) -> Result<(), OutOfMemo
         let shown = if target.os == .Windows { one.shown } else { one.path }
         assert(slashed(heap, one.path)?.as_str() == shown)
     }
-    Ok(())
 }
 
-test "a path is inside of the folder it starts with" {
+test "a path is inside of the folder it starts with" fn() {
     let is_windows = target.os == .Windows
     let paths = [
         (folder: "/w", path: "/w/a", is_inside: true),

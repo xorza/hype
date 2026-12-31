@@ -24,7 +24,7 @@ local fn find(text: &Str, name: &Str, into: &mut Addresses) {
     }
 }
 
-test "a name is found in the lines that have it" {
+test "a name is found in the lines that have it" fn() {
     let three = Ip.parse("::3") catch _ { panic("an address") }
     let text =
         "# 10.0.0.1 one\n10.0.0.2\tone  two # three\n\nno address one\n::3 TWO. two\n10.0.0.4 twofold"

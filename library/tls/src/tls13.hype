@@ -173,9 +173,7 @@ comptime CLIENT_CONSTANT = "TLS 1.3, client CertificateVerify\0"
 comptime VERIFY_SPACES = 64_usize
 comptime MAX_VERIFY_MSG = VERIFY_SPACES + CLIENT_CONSTANT.len() + OUTPUT_MAX
 
-test "a record opens to its text, with its padding off, and only by its number" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a record opens to its text, with its padding off, and only by its number" fn(heap: Heap) {
     for suite in &TLS13_CIPHER_SUITES {
         let key = |mut key: AeadKey| {
             key.as_mut_slice()[0] = 7
@@ -199,12 +197,10 @@ test "a record opens to its text, with its padding off, and only by its number" 
         assert(&payload[span.start..span.end] == &[1, 2, 3, 0, 0])
         assert(opener.decrypt(&mut Array<u8, 15>.filled(0), 0) is Err(.DecryptError))
     }
-    Ok(())
 }
 
-test "the type of a record is its last byte that is not zero, and its text is no longer than one may be" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the type of a record is its last byte that is not zero, and its text is no longer than one may be"
+fn(heap: Heap) {
     let read = |payload: &[u8]| into_tls13_unpadded_message(payload)
     let span = read(&[9, 0, 23, 0, 0, 0]) catch _ { panic("it is right") }
     assert(span.typ == .ApplicationData)
@@ -219,10 +215,9 @@ test "the type of a record is its last byte that is not zero, and its text is no
     assert(span.end == MAX_FRAGMENT_LEN)
     let over = Vec.filled(heap, MAX_FRAGMENT_LEN + 2, 23_u8)?
     assert(read(&over) is Err(.PeerSentOversizedRecord))
-    Ok(())
 }
 
-test "what a side signs is 64 spaces, its name, a zero and the hash" {
+test "what a side signs is 64 spaces, its name, a zero and the hash" fn() {
     mut hash = Output.zeros(32)
     hash.as_mut_slice()[0] = 1
     let message = construct_server_verify_message(&hash)

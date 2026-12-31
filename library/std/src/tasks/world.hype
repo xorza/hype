@@ -215,9 +215,7 @@ fn order_of_five{Random, Tasks}(heap: Heap) -> Result<u32, OutOfMemory> {
 @when(test)
 comptime HOUR: Duration = Duration.from_s(3_600)
 
-test "chance brings every order of five tasks, and one seed one of them" fn{Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "chance brings every order of five tasks, and one seed one of them" fn{Tasks}(heap: Heap) {
     mut seen = OrderedMap<u32, u32>.new(heap)
     for seed in 0..2000_u64 {
         with Random = SeededRandom.new(seed) { seen.insert(order_of_five(heap)?, 0)? }
@@ -227,10 +225,7 @@ test "chance brings every order of five tasks, and one seed one of them" fn{Task
         let first = order_of_five(heap)?
         with Random = SeededRandom.new(7) { assert(order_of_five(heap)? == first) }
     }
-    with Random = HandedRandom.new(&[]) {
-        assert(order_of_five(heap)? == 12345)
-    }
-    Ok(())
+    with Random = HandedRandom.new(&[]) { assert(order_of_five(heap)? == 12345) }
 }
 
 @when(test)
@@ -242,9 +237,8 @@ async fn hour{Tasks}(world: &World) -> i64 {
     }
 }
 
-test "the clock of a world starts in 2000, and one run goes on after another" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the clock of a world starts in 2000, and one run goes on after another"
+fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
         // 10957 days after the start of 1970.
@@ -257,7 +251,6 @@ test "the clock of a world starts in 2000, and one run goes on after another" fn
         assert(Clock.time() == Time.from_unix(10_957 * 86_400 + 2 * 3_600, 0))
     }
     assert(world.run(async || 7_u8) == 7)
-    Ok(())
 }
 
 /// Adds 1 to `sum` in two parts, between which it puts a value where there is room.
@@ -282,7 +275,7 @@ fn sum_of_two{Random, Tasks}(heap: Heap) -> Result<u32, OutOfMemory> {
     Ok(sum.load())
 }
 
-test "a turn may end where nothing waits" fn{Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
+test "a turn may end where nothing waits" fn{Tasks}(heap: Heap) {
     with Random = HandedRandom.new(&[]) {
         assert(sum_of_two(heap)? == 2)
     }
@@ -292,10 +285,9 @@ test "a turn may end where nothing waits" fn{Tasks}(heap: Heap) -> Result<(), Ou
     }
     // A turn has one operation in one of 8, and then the other task is next in one of 2.
     assert(lost == 4)
-    Ok(())
 }
 
-test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
+test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let long = Duration.from_s(7_200)
     let result: Result<(), WaitError> = world.run(async || {
@@ -305,15 +297,10 @@ test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) -> Result<(), 
         }).await()
     })
     assert(result is Err(.TimedOut))
-    with Clock = world.clock() {
-        assert(Clock.now() == Instant(ns: HOUR.ns))
-    }
-    Ok(())
+    with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
 }
 
-test "what has no time goes on until it waits" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what has no time goes on until it waits" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let none = Duration(ns: 0)
     let channel = Channel<u32>.new(heap, 1)?
@@ -342,7 +329,6 @@ test "what has no time goes on until it waits" fn{Random, Tasks}(
     )
     assert(counts.taken == 5000)
     assert(counts.late == 100)
-    Ok(())
 }
 
 /// Who listens for a request to stop is asked through a channel.
@@ -362,9 +348,8 @@ impl Signals for Asked {
     fn end(self: &Self, _number: usize) { }
 }
 
-test "a test asks a task of a world to stop, and what blocks runs in it" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a test asks a task of a world to stop, and what blocks runs in it"
+fn{Random, Tasks}(heap: Heap) {
     let requests = Channel<()>.new(heap, 1)?
     with Signals = Asked(requests: &requests) {
         let (left:, right:) = World.new(heap, Weather.USUAL).run(async || {
@@ -386,21 +371,15 @@ test "a test asks a task of a world to stop, and what blocks runs in it" fn{Rand
         assert(left)
         assert(right == 10)
     }
-    Ok(())
 }
 
 @cases(100)
-test "a sleep in a stopped task gives others their turns" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
-    never_waits(heap)
+test "a sleep in a stopped task gives others their turns" fn{Random, Tasks}(heap: Heap) {
+    never_waits(heap)?
 }
 
-test "and does where chance picks the first" fn{Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
-    with Random = HandedRandom.new(&[]) {
-        never_waits(heap)?
-    }
-    Ok(())
+test "and does where chance picks the first" fn{Tasks}(heap: Heap) {
+    with Random = HandedRandom.new(&[]) { never_waits(heap)? }
 }
 
 /// Has a task that was stopped sleep again and again, until another says that it may end.
@@ -434,9 +413,8 @@ fn never_waits{Random, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
 }
 
 @cases(1000)
-test "of a timeout in another the first whose time is up ends the job" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "of a timeout in another the first whose time is up ends the job"
+fn{Random, Tasks}(heap: Heap) {
     // No two of them are up at one time.
     let outer = Random.below(20_u32) * 3
     let inner = Random.below(20_u32) * 3 + 1
@@ -466,5 +444,4 @@ test "of a timeout in another the first whose time is up ends the job" fn{Random
             ).await(),
         )
     assert(ended_by == min(outer, min(inner, job)))
-    Ok(())
 }

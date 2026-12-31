@@ -45,12 +45,12 @@ fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) -> Result<(), OutOf
     bench.move().run(|| jpeg.read(heap, &turned, ReadLimits()) catch _ { panic("it was written") })
 }
 
-bench "a JPEG is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_jpeg(heap, bench.move(), false)
+bench "a JPEG is read" fn(heap: Heap, bench: Bench) {
+    read_jpeg(heap, bench.move(), false)?
 }
 
-bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_jpeg(heap, bench.move(), true)
+bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) {
+    read_jpeg(heap, bench.move(), true)?
 }
 
 fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) -> Result<(), OutOfMemory> {
@@ -64,10 +64,10 @@ fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) -> Result<(), OutOfM
     bench.move().run(|| png.read(heap, &file, ReadLimits()) catch _ { panic("it was written") })
 }
 
-bench "a PNG is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_png(heap, bench.move(), false)
+bench "a PNG is read" fn(heap: Heap, bench: Bench) {
+    read_png(heap, bench.move(), false)?
 }
 
-bench "a PNG on its side is read" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_png(heap, bench.move(), true)
+bench "a PNG on its side is read" fn(heap: Heap, bench: Bench) {
+    read_png(heap, bench.move(), true)?
 }

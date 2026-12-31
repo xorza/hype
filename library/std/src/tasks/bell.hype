@@ -57,7 +57,7 @@ pub async unsafe fn wait_outside(
     }
 }
 
-test "what was rung goes before a stop, and a task that waits is called" {
+test "what was rung goes before a stop, and a task that waits is called" fn() {
     unsafe {
         mut task = Task.new(dangling(), dangling(), Erased.new(""), Some(dangling()), 0)
         let at: *mut Task = &mut task

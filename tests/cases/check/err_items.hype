@@ -14,7 +14,7 @@ effect Clock { fn now(self: &Self) -> u64 }
 
 impl Shape { }
 
-test "marked" { }
+test "marked" fn() { }
 
 fn effects{Clock}() { }
 

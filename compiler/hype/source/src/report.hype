@@ -104,7 +104,7 @@ impl Report {
     }
 }
 
-test "errors are in the order of their places" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "errors are in the order of their places" fn(heap: Heap) {
     mut report = Report.new(heap)
     let first = report.file(file_of(heap, "a", "xyz")?)?
     let second = report.file(file_of(heap, "b", "xyz")?)?
@@ -127,22 +127,16 @@ test "errors are in the order of their places" fn(heap: Heap) -> Result<(), OutO
         order.append(error.message.as_str())?
     }
     assert(order.as_str() == "-012345")
-    Ok(())
 }
 
-test "a file of which the name alone is known prints with its message" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a file of which the name alone is known prints with its message" fn(heap: Heap) {
     let report = Report.of_path(heap, String.from(heap, "a/b")?, String.from(heap, "it is gone")?)?
     mut out = String.new(heap)
     report.render(Page(), &mut out)?
     assert(out.as_str() == "a/b: error: it is gone\n")
-    Ok(())
 }
 
-test "an error about no file, or about another, is told of the file it is shown in" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an error about no file, or about another, is told of the file it is shown in" fn(heap: Heap) {
     let shown = |report: Report| -> Result<String, OutOfMemory> {
         mut out = String.new(heap)
         report.render(Page(), &mut out)?
@@ -162,5 +156,4 @@ test "an error about no file, or about another, is told of the file it is shown 
     assert(shown(of_it.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: gone\n")
     let of_other = Report.of_path(heap, text("q")?, text("gone")?)?
     assert(shown(of_other.move().told_of(heap, text("p")?)?)?.as_str() == "p: error: q: gone\n")
-    Ok(())
 }

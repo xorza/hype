@@ -123,9 +123,7 @@ fn pressed(button: Button, is_down: bool, modifiers: Modifiers) -> Event {
     Event.Pressed(window: id(1), button:, is_down:, modifiers:)
 }
 
-test "a window is told of each new place, and of the buttons that it was told of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
     mut mouse = Mouse.new(heap)
     mut events = EventQueue.new(heap)
     let place = Place(x: 1.0, y: 2.0)
@@ -159,5 +157,4 @@ test "a window is told of each new place, and of the buttons that it was told of
         assert(events.pop().as_ref() == Some(event))
     }
     assert(events.is_empty())
-    Ok(())
 }

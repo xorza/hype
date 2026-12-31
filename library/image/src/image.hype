@@ -124,7 +124,7 @@ pub fn of_wide(sample: u16) -> u8 {
     u8.wrapping_from((u32.from(sample) + 128) / 257)
 }
 
-test "16 bits become the nearest of 8" {
+test "16 bits become the nearest of 8" fn() {
     for (wide:, narrow:) in &[
         (wide: 0_u16, narrow: 0_u8),
         // 128 / 257 is under a half, and 129 / 257 over it.
@@ -139,7 +139,7 @@ test "16 bits become the nearest of 8" {
     }
 }
 
-test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
     for (channels:, samples:, wanted:) in &[
         (
             channels: Channels.Gray,
@@ -173,5 +173,4 @@ test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) -> Result<
             assert(image.samples() is Samples.Bits8(bytes) && bytes.as_slice() == wanted.as_slice())
         }
     }
-    Ok(())
 }

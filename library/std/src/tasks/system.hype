@@ -258,7 +258,7 @@ fn after(now: i64, time: Duration) -> i64 {
     now + min(max(time.ns, 0), NEVER - 1 - now)
 }
 
-test "a time that has passed is up at once, and the longest never comes" {
+test "a time that has passed is up at once, and the longest never comes" fn() {
     let time = |ns: i64| Duration(ns:)
     assert(after(7, time(-1)) == 7)
     assert(after(7, time(0)) == 7)
@@ -281,11 +281,9 @@ test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}
     assert(shortest < Duration.from_ms(8))
 }
 
-test "items that come one at a time are run at once" async fn{Clock, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap: Heap) {
     if unsafe { threads.processors() } == 1 {
-        return Ok(())
+        return
     }
     let running = Atomic<u32>.new(0)
     mut left = 2_u32
@@ -310,7 +308,6 @@ test "items that come one at a time are run at once" async fn{Clock, Tasks}(
         },
     ).await()?
     assert(running.load() == 2)
-    Ok(())
 }
 
 test "the task of `main` is told from every other" async fn{Tasks}() {

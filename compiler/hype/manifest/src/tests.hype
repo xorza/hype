@@ -55,7 +55,7 @@ fn release(heap: Heap, folder: &Str, at: At) -> Result<Source, OutOfMemory> {
     )
 }
 
-test "an entry names a release of a repository" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an entry names a release of a repository" fn(heap: Heap) {
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(COMMIT) else { panic("a commit") }
     let entry = String.from(
@@ -90,12 +90,9 @@ test "an entry names a release of a repository" fn(heap: Heap) -> Result<(), Out
     assert(String.from(heap, At.Tag(version))?.as_str() == "v1.4.0")
     assert(String.from(heap, At.Commit(commit))?.as_str() == COMMIT)
     assert(At.Commit(commit).shown(heap)?.as_str() == "da39a3ee5e6b")
-    Ok(())
 }
 
-test "the address of a repository is one that no program takes for an option" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the address of a repository is one that no program takes for an option" fn(heap: Heap) {
     for (address:, is_taken:) in &[
         (address: "ssh://git@example.org/json", is_taken: true),
         (address: "ssh://[::1]/json", is_taken: true),
@@ -121,10 +118,9 @@ test "the address of a repository is one that no program takes for an option" fn
             assert(repository.as_str() == *address)
         }
     }
-    Ok(())
 }
 
-test "each wrong field of a release is an error" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each wrong field of a release is an error" fn(heap: Heap) {
     let tag = "at: Tag(\"v1.4.0\")"
     let git = "url: \"https://x.org/json\""
     let name = "name: \"mona.json\""
@@ -217,17 +213,15 @@ test "each wrong field of a release is an error" fn(heap: Heap) -> Result<(), Ou
         let (errors:, ..) = read(heap, &lines)?
         assert(errors.as_slice() == &[*error])
     }
-    Ok(())
 }
 
-test "a version is three numbers" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
         let lines = String.from(heap, "version: ${*value}")?
         let (errors:, ..) = read(heap, &lines)?
         let at = Span.new(17, 17 + value.len())
         assert(errors.as_slice() == &[.Expected(form: .Version, at:)])
     }
-    Ok(())
 }
 
 /// The workspace that the file `text` states, and what is wrong with it.
@@ -244,7 +238,7 @@ fn read_workspace(
     Ok((workspace: workspace.move(), errors: errors.move()))
 }
 
-test "a workspace has the pins of its members" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a workspace has the pins of its members" fn(heap: Heap) {
     let text = "Workspace(members: (a: \"a\", here: \".\"), pins: (json: Path(\"../json\")))"
     mut symbols = StrInterner.new(heap)
     let (workspace:, ..) = read_workspace(heap, text, &mut symbols)?
@@ -288,12 +282,9 @@ test "a workspace has the pins of its members" fn(heap: Heap) -> Result<(), OutO
     let (errors:, ..) = read(heap, "pins: (json: Workspace)")?
     let at = Span.new(21, 30)
     assert(errors.as_slice() == &[.Expected(form: .Source, at:)])
-    Ok(())
 }
 
-test "a member takes another by the name that the workspace has for it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a member takes another by the name that the workspace has for it" fn(heap: Heap) {
     let text = "Workspace(members: (a: \"in/a\", b: \"in/b\"), dependencies: (c: Path(\"../c\")))"
     mut symbols = StrInterner.new(heap)
     let (workspace:, ..) = read_workspace(heap, text, &mut symbols)?
@@ -316,12 +307,9 @@ test "a member takes another by the name that the workspace has for it" fn(
         assert(dependencies[nth].source == .Folder(String.from(heap, *path)?))
         assert(dependencies[nth].stated_by == *stated_by)
     }
-    Ok(())
 }
 
-test "a workspace has one name for a folder that every system has" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a workspace has one name for a folder that every system has" fn(heap: Heap) {
     let wrong = |start: usize, end: usize| {
         ManifestError.Expected(form: .Member, at: Span.new(start, end))
     }
@@ -351,7 +339,6 @@ test "a workspace has one name for a folder that every system has" fn(
         let (errors:, ..) = read_workspace(heap, *text, &mut symbols)?
         assert(errors.as_slice() == &[*error])
     }
-    Ok(())
 }
 
 /// Each error of the file `text` as it is told, after what it is at.
@@ -367,9 +354,7 @@ fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> Result<String, OutO
     Ok(told.move())
 }
 
-test "a package says that it opens windows, or it does not" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a package says that it opens windows, or it does not" fn(heap: Heap) {
     for (lines:, is_windowed:) in &[
         (lines: "version: \"1.0.0\"", is_windowed: false),
         (lines: "windowed: false", is_windowed: false),
@@ -381,12 +366,9 @@ test "a package says that it opens windows, or it does not" fn(
         assert(errors.is_empty())
         assert(manifest.as_ref() is Some(manifest) && manifest.is_windowed() == *is_windowed)
     }
-    Ok(())
 }
 
-test "a package says the first macOS it runs on, or none" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a package says the first macOS it runs on, or none" fn(heap: Heap) {
     for (lines:, macos:) in &[
         (lines: "version: \"1.0.0\"", macos: None),
         (lines: "macos: 13", macos: Some(13_u16)),
@@ -397,7 +379,6 @@ test "a package says the first macOS it runs on, or none" fn(
         assert(errors.is_empty())
         assert(manifest.as_ref() is Some(manifest) && manifest.macos() == *macos)
     }
-    Ok(())
 }
 
 /// What is told of `text`, which is no package.
@@ -413,7 +394,7 @@ fn told_of_none(
     told(heap, text, &errors)
 }
 
-test "each error says what is written there" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each error says what is written there" fn(heap: Heap) {
     let of_workspaces = [
         "Workspace(title: 1)",
         "Package(name: \"a.b\")",
@@ -560,5 +541,4 @@ test "each error says what is written there" fn(heap: Heap) -> Result<(), OutOfM
 
     "
     assert(said.as_str() == expected)
-    Ok(())
 }

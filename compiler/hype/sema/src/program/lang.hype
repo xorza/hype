@@ -236,7 +236,7 @@ impl LangMarker {
     }
 }
 
-test "a piece stands where its variant does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a piece stands where its variant does" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)?
     let variants = shapes.variants(.Piece)
     assert(variants.len() == 11)
@@ -247,15 +247,13 @@ test "a piece stands where its variant does" fn(heap: Heap) -> Result<(), OutOfM
     assert(PieceKind.F16.number(&shapes) == Some(.Float(.F32)))
     assert(PieceKind.F32.number(&shapes) == Some(.Float(.F32)))
     assert(PieceKind.Text.number(&shapes) is None)
-    Ok(())
 }
 
-test "a definition tells which lang item it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a definition tells which lang item it is" fn(heap: Heap) {
     mut items = LangItems.new(heap)?
     assert(items.get(.Copy) is None)
     items.set(.Copy, Id.new(7))?
     assert(items.get(.Copy) == Some(Id.new(7)))
     assert(items.item_of(Id.new(7)) == Some(.Copy))
     assert(items.item_of(Id.new(8)) is None)
-    Ok(())
 }

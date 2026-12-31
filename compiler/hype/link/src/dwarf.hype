@@ -319,9 +319,7 @@ fn line_program(object: &Object, text: usize, file: &mut File) -> Result<(), Out
     file.put_u8(DW_LNE_END_SEQUENCE)
 }
 
-test "a row is one opcode where its line and its address are near enough" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a row is one opcode where its line and its address are near enough" fn(heap: Heap) {
     mut object = Object.new(heap)
     let none = object.add_source("none.hype")?
     let main = object.add_source("main.hype")?
@@ -392,5 +390,4 @@ test "a row is one opcode where its line and its address are near enough" fn(
         DW_LNE_END_SEQUENCE,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
-    Ok(())
 }

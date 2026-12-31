@@ -429,9 +429,7 @@ fn write_with_gaps(to: i32) -> Result<(), IoError> {
     Ok(())
 }
 
-test "a write of nothing is not the end of what a child writes" fn{
-    Threads,
-}() -> Result<(), IoError> {
+test "a write of nothing is not the end of what a child writes" fn{Threads}() {
     let pipe = unsafe { new_pipe() }?
     mut into = Array<u8, 4>.filled(0)
     let (left:, right:) = Threads.join(
@@ -446,5 +444,4 @@ test "a write of nothing is not the end of what a child writes" fn{
         assert(read_pipe(pipe.from, &mut into)? == 0)
         windows.close(pipe.from)
     }
-    Ok(())
 }

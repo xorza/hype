@@ -3,9 +3,9 @@ Package(name: "hype.core")
 //- src/main.hype
 // What an executable of tests starts at: it asks for each by its name, and starts the one there is.
 
-test "first" { }
+test "first" fn() { }
 
-test "second" fn() -> Result<(), i64> { Ok(()) }
+test "second" fn() { }
 
 fn whole() -> Result<(), i64> { Ok(()) }
 
@@ -14,10 +14,10 @@ test "states no result" fn() {
     whole()?
 }
 //- src/world/map.hype
-test "third" { }
+test "third" fn() { }
 
 @when(false)
-test "off" { }
+test "off" fn() { }
 //- src/fmt.hype
 @lang(result)
 pub enum Result<T, E> { Ok(value: T), Err(error: E) }

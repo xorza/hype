@@ -118,7 +118,7 @@ impl Iv {
     }
 }
 
-test "a nonce is the IV with the number of the record in its last bytes" {
+test "a nonce is the IV with the number of the record in its last bytes" fn() {
     let iv = Iv(bytes: [0x6b, 0x26, 0x11, 0x4b, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0xdd, 0x4f])
     assert(
         iv.nonce(0xaead) ==

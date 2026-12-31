@@ -64,7 +64,7 @@ fn better(has: Option<usize>, name: &Str) -> Option<usize> {
     }
 }
 
-test "the best kind of text is taken, in whatever order they are offered" {
+test "the best kind of text is taken, in whatever order they are offered" fn() {
     assert(better(None, "image/png") == None)
     assert(better(None, "text/plain") == Some(2))
     assert(better(Some(2), "text/plain;charset=utf-8") == Some(0))

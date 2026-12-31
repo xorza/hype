@@ -243,7 +243,7 @@ fn is_zero(x: &[u8]) -> bool {
     acc == 0
 }
 
-test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) -> Result<(), OutOfMemory> {
+test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
     for (curve:, private_key:, public_key:, peer:, shared:) in &[
         (
             curve: Curve.P256,
@@ -285,10 +285,9 @@ test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) -> Result<(), 
             assert(key.ecdh(other.public_key()) is None || other.public_key().curve() == *curve)
         }
     }
-    Ok(())
 }
 
-test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) {
     mut k = Array<u8, 32>.filled(0)
     k[0] = 9
     mut u = k
@@ -307,7 +306,6 @@ test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) -> Result<(), Ou
         hex(heap, &k)?.as_str() ==
             "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51",
     )
-    Ok(())
 }
 
 test "both sides have the same secret" fn{Random}(heap: Heap) {
@@ -378,7 +376,7 @@ test "a key that is none is refused" fn{Random}(heap: Heap) {
     assert(key.ecdh(&low_order) is None)
 }
 
-bench "X25519 shares a secret" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "X25519 shares a secret" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, 32>.filled(0x5a)
-    bench.move().run(|| x25519_scalar_mult(&scalar, &scalar))
+    bench.move().run(|| x25519_scalar_mult(&scalar, &scalar))?
 }

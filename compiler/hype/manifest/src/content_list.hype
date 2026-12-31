@@ -89,9 +89,7 @@ fn file(heap: Heap, path: &Str, text: &Str) -> Result<ContentFile, OutOfMemory> 
     Ok(ContentFile(path: String.from(heap, path)?, bytes: Vec.from_slice(heap, text.as_bytes())?))
 }
 
-test "the hash of a list is of each path and what the file holds" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the hash of a list is of each path and what the file holds" fn(heap: Heap) {
     // `printf '%s  %s\n' $(printf A | sha256sum | cut -c-64) a.hype … | sha256sum`
     let both = ContentList.of(heap, &[file(heap, "src/b.hype", "B")?, file(heap, "a.hype", "A")?])?
     let stated = "h2:3e845cd7aa0f75647106a3e62ba12c3bdd08ac8e8c988f3a536884062cced45f"
@@ -106,10 +104,9 @@ test "the hash of a list is of each path and what the file holds" fn(
     for (files:, is_same:) in &others {
         assert((ContentList.of(heap, files)?.hash == both.hash) == *is_same)
     }
-    Ok(())
 }
 
-test "a list tells what a file is to hold" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list tells what a file is to hold" fn(heap: Heap) {
     let made = ContentList.of(
         heap,
         &[
@@ -137,5 +134,4 @@ test "a list tells what a file is to hold" fn(heap: Heap) -> Result<(), OutOfMem
         assert(list.has(one.path) == one.is_there)
         assert(list.holds(one.path, one.text.as_bytes()) == one.is_held)
     }
-    Ok(())
 }

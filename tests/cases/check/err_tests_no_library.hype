@@ -2,6 +2,6 @@
 Package(name: "hype.std")
 //- src/main.hype
 // A test where the package that is `std` does not say which test is run.
-test "works" { }
+test "works" fn() { }
 
-test "works too" { }
+test "works too" fn() { }

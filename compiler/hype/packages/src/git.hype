@@ -537,9 +537,7 @@ fn paths_in(heap: Heap, lines: &[(mode: &Str, path: &Str)]) -> Result<String, Re
     Ok(paths.move())
 }
 
-test "the files of a list are those of code whose names every system can have" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the files of a list are those of code whose names every system can have" fn(heap: Heap) {
     let some = [
         (mode: "100644", path: "a.hype"),
         (mode: "100644", path: "a.txt"),
@@ -557,7 +555,6 @@ test "the files of a list are those of code whose names every system can have" f
     mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())?
     bytes[15] = 0xff
     assert(listed_in(heap, &bytes) is Err(.NameNotText(shown)) && shown.as_str() == "\u{fffd}.hype")
-    Ok(())
 }
 
 /// `a.hype` and `b.hype`, whose objects are `0a` and `0b`.
@@ -570,7 +567,7 @@ fn two_listed(heap: Heap) -> Result<Vec<Listed>, OutOfMemory> {
     Ok(listed.move())
 }
 
-test "the bytes of files are parted by their sizes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the bytes of files are parted by their sizes" fn(heap: Heap) {
     let listed = two_listed(heap)?
     mut files = Vec<ContentFile>.new(heap)
     let output = "0a blob 5\nx\n0b\n\n0b blob 0\n\n"
@@ -597,12 +594,9 @@ test "the bytes of files are parted by their sizes" fn(heap: Heap) -> Result<(),
             _ => panic("${*output}"),
         }
     }
-    Ok(())
 }
 
-test "the files of a release have less than 64 MiB in all" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the files of a release have less than 64 MiB in all" fn(heap: Heap) {
     let listed = two_listed(heap)?
     for (len:, is_well:) in &[(len: 0xf_usize, is_well: true), (len: 0x10, is_well: false)] {
         mut files = Vec<ContentFile>.new(heap)
@@ -616,10 +610,9 @@ test "the files of a release have less than 64 MiB in all" fn(
             Err(_) => panic("it is as it is printed"),
         }
     }
-    Ok(())
 }
 
-test "a commit is refused by an error that names it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a commit is refused by an error that names it" fn(heap: Heap) {
     let id = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
     let commit = CommitId.new(id) else { panic("40 digits") }
     let tag = Version.of_tag("v1.0.0") else { panic("a version") }
@@ -637,5 +630,4 @@ test "a commit is refused by an error that names it" fn(heap: Heap) -> Result<()
     }
     assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits)?)
     assert(!is_refused(heap, "", &commits)?)
-    Ok(())
 }

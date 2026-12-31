@@ -173,9 +173,7 @@ fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Result<Run, 
     Ok(Run.new(start, end + 1))
 }
 
-test "the items of a trait and of an impl are in the order written" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the items of a trait and of an impl are in the order written" fn(heap: Heap) {
     mut members = Members.new(heap)
     let (a:, b:) = (a: Symbol.new(0), b: Symbol.new(1))
     let (first:, second:, third:) = (first: DefId.new(0), second: DefId.new(3), third: DefId.new(9))
@@ -195,5 +193,4 @@ test "the items of a trait and of an impl are in the order written" fn(
     assert(members.item(third, a) is None)
     assert(members.impl_item(block, a) == Some(DefId.new(6)))
     assert(members.impl_item(ImplId.new(0), a) is None)
-    Ok(())
 }

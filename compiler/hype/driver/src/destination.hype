@@ -44,7 +44,7 @@ fn place(heap: Heap, folder: &Str, name: &Str, target: Target) -> Result<String,
     join(heap, &folder, &String.from(heap, "${name}${ending}")?)
 }
 
-test "an executable goes to the folder of its target" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an executable goes to the folder of its target" fn(heap: Heap) {
     for (folder:, target:, path:) in &[
         (folder: "", target: "aarch64-linux", path: "build/aarch64-linux/game"),
         (
@@ -57,5 +57,4 @@ test "an executable goes to the folder of its target" fn(heap: Heap) -> Result<(
         let target = Target.from_name(*target) else { panic("the compiler names the target") }
         assert(place(heap, *folder, "game", target)?.as_str() == *path)
     }
-    Ok(())
 }

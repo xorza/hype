@@ -114,9 +114,8 @@ fn room_of(buffer: &mut DeframerVecBuffer, in_handshake: bool) -> Result<usize, 
     }
 }
 
-test "the room for what is received doubles where all of it was used, and has an end" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the room for what is received doubles where all of it was used, and has an end"
+fn(heap: Heap) {
     mut buffer = DeframerVecBuffer.new(heap)
     assert(room_of(&mut buffer, false)? == 4096)
     buffer.received(96)
@@ -142,12 +141,9 @@ test "the room for what is received doubles where all of it was used, and has an
     // Of a handshake that is over nothing is kept, and neither is its room.
     buffer.discard(65535)
     assert(room_of(&mut buffer, false)? == 4096)
-    Ok(())
 }
 
-test "what is left after a part was discarded moves to the front" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is left after a part was discarded moves to the front" fn(heap: Heap) {
     mut buffer = DeframerVecBuffer.new(heap)
     let room = buffer.unfilled(false)? else { panic("full") }
     (&mut room[..5]).copy_from(&[1, 2, 3, 4, 5])
@@ -159,10 +155,9 @@ test "what is left after a part was discarded moves to the front" fn(
     assert(buffer.filled_mut() == &mut [3, 4, 5])
     buffer.discard(3)
     assert(buffer.filled().is_empty())
-    Ok(())
 }
 
-test "what is discarded is no more of what was processed" {
+test "what is discarded is no more of what was processed" fn() {
     mut progress = BufferProgress.new(10)
     progress.add_processed(5)
     progress.add_discard(4)

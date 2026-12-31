@@ -147,9 +147,7 @@ impl Turn {
     }
 }
 
-test "each orientation of Exif brings the picture upright" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each orientation of Exif brings the picture upright" fn(heap: Heap) {
     // What each stands for is the F of the common picture of them, cut down to 2 by 3: it is 1 2 / 3 4 / 5 6 as it should be seen.
     for (orientation:, width:, samples:) in &[
         (orientation: 1_u8, width: 2_u32, samples: [1_u8, 2, 3, 4, 5, 6]),
@@ -223,12 +221,9 @@ test "each orientation of Exif brings the picture upright" fn(
         assert(size.width == 2)
         assert(size.height == 3)
     }
-    Ok(())
 }
 
-test "a picture of more than a block is turned, whatever a pixel has" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a picture of more than a block is turned, whatever a pixel has" fn(heap: Heap) {
     let width = SIDE + 1
     let height = SIDE * 2 + 3
     for count in 1..5_usize {
@@ -257,5 +252,4 @@ test "a picture of more than a block is turned, whatever a pixel has" fn(
             }
         }
     }
-    Ok(())
 }

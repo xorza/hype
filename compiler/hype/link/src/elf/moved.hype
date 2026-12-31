@@ -97,7 +97,7 @@ impl Moved {
     }
 }
 
-test "a word is an address, or marks 63 after it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a word is an address, or marks 63 after it" fn(heap: Heap) {
     assert(relr(heap, &[])?.is_empty())
     assert(relr(heap, &[0x1_0000])?.as_slice() == &[0x1_0000])
     // The first and the third after 0x1_0000: bits 0 and 2, then a 1 below them.
@@ -109,5 +109,4 @@ test "a word is an address, or marks 63 after it" fn(heap: Heap) -> Result<(), O
     assert(words.as_slice() == &[0x1_0000, 1 << 63 | 1, 0b11])
     // With none marked between them an address is told of by itself.
     assert(relr(heap, &[0x1_0000, last + 8])?.as_slice() == &[0x1_0000, last + 8])
-    Ok(())
 }

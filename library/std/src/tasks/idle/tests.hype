@@ -145,9 +145,7 @@ impl Workers {
 }
 
 @cases(1000)
-test "a task that is ready is seen, whatever the workers do" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: Heap) {
     let count = 1 + Random.below(8_usize)
     mut standings = Vec<Standing>.new(heap)
     mut doing = Vec<Doing>.new(heap)
@@ -170,10 +168,9 @@ test "a task that is ready is seen, whatever the workers do" fn{Random}(
             workers.make_ready()
         }
     }
-    Ok(())
 }
 
-test "a thread that the system refuses is asked for again by the next that calls" {
+test "a thread that the system refuses is asked for again by the next that calls" fn() {
     mut standings = [Standing.NotStarted, .NotStarted]
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 2) }
     for _ in 0..3_u8 {
@@ -188,7 +185,7 @@ test "a thread that the system refuses is asked for again by the next that calls
     }
 }
 
-test "the poller goes from one that waits to the next, and the last to come is called first" {
+test "the poller goes from one that waits to the next, and the last to come is called first" fn() {
     mut standings = [Standing.NotStarted, .NotStarted, .NotStarted]
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 3) }
     for nth in 1..3_usize {
@@ -222,7 +219,7 @@ test "the poller goes from one that waits to the next, and the last to come is c
     assert(idle.give_poller(2) == .Nobody)
 }
 
-test "what one of two that search leaves is not forgotten" {
+test "what one of two that search leaves is not forgotten" fn() {
     mut standings = Array<Standing, 4>.filled(.NotStarted)
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 4) }
     for nth in 1..4_usize {

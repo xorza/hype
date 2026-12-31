@@ -67,10 +67,4 @@ export comptime fn at_comptime() -> Heap { Heap(private: ()) }
 
 ## The plan
 
-1. **Every test and bench is written anew by a script that is not kept**, the programs inside the harness's texts by hand. It lands as a commit of its own. Beside taking the result away it:
-   - writes the missing `fn()`;
-   - drops an `Ok(())` at the end, and puts a `?` after any other `Result` there, of which there are some 380;
-   - names the enum of a bare `fail .Missing`, of which there are about 10.
-
-   Before and after, `hype test` and `hype bench` list the same names, and every test passes under `--rerun`.
-2. **A result and a missing `fn` are errors.** This file is deleted.
+1. **A result and a missing `fn` are errors.** This file is deleted.

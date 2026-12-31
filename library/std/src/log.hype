@@ -131,7 +131,7 @@ impl Log for NoLog {
     fn write(self: &Self, _record: &Record) { }
 }
 
-test "what matters more is the less" {
+test "what matters more is the less" fn() {
     let levels = [Level.Error, .Warn, .Info, .Debug]
     for a in 0..4_usize {
         for b in 0..4_usize {

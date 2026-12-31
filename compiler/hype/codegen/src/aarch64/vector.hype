@@ -369,7 +369,7 @@ fn encodes(op: VectorOp, lanes: Lanes, expected: u64) {
     assert(u64.from(inst.word()) == expected)
 }
 
-test "an operator is the word an assembler gives" {
+test "an operator is the word an assembler gives" fn() {
     // The words `llvm-mc` gives.
     // `add v1.16b, v0.16b, v31.16b`.
     encodes(.Add, .I8, 0x4e3f_8401)

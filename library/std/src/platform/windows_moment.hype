@@ -115,9 +115,8 @@ fn let_go_away(path: &Str) -> isize {
 @when(test)
 comptime HOLDS_MAX = 20_u32
 
-test "a file that another program holds for a moment is moved and removed" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that another program holds for a moment is moved and removed"
+fn{Fs, Threads}(heap: Heap) {
     make_empty(heap, "build/fs-held/in")?
     let (one:, other:) = (one: "build/fs-held/one", other: "build/fs-held/other")
     let inner = "build/fs-held/in/a"
@@ -145,10 +144,9 @@ test "a file that another program holds for a moment is moved and removed" fn{Fs
         }
         assert(done == Ok(()))
     }
-    Ok(())
 }
 
-test "an open file says that it is gone" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "an open file says that it is gone" fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-gone")?
     // One that is taken away by another, and one that is to go as the last lets go of it.
     touch("build/fs-gone/one", .WriteNew)?
@@ -161,12 +159,10 @@ test "an open file says that it is gone" fn{Fs}(heap: Heap) -> Result<(), IoErro
     let other = let_go_away("build/fs-gone/other")
     assert(unsafe { is_open_file_gone(other) })
     let_go(other, 0)
-    Fs.remove_all(heap, "build/fs-gone")
+    Fs.remove_all(heap, "build/fs-gone")?
 }
 
-test "a file that is held for good is neither moved nor removed" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that is held for good is neither moved nor removed" fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-kept")?
     let (one:, other:) = (one: "build/fs-kept/one", other: "build/fs-kept/other")
     for path in &[one, other] {
@@ -178,12 +174,11 @@ test "a file that is held for good is neither moved nor removed" fn{Fs}(
     assert(Fs.rename(other, one) == is_held)
     assert(Fs.remove(other) == is_held)
     let_go(file, 0)
-    Fs.remove_all(heap, "build/fs-kept")
+    Fs.remove_all(heap, "build/fs-kept")?
 }
 
-test "a file that is about to go is none, and its name is free once it is gone" fn{Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that is about to go is none, and its name is free once it is gone"
+fn{Fs, Threads}(heap: Heap) {
     make_empty(heap, "build/fs-going")?
     let (one:, other:) = (one: "build/fs-going/one", other: "build/fs-going/other")
     touch(other, .WriteNew)?
@@ -225,5 +220,5 @@ test "a file that is about to go is none, and its name is free once it is gone" 
             _ => Fs.remove(one)?,
         }
     }
-    Fs.remove_all(heap, "build/fs-going")
+    Fs.remove_all(heap, "build/fs-going")?
 }

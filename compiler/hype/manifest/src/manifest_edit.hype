@@ -128,7 +128,7 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> Result<Strin
     Ok(edited.move())
 }
 
-test "a dependency is added after the others" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a dependency is added after the others" fn(heap: Heap) {
     let texts = [
         (text: "P(name: 1)", edited: "P(name: 1,\ndependencies: (x: 1)\n)"),
         (text: "P(\n    a: 1,\n)\n", edited: "P(\n    a: 1,\ndependencies: (x: 1)\n)\n"),
@@ -145,7 +145,6 @@ test "a dependency is added after the others" fn(heap: Heap) -> Result<(), OutOf
     for one in &texts {
         assert(with_dependency(heap, one.text, "x: 1")?.as_str() == one.edited)
     }
-    Ok(())
 }
 
 /// Where the name of a dependency is, that `start` starts with.
@@ -155,7 +154,7 @@ fn name_at(text: &Str, start: &Str) -> Span {
     Span.new(start, start + 1)
 }
 
-test "a release is written over the one before" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a release is written over the one before" fn(heap: Heap) {
     let text = "
         // The game.
         P(dependencies: (
@@ -182,5 +181,4 @@ test "a release is written over the one before" fn(heap: Heap) -> Result<(), Out
     ")?
     assert(with_releases(heap, text, &moved)? == expected)
     assert(with_releases(heap, text, &[])?.as_str() == text)
-    Ok(())
 }

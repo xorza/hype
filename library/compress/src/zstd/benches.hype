@@ -36,42 +36,42 @@ fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) -> Result<(), OutO
     })
 }
 
-bench "1 MB of a log is unpacked" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    unpack(heap, bench.move(), &log_of(heap, 23_000)?)
+bench "1 MB of a log is unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), &log_of(heap, 23_000)?)?
 }
 
-bench "1 MB of grain is unpacked" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    unpack(heap, bench.move(), &grain_of(heap, 1_000_000)?)
+bench "1 MB of grain is unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), &grain_of(heap, 1_000_000)?)?
 }
 
-bench "1 MB of a log is unpacked by parts" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    unpack_by_parts(heap, bench.move(), &log_of(heap, 23_000)?)
+bench "1 MB of a log is unpacked by parts" fn(heap: Heap, bench: Bench) {
+    unpack_by_parts(heap, bench.move(), &log_of(heap, 23_000)?)?
 }
 
-bench "1 MB of grain is unpacked by parts" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    unpack_by_parts(heap, bench.move(), &grain_of(heap, 1_000_000)?)
+bench "1 MB of grain is unpacked by parts" fn(heap: Heap, bench: Bench) {
+    unpack_by_parts(heap, bench.move(), &grain_of(heap, 1_000_000)?)?
 }
 
-bench "300 bytes are unpacked" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    unpack(heap, bench.move(), &log_of(heap, 7)?)
+bench "300 bytes are unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), &log_of(heap, 7)?)?
 }
 
-bench "300 bytes are packed" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    pack(heap, bench.move(), &log_of(heap, 7)?, .Default)
+bench "300 bytes are packed" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 7)?, .Default)?
 }
 
-bench "1 MB of a log is packed, fast" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Fast)
+bench "1 MB of a log is packed, fast" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Fast)?
 }
 
-bench "1 MB of a log is packed" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Default)
+bench "1 MB of a log is packed" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Default)?
 }
 
-bench "1 MB of a log is packed, the best" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Best)
+bench "1 MB of a log is packed, the best" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000)?, .Best)?
 }
 
-bench "1 MB of grain is packed" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    pack(heap, bench.move(), &grain_of(heap, 1_000_000)?, .Default)
+bench "1 MB of grain is packed" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &grain_of(heap, 1_000_000)?, .Default)?
 }

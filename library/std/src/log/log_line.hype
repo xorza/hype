@@ -74,7 +74,7 @@ fn put(value: &dyn Show, may_have_spaces: bool, out: &mut Writer) {
     if is_plain && !is_empty { out.write("${value}") } else { out.show(&"${value}") }
 }
 
-test "a line is painted where there is color" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a line is painted where there is color" fn(heap: Heap) {
     let line = |level: Level, paint: Paint| {
         let id = (id: 7_u8)
         let fields = Named(of: &id)
@@ -95,5 +95,4 @@ test "a line is painted where there is color" fn(heap: Heap) -> Result<(), OutOf
         let told = String.from(heap, "${time} \x1b[${code}m${level}${rest}")?
         assert(line(*level, Paint(colors: .Sixteen))?.as_str() == told.as_str())
     }
-    Ok(())
 }

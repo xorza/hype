@@ -273,9 +273,7 @@ fn units_of(size: u64) -> u32 {
 
 comptime MIB = 1_048_576_u64
 
-test "a block is asked for in smaller sizes, and then as large as what is needed" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block is asked for in smaller sizes, and then as large as what is needed" fn(heap: Heap) {
     // Those that are asked for, for a thing of `size`.
     let sizes = |size: u64| -> Result<Vec<BlockSize>, OutOfMemory> {
         mut sizes = Vec<BlockSize>.new(heap)
@@ -294,10 +292,9 @@ test "a block is asked for in smaller sizes, and then as large as what is needed
     assert(over_16.as_slice() == &[shared(64), shared(32), .Alone(16 * MIB + 256)])
     assert(sizes(32 * MIB)?.as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
     assert(sizes(32 * MIB + 1)?.as_slice() == &[.Alone(32 * MIB + 256)])
-    Ok(())
 }
 
-test "one empty block is kept, until there is no memory" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "one empty block is kept, until there is no memory" fn(heap: Heap) {
     let kind = Kind.Buffers(.Gpu)
     let block = |number: u64| BlockHandles(memory: MemoryHandle(number:))
     let number_of = |handles: Option<BlockHandles>| handles.map(|handles| handles.memory.number)
@@ -323,5 +320,4 @@ test "one empty block is kept, until there is no memory" fn(heap: Heap) -> Resul
     assert(number_of(pools.take_unused()) == Some(1))
     assert(pools.take_unused() is None)
     assert(pools.take_any() is None)
-    Ok(())
 }

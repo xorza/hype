@@ -201,10 +201,9 @@ local fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
     &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
 }
 
-test "a name is cut to what a record holds" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is cut to what a record holds" fn(heap: Heap) {
     let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)?
     // Its length, its kind and its end are beside what stands before the name.
     assert(name_of_record(&name, 37).len() == RECORD_LEN_MAX - 37 - 8)
     assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
-    Ok(())
 }

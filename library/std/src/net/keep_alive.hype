@@ -46,7 +46,7 @@ fn seconds(time: Duration) -> i32 {
     i32.from(seconds)
 }
 
-test "a time is rounded up to a second" {
+test "a time is rounded up to a second" fn() {
     let cases = [
         (ns: 1_i64, seconds: 1_i32),
         (ns: 1_000_000_000, seconds: 1),

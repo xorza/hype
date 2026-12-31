@@ -113,7 +113,7 @@ pub fn is_local(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
         token_text(tokens, text, id) == "local"
 }
 
-test "a token is found by any offset in it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a token is found by any offset in it" fn(heap: Heap) {
     let text = "  ab(c"
     let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))?
     // `ab` starts at 2, `(` at 4, `c` at 5 and the end at 6.
@@ -121,5 +121,4 @@ test "a token is found by any offset in it" fn(heap: Heap) -> Result<(), OutOfMe
     for offset in 0..found.len() {
         assert(tokens.at(offset) == TokenId.new(found[offset]))
     }
-    Ok(())
 }

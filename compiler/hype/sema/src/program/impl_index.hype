@@ -165,9 +165,7 @@ impl Iterator for OfHead {
     }
 }
 
-test "an impl is found by what its type is outermost, and one for any type by each" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an impl is found by what its type is outermost, and one for any type by each" fn(heap: Heap) {
     let of = Checked.new(heap, "
         trait Named { }
         struct A { }
@@ -210,5 +208,4 @@ test "an impl is found by what its type is outermost, and one for any type by ea
         assert(blocks(every, *head)?.as_slice() == &[any[0].block])
     }
     assert(impls.rows().iter().all(|row| impls.has(row.block)))
-    Ok(())
 }

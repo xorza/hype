@@ -97,7 +97,7 @@ fn sparse(values: &[u8]) -> u64 {
     sum
 }
 
-test "each batch covers all sixteen cases" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each batch covers all sixteen cases" fn(heap: Heap) {
     for order in &[Order.Grouped, .Repeating, .Shuffled] {
         let values = input(heap, *order, 1)?
         // Each of the 16 values occurs 4,096 times. Nine reach the limit.
@@ -112,45 +112,44 @@ test "each batch covers all sixteen cases" fn(heap: Heap) -> Result<(), OutOfMem
     assert(execute(&values[..16]) == 28 * 4)
     assert(execute(&[16]) == 0)
     assert(sparse(&[16]) == 16)
-    Ok(())
 }
 
-bench "clamp grouped bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "clamp grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Grouped, 1)?
-    bench.move().run(|| clamped(&values, hidden(7)))
+    bench.move().run(|| clamped(&values, hidden(7)))?
 }
 
-bench "clamp shuffled bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "clamp shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Shuffled, 1)?
-    bench.move().run(|| clamped(&values, hidden(7)))
+    bench.move().run(|| clamped(&values, hidden(7)))?
 }
 
-bench "range grouped bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "range grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Grouped, 1)?
-    bench.move().run(|| in_range(&values))
+    bench.move().run(|| in_range(&values))?
 }
 
-bench "range shuffled bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "range shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Shuffled, 1)?
-    bench.move().run(|| in_range(&values))
+    bench.move().run(|| in_range(&values))?
 }
 
-bench "dispatch grouped bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "dispatch grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Grouped, 1)?
-    bench.move().run(|| execute(&values))
+    bench.move().run(|| execute(&values))?
 }
 
-bench "dispatch repeating bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "dispatch repeating bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Repeating, 1)?
-    bench.move().run(|| execute(&values))
+    bench.move().run(|| execute(&values))?
 }
 
-bench "dispatch shuffled bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "dispatch shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Shuffled, 1)?
-    bench.move().run(|| execute(&values))
+    bench.move().run(|| execute(&values))?
 }
 
-bench "dispatch sparse bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "dispatch sparse bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, .Shuffled, 13)?
-    bench.move().run(|| sparse(&values))
+    bench.move().run(|| sparse(&values))?
 }

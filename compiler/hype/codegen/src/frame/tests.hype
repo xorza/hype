@@ -15,7 +15,7 @@ use select.Selected
 use size.SIZE_PAST_ALL
 use x86_64.assembler.X64Assembler
 
-test "a frame is a multiple of 16 bytes up to its bound" {
+test "a frame is a multiple of 16 bytes up to its bound" fn() {
     assert(bounded(0, 0, 0) == Some(0))
     assert(bounded(1, 0, 0) == Some(16))
     assert(bounded(16, 0, 0) == Some(16))
@@ -37,7 +37,7 @@ test "a frame is a multiple of 16 bytes up to its bound" {
     assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
 }
 
-test "a value is kept in as many bytes as its class has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut plan = Plan.new(heap)
     let origin = Id<Origin>.new(0)
@@ -60,7 +60,6 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) -> Resul
     assert(frame.size == 80)
     // Past the frame, and the two words above it.
     assert(frame.spill(last) == 80 + 16 + 40)
-    Ok(())
 }
 
 /// The address of a new slot.
@@ -83,9 +82,7 @@ fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Result<Frame, OutOf
     Ok(frame.move())
 }
 
-test "what is named most for its size is near the ends of a frame" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is named most for its size is near the ends of a frame" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[])?.drop()
     mut plan = Plan.new(heap)
@@ -110,12 +107,9 @@ test "what is named most for its size is near the ends of a frame" fn(
     assert(frame.slot(Id.new(2)) == 416)
     assert(frame.slot(Id.new(3)) == 0)
     assert(frame.slot(Id.new(0)) == 8)
-    Ok(())
 }
 
-test "a load that a check or a branch does itself names its slot" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a load that a check or a branch does itself names its slot" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     let param = ValueId.new(draft.block(&[.Word])?)
     mut plan = Plan.new(heap)
@@ -138,12 +132,9 @@ test "a load that a check or a branch does itself names its slot" fn(
     assert(frame.size == 240)
     assert(frame.slot(Id.new(0)) == 0)
     assert(frame.slot(Id.new(1)) == 120)
-    Ok(())
 }
 
-test "a register of floats is saved whole, below the general ones" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a register of floats is saved whole, below the general ones" fn(heap: Heap) {
     mut function = Function.new(heap)
     function.slots.push(Slot(size: 24, align: 8))?.drop()
     mut plan = Plan.new(heap)
@@ -159,5 +150,4 @@ test "a register of floats is saved whole, below the general ones" fn(
     assert(frame.saved_float(1) == 48)
     assert(frame.saved_float_below(0) == 80 - 32)
     assert(frame.saved_float_below(1) == 80 - 48)
-    Ok(())
 }

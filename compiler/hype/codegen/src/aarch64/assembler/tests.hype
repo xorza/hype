@@ -32,9 +32,7 @@ fn holds(asm: &A64Assembler, expected: &[Inst]) {
     }
 }
 
-test "a number takes an instruction for each word that is not zero" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a number takes an instruction for each word that is not zero" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
     asm.mov_imm(X9, 0)?
     asm.mov_imm(X9, 0x1_0000)?
@@ -57,10 +55,9 @@ test "a number takes an instruction for each word that is not zero" fn(
         .Logical(op: .Orr, rd: X9, rn: ZR, mask: held(0x0000_ffff_ffff_0000)),
     ]
     holds(&asm, &expected)
-    Ok(())
 }
 
-test "an offset takes an instruction for each half" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an offset takes an instruction for each half" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
     for offset in &[0_i64, 4095, 4096, 4097, 0xff_ffff] {
         asm.address(X16, Mem(base: SP, offset: *offset))?
@@ -75,10 +72,9 @@ test "an offset takes an instruction for each half" fn(heap: Heap) -> Result<(),
         .Imm(width: .X, op: .Add, rd: X16, rn: X16, imm: 0xfff),
     ]
     holds(&asm, &expected)
-    Ok(())
 }
 
-test "an address is any distance from its base" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address is any distance from its base" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
     let past = 1_i64 << 24
     asm.address(X9, Mem(base: X0, offset: -8))?
@@ -99,7 +95,6 @@ test "an address is any distance from its base" fn(heap: Heap) -> Result<(), Out
         .AddToBase(rd: X9, rn: SP, rm: X17),
     ]
     holds(&asm, &expected)
-    Ok(())
 }
 
 /// The first two words of a function of one conditional branch over `gap` instructions, or the last two where
@@ -139,9 +134,7 @@ fn conditional(
     Ok(Some([word(at), word(at + 4)]))
 }
 
-test "a conditional branch reaches 1 MiB each way, and a far one more" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a conditional branch reaches 1 MiB each way, and a far one more" fn(heap: Heap) {
     // 19 bits with a sign: 2^18 - 1 instructions ahead, with the branch itself one of
     // them, and 2^18 back.
     let most = 1_usize << 18
@@ -156,7 +149,6 @@ test "a conditional branch reaches 1 MiB each way, and a far one more" fn(
     let over = Inst.BCond(cond: .Ne, offset: 2).word()
     assert(far(most - 1, true)? == Some([over, Inst.B(i64.from(most)).word()]))
     assert(far(most + 1, false)? == Some([over, Inst.B(-i64.from(most) - 2).word()]))
-    Ok(())
 }
 
 /// Whether `write` writes `insts`. A check branches to their end.
@@ -238,7 +230,7 @@ fn past(cond: Cond) -> Inst {
     Inst.BCond(cond:, offset: 1)
 }
 
-test "a frame writes to each page it takes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a frame writes to each page it takes" fn(heap: Heap) {
     let record = Inst.StpPre(rt: FP, rt2: LR, base: SP, offset: -16)
     let frame = Inst.Imm(width: .X, op: .Add, rd: FP, rn: SP, imm: 0)
     let down = |by: u64| Inst.Imm(width: .X, op: .Sub, rd: SP, rn: SP, imm: by)
@@ -266,12 +258,9 @@ test "a frame writes to each page it takes" fn(heap: Heap) -> Result<(), OutOfMe
     assert(is_written(heap, &insts, |asm, _| asm.enter(&saved, 4080))?)
     let insts = [record, frame, save, down(4088), touch]
     assert(is_written(heap, &insts, |asm, _| asm.enter(&saved, 4096))?)
-    Ok(())
 }
 
-test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(heap: Heap) {
     let asm = A64Assembler.new(heap)
     for (number:, is_held:) in &[
         (number: 4095_u64, is_held: true),
@@ -290,10 +279,9 @@ test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(
             assert((needs.operands[1] == .Inside) == *is_held)
         }
     }
-    Ok(())
 }
 
-test "a sum and a difference are held to their type" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a sum and a difference are held to their type" fn(heap: Heap) {
     let sum = binary(.Adds, X0, X1, X2)
     let difference = binary(.Subs, X0, X1, X2)
     let is_i8 = Inst.CmpSigned(width: .B, reg: X0)
@@ -326,12 +314,9 @@ test "a sum and a difference are held to their type" fn(heap: Heap) -> Result<()
     assert(is_operated(heap, less, &insts)?)
     let insts = [binary(.Add, X0, X1, X2), extend(.Zero, X0, X0, 8)]
     assert(is_operated(heap, operator(.AddWrapping, "u8"), &insts)?)
-    Ok(())
 }
 
-test "a product is held to its type, by its high half where 64 bits do not hold it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a product is held to its type, by its high half where 64 bits do not hold it" fn(heap: Heap) {
     let low = Inst.MulAdd(width: .W, op: .Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
     assert(is_operated(heap, operator(.MulWrapping, "u32"), &[low])?)
     let product = Inst.MulAdd(width: .X, op: .Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
@@ -351,12 +336,9 @@ test "a product is held to its type, by its high half where 64 bits do not hold 
         product,
     ]
     assert(is_operated(heap, operator(.Mul, "u64"), &unsigned)?)
-    Ok(())
 }
 
-test "a division asks for what the instruction does not tell" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a division asks for what the instruction does not tell" fn(heap: Heap) {
     let signed = binary(.Sdiv, X0, X1, X2)
     let insts = [
         // Whether the divisor is -1 and the other the least number.
@@ -375,10 +357,9 @@ test "a division asks for what the instruction does not tell" fn(
     assert(is_operated(heap, operator(.Rem, "u64"), &[unsigned(TEMP), rest])?)
     let known = Operator(op: .Div, ty: "i64", known: Some(7_u64))
     assert(is_operated(heap, known, &[signed])?)
-    Ok(())
 }
 
-test "a shift by a known number is one instruction" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a shift by a known number is one instruction" fn(heap: Heap) {
     // To the left: 64 less the count, and the last bit that stays. To the right: the count, and the last bit.
     for (ty:, by:, left:, right:) in &[
         (ty: "u8", by: 0_u64, left: (immr: 0_u64, imms: 7_u64), right: 0_u64),
@@ -404,7 +385,6 @@ test "a shift by a known number is one instruction" fn(heap: Heap) -> Result<(),
     assert(is_operated(heap, signed, &insts)?)
     let insts = [binary(.Lsl, X0, X1, X2), extend(.Zero, X0, X0, 8)]
     assert(is_operated(heap, operator(.Shl, "u8"), &insts)?)
-    Ok(())
 }
 
 /// A load and a store of a chunk, both at the same offset.
@@ -423,9 +403,7 @@ fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) -> Result<(), 
 /// The chunks of a copy: how many of 16 bytes, and the last ones by their offsets.
 struct Chunks { size: u64, wholes: u64, rest: (width: FpWidth, ats: &[u64]) }
 
-test "a rotation and a swap of bytes take the width of their number" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
     let places = [general(X1), .Const(0), .Const(0)]
     let value: ValueId = Id.new(0)
     for (width:, by:) in &[(width: TurnWidth.W32, by: 27_u64), (width: .W64, by: 59)] {
@@ -437,10 +415,9 @@ test "a rotation and a swap of bytes take the width of their number" fn(
         let inst = Inst.SwapBytes(width: *width, rd: X0, rn: X1)
         assert(is_step(heap, &[inst], .SwapBytes(width: *width, value:), Some(X0), places)?)
     }
-    Ok(())
 }
 
-test "a copy ends with one chunk" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a copy ends with one chunk" fn(heap: Heap) {
     for Chunks(size:, wholes:, rest:) in &[
         Chunks(size: 1, wholes: 0, rest: (width: .B, ats: &[0])),
         Chunks(size: 3, wholes: 0, rest: (width: .H, ats: &[0, 1])),
@@ -465,12 +442,9 @@ test "a copy ends with one chunk" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let places = [general(X0), general(X1), .Const(0)]
         assert(is_step(heap, &insts, copy, None, places)?)
     }
-    Ok(())
 }
 
-test "a long copy counts down, and its last chunk is one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a long copy counts down, and its last chunk is one" fn(heap: Heap) {
     let load = |width: FpWidth| {
         Inst.LoadFpAt(width:, rt: FP_TEMP, base: X1, index: LR, is_scaled: false)
     }
@@ -495,12 +469,9 @@ test "a long copy counts down, and its last chunk is one" fn(
         let places = [general(X0), general(X1), .Const(0)]
         assert(is_step(heap, &insts, copy, None, places)?)
     }
-    Ok(())
 }
 
-test "a copy of the frame has its address where a chunk is out of reach" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a copy of the frame has its address where a chunk is out of reach" fn(heap: Heap) {
     let width = FpWidth.Q
     let rt = FP_TEMP
     // Of 31 bytes the last chunk is 15 bytes in: 255 is as far as it reaches, and 240 a multiple of 16.
@@ -524,12 +495,9 @@ test "a copy of the frame has its address where a chunk is out of reach" fn(
     // With no such chunk it reaches 4096 bytes.
     let whole = [near[0], .StoreFp(width:, rt:, base: SP, offset: 4080)]
     assert(is_step(heap, &whole, copy(16), None, places(4080))?)
-    Ok(())
 }
 
-test "a compare and swap leaves its operands as they are" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a compare and swap leaves its operands as they are" fn(heap: Heap) {
     let zero: ValueId = Id.new(0)
     let op = Op.AtomicCompareSwap(at: zero, old: zero, new: zero)
     let places = [general(X0), general(X1), general(X2)]
@@ -539,12 +507,9 @@ test "a compare and swap leaves its operands as they are" fn(
         let insts = [mov(TEMP, X1), swap(TEMP), mov(*result, TEMP)]
         assert(is_step(heap, &insts, op, Some(*result), places)?)
     }
-    Ok(())
 }
 
-test "the processor is told that all data takes the same time" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the processor is told that all data takes the same time" fn(heap: Heap) {
     let field = |rn: Reg, immr: u64, imms: u64| {
         Inst.Bitfield(extension: .Zero, rd: X0, rn:, immr:, imms:)
     }
@@ -566,12 +531,10 @@ test "the processor is told that all data takes the same time" fn(
     let places = [general(X0), .Const(0), .Const(0)]
     assert(is_step(heap, &asked, op(.Asked), Some(X0), places)?)
     assert(is_step(heap, &with_barrier, op(.WithBarrier), Some(X0), places)?)
-    Ok(())
 }
 
-test "a fused product and a choice take the form that their result's register is an operand of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a fused product and a choice take the form that their result's register is an operand of"
+fn(heap: Heap) {
     let function = Function.new(heap)
     let (a:, b:, c:) = (a: ValueId.new(0), b: ValueId.new(1), c: ValueId.new(2))
     let reg = |number: u8| FpReg(number:)
@@ -609,5 +572,4 @@ test "a fused product and a choice take the form that their result's register is
     assert(is_step(op, 2, &[parts(bif, 2, 3, 1)])?)
     assert(is_step(op, 3, &[parts(bit, 3, 2, 1)])?)
     assert(is_step(op, 4, &[mov(4, 1), parts(bsl, 4, 2, 3)])?)
-    Ok(())
 }

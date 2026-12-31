@@ -136,9 +136,7 @@ fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) -> Result
     out.append(")")
 }
 
-test "a value takes parentheses where the parser asks for them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
     mut wrong = String.new(heap)
     for place in &PLACES {
         let (ast:, text:) = body_of(heap, *place, HOLE)?
@@ -184,5 +182,4 @@ test "a value takes parentheses where the parser asks for them" fn(
         }
     }
     assert(wrong.as_str() == "")
-    Ok(())
 }

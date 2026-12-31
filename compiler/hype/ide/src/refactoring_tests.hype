@@ -80,7 +80,7 @@ fn wrongly_offered(heap: Heap, texts: &[&Str], title: &Str) -> Result<String, Ou
 
 comptime VALUE: &Str = "Take out into a `let`"
 
-test "a value is taken out into a `let`" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is taken out into a `let`" fn(heap: Heap) {
     let cases = [
         // After what does nothing.
         (
@@ -259,12 +259,11 @@ test "a value is taken out into a `let`" fn(heap: Heap) -> Result<(), OutOfMemor
     for case in &cases {
         assert(made(heap, case.text, VALUE)?.as_str() == case.written)
     }
-    Ok(())
 }
 
 comptime FUNCTION: &Str = "Take out into a function"
 
-test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a part of a body is taken out as a function" fn(heap: Heap) {
     let cases = [
         // The type of an argument that is `I.Item` does not say what `I` is.
         (
@@ -460,9 +459,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
         // Beside a test.
         (
             text:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" { ‹let a = seen(1)›\n    seen(a).drop() }\n",
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a).drop() }\n",
             written:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         (
             text:
@@ -477,9 +476,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
         ),
         (
             text:
-                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" { ‹let a = seen(1)›\n    seen(a).drop() }\n",
+                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a).drop() }\n",
             written:
-                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when((A || B) && test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when((A || B) && test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         // Under what a method says.
         (
@@ -540,12 +539,11 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
         "comptime ON = true\nstruct Two { a: u8 }\nimpl Two { fn f(n: u8) { let x = n\n    ‹comptime for one in Self.fields { comptime if ON { seen(x).drop() } else { seen(x + n).drop() } }› } }\n",
     ]
     assert(wrongly_offered(heap, &others, FUNCTION)?.as_str() == "")
-    Ok(())
 }
 
 comptime LET: &Str = "Put the value where it is read"
 
-test "the value of a `let` is put where it is read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the value of a `let` is put where it is read" fn(heap: Heap) {
     let cases = [
         // By its name where it is declared, and where it is read.
         (
@@ -745,12 +743,11 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) -> Result<(),
         "fn f(a: u8) -> u8 {\n    let ‹b› = (a + 1 // Why.\n    )\n    b\n}\n",
     ]
     assert(wrongly_offered(heap, &others, LET)?.as_str() == "")
-    Ok(())
 }
 
 comptime CALL: &Str = "Put the body where the function is called"
 
-test "the body of a function is put where it is called" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the body of a function is put where it is called" fn(heap: Heap) {
     let cases = [
         // What is given away once is not read in each turn.
         (
@@ -1044,7 +1041,6 @@ test "the body of a function is put where it is called" fn(heap: Heap) -> Result
         "comptime ON = true\nstruct Two { a: u8 }\nimpl Two { fn g(x: u8, n: u8) { comptime for one in Self.fields { comptime if ON { seen(x).drop() } else { seen(x + n).drop() } } }\nfn f() { Self.‹g›(1, 2) } }\n",
     ]
     assert(wrongly_offered(heap, &others, CALL)?.as_str() == "")
-    Ok(())
 }
 
 comptime IF: &Str = "Write the `match` as an `if`"
@@ -1054,7 +1050,7 @@ comptime CATCH: &Str = "Write the `match` as a `catch`"
 comptime TURN: &Str = "Turn the `if` round"
 comptime JOIN: &Str = "Join the two `if`s by `&&`"
 
-test "an `if` and a `match` get another form" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an `if` and a `match` get another form" fn(heap: Heap) {
     let cases = [
         // The arm that is tested is the one that binds a name.
         (
@@ -1508,12 +1504,9 @@ test "an `if` and a `match` get another form" fn(heap: Heap) -> Result<(), OutOf
         )?.as_str() ==
             "",
     )
-    Ok(())
 }
 
-test "a name that an action wrote stands for the one it wrote" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a name that an action wrote stands for the one it wrote" fn(heap: Heap) {
     let before = TestProgram(main: "fn f(a: u8) -> u8 { a }\n").checked(heap)?
     let module = before.sources.module_of(MAIN) else { panic("it is a module") }
     mut rewrite = Rewrite.new(&before, MAIN, module)
@@ -1538,5 +1531,4 @@ test "a name that an action wrote stands for the one it wrote" fn(
         let after = TestProgram(main: *text).checked(heap)?
         assert(standing.differs_at(&after)? == *differs_at)
     }
-    Ok(())
 }

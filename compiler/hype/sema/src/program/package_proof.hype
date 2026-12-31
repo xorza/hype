@@ -186,9 +186,7 @@ fn three_packages(
     Ok((program: program.move(), near:, far: far_id))
 }
 
-test "a dependency is found right by its own check, whatever the program is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a dependency is found right by its own check, whatever the program is" fn(heap: Heap) {
     let main = "use lib.lib.near\nfn main() { near(1) }"
     let near = "use far.far.far\nexport fn near(n: i32) { far(n) }"
     let far = "export fn far(n: i32) { n.drop() }"
@@ -284,7 +282,6 @@ test "a dependency is found right by its own check, whatever the program is" fn(
             panic("${*why}:\n${rendered(&program)?}")
         }
     }
-    Ok(())
 }
 
 /// The effects that `program` is told are used, each with its package and its place.
@@ -304,9 +301,7 @@ fn used_told(heap: Heap, program: &Program) -> Result<String, OutOfMemory> {
     Ok(told.move())
 }
 
-test "a package that is taken for right uses the effects that it was found to" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a package that is taken for right uses the effects that it was found to" fn(heap: Heap) {
     let main = "use lib.lib.near\nfn main() { near() }"
     let near = "
         use far.far.Net
@@ -347,12 +342,10 @@ test "a package that is taken for right uses the effects that it was found to" f
     assert(rendered(&again)? == rendered(&program)?)
     assert(used_told(heap, &again)? == first)
     assert(proofs(&again)?.is_empty())
-    Ok(())
 }
 
-test "a package known to be right has what it starts at made where an executable of it is asked for" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a package known to be right has what it starts at made where an executable of it is asked for"
+fn(heap: Heap) {
     // Whether it is started before it is asked to be checked too, or after.
     for (starts:, checks:, starts_after:) in &[
         (starts: false, checks: false, starts_after: false),
@@ -382,12 +375,9 @@ test "a package known to be right has what it starts at made where an executable
         assert(program.is_sound())
         assert((program.entry(package) is Some(_)) == (is_started || *checks))
     }
-    Ok(())
 }
 
-test "a body that is kept is taken where each package has a name of its own" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a body that is kept is taken where each package has a name of its own" fn(heap: Heap) {
     for (other:, is_taken:) in &[
         (other: "test.other", is_taken: true),
         (other: "test.lib", is_taken: false),
@@ -401,12 +391,10 @@ test "a body that is kept is taken where each package has a name of its own" fn(
         prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))?
         assert((program.bodies.taken.get(&package) is Some(_)) == *is_taken)
     }
-    Ok(())
 }
 
-test "a dependency with a syntax error is not found right, though an editor has the rest of it checked" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a dependency with a syntax error is not found right, though an editor has the rest of it checked"
+fn(heap: Heap) {
     for (lib:, count:) in &[
         (lib: "export fn near() { }", count: 1_usize),
         (lib: "export fn near() { }\nfn far( {", count: 0),
@@ -423,5 +411,4 @@ test "a dependency with a syntax error is not found right, though an editor has 
         check(&mut program)?
         assert(proofs(&program)?.len() == *count)
     }
-    Ok(())
 }

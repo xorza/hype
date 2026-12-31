@@ -191,7 +191,7 @@ fn is_end(units: &[u16], end: &Str) -> bool {
 }
 
 /// What a command line is written of is what the library reads from it.
-test "a line is split into the arguments it is of" fn() -> Result<(), OutOfMemory> {
+test "a line is split into the arguments it is of" fn() {
     let args = [
         "",
         " ",
@@ -216,10 +216,9 @@ test "a line is split into the arguments it is of" fn() -> Result<(), OutOfMemor
             assert(bytes_at(texts.starts.add(at + 1).read()) == args[at].as_bytes())
         }
     }
-    Ok(())
 }
 
-test "a line is quoted by the rules of C" fn() -> Result<(), OutOfMemory> {
+test "a line is quoted by the rules of C" fn() {
     // The name's backslash is itself, and of an argument those before a quote are doubled.
     let args = ["a\\\"b\\", "c\\d"]
     let line = WideText.line(&Command(program: "p\\", args: &args))?
@@ -230,10 +229,9 @@ test "a line is quoted by the rules of C" fn() -> Result<(), OutOfMemory> {
         assert(unsafe { line.start.add(at).read() } == unit)
         at += 1
     }
-    Ok(())
 }
 
-test "a batch file is told by the end of its name" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a batch file is told by the end of its name" fn(heap: Heap) {
     let units = |name: &Str| Units.new(name.as_bytes()).collect(heap)
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
         assert(is_batch(&units(*name)?))
@@ -241,7 +239,6 @@ test "a batch file is told by the end of its name" fn(heap: Heap) -> Result<(), 
     for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". .", "é.ba", "😀a"] {
         assert(!is_batch(&units(*name)?))
     }
-    Ok(())
 }
 
 /// The order of two names that differ in their first byte, whatever case it is in.
@@ -250,7 +247,7 @@ fn by_first(a: &[u8], b: &[u8]) -> Ordering {
     (a[0] | 0x20).cmp(&(b[0] | 0x20))
 }
 
-test "the variables of a child are in the order of their names" fn() -> Result<(), OutOfMemory> {
+test "the variables of a child are in the order of their names" fn() {
     let vars = [
         Variable(name: "e", value: Some("")),
         Variable(name: "Z", value: Some("26")),
@@ -276,5 +273,4 @@ test "the variables of a child are in the order of their names" fn() -> Result<(
     }
     assert(name_of("=D:=D:\\x".as_bytes()) == "=D:".as_bytes())
     assert(name_of("PATH=a=b".as_bytes()) == "PATH".as_bytes())
-    Ok(())
 }

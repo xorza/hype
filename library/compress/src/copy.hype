@@ -74,7 +74,7 @@ pub fn same_len(bytes: &[u8], a: usize, b: usize, len_max: usize) -> usize {
     len
 }
 
-test "the bytes that are the same are counted up to a length" {
+test "the bytes that are the same are counted up to a length" fn() {
     mut bytes = Array<u8, 200>.filled(7)
     for differs in 0..100_usize {
         bytes[100 + differs] = 8

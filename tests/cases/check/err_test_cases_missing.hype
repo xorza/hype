@@ -6,4 +6,4 @@ Package(name: "hype.std")
 test "of a value" fn(a: u8) { }
 
 @cases(3)
-test "of nothing" { }
+test "of nothing" fn() { }

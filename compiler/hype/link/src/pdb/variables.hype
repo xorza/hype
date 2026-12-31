@@ -363,7 +363,7 @@ fn put_constant(
     Ok(())
 }
 
-test "a variable is told of by each place of each part" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a variable is told of by each place of each part" fn(heap: Heap) {
     mut object = Object.new(heap)
     add(&mut object, "main.main", &[0, 0], .OfRecord)?.drop()
     let datum = object.add_datum(&[0], 1, .ReadOnly)?
@@ -524,5 +524,4 @@ test "a variable is told of by each place of each part" fn(heap: Heap) -> Result
         0xff, 118, 0,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
-    Ok(())
 }

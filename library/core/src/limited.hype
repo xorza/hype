@@ -42,9 +42,7 @@ unsafe impl<A: Alloc> Alloc for &Limited<A> {
     }
 }
 
-test "as many bytes are given as it was made with, and again once they are back" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "as many bytes are given as it was made with, and again once they are back" fn(heap: Heap) {
     let limited = Limited.new(heap, 24)
     let first = Box.new(&limited, [1_u64, 2])?
     // 8 of the 24 are left.
@@ -57,15 +55,11 @@ test "as many bytes are given as it was made with, and again once they are back"
     assert(third[0] == 7)
     // None is left.
     assert(Box.new(&limited, 9_u8) is Err(_))
-    Ok(())
 }
 
-test "what the allocator below refuses is not taken from the limit" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what the allocator below refuses is not taken from the limit" fn(heap: Heap) {
     let below = Limited.new(heap, 4)
     let limited = Limited.new(&below, 8)
     assert(Box.new(&limited, 1_u64) is Err(_))
     assert(*Box.new(&limited, 2_u32)? == 2)
-    Ok(())
 }

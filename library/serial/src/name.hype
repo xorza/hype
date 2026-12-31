@@ -312,7 +312,7 @@ impl<N: usize> AllNames<N> {
     }
 }
 
-test "a name is spelled by its words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is spelled by its words" fn(heap: Heap) {
     let cases = [
         (name: "user_id", camel: "userId", pascal: "UserId", kebab: "user-id", snake: "user_id"),
         (
@@ -350,10 +350,9 @@ test "a name is spelled by its words" fn(heap: Heap) -> Result<(), OutOfMemory> 
             assert(spelled_len(one.name, Some(*spelling)) == spelled.len())
         }
     }
-    Ok(())
 }
 
-test "names are told apart by what they are and were" {
+test "names are told apart by what they are and were" fn() {
     let given = |own: &Str, was: &Str| Name(own:, json: own, was:, json_was: was)
     assert(given("a", "").is_it("a", .Own))
     assert(given("a", "b").is_it("b", .Own))

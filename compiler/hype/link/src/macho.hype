@@ -415,9 +415,7 @@ pub fn link{Threads}(
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move()))
 }
 
-test "the names of the imports fit the bits an import has for them" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the names of the imports fit the bits an import has for them" fn{Threads}(heap: Heap) {
     // One after a zero, with an underscore and an end.
     mut text = String.new(heap)
     for _ in 0..1_u32 << 23 {
@@ -431,12 +429,10 @@ test "the names of the imports fit the bits an import has for them" fn{Threads}(
         object.add_import(&text.as_str()[..*len], LIB_SYSTEM)?.drop()
         assert((link(heap, &object, "a", None) is Ok(_)) == *is_linked)
     }
-    Ok(())
 }
 
-test "a program says the first macOS it runs on, and no earlier one than each needs" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program says the first macOS it runs on, and no earlier one than each needs"
+fn(heap: Heap) {
     for (macos:, version:) in &[
         (macos: None, version: 0x000c_0000_u32),
         (macos: Some(11_u16), version: 0x000c_0000),
@@ -450,12 +446,9 @@ test "a program says the first macOS it runs on, and no earlier one than each ne
         assert(u32.from_le(&bytes[12..]) == *version)
         assert(u32.from_le(&bytes[16..]) == *version)
     }
-    Ok(())
 }
 
-test "the loader is told of as many segments as there are commands of one" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the loader is told of as many segments as there are commands of one" fn{Threads}(heap: Heap) {
     for (has_import:, has_address:, count:) in &[
         (has_import: false, has_address: false, count: 4_u32),
         (has_import: true, has_address: false, count: 5),
@@ -497,5 +490,4 @@ test "the loader is told of as many segments as there are commands of one" fn{Th
             assert((u32.from_le(&bytes[starts + 4 + 4 * nth..]) != 0) == is_filled)
         }
     }
-    Ok(())
 }

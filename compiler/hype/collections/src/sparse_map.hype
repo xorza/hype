@@ -125,9 +125,7 @@ fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Result<Vec<Entry<u8, char>>,
     Ok(rows.move())
 }
 
-test "a row has the value last given until it is taken out" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a row has the value last given until it is taken out" fn(heap: Heap) {
     mut map = SparseMap<u8, char>.new(heap, 5)?
     assert(map.len() == 0)
     for entry in &[of(4, 'a'), of(0, 'b'), of(2, 'c'), of(0, 'd')] {
@@ -151,10 +149,9 @@ test "a row has the value last given until it is taken out" fn(
     map.clear()
     assert(map.len() == 0)
     assert(!map.contains(Id.new(1)))
-    Ok(())
 }
 
-test "each row is asked about once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each row is asked about once" fn(heap: Heap) {
     mut map = SparseMap<u8, char>.new(heap, 6)?
     for row in 0_usize..6 {
         map.insert(Id.new(row), 'a')?
@@ -166,5 +163,4 @@ test "each row is asked about once" fn(heap: Heap) -> Result<(), OutOfMemory> {
     })?
     assert(asked.as_slice() == &[1, 1, 1, 1, 1, 1])
     assert(sorted(heap, &map)?.as_slice() == &[of(1, 'a'), of(4, 'a')])
-    Ok(())
 }

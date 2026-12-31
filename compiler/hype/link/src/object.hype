@@ -386,7 +386,7 @@ fn appended<T: Copy>(buffer: &mut Vec<T>, bytes: &[T]) -> Result<Run, OutOfMemor
     Ok(Run.new(start, buffer.len()))
 }
 
-test "room for functions is asked for once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "room for functions is asked for once" fn(heap: Heap) {
     mut object = Object.new(heap)
     object.reserve(FunctionParts(functions: 40, code: 40 * 16, returns: 40))?
     let code = object.code.as_slice().as_ptr().address()
@@ -400,5 +400,4 @@ test "room for functions is asked for once" fn(heap: Heap) -> Result<(), OutOfMe
     assert(object.code.len() == 42 * 16)
     assert(object.code.as_slice().as_ptr().address() == code)
     assert(object.returns.as_slice().as_ptr().address() == returns)
-    Ok(())
 }

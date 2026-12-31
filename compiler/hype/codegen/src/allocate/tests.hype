@@ -228,12 +228,11 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) -> Resul
     Ok(())
 }
 
-test "a plan has each value where it is read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a plan has each value where it is read" fn(heap: Heap) {
     for class in &[Class.F64, .V128] {
         is_planned_crowded<X64Assembler>(heap, *class, .X86_64, &[.Linux, .Windows])?
         is_planned_crowded<A64Assembler>(heap, *class, .Aarch64, &[.Linux, .Macos])?
     }
-    Ok(())
 }
 
 fn is_planned_crowded<M: Machine>(
@@ -264,9 +263,7 @@ fn nth_of(plan: &Plan, value: ValueId) -> usize {
     nth else { panic("each is written") }
 }
 
-test "a scratch register holds nothing over an instruction" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a scratch register holds nothing over an instruction" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[.Word, .Word])?.drop()
     let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
@@ -291,12 +288,9 @@ test "a scratch register holds nothing over an instruction" fn(
     plan.actions.insert(nth_of(&plan, sum), copy)?
     let fault: Result<(), Fault> = Err(.Misread(at: twice, value: rhs))
     assert(check(heap, &draft.function, &selected, &registers, &plan) == fault)
-    Ok(())
 }
 
-test "a function that C calls gives back each register it writes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a function that C calls gives back each register it writes" fn(heap: Heap) {
     let called = |system: Os| Setting(system:, linkage: .Extern, count: MANY)
     mut draft = Draft.new(heap)?
     draft.block(&[.V128, .V128])?.drop()
@@ -324,14 +318,11 @@ test "a function that C calls gives back each register it writes" fn(
     )
     let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(.Linux))?
     assert(plan.saved.is_empty())
-    Ok(())
 }
 
 /// `f(a, b, vector)`: `sum = a + b`, and `if a < sum { return sum } else { return b }`. The vector is
 /// read by the second block that returns.
-test "a plan is refused for the first step that brings something else" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a plan is refused for the first step that brings something else" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[.Word, .Word, .V128])?.drop()
     let (a:, b:, vector:) = (a: ValueId.new(0), b: ValueId.new(1), vector: ValueId.new(2))
@@ -385,7 +376,6 @@ test "a plan is refused for the first step that brings something else" fn(
     is_refused(&plan, .WrongClass(a))
     plan.actions[nth] = .Move(to:, from: reg_of(&plan, vector), class: .V128)
     is_refused(&plan, .WrongClass(vector))
-    Ok(())
 }
 
 /// Holds which values are in a register as the loop of a function begins, by the numbers of the registers, planned with
@@ -423,13 +413,11 @@ fn enters(heap: Heap, has_call: bool, count: usize, expected: &[usize]) -> Resul
     Ok(())
 }
 
-test "a loop begins with what it reads in a register that its calls keep" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a loop begins with what it reads in a register that its calls keep" fn(heap: Heap) {
     // Of the first 9 registers one is kept over a call, and of the first 11 three are.
     enters(heap, true, 9, &[0])?
     enters(heap, true, 11, &[0, 1, 2])?
     // Three values and the two to spare are as many as there are registers, or more.
     enters(heap, false, 5, &[2, 1, 0])?
-    enters(heap, false, 4, &[0])
+    enters(heap, false, 4, &[0])?
 }

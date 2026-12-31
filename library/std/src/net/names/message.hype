@@ -253,7 +253,7 @@ local fn answer_of(
     Ok(answer.move())
 }
 
-test "a question is written as RFC 1035 has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a question is written as RFC 1035 has it" fn(heap: Heap) {
     let asked = Question.new(heap, 0x1234, "ab.c.", .V6, false)?
     let start = [0x12_u8, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0]
     let name = [2_u8, 97, 98, 1, 99, 0, 0, 28, 0, 1]
@@ -266,12 +266,9 @@ test "a question is written as RFC 1035 has it" fn(heap: Heap) -> Result<(), Out
     assert(asked.bytes[11] == 1)
     assert(&asked.bytes.as_slice()[12..22] == &name)
     assert(&asked.bytes.as_slice()[22..] == &[0, 0, 0x29, 4, 0xd0, 0, 0, 0, 0, 0, 0])
-    Ok(())
 }
 
-test "an answer gives the addresses of its question alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an answer gives the addresses of its question alone" fn(heap: Heap) {
     for has_size in &[false, true] {
         let asked = Question.new(heap, 7, "ab.c", .V4, *has_size)?
         let sent = asked.bytes.as_slice()
@@ -322,10 +319,9 @@ test "an answer gives the addresses of its question alone" fn(
         assert(read_answer(&good, &same, &mut ips) == .Given)
         assert(ips.as_slice().len() == 4)
     }
-    Ok(())
 }
 
-test "of many addresses the first are kept" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "of many addresses the first are kept" fn(heap: Heap) {
     let asked = Question.new(heap, 7, "a", .V4, true)?
     mut answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[])?
     answer[7] = 40
@@ -338,12 +334,9 @@ test "of many addresses the first are kept" fn(heap: Heap) -> Result<(), OutOfMe
     for nth in 0..16_u8 {
         assert(ips.as_slice()[usize.from(nth)] == .V4([192, 0, 2, nth]))
     }
-    Ok(())
 }
 
-test "an address of this machine is told as one, however a server writes it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an address of this machine is told as one, however a server writes it" fn(heap: Heap) {
     let asked = Question.new(heap, 7, "ab.c", .V6, false)?
     // `::ffff:127.0.0.1`
     let record = [
@@ -354,5 +347,4 @@ test "an address of this machine is told as one, however a server writes it" fn(
     mut ips = Addresses.new()
     assert(read_answer(&answer, &asked, &mut ips) == .Given)
     assert(ips.as_slice() == &[.V4([127, 0, 0, 1])])
-    Ok(())
 }

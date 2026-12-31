@@ -52,7 +52,7 @@ pub fn error(code: i32) -> IoError {
     }
 }
 
-test "what a system says of a file has one word on each" {
+test "what a system says of a file has one word on each" fn() {
     // `ENOMEM`, `EBUSY`, `EXDEV`, `ETXTBSY` and `ENOTDIR`.
     assert(error(12) == .OutOfMemory)
     assert(error(16) == .InUse)

@@ -251,9 +251,8 @@ fn patterns_of(heap: Heap, extensions: &[&Str]) -> Result<String, OutOfMemory> {
     Ok(all.move())
 }
 
-test "extensions are patterns of Windows" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "extensions are patterns of Windows" fn(heap: Heap) {
     assert(patterns_of(heap, &[])?.as_str() == "*.*")
     assert(patterns_of(heap, &["png"])?.as_str() == "*.png")
     assert(patterns_of(heap, &["png", "jpg"])?.as_str() == "*.png;*.jpg")
-    Ok(())
 }

@@ -110,7 +110,7 @@ impl<A: Alloc> CodeLengths<A> {
     }
 }
 
-test "the codes are the shortest, up to a length" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the codes are the shortest, up to a length" fn(heap: Heap) {
     mut finder = CodeLengths.new(heap)
     mut lens = Array<u8, 6>.filled(9)
     // How many bits they take in all is the least of every choice of lengths that leaves a code for each, tried one by one.
@@ -133,5 +133,4 @@ test "the codes are the shortest, up to a length" fn(heap: Heap) -> Result<(), O
     assert(lens == [0, 1, 0, 1, 0, 0])
     finder.find(&[0, 0, 0, 0, 0, 0], 15, &mut lens)?
     assert(lens == [0, 0, 0, 0, 0, 0])
-    Ok(())
 }

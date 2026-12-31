@@ -131,7 +131,7 @@ unsafe fn text(name: *u8) -> &Str {
     }
 }
 
-test "each command of a table is the one of its name" {
+test "each command of a table is the one of its name" fn() {
     let command = |name: *u8| match unsafe { text(name) } {
         "double" => address_of(doubled),
         "halve" => address_of(halved),
@@ -142,7 +142,7 @@ test "each command of a table is the one of its name" {
     assert(unsafe { (table.halve)(20) } == 10)
 }
 
-test "a command that is not there is named" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a command that is not there is named" fn(heap: Heap) {
     let command = |name: *u8| match unsafe { text(name) } {
         "double" => address_of(doubled),
         _ => None,
@@ -152,5 +152,4 @@ test "a command that is not there is named" fn(heap: Heap) -> Result<(), OutOfMe
         Err(error) => String.from(heap, error)?,
     }
     assert(error.as_str() == "the system's Vulkan has no `halve`")
-    Ok(())
 }

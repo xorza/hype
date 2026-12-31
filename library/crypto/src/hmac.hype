@@ -94,7 +94,7 @@ impl<H: Hash> Hmac<H> {
     }
 }
 
-test "what was written to the hash before is no part of a code" {
+test "what was written to the hash before is no part of a code" fn() {
     let key = [1_u8, 2, 3]
     mut used = sha256.Digest.new()
     used.write("abc".as_bytes())

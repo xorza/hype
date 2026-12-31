@@ -110,7 +110,7 @@ test "a line after one that was torn stands on its own" fn(heap: Heap) {
     assert(writes == 6)
 }
 
-test "nothing follows a piece that could not be written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "nothing follows a piece that could not be written" fn(heap: Heap) {
     mut long = String.new(heap)
     for _ in 0..LINE_LEN {
         long.append("abc")?
@@ -124,5 +124,4 @@ test "nothing follows a piece that could not be written" fn(heap: Heap) -> Resul
     })
     assert(told == Err(.NoSpace))
     assert(writes == 1)
-    Ok(())
 }

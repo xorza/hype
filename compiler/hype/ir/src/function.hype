@@ -397,9 +397,7 @@ impl Function {
     }
 }
 
-test "a place in a slot is a slot and the constants added to it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) {
     mut function = Function.new(heap)
     let slot = function.slots.push(Slot(size: 32, align: 8))?
     let origin = Id<Origin>.new(0)
@@ -428,7 +426,6 @@ test "a place in a slot is a slot and the constants added to it" fn(
         last = next.index()
         assert((function.slot_place(next) is Some(_)) == (nth <= SUMS_MAX))
     }
-    Ok(())
 }
 
 /// The sum of two values, by their positions.

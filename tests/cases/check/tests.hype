@@ -14,7 +14,7 @@ struct SystemClock {}
 @default
 impl Clock for SystemClock { fn now(self: &Self) -> i64 { 1 } }
 
-test "returns nothing" { }
+test "returns nothing" fn() { }
 
 /// It is no item of the module's, and takes no name of one.
 test "same" fn{Clock}() { let _now = same() }
@@ -50,8 +50,8 @@ bench "ends by one too" fn(bench: Bench) {
 }
 //- src/other.hype
 // One of a kind in its module.
-test "same" { }
+test "same" fn() { }
 //- lib/package.hon
 Package(name: "corpus.lib")
 //- lib/src/main.hype
-test "of a dependency" { }
+test "of a dependency" fn() { }

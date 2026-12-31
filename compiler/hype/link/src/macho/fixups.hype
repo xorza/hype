@@ -164,7 +164,7 @@ fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> Result<File, O
     fixups(heap, object, &libraries, &segments, part, filled)
 }
 
-test "the 2049th import starts a chain of its own" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the 2049th import starts a chain of its own" fn(heap: Heap) {
     mut object = Object.new(heap)
     for nth in 0..2049_u32 {
         let name = String.from(heap, "f${nth}")?
@@ -197,12 +197,9 @@ test "the 2049th import starts a chain of its own" fn(heap: Heap) -> Result<(), 
     assert(usize.from_le(&bytes[2046 * 8..]) == 1 << 63 | 2 << 51 | 2046)
     assert(usize.from_le(&bytes[2047 * 8..]) == 1 << 63 | 2047)
     assert(usize.from_le(&bytes[2048 * 8..]) == 1 << 63 | 2048)
-    Ok(())
 }
 
-test "an address on each side of a page's end is in a chain of its own" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an address on each side of a page's end is in a chain of its own" fn(heap: Heap) {
     mut object = Object.new(heap)
     object.add_import("f", LIB_SYSTEM)?.drop()
     mut addresses = File.new(heap)
@@ -232,10 +229,9 @@ test "an address on each side of a page's end is in a chain of its own" fn(
     let none = of_two_pages(heap, &object, &[])?
     assert(u32.from_le(&none.bytes[48..]) == 0)
     assert(u32.from_le(&none.bytes[8..]) == 56)
-    Ok(())
 }
 
-test "an import's name is found by 23 bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an import's name is found by 23 bits" fn(heap: Heap) {
     mut object = Object.new(heap)
     // Behind a zero, this name's underscore and its end, the next is at 2^23 - 1.
     mut name = String.new(heap)
@@ -247,5 +243,4 @@ test "an import's name is found by 23 bits" fn(heap: Heap) -> Result<(), OutOfMe
     let file = of_two_pages(heap, &object, &[])?
     assert(u32.from_le(&file.bytes[56..]) == 1 | 1 << 9)
     assert(u32.from_le(&file.bytes[60..]) == 1 | 0x7f_ffff << 9)
-    Ok(())
 }

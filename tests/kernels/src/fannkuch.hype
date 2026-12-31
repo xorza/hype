@@ -66,13 +66,12 @@ pub fn flips_of(heap: Heap, n: usize) -> Result<Flips, OutOfMemory> {
     }
 }
 
-test "the counts are those of others" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the counts are those of others" fn(heap: Heap) {
     // As the Benchmarks Game has it of 7. Of 3, by hand: 012, 102, 021, 120, 201 and 210 take 0, 1, 0, 2, 2 and 1.
     assert(flips_of(heap, 7)? == Flips(checksum: 228, count_max: 16))
     assert(flips_of(heap, 3)? == Flips(checksum: 2, count_max: 2))
-    Ok(())
 }
 
-bench "Fannkuch of 7" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| flips_of(heap, hidden(7)))
+bench "Fannkuch of 7" fn(heap: Heap, bench: Bench) {
+    bench.move().run(|| flips_of(heap, hidden(7)))?
 }

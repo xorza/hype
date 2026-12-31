@@ -283,9 +283,7 @@ fn text_area(heap: Heap) -> Result<KeptArea, OutOfMemory> {
     Ok(KeptArea.new(heap, &area)? else { panic("no password") })
 }
 
-test "a text area is told in units, and a password not at all" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text area is told in units, and a password not at all" fn(heap: Heap) {
     let area = text_area(heap)?
     let at = Place(x: 1.0, y: 2.0)
     let size = Points(width: 3.0, height: 4.0)
@@ -332,12 +330,10 @@ test "a text area is told in units, and a password not at all" fn(
         )
         assert(KeptArea.new(heap, &hidden)? is None)
     }
-    Ok(())
 }
 
-test "what is composed takes the place of what was, and a key is the program's unless it was taken" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is composed takes the place of what was, and a key is the program's unless it was taken"
+fn(heap: Heap) {
     let id = WindowId(number: 7)
     let area = text_area(heap)?
     mut events = EventQueue.new(heap)
@@ -384,5 +380,4 @@ test "what is composed takes the place of what was, and a key is the program's u
     composition.insert("\u{7f}é", NOWHERE, None, id, &mut events)
     assert(events.pop() == Some(.Text(window: id, text: String.from(heap, "é")?)))
     assert(events.is_empty())
-    Ok(())
 }

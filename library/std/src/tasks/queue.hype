@@ -103,7 +103,7 @@ impl Queue {
     }
 }
 
-test "half of a queue leaves the task of `main`" {
+test "half of a queue leaves the task of `main`" fn() {
     unsafe {
         // No turn is taken, so a scheduler's address does as a task's number.
         let word = |nth: usize| from_address(nth) else { panic("from 1 on") }
@@ -156,9 +156,7 @@ test "half of a queue leaves the task of `main`" {
     }
 }
 
-test "what goes to another queue has a bound, and the order stays" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what goes to another queue has a bound, and the order stays" fn(heap: Heap) {
     // A half is the larger one, and at the most 128 are moved.
     for (count:, taken: moved) in &[
         (count: 1_usize, taken: 1_usize),
@@ -209,5 +207,4 @@ test "what goes to another queue has a bound, and the order stays" fn(
             assert(queue.is_empty())
         }
     }
-    Ok(())
 }

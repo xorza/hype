@@ -203,7 +203,7 @@ comptime DOT = 0x2e_u8
 comptime HYPHEN = 0x2d_u8
 comptime UNDERSCORE = 0x5f_u8
 
-test "a name is one of the domain name system's" {
+test "a name is one of the domain name system's" fn() {
     for text in &[
         "localhost",
         "LOCALHOST",
@@ -291,7 +291,7 @@ test "a name is one of the domain name system's" {
     }
 }
 
-test "a server is named by its name or its address" {
+test "a server is named by its name or its address" fn() {
     assert(ServerName.parse("Example.com.") is Ok(.DnsName(name)) && name.as_str() == "Example.com")
     assert(
         DnsName.parse("example.com") is Ok(name) &&
@@ -305,7 +305,7 @@ test "a server is named by its name or its address" {
     assert(ServerName.parse("fe80::1%1") is Err(.Character(4)))
 }
 
-test "names that are equal have one hash" {
+test "names that are equal have one hash" fn() {
     let hash_of = |name: ServerName| {
         mut hasher = Hasher.new()
         name.hash(&mut hasher)

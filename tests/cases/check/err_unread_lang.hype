@@ -41,7 +41,7 @@ trait IntoIterator {
 }
 
 @inline
-test "marker" { }
+test "marker" fn() { }
 
 @lang(iterator)
 effect Alarm { fn ring(self: &Self) }

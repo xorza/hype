@@ -691,7 +691,7 @@ comptime WAITS: &Str = "
     }
 "
 
-test "a frame holds what is there at a wait, once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a frame holds what is there at a wait, once" fn(heap: Heap) {
     let of = Checked.new(heap, WAITS)?
     let program = &of.program
     let expected = [
@@ -717,12 +717,9 @@ test "a frame holds what is there at a wait, once" fn(heap: Heap) -> Result<(), 
         }
         assert(is_found)
     }
-    Ok(())
 }
 
-test "what an awaited `dyn` runs is asked of the program, and of no dependency" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what an awaited `dyn` runs is asked of the program, and of no dependency" fn(heap: Heap) {
     let lib = "
         effect Source { async fn next(self: &Self) }
         struct Round { }
@@ -746,12 +743,9 @@ test "what an awaited `dyn` runs is asked of the program, and of no dependency" 
         )
         assert(errors.len() == *ring_count)
     }
-    Ok(())
 }
 
-test "of packages that are asked for together each has its own runs" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "of packages that are asked for together each has its own runs" fn(heap: Heap) {
     let lib = "
         export effect Source { export async fn next(self: &Self) }
         export effect Two { export async fn go(self: &Self) }
@@ -801,5 +795,4 @@ test "of packages that are asked for together each has its own runs" fn(
             assert(error is .Instance(.AsyncRing(_)))
         }
     }
-    Ok(())
 }

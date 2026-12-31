@@ -510,7 +510,7 @@ fn ended(
     }
 }
 
-test "slots past the bound stay past it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "slots past the bound stay past it" fn(heap: Heap) {
     for (sizes:, memory:) in &[
         (sizes: [1000_u64, 24, 0], memory: 1024_u64),
         (sizes: [1024, 1, 0], memory: 1025),
@@ -522,5 +522,4 @@ test "slots past the bound stay past it" fn(heap: Heap) -> Result<(), OutOfMemor
         }
         assert(Facts.of(&function).memory == *memory)
     }
-    Ok(())
 }

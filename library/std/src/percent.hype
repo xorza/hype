@@ -86,7 +86,7 @@ fn written_at(bytes: &[u8], nth: usize) -> usize {
     at
 }
 
-test "a text goes into a URL and back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text goes into a URL and back" fn(heap: Heap) {
     let cases = [
         (text: "", all: "", path: ""),
         (text: "aZ09-._~", all: "aZ09-._~", path: "aZ09-._~"),
@@ -104,7 +104,6 @@ test "a text goes into a URL and back" fn(heap: Heap) -> Result<(), OutOfMemory>
     }
     // What needs no `%` may stand as it is or not, and its digits are of either case.
     assert(read(heap, "a+b %2f%2F%41é") == Ok(String.from(heap, "a+b //Aé")?))
-    Ok(())
 }
 
 test "what stands for no text is told of by its place" fn(heap: Heap) {

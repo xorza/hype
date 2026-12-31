@@ -252,13 +252,11 @@ fn hold(heap: Heap, mut trust: Trust) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
-test "a server is trusted by the word of who is added" fn(heap: Heap) -> Result<(), OutOfMemory> {
-    hold(heap, Trust.of(Authorities.new(heap)))
+test "a server is trusted by the word of who is added" fn(heap: Heap) {
+    hold(heap, Trust.of(Authorities.new(heap)))?
 }
 
-test "a text of certificates is trusted by the system too, or none of it" fn{Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text of certificates is trusted by the system too, or none of it" fn{Usage}(heap: Heap) {
     let one = Party.new(heap, "one", 1)?
     let text = pem(heap, &authority(heap, &one, &one)?)?
     mut trust = Trust(judge: .System(heap:, extra_roots: Vec.new(heap)))
@@ -280,23 +278,17 @@ test "a text of certificates is trusted by the system too, or none of it" fn{Usa
     Usage.limit_heap(1)
     assert(trust.add_pem(many.as_str().as_bytes()) == Err(.OutOfMemory))
     assert(count(&trust) == 1)
-    Ok(())
 }
 
-test "a server is trusted by the word of who is added beside the system's" fn{Fs}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server is trusted by the word of who is added beside the system's" fn{Fs}(heap: Heap) {
     match Trust.system(heap) {
         Ok(trust) => hold(heap, trust.move())?,
         // A Linux with no list, as one in a container.
         Err(error) => assert(error == .NoAuthorities),
     }
-    Ok(())
 }
 
-test "a certificate is for whom it says, or for all where it says nothing" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a certificate is for whom it says, or for all where it says nothing" fn(heap: Heap) {
     let root = Party.new(heap, "root", 1)?
     let someone = Party.new(heap, "someone", 2)?
     let of_root = authority(heap, &root, &root)?
@@ -321,5 +313,4 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(
         let chain = Vec<PayloadU24>.from(heap, [PayloadU24.new(der.move())])?
         assert(authorities.verify_client(heap, &chain, now) == *as_client)
     }
-    Ok(())
 }

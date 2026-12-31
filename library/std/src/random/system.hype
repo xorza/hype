@@ -42,7 +42,7 @@ impl Random for SystemRandom {
     }
 }
 
-test "the system's numbers differ" {
+test "the system's numbers differ" fn() {
     // Alike once in 2^64 runs. A test's own `Random` gives the same in each.
     assert(runtime_random() != runtime_random())
 }

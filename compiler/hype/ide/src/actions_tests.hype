@@ -107,7 +107,7 @@ fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> Result<String
     Asked.new(heap, marked, shapes)?.written(heap, shapes, title)
 }
 
-test "a name that is not declared is brought in" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name that is not declared is brought in" fn(heap: Heap) {
     let shapes =
         "pub struct Shape { }\nstruct Own { }\nimpl Shape { pub fn new() -> Self { Shape() } }\n"
     let cases = [
@@ -154,12 +154,11 @@ test "a name that is not declared is brought in" fn(heap: Heap) -> Result<(), Ou
         written(heap, "fn f() { ‹far(1) }\n", shapes, "Add `use other.far.far`")?.as_str() ==
             "use other.far.far\n\nfn f() { far(1) }\n",
     )
-    Ok(())
 }
 
 comptime ARMS: &Str = "Write the arms that are left out"
 
-test "the arms that are left out are written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the arms that are left out are written" fn(heap: Heap) {
     let shapes = "
         pub enum Shape { Dot, Rect(w: u8, h: u8), Ring(of: Inner) }
         pub enum Inner { A, B }
@@ -245,10 +244,9 @@ test "the arms that are left out are written" fn(heap: Heap) -> Result<(), OutOf
             .as_str()
             .contains("Some(_) => not_implemented(),"),
     )
-    Ok(())
 }
 
-test "what else is missing is written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what else is missing is written" fn(heap: Heap) {
     let shapes = "
         use other.far
         use other.far.Wide
@@ -359,7 +357,7 @@ test "what else is missing is written" fn(heap: Heap) -> Result<(), OutOfMemory>
             written: "use shapes.{Out, put}\neffect In { }\nfn g{In, Out}() {\n    put(1)\n}\n",
         ),
         (
-            text: "use shapes.put\ntest \"a\" { ‹put(1) }\n",
+            text: "use shapes.put\ntest \"a\" fn() { ‹put(1) }\n",
             title: "Add `Out` to the effects of the test",
             written: "use shapes.{Out, put}\ntest \"a\" fn{Out}() {\n    put(1)\n}\n",
         ),
@@ -518,5 +516,4 @@ test "what else is missing is written" fn(heap: Heap) -> Result<(), OutOfMemory>
         Asked.new(heap, &marked, shapes)?.errors(heap)?.as_str() ==
             "`s` was moved, and holds no value here\n",
     )
-    Ok(())
 }

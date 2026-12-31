@@ -451,7 +451,7 @@ fn booth_w6(window: u64) -> (digit: u8, sign: u64) {
     (digit: u8.wrapping_from((d >> 1).wrapping_add(d & 1)), sign: s & 1)
 }
 
-test "the precomputed tables are the multiples of the generator" {
+test "the precomputed tables are the multiples of the generator" fn() {
     mut base = P256_GENERATOR
     for table in &P256_GENERATOR_TABLES {
         mut multiple = P256Point.infinity()
@@ -464,13 +464,13 @@ test "the precomputed tables are the multiples of the generator" {
     }
 }
 
-bench "P-256 by the generator" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "P-256 by the generator" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
-    bench.move().run(|| P256Point.scalar_base_mult(&scalar))
+    bench.move().run(|| P256Point.scalar_base_mult(&scalar))?
 }
 
-bench "P-256 by a point" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "P-256 by a point" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
     let point = P256Point.scalar_base_mult(&scalar)
-    bench.move().run(|| point.scalar_mult(&scalar))
+    bench.move().run(|| point.scalar_mult(&scalar))?
 }

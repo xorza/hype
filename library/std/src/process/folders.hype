@@ -31,9 +31,7 @@ pub fn folders_of<A: Alloc>(
     Ok(folders.move())
 }
 
-test "a list of folders is parted, but inside of quotes on Windows" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list of folders is parted, but inside of quotes on Windows" fn(heap: Heap) {
     let lists: Array<(list: &Str, part: u8, folders: &[&Str]), 6> = [
         (list: "\"C:\\a;b\";C:\\c", part: 0x3b, folders: &["C:\\a;b", "C:\\c"]),
         (list: ";C:\\é;;\"\";C:\\\"a b\"\\c;", part: 0x3b, folders: &["C:\\é", "C:\\a b\\c"]),
@@ -49,5 +47,4 @@ test "a list of folders is parted, but inside of quotes on Windows" fn(
             assert(found[at].as_str() == folders[at])
         }
     }
-    Ok(())
 }

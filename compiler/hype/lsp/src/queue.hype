@@ -87,7 +87,7 @@ fn ids(heap: Heap, questions: &[Question]) -> Result<String, OutOfMemory> {
     Ok(ids.move())
 }
 
-test "as many questions wait as are kept" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "as many questions wait as are kept" fn(heap: Heap) {
     mut queue = Queue.new(heap)
     for id in 0..QUESTION_COUNT_MAX {
         assert(queue.push(question(heap, id, None)?) is Ok(_))
@@ -101,12 +101,9 @@ test "as many questions wait as are kept" fn(heap: Heap) -> Result<(), OutOfMemo
     assert(ids(heap, &[question.move()])?.as_str() == "999 ")
     assert(queue.take()?.len() == QUESTION_COUNT_MAX)
     assert(queue.take()?.is_empty())
-    Ok(())
 }
 
-test "a question that is taken out leaves the others in their order" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a question that is taken out leaves the others in their order" fn(heap: Heap) {
     mut queue = Queue.new(heap)
     for (id:, name:) in &[
         (id: 1_usize, name: Some("a")),
@@ -123,5 +120,4 @@ test "a question that is taken out leaves the others in their order" fn(
     assert(ids(heap, &queue.end_of("a")?)?.as_str() == "1 4 ")
     assert(queue.end_of("a")?.is_empty())
     assert(ids(heap, &queue.take()?)?.as_str() == "3 5 ")
-    Ok(())
 }

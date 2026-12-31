@@ -48,9 +48,7 @@ impl<T: Copy> Index<Id<[T]>> for Slices<T> {
     }
 }
 
-test "a slice is had by its id, and a copy grows by itself" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
     mut slices = Slices<u8>.new(heap)
     let first = slices.push(&[3, 5])?
     let none = slices.push(&[])?
@@ -71,5 +69,4 @@ test "a slice is had by its id, and a copy grows by itself" fn(
     assert(&copy[last] == &[8])
     assert(slices.len() == 3)
     assert(&slices[equal] == &[3, 5])
-    Ok(())
 }

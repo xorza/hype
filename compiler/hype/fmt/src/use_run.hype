@@ -111,9 +111,7 @@ impl UseRun {
 
 comptime LINE_END: u8 = 0x0a
 
-test "a name is put where the whole text written again has it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a name is put where the whole text written again has it" fn(heap: Heap) {
     let long =
         "use a.b.{\n    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Cccccccccccccccc,\n    Ddddddddddd,\n}\nuse a.c\n"
     let texts = [
@@ -158,5 +156,4 @@ test "a name is put where the whole text written again has it" fn(
     for text in &["", "use b\nuse a\n", "use a"] {
         assert(UseRun.new(heap, "a", &Ast.parse(heap, *text)?, *text)? is None)
     }
-    Ok(())
 }

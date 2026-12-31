@@ -59,7 +59,7 @@ fn declared(program: &Program) -> Result<String, OutOfMemory> {
     Ok(out.move())
 }
 
-test "each name is declared at one place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each name is declared at one place" fn(heap: Heap) {
     let shapes = "
         pub struct Point { pub x: u8, pub y: u8 }
         impl Point {
@@ -147,7 +147,6 @@ test "each name is declared at one place" fn(heap: Heap) -> Result<(), OutOfMemo
         33: logged 33:4, Log 5:8, Log 5:8, twice 32:15,
     "
     assert(declared.as_str() == expected)
-    Ok(())
 }
 
 /// The offset in `text` of `name`, `after` bytes past the start of `part`.
@@ -155,7 +154,7 @@ fn offset_of(text: &Str, part: &Str, after: usize) -> usize {
     (text.find(part) else { panic("it is there") }) + after
 }
 
-test "a hover shows what is declared" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a hover shows what is declared" fn(heap: Heap) {
     let shapes = "
         //! Shapes.
         /// A place.
@@ -248,12 +247,9 @@ test "a hover shows what is declared" fn(heap: Heap) -> Result<(), OutOfMemory> 
     ] {
         assert(hover(&program, MAIN, offset_of(main, *part, *after))? is None)
     }
-    Ok(())
 }
 
-test "what the compiler names itself is no name of the text" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what the compiler names itself is no name of the text" fn(heap: Heap) {
     let main = "
         fn width(width: i32) -> i32 { width }
         fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
@@ -281,21 +277,17 @@ test "what the compiler names itself is no name of the text" fn(
     // One for each `let`, and none where the compiler's own bindings stand.
     let hints = "6     let kept: u8\n7     let closure: main.main.{closure#1}\n"
     assert(hinted(&program, Span.new(0, main.len()))?.as_str() == hints)
-    Ok(())
 }
 
-test "a hover takes only spaces and tabs for the depth of a line" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"
     let program = TestProgram(main: wide).checked(heap)?
     let shown = hover(&program, MAIN, offset_of(wide, "go", 0))? else { panic("`go` is a name") }
     assert(shown.text.as_str() == "```hype\nfn go(\n\u{3000}\u{3000}self: u8,\n)\n```")
-    Ok(())
 }
 
-test "a long value is not shown" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a long value is not shown" fn(heap: Heap) {
     // `"…"`, of 120 characters with its quotes, and of 121, the last of which is several bytes.
     mut whole = String.new(heap)
     for _ in 0_u8..118 {
@@ -319,10 +311,9 @@ test "a long value is not shown" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let hover = hover(&program, MAIN, at)? else { panic("${*part} is a name") }
         assert(hover.text.as_str() == String.from(heap, "```hype\n${*shown}\n```")?.as_str())
     }
-    Ok(())
 }
 
-test "a type is found behind a value" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a type is found behind a value" fn(heap: Heap) {
     let shapes =
         "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n@layout(c) pub struct Of { x: u8 }\npub unsafe extern \"c\" let held: Of\n"
     let main = "
@@ -352,10 +343,9 @@ test "a type is found behind a value" fn(heap: Heap) -> Result<(), OutOfMemory> 
         append_places(&program, &found, &mut places)?
         assert(places.as_str() == one.places)
     }
-    Ok(())
 }
 
-test "the uses in a file are those of one thing" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the uses in a file are those of one thing" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
     let main = "
         use shapes.Point
@@ -388,10 +378,9 @@ test "the uses in a file are those of one thing" fn(heap: Heap) -> Result<(), Ou
         }
         assert(places.as_str() == one.places)
     }
-    Ok(())
 }
 
-test "each name is shown as what it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each name is shown as what it is" fn(heap: Heap) {
     let shapes = "
         pub struct Point { pub x: u8, @deprecated("no") pub y: u8 }
         pub enum Shape { Dot, Line(to: u8) }
@@ -473,10 +462,9 @@ test "each name is shown as what it is" fn(heap: Heap) -> Result<(), OutOfMemory
         26: two=Function+ Two=Interface
     "
     assert(lines.as_str() == expected)
-    Ok(())
 }
 
-test "a binding with no type has a hint" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a binding with no type has a hint" fn(heap: Heap) {
     let shapes = "
         @derive(Copy)
         pub struct Point { pub x: u8 }
@@ -529,7 +517,6 @@ test "a binding with no type has a hint" fn(heap: Heap) -> Result<(), OutOfMemor
     // From a name's first letter up to another's.
     let part = Span.new(offset_of(main, "c = ", 0), offset_of(main, "e, right", 0))
     assert(hinted(&program, part)?.as_str() == "5     mut c: &Point\n7     let Point(x: d: u8\n")
-    Ok(())
 }
 
 /// The lines of the module `main` that have a hint in `within`, each up to the hint.

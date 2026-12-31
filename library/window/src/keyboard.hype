@@ -195,7 +195,7 @@ export enum KeyCode {
     Unknown(number: u32),
 }
 
-test "shortcuts are named by Latin letters and by keys that have a name" {
+test "shortcuts are named by Latin letters and by keys that have a name" fn() {
     assert(Key.Char('c').is_latin())
     assert(!Key.Char('с').is_latin())
     assert(Key.Named(.Left).is_latin())

@@ -85,7 +85,7 @@ impl Show for Time {
     }
 }
 
-test "a time and a length of time" {
+test "a time and a length of time" fn() {
     let at = |s: i64, ns: u32| Time.from_unix(s, ns)
     assert(at(5, 100) - at(3, 200) == Duration(ns: 1_999_999_900))
     assert(at(3, 200) - at(5, 100) == Duration(ns: -1_999_999_900))

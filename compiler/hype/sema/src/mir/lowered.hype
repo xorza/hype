@@ -164,7 +164,7 @@ pub enum Root {
     Closure(value: usize),
 }
 
-test "a read is found by its point and its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a read is found by its point and its place" fn(heap: Heap) {
     let place = |nth: usize| Place.whole(LocalId.new(nth))
     let at = |statement: usize| Point(block: ENTRY, statement:)
     mut builder = BodyBuilder.new(heap)?
@@ -208,5 +208,4 @@ test "a read is found by its point and its place" fn(heap: Heap) -> Result<(), O
     assert(lowered.find_read(at(5), place(1)) is None)
     let next = Point(block: BlockId.new(1), statement: 0)
     assert(lowered.find_read(next, place(1)) == Some(NodeId.new(14)))
-    Ok(())
 }

@@ -393,9 +393,7 @@ fn starts(
     Ok(starts.move())
 }
 
-test "a local holds a value where every way to a block gave it one and took none" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a local holds a value where every way to a block gave it one and took none" fn(heap: Heap) {
     let local = LocalId.new(1)
     let place = Place.whole(local)
     let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
@@ -425,12 +423,9 @@ test "a local holds a value where every way to a block gave it one and took none
     // Nothing is kept of one that is never moved.
     let of_unmoved = starts(heap, ways, &[&[give]])?
     assert(of_unmoved.as_slice() == &[None, None, None, None])
-    Ok(())
 }
 
-test "a walk gives every effect with what holds before it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a walk gives every effect with what holds before it" fn(heap: Heap) {
     let local = LocalId.new(1)
     let place = Place.whole(local)
     let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
@@ -463,5 +458,4 @@ test "a walk gives every effect with what holds before it" fn(
         assert(walk.state.get(flow.paths.of_local(local)) == *holding)
     }
     assert(walk.step(&mir)? is None)
-    Ok(())
 }

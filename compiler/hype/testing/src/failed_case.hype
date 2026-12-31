@@ -347,9 +347,7 @@ impl Script for CaseRuns {
     }
 }
 
-test "the case that fails is found, and made smaller where it fails again" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the case that fails is found, and made smaller where it fails again" fn{Threads}(heap: Heap) {
     let test = CaseTest(
         place: TestPlace(executable: "x", folder: "."),
         name: "a",
@@ -404,7 +402,6 @@ test "the case that fails is found, and made smaller where it fails again" fn{Th
         }
         children.children.lock(|children| assert(children.iter().all(|child| child.is_waited)))
     }
-    Ok(())
 }
 
 /// Each ends with its first number as its status, but that of a 3 goes on, and the system starts none of a 5.
@@ -423,12 +420,8 @@ impl Script for Statuses {
     }
 }
 
-test "what is after a try that fails is ended, and what is before it is waited for" fn{
-    Clock,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is after a try that fails is ended, and what is before it is waited for"
+fn{Clock, Threads}(heap: Heap) {
     let second = Duration.from_s(1)
     let not_run = Tried.Stopped(.NotRun(.NoSpace))
     let cases = Vec<(numbers: Vec<u64>, tried: Tried)>.from(
@@ -472,5 +465,4 @@ test "what is after a try that fails is ended, and what is before it is waited f
         assert(Clock.now() - start < second)
         children.children.lock(|children| assert(children.iter().all(|child| child.is_waited)))
     }
-    Ok(())
 }

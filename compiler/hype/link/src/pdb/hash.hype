@@ -33,7 +33,7 @@ fn of(name: &Str) -> u32 {
     hash(name.as_bytes())
 }
 
-test "a name is hashed by its words" {
+test "a name is hashed by its words" fn() {
     // `ab`: 0x6261 | 0x2020_2020 = 0x2020_6261, ^ >> 11 (0x0004_040c) = 0x2024_666d,
     // ^ >> 16 (0x2024) = 0x2024_4649.
     assert(of("ab") == 0x2024_4649)
@@ -44,7 +44,7 @@ test "a name is hashed by its words" {
     assert(of("") == of(" "))
 }
 
-test "a record is hashed by its bytes" {
+test "a record is hashed by its bytes" fn() {
     // The check value of CRC-32/JAMCRC is of a start at 0xffff_ffff, which the first four bytes
     // changed as `1234` ^ 0xffff_ffff are from here on.
     let digits = [!0x31_u8, !0x32, !0x33, !0x34, 0x35, 0x36, 0x37, 0x38, 0x39]

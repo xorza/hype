@@ -143,7 +143,7 @@ fn patches(
     }
 }
 
-test "a call reaches 128 MiB each way" {
+test "a call reaches 128 MiB each way" fn() {
     let place = 0x1000_0000_usize
     let cases = [
         (target: place, patched: Some(BL)),
@@ -159,7 +159,7 @@ test "a call reaches 128 MiB each way" {
     patches(.Call26, BL, place, &cases)
 }
 
-test "a page address reaches 4 GiB each way" {
+test "a page address reaches 4 GiB each way" fn() {
     let cases = [
         // Inside the page of the instruction the distance is no page.
         (target: 0x2_0000_0000_usize, patched: Some(ADRP)),
@@ -178,7 +178,7 @@ test "a page address reaches 4 GiB each way" {
     patches(.AdrPage21, ADRP, 0x2_0000_0abc, &cases)
 }
 
-test "the place in a page always fits" {
+test "the place in a page always fits" fn() {
     let cases = [
         (target: 0x41_0000_usize, patched: Some(ADD)),
         (target: 0x41_0001, patched: Some(ADD | 1 << 10)),
@@ -187,7 +187,7 @@ test "the place in a page always fits" {
     patches(.AddLo12, ADD, 0x40_0000, &cases)
 }
 
-test "a distance from the next instruction reaches 2 GiB each way" {
+test "a distance from the next instruction reaches 2 GiB each way" fn() {
     // At an odd place, as an instruction of x86-64 may be.
     let place = 0x1_0000_0001_usize
     let next = place + 4

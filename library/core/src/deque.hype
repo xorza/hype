@@ -316,9 +316,8 @@ impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
     }
 }
 
-test "a deque that is told how many come has room for them, in the order they were in" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a deque that is told how many come has room for them, in the order they were in"
+fn(heap: Heap) {
     mut deque = Deque<u32>.new(heap)
     // The first stands at the third place of four, so what follows goes round.
     for value in 0..4_u32 {
@@ -342,5 +341,4 @@ test "a deque that is told how many come has room for them, in the order they we
         assert(deque.pop_front() == Some(value))
     }
     assert(deque.is_empty())
-    Ok(())
 }

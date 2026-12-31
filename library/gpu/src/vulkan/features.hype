@@ -199,7 +199,7 @@ impl Flags for Option<*mut u8> {
     }
 }
 
-test "a device has what is needed where no needed flag is missing" {
+test "a device has what is needed where no needed flag is missing" fn() {
     mut had = Features.needed()
     // More than is needed changes nothing.
     had.all.features.geometryShader = 1
@@ -215,7 +215,7 @@ test "a device has what is needed where no needed flag is missing" {
     assert(!Features.needed().is_within(&had))
 }
 
-test "what a struct has after its last flag says nothing" {
+test "what a struct has after its last flag says nothing" fn() {
     mut needed = VkPhysicalDeviceVulkan14Features()
     // 21 flags after 16 bytes, in a struct of a multiple of 8.
     assert(size_of<VkPhysicalDeviceVulkan14Features>() == 104)

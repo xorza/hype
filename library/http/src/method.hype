@@ -92,7 +92,7 @@ impl Show for Method {
     }
 }
 
-test "a method is what its name says" {
+test "a method is what its name says" fn() {
     for named in &NAMED {
         assert(Method.parse(named.name) == Ok(named.method))
         assert(named.method.as_str() == named.name)
@@ -117,9 +117,7 @@ fn shown<T: Parse + Show>(heap: Heap, text: &Str) -> Result<Option<String>, OutO
     }
 }
 
-test "each of what a program reads of a text is read by one trait" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each of what a program reads of a text is read by one trait" fn(heap: Heap) {
     assert(shown<Method>(heap, "PUT")? == Some(String.from(heap, "PUT")?))
     assert(shown<Ip>(heap, "::1")? == Some(String.from(heap, "::1")?))
     assert(shown<Address>(heap, "[::1]:2")? == Some(String.from(heap, "[::1]:2")?))
@@ -133,5 +131,4 @@ test "each of what a program reads of a text is read by one trait" fn(
     ] {
         assert(none is None)
     }
-    Ok(())
 }

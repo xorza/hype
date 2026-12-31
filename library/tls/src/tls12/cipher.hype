@@ -131,9 +131,7 @@ fn make_tls12_aad(
     out
 }
 
-test "a record opens to its text, by its number, its type and its version alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a record opens to its text, by its number, its type and its version alone" fn(heap: Heap) {
     let data = ContentType.ApplicationData
     let tls12 = ProtocolVersion.Tls12
     for algorithm in &[AeadAlgorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305] {
@@ -185,5 +183,4 @@ test "a record opens to its text, by its number, its type and its version alone"
             }
         }
     }
-    Ok(())
 }

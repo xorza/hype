@@ -168,7 +168,7 @@ fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) -> Result<(), Out
     Ok(())
 }
 
-test "an outline has what is inside what" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an outline has what is inside what" fn(heap: Heap) {
     let text = "
         use std.a
         /// Doc.
@@ -183,7 +183,7 @@ test "an outline has what is inside what" fn(heap: Heap) -> Result<(), OutOfMemo
         impl E { }
         comptime N = 1
         fn f() { let a = 1 }
-        test "a b" { }
+        test "a b" fn() { }
     "
     // The lines start at 0, 10, 19, 55, 78, 96, 102, 106, 121, 137, 139, 150, 165 and 186.
     outlines(heap, &Ast.parse(heap, text)?, text, "
@@ -201,27 +201,27 @@ test "an outline has what is inside what" fn(heap: Heap) -> Result<(), OutOfMemo
         impl E [E] 139..149
         N [N] 150..164
         f [f] 165..185
-        a b [a b] 186..200
+        a b [a b] 186..205
 
-    ")
+    ")?
 }
 
-test "an outline of a broken text has what is whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an outline of a broken text has what is whole" fn(heap: Heap) {
     let text = "fn a( { }\nstruct B { x: }\nfn c() { }\n"
     let symbols = outline(heap, &Ast.parse(heap, text)?, text)?
     let last = symbols.last() else { panic("it has some") }
     assert(last.name.as_str() == "c")
     // What has no name yet is not told by the token after it.
     let text = "struct S { a: u8, pub }\nfn c() { }\nimpl"
-    outlines(heap, &Ast.parse(heap, text)?, text, "S [S] 0..23\n  a [a] 11..16\nc [c] 24..34\n")
+    outlines(heap, &Ast.parse(heap, text)?, text, "S [S] 0..23\n  a [a] 11..16\nc [c] 24..34\n")?
 }
 
-test "a value is outlined by its fields" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is outlined by its fields" fn(heap: Heap) {
     let text = "Package(name: \"a.b\", has_unsafe: true)\n"
     outlines(
         heap,
         &Ast.parse_hon(heap, text)?,
         text,
         "name [name] 8..19\nhas_unsafe [has_unsafe] 21..37\n",
-    )
+    )?
 }

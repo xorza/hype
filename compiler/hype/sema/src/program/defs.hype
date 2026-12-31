@@ -205,7 +205,7 @@ impl IndexMut<DefId> for Defs {
     }
 }
 
-test "each definition has a row of each table" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each definition has a row of each table" fn(heap: Heap) {
     mut defs = Defs.new(heap)
     let row = Def(
         kind: .Fn,
@@ -256,5 +256,4 @@ test "each definition has a row of each table" fn(heap: Heap) -> Result<(), OutO
     assert(defs.specialized.get(&closure) is None)
     assert(defs.trait_fns.get(&copy).map(|of| *of) == Some(of_trait))
     assert(defs.trait_fns.len() == 1)
-    Ok(())
 }

@@ -75,9 +75,7 @@ pub fn bits_of(len: usize) -> u32 {
     64 - (u64.from(len) | 63).leading_zeros()
 }
 
-test "a list has the places of its hash that the window reaches" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list has the places of its hash that the window reaches" fn(heap: Heap) {
     // 64 places by 6 bits, so the window has 64.
     mut chains = Chains.new(heap, 63, 16, 15)?
     assert(chains.head_bits == 6)
@@ -102,5 +100,4 @@ test "a list has the places of its hash that the window reaches" fn(
     ] {
         assert(bits_of(*len) == *bits)
     }
-    Ok(())
 }

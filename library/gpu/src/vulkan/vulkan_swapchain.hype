@@ -655,7 +655,7 @@ fn color_space(range: ColorRange) -> i32 {
     }
 }
 
-test "a surface is asked for the range, and shows the standard one where it has no other" {
+test "a surface is asked for the range, and shows the standard one where it has no other" fn() {
     let srgb = vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
     let linear = vulkan.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT
     let of = |format: Format, colorSpace: i32| vulkan.VkSurfaceFormatKHR(

@@ -170,7 +170,7 @@ impl<T, V> IntoIterator for &SideTable<T, V> {
     }
 }
 
-test "a row has the id of its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a row has the id of its place" fn(heap: Heap) {
     mut rows = Table<usize>.new(heap)
     mut beside = SideTable<usize, usize>.new(heap)
     assert(rows.ids().next() is None)
@@ -192,12 +192,9 @@ test "a row has the id of its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(rows.len() == 40)
     assert(beside.ids().count() == 20)
     assert(beside.move().into_values().len() == 20)
-    Ok(())
 }
 
-test "a table has a copy of another's rows, whatever it had" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
     mut rows = Table<usize>.new(heap)
     for nth in 0_usize..5 {
         rows.push(nth * 2)?.drop()
@@ -213,5 +210,4 @@ test "a table has a copy of another's rows, whatever it had" fn(
     copy.copy_from(&none)?
     assert(copy.len() == 0)
     assert(other.move().into_rows().as_slice() == &[0, 2, 4, 6, 8, 10])
-    Ok(())
 }

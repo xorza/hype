@@ -82,7 +82,7 @@ fn minus(number: i64) -> u64 {
     u64.wrapping_from(number)
 }
 
-test "a negative past its type is a panic" {
+test "a negative past its type is a panic" fn() {
     let ty = int.named("i7")
     assert(UnOp.Neg.eval_int(ty, minus(-64)) == Err(.Overflow))
     assert(UnOp.Neg.eval_int(ty, minus(-63)) == Ok(63))

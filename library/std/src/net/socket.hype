@@ -252,7 +252,7 @@ local fn listen(at: Address) -> Result<Bound, NetError> {
 
 // macOS lets another have it.
 @when(target.os != .Macos)
-test "a port that one has at any address nobody has at one of them" {
+test "a port that one has at any address nobody has at one of them" fn() {
     for (first:, second:) in &[
         (first: Address.any(0), second: Address.local(0)),
         (first: Address.local(0), second: Address.any(0)),
@@ -267,7 +267,7 @@ test "a port that one has at any address nobody has at one of them" {
     }
 }
 
-test "a socket that was given its own address to connect to is told" {
+test "a socket that was given its own address to connect to is told" fn() {
     let one = listen(Address.local(0)) catch why { panic("${why}") }
     unsafe {
         let source = source_of(one.socket)
@@ -277,7 +277,7 @@ test "a socket that was given its own address to connect to is told" {
     }
 }
 
-test "an address that is not this machine's is told apart from one that nothing leads to" {
+test "an address that is not this machine's is told apart from one that nothing leads to" fn() {
     // `EADDRNOTAVAIL`, which a system gives for both.
     let code = match target.os {
         .Linux => 99_i32,

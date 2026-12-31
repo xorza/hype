@@ -53,9 +53,7 @@ impl Site {
     }
 }
 
-test "checks of one kind in a row share the code that panics" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "checks of one kind in a row share the code that panics" fn(heap: Heap) {
     mut checks = Checks.new(heap)
     mut code = Code.new(heap)
     let origin = Id<Origin>.new(0)
@@ -71,5 +69,4 @@ test "checks of one kind in a row share the code that panics" fn(
     assert(checks.list.len() == 3)
     checks.at(ValueId.new(5), Id.new(1)).label(&mut code, overflow)?.drop()
     assert(checks.list.len() == 4)
-    Ok(())
 }

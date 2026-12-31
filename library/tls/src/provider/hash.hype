@@ -107,7 +107,7 @@ impl Hash for HashContext {
     }
 }
 
-test "the hash of a suite is that of its name" {
+test "the hash of a suite is that of its name" fn() {
     let sha256 = sha256.sum256("hello".as_bytes())
     let sha384 = sha512.sum384("hello".as_bytes())
     assert(HashAlgorithm.Sha256.hash("hello".as_bytes()).as_slice() == &sha256)

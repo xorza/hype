@@ -65,7 +65,7 @@ export fn replace<@must_close T>(at: &mut T, value: T) -> T {
     }
 }
 
-test "what is wiped is zero, of any size, and what is beside it stays" {
+test "what is wiped is zero, of any size, and what is beside it stays" fn() {
     for count in 0..=130_usize {
         mut bytes = Array<u8, 132>.filled(7)
         wipe(&mut bytes[1..1 + count])
@@ -94,7 +94,7 @@ fn is_wiped<T: Copy>(value: T) -> bool {
     }
 }
 
-test "a secret of any type is wiped as it ends" {
+test "a secret of any type is wiped as it ends" fn() {
     assert(is_wiped(7_u8))
     assert(is_wiped([7_u64, 1 << 63]))
     assert(is_wiped(Array<u8, 131>.filled(7)))

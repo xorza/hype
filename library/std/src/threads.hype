@@ -94,7 +94,7 @@ struct Start<T> { at: *mut T }
 unsafe impl<T: Send> Sync for Start<T> { }
 
 // Many rounds, as an order missing between two threads shows seldom.
-test "no change is lost between threads" fn{Threads}() -> Result<(), OutOfMemory> {
+test "no change is lost between threads" fn{Threads}() {
     let calls = Atomic.new(0_u64)
     let total = Mutex.new(0_u64)
     for _ in 0..500_u64 {
@@ -112,10 +112,9 @@ test "no change is lost between threads" fn{Threads}() -> Result<(), OutOfMemory
     assert(calls.load() == 4000)
     // 1 to 8 are 36.
     assert(total.move().into_value() == 18000)
-    Ok(())
 }
 
-test "a value is made once, and is one for all" fn{Threads}(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
     for round in 0..500_u64 {
         let made = Atomic.new(0_u64)
         let value = Once<Vec<u64>>.new()
@@ -141,7 +140,6 @@ test "a value is made once, and is one for all" fn{Threads}(heap: Heap) -> Resul
     }
     let never = Once<Vec<u64>>.new()
     assert(never.move().into_value() is None)
-    Ok(())
 }
 
 /// Over 4 KiB a level.
@@ -159,9 +157,7 @@ test "a closure goes as deep as its stack lets it" fn{Threads}() {
     assert(Threads.with_stack(1 << 60, || depth(10)) == 10)
 }
 
-test "a block is freed by another thread than asked for it" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block is freed by another thread than asked for it" fn{Threads}(heap: Heap) {
     for _ in 0..4_u64 {
         let made = Threads.join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
         let (left: a, right: b) = made.move()
@@ -171,7 +167,6 @@ test "a block is freed by another thread than asked for it" fn{Threads}(
         // 0 to 249,999.
         assert(sums.left + sums.right == 31249875000)
     }
-    Ok(())
 }
 
 comptime BLOCKS = 125000_u64

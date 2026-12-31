@@ -410,9 +410,7 @@ fn instances_left(program: &Program, package: PackageId) -> Result<String, OutOf
     Ok(all.move())
 }
 
-test "a body that another program checked is as one that is checked" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a body that another program checked is as one that is checked" fn(heap: Heap) {
     let lib = "
         use one.one.{One, is_choice}
         use two.two.{Coin, Two}
@@ -536,12 +534,9 @@ test "a body that another program checked is as one that is checked" fn(
             panic("${text}\n---\n${expected}")
         }
     }
-    Ok(())
 }
 
-test "what a body from another program names has its signature" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a body from another program names has its signature" fn(heap: Heap) {
     let lib = "
         unsafe extern \"libfoo.so\" let level: i32
         unsafe extern \"libfoo.so\" fn raise(by: i32) -> i32
@@ -571,5 +566,4 @@ test "what a body from another program names has its signature" fn(
         }
     }
     assert(known.as_str() == "level raise asked reached ")
-    Ok(())
 }

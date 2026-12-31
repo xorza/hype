@@ -270,7 +270,7 @@ impl<T> DoubleEndedIterator for IterMut<T> {
     }
 }
 
-test "values are put in the order of a key, those of one as they came" {
+test "values are put in the order of a key, those of one as they came" fn() {
     mut words = ["bb", "a", "cc", "d", "e", "ff"]
     words.as_mut_slice().sort_by_key(|word| word.len())
     assert(words == ["a", "d", "e", "bb", "cc", "ff"])
@@ -278,7 +278,7 @@ test "values are put in the order of a key, those of one as they came" {
     assert(words == ["ff", "e", "d", "cc", "bb", "a"])
 }
 
-test "the values are numbers of their own type alone" {
+test "the values are numbers of their own type alone" fn() {
     let list = [1_u8, 2, 3]
     let same: Option<&[u8]> = list.as_slice()[1..].as_numbers()
     assert(same == Some(&list.as_slice()[1..]))

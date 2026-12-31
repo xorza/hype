@@ -20,7 +20,7 @@ bench "twice" fn(bench: Bench) { }
 
 bench "twice" fn(bench: Bench) { }
 
-test "of a test" { }
+test "of a test" fn() { }
 
 bench "of a test" fn(bench: Bench) { }
 
@@ -34,14 +34,14 @@ bench "no name of the module" fn(bench: Bench) { missing() }
 
 bench "sees what is built for it" fn(bench: Bench) { bench.move().run(|| word()).drop() }
 
-test "does not see it" { word().drop() }
+test "does not see it" fn() { word().drop() }
 
 @when(test || bench)
 fn both() -> u8 { 1 }
 
 bench "sees what is built for both" fn(bench: Bench) { both().drop() }
 
-test "sees it too" { both().drop() }
+test "sees it too" fn() { both().drop() }
 
 fn program() { both().drop() }
 

@@ -45,7 +45,7 @@ impl Show for Version {
     }
 }
 
-test "a version is three numbers in one order" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a version is three numbers in one order" fn(heap: Heap) {
     // From the lowest to the highest: a number and not its text is compared.
     let ordered = ["0.0.0", "0.0.1", "0.1.0", "0.2.0", "0.10.0", "1.0.0", "1.0.4294967295", "2.0.0"]
     for nth in 0..ordered.len() {
@@ -81,5 +81,4 @@ test "a version is three numbers in one order" fn(heap: Heap) -> Result<(), OutO
     }
     assert(Version.of_tag("1.2.3") is None)
     assert(Version.of_tag("vv1.2.3") is None)
-    Ok(())
 }

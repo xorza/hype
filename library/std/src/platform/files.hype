@@ -368,7 +368,7 @@ pub unsafe fn close(file: i32) {
 
 // The pages are never touched, so they take no memory. macOS refuses more than 2 GiB in one call.
 @when(target.os != .Windows)
-test "a file takes 3 GiB in one write" {
+test "a file takes 3 GiB in one write" fn() {
     let size = 3 << 30_usize
     unsafe {
         let pages = map(size, 4096) else { panic("no room for 3 GiB") }

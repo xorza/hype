@@ -46,7 +46,7 @@ local struct Slot {
     local identity: Option<u32>,
 }
 
-test "what a byte is takes a byte" {
+test "what a byte is takes a byte" fn() {
     assert(size_of<Mark>() == 1)
 }
 

@@ -1023,7 +1023,7 @@ pub fn greater<T: Part>(a: T, b: T) -> T {
     Simd<T, 2>.filled(a).max(Simd<T, 2>.filled(b)).to_array()[0]
 }
 
-test "a round of AES is the one of its standard" {
+test "a round of AES is the one of its standard" fn() {
     // FIPS 197, appendix B: what the first round begins with, after its key was added, and its key.
     let state = [
         0x19_u8, 0x3d, 0xe3, 0xbe, 0xa0, 0xf4, 0xe2, 0x2b, 0x9a, 0xc6, 0x8d, 0x2a, 0xe9, 0xf8, 0x48,

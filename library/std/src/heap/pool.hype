@@ -266,7 +266,7 @@ pub fn pages_of(wanted: usize) -> usize {
     (wanted + (PAGE - 1)) / PAGE * PAGE
 }
 
-test "a size takes the smallest block that holds it" {
+test "a size takes the smallest block that holds it" fn() {
     assert(class_of(0) == 0)
     assert(class_of(16) == 0)
     assert(class_of(17) == 1)
@@ -288,7 +288,7 @@ test "a size takes the smallest block that holds it" {
     }
 }
 
-test "pages are whole" {
+test "pages are whole" fn() {
     assert(pages_of(1) == 4096)
     assert(pages_of(4096) == 4096)
     assert(pages_of(4097) == 8192)
@@ -321,7 +321,7 @@ impl Pages for Counted {
     }
 }
 
-test "a block of its own pages is kept up to a bound" {
+test "a block of its own pages is kept up to a bound" fn() {
     mut pool = Pool.new(Counted(mapped: 0, limit: !0_usize), 0)
     unsafe {
         let first = pool.alloc(CUT_MAX + 1, 8) else { panic("no memory") }
@@ -362,9 +362,7 @@ test "a block of its own pages is kept up to a bound" {
     }
 }
 
-test "empty runs change class and share the limit with larger blocks" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "empty runs change class and share the limit with larger blocks" fn(heap: Heap) {
     let limit = KEPT_MAX + RUN
     mut pool = Pool.new(Counted(mapped: 0, limit:), 7)
     // Of sixteen 4 KiB slots the header takes one. Fill one run past the cache limit.
@@ -408,7 +406,6 @@ test "empty runs change class and share the limit with larger blocks" fn(
         assert(pool.kept == 0)
         assert(pool.pages.mapped == 0)
     }
-    Ok(())
 }
 
 /// How many bytes apart two blocks of `size` bytes at `align` lie, given one after the other.
@@ -424,7 +421,7 @@ fn apart(pool: &mut Pool<Counted>, size: usize, align: usize) -> isize {
     }
 }
 
-test "blocks lie one after the other by size and alignment" {
+test "blocks lie one after the other by size and alignment" fn() {
     mut pool = Pool.new(Counted(mapped: 0, limit: !0_usize), 0)
     assert(apart(&mut pool, 0, 1) == 16)
     assert(apart(&mut pool, 16, 1) == 16)

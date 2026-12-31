@@ -399,7 +399,7 @@ fn hold(cases: &[Case], role: IdRole) {
     }
 }
 
-test "a name of a certificate is that of a host" {
+test "a name of a certificate is that of a host" fn() {
     hold(
         &[
             Case(presented: "", reference: "a", expected: .NoName),
@@ -624,7 +624,7 @@ test "a name of a certificate is that of a host" {
     )
 }
 
-test "a name is held to a constraint" {
+test "a name is held to a constraint" fn() {
     hold(
         &[
             // No absolute presented IDs allowed
@@ -678,7 +678,7 @@ test "a name is held to a constraint" {
     )
 }
 
-test "a name with a star is in a permitted subtree where all it may stand for is" {
+test "a name with a star is in a permitted subtree where all it may stand for is" fn() {
     hold(
         &[
             // Bug: `*.example.com` is broader than the permitted subtree
@@ -694,7 +694,7 @@ test "a name with a star is in a permitted subtree where all it may stand for is
     )
 }
 
-test "a name with a star is in an excluded subtree where something it may stand for is" {
+test "a name with a star is in an excluded subtree where something it may stand for is" fn() {
     hold(
         &[
             // All expansions of `*.example.com` fall under the excluded subtree.

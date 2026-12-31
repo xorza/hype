@@ -138,7 +138,7 @@ impl RawAddress {
     }
 }
 
-test "an address goes to a system and back" {
+test "an address goes to a system and back" fn() {
     let v4 = Address(ip: .V4([192, 0, 2, 7]), port: 0x1234)
     let raw = RawAddress.of(v4, .V4)
     assert(raw.len == 16)
@@ -165,7 +165,7 @@ test "an address goes to a system and back" {
     assert(raw.address() == v4)
 }
 
-test "a path goes to a system with a 0 after it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path goes to a system with a 0 after it" fn(heap: Heap) {
     let raw = RawAddress.at_path("a/b") else { panic("it has room") }
     let start = if target.os == .Macos { 0x016a_u64 } else { 1 }
     assert(raw.words[0] == start | 0x62_2f_61 << 16)
@@ -183,5 +183,4 @@ test "a path goes to a system with a 0 after it" fn(heap: Heap) -> Result<(), Ou
     assert(raw.byte(max + 2) == 0)
     path.append("a")?
     assert(RawAddress.at_path(&path) is None)
-    Ok(())
 }

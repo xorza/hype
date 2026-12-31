@@ -138,7 +138,7 @@ fn bits_of(signedness: Signedness, bits: u64) -> Option<NumberType> {
     Some(.Int(.Bits(signedness:, width:)))
 }
 
-test "every number type has one name" {
+test "every number type has one name" fn() {
     assert(NumberType.from_name("i1") == bits_of(.Signed, 1))
     assert(NumberType.from_name("u1") == bits_of(.Unsigned, 1))
     assert(NumberType.from_name("i7") == bits_of(.Signed, 7))

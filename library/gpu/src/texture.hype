@@ -267,7 +267,7 @@ impl TextureOptions {
     }
 }
 
-test "a texture has levels down to one pixel" {
+test "a texture has levels down to one pixel" fn() {
     let of = |width: u32, height: u32| levels_of(Pixels(width:, height:))
     assert(of(1, 1) == 1)
     assert(of(2, 1) == 2)

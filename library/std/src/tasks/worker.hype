@@ -288,7 +288,8 @@ impl Worker {
     }
 }
 
-test "a task that was woken is any worker's to run once the one that woke it did 8 operations" {
+test "a task that was woken is any worker's to run once the one that woke it did 8 operations"
+fn() {
     unsafe {
         mut standing = Standing.NotStarted
         let idle = Idle.new(&mut standing, 1)
@@ -328,7 +329,7 @@ test "a task that was woken is any worker's to run once the one that woke it did
     }
 }
 
-test "a worker that takes several tasks of another has one that waits look for the rest" {
+test "a worker that takes several tasks of another has one that waits look for the rest" fn() {
     unsafe {
         mut standings = [Standing.Busy, .Busy, .Busy]
         mut idle = Idle.new(standings.as_mut_slice().as_mut_ptr(), 3)

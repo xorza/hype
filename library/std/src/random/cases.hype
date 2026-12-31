@@ -213,10 +213,7 @@ fn number(at: usize) -> u64 {
 }
 
 @cases(20)
-test "a case has the numbers of its place, whatever ran before it" fn(
-    heap: Heap,
-    seed: u64,
-) -> Result<(), OutOfMemory> {
+test "a case has the numbers of its place, whatever ran before it" fn(heap: Heap, seed: u64) {
     mut both = Cases.of_seed(seed, 0, 3)
     assert(next_case(&mut both))
     let _: u64 = made_value(heap, "a", &both)
@@ -234,10 +231,9 @@ test "a case has the numbers of its place, whatever ran before it" fn(
     let again: u64 = made_value(heap, "a", &alone)
     assert(again == second)
     assert(CaseNumbers.new(seed, 0).of_test.next() != own)
-    Ok(())
 }
 
-test "zeros come after the numbers of a value" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "zeros come after the numbers of a value" fn(heap: Heap) {
     let words = Vec.from(heap, [1_u64])?
     let cases = Cases(
         seed: None,
@@ -260,5 +256,4 @@ test "zeros come after the numbers of a value" fn(heap: Heap) -> Result<(), OutO
         assert(seeded.of_test.next() != 0)
     }
     assert(seeded.of_test.next() != 0)
-    Ok(())
 }

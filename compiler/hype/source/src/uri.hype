@@ -61,7 +61,7 @@ fn has_drive(path: &Str) -> bool {
     path.as_bytes().get(1) == Some(&0x3a_u8)
 }
 
-test "a path has one URI and comes back from any" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path has one URI and comes back from any" fn(heap: Heap) {
     let cases = [
         (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
         (os: .Linux, path: "/a b/é%\\", uri: "file:///a%20b/%C3%A9%25%5C"),
@@ -90,5 +90,4 @@ test "a path has one URI and comes back from any" fn(heap: Heap) -> Result<(), O
     ] {
         assert(path_on(&.Linux, heap, *uri)? is None)
     }
-    Ok(())
 }

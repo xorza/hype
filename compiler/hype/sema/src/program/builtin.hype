@@ -50,7 +50,7 @@ export comptime NAMES: Array<&Str, 26> = [
     "usize",
 ]
 
-test "each listed name is the language's" {
+test "each listed name is the language's" fn() {
     for name in &NAMES {
         assert(Builtin.from_name(*name) is Some(_))
     }

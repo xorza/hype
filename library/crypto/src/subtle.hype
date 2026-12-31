@@ -70,7 +70,7 @@ pub fn constant_time_copy(v: u64, x: &mut [u8], y: &[u8]) {
     }
 }
 
-test "a choice and a comparison are 1 or 0 at both ends of a number" {
+test "a choice and a comparison are 1 or 0 at both ends of a number" fn() {
     assert(byte_eq(0, 0) == 1)
     assert(byte_eq(255, 255) == 1)
     assert(byte_eq(255, 127) == 0)
@@ -78,7 +78,7 @@ test "a choice and a comparison are 1 or 0 at both ends of a number" {
     assert(select(0, 5, 9) == 9)
 }
 
-test "bytes compare as the numbers they write" {
+test "bytes compare as the numbers they write" fn() {
     let low = [1_u8, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     for at in 0..10_usize {
         mut high = low

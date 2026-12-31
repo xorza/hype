@@ -180,7 +180,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
     Some(message.move())
 }
 
-test "a call is written as the specification has it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a call is written as the specification has it" fn(heap: Heap) {
     mut out = Vec<u8>.new(heap)
     let method = Method(of: "a.b", path: "/", interface: "c.d", name: "Do", takes: "u")
     mut body = Writer.new(heap)
@@ -213,10 +213,9 @@ test "a call is written as the specification has it" fn(heap: Heap) -> Result<()
         assert(body.read("s") is None)
         assert(body.read("u") is Some(reader) && reader.move().number() == Some(9))
     }
-    Ok(())
 }
 
-test "a message that does not hold together is told" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a message that does not hold together is told" fn(heap: Heap) {
     let start = [108_u8, REPLY, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
     mut good = Vec<u8>.from_slice(heap, &start)?
     good.push_all(&[8, 0, 0, 0, REPLY_SERIAL, 1, 117, 0, 3, 0, 0, 0])?
@@ -245,5 +244,4 @@ test "a message that does not hold together is told" fn(heap: Heap) -> Result<()
         assert(len_of(&good) is Err(_))
         good[*at] = kept
     }
-    Ok(())
 }

@@ -65,7 +65,7 @@ fn turned(word: u64, by: u64) -> u64 {
     word << by | word >> 64 - by
 }
 
-test "a hash is that of `xxh64sum`" {
+test "a hash is that of `xxh64sum`" fn() {
     let text =
         "The quick brown fox jumps over the lazy dog, twice: The quick brown fox jumps over the lazy dog".as_bytes()
     // None, bytes alone, four and more, words, a step, and steps with each of them after.

@@ -99,7 +99,7 @@ fn stlr(rt: Reg, base: Reg) -> Inst {
     Inst.Stlr(rt:, base:)
 }
 
-test "a word of a number is moved at each end" {
+test "a word of a number is moved at each end" fn() {
     // The word number at bit 21, the number at bit 5, the register at bit 0.
     encodes(movz(X0, 0, 0), 0xd280_0000)
     encodes(movz(LR, 0xffff, 3), 0xd280_0000 | (3 << 21) | (0xffff << 5) | 30)
@@ -108,7 +108,7 @@ test "a word of a number is moved at each end" {
     encodes(movk(LR, 0xffff, 3), 0xf280_0000 | (3 << 21) | (0xffff << 5) | 30)
 }
 
-test "a number is added in either half of 24 bits" {
+test "a number is added in either half of 24 bits" fn() {
     // The number at bit 10, and bit 22 where it is the upper half; `rn` at bit 5.
     let narrow = |op: ImmOp, imm: u64| Inst.Imm(width: .W, op:, rd: X0, rn: X1, imm:)
     encodes(narrow(.Add, 1), 0x1100_0420)
@@ -128,7 +128,7 @@ test "a number is added in either half of 24 bits" {
     encodes(imm(.Subs, LR, SP, 4095), 0xf13f_fffe)
 }
 
-test "two registers give a third" {
+test "two registers give a third" fn() {
     // `rm` at bit 16, `rn` at bit 5, `rd` at bit 0.
     let narrow = |op: BinaryOp| Inst.Binary(width: .W, op:, rd: X0, rn: X1, rm: X2)
     encodes(narrow(.Add), 0x0b02_0020)
@@ -158,7 +158,7 @@ test "two registers give a third" {
     encodes(binary(.Umulh, X0, LR, LR), 0x9bc0_7c00 | (30 << 16) | (30 << 5))
 }
 
-test "a number is turned" {
+test "a number is turned" fn() {
     // `ror x30, x0, #59` and `ror w0, w30, #25`.
     encodes(.RotateRight(width: .W64, rd: LR, rn: X0, by: 59), 0x93c0_0000 | (59 << 10) | 30)
     encodes(
@@ -167,7 +167,7 @@ test "a number is turned" {
     )
 }
 
-test "a product is added to a register or taken from it" {
+test "a product is added to a register or taken from it" fn() {
     // `rm` at bit 16, `ra` at bit 10, `rn` at bit 5. `mul x0, x30, x0` adds to zero.
     encodes(mul_add(.Madd, X0, LR, X0, ZR), 0x9b00_0000 | (31 << 10) | (30 << 5))
     encodes(mul_add(.Madd, LR, X0, LR, X0), 0x9b00_0000 | (30 << 16) | 30)
@@ -175,7 +175,7 @@ test "a product is added to a register or taken from it" {
     encodes(mul_add(.Msub, LR, LR, X0, X0), 0x9b00_8000 | (30 << 5) | 30)
 }
 
-test "the low bits of a register are extended" {
+test "the low bits of a register are extended" fn() {
     // The count of bits less one at bit 10: `sbfx x0, x30, #0, #1`.
     encodes(extend(.Sign, X0, LR, 1), 0x9340_0000 | (30 << 5))
     encodes(extend(.Sign, LR, X0, 64), 0x9340_0000 | (63 << 10) | 30)
@@ -185,7 +185,7 @@ test "the low bits of a register are extended" {
     encodes(sign_of(X0, LR), 0x9340_0000 | (63 << 16) | (63 << 10) | (30 << 5))
 }
 
-test "a condition becomes a number" {
+test "a condition becomes a number" fn() {
     // The condition that does not hold at bit 12: `ne`, 1, for `cset x0, eq`.
     encodes(cset(X0, .Eq), 0x9a9f_07e0 | (1 << 12))
     encodes(cset(LR, .Ne), 0x9a9f_07e0 | 30)
@@ -204,7 +204,7 @@ test "a condition becomes a number" {
     encodes(ccmp(LR, 31, 15, .Le), 0xfa40_0800 | (31 << 16) | (13 << 12) | (30 << 5) | 15)
 }
 
-test "a value is loaded and stored at each end of its reach" {
+test "a value is loaded and stored at each end of its reach" fn() {
     // The offset counted in the bytes moved at bit 10, so 4095 of them is the last.
     let last: u64 = 0xfff << 10 | 31 << 5 | 30
     encodes(load(.B, .Zero, X0, LR, 0), 0x3940_0000 | (30 << 5))
@@ -240,7 +240,7 @@ test "a value is loaded and stored at each end of its reach" {
     assert(!reaches(2, 4))
 }
 
-test "a pair is pushed and popped" {
+test "a pair is pushed and popped" fn() {
     // The offset in words of 8 bytes, 7 bits with a sign, at bit 15: -64 is 0x40. The
     // second register at bit 10.
     encodes(push(X0, LR, SP, -512), 0xa980_0000 | (0x40 << 15) | (30 << 10) | (31 << 5))
@@ -252,7 +252,7 @@ test "a pair is pushed and popped" {
     encodes(pop(FP, LR, SP, 16), 0xa8c1_7bfd)
 }
 
-test "a branch reaches each end of its field" {
+test "a branch reaches each end of its field" fn() {
     // 26 bits with a sign, counted in instructions.
     encodes(.B(0), 0x1400_0000)
     encodes(.B(1), 0x1400_0001)
@@ -275,7 +275,7 @@ test "a branch reaches each end of its field" {
     encodes(.Svc, 0xd400_0001)
 }
 
-test "floats move and compute in both sizes" {
+test "floats move and compute in both sizes" fn() {
     // The source at bit 5 and the destination at bit 0, whichever kind each is.
     encodes(to_fp(.S, V0, LR), 0x1e27_0000 | (30 << 5))
     encodes(to_fp(.S, V31, X0), 0x1e27_0000 | 31)
@@ -321,7 +321,7 @@ test "floats move and compute in both sizes" {
     encodes(.Fcmp(size: .D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
 }
 
-test "a number converts between an integer and a float and between floats" {
+test "a number converts between an integer and a float and between floats" fn() {
     // The words of LLVM's assembler, `llvm-mc -triple=aarch64 -show-encoding`.
     encodes(to_float(.Sign, .D, V0, X0), 0x9e62_0000)
     encodes(to_float(.Sign, .S, V0, X0), 0x9e22_0000)
@@ -342,7 +342,7 @@ test "a number converts between an integer and a float and between floats" {
     encodes(fcvt(.D, .H, V30, V31), 0x1e63_c3fe)
 }
 
-test "a word changes at once" {
+test "a word changes at once" fn() {
     // The words of GNU's assembler.
     encodes(ldar(X0, X0), 0xc8df_fc00)
     encodes(ldar(X9, X16), 0xc8df_fe09)
@@ -356,7 +356,7 @@ test "a word changes at once" {
     encodes(.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
 }
 
-test "a register of the system is read and written" {
+test "a register of the system is read and written" fn() {
     // The words of LLVM's assembler.
     encodes(.ReadSystem(rt: X0, from: .Dit), 0xd53b_42a0)
     encodes(.ReadSystem(rt: X9, from: .Features), 0xd538_0409)
@@ -378,7 +378,7 @@ fn store_at(width: Width, rt: Reg, is_scaled: bool) -> Inst {
     Inst.StoreAt(width:, rt:, base: X2, index: X9, is_scaled:)
 }
 
-test "a number with more ones is moved turned" {
+test "a number with more ones is moved turned" fn() {
     // The words `llvm-mc` gives.
     // `movn x9, #0`.
     encodes(.MovN(rd: X9, imm: 0, word: 0), 0x9280_0009)
@@ -386,7 +386,7 @@ test "a number with more ones is moved turned" {
     encodes(.MovN(rd: X1, imm: 0xfffe, word: 3), 0x92ff_ffc1)
 }
 
-test "a register is compared with its low bytes" {
+test "a register is compared with its low bytes" fn() {
     // `cmp x1, w1, sxtb`: 0xeb20_001f, `rm` from bit 16, 4 from bit 13 and `rn` from bit 5.
     encodes(.CmpSigned(width: .B, reg: X1), 0xeb21_803f)
     // `cmp x30, w30, sxth`.
@@ -395,7 +395,7 @@ test "a register is compared with its low bytes" {
     encodes(.CmpSigned(width: .W, reg: X9), 0xeb29_c13f)
 }
 
-test "a run of ones in any element is held" {
+test "a run of ones in any element is held" fn() {
     // The words `llvm-mc` gives.
     // `and x0, x1, #0xff`.
     encodes(logical(.And, X0, X1, 0xff), 0x9240_1c20)
@@ -420,7 +420,7 @@ test "a run of ones in any element is held" {
     assert(Mask.new(0x1234) is None)
 }
 
-test "an index is added to a base" {
+test "an index is added to a base" fn() {
     // The words `llvm-mc` gives.
     // `ldrb w1, [x2, x9]`.
     encodes(load_at(.B, .Zero, X1, false), 0x3869_6841)
@@ -466,7 +466,7 @@ test "an index is added to a base" {
     encodes(.StoreFpAt(width: .Q, rt: V30, base: SP, index: X9, is_scaled: false), 0x3ca9_6bfe)
 }
 
-test "a float register moves as many bytes as asked" {
+test "a float register moves as many bytes as asked" fn() {
     // The words `llvm-mc` gives.
     // `ldr b31, [x1, #4095]`.
     encodes(.LoadFp(width: .B, rt: V31, base: X1, offset: 4095), 0x3d7f_fc3f)
@@ -502,7 +502,7 @@ test "a float register moves as many bytes as asked" {
     encodes(.Fmov(rd: V0, rn: V31), 0x1e60_43e0)
 }
 
-test "a branch is by a register that is zero" {
+test "a branch is by a register that is zero" fn() {
     // The words `llvm-mc` gives.
     // `cbz x0, #4`.
     encodes(.Cbz(is_zero: true, rt: X0, offset: 1), 0xb400_0020)
@@ -516,7 +516,7 @@ test "a branch is by a register that is zero" {
     encodes(.BCond(cond: .Vc, offset: 1), 0x5400_0027)
 }
 
-test "the parts of a register are worked on together" {
+test "the parts of a register are worked on together" fn() {
     // The words `llvm-mc` gives.
     // `add v31.16b, v0.16b, v1.16b`.
     encodes(.Parts(word: 0x4e20_8400, rd: V31, rn: V0, rm: V1), 0x4e21_841f)

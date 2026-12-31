@@ -151,7 +151,7 @@ fn larger(a: Option<u8>, b: Option<u8>) -> u8 {
     if a is Some(a) && b is Some(b) { max(a, b) } else { 9 }
 }
 
-test "a map joins what another has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a map joins what another has" fn(heap: Heap) {
     mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)?
     maps.set(1, &map(heap, &[of(5, 1), of(7, 2)])?)?
     assert(holds(heap, &maps, 1, &[of(5, 1), of(7, 2)])?)
@@ -171,12 +171,9 @@ test "a map joins what another has" fn(heap: Heap) -> Result<(), OutOfMemory> {
     maps.set(1, &map(heap, &[of(2, 2)])?)?
     assert(holds(heap, &maps, 1, &[of(2, 2)])?)
     assert(maps.live_count == 1)
-    Ok(())
 }
 
-test "what a map had takes no more than what the maps have" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a map had takes no more than what the maps have" fn(heap: Heap) {
     mut maps = SparseMaps<u8, u8>.new(heap, 2, 100)?
     maps.set(0, &map(heap, &[of(99, 1)])?)?
     mut grown = map(heap, &[])?
@@ -188,5 +185,4 @@ test "what a map had takes no more than what the maps have" fn(
     assert(maps.live_count == 51)
     assert(holds(heap, &maps, 0, &[of(99, 1)])?)
     assert(maps.entries(1).len() == 50)
-    Ok(())
 }

@@ -107,7 +107,7 @@ impl Show for Target {
     }
 }
 
-test "a target is read back from its name" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a target is read back from its name" fn(heap: Heap) {
     let names = [
         "aarch64-linux",
         "aarch64-linux-musl",
@@ -135,10 +135,9 @@ test "a target is read back from its name" fn(heap: Heap) -> Result<(), OutOfMem
     for name in &others {
         assert(Target.from_name(*name) is None)
     }
-    Ok(())
 }
 
-test "musl is told of the folder beside the executable apart" {
+test "musl is told of the folder beside the executable apart" fn() {
     let usual = Target.from_name("x86_64-linux") else { panic("a target") }
     let musl = Target.from_name("x86_64-linux-musl") else { panic("a target") }
     for library in &["libc.so.6", "/opt/libfoo.so", "\$ORIGIN/lib/libfoo.so"] {

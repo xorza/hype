@@ -159,9 +159,8 @@ impl ClientSessionMemoryCache {
     }
 }
 
-test "a server's tickets are taken once each, the newest first, and there are eight at most" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server's tickets are taken once each, the newest first, and there are eight at most"
+fn(heap: Heap) {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = named("example.com")
     for i in 0..9_u8 {
@@ -178,7 +177,6 @@ test "a server's tickets are taken once each, the newest first, and there are ei
     assert(cache.take_tls13_ticket(name) is None)
     cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX, 0_u8)?)?)?
     assert(cache.take_tls13_ticket(name) is Some(_))
-    Ok(())
 }
 
 @when(test)
@@ -190,9 +188,8 @@ fn ticket_of(
     Ok(some(cache.tls12_session(name)?).common.ticket.move())
 }
 
-test "a session of 1.2 is there for each connection until it is removed or another comes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a session of 1.2 is there for each connection until it is removed or another comes"
+fn(heap: Heap) {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = named("example.com")
     let ticket = || ticket_of(heap, &cache, name)
@@ -206,12 +203,9 @@ test "a session of 1.2 is there for each connection until it is removed or anoth
     assert(ticket()?.as_slice() == &[2])
     cache.remove_tls12_session(name)
     assert(cache.tls12_session(name)? is None)
-    Ok(())
 }
 
-test "the server that came first makes room for one more" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the server that came first makes room for one more" fn(heap: Heap) {
     let cache = ClientSessionMemoryCache.new(heap)
     let name = |i: usize| String.from(heap, "server-${i}.example")
     let group = KxGroup.Secp384r1
@@ -227,5 +221,4 @@ test "the server that came first makes room for one more" fn(
     cache.set_kx_hint(named("another.example"), group)?
     assert(cache.kx_hint(first) is None)
     assert(cache.kx_hint(second) == Some(.X25519))
-    Ok(())
 }

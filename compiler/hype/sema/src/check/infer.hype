@@ -99,7 +99,7 @@ impl InferTable {
     }
 }
 
-test "each variable on the way to a type is bound to it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each variable on the way to a type is bound to it" fn(heap: Heap) {
     mut types = Types.new(heap)?
     mut table = InferTable.new(heap)
     let u8_ty = types.intern(.Int(U8))?
@@ -123,12 +123,9 @@ test "each variable on the way to a type is bound to it" fn(heap: Heap) -> Resul
     assert(table.next_free(0) == Some(3))
     assert(table.next_free(4) == None)
     assert(table.resolve(&types, u8_ty) == u8_ty)
-    Ok(())
 }
 
-test "a value is what its variables lead to, or the error at their end" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value is what its variables lead to, or the error at their end" fn(heap: Heap) {
     mut values = Interner<Value>.new(heap)
     mut table = InferTable.new(heap)
     let three = values.intern(.Int(ty: .Usize, bits: 3))?
@@ -144,5 +141,4 @@ test "a value is what its variables lead to, or the error at their end" fn(
     table.bind_value(3, Err(Reported.put_off()))
     assert(table.resolve_value(&values, third) is Err(_))
     assert(table.resolve_value(&values, three) == Ok(three))
-    Ok(())
 }

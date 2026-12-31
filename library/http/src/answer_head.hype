@@ -40,7 +40,7 @@ pub fn moved_to<A: Alloc>(
     Ok(Some(url.join(alloc, location) catch error { fail .BadRedirect(error) }))
 }
 
-test "an answer of a redirect says where to, if it does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an answer of a redirect says where to, if it does" fn(heap: Heap) {
     let url = Url.parse(heap, "https://a/b/c") catch why { panic("${why}") }
     for (status:, location:, to:) in &[
         (status: Status.FOUND, location: "../d?e", to: "https://a/d?e"),
@@ -66,5 +66,4 @@ test "an answer of a redirect says where to, if it does" fn(heap: Heap) -> Resul
         }
         assert(said.as_str() == *to)
     }
-    Ok(())
 }

@@ -38,10 +38,9 @@ fn round_trips<T: Codec<Heap>>(heap: Heap, bytes: &[u8]) -> Result<bool, OutOfMe
     Ok(read.get_encoding(heap)?.as_slice() == bytes)
 }
 
-test "a random is of 32 bytes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a random is of 32 bytes" fn(heap: Heap) {
     assert(is_refused<HelloRandom>(heap, &Array<u8, 31>.filled(1)))
     assert(round_trips<HelloRandom>(heap, &Array<u8, 32>.filled(1))?)
-    Ok(())
 }
 
 test "a session's name is of up to 32 bytes" fn(heap: Heap) {
@@ -137,7 +136,7 @@ test "a hello may name one server" fn(heap: Heap) {
     assert(&read(&[0, 3, 1, 2, 3]) is .Invalid)
 }
 
-test "keys that were shared before go there and back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "keys that were shared before go there and back" fn(heap: Heap) {
     assert(round_trips<PresharedKeyIdentity>(heap, &[0, 1, 0x99, 0x11, 0x22, 0x33, 0x44])?)
     let id = PresharedKeyIdentity<Heap>.read_bytes(
         heap,
@@ -152,19 +151,15 @@ test "keys that were shared before go there and back" fn(heap: Heap) -> Result<(
     assert(offer.identities.len() == 1)
     assert(offer.binders.len() == 1)
     assert(offer.binders[0].bytes.as_slice() == &[1, 2, 3])
-    Ok(())
 }
 
-test "a request for a certificate's status goes there and back" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a request for a certificate's status goes there and back" fn(heap: Heap) {
     assert(round_trips<CertificateStatusRequest>(heap, &[1, 0, 5, 0, 3, 0, 1, 1, 0, 2, 1, 2])?)
     // Of another type.
     assert(round_trips<CertificateStatusRequest>(heap, &[2, 1, 2, 3, 4])?)
-    Ok(())
 }
 
-test "a hello may have no extensions" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a hello may have no extensions" fn(heap: Heap) {
     assert(ClientExtensions<Heap>.empty().get_encoding(heap)?.is_empty())
     let none = ClientExtensions<Heap>.read_bytes(heap, &[]) catch _ { panic("refused") }
     assert(none.collect_used(heap)?.is_empty())
@@ -175,12 +170,10 @@ test "a hello may have no extensions" fn(heap: Heap) -> Result<(), OutOfMemory> 
     assert(bytes.as_slice() == &[0, 4, 0, 0x2a, 0, 0])
     let read = ClientExtensions<Heap>.read_bytes(heap, &bytes) catch _ { panic("refused") }
     assert(read.collect_used(heap)?.as_slice() == &[.EarlyData])
-    Ok(())
 }
 
-test "the extensions of a hello stand in an order by its seed, and the keys shared before last" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the extensions of a hello stand in an order by its seed, and the keys shared before last"
+fn(heap: Heap) {
     mut exts = ClientExtensions<Heap>.empty()
     exts.early_data_request = Some(())
     exts.extended_master_secret_request = Some(())
@@ -202,7 +195,6 @@ test "the extensions of a hello stand in an order by its seed, and the keys shar
     }
     // Every order of three.
     assert(orders.len() == 6)
-    Ok(())
 }
 
 test "the keys that were shared before are the last extension" fn(heap: Heap) {
@@ -212,7 +204,7 @@ test "the keys that were shared before are the last extension" fn(heap: Heap) {
     assert(error_of<ClientExtensions>(heap, &bytes) == .PreSharedKeyIsNotFinalExtension)
 }
 
-test "what is cut short is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is cut short is refused" fn(heap: Heap) {
     mut offer = PresharedKeyOffer(
         identities: Vec.from(heap, [identity(heap, &[3, 4, 5], 123456)?])?,
         binders: Vec.from(heap, [PayloadU8.new(Vec.from(heap, [1, 2, 3])?)])?,
@@ -238,7 +230,7 @@ test "what is cut short is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
         heap,
         &sample_hello_retry_request(heap)?.extensions,
     )?
-    are_refused_cut<ServerExtensions>(heap, &sample_server_extensions(heap)?)
+    are_refused_cut<ServerExtensions>(heap, &sample_server_extensions(heap)?)?
 }
 
 fn are_refused_cut<T: Codec<Heap>>(heap: Heap, value: &T) -> Result<(), OutOfMemory> {
@@ -256,16 +248,12 @@ fn are_refused_cut<T: Codec<Heap>>(heap: Heap, value: &T) -> Result<(), OutOfMem
     Ok(())
 }
 
-test "every message of 1.2 goes there and back, and is refused where it is cut" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
-    check_all(heap, .Tls12, &all_tls12_handshake_payloads(heap)?)
+test "every message of 1.2 goes there and back, and is refused where it is cut" fn(heap: Heap) {
+    check_all(heap, .Tls12, &all_tls12_handshake_payloads(heap)?)?
 }
 
-test "every message of 1.3 goes there and back, and is refused where it is cut" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
-    check_all(heap, .Tls13, &all_tls13_handshake_payloads(heap)?)
+test "every message of 1.3 goes there and back, and is refused where it is cut" fn(heap: Heap) {
+    check_all(heap, .Tls13, &all_tls13_handshake_payloads(heap)?)?
 }
 
 fn check_all(
@@ -318,13 +306,12 @@ fn read_as(
     Ok(message.move())
 }
 
-test "a hash of messages stands in no message" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a hash of messages stands in no message" fn(heap: Heap) {
     let mh = HandshakePayload.build_handshake_hash(heap, &[1, 2, 3])?
     assert(error_of<HandshakePayload>(heap, &mh.get_encoding(heap)?) == .UnexpectedMessage)
-    Ok(())
 }
 
-test "certificates are of 64 KiB together" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "certificates are of 64 KiB together" fn(heap: Heap) {
     mut buf = Vec.filled(heap, 65 * 1024, 0_u8)?
     // exactly 64KB decodes fine
     (&mut buf[..10]).copy_from(&[0x0b, 0x01, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00, 0xff, 0xfd])
@@ -333,10 +320,9 @@ test "certificates are of 64 KiB together" fn(heap: Heap) -> Result<(), OutOfMem
     // however 64KB + 1 byte does not
     (&mut buf[..7]).copy_from(&[0x0b, 0x01, 0x00, 0x04, 0x01, 0x00, 0x01])
     assert(error_of<HandshakePayload>(heap, &buf[..0x10001 + 7]) == .CertificatePayloadTooLarge)
-    Ok(())
 }
 
-test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) {
     let message = ServerKeyExchange(
         params: ServerEcdhParams(
             named_group: .X25519,
@@ -350,7 +336,6 @@ test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) -> Result<
     // A curve that is not one with a name.
     enc[0] = 1
     assert(error_of<ServerKeyExchange>(heap, &enc) == .UnsupportedCurveType)
-    Ok(())
 }
 
 fn identity(heap: Heap, id: &[u8], age: u32) -> Result<PresharedKeyIdentity, OutOfMemory> {

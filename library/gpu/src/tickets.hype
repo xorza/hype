@@ -93,9 +93,7 @@ impl<T> Tickets<T> {
     }
 }
 
-test "a thing waits for the commands that were begun before it was let go of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a thing waits for the commands that were begun before it was let go of" fn(heap: Heap) {
     mut tickets = Tickets<i32>.new(heap)
     for _ in 0..3_usize {
         tickets.expect()?
@@ -121,12 +119,10 @@ test "a thing waits for the commands that were begun before it was let go of" fn
     tickets.advance(11)
     assert(tickets.take_free() == Some(3))
     assert(tickets.take_free() == None)
-    Ok(())
 }
 
-test "commands that are still recorded hold back what is let go of, though later ones are done" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "commands that are still recorded hold back what is let go of, though later ones are done"
+fn(heap: Heap) {
     mut tickets = Tickets<i32>.new(heap)
     let slow = tickets.begin()?
     let fast = tickets.begin()?
@@ -137,5 +133,4 @@ test "commands that are still recorded hold back what is let go of, though later
     assert(tickets.take_free() == None)
     tickets.cancel(slow)
     assert(tickets.take_free() == Some(1))
-    Ok(())
 }

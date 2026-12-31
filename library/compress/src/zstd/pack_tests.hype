@@ -32,9 +32,7 @@ fn kept(heap: Heap, bytes: &[u8], effort: Effort) -> Result<usize, OutOfMemory> 
     Ok(packed.len())
 }
 
-test "what is packed is what is read, however long it is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is packed is what is read, however long it is" fn(heap: Heap) {
     let noise = noise_of(heap, 300)?
     let log = log_of(heap, 10)?
     for effort in &EFFORTS {
@@ -45,10 +43,9 @@ test "what is packed is what is read, however long it is" fn(
             assert(kept(heap, &log.as_slice()[..len], *effort)? <= head + 3 + len + 4)
         }
     }
-    Ok(())
 }
 
-test "a file is these bytes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a file is these bytes" fn(heap: Heap) {
     for (bytes:, hex: wanted) in &[
         // `zstd` makes the same of nothing, and of a byte.
         (bytes: "".as_bytes(), hex: "28b52ffd240001000099e9d851"),
@@ -58,10 +55,9 @@ test "a file is these bytes" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let packed = pack(heap, *bytes, .Default)?
         assert(String.from(heap, &hex.of(&packed))?.as_str() == *wanted)
     }
-    Ok(())
 }
 
-test "blocks and frames of every kind are read back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "blocks and frames of every kind are read back" fn(heap: Heap) {
     let noise = noise_of(heap, 131_072)?
     let noise = noise.as_slice()
     // A block of one byte over and over, and one of noise, between those of a log.
@@ -81,10 +77,9 @@ test "blocks and frames of every kind are read back" fn(heap: Heap) -> Result<()
             assert(kept(heap, *bytes, *effort)? < *len_max)
         }
     }
-    Ok(())
 }
 
-test "the number of copies takes one byte, two or three" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the number of copies takes one byte, two or three" fn(heap: Heap) {
     for (count:, len:) in &[
         (count: 127_usize, len: 3_usize),
         (count: 128, len: 3),
@@ -106,12 +101,9 @@ test "the number of copies takes one byte, two or three" fn(heap: Heap) -> Resul
         assert(packed[6] >> 1 & 3 == 2)
         assert(unpack(heap, &packed, bytes.len()) is Ok(back) && back.as_slice() == bytes)
     }
-    Ok(())
 }
 
-test "a copy comes from as far as the window reaches and not from one byte more" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a copy comes from as far as the window reaches and not from one byte more" fn(heap: Heap) {
     // What is between is of noise, or `Best` would find less of it.
     let word = noise_of(heap, 200)?
     for (effort:, window:) in &[
@@ -134,12 +126,9 @@ test "a copy comes from as far as the window reaches and not from one byte more"
         // The word is written twice where it is one too far.
         assert(lens[1] > lens[0] + 150)
     }
-    Ok(())
 }
 
-test "it is as small as what zstd makes, and smaller the more effort it takes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "it is as small as what zstd makes, and smaller the more effort it takes" fn(heap: Heap) {
     for (bytes:, lens:) in &[
         (bytes: log_of(heap, 2_000)?, lens: LOG),
         (bytes: grain_of(heap, 40_000)?, lens: GRAIN),
@@ -150,12 +139,9 @@ test "it is as small as what zstd makes, and smaller the more effort it takes" f
             assert(len * 100 <= lens[nth] * 102)
         }
     }
-    Ok(())
 }
 
-test "shares are the best there are, and read as they were written" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "shares are the best there are, and read as they were written" fn(heap: Heap) {
     mut own = Shares.none()
     // Of 32 states 60 symbols have 1.6, 0.53, 1.07, 21.3 and 7.47. That is 1, 1, 1, 21 and 7, and the one that is left saves the most, 3 bits, where 3 come.
     share_out(&[0, 3, 0, 0, 0, 0, 1, 2, 0, 40, 14], 9, &mut own)
@@ -174,10 +160,9 @@ test "shares are the best there are, and read as they were written" fn(
         assert(back.count == shares.count)
         assert(&back.of[..back.count] == &shares.of[..shares.count])
     }
-    Ok(())
 }
 
-test "what symbols take is told by their shares" {
+test "what symbols take is told by their shares" fn() {
     mut shares = Shares.none()
     shares.log = 5
     shares.count = 4

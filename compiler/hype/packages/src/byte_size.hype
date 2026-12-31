@@ -70,7 +70,7 @@ impl Value for ByteSize {
     }
 }
 
-test "a size is shown to a tenth of its unit" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a size is shown to a tenth of its unit" fn(heap: Heap) {
     let cases: Array<(bytes: u64, shown: &Str), 14> = [
         (bytes: 0, shown: "0 bytes"),
         (bytes: 999, shown: "999 bytes"),
@@ -91,10 +91,9 @@ test "a size is shown to a tenth of its unit" fn(heap: Heap) -> Result<(), OutOf
     for (bytes:, shown:) in &cases {
         assert(String.from(heap, ByteSize(bytes: *bytes))?.as_str() == *shown)
     }
-    Ok(())
 }
 
-test "a size is read by its unit" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a size is read by its unit" fn(heap: Heap) {
     let cases: Array<(text: &Str, bytes: Option<u64>), 16> = [
         (text: "0", bytes: Some(0)),
         (text: "0GB", bytes: Some(0)),
@@ -118,10 +117,9 @@ test "a size is read by its unit" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let read = ByteSize.read(heap, *text)?
         assert(read == bytes.map(|bytes| ByteSize(bytes:)))
     }
-    Ok(())
 }
 
-test "a file takes whole blocks of a disk" {
+test "a file takes whole blocks of a disk" fn() {
     assert(ByteSize.on_disk(0).bytes == 0)
     assert(ByteSize.on_disk(1).bytes == 4096)
     assert(ByteSize.on_disk(4096).bytes == 4096)

@@ -45,7 +45,7 @@ fn stand_at(memory: &Memory, slot: SlotId, offsets: &[u64]) -> bool {
     found == offsets.len()
 }
 
-test "a value is read as written low byte first" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is read as written low byte first" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 16)
@@ -65,10 +65,9 @@ test "a value is read as written low byte first" fn(heap: Heap) -> Result<(), Ou
     for (at:, size:, bits:) in &cases {
         assert(memory.read(place_in(&memory, a, *at), *size) == Ok(*bits))
     }
-    Ok(())
 }
 
-test "a byte never written or past the end is not read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a byte never written or past the end is not read" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 8)
@@ -91,12 +90,9 @@ test "a byte never written or past the end is not read" fn(heap: Heap) -> Result
     assert(memory.read(place_in(&memory, a, 0), 4) == Err(.Unset))
     assert(memory.read(start, 4) == Err(.Dead))
     assert(memory.read(other, 4) == Ok(9))
-    Ok(())
 }
 
-test "a use past the end of a local reaches none of the next" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a use past the end of a local reaches none of the next" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 8)
@@ -117,10 +113,9 @@ test "a use past the end of a local reaches none of the next" fn(
     assert(stand_at(&memory, b, &[0]))
     memory.renew(a)
     assert(memory.read_pointer(next) == Ok(next))
-    Ok(())
 }
 
-test "a copy keeps which bytes are set" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a copy keeps which bytes are set" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 8)
@@ -141,12 +136,9 @@ test "a copy keeps which bytes are set" fn(heap: Heap) -> Result<(), OutOfMemory
     assert(memory.read(place_in(&memory, a, 3), 1) == Err(.Unset))
     assert(memory.read(place_in(&memory, a, 4), 2) == Ok(0x3322))
     assert(memory.read(from, 1) == Ok(0x11))
-    Ok(())
 }
 
-test "a pointer is copied with its bytes and reaches nothing past its life" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a pointer is copied with its bytes and reaches nothing past its life" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 8)
@@ -227,10 +219,9 @@ test "a pointer is copied with its bytes and reaches nothing past its life" fn(
     assert(memory.aligned(target, 1) == Err(.Dead))
     assert(memory.moved(target, Some(0), .Forward) == Ok(target))
     assert(memory.moved(target, Some(1), .Forward) == Err(.Dead))
-    Ok(())
 }
 
-test "a number is no pointer and a pointer no number" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is no pointer and a pointer no number" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 16)
@@ -250,12 +241,9 @@ test "a number is no pointer and a pointer no number" fn(heap: Heap) -> Result<(
     assert(one == &[1, 0, 0, 0, 0, 0, 0, 0])
     assert(memory.read(place_in(&memory, a, 4), 5) == Err(.PointerRead))
     assert(memory.read(place_in(&memory, a, 12), 4) == Err(.PointerRead))
-    Ok(())
 }
 
-test "a place is aligned by its allocation and its offset" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a place is aligned by its allocation and its offset" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let wide = memory.push(Layout(size: 16, align: 8)) catch _ { panic("it fits") }
@@ -270,12 +258,9 @@ test "a place is aligned by its allocation and its offset" fn(
     // An offset of 8 into an allocation aligned to 2 is no more than 2 aligned.
     assert(memory.aligned(place_in(&memory, narrow, 8), 2) == Ok(()))
     assert(memory.aligned(place_in(&memory, narrow, 8), 4) == Err(.Misaligned))
-    Ok(())
 }
 
-test "a pointer moves inside its allocation and to its end" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a pointer moves inside its allocation and to its end" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 16)
@@ -297,10 +282,9 @@ test "a pointer moves inside its allocation and to its end" fn(
             None => past,
         })
     }
-    Ok(())
 }
 
-test "an allocation begins unset and within the bound" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an allocation begins unset and within the bound" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 4)
@@ -311,7 +295,6 @@ test "an allocation begins unset and within the bound" fn(heap: Heap) -> Result<
     assert(memory.push(of_bytes(1)) == Err(.Full))
     assert(memory.push(of_bytes(0xffff_ffff_ffff_ffff)) == Err(.Full))
     assert(memory.stack.live_count == 3)
-    Ok(())
 }
 
 /// `at`, moved on by `offset`.
@@ -319,7 +302,7 @@ fn at_offset(at: Pointer, offset: u64) -> Pointer {
     at.moved(offset) catch _ { panic("it is in a value") }
 }
 
-test "a pointer moves past the end of its value and not past the last address" {
+test "a pointer moves past the end of its value and not past the last address" fn() {
     let text = Base.Text(Symbol.new(0))
     let start = Pointer(base: text, life: 0, offset: 0)
     let last = Pointer(base: text, life: 0, offset: !0)
@@ -348,9 +331,7 @@ fn global_of(
     Ok(LinkTarget.Global(global))
 }
 
-test "data is read where the program has it and never written" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "data is read where the program has it and never written" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)?
     let hi = LinkTarget.Text(program.symbols.intern("hi!")?)
     let empty = LinkTarget.Text(program.symbols.intern("")?)
@@ -420,12 +401,9 @@ test "data is read where the program has it and never written" fn(
     assert(memory.data_at(table_at(24)) == Ok(Some(table)))
     assert(memory.data_at(table_at(25)) == Err(.OutOfBounds))
     assert(memory.data_at(start) == Ok(None))
-    Ok(())
 }
 
-test "a pointer to what ended reaches nothing in what took its place" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a pointer to what ended reaches nothing in what took its place" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let holder = pushed(&mut memory, 16)
@@ -467,10 +445,9 @@ test "a pointer to what ended reaches nothing in what took its place" fn(
     assert(memory.heap_free(new, layout) == Ok(()))
     assert(memory.heap_free(new, layout) == Err(.Dead))
     assert(memory.heap_bytes == 0)
-    Ok(())
 }
 
-test "the heap gives what it has room for and can align" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the heap gives what it has room for and can align" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     for align in &[0_u64, 3, HEAP_ALIGN_MAX * 2] {
@@ -484,10 +461,9 @@ test "the heap gives what it has room for and can align" fn(heap: Heap) -> Resul
     assert(memory.heap_alloc(of_bytes(4)) is Ok(_))
     assert(memory.heap_bytes == HEAP_BYTES_MAX)
     assert(memory.heap_alloc(of_bytes(0)) == Err(.Full))
-    Ok(())
 }
 
-test "pointers are written in any order at one cost" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "pointers are written in any order at one cost" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)?
     mut memory = Memory.new(&program)
     let count = 100_000_u64
@@ -504,12 +480,9 @@ test "pointers are written in any order at one cost" fn(heap: Heap) -> Result<()
     assert(memory.named.len() == 1)
     memory.renew(many)
     assert(memory.named.is_empty())
-    Ok(())
 }
 
-test "a text put after another costs what writing it does" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text put after another costs what writing it does" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)?
     let text = Pointer.into_data(.Text(program.symbols.intern("0123456789")?), 0)
     mut memory = Memory.new(&program)
@@ -523,5 +496,4 @@ test "a text put after another costs what writing it does" fn(
     assert(memory.take_cost() == 1)
     assert(memory.append_to(text, 11, &mut out) == Err(.OutOfBounds))
     assert(out.len() == 130)
-    Ok(())
 }

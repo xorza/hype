@@ -224,13 +224,13 @@ export unsafe fn bind<T: Object>(
     }
 }
 
-test "a request that makes no object is told of as a lack of memory" {
+test "a request that makes no object is told of as a lack of memory" fn() {
     assert(made(None) is Err(_))
     let proxy: *mut u8 = ptr.from_address(16) else { unreachable() }
     assert(made(Some(proxy)) is Ok(at) && at.address() == 16)
 }
 
-test "the word of an argument is read as each type" {
+test "the word of an argument is read as each type" fn() {
     let word = |word: u64| wl_argument(word:)
     assert(word(0xffff_ffff).as_i32() == -1)
     assert(word(0xffff_ffff).as_u32() == 0xffff_ffff)
@@ -244,7 +244,7 @@ test "the word of an argument is read as each type" {
     assert(word(16).as_pointer().address() == 16)
 }
 
-test "a number goes over the wire as the nearest that it has" {
+test "a number goes over the wire as the nearest that it has" fn() {
     assert(to_fixed(1.0) == 256)
     assert(to_fixed(-1.5) == -384)
     assert(to_fixed(0.0) == 0)
@@ -252,7 +252,7 @@ test "a number goes over the wire as the nearest that it has" {
     assert(to_fixed(0.1) == 26)
 }
 
-test "an array holds as many numbers as its bytes make" {
+test "an array holds as many numbers as its bytes make" fn() {
     mut held = [5_u32, 6, 7]
     let data: *mut Array<u32, 3> = &mut held
     let array = wl_array(size: 8, alloc: 12, data: Some(data.cast()))

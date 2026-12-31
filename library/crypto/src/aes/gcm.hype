@@ -373,15 +373,13 @@ comptime VECTORS: &[(key: &Str, nonce: &Str, clear: &Str, beside: &Str, sealed: 
     ),
 ]
 
-test "a text has as many bytes as its counter numbers the blocks of" {
+test "a text has as many bytes as its counter numbers the blocks of" fn() {
     // (2^32 - 2) * 16.
     assert(!is_too_long(68_719_476_704))
     assert(is_too_long(68_719_476_705))
 }
 
-test "a text is sealed as Go seals it and opened by its own tag alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: Heap) {
     for (key:, nonce:, clear:, beside:, sealed:) in VECTORS {
         let key = unhex(heap, *key)
         let cipher = if key.len() == 16 {
@@ -407,10 +405,9 @@ test "a text is sealed as Go seals it and opened by its own tag alone" fn(
         assert(cipher.open(&nonce, &mut text, &tag, &beside) is Ok(_))
         assert(hex(heap, &text)?.as_str() == *clear)
     }
-    Ok(())
 }
 
-test "eight blocks at once are what eight are one after another" {
+test "eight blocks at once are what eight are one after another" fn() {
     let cipher = AesGcm.from_128(&Array<u8, 16>.filled(7))
     mut data = Array<u8, 256>.filled(0)
     for i in 0..256_usize {
@@ -424,14 +421,14 @@ test "eight blocks at once are what eight are one after another" {
     assert(cipher.authenticated(start, &data) == one_by_one)
 }
 
-bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)?
     let cipher = AesGcm.from_128(&Array<u8, 16>.filled(1))
-    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))?
 }
 
-bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 64, 1_u8)?
     let cipher = AesGcm.from_256(&Array<u8, 32>.filled(1))
-    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &Array<u8, 13>.filled(1)))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &Array<u8, 13>.filled(1)))?
 }

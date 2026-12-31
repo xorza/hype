@@ -175,7 +175,7 @@ export fn graph(heap: Heap, ways: &[&[usize]]) -> Result<Function, OutOfMemory> 
     Ok(function.move())
 }
 
-test "a block is dominated by those on every way" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a block is dominated by those on every way" fn(heap: Heap) {
     // The first parts into 1 and 2, which meet in 3. From there 4 and 5 are a loop with two ways
     // out, 6 from its start and 7 from its middle, which 6 leads to as well.
     let function = graph(heap, &[&[1, 2], &[3], &[3], &[4], &[5, 6], &[4, 7], &[7], &[]])?
@@ -234,12 +234,9 @@ test "a block is dominated by those on every way" fn(heap: Heap) -> Result<(), O
     assert(end == 1)
     // One that nothing before it leads to is out of order.
     assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])?)?)
-    Ok(())
 }
 
-test "a block is dominated by those it is not reached without" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block is dominated by those it is not reached without" fn(heap: Heap) {
     let count = 10_usize
     mut random = Random.new(1)
     mut dominators = Dominators.new(heap)
@@ -290,5 +287,4 @@ test "a block is dominated by those it is not reached without" fn(
             }
         }
     }
-    Ok(())
 }

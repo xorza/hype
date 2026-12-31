@@ -169,7 +169,7 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
     is_comment.then(|| FoldKind.Comment)
 }
 
-test "brackets, comments and uses fold" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "brackets, comments and uses fold" fn(heap: Heap) {
     let file = file_of(heap, "a.hype", "
         // One.
         // Two.
@@ -202,18 +202,16 @@ test "brackets, comments and uses fold" fn(heap: Heap) -> Result<(), OutOfMemory
         Fold(first: 14, last: 15, kind: .Brackets),
     ]
     assert(folds(heap, &file, &tokens)?.as_slice() == &expected)
-    Ok(())
 }
 
-test "a bracket left open folds nothing" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a bracket left open folds nothing" fn(heap: Heap) {
     let file = file_of(heap, "a.hype", "a {\n(\n1\n}\n]\n")?
     let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))?
     let expected = [Fold(first: 0, last: 2, kind: .Brackets)]
     assert(folds(heap, &file, &tokens)?.as_slice() == &expected)
-    Ok(())
 }
 
-test "a line starts one fold" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a line starts one fold" fn(heap: Heap) {
     let brackets = |first: usize, last: usize| Fold(first:, last:, kind: .Brackets)
     let used = |first: usize, last: usize| Fold(first:, last:, kind: .Uses)
     let cases = [
@@ -249,5 +247,4 @@ test "a line starts one fold" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))?
         assert(folds(heap, &file, &tokens)?.as_slice() == case.folds.as_slice())
     }
-    Ok(())
 }

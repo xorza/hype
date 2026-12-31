@@ -103,7 +103,7 @@ fn of_bytes(size: u64) -> Layout {
     Layout(size:, align: 1)
 }
 
-test "the bytes of a stack are those of its live locals" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the bytes of a stack are those of its live locals" fn(heap: Heap) {
     mut stack = Stack.new(heap)
     // A large local after 0, 1 and 2 others: what it took before is given back.
     for others in 0_usize..3 {
@@ -118,12 +118,9 @@ test "the bytes of a stack are those of its live locals" fn(heap: Heap) -> Resul
         assert(stack.buffer.len() == 0)
         assert(stack.live_count == 0)
     }
-    Ok(())
 }
 
-test "a call ends its own locals, and one that has none ends nothing" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a call ends its own locals, and one that has none ends nothing" fn(heap: Heap) {
     mut stack = Stack.new(heap)
     assert(stack.enter() == Ok(0))
     assert(stack.push(of_bytes(4), 1) == Ok(SlotId.new(0)))
@@ -146,10 +143,9 @@ test "a call ends its own locals, and one that has none ends nothing" fn(
     assert(stack.buffer.marks[4..].iter().all(|mark| *mark == .Number))
     assert(stack.slots[0].life == 4)
     assert(stack.slots[1].life == 3)
-    Ok(())
 }
 
-test "a stack is full by its bytes and by its calls" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a stack is full by its bytes and by its calls" fn(heap: Heap) {
     mut stack = Stack.new(heap)
     assert(stack.enter() == Ok(0))
     assert(stack.push(of_bytes(STACK_BYTES_MAX - 2 * CALL_BYTES), 0) == Ok(SlotId.new(0)))
@@ -162,5 +158,4 @@ test "a stack is full by its bytes and by its calls" fn(heap: Heap) -> Result<()
     assert(stack.push(of_bytes(0), 0) == Ok(SlotId.new(1)))
     stack.leave(1)?
     assert(stack.push(of_bytes(CALL_BYTES), 0) == Ok(SlotId.new(1)))
-    Ok(())
 }

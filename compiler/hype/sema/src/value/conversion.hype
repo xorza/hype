@@ -188,7 +188,7 @@ fn holds_int(from: &Str, value: i64, to: &Str, expected: Option<i64>) {
     assert(Conversion.Exact.eval(number(from), number(to), bits) == given)
 }
 
-test "an exact conversion panics where the type does not hold the number" {
+test "an exact conversion panics where the type does not hold the number" fn() {
     holds_int("i32", 255, "u8", Some(255))
     holds_int("i32", 256, "u8", None)
     holds_int("i32", -1, "u8", None)
@@ -226,7 +226,7 @@ fn narrow(value: f32) -> Result<u64, PanicKind> {
     Ok(u64.from(f32_bits(value)))
 }
 
-test "a number becomes the nearest float" {
+test "a number becomes the nearest float" fn() {
     // 2^24 + 1 lies between two `f32`s, and rounds to the even one.
     assert(exact_f32("i32", 16_777_217) == narrow(16_777_216.0))
     assert(exact_f32("i32", 16_777_219) == narrow(16_777_220.0))
@@ -259,7 +259,7 @@ fn wrap(from: &Str, value: i64, to: &Str) -> Result<u64, PanicKind> {
     Conversion.Wrapping.eval(number(from), number(to), u64.wrapping_from(value))
 }
 
-test "a wrapping conversion keeps the low bits" {
+test "a wrapping conversion keeps the low bits" fn() {
     // 200 is 0b1100_1000, which an `i8` reads as -56.
     assert(wrap("u8", 200, "i8") == Ok(u64.wrapping_from(-56_i64)))
     assert(wrap("i8", -56, "u8") == Ok(200))
@@ -268,7 +268,7 @@ test "a wrapping conversion keeps the low bits" {
     assert(wrap("u8", 13, "i3") == Ok(u64.wrapping_from(-3_i64)))
 }
 
-test "a character is made of its number alone" {
+test "a character is made of its number alone" fn() {
     let cases = [
         (number: 0_u64, is_char: true),
         // The surrogates are 0xD800 to 0xDFFF.

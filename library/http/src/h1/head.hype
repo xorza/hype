@@ -231,7 +231,7 @@ pub fn put_shown<A: Alloc>(out: &mut Vec<u8, A>, text: Fmt) -> Result<(), OutOfM
     if is_short { fail OutOfMemory() } else { Ok(()) }
 }
 
-test "the first line of an answer has a version and three digits" {
+test "the first line of an answer has a version and three digits" fn() {
     let ok = StatusLine(version: .V11, code: 200)
     assert(StatusLine.parse("HTTP/1.1 200 OK".as_bytes()) == Ok(ok))
     assert(StatusLine.parse("HTTP/1.1 200 ".as_bytes()) == Ok(ok))
@@ -263,7 +263,7 @@ test "the first line of an answer has a version and three digits" {
     }
 }
 
-test "the first line of a request has a method, a target and a version" {
+test "the first line of a request has a method, a target and a version" fn() {
     let get = Method.Get
     for (line:, method:, target:, host:, version:) in &[
         (line: "GET / HTTP/1.1", method: get, target: "/", host: "", version: Version.V11),
@@ -328,7 +328,7 @@ test "the first line of a request has a method, a target and a version" {
     }
 }
 
-test "a request says once whom it is for" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a request says once whom it is for" fn(heap: Heap) {
     let plain = "GET / HTTP/1.1"
     let old = "GET / HTTP/1.0"
     let whole = "GET http://a:1/ HTTP/1.1"
@@ -370,7 +370,6 @@ test "a request says once whom it is for" fn(heap: Heap) -> Result<(), OutOfMemo
                 Err(.BadHost),
         )
     }
-    Ok(())
 }
 
 test "a line is one header, or is refused" fn(heap: Heap) {
@@ -410,9 +409,7 @@ test "a header that goes on in the next line is one with spaces" fn(heap: Heap) 
     assert(push_line(&mut headers, " 4\r5".as_bytes(), .Joined) == Err(.Malformed(.BadHeaderValue)))
 }
 
-test "headers say one thing of the body's end, or are refused" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "headers say one thing of the body's end, or are refused" fn(heap: Heap) {
     let cases = [
         (lines: "a: 1", said: Ok(Framing.Unsaid)),
         (lines: "content-length: 0", said: Ok(.Length(0))),
@@ -441,10 +438,9 @@ test "headers say one thing of the body's end, or are refused" fn(
     }
     let chunked = headers_of(heap, "transfer-encoding: chunked")?
     assert(framing(chunked.view(), .V10) == Err(.OldCoding))
-    Ok(())
 }
 
-test "a chunk has a size, and what else its line says is passed over" {
+test "a chunk has a size, and what else its line says is passed over" fn() {
     for (line:, size:) in &[
         (line: "0", size: 0_u64),
         (line: "1a", size: 26),

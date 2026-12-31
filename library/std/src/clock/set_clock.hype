@@ -33,7 +33,7 @@ impl Clock for SetClock {
     }
 }
 
-test "it goes on by what it is told alone" {
+test "it goes on by what it is told alone" fn() {
     let clock = SetClock.at(Time.from_unix(100, 0))
     with Clock = &clock {
         assert(Clock.now().ns == 0)
@@ -48,7 +48,7 @@ test "it goes on by what it is told alone" {
     }
 }
 
-test "with a step each `now` is later than the one before, and `time` takes none" {
+test "with a step each `now` is later than the one before, and `time` takes none" fn() {
     with Clock = SetClock.at(Time.from_unix(100, 0)).with_step(Duration.from_s(3)) {
         assert(Clock.now().ns == 0)
         assert(Clock.time() == Time.from_unix(103, 0))

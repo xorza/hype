@@ -373,6 +373,6 @@ fn version(manifest: &Str) -> &Str {
     before
 }
 
-test "the version is that of the library" {
+test "the version is that of the library" fn() {
     assert(version("Package(name: \"hype.core\", version: \"1.20.3\", options: ())\n") == "1.20.3")
 }

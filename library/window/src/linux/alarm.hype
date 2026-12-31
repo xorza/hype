@@ -32,7 +32,7 @@ pub fn close(file: i32) {
     unsafe { system.close(file) }.drop()
 }
 
-test "an alarm is raised once, however often it was" {
+test "an alarm is raised once, however often it was" fn() {
     let file = open() catch code { panic("no file: ${code}") }
     assert(!take(file))
     raise(file)

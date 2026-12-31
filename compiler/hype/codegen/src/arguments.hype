@@ -243,7 +243,7 @@ fn travel(
     assert(arguments.stack_size == size)
 }
 
-test "each kind fills its registers then the stack" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each kind fills its registers then the stack" fn(heap: Heap) {
     let words = convention(heap, 2, .AsParam)?
     let packed = convention(heap, 2, .OnStack)?
     let positions = convention(heap, 4, .InBothKinds)?
@@ -287,7 +287,6 @@ test "each kind fills its registers then the stack" fn(heap: Heap) -> Result<(),
     travel(&positions, &args, &expected, 48)
     // The 32 bytes are there for a call that passes nothing.
     travel(&positions, &[], &[], 32)
-    Ok(())
 }
 
 /// Holds where each part of the next argument, a struct, travels.
@@ -304,9 +303,7 @@ fn travels(
     Ok(())
 }
 
-test "a struct is in registers whole, or on the stack whole" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {
     let part = |offset: u64, access: Access| Leaf(offset:, access:)
     let two = [part(0, .Word), part(8, .U32)]
     let mixed = [part(0, .F64), part(8, .Word)]
@@ -350,10 +347,9 @@ test "a struct is in registers whole, or on the stack whole" fn(
     travels(heap, &mut arguments, &byte, &[integer(1)])?
     travels(heap, &mut arguments, &byte, &[stack(32, 1)])?
     assert(arguments.stack_size == 40)
-    Ok(())
 }
 
-test "an argument past the parameters has its own rule" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an argument past the parameters has its own rule" fn(heap: Heap) {
     // In the registers left of its kind, then on the stack.
     let words = convention(heap, 1, .AsParam)?
     mut arguments = Arguments.of(&words)
@@ -389,5 +385,4 @@ test "an argument past the parameters has its own rule" fn(heap: Heap) -> Result
     assert(next.loc == stack(32, 8))
     assert(next.also == None)
     assert(arguments.stack_size == 40)
-    Ok(())
 }

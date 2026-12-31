@@ -10,9 +10,7 @@ use samples.log_of
 use xz
 use zstd
 
-test "what is packed and unpacked on an arena is what it is on the heap" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is packed and unpacked on an arena is what it is on the heap" fn(heap: Heap) {
     let arena = Arena.new(heap)
     let bytes = log_of(heap, 500)?
     let len = bytes.len()
@@ -37,12 +35,9 @@ test "what is packed and unpacked on an arena is what it is on the heap" fn(
     assert(
         xz.Unpacker.new(&arena, 1)?.step("no file of xz at all".as_bytes()) is Err(.Malformed(_)),
     )
-    Ok(())
 }
 
-test "what finds no memory to unpack gives that error from there on" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what finds no memory to unpack gives that error from there on" fn(heap: Heap) {
     let bytes = log_of(heap, 500)?
     let packed = Format.Gzip.pack(heap, &bytes, .Fast)?
     FailingAlloc.each(heap, |alloc| {
@@ -64,5 +59,4 @@ test "what finds no memory to unpack gives that error from there on" fn(
         assert(given.as_slice() == bytes.as_slice())
         Ok(())
     })
-    Ok(())
 }

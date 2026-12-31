@@ -45,7 +45,7 @@ impl Show for ContentHash {
     }
 }
 
-test "a hash is written and read" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a hash is written and read" fn(heap: Heap) {
     // Of nothing.
     let none = "h2:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     let read = ContentHash.new(none) else { panic("a hash") }
@@ -57,5 +57,4 @@ test "a hash is written and read" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66], &capitals] {
         assert(ContentHash.new(*wrong) is None)
     }
-    Ok(())
 }

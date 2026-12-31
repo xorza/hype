@@ -261,7 +261,7 @@ unsafe fn given(pools: *mut Pools, nth: usize, size: usize, align: usize) -> *mu
     unsafe { alloc(pools, nth, size, align) } else { panic("no memory") }
 }
 
-test "a block goes back to the pool it came from" {
+test "a block goes back to the pool it came from" fn() {
     unsafe {
         let pages = memory.map(65536, PAGE) else { panic("no memory") }
         let pools: *mut Pools = pages.cast()
@@ -306,7 +306,7 @@ test "a block goes back to the pool it came from" {
     }
 }
 
-test "the heap has no more pages than its limit, and gives back what lies unused first" {
+test "the heap has no more pages than its limit, and gives back what lies unused first" fn() {
     let word = unsafe { program.shared_word(program.HEAP_LIMIT) }
     unsafe {
         let pages = memory.map(65536, PAGE) else { panic("no memory") }
@@ -348,7 +348,7 @@ test "the heap has no more pages than its limit, and gives back what lies unused
     }
 }
 
-test "a pool that was asked for much takes what follows from one piece" {
+test "a pool that was asked for much takes what follows from one piece" fn() {
     let large = memory.LARGE_PAGE else { return }
     mut mapped = Mapped(now: 0, max: 0, short_count: 0)
     mut pages = SystemPages.new(&mut mapped)

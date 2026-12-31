@@ -358,9 +358,7 @@ impl Assumed {
     }
 }
 
-test "a call and a body are told the same of a signature" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a call and a body are told the same of a signature" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)?
     let main = "
         struct Slot<T> { value: T }
@@ -426,10 +424,9 @@ test "a call and a body are told the same of a signature" fn(
             assert(stated[nth].short == RegionId.new(*first + short))
         }
     }
-    Ok(())
 }
 
-test "what is assumed is followed to its end" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is assumed is followed to its end" fn(heap: Heap) {
     let pairs = [
         (long: 1_usize, short: 2_usize),
         (long: 2, short: 3),
@@ -461,5 +458,4 @@ test "what is assumed is followed to its end" fn(heap: Heap) -> Result<(), OutOf
         }
         assert(found.as_str() == *outlived)
     }
-    Ok(())
 }

@@ -14,22 +14,22 @@ fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) -> Result<(
     })
 }
 
-bench "refill one id" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    refill(heap, bench.move(), 1, 7_u32)
+bench "refill one id" fn(heap: Heap, bench: Bench) {
+    refill(heap, bench.move(), 1, 7_u32)?
 }
 
-bench "refill 8 flags" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    refill(heap, bench.move(), 8, false)
+bench "refill 8 flags" fn(heap: Heap, bench: Bench) {
+    refill(heap, bench.move(), 8, false)?
 }
 
-bench "refill 32 ids" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    refill(heap, bench.move(), 32, 1_u32)
+bench "refill 32 ids" fn(heap: Heap, bench: Bench) {
+    refill(heap, bench.move(), 32, 1_u32)?
 }
 
-bench "refill 256 records of 24 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    refill(heap, bench.move(), 256, [1_u64, 0, 2])
+bench "refill 256 records of 24 bytes" fn(heap: Heap, bench: Bench) {
+    refill(heap, bench.move(), 256, [1_u64, 0, 2])?
 }
 
-bench "refill 4,097 words" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    refill(heap, bench.move(), 4_097, 0_u64)
+bench "refill 4,097 words" fn(heap: Heap, bench: Bench) {
+    refill(heap, bench.move(), 4_097, 0_u64)?
 }

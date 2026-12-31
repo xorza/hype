@@ -235,7 +235,7 @@ impl LangTraitItem {
     }
 }
 
-test "each lang item is named by its marker" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each lang item is named by its marker" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)?
     for nth in 0..LangItem.COUNT {
         let item = shapes.item(nth)
@@ -249,5 +249,4 @@ test "each lang item is named by its marker" fn(heap: Heap) -> Result<(), OutOfM
     }
     assert(shapes.variant_position(.ResultTy, "Ok") == 0)
     assert(shapes.variant_position(.ResultTy, "Err") == 1)
-    Ok(())
 }

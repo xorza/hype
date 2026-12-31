@@ -276,7 +276,7 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     }
 }
 
-test "a digit past the middle of two floats decides" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a digit past the middle of two floats decides" fn(heap: Heap) {
     // More digits than decide: the middle of 1 and the next float, and zeros, then a one.
     let middle = "1.00000000000000011102230246251565404236316680908203125"
     assert(f64.parse(middle) == Ok(1.0_f64))
@@ -288,12 +288,9 @@ test "a digit past the middle of two floats decides" fn(heap: Heap) -> Result<()
     assert(f64.parse(&above) == Ok(1.0000000000000002_f64))
     let scaled = String.from(heap, "${middle}${zeros}1e-3")?
     assert(f64.parse(&scaled) == Ok(0.001_f64))
-    Ok(())
 }
 
-test "the largest float and the smallest end half way to the next" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the largest float and the smallest end half way to the next" fn(heap: Heap) {
     assert(f64.parse("1.7976931348623157e308") == Ok(1.7976931348623157e308_f64))
     // 2^1024 - 2^970, half way to 2^1024, and one less.
     let middle =
@@ -337,10 +334,9 @@ test "the largest float and the smallest end half way to the next" fn(
     assert(f64.parse(half) == Ok(0.0_f64))
     let above = String.from(heap, "${half}1")?
     assert(f64.parse(&above) == Ok(float.f64_of(1)))
-    Ok(())
 }
 
-test "an `f16` is rounded once" {
+test "an `f16` is rounded once" fn() {
     assert(parse_f16_bits("1") == Ok(0x3c00))
     assert(parse_f16_bits("-0.1") == Ok(0xae66))
     assert(parse_f16_bits("inf") == Ok(0x7c00))
@@ -358,7 +354,7 @@ test "an `f16` is rounded once" {
     assert(parse_f16_bits("1.00048828125000000000000001") == Ok(0x3c01))
 }
 
-test "what a float is written as reads back as it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what a float is written as reads back as it" fn(heap: Heap) {
     mut text = String.new(heap)
     // Bits of every exponent, stepped through by an odd number.
     mut bits = 0x0123_4567_89ab_cdef_u64
@@ -378,10 +374,9 @@ test "what a float is written as reads back as it" fn(heap: Heap) -> Result<(), 
             assert(f32.parse(&text) == Ok(single))
         }
     }
-    Ok(())
 }
 
-test "the largest number of 64 bits is read in each base" {
+test "the largest number of 64 bits is read in each base" fn() {
     for (base:, largest:, past:, longer:) in &[
         (
             base: 2_u32,
@@ -412,7 +407,7 @@ test "the largest number of 64 bits is read in each base" {
     assert(parse_digits("9999999999999999999", 10) == Ok(9_999_999_999_999_999_999))
 }
 
-test "a number is its bytes in either order" {
+test "a number is its bytes in either order" fn() {
     let bytes = [0x01_u8, 0x82, 0x03, 0x84, 0x05, 0x86, 0x07, 0x88, 0x09]
     assert(u8.from_le(&bytes) == 0x01)
     assert(u8.from_be(&bytes) == 0x01)

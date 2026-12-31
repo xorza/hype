@@ -394,9 +394,7 @@ fn said_of(heap: Heap, executable: &[u8]) -> Result<Vec<Said>, OutOfMemory> {
         .collect(heap)
 }
 
-test "a kind of data has a segment of its own where there is any" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a kind of data has a segment of its own where there is any" fn{Threads}(heap: Heap) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
     mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], .Nobody)?
@@ -443,5 +441,4 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(
     ] {
         assert(usize.from_le(&bytes[432 + 8 * *nth..]) == *value)
     }
-    Ok(())
 }

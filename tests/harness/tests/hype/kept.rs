@@ -339,7 +339,7 @@ impl Two for B {
     async fn go(self: &Self) { with Source = quiet_source() { again{Source}().await() } }
 }
 
-test "b waits" {
+test "b waits" fn() {
     assert(turns(async || with Two = B() { twice{Two}().await() }) == 2)
 }
 //- c/package.hon
@@ -358,7 +358,7 @@ impl Source for C {
     }
 }
 
-test "c waits" {
+test "c waits" fn() {
     assert(turns(async || with Source = C() { again{Source}().await() }) == 3)
 }
 "#;
@@ -452,15 +452,15 @@ use lib.number.one
 use std.out.Out
 use std.random.Random
 
-test "a sum" { assert(1_u8 + 1 == 2) }
+test "a sum" fn() { assert(1_u8 + 1 == 2) }
 
 test "a number" fn{Random}() { Random.bits().drop() }
 
-test "of a dependency" { assert(one() == 1) }
+test "of a dependency" fn() { assert(one() == 1) }
 
 test "a line" fn{Out}() { Out.print("a") }
 
-test "wrong" { assert(one() == 2) }
+test "wrong" fn() { assert(one() == 2) }
 //- lib/package.hon
 Package(name: "mona.lib")
 //- lib/src/number.hype
@@ -563,7 +563,7 @@ test "waits" fn{Fs}() {
     while Fs.info("go") is Err(_) { }
 }
 
-test "a sum" { assert(1_u8 + 1 == 3) }
+test "a sum" fn() { assert(1_u8 + 1 == 3) }
 "#;
 
 /// A run starts each test by the path of its executable, where another build may put its own meanwhile. Windows lets nobody

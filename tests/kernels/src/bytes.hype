@@ -19,7 +19,7 @@ pub fn bytes(heap: Heap, count: usize) -> Result<Vec<u8>, OutOfMemory> {
     Ok(bytes.move())
 }
 
-test "each byte is in the sum" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each byte is in the sum" fn(heap: Heap) {
     // 0 to 255 is 255 * 128, and what is left of 600 is 0 to 87, 87 * 44.
     for (count:, sum:) in &[
         (count: 0_usize, sum: 0_u64),
@@ -29,10 +29,9 @@ test "each byte is in the sum" fn(heap: Heap) -> Result<(), OutOfMemory> {
     ] {
         assert(sum_of(&bytes(heap, *count)?) == *sum)
     }
-    Ok(())
 }
 
-bench "a sum of 1,000,000 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a sum of 1,000,000 bytes" fn(heap: Heap, bench: Bench) {
     let bytes = bytes(heap, hidden(1_000_000))?
-    bench.move().run(|| sum_of(&bytes))
+    bench.move().run(|| sum_of(&bytes))?
 }

@@ -326,9 +326,8 @@ fn other_group(group: u32) -> Option<u32> {
     None
 }
 
-test "a file that takes the place of another has its owner and group, or is not made" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that takes the place of another has its owner and group, or is not made"
+fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-owned")?
     let (old:, new:) = (old: "build/fs-owned/old", new: "build/fs-owned/new")
     unsafe {
@@ -354,5 +353,5 @@ test "a file that takes the place of another has its owner and group, or is not 
             assert(Fs.info(new) == Err(.NotFound))
         }
     }
-    Fs.remove_all(heap, "build/fs-owned")
+    Fs.remove_all(heap, "build/fs-owned")?
 }

@@ -268,7 +268,7 @@ fn kind_of(heap: Heap, before: &Str, after: &Str) -> Result<Option<DifferenceKin
     Ok(difference(heap, &Ast.parse(heap, before)?, before, after)?.map(|it| it.kind))
 }
 
-test "only the layout and the order of uses may differ" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "only the layout and the order of uses may differ" fn(heap: Heap) {
     let before = "use b // b\nuse a\nfn f() { g(1, 2) } // f"
     let ast = Ast.parse(heap, before)?
     for after in &[before, "use a\nuse b // b\n\nfn f() {\n    g(\n1, 2,)\n} // f\n"] {
@@ -289,10 +289,9 @@ test "only the layout and the order of uses may differ" fn(heap: Heap) -> Result
     for (after:, expected:) in &others {
         assert(kind_of(heap, before, *after)? == Some(*expected))
     }
-    Ok(())
 }
 
-test "a comment moves with its use alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a comment moves with its use alone" fn(heap: Heap) {
     let before = "// 1\nuse b // 3\nuse a // 2\nfn f() { } // 5\nfn g() { } // 4"
     let ast = Ast.parse(heap, before)?
     let moved = "// 1\nuse a // 2\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4"
@@ -304,10 +303,9 @@ test "a comment moves with its use alone" fn(heap: Heap) -> Result<(), OutOfMemo
     for after in &others {
         assert(kind_of(heap, before, *after)? == Some(.Comments))
     }
-    Ok(())
 }
 
-test "each part of a tree is held to what it was" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each part of a tree is held to what it was" fn(heap: Heap) {
     let same = [
         (before: "/// a  \nfn f() { }", after: "/// a\nfn f() { }"),
         (before: "@derive(B)\n@derive(\nA)\nstruct S { }", after: "@derive(A, B)\nstruct S { }"),
@@ -330,12 +328,9 @@ test "each part of a tree is held to what it was" fn(heap: Heap) -> Result<(), O
     for (before:, after:) in &others {
         assert(kind_of(heap, *before, *after)? == Some(.Tree))
     }
-    Ok(())
 }
 
-test "a difference is told where it is in the text before" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a difference is told where it is in the text before" fn(heap: Heap) {
     let before = "fn f() { }\nfn g() { a(1) } // g"
     let cases = [
         // The second item, from 11 to 26, and the number of the call, from 22 to 23.
@@ -349,5 +344,4 @@ test "a difference is told where it is in the text before" fn(
         let found = difference(heap, &ast, before, *after)?
         assert(found == Some(Difference(kind: *kind, at: *at)))
     }
-    Ok(())
 }

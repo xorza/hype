@@ -470,9 +470,8 @@ impl<A: Alloc> HandshakeFlight<A> {
     }
 }
 
-test "each kind of thing that costs this side and does nothing is taken so many times" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each kind of thing that costs this side and does nothing is taken so many times"
+fn(heap: Heap) {
     let alert = AlertMessagePayload(level: .Warning, description: .UserCanceled)
     mut common = CommonState.new(heap, .Client, &[])?
     for _ in 0..4_i32 {
@@ -496,12 +495,9 @@ test "each kind of thing that costs this side and does nothing is taken so many 
         assert(common.should_update_key(request) is Ok(false))
     }
     assert(common.should_update_key(request) is Err(.PeerMisbehaved(.TooManyKeyUpdateRequests)))
-    Ok(())
 }
 
-test "an alert ends the connection or does not, by its kind and by when it comes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an alert ends the connection or does not, by its kind and by when it comes" fn(heap: Heap) {
     let of = |level: AlertLevel, description: AlertDescription| {
         AlertMessagePayload(level:, description:)
     }
@@ -523,12 +519,9 @@ test "an alert ends the connection or does not, by its kind and by when it comes
     let warning = of(.Warning, .HandshakeFailure)
     assert(common.process_alert(warning) is Err(.AlertReceived(.HandshakeFailure)))
     assert(common.sendable_tls.peek() == &[21, 3, 3, 0, 2, 2, 50])
-    Ok(())
 }
 
-test "nothing is written before both agreed, and nothing after the end was said" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "nothing is written before both agreed, and nothing after the end was said" fn(heap: Heap) {
     mut common = CommonState.new(heap, .Client, &[])?
     assert(common.buffer_plaintext(&[1, 2]) is Ok(0))
     common.start_traffic()
@@ -539,12 +532,10 @@ test "nothing is written before both agreed, and nothing after the end was said"
     common.send_close_notify(.Finished)?
     assert(common.sendable_tls.peek() == &[21, 3, 3, 0, 2, 1, 0])
     assert(common.buffer_plaintext(&[1]) == Err(.Finished))
-    Ok(())
 }
 
-test "what is written goes in records of 16 KiB, as many as there is room for" fn{Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is written goes in records of 16 KiB, as many as there is room for"
+fn{Usage}(heap: Heap) {
     mut common = CommonState.new(heap, .Client, &[])?
     common.start_traffic()
     let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)?
@@ -556,12 +547,9 @@ test "what is written goes in records of 16 KiB, as many as there is room for" f
     assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)
     assert(&common.sendable_tls.peek()[..5] == &[23, 3, 3, 0x40, 0])
     assert(common.buffer_plaintext(&payload) is Ok(0))
-    Ok(())
 }
 
-test "by TLS 1.2 what is too long for the key is not sent in part" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "by TLS 1.2 what is too long for the key is not sent in part" fn(heap: Heap) {
     // A client of TLS 1.2 whose key seals `max_messages`.
     let wears_out_after = |max_messages: u64| -> Result<CommonState, OutOfMemory> {
         let aead = Tls13CipherSuite.Aes128GcmSha256.aead()
@@ -591,5 +579,4 @@ test "by TLS 1.2 what is too long for the key is not sent in part" fn(
     // Nothing takes no record.
     assert(common.buffer_plaintext(&[]) == Ok(0))
     assert(common.buffer_plaintext(&[1]) == Err(.EncryptError))
-    Ok(())
 }

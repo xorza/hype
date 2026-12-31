@@ -91,7 +91,7 @@ impl Scope {
     }
 }
 
-test "a stop reaches what the scope waits for, and nothing around it" {
+test "a stop reaches what the scope waits for, and nothing around it" fn() {
     unsafe {
         // Each is in a queue already, so a call does nothing, and no turn is taken: any word is a
         // scheduler and a worker.

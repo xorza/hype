@@ -387,9 +387,7 @@ comptime VECTORS: Array<Vector, 23> = [
     ),
 ]
 
-test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(heap: Heap) {
     for vector in &VECTORS {
         let text = unhex(heap, vector.text)
         let key: Array<u8, 32> = array(&unhex(heap, vector.key))
@@ -400,5 +398,4 @@ test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(
             assert(hex(heap, &mac.move().finish())?.as_str() == vector.tag)
         }
     }
-    Ok(())
 }

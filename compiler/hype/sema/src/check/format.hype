@@ -289,7 +289,7 @@ fn count_of(text: &Str) -> Option<u16> {
     Some(u16.parse(&text[..digit_count(text)]) catch _ { return None })
 }
 
-test "a format is a width, a precision and a base" {
+test "a format is a width, a precision and a base" fn() {
     let spaces = |least: u16| Some(Width(least:, fill: .Spaces))
     let zeros = |least: u16| Some(Width(least:, fill: .Zeros))
     let cases = [

@@ -30,7 +30,7 @@ fn one_of(usual: Target, other: Target, is_there: &fn(Target) -> bool) -> Target
     if !is_there(usual) && is_there(other) { other } else { usual }
 }
 
-test "a program is for musl where that alone is there" {
+test "a program is for musl where that alone is there" fn() {
     let usual = Target(arch: .X86_64, os: .Linux, libc: .Usual)
     let musl = Target(arch: .X86_64, os: .Linux, libc: .Musl)
     assert(one_of(usual, musl, |_| true) == usual)

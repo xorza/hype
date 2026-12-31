@@ -304,9 +304,7 @@ async fn connected_to{Net, Tasks}(heap: Heap) -> Result<Address, NetError> {
     Ok(address)
 }
 
-test "the addresses of a name are tried until one answers" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the addresses of a name are tried until one answers" fn{Random, Tasks}(heap: Heap) {
     let quarter = 250_000_000_i64
     for (lasts:, taken:, took_ns:) in &[
         (lasts: [1_u8, 4, 2], taken: Ok(1_u8), took_ns: 0_i64),
@@ -331,13 +329,10 @@ test "the addresses of a name are tried until one answers" fn{Random, Tasks}(
         assert(world.now_ns() == *took_ns)
         assert(world.network(|network| network.open_count()) == 0)
     }
-    Ok(())
 }
 
 @cases(100)
-test "a second connection that is there too is closed" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a second connection that is there too is closed" fn{Random, Tasks}(heap: Heap) {
     let world = world_of(heap, &[1, 4])?
     // The other is tried after 250 ms, and is there at once.
     world.network(|network| network.delay_answers(named(1), 250_000_000))?
@@ -352,12 +347,9 @@ test "a second connection that is there too is closed" fn{Random, Tasks}(
             assert(world.network(|network| network.open_count()) == 0)
         })
     }
-    Ok(())
 }
 
-test "a connection by name that is stopped says so" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a connection by name that is stopped says so" fn{Random, Tasks}(heap: Heap) {
     // The first refuses, which is not why there is none.
     let world = world_of(heap, &[2, 3])?
     with Net = world.net() {
@@ -369,12 +361,9 @@ test "a connection by name that is stopped says so" fn{Random, Tasks}(
         )
         assert(both.left == Err(.Stopped))
     }
-    Ok(())
 }
 
-test "an address of IPv4 written as IPv6 is the same one" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an address of IPv4 written as IPv6 is the same one" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, AT_ONCE)
     let plain = Address(ip: named(1), port: 80)
     let wide = Address(ip: named(1).wide(), port: 80)
@@ -397,12 +386,9 @@ test "an address of IPv4 written as IPv6 is the same one" fn{Random, Tasks}(
             }
         })
     }
-    Ok(())
 }
 
-test "a world knows the names it was told, and its own" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a world knows the names it was told, and its own" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, AT_ONCE)
     world.name("a.test", &[named(1), named(2)])?
     with Net = world.net() {
@@ -417,12 +403,9 @@ test "a world knows the names it was told, and its own" fn{Random, Tasks}(
             assert(Net.resolve(heap, "b.test").await() is Err(.NameNotFound))
         })
     }
-    Ok(())
 }
 
-test "a listener that closes cuts who was not accepted" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a listener that closes cuts who was not accepted" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, AT_ONCE)
     with Net = world.net() {
         world.run(async || {
@@ -435,7 +418,6 @@ test "a listener that closes cuts who was not accepted" fn{Random, Tasks}(
             stream.move().close()
         })
     }
-    Ok(())
 }
 
 @cases(100)
@@ -475,9 +457,8 @@ test "what is sent takes ten microseconds at the least" fn{Tasks}(heap: Heap) {
     assert(world.now_ns() == 30_000)
 }
 
-test "who takes a connection is told of an error once, and has it after" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "who takes a connection is told of an error once, and has it after"
+fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, AT_ONCE)
     world.fail_accepts(&[.TooManyOpen, .OutOfMemory])?
     with Net = world.net() {
@@ -500,12 +481,9 @@ test "who takes a connection is told of an error once, and has it after" fn{Rand
             accepted.move().close()
         })
     }
-    Ok(())
 }
 
-test "an address that is silent never answers, and the others do" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an address that is silent never answers, and the others do" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let silent = Ip.V4([192, 0, 2, 1])
     world.silence(silent)?
@@ -524,12 +502,9 @@ test "an address that is silent never answers, and the others do" fn{Random, Tas
             stream.move().close()
         })
     }
-    Ok(())
 }
 
-test "what is written at once waits for no room and no other task" fn{Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is written at once waits for no room and no other task" fn{Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     with Random = HandedRandom.new(&[]) {
         with Net = world.net() {
@@ -570,7 +545,6 @@ test "what is written at once waits for no room and no other task" fn{Tasks}(
             done?
         }
     }
-    Ok(())
 }
 
 @when(test)
@@ -584,9 +558,7 @@ fn error_of<@must_close T>(result: Result<T, NetError>, close: fn(T)) -> NetErro
     }
 }
 
-test "a name has the addresses it was given" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let one = Ip.V4([192, 0, 2, 1])
     let other = Ip.V4([192, 0, 2, 2])
@@ -612,7 +584,6 @@ test "a name has the addresses it was given" fn{Random, Tasks}(
             assert(error_of(gone.move(), |it| it.move().close()) == .Refused)
         })
     }
-    Ok(())
 }
 
 /// The two ends of one connection.
@@ -629,9 +600,7 @@ async fn pair{Net, Tasks}(listener: &Listener) -> (near: Stream, far: Stream) fr
 @when(test)
 comptime LONG: Duration = Duration.from_s(1)
 
-test "a connection holds 64 KiB that nobody reads" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a connection holds 64 KiB that nobody reads" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let bytes = Vec<u8>.filled(heap, 65537, 1)?
     with Net = world.net() {
@@ -656,12 +625,9 @@ test "a connection holds 64 KiB that nobody reads" fn{Random, Tasks}(
             near.move().close()
         })
     }
-    Ok(())
 }
 
-test "what was written before the end is read after it" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what was written before the end is read after it" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         world.run(async || {
@@ -677,7 +643,6 @@ test "what was written before the end is read after it" fn{Random, Tasks}(
             far.move().close()
         })
     }
-    Ok(())
 }
 
 /// Takes three connections, two at a time, and hands each to `job`.
@@ -702,9 +667,8 @@ async fn hand_out{Clock, Net, Random, Tasks}(
     ).await()
 }
 
-test "what a library opened is its caller's to use, in a run for each" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a library opened is its caller's to use, in a run for each"
+fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let now = Atomic<u32>.new(0)
     let sum = Atomic<u32>.new(0)
@@ -752,7 +716,6 @@ test "what a library opened is its caller's to use, in a run for each" fn{Random
     assert(now.load() == 3)
     // 2 + 4 + 6
     assert(sum.load() == 12)
-    Ok(())
 }
 
 /// How many blocks a run of `count` items asks for, four at once, each of which adds its number to `sum`.
@@ -780,9 +743,7 @@ async fn blocks_asked{Clock, Net, Random, Tasks}(
     Ok(allocation_count() - before)
 }
 
-test "a server asks for memory for each place and not for each item" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server asks for memory for each place and not for each item" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let sum = Atomic<u32>.new(0)
     with Net = world.net() {
@@ -799,7 +760,6 @@ test "a server asks for memory for each place and not for each item" fn{Random, 
     }
     // 1 + 2 + 3 + 4, 1 + 2 + .. + 100 and 1
     assert(sum.load() == 10 + 5_050 + 1)
-    Ok(())
 }
 
 @when(test)
@@ -837,9 +797,7 @@ async fn times_received{Net, Tasks}() -> u32 {
     count
 }
 
-test "a message is lost or comes twice, where the weather is so" fn{Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a message is lost or comes twice, where the weather is so" fn{Tasks}(heap: Heap) {
     mut runs: Array<u32, 3> = [0, 0, 0]
     for seed in 0..100_u64 {
         let weather = Weather(delay_max: LONG, cuts_max: 0, losses_max: 1)
@@ -854,12 +812,9 @@ test "a message is lost or comes twice, where the weather is so" fn{Tasks}(
     assert(runs[0] == 6)
     assert(runs[1] == 87)
     assert(runs[2] == 7)
-    Ok(())
 }
 
-test "a path is taken while who listens there does" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a path is taken while who listens there does" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather(delay_max: LONG, cuts_max: 9, losses_max: 9))
     with Net = world.net() {
         world.run(async || {
@@ -888,5 +843,4 @@ test "a path is taken while who listens there does" fn{Random, Tasks}(
             again.move().close()
         })
     }
-    Ok(())
 }

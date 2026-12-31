@@ -178,7 +178,7 @@ export fn sum384(data: &[u8]) -> Array<u8, SIZE384> {
     sum
 }
 
-test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new384(),
@@ -194,10 +194,10 @@ test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Result
             hmacs:
                 "f2cbc9e4f455b2517fbaa2cf2906c1fa5cced2520248456944aaeb19192e39027609c2f823d8db6a76138e1f4ef94b19",
         ),
-    )
+    )?
 }
 
-test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new(),
@@ -213,12 +213,10 @@ test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Result
             hmacs:
                 "8c3b8f5bb465b64345fd04f6b6b10b586a00b200d503f57adae9a217f88c5409f1361b76ddfbb95a4bd7830d19b22a5491ebb02935b4a27e43f3f37a893ede5d",
         ),
-    )
+    )?
 }
 
-test "SHA-512/224 gives the sums of the standard and of Go" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "SHA-512/224 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new512_224(),
@@ -229,12 +227,10 @@ test "SHA-512/224 gives the sums of the standard and of Go" fn(
             all: "301b0c9dcfa2cd3ee5bc2ec12139138232a80b3c65f151214a5985ff",
             hmacs: "56a314e56ddd6a72586f3cf9f7d0b704bc7f7420848e6b9498de86eb",
         ),
-    )
+    )?
 }
 
-test "SHA-512/256 gives the sums of the standard and of Go" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "SHA-512/256 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new512_256(),
@@ -245,10 +241,10 @@ test "SHA-512/256 gives the sums of the standard and of Go" fn(
             all: "1611a6e3a9f258330b9248f1b4fae378461c07790b18aca2810a8a56806fff93",
             hmacs: "ac3f69ac5397c4de2e87501a34efd197a50ebd633199b77aad96b6bbb3c57bce",
         ),
-    )
+    )?
 }
 
-bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) {
     let text = Vec.filled(heap, 16_384, 1_u8)?
-    bench.move().run(|| sum512(&text))
+    bench.move().run(|| sum512(&text))?
 }

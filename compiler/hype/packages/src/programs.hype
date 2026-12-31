@@ -74,9 +74,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
     Ok(String.from(heap, name)?)
 }
 
-test "a command takes the members of a workspace, and the program of one" fn{Fs}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a command takes the members of a workspace, and the program of one" fn{Fs}(heap: Heap) {
     let files = ListedFs.new(
         heap,
         "/",
@@ -156,10 +154,9 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         }
         assert(found.as_str() == *program)
     }
-    Ok(())
 }
 
-test "two programs of a workspace have two names" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "two programs of a workspace have two names" fn(heap: Heap) {
     let files = ListedFs.new(
         heap,
         "/",
@@ -201,7 +198,6 @@ test "two programs of a workspace have two names" fn(heap: Heap) -> Result<(), O
             Err(error) => assert(told(heap, error.move())?.as_str() == *name),
         }
     }
-    Ok(())
 }
 
 @when(test)

@@ -277,9 +277,7 @@ fn ed25519_info(
     Ok(SigningKey.parse(.PrivateKey, &tagged(heap, der.SEQUENCE, &parts)?))
 }
 
-test "a key of a curve is read where its two names of that are one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key of a curve is read where its two names of that are one" fn(heap: Heap) {
     let secret = Array<u8, 32>.filled(2)
     let octets = tagged(heap, der.OCTET_STRING, &[&secret])?
     let of_curve = |curve: &[u8]| key_of_curve(heap, &octets, curve)
@@ -294,12 +292,9 @@ test "a key of a curve is read where its two names of that are one" fn(
     assert(ecdsa_key(&nameless, Some(.P256)) is Some(_))
     assert(ecdsa_key(&p256, Some(.P256)) is Some(_))
     assert(ecdsa_key(&p256, Some(.P384)) is None)
-    Ok(())
 }
 
-test "a key of Ed25519 is read with its public key, or with none" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key of Ed25519 is read with its public key, or with none" fn(heap: Heap) {
     let info = |version: u8, seed_len: usize, public_tag: Option<u8>| {
         ed25519_info(heap, version, seed_len, public_tag)
     }
@@ -310,12 +305,9 @@ test "a key of Ed25519 is read with its public key, or with none" fn(
     assert(info(0, 32, Some(CONTEXT_SPECIFIC_1))? is None)
     assert(info(2, 32, None)? is None)
     assert(info(0, 31, None)? is None)
-    Ok(())
 }
 
-test "a key signs by the first scheme of its own that is offered" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key signs by the first scheme of its own that is offered" fn(heap: Heap) {
     let party = Party.new(heap, "server", 2)?
     let certified = party.certified(heap, &[&authority(heap, &party, &party)?])?
     let key = &certified.key
@@ -323,5 +315,4 @@ test "a key signs by the first scheme of its own that is offered" fn(
     assert(key.choose_scheme(&[.Ed25519, p256]) == Some(p256))
     assert(key.choose_scheme(&[.EcdsaNistp384Sha384]) is None)
     assert(key.choose_scheme(&[]) is None)
-    Ok(())
 }

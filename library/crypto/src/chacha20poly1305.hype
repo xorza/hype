@@ -97,15 +97,13 @@ fn write_u64(p: &mut Mac, n: usize) {
     p.write(&buf)
 }
 
-test "a text has as many bytes as its counter numbers the blocks of" {
+test "a text has as many bytes as its counter numbers the blocks of" fn() {
     // (2^32 - 1) * 64.
     assert(!is_too_long(274_877_906_880))
     assert(is_too_long(274_877_906_881))
 }
 
-test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: Heap) {
     let clear =
         "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
     let key: Array<u8, 32> = array(
@@ -139,11 +137,10 @@ test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(
     mut text = Vec.from_slice(heap, &sealed)?
     text[0] ^= 1
     assert(cipher.open(&nonce, &mut text, &tag, &beside) is Err(_))
-    Ok(())
 }
 
-bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)?
     let cipher = ChaCha20Poly1305.new(&Array<u8, 32>.filled(1))
-    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))?
 }

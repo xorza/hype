@@ -31,9 +31,7 @@ fn add(
     names.push(name)
 }
 
-test "a scope is a block with a variable or a call that stands in the place of one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a scope is a block with a variable or a call that stands in the place of one" fn(heap: Heap) {
     mut draft = Draft.new(heap)?
     draft.block(&[])?.drop()
     draft.end(.Stop)
@@ -114,5 +112,4 @@ test "a scope is a block with a variable or a call that stands in the place of o
     assert(scopes.of_variables[3] is None)
     assert(scopes.of_variables[6] is None)
     assert(scopes.of_variables[7] is Some(Shown(scope: None)))
-    Ok(())
 }

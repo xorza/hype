@@ -63,7 +63,7 @@ impl HiddenTag {
     }
 }
 
-test "a number tells the variant it was given" {
+test "a number tells the variant it was given" fn() {
     let spare = Spare.of(.Bool) else { panic("a `bool` has some") }
     // The numbers of the four variants, the holder's its own.
     let cases = [

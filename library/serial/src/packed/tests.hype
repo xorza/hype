@@ -84,7 +84,7 @@ fn is_either<T: Encode + Decode + Eq>(
     is_packed(heap, value, .ByColumns, bytes)
 }
 
-test "a value is its parts and nothing else" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is its parts and nothing else" fn(heap: Heap) {
     let expected = [
         [7_u8].as_slice(),
         &[3, 65, 110, 110],
@@ -97,10 +97,10 @@ test "a value is its parts and nothing else" fn(heap: Heap) -> Result<(), OutOfM
     for part in &expected {
         bytes.push_all(*part)?
     }
-    is_either(heap, &save(heap)?, &bytes)
+    is_either(heap, &save(heap)?, &bytes)?
 }
 
-test "a whole number has its length in its first byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a whole number has its length in its first byte" fn(heap: Heap) {
     is_either(heap, &0_u64, &[0])?
     is_either(heap, &127_u16, &[0x7f])?
     is_either(heap, &128_u32, &[0x80, 0x02])?
@@ -115,10 +115,10 @@ test "a whole number has its length in its first byte" fn(heap: Heap) -> Result<
     is_either(heap, &(-64_i64), &[0x7f])?
     is_either(heap, &64_isize, &[0x80, 0x02])?
     let least = -9_223_372_036_854_775_808_i64
-    is_either(heap, &least, &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])
+    is_either(heap, &least, &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])?
 }
 
-test "every whole number comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "every whole number comes back" fn(heap: Heap) {
     for shift in 0..64_u64 {
         for near in [0_u64, 1, 2].as_slice() {
             let value = (1_u64 << shift) - 1 + *near
@@ -133,12 +133,9 @@ test "every whole number comes back" fn(heap: Heap) -> Result<(), OutOfMemory> {
             assert(read == Ok(signed))
         }
     }
-    Ok(())
 }
 
-test "numbers of one width, texts and characters are as they are" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "numbers of one width, texts and characters are as they are" fn(heap: Heap) {
     is_either(heap, &200_u8, &[200])?
     is_either(heap, &(-1_i8), &[0xff])?
     is_either(heap, &true, &[1])?
@@ -151,10 +148,9 @@ test "numbers of one width, texts and characters are as they are" fn(
     let nan = packed.write(heap, &f32_of(0xffc0_1234), .ByRows)?
     let read: f32 = packed.read(heap, &nan, .ByRows) catch _ { panic("it is there") }
     assert(f32_bits(read) == 0xffc0_1234)
-    Ok(())
 }
 
-test "what has nothing in it takes one byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what has nothing in it takes one byte" fn(heap: Heap) {
     is_either(heap, &(), &[0])?
     is_either(heap, &Nothing(), &[0])?
     let none: Array<u32, 0> = []
@@ -162,12 +158,10 @@ test "what has nothing in it takes one byte" fn(heap: Heap) -> Result<(), OutOfM
     is_either(heap, &Vec.from(heap, [Nothing(), Nothing()])?, &[2, 0, 0])?
     is_either(heap, &Vec.from(heap, [(), ()])?, &[2, 0, 0])?
     let empty = Vec<Row>.new(heap)
-    is_either(heap, &empty, &[0])
+    is_either(heap, &empty, &[0])?
 }
 
-test "a list has its length, and an array its items alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list has its length, and an array its items alone" fn(heap: Heap) {
     is_either(heap, &[1_u8, 2, 255], &[1, 2, 255])?
     is_either(heap, &Vec.from(heap, [1_u8, 2, 255])?, &[3, 1, 2, 255])?
     is_either(heap, &Vec.from(heap, [1_u32, 300])?, &[2, 1, 0x80 | 0x2c, 4])?
@@ -178,12 +172,10 @@ test "a list has its length, and an array its items alone" fn(
     mut map = OrderedMap<u8, bool>.new(heap)
     map.insert(9, true)?
     map.insert(4, false)?
-    is_either(heap, &map, &[2, 4, 0, 9, 1])
+    is_either(heap, &map, &[2, 4, 0, 9, 1])?
 }
 
-test "many floats come back to the bit, whatever their number" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "many floats come back to the bit, whatever their number" fn(heap: Heap) {
     for len in 0..20_usize {
         mut singles = Vec<f32>.new(heap)
         mut doubles = Vec<f64>.new(heap)
@@ -201,12 +193,9 @@ test "many floats come back to the bit, whatever their number" fn(
         let read: Result<Vec<f64>, ReadError> = packed.read(heap, &bytes, .ByRows)
         assert(read == Ok(doubles.move()))
     }
-    Ok(())
 }
 
-test "a list of structs goes a struct after another, or a field after another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list of structs goes a struct after another, or a field after another" fn(heap: Heap) {
     let rows = Vec.from(heap, [row(heap, 1, "x")?, row(heap, 2, "yz")?])?
     is_packed(heap, &rows, .ByRows, &[2, 1, 1, 120, 2, 2, 121, 122])?
     // Two items and two columns, of 2 and of 5 bytes.
@@ -225,12 +214,10 @@ test "a list of structs goes a struct after another, or a field after another" f
         &[3, 2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122, 0, 1, 2, 1, 1, 3, 0],
     )?
     is_either(heap, &row(heap, 1, "x")?, &[1, 1, 120])?
-    is_either(heap, &Vec.from(heap, [Some(row(heap, 1, "x")?)])?, &[1, 1, 1, 1, 120])
+    is_either(heap, &Vec.from(heap, [Some(row(heap, 1, "x")?)])?, &[1, 1, 1, 1, 120])?
 }
 
-test "a list in a struct of a list goes by rows, with all else in its column" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list in a struct of a list goes by rows, with all else in its column" fn(heap: Heap) {
     let first = Page(
         nth: 1,
         side: .Right,
@@ -252,23 +239,20 @@ test "a list in a struct of a list goes by rows, with all else in its column" fn
     for part in &expected {
         bytes.push_all(*part)?
     }
-    is_packed(heap, &book, .ByColumns, &bytes)
+    is_packed(heap, &book, .ByColumns, &bytes)?
 }
 
-test "a type that writes itself goes by columns with what it writes beside a struct" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a type that writes itself goes by columns with what it writes beside a struct"
+fn(heap: Heap) {
     let some = Flagged(row: Some(row(heap, 1, "x")?))
     let other = Flagged(row: Some(row(heap, 2, "")?))
     let list = Vec.from(heap, [Flagged(row: None), some.move(), Flagged(row: None), other.move()])?
     is_packed(heap, &list, .ByRows, &[4, 0, 1, 1, 1, 120, 0, 1, 2, 0])?
     // The columns stand before the first struct, so after what is before that.
-    is_packed(heap, &list, .ByColumns, &[4, 0, 1, 2, 2, 3, 1, 2, 1, 120, 0, 0, 1])
+    is_packed(heap, &list, .ByColumns, &[4, 0, 1, 2, 2, 3, 1, 2, 1, 120, 0, 0, 1])?
 }
 
-test "what is wrong is told with its field and where it is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     let list = &[2_u8, 50, 101]
     let read: Result<Vec<Percent>, ReadError> = packed.read(heap, list, .ByRows)
     assert(
@@ -296,12 +280,9 @@ test "what is wrong is told with its field and where it is" fn(
     let list = &[1_u8, 2, 2, 1, 7, 8, 0]
     let read: Result<Vec<Row>, ReadError> = packed.read(heap, list, .ByColumns)
     assert(error_of(read.move()) == ReadError.new(heap, .MoreAfter, 5))
-    Ok(())
 }
 
-test "a length says no more than there may be, and room is made for no more" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a length says no more than there may be, and room is made for no more" fn(heap: Heap) {
     let long = &[0xff_u8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f, 1, 2, 3]
     let read: Result<Vec<f64>, ReadError> = packed.read(heap, long, .ByRows)
     assert(error_of(read.move()) == ReadError.new(heap, .CutShort, 0))
@@ -310,10 +291,9 @@ test "a length says no more than there may be, and room is made for no more" fn(
     let floats = &[3_u8, 1, 2, 3]
     let read: Result<Vec<f64>, ReadError> = packed.read(heap, floats, .ByRows)
     assert(error_of(read.move()) == ReadError.new(heap, .CutShort, 1))
-    Ok(())
 }
 
-test "128 structs in each other are read, and no more" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "128 structs in each other are read, and no more" fn(heap: Heap) {
     for depth in 128..130_usize {
         // Each is its value, 1 for the next, and after that one its list, which is empty.
         mut bytes = Vec<u8>.new(heap)
@@ -331,21 +311,18 @@ test "128 structs in each other are read, and no more" fn(heap: Heap) -> Result<
             assert(error.at() == 256)
         }
     }
-    Ok(())
 }
 
-test "any JSON goes as a value of its own" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "any JSON goes as a value of its own" fn(heap: Heap) {
     let json = Json.Bool(true)
     let bytes = packed.write(heap, &json, .ByRows)?
     let read: Result<Json, ReadError> = packed.read(heap, &bytes, .ByRows)
     assert(read == Ok(json.move()))
-    Ok(())
 }
 
-test "a value goes after what is there" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value goes after what is there" fn(heap: Heap) {
     mut out = Vec<u8>.from(heap, [9])?
     packed.write_to(heap, &[1_u8, 2], .ByRows, &mut out)?
     packed.write_to(heap, &Vec.from(heap, [row(heap, 1, "")?])?, .ByColumns, &mut out)?
     assert(out.as_slice() == &[9, 1, 2, 1, 2, 1, 1, 1, 0])
-    Ok(())
 }

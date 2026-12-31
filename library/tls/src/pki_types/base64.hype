@@ -209,7 +209,7 @@ fn decode_both(input: &Str, output: &mut Array<u8, 64>, room: usize) -> Result<u
     secret
 }
 
-test "a text stands for the same bytes, whether it is a secret or not" {
+test "a text stands for the same bytes, whether it is a secret or not" fn() {
     mut output = Array<u8, 64>.filled(0)
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     assert(decode_both(alphabet, &mut output, 64) is Ok(48))
@@ -244,7 +244,7 @@ test "a text stands for the same bytes, whether it is a secret or not" {
     }
 }
 
-test "what is no text in base64 is refused" {
+test "what is no text in base64 is refused" fn() {
     mut output = Array<u8, 64>.filled(0)
     for text in &["A===", "====", "A==", "AA=", "A", "AAAAA"] {
         assert(decode_both(*text, &mut output, 6) is Err(.InvalidTrailingPadding))
@@ -257,7 +257,7 @@ test "what is no text in base64 is refused" {
     }
 }
 
-test "no branch tells what the masks are made of" {
+test "no branch tells what the masks are made of" fn() {
     for x in 0..=255_u8 {
         assert(u8_broadcast8(x) == if x >= 0x80 { 0xff } else { 0 })
         assert(u8_is_zero(x) == if x == 0 { 0xff } else { 0 })

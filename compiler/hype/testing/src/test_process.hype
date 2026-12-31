@@ -252,9 +252,7 @@ fn late{Clock, Processes}(heap: Heap, name: &Str) -> Run from Processes {
     }
 }
 
-test "a run is read until it ends, or a moment is past" fn{Clock}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
     let is_whole = |outcome: &Outcome| -> Result<bool, OutOfMemory> {
@@ -273,5 +271,4 @@ test "a run is read until it ends, or a moment is past" fn{Clock}(
             assert(children[nth].is_killed == (nth == 2))
         }
     })
-    Ok(())
 }

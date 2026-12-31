@@ -80,7 +80,7 @@ comptime DEVICES: &[&Str] = &["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
 comptime NUMBERED: &[&Str] = &["COM", "LPT"]
 comptime DIGITS = "123456789¹²³"
 
-test "a name is a place in the folder or none" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is a place in the folder or none" fn(heap: Heap) {
     for (name:, expected:) in &[
         (name: "a", expected: Some("a")),
         (name: "a/b", expected: Some("a/b")),
@@ -107,12 +107,9 @@ test "a name is a place in the folder or none" fn(heap: Heap) -> Result<(), OutO
                 }),
         )
     }
-    Ok(())
 }
 
-test "what Windows takes for something else is no name there" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what Windows takes for something else is no name there" fn(heap: Heap) {
     for name in &[
         "C:a",
         "a:b",
@@ -143,7 +140,6 @@ test "what Windows takes for something else is no name there" fn(
     for name in &["a.b", " a", "nul1", "com", "com0", "com10", "console", "a.nul", "lpt", "comé"] {
         assert(place(heap, *name, .Windows)? is Some(_))
     }
-    Ok(())
 }
 
 test "a link leads to what is in the folder or is none" fn() {

@@ -29,9 +29,7 @@ impl HighBits {
     }
 }
 
-test "what is left by a shift says what a comparison with the number does" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is left by a shift says what a comparison with the number does" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut push = |op: Op| function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))
     let lhs = push(.Param)?
@@ -107,5 +105,4 @@ test "what is left by a shift says what a comparison with the number does" fn(
             }
         }
     }
-    Ok(())
 }

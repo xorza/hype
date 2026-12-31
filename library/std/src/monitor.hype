@@ -142,9 +142,7 @@ fn in_a_world{Random, Tasks}(
 }
 
 @cases(100)
-test "those that wait are served in the order they came" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "those that wait are served in the order they came" fn{Random, Tasks}(heap: Heap) {
     // Where the one in the middle is stopped as it waits, those around it are served all the same.
     for is_stopped in &[false, true] {
         in_a_world(heap, async || {
@@ -182,13 +180,10 @@ test "those that wait are served in the order they came" fn{Random, Tasks}(
             Ok(())
         })?
     }
-    Ok(())
 }
 
 @cases(100)
-test "what a wait changes may be what another waits for" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap: Heap) {
     // One change has the first go on, whose own has two others do.
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
@@ -216,12 +211,10 @@ test "what a wait changes may be what another waits for" fn{Random, Tasks}(
         assert(right == Ok(()))
         assert(count.lock(|count| *count) == 7)
         Ok(())
-    })
+    })?
 }
 
-test "who waits is asked by a change and not by a look" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "who waits is asked by a change and not by a look" fn{Random, Tasks}(heap: Heap) {
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
         let asked = Atomic<u32>.new(0)
@@ -243,7 +236,7 @@ test "who waits is asked by a change and not by a look" fn{Random, Tasks}(
         ).await()
         assert(both.left == Ok(()))
         Ok(())
-    })
+    })?
 }
 
 /// What is to be closed, by which the count goes up again.
@@ -299,9 +292,7 @@ test "a wait that is stopped takes nothing" async fn{Tasks}() {
     assert(count.lock(|count| *count) == 1)
 }
 
-test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks}(heap: Heap) {
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
         let channel = Channel<u32>.new(heap, 0)?
@@ -320,15 +311,14 @@ test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks
         assert(both.left.left == Err(.Stopped))
         assert(both.left.right == Err(.Stopped))
         Ok(())
-    })
+    })?
 }
 
-test "what is not taken at once is given back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is not taken at once is given back" fn(heap: Heap) {
     let channel = Channel<u32>.new(heap, 1)?
     assert(channel.try_send(2) == Ok(()))
     assert(channel.try_send(3) == Err(3))
     assert(channel.try_receive() == Some(2))
     channel.close()
     assert(channel.try_send(3) == Err(3))
-    Ok(())
 }

@@ -649,7 +649,7 @@ fn most_kib(read: &mut fn(&mut [u8]) -> Result<usize, IoError>) -> Option<u64> {
     }
 }
 
-test "the most memory is found in a status that comes part by part" {
+test "the most memory is found in a status that comes part by part" fn() {
     let cases = [
         (
             status: "Name:\tVmHWM:\nVmPeak:\t 9 kB\nVmHWM:\t  473012 kB\nVmRSS:\t 7 kB\n",
@@ -810,9 +810,7 @@ local fn result(given: isize) -> Result<usize, IoError> {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
-test "a file that is to go to another disk is told so and stays" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that is to go to another disk is told so and stays" fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-disks")?
     let one = "build/fs-disks/one"
     Fs.write_all(one, "text".as_bytes())?
@@ -826,14 +824,11 @@ test "a file that is to go to another disk is told so and stays" fn{Fs}(
         }
     }
     assert(Fs.read_text(heap, one)?.as_str() == "text")
-    Fs.remove_all(heap, "build/fs-disks")
+    Fs.remove_all(heap, "build/fs-disks")?
 }
 
-test "a file whose name is no text is listed beside the others and taken away with its folder" fn{
-    Fs,
-}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file whose name is no text is listed beside the others and taken away with its folder"
+fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-bytes")?
     let folder = unsafe { open_at(CURRENT, "build/fs-bytes".as_bytes(), 0, 0) }?
     let written: Array<&[u8], 4> = [
@@ -857,5 +852,4 @@ test "a file whose name is no text is listed beside the others and taken away wi
     assert(Fs.list(heap, "build/fs-bytes")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-bytes")?
     assert(Fs.info("build/fs-bytes") == Err(.NotFound))
-    Ok(())
 }

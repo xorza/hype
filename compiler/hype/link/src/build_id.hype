@@ -104,9 +104,7 @@ fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
     fail .Unknown
 }
 
-test "the id of an executable is read from its start" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
     // What a function of a PE file starts with, and more than the first bytes that are asked.
     mut code = Array<u8, 5000>.filled(0xcc)
     code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])
@@ -139,10 +137,9 @@ test "the id of an executable is read from its start" fn{Threads}(
         }
         assert(found[0] != found[1])
     }
-    Ok(())
 }
 
-test "what no build of this package began has no id" {
+test "what no build of this package began has no id" fn() {
     assert(build_id(&[]) == .Unknown)
     assert(build_id("#!/bin/sh\n".as_bytes()) == .Unknown)
     assert(build_id("MZ".as_bytes()) == .Past(0x40))

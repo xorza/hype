@@ -41,7 +41,7 @@ fn read(bytes: &[u8]) -> Option<u64> {
     None
 }
 
-test "a number is its bytes, and no longer than it has to be" {
+test "a number is its bytes, and no longer than it has to be" fn() {
     assert(read(&[0]) == Some(0))
     assert(read(&[0x7f]) == Some(127))
     assert(read(&[0x80, 1]) == Some(128))

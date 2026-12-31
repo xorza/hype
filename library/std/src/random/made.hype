@@ -310,7 +310,7 @@ fn simplest<T: Made + Show>(heap: Heap) -> Result<String, OutOfMemory> {
     with Random = HandedRandom.new(&[]) { String.from(heap, "${T.made(heap)?}") }
 }
 
-test "zeros make the simplest value" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "zeros make the simplest value" fn(heap: Heap) {
     assert(simplest<()>(heap)?.as_str() == "()")
     assert(simplest<bool>(heap)?.as_str() == "false")
     assert(simplest<i8>(heap)?.as_str() == "0")
@@ -327,10 +327,9 @@ test "zeros make the simplest value" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(simplest<Array<String, 0>>(heap)?.as_str() == "[]")
     assert(simplest<Order>(heap)?.as_str() == "Order(id: 0, tags: [], is_paid: false)")
     assert(simplest<Sum>(heap)?.as_str() == "Number(0)")
-    Ok(())
 }
 
-test "a seed makes the same values" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a seed makes the same values" fn(heap: Heap) {
     assert(made_of<bool>(heap, 8, 4)?.as_str() == "[false, true, true, false]")
     assert(made_of<i8>(heap, 8, 12)?.as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
     assert(made_of<u8>(heap, 8, 8)?.as_str() == "[1, 20, 0, 255, 12, 4, 6, 4]")
@@ -395,11 +394,10 @@ test "a seed makes the same values" fn(heap: Heap) -> Result<(), OutOfMemory> {
         made_of<Sum>(heap, 9, 9)?.as_str() ==
             "[Add(left: Add(left: Number(1953), right: Number(-25574286877033)), right: Add(left: Number(-1576322714416508), right: Nothing)), Nothing, Number(371381784842995146), Number(-1836463957151530), Nothing, Add(left: Number(-83), right: Number(-11246)), Nothing, Nothing, Add(left: Add(left: Nothing, right: Number(763996)), right: Nothing)]",
     )
-    Ok(())
 }
 
 /// Each number of `u8` comes, a small one and the ends far more than the others.
-test "a small number is as likely as a large one" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a small number is as likely as a large one" fn(heap: Heap) {
     mut counts = Array<u32, 256>.filled(0)
     with Random = SeededRandom.new(1) {
         for _ in 0..90_000_u32 {
@@ -412,10 +410,9 @@ test "a small number is as likely as a large one" fn(heap: Heap) -> Result<(), O
     assert(counts[0] == 17838)
     assert(counts[200] == 38)
     assert(counts[255] == 9023)
-    Ok(())
 }
 
-test "each kind of a float and of a character comes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each kind of a float and of a character comes" fn(heap: Heap) {
     mut nans = 0_u32
     mut infinite = 0_u32
     mut whole = 0_u32
@@ -440,5 +437,4 @@ test "each kind of a float and of a character comes" fn(heap: Heap) -> Result<()
     assert(negative == 7250)
     // Three in four are of a keyboard.
     assert(lens == [13612, 765, 981, 642])
-    Ok(())
 }

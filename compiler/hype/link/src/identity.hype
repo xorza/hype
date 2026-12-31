@@ -62,7 +62,7 @@ fn id_of{Threads}(
     Ok(id)
 }
 
-test "an id is of every byte of both files" fn{Threads}(heap: Heap) -> Result<(), OutOfMemory> {
+test "an id is of every byte of both files" fn{Threads}(heap: Heap) {
     // Two pieces and a byte, and one piece.
     mut files = [Vec.filled(heap, 2 * PIECE_LEN + 1, 0_u8)?, Vec.filled(heap, 3, 0_u8)?]
     let first = id_of(heap, &files[0], &files[1])?
@@ -78,5 +78,4 @@ test "an id is of every byte of both files" fn{Threads}(heap: Heap) -> Result<()
         files[*file][*at] = 0
     }
     assert(id_of(heap, &files[0], &files[1])? == first)
-    Ok(())
 }

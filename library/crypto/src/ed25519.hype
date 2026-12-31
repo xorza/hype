@@ -136,7 +136,7 @@ fn hash_to_scalar(parts: &[&[u8]]) -> Scalar {
 }
 
 /// The first three are those of RFC 8032 too.
-test "the vectors of the authors of Ed25519" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the vectors of the authors of Ed25519" fn(heap: Heap) {
     for (seed:, public_key: key_text, message:, signature:) in &[
         (
             seed: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
@@ -197,7 +197,6 @@ test "the vectors of the authors of Ed25519" fn(heap: Heap) -> Result<(), OutOfM
         assert(!public_key.verify(&[1, 2, 3], &found))
         assert(!public_key.verify(&message, &found[..63]))
     }
-    Ok(())
 }
 
 test "a signature with the order added to its number is refused" fn(heap: Heap) {
@@ -227,13 +226,13 @@ test "a key that is no point is refused, and two that are made differ" fn{Random
     assert(!second.public_key().verify(&[1], &first.sign(&[1])))
 }
 
-bench "Ed25519 signs" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "Ed25519 signs" fn(heap: Heap, bench: Bench) {
     let key = PrivateKey.from_seed(&Array.filled(7))
-    bench.move().run(|| key.sign(&[1, 2, 3]))
+    bench.move().run(|| key.sign(&[1, 2, 3]))?
 }
 
-bench "Ed25519 verifies" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "Ed25519 verifies" fn(heap: Heap, bench: Bench) {
     let key = PrivateKey.from_seed(&Array.filled(7))
     let signature = key.sign(&[1, 2, 3])
-    bench.move().run(|| key.public_key().verify(&[1, 2, 3], &signature))
+    bench.move().run(|| key.public_key().verify(&[1, 2, 3], &signature))?
 }

@@ -226,7 +226,7 @@ test "an error of the system is told by what it means" fn() {
     }
 }
 
-test "a socket that is to reach itself is refused" {
+test "a socket that is to reach itself is refused" fn() {
     unsafe {
         let socket = new_socket(.V4, .Stream) catch _ { panic("there is room for a socket") }
         mut raw = RawAddress.of(Address.local(0), .V4)

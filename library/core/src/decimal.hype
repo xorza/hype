@@ -299,7 +299,7 @@ fn check(digits: u64, power: i64) {
     }
 }
 
-test "19 digits and a power of ten are the float that the exact number is nearest to" {
+test "19 digits and a power of ten are the float that the exact number is nearest to" fn() {
     mut state = 1_u64
     for power in POWER_MIN - 2..312 {
         check(1, power)
@@ -317,7 +317,7 @@ test "19 digits and a power of ten are the float that the exact number is neares
     }
 }
 
-test "a number halfway between two floats is the even one" {
+test "a number halfway between two floats is the even one" fn() {
     // `(2 * mantissa + 1) * 2^-shift` is `(2 * mantissa + 1) * 5^shift * 10^-shift`, whole numbers of 64 bits.
     mut state = 2_u64
     for (format:, bits:) in &[
@@ -351,9 +351,8 @@ test "a number halfway between two floats is the even one" {
     }
 }
 
-test "of a text of many digits those after the first 19 are asked where they matter" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "of a text of many digits those after the first 19 are asked where they matter"
+fn(heap: Heap) {
     let of = |text: &Str| read(text, 0, &F64)
     // 2^53 + 1 is halfway between two, and a digit far after it says which.
     assert(of("9007199254740993") == Ok(0x4340_0000_0000_0000))
@@ -373,5 +372,4 @@ test "of a text of many digits those after the first 19 are asked where they mat
     let start = &half[..303]
     let below = String.from(heap, "${start}497791")?
     assert(of(&below) == Ok(0x7fef_ffff_ffff_ffff))
-    Ok(())
 }

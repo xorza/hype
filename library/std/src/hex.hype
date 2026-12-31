@@ -95,7 +95,7 @@ fn values() -> Array<u8, 256> {
     values
 }
 
-test "two digits are a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "two digits are a byte" fn(heap: Heap) {
     let bytes = [0x00_u8, 0x09, 0x90, 0xa9, 0xff]
     assert(String.from(heap, of(&bytes))?.as_str() == "000990a9ff")
     assert(String.from(heap, of(&[]))?.as_str() == "")
@@ -120,10 +120,9 @@ test "two digits are a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
     }
     assert(read_into("00", &mut two) == Err(TextError.Wrong(2)))
     assert(read_into("000000", &mut two) == Err(TextError.Wrong(4)))
-    Ok(())
 }
 
-test "a text longer than a piece is whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text longer than a piece is whole" fn(heap: Heap) {
     for len in 0..200_usize {
         mut bytes = Vec<u8>.new(heap)
         mut one_by_one = String.new(heap)
@@ -136,5 +135,4 @@ test "a text longer than a piece is whole" fn(heap: Heap) -> Result<(), OutOfMem
         assert(text.as_str() == one_by_one.as_str())
         assert(read(heap, &text) == Ok(bytes.move()))
     }
-    Ok(())
 }

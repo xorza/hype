@@ -501,9 +501,8 @@ fn keep(heap: Heap, event: &Event, told: &mut Vec<String>) -> Result<(), OutOfMe
     told.push(String.from(heap, "${event}")?)
 }
 
-test "a window takes the place that Windows proposes for another scale but where it is fullscreen, and has the person wait who logs out" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a window takes the place that Windows proposes for another scale but where it is fullscreen, and has the person wait who logs out"
+fn(heap: Heap) {
     let session = new_session(heap) catch _ { panic("there is no desktop") }
     mut session = session.move()
     let window = session.open(WindowOptions(title: "")) catch _ { panic("there is no window") }
@@ -569,5 +568,4 @@ test "a window takes the place that Windows proposes for another scale but where
         .enumerate() {
         assert(told[at] == String.from(heap, "${event}")?)
     }
-    Ok(())
 }

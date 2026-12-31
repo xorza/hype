@@ -200,7 +200,7 @@ fn last_suffix(of: View, is_reversed: bool) -> Cut {
 
 /// A byte at each place of a text from each start, before one of the same and after bytes that differ from it
 /// by the lowest bit and by the highest.
-test "a byte is found wherever it is" {
+test "a byte is found wherever it is" fn() {
     mut text = Array<u8, 20>.filled(0x62)
     for at in 0_usize..19 {
         text[at] = if at % 2 == 0 { 0x60 } else { 0xe1 }
@@ -228,7 +228,7 @@ test "a byte is found wherever it is" {
 
 /// Every text of `a` and `b` up to 11 long, and every one looked for up to 6, against the first and
 /// the last place where comparing finds it.
-test "a search finds what comparing at each place does" {
+test "a search finds what comparing at each place does" fn() {
     mut text = Array<u8, 11>.filled(0)
     mut wanted = Array<u8, 6>.filled(0)
     for text_len in 0..12_u32 {

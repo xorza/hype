@@ -405,9 +405,8 @@ fn write_answer(
     Ok(out.push_all(&body.bytes)?)
 }
 
-test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a desktop that says nothing is waited for once, and is believed once it speaks"
+fn(heap: Heap) {
     mut events = EventQueue.new(heap)
     mut files: Array<i32, 2> = [-1, -1]
     let kind = system.SOCK_STREAM | system.SOCK_NONBLOCK | system.SOCK_CLOEXEC
@@ -439,5 +438,4 @@ test "a desktop that says nothing is waited for once, and is believed once it sp
     }
     assert(portal.has_files(0, &mut events))
     assert(events.is_empty())
-    Ok(())
 }

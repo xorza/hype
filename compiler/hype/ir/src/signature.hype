@@ -317,9 +317,7 @@ fn give(function: &mut Function, values: Run) {
     function.blocks[ENTRY].end = .Return(values)
 }
 
-test "a function takes, returns and passes what the signatures say" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a function takes, returns and passes what the signatures say" fn(heap: Heap) {
     let first = ValueId.new(0)
     mut of = Checked.new(heap, CALLS)?
     // C's rule has a function return the address of a result in memory on x86-64 alone.
@@ -456,5 +454,4 @@ test "a function takes, returns and passes what the signatures say" fn(
         })
         assert(result == Err(.NoCall(given)))
     }
-    Ok(())
 }

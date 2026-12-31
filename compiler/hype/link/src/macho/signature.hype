@@ -134,9 +134,8 @@ test "a signature has a hash of each 4 KiB and of what is left" fn() {
     assert(signature_len(4097) == 114 + 2 * 32)
 }
 
-test "the hash of each page is of that page alone, whichever thread made it" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the hash of each page is of that page alone, whichever thread made it"
+fn{Threads}(heap: Heap) {
     // A run of 256 pages, then a page and a byte, the pages of a run each of its own bytes.
     let size_of = |page: usize| if page < 257 { SIGNATURE_PAGE } else { 1 }
     let byte_of = |page: usize| u8.from(page % 251)
@@ -151,5 +150,4 @@ test "the hash of each page is of that page alone, whichever thread made it" fn{
         let hash = digest(&bytes)
         assert(&hashes[page * HASH_LEN..(page + 1) * HASH_LEN] == &hash)
     }
-    Ok(())
 }

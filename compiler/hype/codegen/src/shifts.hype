@@ -29,9 +29,7 @@ impl Shifts {
     }
 }
 
-test "what was written is as far on as the last shift before it says" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what was written is as far on as the last shift before it says" fn(heap: Heap) {
     mut shifts = Shifts.new(heap)
     assert(shifts.now(7) == 7)
     shifts.push(6, 4)?
@@ -51,5 +49,4 @@ test "what was written is as far on as the last shift before it says" fn(
     ] {
         assert(shifts.now(*at) == *now)
     }
-    Ok(())
 }

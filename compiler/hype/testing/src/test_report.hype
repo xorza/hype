@@ -197,7 +197,7 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> Result<TestReport, 
     TestReport.new(heap, owned.move(), left_out, None)
 }
 
-test "a test is printed once those before it are" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a test is printed once those before it are" fn(heap: Heap) {
     mut report = report_of(heap, &["a", "b", "c", "d"], 0)?
     assert(report.ended(1, passed(heap)?)?.as_str() == "")
     assert(report.ended(2, .NotRun(.NotFound))?.as_str() == "")
@@ -208,10 +208,9 @@ test "a test is printed once those before it are" fn(heap: Heap) -> Result<(), O
     assert(report.ended(3, .Cached)?.as_str() == "test d ... ok (cached)\n")
     assert(report.summary()?.as_str() == "\n1 of 4 tests failed, 1 cached\n")
     assert(report.move().into_failed().as_slice() == &[false, false, true, false])
-    Ok(())
 }
 
-test "a status no text tells of is told" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a status no text tells of is told" fn(heap: Heap) {
     let cases = [
         (ended: Ended.Exited(1), told: ""),
         (ended: .Exited(101), told: ""),
@@ -231,10 +230,9 @@ test "a status no text tells of is told" fn(heap: Heap) -> Result<(), OutOfMemor
                 String.from(heap, "test a ... failed\n    out\n    err\n${case.told}")?.as_str(),
         )
     }
-    Ok(())
 }
 
-test "a summary counts the tests" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a summary counts the tests" fn(heap: Heap) {
     let cases = [
         (count: 0_usize, cached: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
         (count: 1, cached: 0, left_out: 0, summary: "\n1 test passed\n"),
@@ -255,12 +253,9 @@ test "a summary counts the tests" fn(heap: Heap) -> Result<(), OutOfMemory> {
         }
         assert(report.summary()?.as_str() == case.summary)
     }
-    Ok(())
 }
 
-test "a failure says which case it is and how far it was made smaller" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a failure says which case it is and how far it was made smaller" fn(heap: Heap) {
     let found = |end: CaseEnd| Some(FailedCase.Found(nth: 3, count: 100, end:, is_cut: false))
     let cases: Array<(seed: Option<u64>, case: Option<FailedCase>, told: &Str), 9> = [
         (seed: None, case: None, told: "test a ... failed\n    err\n"),
@@ -309,5 +304,4 @@ test "a failure says which case it is and how far it was made smaller" fn(
         let text = report.ended(0, .Ran(outcome: outcome.move(), case: case.case))?
         assert(text.as_str() == case.told)
     }
-    Ok(())
 }

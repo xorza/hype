@@ -22,15 +22,15 @@ Package(
 //- src/main.hype
 use lib.number.one
 
-test "counts" {
+test "counts" fn() {
     mut n = 0_u64
     while n < 20000000 { n += 1 }
     assert(n == 20000000)
 }
 
-test "is not equal" { assert(one() + 1 == 3) }
+test "is not equal" fn() { assert(one() + 1 == 3) }
 
-test "overflows" {
+test "overflows" fn() {
     mut n = 255_u8
     n += u8.from(one())
 }
@@ -187,7 +187,7 @@ fn tested(group: &str, case: &str) -> PathBuf {
             ("package.hon", b"Package(name: \"mona.lib\")"),
             (
                 "src/number.hype",
-                b"export fn one() -> i32 { 1 }\ntest \"is not run\" { let _x = 1_i32 / (one() - 1) }\n",
+                b"export fn one() -> i32 { 1 }\ntest \"is not run\" fn() { let _x = 1_i32 / (one() - 1) }\n",
             ),
         ],
     );
@@ -203,7 +203,7 @@ fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
     let expected = "\
 test main: counts ... ok
 test main: is not equal ... failed
-    src/main.hype:9:23: panic: assertion `left == right` failed
+    src/main.hype:9:28: panic: assertion `left == right` failed
       left:  2
       right: 3
 test main: overflows ... failed
@@ -246,7 +246,7 @@ test world.wait: waits and fails ... failed
         gave(
             101,
             "",
-            "src/main.hype:9:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
+            "src/main.hype:9:28: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
         )
     );
     let none = "error: an executable of tests takes the name of a test\n";
@@ -304,7 +304,7 @@ fn a_failure_is_made_smaller() {
     let expected = "\
 test main: a list is empty ... failed at case 2 of 100
     list: [0]
-    src/main.hype:113:5: panic: assertion failed
+    src/main.hype:109:5: panic: assertion failed
 ";
     ran("is empty", &[], expected);
     ran("is empty", &["--jobs", "1"], expected);
@@ -312,20 +312,20 @@ test main: a list is empty ... failed at case 2 of 100
     let expected = "\
 test main: a number is no error ... failed at case 1 of 100
     number: 10
-    src/main.hype:150:9: error: it is 10
+    src/main.hype:146:9: error: it is 10
 ";
     ran("is no error", &[], expected);
     // Another seed fails in another case, of twice as many.
     let expected = "\
 test main: a wait passes ... failed at case 4 of 100 with --seed 1
     is_long: true
-    src/main.hype:98:5: panic: assertion failed
+    src/main.hype:94:5: panic: assertion failed
 ";
     ran("a wait", &["--seed", "1", "--times", "2"], expected);
     // One with no cases is printed as it was found.
     let expected = "\
 test main: a throw is the same in each run ... failed
-    src/main.hype:108:5: panic: assertion `left == right` failed
+    src/main.hype:104:5: panic: assertion `left == right` failed
       left:  16028005419543033415
       right: 0
 ";
@@ -479,7 +479,7 @@ bench "is there" fn(bench: Bench) { }
 @when(test)
 bench "is not there" fn(bench: Bench) { }
 
-test "is no bench" { }
+test "is no bench" fn() { }
 "#;
 
 /// The ten turns of a bench that passes take 2 s, so one turn of it runs here, by the executable.
@@ -594,13 +594,13 @@ fn fixture() -> i32 { ROWS }
 
 fn main{Out}() { Out.print("${kind()} ${ROWS}") }
 
-test "is built" {
+test "is built" fn() {
     assert(fixture() == 7)
     assert(kind() == "tests")
 }
 
 @when(!test)
-test "is never there" { }
+test "is never there" fn() { }
 "#;
     const KIND: &str = "\
 export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
@@ -744,7 +744,7 @@ test "adds" fn{Threads}(heap: Heap) {
     };
     let loads = format!(
         "{APART}\nunsafe extern {library}fn abs(number: i32) -> i32\n\n\
-         test \"asks a library\" {{ assert(unsafe {{ abs(-7) }} == 7) }}\n"
+         test \"asks a library\" fn() {{ assert(unsafe {{ abs(-7) }} == 7) }}\n"
     );
     let members = ["loads", "apart", "loads_too"];
     let root = SCRATCH.folder("run/shared/workspace", &[]);
@@ -811,7 +811,7 @@ fn main{Env, In, Out}(heap: Heap) -> u8 {
     3
 }
 
-test "passes" { }
+test "passes" fn() { }
 "#;
     let Program { above, name } = Program::of_case("run/program", "program", PROGRAM);
     let build = above.join(&name).join("build");

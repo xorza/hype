@@ -40,9 +40,7 @@ export fn expand<H: Hash>(hash: H, pseudorandom_key: &[u8], info: &[u8], out: &m
     }
 }
 
-test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(heap: Heap) {
     let secret = Vec.filled(heap, 22, 0x0b_u8)?
     let salt = unhex(heap, "000102030405060708090a0b0c")
     let info = unhex(heap, "f0f1f2f3f4f5f6f7f8f9")
@@ -73,5 +71,4 @@ test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(
     mut most = Vec.filled(heap, 255 * 32, 0_u8)?
     expand(Digest.new(), &key, &[], &mut most)
     assert(&most[..42] == out.as_slice())
-    Ok(())
 }

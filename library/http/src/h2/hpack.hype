@@ -323,9 +323,7 @@ fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Result<Vec<u8>, Ou
     Ok(out.move())
 }
 
-test "the requests of RFC 7541 are read, and written as it shows them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the requests of RFC 7541 are read, and written as it shows them" fn(heap: Heap) {
     mut encoder = Encoder.new(heap)?
     // By the code of section C.4, and without it, of C.3.
     mut coded = Decoder.new(heap)?
@@ -373,10 +371,9 @@ test "the requests of RFC 7541 are read, and written as it shows them" fn(
         assert(read.as_str() == *lines)
         assert(encoded(heap, &mut encoder, *lines)? == bytes_of(heap, *with_code))
     }
-    Ok(())
 }
 
-test "the oldest headers make room for the next" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the oldest headers make room for the next" fn(heap: Heap) {
     // The answers of section C.6, whose table has 256 bytes.
     mut decoder = Decoder.new(heap)?
     assert(decoded(heap, &mut decoder, "3fe101")? == Some(String.new(heap)))
@@ -416,10 +413,9 @@ test "the oldest headers make room for the next" fn(heap: Heap) -> Result<(), Ou
         let read = decoded(heap, &mut decoder, *digits)? else { panic("these are headers") }
         assert(read.as_str() == *lines)
     }
-    Ok(())
 }
 
-test "what are no headers is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what are no headers is refused" fn(heap: Heap) {
     for digits in &[
         // The index 0, and one that no table has.
         "80",
@@ -444,12 +440,10 @@ test "what are no headers is refused" fn(heap: Heap) -> Result<(), OutOfMemory> 
     }
     // All the room there may be.
     assert(decoded(heap, &mut Decoder.new(heap)?, "3fe11f")? == Some(String.new(heap)))
-    Ok(())
 }
 
-test "headers that are longer than they may be are refused, a table's by what they stand for" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "headers that are longer than they may be are refused, a table's by what they stand for"
+fn(heap: Heap) {
     mut decoder = Decoder.new(heap)?
     assert(decoded(heap, &mut decoder, "40027878027979")? is Some(_))
     // Each byte is `xx=yy` again, which counts for 36.
@@ -488,10 +482,9 @@ test "headers that are longer than they may be are refused, a table's by what th
                 Err(.TooLong),
         )
     }
-    Ok(())
 }
 
-test "a secret is in no table, and says that it is one" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a secret is in no table, and says that it is one" fn(heap: Heap) {
     mut encoder = Encoder.new(heap)?
     for _ in 0..2_usize {
         let out = encoded(heap, &mut encoder, "cookie=a\netag=b\nx=1")?
@@ -500,12 +493,9 @@ test "a secret is in no table, and says that it is one" fn(heap: Heap) -> Result
     assert(encoder.table.find("cookie".as_bytes(), "a".as_bytes()) is .Name(32))
     assert(encoder.table.find("etag".as_bytes(), "b".as_bytes()) is .Name(34))
     assert(encoder.table.find("x".as_bytes(), "1".as_bytes()) is .Header(62))
-    Ok(())
 }
 
-test "the other end is told the least size of the table and the last" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the other end is told the least size of the table and the last" fn(heap: Heap) {
     mut encoder = Encoder.new(heap)?
     let _ = encoded(heap, &mut encoder, "x=1")?
     encoder.resize(0)
@@ -516,14 +506,10 @@ test "the other end is told the least size of the table and the last" fn(
     assert(encoded(heap, &mut encoder, "x=1")? == bytes_of(heap, "be"))
     encoder.resize(4096)
     assert(encoded(heap, &mut encoder, "x=1")? == bytes_of(heap, "be"))
-    Ok(())
 }
 
 @cases(200)
-test "bytes made by chance are headers or refused" fn(
-    heap: Heap,
-    bytes: Vec<u8>,
-) -> Result<(), OutOfMemory> {
+test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec<u8>) {
     mut decoder = Decoder.new(heap)?
     mut count = 0_usize
     let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| {
@@ -531,15 +517,10 @@ test "bytes made by chance are headers or refused" fn(
         Ok(())
     })
     assert(count <= bytes.len())
-    Ok(())
 }
 
 @cases(100)
-test "headers come back as they went out" fn(
-    heap: Heap,
-    values: Vec<u32>,
-    sizes: Vec<u16>,
-) -> Result<(), OutOfMemory> {
+test "headers come back as they went out" fn(heap: Heap, values: Vec<u32>, sizes: Vec<u16>) {
     mut encoder = Encoder.new(heap)?
     mut decoder = Decoder.new(heap)?
     let names = ["x-a", "cookie", ":path", "accept", "x-bc"]
@@ -564,5 +545,4 @@ test "headers come back as they went out" fn(
         )
         assert(count == 1)
     }
-    Ok(())
 }

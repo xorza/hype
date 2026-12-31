@@ -57,7 +57,7 @@ export fn bits(value: f64) -> u64 {
     sign | (exponent - (1023 - 14) << FRACTION) + units
 }
 
-test "an `f16` is the number of its bits" {
+test "an `f16` is the number of its bits" fn() {
     let cases = [
         (bits: 0_u64, number: 0.0_f64),
         (bits: 0x0001, number: 0.000000059604644775390625),
@@ -80,7 +80,7 @@ test "an `f16` is the number of its bits" {
     assert(bits(nan) == 0xfe01)
 }
 
-test "every `f16` reads back as it" {
+test "every `f16` reads back as it" fn() {
     for of in 0..0x1_0000_u64 {
         let magnitude = of & (SIGN - 1)
         // A NaN that signals is one no more.
@@ -89,7 +89,7 @@ test "every `f16` reads back as it" {
     }
 }
 
-test "a number is rounded to the nearest once" {
+test "a number is rounded to the nearest once" fn() {
     for of in 0..INFINITE {
         // Halfway to the next, which past the largest is 65,536.
         let next = if of + 1 == INFINITE { 65_536.0 } else { number(of + 1) }

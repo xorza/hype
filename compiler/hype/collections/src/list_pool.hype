@@ -56,7 +56,7 @@ impl<@unsized T> ListPool<T> {
     }
 }
 
-test "a list is read back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list is read back" fn(heap: Heap) {
     mut pool = ListPool<i32>.new(heap)
     let ids = [Id<i32>.new(3), Id<i32>.new(5), Id<i32>.new(3)]
     let first = pool.push(&ids[..2])?
@@ -66,5 +66,4 @@ test "a list is read back" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(pool.get(no_ids()).is_empty())
     assert(first.len() == 2 && !first.is_empty())
     assert(first != second)
-    Ok(())
 }

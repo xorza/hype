@@ -150,9 +150,7 @@ pub comptime CERTIFICATE_FILE_NAMES: Array<&Str, 8> = [
     "/etc/ssl/certs/cacert.pem", // OpenHarmony
 ]
 
-test "each certificate of a file and of folders is found once" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "each certificate of a file and of folders is found once" fn{Fs}(heap: Heap) {
     let one = Party.new(heap, "one", 1)?
     let two = Party.new(heap, "two", 2)?
     let one = authority(heap, &one, &one)?
@@ -212,7 +210,7 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     let unread = load_native_certs(heap, &[dir], &[])?
     assert(unread.certs.is_empty())
     assert(unread.error == Some(.IsAFolder))
-    Fs.remove_all(heap, "build/tls-native-certs")
+    Fs.remove_all(heap, "build/tls-native-certs")?
 }
 
 @when(test)

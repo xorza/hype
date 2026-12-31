@@ -125,7 +125,7 @@ fn listed(heap: Heap, completion: &Completion) -> Result<String, OutOfMemory> {
     Ok(out.move())
 }
 
-test "what may be written is offered" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what may be written is offered" fn(heap: Heap) {
     let of_point = "x 'sum() 'go(|) <area()"
     let cases = [
         // Of a value, through a reference: nothing that is private to its module, and `area` with its trait.
@@ -237,10 +237,9 @@ test "what may be written is offered" fn(heap: Heap) -> Result<(), OutOfMemory> 
     ] {
         assert(completed(heap, *text)? is None)
     }
-    Ok(())
 }
 
-test "what is not seen here is not offered" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is not seen here is not offered" fn(heap: Heap) {
     let cases = [
         (text: "use lib.api.|\n", items: "Api make"),
         (text: "use lib.api.Api\nfn f() { Api.| }\n", items: "'new() 'sum(|)"),
@@ -252,10 +251,9 @@ test "what is not seen here is not offered" fn(heap: Heap) -> Result<(), OutOfMe
         let listed = listed(heap, &completion)?
         assert(listed.as_str() == case.items)
     }
-    Ok(())
 }
 
-test "the best of many names are offered" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the best of many names are offered" fn(heap: Heap) {
     // 120 that have the letters apart, before the one that has them alone.
     mut shapes = String.new(heap)
     for nth in 100_u8..220 {
@@ -278,10 +276,9 @@ test "the best of many names are offered" fn(heap: Heap) -> Result<(), OutOfMemo
     let completion = completed_of(heap, text, &shapes)? else { panic("a name") }
     assert(completion.items.iter().filter(|one| one.rank == .Away).count() == 100)
     assert(!completion.is_incomplete)
-    Ok(())
 }
 
-test "a variant of the language is no type" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a variant of the language is no type" fn(heap: Heap) {
     for (text:, expected:) in &[
         (text: "fn f(a: |) { }\n", expected: ""),
         (text: "fn f() { let a = | }\n", expected: "Err None Ok Some "),
@@ -297,10 +294,9 @@ test "a variant of the language is no type" fn(heap: Heap) -> Result<(), OutOfMe
         }
         assert(variants.as_str() == *expected)
     }
-    Ok(())
 }
 
-test "an item tells what it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an item tells what it is" fn(heap: Heap) {
     let text = "use shapes.Point\nfn f(p: &Point) {\n    p.ar|e\n}\n"
     let completion = completed(heap, text)? else { panic("a value's") }
     assert(completion.at == Span.new(41, 44))
@@ -335,10 +331,9 @@ test "an item tells what it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let word = completion.items.as_slice().last() else { panic("a keyword") }
     assert(word.kind == .Keyword)
     assert(word.name.as_str() == "with")
-    Ok(())
 }
 
-test "a call tells what it takes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a call tells what it takes" fn(heap: Heap) {
     let cases = [
         (text: "free(‸)", head: "free([a: u8])"),
         // `self` is before the dot, or written.
@@ -406,10 +401,9 @@ test "a call tells what it takes" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let program = TestProgram(main: text, shapes: SHAPES).checked(heap)?
     let parameters = parameters(&program, MAIN, text.len())? else { panic("a call") }
     assert(parameters.head.as_str() == "f(a: u8)")
-    Ok(())
 }
 
-test "what `core` has is offered with its line" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what `core` has is offered with its line" fn(heap: Heap) {
     for (text:, expected:) in &[
         (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hasher"),
         (text: "use cor|\n// core\n", expected: "'core 'shapes"),
@@ -427,5 +421,4 @@ test "what `core` has is offered with its line" fn(heap: Heap) -> Result<(), Out
     let seen = completed(heap, "// core\nfn f() { V| }\n")? else { panic("a place") }
     let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
     assert(ranks.move().collect(heap)?.as_slice() == &[.Language])
-    Ok(())
 }

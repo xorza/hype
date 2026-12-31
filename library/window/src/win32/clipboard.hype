@@ -153,12 +153,10 @@ fn without_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     Ok(read.move())
 }
 
-test "a line ends as the system has it in the clipboard, and by one character for the program" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a line ends as the system has it in the clipboard, and by one character for the program"
+fn(heap: Heap) {
     assert(with_returns(heap, "a\nb\r\nc\n\n")?.as_str() == "a\r\nb\r\nc\r\n\r\n")
     assert(without_returns(heap, "a\r\nb\nc\r\n\r\n")?.as_str() == "a\nb\nc\n\n")
     // One alone is no end of a line.
     assert(without_returns(heap, "a\rb\r\r\n\r")?.as_str() == "a\rb\r\n\r")
-    Ok(())
 }

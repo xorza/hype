@@ -479,15 +479,8 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
     Ok(found.move())
 }
 
-test "a key is another where anything that a check of its package reads is" fn{
-    Clock,
-    Env,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key is another where anything that a check of its package reads is"
+fn{Clock, Env, Out, Processes, Threads}(heap: Heap) {
     let x86 = Target.from_name("x86_64-linux") else { panic("it is one") }
     let arm = Target.from_name("aarch64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target: x86, tests: None)
@@ -596,18 +589,10 @@ test "a key is another where anything that a check of its package reads is" fn{
             assert(first.get(name.as_str()) != Some(key))
         }
     }
-    Ok(())
 }
 
-test "a key is made of the library that is asked for itself" fn{
-    Clock,
-    Env,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key is made of the library that is asked for itself"
+fn{Clock, Env, Out, Processes, Threads}(heap: Heap) {
     let files = [
         (path: "workspace.hon", text: "Workspace(members: (core: \"core\", std: \"std\"))\n"),
         (path: "core/package.hon", text: "Package(name: \"hype.core\")\n"),
@@ -627,5 +612,4 @@ test "a key is made of the library that is asked for itself" fn{
     let other = keyed(heap, &files, "a", "core", "std/src/two.hype", "Two", "Too", build)?
     assert(first.get("hype.core") == other.get("hype.core"))
     assert(first.get("hype.std") != other.get("hype.std"))
-    Ok(())
 }

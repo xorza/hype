@@ -105,7 +105,7 @@ fn around(loops: &Loops, block: usize) -> Option<Ends> {
         .map(|found| Ends(first: found.header.index(), last: found.last.index()))
 }
 
-test "a block is in the innermost loop around it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a block is in the innermost loop around it" fn(heap: Heap) {
     // From 1 to 6 with 2 to 4 in it, which is left from its midst, and 7 around itself.
     let function = graph(
         heap,
@@ -131,5 +131,4 @@ test "a block is in the innermost loop around it" fn(heap: Heap) -> Result<(), O
     loops.find(&straight, &preds)?
     assert(loops.list.is_empty())
     assert(around(&loops, 1) == None)
-    Ok(())
 }

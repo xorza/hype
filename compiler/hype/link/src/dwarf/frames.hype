@@ -248,9 +248,7 @@ fn saved(at: usize, kind: RegKind, number: u8, below: usize) -> SavedReg {
     SavedReg(at:, kind:, number:, below:)
 }
 
-test "a function's entry says where its caller's registers are" fn(
-    heap: Heap,
-) -> Result<(), LinkError> {
+test "a function's entry says where its caller's registers are" fn(heap: Heap) {
     mut object = Object.new(heap)
     add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], .Nobody)?.drop()
     add(&mut object, "handled", &[0, 0, 0, 0], .Interrupted)?.drop()
@@ -293,5 +291,4 @@ test "a function's entry says where its caller's registers are" fn(
         0x87, 3, 0x41, 0x8c, 4, 2, 64, 5, 72, 6, 0x41, 0x0a, 0x0c, 31, 0, 0x41, 0x0b, 0, 0, 0, 0, 0,
     ]
     assert(a64.as_slice() == expected.as_slice())
-    Ok(())
 }

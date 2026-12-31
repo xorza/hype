@@ -23,9 +23,7 @@ fn made_at(heap: Heap, s: i64, ns: u32) -> Result<String, OutOfMemory> {
     }
 }
 
-test "one by the time holds it before what is left to chance" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "one by the time holds it before what is left to chance" fn(heap: Heap) {
     let cases = [
         // The time of the RFC's example of version 7, 0x017F22E279B0 ms.
         (s: 1_645_557_742_i64, ns: 0_u32, text: "017f22e2-79b0-7000-bfff-ffffffffffff"),
@@ -46,10 +44,9 @@ test "one by the time holds it before what is left to chance" fn(
     for (s:, ns:, text:) in &cases {
         assert(made_at(heap, *s, *ns)?.as_str() == *text)
     }
-    Ok(())
 }
 
-test "one by chance has nothing but its version set" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "one by chance has nothing but its version set" fn(heap: Heap) {
     let cases = [
         (bits: 0_u64, text: "00000000-0000-4000-8000-000000000000"),
         (bits: 0xffff_ffff_ffff_ffff, text: "ffffffff-ffff-4fff-bfff-ffffffffffff"),
@@ -60,10 +57,9 @@ test "one by chance has nothing but its version set" fn(heap: Heap) -> Result<()
             assert(String.from(heap, Uuid.by_chance())?.as_str() == *text)
         }
     }
-    Ok(())
 }
 
-test "a text is read in its one form" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is read in its one form" fn(heap: Heap) {
     // The RFC's examples of the versions 1, 4 and 7, and the two of no version.
     for text in &[
         "c232ab00-9414-11ec-b3c8-9f6bdeced846",
@@ -91,10 +87,9 @@ test "a text is read in its one form" fn(heap: Heap) -> Result<(), OutOfMemory> 
     for (text:, at:) in &wrong {
         assert(Uuid.parse(*text) == Err(TextError.Wrong(*at)))
     }
-    Ok(())
 }
 
-test "they are in the order of their bytes" {
+test "they are in the order of their bytes" fn() {
     mut low = Array<u8, 16>.filled(0)
     mut high = low
     low[15] = 0xff

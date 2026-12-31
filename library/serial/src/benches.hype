@@ -107,48 +107,36 @@ fn read_packed<T: Encode + Decode>(
     })
 }
 
-bench "10,000 lines of a log to `packed` by rows" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
-    write_packed(heap, bench.move(), &lines(heap)?, .ByRows)
+bench "10,000 lines of a log to `packed` by rows" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &lines(heap)?, .ByRows)?
 }
 
-bench "10,000 lines of a log from `packed` by rows" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
-    read_packed(heap, bench.move(), &lines(heap)?, .ByRows)
+bench "10,000 lines of a log from `packed` by rows" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &lines(heap)?, .ByRows)?
 }
 
-bench "10,000 lines of a log to `packed` by columns" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
-    write_packed(heap, bench.move(), &lines(heap)?, .ByColumns)
+bench "10,000 lines of a log to `packed` by columns" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &lines(heap)?, .ByColumns)?
 }
 
-bench "10,000 lines of a log from `packed` by columns" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
-    read_packed(heap, bench.move(), &lines(heap)?, .ByColumns)
+bench "10,000 lines of a log from `packed` by columns" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &lines(heap)?, .ByColumns)?
 }
 
-bench "125,000 triangles to `packed`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    write_packed(heap, bench.move(), &mesh(heap)?, .ByRows)
+bench "125,000 triangles to `packed`" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &mesh(heap)?, .ByRows)?
 }
 
-bench "125,000 triangles from `packed`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_packed(heap, bench.move(), &mesh(heap)?, .ByRows)
+bench "125,000 triangles from `packed`" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &mesh(heap)?, .ByRows)?
 }
 
-bench "1,500,000 floats to `packed`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    write_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32)?, .ByRows)
+bench "1,500,000 floats to `packed`" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32)?, .ByRows)?
 }
 
-bench "1,500,000 floats from `packed`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32)?, .ByRows)
+bench "1,500,000 floats from `packed`" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32)?, .ByRows)?
 }
 
 /// A later `Line`: `identity` is gone, `status` is wider and stands first, and `referrer` is new.
@@ -163,14 +151,14 @@ struct LaterLine {
     referrer: Option<String>,
 }
 
-bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)?
     mut out = Vec<u8>.new(heap)
     bench.move().run<Result<usize, OutOfMemory>>(|| {
         out.clear()
         saved.write_to(heap, &list, .ByRows, &mut out)?
         Ok(out.len())
-    })
+    })?
 }
 
 fn read_saved<T: Decode + Shaped>(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
@@ -181,21 +169,15 @@ fn read_saved<T: Decode + Shaped>(heap: Heap, bench: Bench) -> Result<(), OutOfM
     })
 }
 
-bench "10,000 lines of a log from `saved`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    read_saved<Line>(heap, bench.move())
+bench "10,000 lines of a log from `saved`" fn(heap: Heap, bench: Bench) {
+    read_saved<Line>(heap, bench.move())?
 }
 
-bench "10,000 lines of a log from `saved` as a later type" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
-    read_saved<LaterLine>(heap, bench.move())
+bench "10,000 lines of a log from `saved` as a later type" fn(heap: Heap, bench: Bench) {
+    read_saved<LaterLine>(heap, bench.move())?
 }
 
-bench "one line of a log to `saved` and back" fn(
-    heap: Heap,
-    bench: Bench,
-) -> Result<(), OutOfMemory> {
+bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
     let one = line(heap, 7)?
     mut out = Vec<u8>.new(heap)
     bench.move().run<Result<Line, OutOfMemory>>(|| {
@@ -203,31 +185,31 @@ bench "one line of a log to `saved` and back" fn(
         saved.write_to(heap, &one, .ByRows, &mut out)?
         let read: Line = saved.read(heap, &out) catch _ { panic("it is one") }
         Ok(read.move())
-    })
+    })?
 }
 
-bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)?
-    bench.move().run(|| hon.write(heap, &list, .OneLine))
+    bench.move().run(|| hon.write(heap, &list, .OneLine))?
 }
 
-bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
     let written = hon.write(heap, &lines(heap)?, .OneLine)?
     bench.move().run(|| {
         let read: Vec<Line> = hon.read(heap, &written) catch _ { panic("it is one") }
         read.move()
-    })
+    })?
 }
 
-bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)?
-    bench.move().run(|| json.write(heap, &list, .OneLine))
+    bench.move().run(|| json.write(heap, &list, .OneLine))?
 }
 
-bench "10,000 lines of a log from JSON" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 lines of a log from JSON" fn(heap: Heap, bench: Bench) {
     let text = json.write(heap, &lines(heap)?, .OneLine) catch _ { panic("it is finite") }
     bench.move().run(|| {
         let read: Vec<Line> = json.read(heap, &text) catch _ { panic("it is one") }
         read.move()
-    })
+    })?
 }

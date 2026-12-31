@@ -464,7 +464,7 @@ fn last_error() -> CertificateError {
     CertificateError.System(unsafe { GetLastError() })
 }
 
-test "the network is given no time that means the system's own" {
+test "the network is given no time that means the system's own" fn() {
     // 0 would be 15 seconds.
     assert(Network.new(Duration(ns: 0)).left_ms() == 1)
     assert(Network.new(Duration(ns: -5_000_000_000)).left_ms() == 1)

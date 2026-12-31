@@ -40,9 +40,7 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Result<Vec<u8>, OutOfMem
     panic("it has no data")
 }
 
-test "every picture of PngSuite is written and read back" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "every picture of PngSuite is written and read back" fn(heap: Heap) {
     for case in SUITE {
         let file = case.bytes(heap)
         if read(heap, &file, ReadLimits()) is Ok(image) {
@@ -51,10 +49,9 @@ test "every picture of PngSuite is written and read back" fn(
             }
         }
     }
-    Ok(())
 }
 
-test "pictures of every width and kind are read back" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "pictures of every width and kind are read back" fn(heap: Heap) {
     for channels in &[Channels.Gray, .GrayAlpha, .Rgb, .Rgba] {
         for width in 1..40_u32 {
             let count = usize.from(width) * 3 * channels.count()
@@ -72,10 +69,9 @@ test "pictures of every width and kind are read back" fn(heap: Heap) -> Result<(
             }
         }
     }
-    Ok(())
 }
 
-test "each row has the filter that leaves the least" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each row has the filter that leaves the least" fn(heap: Heap) {
     // Twenty pixels, so that some are of a vector and some after it.
     mut samples = Vec<u8>.new(heap)
     mut wanted = Vec<u8>.new(heap)
@@ -105,10 +101,9 @@ test "each row has the filter that leaves the least" fn(heap: Heap) -> Result<()
     for y in 0..4_usize {
         assert(fast[y * 21] == 4)
     }
-    Ok(())
 }
 
-test "what the colors are is written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what the colors are is written" fn(heap: Heap) {
     let icc = Vec<u8>.from_slice(heap, &[1, 2, 3, 4])?
     let coded = Cicp(primaries: 9, transfer: 16, matrix: 0, is_full_range: true)
     mut image = Image.new(1, 1, .Gray, .Bits8(Vec.from_slice(heap, &[7])?))
@@ -129,5 +124,4 @@ test "what the colors are is written" fn(heap: Heap) -> Result<(), OutOfMemory> 
     })
     image.color = .Coded(coded)
     assert(read_back(heap, &image, .Default)?.color is Color.Coded(cicp) && cicp == coded)
-    Ok(())
 }

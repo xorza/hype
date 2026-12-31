@@ -283,9 +283,7 @@ fn simple(encoding: Encoding, size: usize) -> usize {
     }
 }
 
-test "the fields that one record has no room for go to another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the fields that one record has no room for go to another" fn(heap: Heap) {
     mut object = Object.new(heap)
     let number = object.add_type("u32", 4)?
     object.describe(number, .Number(.Unsigned))
@@ -331,5 +329,4 @@ test "the fields that one record has no room for go to another" fn(
     assert(u32.from_le(&bytes[starts[3] - 4..]) == 0x1001)
     assert(u32.from_le(&bytes[starts[3] + 4..]) == 16)
     assert(u32.from_le(&bytes[starts[3] + 8..]) == 0x1002)
-    Ok(())
 }

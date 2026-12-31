@@ -900,7 +900,7 @@ fn check<K: Ord, V>(map: &OrderedMap<K, V>) {
 }
 
 /// Keys come and go as in a sorted list, and the tree is one after each.
-test "an ordered map is what a sorted list is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an ordered map is what a sorted list is" fn(heap: Heap) {
     mut state = 1_u64
     // Many keys, so the tree is three nodes high, and few, so most are met again.
     for key_count in &[2000_u64, 60] {
@@ -946,5 +946,4 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) -> Result<(), OutO
         }
         assert(keys.is_empty())
     }
-    Ok(())
 }

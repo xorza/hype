@@ -243,9 +243,7 @@ fn xor_key_stream_blocks(
     }
 }
 
-test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: Heap) {
     let clear =
         "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
     let sealed =
@@ -266,7 +264,6 @@ test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(
         }
         assert(hex(heap, &text)?.as_str() == sealed)
     }
-    Ok(())
 }
 
 /// The block of a counter, computed as RFC 8439, 2.3, writes it: one word after the other.
@@ -339,18 +336,16 @@ fn held_to_blocks(heap: Heap, first: u32, blocks: u32) -> Result<(), OutOfMemory
     Ok(())
 }
 
-test "eight blocks at once are each as it is alone, up to the last that there is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "eight blocks at once are each as it is alone, up to the last that there is" fn(heap: Heap) {
     held_to_blocks(heap, 0, 25)?
     // The last blocks fill no buffer, or one that starts before them.
     held_to_blocks(heap, 0xffff_ffff, 1)?
     held_to_blocks(heap, 0xffff_fffd, 3)?
     held_to_blocks(heap, 0xffff_fff8, 8)?
-    held_to_blocks(heap, 0xffff_fff5, 11)
+    held_to_blocks(heap, 0xffff_fff5, 11)?
 }
 
-test "a counter that is set goes on from its block, also in what was computed ahead" {
+test "a counter that is set goes on from its block, also in what was computed ahead" fn() {
     let (key:, nonce:) = (
         key: Array<u8, KEY_SIZE>.filled(1),
         nonce: Array<u8, NONCE_SIZE>.filled(2),

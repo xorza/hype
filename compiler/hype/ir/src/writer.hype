@@ -743,7 +743,7 @@ fn operate(
     writer.push(.Int(op:, ty:, lhs:, rhs:), .Word)
 }
 
-test "an operator gives what the interpreter says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an operator gives what the interpreter says" fn(heap: Heap) {
     let ops = [
         BinOp.Mul,
         .Div,
@@ -790,12 +790,10 @@ test "an operator gives what the interpreter says" fn(heap: Heap) -> Result<(), 
             }
         }
     }
-    Ok(())
 }
 
-test "two shifts of a number are a rotation where each of its bits is in one of them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "two shifts of a number are a rotation where each of its bits is in one of them"
+fn(heap: Heap) {
     let cases = [
         (left: 5_u64, right: 27_u64, join: BinOp.BitOr, name: "u32", is_turn: true),
         (left: 31, right: 1, join: .BitXor, name: "u32", is_turn: true),
@@ -860,10 +858,9 @@ test "two shifts of a number are a rotation where each of its bits is in one of 
             }
         }
     }
-    Ok(())
 }
 
-test "a test holds where it did" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a test holds where it did" fn(heap: Heap) {
     let data = Data.new(heap)
     mut writer = Writer.new(heap, &data)
     for name in &TYPES {
@@ -895,12 +892,9 @@ test "a test holds where it did" fn(heap: Heap) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }
 
-test "a word that goes through a smaller float loses what is above it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a word that goes through a smaller float loses what is above it" fn(heap: Heap) {
     let data = Data.new(heap)
     mut writer = Writer.new(heap, &data)
     for (class:, ty:, wider:) in &[
@@ -927,12 +921,9 @@ test "a word that goes through a smaller float loses what is above it" fn(
         let float = writer.push(.Bits(ones), *class)?
         assert(simplify.constant(&writer.out, float) == Some(*bits))
     }
-    Ok(())
 }
 
-test "a float is computed where no machine gives another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a float is computed where no machine gives another" fn(heap: Heap) {
     let data = Data.new(heap)
     mut writer = Writer.new(heap, &data)
     started(&mut writer)?.drop()
@@ -968,12 +959,9 @@ test "a float is computed where no machine gives another" fn(
     let past = Op.FloatToInt(ty: U8, value: large)
     let given = writer.push(past, .Word)?
     assert(writer.out.insts[given].op == past)
-    Ok(())
 }
 
-test "a branch on a test of floats that does not hold is turned" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a branch on a test of floats that does not hold is turned" fn(heap: Heap) {
     let data = Data.new(heap)
     mut writer = Writer.new(heap, &data)
     let word = started(&mut writer)?
@@ -997,5 +985,4 @@ test "a branch on a test of floats that does not hold is turned" fn(
     writer.learn(below)?
     assert(writer.taken(is_not)? == .Always(false))
     assert(writer.taken(below)? == .Always(true))
-    Ok(())
 }

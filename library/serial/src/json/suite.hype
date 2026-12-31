@@ -128,7 +128,7 @@ test "what the suite takes is read, and comes back as it was" fn(heap: Heap) {
     }
 }
 
-test "what the suite refuses is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what the suite refuses is refused" fn(heap: Heap) {
     let texts = [
         "{\"\\uDFAA\":0}",
         "[\"\\uDADA\"]",
@@ -341,5 +341,4 @@ test "what the suite refuses is refused" fn(heap: Heap) -> Result<(), OutOfMemor
             },
         }
     }
-    Ok(())
 }

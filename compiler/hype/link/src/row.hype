@@ -70,7 +70,7 @@ export struct Inlinee {
 @derive(Copy, Eq)
 export struct SourcePlace { export source: Id<Source>, export line: usize, export col: usize }
 
-test "a body begins at the second row of its function" {
+test "a body begins at the second row of its function" fn() {
     let row = |offset: usize| Row(offset:, place: None, scope: None)
     let rows = [row(8), row(12), row(20)]
     assert(body_row(&rows[..0]) == None)

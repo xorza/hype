@@ -175,9 +175,7 @@ impl Spans {
     }
 }
 
-test "a variable's spans are those of its parts, in the code of its scope" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a variable's spans are those of its parts, in the code of its scope" fn(heap: Heap) {
     mut object = Object.new(heap)
     let source = object.add_source("src/main.hype")?
     let place = Some(SourcePlace(source:, line: 1, col: 1))
@@ -291,5 +289,4 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(
             assert(found[nth].pieces[piece].place == pieces[piece].place)
         }
     }
-    Ok(())
 }

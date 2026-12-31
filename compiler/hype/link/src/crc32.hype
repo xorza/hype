@@ -107,7 +107,7 @@ pub fn update(mut value: u32, bytes: &[u8]) -> u32 {
     value
 }
 
-test "a checksum is that of every other tool" {
+test "a checksum is that of every other tool" fn() {
     // The check value of CRC-32/ISO-HDLC, a step and a byte, then five steps and three bytes.
     let digits = "123456789".as_bytes()
     let fox = "The quick brown fox jumps over the lazy dog".as_bytes()
@@ -119,9 +119,7 @@ test "a checksum is that of every other tool" {
     }
 }
 
-test "a file is summed in pieces as it is whole" fn{Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a file is summed in pieces as it is whole" fn{Threads}(heap: Heap) {
     mut bytes = Vec<u8>.new(heap)
     mut next = 1_u32
     for _ in 0..3 * PIECE_LEN + 5 {
@@ -132,5 +130,4 @@ test "a file is summed in pieces as it is whole" fn{Threads}(
         let file = &bytes[..*len]
         assert(of_file(heap, file)? == !update(!0, file))
     }
-    Ok(())
 }

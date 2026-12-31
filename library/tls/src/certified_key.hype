@@ -131,9 +131,7 @@ impl From<OutOfMemory> for KeyError {
     }
 }
 
-test "a certificate and its key are read from a text, in any order" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a certificate and its key are read from a text, in any order" fn(heap: Heap) {
     let party = Party.new(heap, "server", 2)?
     let of_party = authority(heap, &party, &party)?
     let certificate = pem_of(heap, "CERTIFICATE", &of_party)?
@@ -163,5 +161,4 @@ test "a certificate and its key are read from a text, in any order" fn(
     assert(error(&certificate, cut) == .Pem(.MissingSectionEnd))
     assert(KeyError.from(Error.OutOfMemory) == .OutOfMemory)
     assert(KeyError.from(CertificateError.OutOfMemory) == .OutOfMemory)
-    Ok(())
 }

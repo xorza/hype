@@ -224,7 +224,7 @@ fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option<i64>) {
     }
 }
 
-test "an integer operation panics past the ends of its type" {
+test "an integer operation panics past the ends of its type" fn() {
     // `i1` holds -1 and 0.
     gives(.Add, "i1", -1, -1, None)
     gives(.Add, "i1", -1, 0, Some(-1))
@@ -300,7 +300,7 @@ fn narrow(op: BinOp, lhs: f32, rhs: f32) -> f32 {
     f32_of(bits)
 }
 
-test "a float operation follows IEEE 754" {
+test "a float operation follows IEEE 754" fn() {
     assert(wide(.Add, 0.1, 0.2) == f64_bits(0.300_000_000_000_000_04))
     assert(wide(.Sub, 1.5, 2.25) == f64_bits(-0.75))
     assert(wide(.Mul, 1.5, -2.0) == f64_bits(-3.0))
@@ -335,7 +335,7 @@ test "a float operation follows IEEE 754" {
     assert(wide(.Eq, 0.0, -0.0) == 1)
 }
 
-test "a NaN that is computed has the same bits on every host" {
+test "a NaN that is computed has the same bits on every host" fn() {
     let types = [
         (ty: FloatType.F16, one: 0x3c00_u64, sign: 0x8000_u64, signals: 0xfc01_u64),
         (ty: .F32, one: 0x3f80_0000, sign: 0x8000_0000, signals: 0xff80_0001),

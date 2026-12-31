@@ -211,7 +211,7 @@ fn told(heap: Heap) -> Result<Told, OutOfMemory> {
     Ok(Told(events: events.move(), is_stopped: false))
 }
 
-test "a session tells each event until it is stopped" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a session tells each event until it is stopped" fn(heap: Heap) {
     mut windows = told(heap)?
     mut session = Session(windows: &mut windows)
     mut count = 0_i32
@@ -224,12 +224,9 @@ test "a session tells each event until it is stopped" fn(heap: Heap) -> Result<(
     })
     assert(result is Ok(_))
     assert(count == 2)
-    Ok(())
 }
 
-test "a session ends with the error of the program, and with that of the desktop" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a session ends with the error of the program, and with that of the desktop" fn(heap: Heap) {
     mut failing = told(heap)?
     mut session = Session(windows: &mut failing)
     let of_program: Result<(), DesktopError> = session.run(|_session, event| {
@@ -241,5 +238,4 @@ test "a session ends with the error of the program, and with that of the desktop
     // It is told all three, and then the desktop is gone.
     let of_desktop: Result<(), DesktopError> = session.run(|_session, _event| Ok(()))
     assert(of_desktop is Err(DesktopError.Lost(32)))
-    Ok(())
 }

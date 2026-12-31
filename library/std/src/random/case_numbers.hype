@@ -33,7 +33,7 @@ impl CaseNumbers {
     }
 }
 
-test "the numbers of a case stay as they are" {
+test "the numbers of a case stay as they are" fn() {
     let first = CaseNumbers.new(7, 0)
     // The seeds are the first two numbers of 7.
     let seeds = SeededRandom.new(7)

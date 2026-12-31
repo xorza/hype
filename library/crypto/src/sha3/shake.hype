@@ -37,9 +37,7 @@ impl Shake {
     }
 }
 
-test "SHAKE gives the bytes of Go, however they are read" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "SHAKE gives the bytes of Go, however they are read" fn(heap: Heap) {
     held_to(
         heap,
         Shake.new128(),
@@ -51,7 +49,7 @@ test "SHAKE gives the bytes of Go, however they are read" fn(
         Shake.new256(),
         "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739",
         "efd6b9fa326e04abbd8708764a401ba551becb32e0db96c9ecd12a14f37cc067",
-    )
+    )?
 }
 
 /// `sum` is the SHA-256 of 500 bytes after `abc`.

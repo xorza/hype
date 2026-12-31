@@ -226,9 +226,7 @@ impl Script for OneMissing {
     }
 }
 
-test "a test that takes long is named once" fn{Clock, Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
     let package = package_of(heap, &["a", "b", "c"], .Alike)?
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
@@ -251,12 +249,9 @@ test "a test that takes long is named once" fn{Clock, Threads}(
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
-    Ok(())
 }
 
-test "a test that is known to pass is not started" fn{Clock, Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap) {
     mut package = package_of(heap, &["c", "a"], .Alike)?
     package.tests[0].has_passed = true
     let children = ScriptedChildren.new(heap, OneMissing())
@@ -277,7 +272,6 @@ test "a test that is known to pass is not started" fn{Clock, Threads}(
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
-    Ok(())
 }
 
 /// Keeps the lines that say how a test ended.
@@ -303,9 +297,8 @@ impl Script for SecondFirst {
     }
 }
 
-test "failures are searched in the order of the tests, whichever ended first" fn{Clock, Threads}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "failures are searched in the order of the tests, whichever ended first"
+fn{Clock, Threads}(heap: Heap) {
     let package = package_of(heap, &["a", "b"], .Cases(1))?
     let children = ScriptedChildren.new(heap, SecondFirst())
     let printed = Printed.new(heap)
@@ -320,15 +313,11 @@ test "failures are searched in the order of the tests, whichever ended first" fn
         test p/b ... failed at case 1 of 1
 
     "
-    printed.text.lock(|text| {
-        assert(ends(text, heap)?.as_str() == expected)
-        Ok(())
-    })
+    let ended = printed.text.lock(|text| ends(text, heap))?
+    assert(ended.as_str() == expected)
 }
 
-test "the tries of a test run at once where it uses no effect" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
     let cases = [
         (jobs: None, has_effects: false, width: 16_usize),
         (jobs: Some(3_usize), has_effects: false, width: 3),
@@ -345,5 +334,4 @@ test "the tries of a test run at once where it uses no effect" fn(
         let options = TestOptions(jobs:, seed: None, times: 1, is_rerun: false)
         assert(Listed(place:, test:).case_test(options).width == width)
     }
-    Ok(())
 }

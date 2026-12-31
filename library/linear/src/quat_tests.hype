@@ -11,7 +11,7 @@ fn near(a: Vec3<f64>, b: Vec3<f64>) -> bool {
     a.distance(b) <= 1.0e-15
 }
 
-test "a turn is by the right hand" {
+test "a turn is by the right hand" fn() {
     let quarter = Quat.about(Vec3.Z, PI / 2.0)
     assert(near(quarter.turn(Vec3.X), Vec3.Y))
     assert(near(quarter.turn(Vec3.Y), -Vec3<f64>.X))
@@ -24,7 +24,7 @@ test "a turn is by the right hand" {
     assert(Quat<f64>.ONE.turn(v) == v)
 }
 
-test "a turn is the matrix of the same turn" {
+test "a turn is the matrix of the same turn" fn() {
     let angle = 0.7_f64
     let s = angle.sin()
     let c = angle.cos()
@@ -45,7 +45,7 @@ test "a turn is the matrix of the same turn" {
     }
 }
 
-test "a product turns by the right one first" {
+test "a product turns by the right one first" fn() {
     let a = Quat.about(Vec3.X, 0.4_f64)
     let b = Quat.about(Vec3(x: 1.0_f64, y: 2.0, z: 3.0), 1.9)
     let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
@@ -54,7 +54,7 @@ test "a product turns by the right one first" {
     assert(near((a * a.conjugate()).turn(v), v))
 }
 
-test "one direction is turned to another" {
+test "one direction is turned to another" fn() {
     let quarter = Quat.between(Vec3.X * 3.0, Vec3.Y * 0.1_f64) else { panic("each has one") }
     assert(near(quarter.turn(Vec3.X), Vec3.Y))
     assert(near(quarter.turn(Vec3.Z), Vec3.Z))
@@ -75,7 +75,7 @@ test "one direction is turned to another" {
     assert(Quat.between(Vec3<f32>.X, Vec3.ZERO) is None)
 }
 
-test "the way between two turns has one speed" {
+test "the way between two turns has one speed" fn() {
     let axis = Vec3(x: 1.0_f64, y: 2.0, z: -2.0)
     let from = Quat.about(axis, 0.2)
     let to = Quat.about(axis, 1.4)
@@ -95,7 +95,7 @@ test "the way between two turns has one speed" {
     assert(from.slerp(from, 0.3) == from)
 }
 
-test "a quaternion is made a turn again" {
+test "a quaternion is made a turn again" fn() {
     let long = Quat(x: 0.0_f32, y: 3.0, z: 0.0, w: 4.0)
     assert(long.normalized() == Some(Quat(x: 0.0, y: 0.6, z: 0.0, w: 0.8)))
     assert(Quat(x: 0.0_f32, y: 0.0, z: 0.0, w: 0.0).normalized() is None)

@@ -635,9 +635,7 @@ impl<A: Alloc> Connection<A> {
     }
 }
 
-test "a message in parts is whole after a record that is passed over" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a message in parts is whole after a record that is passed over" fn{Random}(heap: Heap) {
     let suite = Tls13CipherSuite.Aes128GcmSha256
     let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
     let iv = Iv(bytes: Array.filled(0))
@@ -677,5 +675,4 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     let span = found else { panic("whole") }
     assert(&bytes[span.start..span.end] == &[24, 0, 0, 1, 0])
     assert(progress.take_discard() == len)
-    Ok(())
 }

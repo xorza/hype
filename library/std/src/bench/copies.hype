@@ -19,68 +19,68 @@ fn copies<SIZE: usize>(heap: Heap, bench: Bench, distance: usize) -> Result<(), 
     })
 }
 
-bench "64 chained copies of 12 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<12>(heap, bench.move(), 1)
+bench "64 chained copies of 12 bytes" fn(heap: Heap, bench: Bench) {
+    copies<12>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 12 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<12>(heap, bench.move(), COUNT)
+bench "64 independent copies of 12 bytes" fn(heap: Heap, bench: Bench) {
+    copies<12>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 20 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<20>(heap, bench.move(), 1)
+bench "64 chained copies of 20 bytes" fn(heap: Heap, bench: Bench) {
+    copies<20>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 20 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<20>(heap, bench.move(), COUNT)
+bench "64 independent copies of 20 bytes" fn(heap: Heap, bench: Bench) {
+    copies<20>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 24 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<24>(heap, bench.move(), 1)
+bench "64 chained copies of 24 bytes" fn(heap: Heap, bench: Bench) {
+    copies<24>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 24 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<24>(heap, bench.move(), COUNT)
+bench "64 independent copies of 24 bytes" fn(heap: Heap, bench: Bench) {
+    copies<24>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 32 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<32>(heap, bench.move(), 1)
+bench "64 chained copies of 32 bytes" fn(heap: Heap, bench: Bench) {
+    copies<32>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 32 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<32>(heap, bench.move(), COUNT)
+bench "64 independent copies of 32 bytes" fn(heap: Heap, bench: Bench) {
+    copies<32>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 40 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<40>(heap, bench.move(), 1)
+bench "64 chained copies of 40 bytes" fn(heap: Heap, bench: Bench) {
+    copies<40>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 40 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<40>(heap, bench.move(), COUNT)
+bench "64 independent copies of 40 bytes" fn(heap: Heap, bench: Bench) {
+    copies<40>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 52 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<52>(heap, bench.move(), 1)
+bench "64 chained copies of 52 bytes" fn(heap: Heap, bench: Bench) {
+    copies<52>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 52 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<52>(heap, bench.move(), COUNT)
+bench "64 independent copies of 52 bytes" fn(heap: Heap, bench: Bench) {
+    copies<52>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 72 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<72>(heap, bench.move(), 1)
+bench "64 chained copies of 72 bytes" fn(heap: Heap, bench: Bench) {
+    copies<72>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 72 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<72>(heap, bench.move(), COUNT)
+bench "64 independent copies of 72 bytes" fn(heap: Heap, bench: Bench) {
+    copies<72>(heap, bench.move(), COUNT)?
 }
 
-bench "64 chained copies of 136 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<136>(heap, bench.move(), 1)
+bench "64 chained copies of 136 bytes" fn(heap: Heap, bench: Bench) {
+    copies<136>(heap, bench.move(), 1)?
 }
 
-bench "64 independent copies of 136 bytes" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    copies<136>(heap, bench.move(), COUNT)
+bench "64 independent copies of 136 bytes" fn(heap: Heap, bench: Bench) {
+    copies<136>(heap, bench.move(), COUNT)?
 }
 
 @cold
@@ -97,12 +97,12 @@ fn select(bench: Bench, at: usize) -> Result<(), OutOfMemory> {
     })
 }
 
-bench "keep a row of 10 bytes" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    select(bench.move(), 1)
+bench "keep a row of 10 bytes" fn(bench: Bench) {
+    select(bench.move(), 1)?
 }
 
-bench "replace a row of 10 bytes" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    select(bench.move(), 0)
+bench "replace a row of 10 bytes" fn(bench: Bench) {
+    select(bench.move(), 0)?
 }
 
 @cold
@@ -111,7 +111,7 @@ fn second(rows: &Array<Array<u8, 10>, 2>) -> Array<u8, 10> {
     saved[1]
 }
 
-bench "return a row of 10 bytes" fn(bench: Bench) -> Result<(), OutOfMemory> {
+bench "return a row of 10 bytes" fn(bench: Bench) {
     let rows: Array<Array<u8, 10>, 2> = [Array.filled(1), Array.filled(2)]
-    bench.move().run(|| second(hidden(&rows)))
+    bench.move().run(|| second(hidden(&rows)))?
 }

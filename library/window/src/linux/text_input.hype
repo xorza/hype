@@ -318,7 +318,7 @@ fn fitting(around: Around) -> Around {
     Around(text: part, caret: Caret(start: caret.start - from, end: caret.end - from))
 }
 
-test "a caret of the compositor is a place in the text, or none" {
+test "a caret of the compositor is a place in the text, or none" fn() {
     // `é` is two bytes.
     assert(caret_in("aéb", 1, 3) == Some(Caret(start: 1, end: 3)))
     assert(caret_in("aéb", 4, 4) == Some(Caret(start: 4, end: 4)))
@@ -338,9 +338,7 @@ fn fitted(text: &Str, start: usize, end: usize) -> Fitted {
     Fitted(len: text.len(), start: caret.start, end: caret.end)
 }
 
-test "a text area is told again only where it is another" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a text area is told again only where it is another" fn(heap: Heap) {
     let of = |x: f64, width: f64, text: Option<&Str>, end: usize, purpose: TextPurpose| {
         TextArea(
             place: Place(x:, y: 2.0),
@@ -359,12 +357,9 @@ test "a text area is told again only where it is another" fn(
     assert(!kept.is_of(&of(1.0, 3.0, None, 2, .Text)))
     assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 2, .Url)))
     assert(KeptArea.new(heap, &of(1.0, 3.0, None, 0, .Pin))?.is_of(&of(1.0, 3.0, None, 0, .Pin)))
-    Ok(())
 }
 
-test "the text around a caret is cut to what the protocol takes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) {
     mut text = String.new(heap)
     for _ in 0..4_000_usize {
         text.append("a")?
@@ -384,5 +379,4 @@ test "the text around a caret is cut to what the protocol takes" fn(
     assert(fitted(text, 6_000, 6_002) == Fitted(len: 3_998, start: 1_998, end: 2_000))
     // 5,000 are selected.
     assert(fitted(text, 1_000, 6_000) == Fitted(len: 4_000, start: 2_000, end: 2_000))
-    Ok(())
 }

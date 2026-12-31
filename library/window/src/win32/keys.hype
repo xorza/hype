@@ -92,7 +92,7 @@ pub fn named_of(key: u32) -> Option<NamedKey> {
     Some(named)
 }
 
-test "a key has the place that a keyboard for the US has there" {
+test "a key has the place that a keyboard for the US has there" fn() {
     assert(code_of(0x1e, false) == .A)
     assert(code_of(0x1c, false) == .Enter)
     assert(code_of(0x1c, true) == .NumpadEnter)
@@ -108,7 +108,7 @@ test "a key has the place that a keyboard for the US has there" {
     assert(code_of(0x7f, true) == .Unknown(0xe07f))
 }
 
-test "a key with no character has a name" {
+test "a key with no character has a name" fn() {
     assert(named_of(0x70) == Some(.F(1)))
     assert(named_of(0x87) == Some(.F(24)))
     assert(named_of(0xa3) == Some(.Control))

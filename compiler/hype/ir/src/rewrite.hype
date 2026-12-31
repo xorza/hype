@@ -765,9 +765,7 @@ impl Rewriter {
     }
 }
 
-test "a loop with two entries that nothing leads to is left out" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a loop with two entries that nothing leads to is left out" fn(heap: Heap) {
     // The test of the first block always holds, so only 1 is led to: 3 and 4 lead to each other.
     mut function = graph(heap, &[&[1, 2], &[], &[3, 4], &[4], &[3]])?
     let data = Data.new(heap)
@@ -781,5 +779,4 @@ test "a loop with two entries that nothing leads to is left out" fn(
     assert(function.blocks[ENTRY].end is .Stop)
     assert(rewriter.scopes.is_empty())
     assert(rewriter.before.is_empty())
-    Ok(())
 }

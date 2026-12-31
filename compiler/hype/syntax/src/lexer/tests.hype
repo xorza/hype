@@ -76,15 +76,14 @@ fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
     SyntaxError(kind:, at: Span.new(start, end))
 }
 
-test "text with no token is `Eof` alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "text with no token is `Eof` alone" fn(heap: Heap) {
     let texts = ["", " ", "\n\n", "// a comment", "  // one\n\t// two\r\n"]
     for text in &texts {
         lexes(heap, *text, &[])?
     }
-    Ok(())
 }
 
-test "every word and mark is one token" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "every word and mark is one token" fn(heap: Heap) {
     let cases = [
         "KwAsync async",
         "KwAwait await",
@@ -189,10 +188,9 @@ test "every word and mark is one token" fn(heap: Heap) -> Result<(), OutOfMemory
         lexes(heap, &String.from(heap, " ${text}\t")?, &[*case])?
         lexes(heap, &String.from(heap, "(${text})")?, &["LParen (", *case, "RParen )"])?
     }
-    Ok(())
 }
 
-test "a mark is the longest that fits" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a mark is the longest that fits" fn(heap: Heap) {
     has_kinds(heap, "....", "DotDotDot Dot")?
     has_kinds(heap, "..=.", "DotDotEq Dot")?
     has_kinds(heap, "..==", "DotDotEq Eq")?
@@ -206,10 +204,10 @@ test "a mark is the longest that fits" fn(heap: Heap) -> Result<(), OutOfMemory>
     has_kinds(heap, "a/b", "Ident Slash Ident")?
     // Two slashes are a comment, wherever they stand.
     has_kinds(heap, "a//b", "Ident")?
-    has_kinds(heap, "a / /b", "Ident Slash Slash Ident")
+    has_kinds(heap, "a / /b", "Ident Slash Slash Ident")?
 }
 
-test "lines of the language" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "lines of the language" fn(heap: Heap) {
     has_kinds(
         heap,
         "fn load{Fs}(path: &Str) -> Result<Config, Error>     // may read files",
@@ -254,12 +252,10 @@ test "lines of the language" fn(heap: Heap) -> Result<(), OutOfMemory> {
         heap,
         "for i in 0..10_usize { q.hp -= 10_i32 }",
         "KwFor Ident KwIn Int DotDot Int LBrace Ident Dot Ident MinusEq Int RBrace",
-    )
+    )?
 }
 
-test "a line end closes a statement after a token that can end one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a line end closes a statement after a token that can end one" fn(heap: Heap) {
     let enders = [
         "a",
         "_",
@@ -323,7 +319,6 @@ test "a line end closes a statement after a token that can end one" fn(
         let tokens = lex_right(heap, &String.from(heap, "${opener}\nx")?)?
         assert(count_newlines(&tokens) == 0)
     }
-    Ok(())
 }
 
 fn count_newlines(tokens: &Tokens) -> usize {
@@ -336,9 +331,7 @@ fn count_newlines(tokens: &Tokens) -> usize {
     count
 }
 
-test "a line that starts with a dot or a closing bracket continues" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a line that starts with a dot or a closing bracket continues" fn(heap: Heap) {
     has_kinds(
         heap,
         "let total = price\n    .scale(2_i32)\n    .round()\n",
@@ -351,7 +344,7 @@ test "a line that starts with a dot or a closing bracket continues" fn(
     has_kinds(heap, "a\n\n  // c\n  .b", "Ident Dot Ident")?
     // A closing brace does not continue: a block's last statement ends at its line.
     has_kinds(heap, "{\n    a\n}", "LBrace Ident Newline RBrace")?
-    has_kinds(heap, "a\n(b)", "Ident Newline LParen Ident RParen")
+    has_kinds(heap, "a\n(b)", "Ident Newline LParen Ident RParen")?
 }
 
 /// Holds `text` to tokens that start at `expected`, `Eof` among them.
@@ -364,9 +357,7 @@ fn starts_at(heap: Heap, text: &Str, expected: &[usize]) -> Result<(), OutOfMemo
     Ok(())
 }
 
-test "a `Newline` token is the first line end after the statement" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a `Newline` token is the first line end after the statement" fn(heap: Heap) {
     // Blank lines and comments after a statement give one `Newline`, at the first line end.
     has_kinds(heap, "a // c\n\n// d\n\nb", "Ident Newline Ident")?
     starts_at(heap, "a // c\n\n// d\n\nb", &[0, 6, 14, 15])?
@@ -375,10 +366,10 @@ test "a `Newline` token is the first line end after the statement" fn(
     starts_at(heap, "a\r\nb\r\n", &[0, 2, 3, 5, 6])?
     // None before the first token, and none where the text ends with no line end.
     has_kinds(heap, "\n\na", "Ident")?
-    starts_at(heap, "\n\na", &[2, 3])
+    starts_at(heap, "\n\na", &[2, 3])?
 }
 
-test "a string is lexed in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a string is lexed in pieces" fn(heap: Heap) {
     lexes(heap, "\"hello\"", &["StrStart \"", "StrText hello", "StrEnd \""])?
     lexes(heap, "\"\"", &["StrStart \"", "StrEnd \""])?
     // Escapes stay in the text as written; a brace and a `$` alone are text, and `//` is no
@@ -441,10 +432,10 @@ test "a string is lexed in pieces" fn(heap: Heap) -> Result<(), OutOfMemory> {
     // A `$` that ends the text.
     lexes(heap, "\"a$\"", &["StrStart \"", "StrText a$", "StrEnd \""])?
     // `\$` keeps a `${` text.
-    lexes(heap, "\"\\\${a}\"", &["StrStart \"", "StrText \\\${a}", "StrEnd \""])
+    lexes(heap, "\"\\\${a}\"", &["StrStart \"", "StrText \\\${a}", "StrEnd \""])?
 }
 
-test "a substitution holds brackets and a format" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a substitution holds brackets and a format" fn(heap: Heap) {
     // The braces of a block inside one are its own: the last `}` closes the substitution.
     has_kinds(
         heap,
@@ -494,12 +485,10 @@ test "a substitution holds brackets and a format" fn(heap: Heap) -> Result<(), O
             "SubstClose }",
             "StrEnd \"",
         ],
-    )
+    )?
 }
 
-test "a block is its lines less the white space they share" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block is its lines less the white space they share" fn(heap: Heap) {
     lexes(
         heap,
         "\"\r\n  a\r\n\r\n   b \r\n\".len",
@@ -563,10 +552,10 @@ test "a block is its lines less the white space they share" fn(
         ],
     )?
     // Its end closes a statement, and two quotes open no block.
-    has_kinds(heap, "\"\n\"\n\"\"", "BlockStart BlockEnd Newline StrStart StrEnd")
+    has_kinds(heap, "\"\n\"\n\"\"", "BlockStart BlockEnd Newline StrStart StrEnd")?
 }
 
-test "what is wrong in a block" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is wrong in a block" fn(heap: Heap) {
     // With no quote that closes it, what stands deeper is its text, and the line after a statement of its
     // own.
     lexes_with(
@@ -614,10 +603,10 @@ test "what is wrong in a block" fn(heap: Heap) -> Result<(), OutOfMemory> {
             "BlockEnd \"",
         ],
         &[error(.UnterminatedSubst, 3, 6)],
-    )
+    )?
 }
 
-test "three quotes are one mistake" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "three quotes are one mistake" fn(heap: Heap) {
     lexes_with(
         heap,
         "\"\"\"\na\n\"\"\"",
@@ -626,10 +615,10 @@ test "three quotes are one mistake" fn(heap: Heap) -> Result<(), OutOfMemory> {
     )?
     lexes_with(heap, "\"\"\"a\"\"\"", &["Invalid \"\"\"a\"\"\""], &[error(.TripleQuotes, 0, 3)])?
     // With none below that close it, only they are.
-    lexes_with(heap, "\"\"\"\nb", &["Invalid \"\"\"", "Ident b"], &[error(.TripleQuotes, 0, 3)])
+    lexes_with(heap, "\"\"\"\nb", &["Invalid \"\"\"", "Ident b"], &[error(.TripleQuotes, 0, 3)])?
 }
 
-test "documentation is a token a line" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "documentation is a token a line" fn(heap: Heap) {
     lexes(
         heap,
         "//! a\r\n//!\n// b\n  /// c //\n///\n//// d\nx",
@@ -641,20 +630,20 @@ test "documentation is a token a line" fn(heap: Heap) -> Result<(), OutOfMemory>
         "x /// a\n//! b",
         &["Ident x", "Newline \n"],
         &[error(.DocAfterCode, 2, 7), error(.ModuleDocBelow, 8, 13)],
-    )
+    )?
 }
 
-test "what is wrong in a string" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is wrong in a string" fn(heap: Heap) {
     // `\q` is bytes 2..4 and `\x9` bytes 7..10. The `}` between them is text.
     lexes_with(
         heap,
         "\"a\\q }.\\x9\"",
         &["StrStart \"", "StrText a\\q }.\\x9", "StrEnd \""],
         &[error(.UnknownEscape, 2, 4), error(.InvalidEscape, 7, 10)],
-    )
+    )?
 }
 
-test "a substitution holds strings that hold more" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a substitution holds strings that hold more" fn(heap: Heap) {
     has_kinds(
         heap,
         "\"a\${f(\"}\\\"\", \"\${b:x}\")}c\" d",
@@ -695,10 +684,10 @@ test "a substitution holds strings that hold more" fn(heap: Heap) -> Result<(), 
             error(.TripleQuotes, 3, 6),
             error(.TripleQuotes, 9, 12),
         ],
-    )
+    )?
 }
 
-test "a string open at its line end is cut there" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a string open at its line end is cut there" fn(heap: Heap) {
     let kind = SyntaxErrorKind.UnterminatedString
     // The quote is byte 8 and the line ends at byte 12: the next line is a statement of its own.
     lexes_with(
@@ -757,10 +746,10 @@ test "a string open at its line end is cut there" fn(heap: Heap) -> Result<(), O
         "\"a\\\nb",
         &["StrStart \"", "StrText a\\", "Newline \n", "Ident b"],
         &[error(kind, 0, 3), error(.UnknownEscape, 2, 3)],
-    )
+    )?
 }
 
-test "character literals" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "character literals" fn(heap: Heap) {
     let texts = ["'a'", "'é'", "'\\n'", "'\\''", "'\\\\'", "'\"'", "'\\u{1F600}'", "'{'", "' '"]
     for text in &texts {
         lexes(heap, *text, &[&String.from(heap, "Char ${text}")?])?
@@ -777,10 +766,10 @@ test "character literals" fn(heap: Heap) -> Result<(), OutOfMemory> {
         "'a + b\nc",
         &["Char 'a + b", "Newline \n", "Ident c"],
         &[error(.UnterminatedChar, 0, 6)],
-    )
+    )?
 }
 
-test "a wrong number is one token with one error" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a wrong number is one token with one error" fn(heap: Heap) {
     // `5u8` is bytes 8..11.
     lexes_with(
         heap,
@@ -792,12 +781,10 @@ test "a wrong number is one token with one error" fn(heap: Heap) -> Result<(), O
         heap,
         "5.drop() 1..2 1.5.x",
         "Int Dot KwDrop LParen RParen Int DotDot Int Float Dot Ident",
-    )
+    )?
 }
 
-test "characters that start no token are one invalid token" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "characters that start no token are one invalid token" fn(heap: Heap) {
     lexes_with(
         heap,
         "a # b",
@@ -818,10 +805,10 @@ test "characters that start no token are one invalid token" fn(
         lexes_with(heap, &text, &[&expected], &[error(kind, 0, text.len())])?
     }
     // It is no token that ends a statement.
-    lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(.InvalidCharacter('#'), 0, 1)])
+    lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(.InvalidCharacter('#'), 0, 1)])?
 }
 
-test "what nobody sees is told of and passed over" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what nobody sees is told of and passed over" fn(heap: Heap) {
     let mark = SyntaxErrorKind.ByteOrderMark
     let letters = ["Ident a", "Ident b"]
     // A mark is three bytes, and what is after it on its line is the first there.
@@ -852,5 +839,5 @@ test "what nobody sees is told of and passed over" fn(heap: Heap) -> Result<(), 
     lexes_with(heap, "// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[])?
     let text = error(.Hidden('\u{202e}'), 1, 4)
     lexes_with(heap, "\"\u{202e}\"", &["StrStart \"", "StrText \u{202e}", "StrEnd \""], &[text])?
-    lexes_with(heap, "'\\u{202e}'", &["Char '\\u{202e}'"], &[])
+    lexes_with(heap, "'\\u{202e}'", &["Char '\\u{202e}'"], &[])?
 }

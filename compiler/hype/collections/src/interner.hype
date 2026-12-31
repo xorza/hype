@@ -240,9 +240,7 @@ impl Index<Id<Str>> for StrInterner {
     }
 }
 
-test "a table finds each row where all start at its last slot" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a table finds each row where all start at its last slot" fn(heap: Heap) {
     let last = 0xffff_ffff_ffff_ffff_u64
     mut table = IdTable.new(heap)
     assert(table.find(last, |_| true) is None)
@@ -261,7 +259,6 @@ test "a table finds each row where all start at its last slot" fn(
         // A row whose hash is another is not compared.
         assert(table.find(last - (1 << 32), |_| panic("another hash")) is None)
     }
-    Ok(())
 }
 
 /// A value that counts how often it is hashed.
@@ -282,7 +279,7 @@ impl Hash for Counted {
     }
 }
 
-test "a value is hashed once each time it is interned" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is hashed once each time it is interned" fn(heap: Heap) {
     let count = Atomic.new(0_usize)
     mut values = Interner<Counted>.new(heap)
     mut slices = SliceInterner<Counted>.new(heap)
@@ -309,10 +306,9 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) -> Result<
         assert(slice.len() == 1)
         assert(slice[0].value == value)
     }
-    Ok(())
 }
 
-test "a text has the id of its first time" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text has the id of its first time" fn(heap: Heap) {
     mut texts = StrInterner.new(heap)
     for _ in 0_u32..2 {
         for nth in 0_usize..1000 {
@@ -324,5 +320,4 @@ test "a text has the id of its first time" fn(heap: Heap) -> Result<(), OutOfMem
     assert(texts.find("") is None)
     assert(texts.intern("")?.index() == 1000)
     assert(&texts[Id.new(1000)] == "")
-    Ok(())
 }

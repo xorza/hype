@@ -62,7 +62,7 @@ impl Repeat {
     }
 }
 
-test "a key repeats after the delay, at its pace, until it is up" {
+test "a key repeats after the delay, at its pace, until it is up" fn() {
     mut repeat = Repeat.new()
     // 20 a second are 50 ms from one to the next.
     repeat.set_pace(20, 300)
@@ -83,7 +83,7 @@ test "a key repeats after the delay, at its pace, until it is up" {
     assert(repeat.left_ns(9_000_000_000) == None)
 }
 
-test "the last key down is the one that repeats, and none does at a pace of 0" {
+test "the last key down is the one that repeats, and none does at a pace of 0" fn() {
     mut repeat = Repeat.new()
     repeat.press(30, 0)
     repeat.press(31, 0)

@@ -315,9 +315,7 @@ export fn vtable_upcasts(program: &Program, table: VTableId) -> Result<Vec<VTabl
     Ok(tables.move())
 }
 
-test "a call through a `dyn` finds the function of the type in the slot it counts" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a call through a `dyn` finds the function of the type in the slot it counts" fn(heap: Heap) {
     let of = Checked.new(heap, "
         trait Super { fn s(self: &Self) -> u8 }
         trait Sub: Super {
@@ -362,5 +360,4 @@ test "a call through a `dyn` finds the function of the type in the slot it count
     // What takes `self` by value has no slot.
     assert(found.as_slice() == &[0_usize, 1, 2])
     assert(program.tables.slots(table).len() == 3)
-    Ok(())
 }

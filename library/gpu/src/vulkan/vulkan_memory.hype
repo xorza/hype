@@ -134,7 +134,7 @@ pub fn type_of(types: &VkPhysicalDeviceMemoryProperties, allowed: u32, wishes: &
     unreachable()
 }
 
-test "memory is of the first type that has what is wished, or else of one that has less" {
+test "memory is of the first type that has what is wished, or else of one that has less" fn() {
     comptime LOCAL = vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
     comptime SEEN = vulkan.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
         vulkan.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT

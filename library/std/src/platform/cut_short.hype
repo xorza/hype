@@ -76,9 +76,8 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
     }
 }
 
-test "a signal cuts no read or write short, and neither does a file that waits for none" fn(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a signal cuts no read or write short, and neither does a file that waits for none"
+fn(heap: Heap) {
     let entry: extern fn(i32) = nothing
     let at: *extern fn(i32) = &entry
     unsafe {
@@ -88,6 +87,6 @@ test "a signal cuts no read or write short, and neither does a file that waits f
             macos.on_cut(at.cast().read())
         }
         read_all(heap, true)?
-        read_all(heap, false)
+        read_all(heap, false)?
     }
 }

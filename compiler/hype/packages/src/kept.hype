@@ -1,4 +1,3 @@
-use core.io_error.IoError
 use core.path.{join, parent}
 use load_error.LoadError
 use manifest.content_list.{ContentFile, ContentList}
@@ -64,9 +63,7 @@ impl Kept {
     }
 }
 
-test "a module is found as deep in a repository as in a folder" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a module is found as deep in a repository as in a folder" fn{Fs}(heap: Heap) {
     let package = "build/nested"
     Fs.remove_all(heap, package) catch _ { }
     mut folder = String.from(heap, "src")?
@@ -100,5 +97,5 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
         assert(told(kept.modules(heap, "")) == too_deep)
         assert(told(package_files.modules(heap, package)) == too_deep)
     }
-    Fs.remove_all(heap, package)
+    Fs.remove_all(heap, package)?
 }

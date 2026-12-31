@@ -66,7 +66,7 @@ fn hides(n: u32) { take(&n) }
 
 async unsafe extern fn poll()
 
-test "waits" { one(1).await().drop() }
+test "waits" fn() { one(1).await().drop() }
 
 fn main() { }
 

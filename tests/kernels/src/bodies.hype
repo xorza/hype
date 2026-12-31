@@ -98,7 +98,7 @@ pub fn energy(bodies: &[Body]) -> f64 {
     sum
 }
 
-test "the energy is what others compute" {
+test "the energy is what others compute" fn() {
     // To the nine places that the Benchmarks Game prints.
     mut bodies = sun_and_planets()
     assert((energy(&bodies) - -0.169075164).abs() < 0.0000000005)
@@ -106,10 +106,10 @@ test "the energy is what others compute" {
     assert((energy(&bodies) - -0.169087605).abs() < 0.0000000005)
 }
 
-bench "10,000 steps of five bodies" fn(bench: Bench) -> Result<(), OutOfMemory> {
+bench "10,000 steps of five bodies" fn(bench: Bench) {
     bench.move().run(|| {
         mut bodies = sun_and_planets()
         advance(&mut bodies, 0.01, hidden(10_000))
         energy(&bodies)
-    })
+    })?
 }

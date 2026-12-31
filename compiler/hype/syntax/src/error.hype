@@ -335,9 +335,7 @@ impl Show for Message {
     }
 }
 
-test "a character that starts no token is named where its line does not show it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a character that starts no token is named where its line does not show it" fn(heap: Heap) {
     let cases = [
         (c: '#', shown: "no token starts with this character"),
         (c: 'é', shown: "no token starts with this character"),
@@ -351,5 +349,4 @@ test "a character that starts no token is named where its line does not show it"
     for case in &cases {
         assert(SyntaxErrorKind.InvalidCharacter(case.c).message(heap)?.as_str() == case.shown)
     }
-    Ok(())
 }

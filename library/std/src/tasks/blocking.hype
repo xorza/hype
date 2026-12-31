@@ -355,7 +355,7 @@ extern fn refuses(_pool: *Pool, _request: *mut Request) -> bool {
     false
 }
 
-test "a request that no thread is to have waits for one that has another" {
+test "a request that no thread is to have waits for one that has another" fn() {
     unsafe {
         mut standing = Standing.NotStarted
         let idle = Idle.new(&mut standing, 1)
@@ -405,7 +405,8 @@ test "a request that no thread is to have waits for one that has another" {
     }
 }
 
-test "a request whose thread is refused is left to another, and run here with all that wait where there is none" {
+test "a request whose thread is refused is left to another, and run here with all that wait where there is none"
+fn() {
     unsafe {
         mut standing = Standing.NotStarted
         let idle = Idle.new(&mut standing, 1)
@@ -444,9 +445,7 @@ test "a request whose thread is refused is left to another, and run here with al
     }
 }
 
-test "a thread that waits for long ends, and the next request has a new one" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a thread that waits for long ends, and the next request has a new one" fn(heap: Heap) {
     unsafe {
         mut standing = Standing.NotStarted
         let idle = Idle.new(&mut standing, 1)
@@ -477,10 +476,9 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         assert(ended[1] != ended[2])
         threads.end_signal(&mut signal)
     }
-    Ok(())
 }
 
-test "those that wait leave the line from any place in it" {
+test "those that wait leave the line from any place in it" fn() {
     unsafe {
         let pool = Pool.new(3, 0, starts)
         mut threads = [

@@ -27,7 +27,7 @@ fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> Result<String, OutO
     Ok(names.move())
 }
 
-test "what may be written in a manifest is offered" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what may be written in a manifest is offered" fn(heap: Heap) {
     let of_source = "Path:Fields Git:Fields"
     let cases = [
         (text: "|", names: "Package:Fields"),
@@ -102,10 +102,9 @@ test "what may be written in a manifest is offered" fn(heap: Heap) -> Result<(),
             panic("${one.text}: ${names}, and not ${one.names}")
         }
     }
-    Ok(())
 }
 
-test "what is offered says what it is for" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is offered says what it is for" fn(heap: Heap) {
     mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, "Package()", &mut errors)?
     let all = offered(heap, .Package, &tokens, "Package()", Span.new(8, 8))?
@@ -116,5 +115,4 @@ test "what is offered says what it is for" fn(heap: Heap) -> Result<(), OutOfMem
     )
     // Each has some words.
     assert(all.iter().all(|one| one.about.len() > 10))
-    Ok(())
 }

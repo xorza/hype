@@ -136,9 +136,7 @@ impl From<OutOfMemory> for AddError {
     }
 }
 
-test "the names of authorities are said where a request has room for all of them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the names of authorities are said where a request has room for all of them" fn(heap: Heap) {
     let issuer = Party.new(heap, "issuer", 1)?
     // What stands around a name of so many bytes: two of its length in the list, four in each of the sequence, the set and the attribute
     // of DER around it and of the text itself, and five of the attribute's kind.
@@ -154,16 +152,13 @@ test "the names of authorities are said where a request has room for all of them
         assert(authorities.add_der(&long) is Ok(_))
         assert(authorities.root_hint_subjects(heap)?.len() == *count)
     }
-    Ok(())
 }
 
 /// A certificate that is none.
 @when(test)
 pub comptime BAD_PEM = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
 
-test "of a text for which the heap has no room none is trusted" fn{Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "of a text for which the heap has no room none is trusted" fn{Usage}(heap: Heap) {
     let one = Party.new(heap, "one", 1)?
     let text = pem(heap, &authority(heap, &one, &one)?)?
     mut many = String.new(heap)
@@ -179,10 +174,9 @@ test "of a text for which the heap has no room none is trusted" fn{Usage}(
     Usage.limit_heap(!0_u64)
     assert(authorities.add_pem(many.as_str().as_bytes()) is Ok(_))
     assert(authorities.len() == 1001)
-    Ok(())
 }
 
-test "a file of certificates is trusted, or none of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a file of certificates is trusted, or none of it" fn(heap: Heap) {
     let one = Party.new(heap, "one", 1)?
     let two = Party.new(heap, "two", 2)?
     let text = pem(heap, &authority(heap, &one, &one)?)?
@@ -215,5 +209,4 @@ test "a file of certificates is trusted, or none of it" fn(heap: Heap) -> Result
         assert(after[nth].bytes == names[nth].bytes)
     }
     assert(after[2].bytes == names[0].bytes)
-    Ok(())
 }

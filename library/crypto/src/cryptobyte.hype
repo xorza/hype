@@ -104,7 +104,7 @@ pub fn add_asn1_int_bytes(b: &mut KeyBytes, bytes: &[u8]) {
     b.append(bytes)
 }
 
-test "a value is read where it is DER alone" {
+test "a value is read where it is DER alone" fn() {
     mut s = String.new(&[0x30, 3, 1, 2, 3, 0x02, 1, 5])
     assert(s.read_asn1(INTEGER) is None)
     assert(some(s.read_asn1(SEQUENCE)) == &[1, 2, 3])
@@ -134,7 +134,7 @@ test "a value is read where it is DER alone" {
     assert(some(String.new(&[0x30, 0]).read_asn1(SEQUENCE)) == &Array<u8, 0>.filled(0))
 }
 
-test "an integer is read where it is written in the one way and is not negative" {
+test "an integer is read where it is written in the one way and is not negative" fn() {
     let read = |bytes: &[u8]| String.new(bytes).read_asn1_integer()
     assert(some(read(&[2, 1, 0])) == &[0])
     assert(some(read(&[2, 1, 127])) == &[127])

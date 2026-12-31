@@ -376,9 +376,8 @@ impl BodyBuilder {
     }
 }
 
-test "a block that nothing reaches is left out, and a read has the point of what reads it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a block that nothing reaches is left out, and a read has the point of what reads it"
+fn(heap: Heap) {
     mut builder = BodyBuilder.new(heap)?
     let ty = TyId.new(0)
     let result = builder.local(ty)?
@@ -425,5 +424,4 @@ test "a block that nothing reaches is left out, and a read has the point of what
                 Read(at: Point(block: second, statement: 0), place: one, node: NodeId.new(10)),
             ],
     )
-    Ok(())
 }

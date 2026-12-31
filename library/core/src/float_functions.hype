@@ -184,7 +184,7 @@ impl f64 {
     }
 }
 
-test "of two floats the lesser and the greater are by one rule" {
+test "of two floats the lesser and the greater are by one rule" fn() {
     let nan = (-1.0_f64).sqrt()
     assert(1.5_f64.min(-2.0) == -2.0)
     assert(1.5_f64.max(-2.0) == 1.5)

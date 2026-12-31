@@ -57,9 +57,7 @@ fn assert_errors(
 }
 
 @when(target.os == .Linux)
-test "Linux has a variable for each, and folders of the home folder" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "Linux has a variable for each, and folders of the home folder" fn(heap: Heap) {
     let home = holds("HOME", "/home/a")
     let own = [
         "/home/a/.config/hype",
@@ -103,11 +101,11 @@ test "Linux has a variable for each, and folders of the home folder" fn(
         .NotUtf8("XDG_STATE_HOME"),
         .NotUtf8("XDG_CACHE_HOME"),
     ]
-    assert_errors(heap, &wrong, &errors)
+    assert_errors(heap, &wrong, &errors)?
 }
 
 @when(target.os == .Macos)
-test "macOS has them in the library of the home folder" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "macOS has them in the library of the home folder" fn(heap: Heap) {
     let own = [
         "/Users/a/Library/Application Support/hype/config",
         "/Users/a/Library/Application Support/hype/data",
@@ -127,11 +125,11 @@ test "macOS has them in the library of the home folder" fn(heap: Heap) -> Result
     assert_errors(heap, &[], &not_set)?
     assert_errors(heap, &[holds("HOME", "")], &not_set)?
     assert_errors(heap, &[holds("HOME", "Users/a")], &not_set)?
-    assert_errors(heap, &[no_text("HOME")], &Array.filled(FolderError.NotUtf8("HOME")))
+    assert_errors(heap, &[no_text("HOME")], &Array.filled(FolderError.NotUtf8("HOME")))?
 }
 
 @when(target.os == .Windows)
-test "Windows has two folders of the user's" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "Windows has two folders of the user's" fn(heap: Heap) {
     let set = [holds("APPDATA", "C:\\Roaming"), holds("LOCALAPPDATA", "C:\\Local")]
     let own = [
         "C:\\Roaming/hype/config",
@@ -157,13 +155,12 @@ test "Windows has two folders of the user's" fn(heap: Heap) -> Result<(), OutOfM
         .NotUtf8("LOCALAPPDATA"),
         .NotUtf8("LOCALAPPDATA"),
     ]
-    assert_errors(heap, &[no_text("APPDATA"), no_text("LOCALAPPDATA")], &not_utf8)
+    assert_errors(heap, &[no_text("APPDATA"), no_text("LOCALAPPDATA")], &not_utf8)?
 }
 
-test "what is wrong names the variable" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is wrong names the variable" fn(heap: Heap) {
     let shown = String.from(heap, FolderError.NotSet("HOME"))?
     assert(shown.as_str() == "the variable `HOME` holds no path from the root")
     let shown = String.from(heap, FolderError.NotUtf8("HOME"))?
     assert(shown.as_str() == "the variable `HOME` is not UTF-8")
-    Ok(())
 }

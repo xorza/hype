@@ -63,7 +63,7 @@ impl Pace {
     }
 }
 
-test "a picture waits for the last one, but not where the size is another" {
+test "a picture waits for the last one, but not where the size is another" fn() {
     mut pace = Pace.new()
     assert(!pace.is_now())
     assert(!pace.is_wanted())

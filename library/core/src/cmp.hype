@@ -203,7 +203,7 @@ unsafe fn as_bytes<T>(values: &[T]) -> &[u8] {
     unsafe { from_parts(values.as_ptr().cast(), values.len()) }
 }
 
-test "texts are told apart by the first byte that differs" {
+test "texts are told apart by the first byte that differs" fn() {
     for len in 0..=17_usize {
         mut a = Array<u8, 17>.filled(0x6d)
         let a_text = Str.from_bytes(&a[..len]) else { unreachable() }

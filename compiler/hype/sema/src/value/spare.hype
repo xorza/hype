@@ -81,7 +81,7 @@ pub fn mask(scalar: Scalar) -> u64 {
     0xffff_ffff_ffff_ffff >> 8 * (POINTER.size - scalar.size())
 }
 
-test "a scalar has the numbers that are none of its values" {
+test "a scalar has the numbers that are none of its values" fn() {
     let cases = [
         (scalar: Scalar.Bool, first: 2_u64, count: 254_u64),
         // 2^32 - 0x11_0000.
@@ -103,7 +103,7 @@ test "a scalar has the numbers that are none of its values" {
     assert(Spare.of(.Unit) is None)
 }
 
-test "numbers are taken from the first on" {
+test "numbers are taken from the first on" fn() {
     let of_bool = Spare.of(.Bool)
     let spare = of_bool else { panic("a `bool` has some") }
     let rest = spare.past(3) else { panic("251 are left") }

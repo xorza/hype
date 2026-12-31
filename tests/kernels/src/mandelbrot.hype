@@ -35,7 +35,7 @@ fn turns_at(x: f64, y: f64) -> u32 {
     turn
 }
 
-test "a point stays until it is further than 2 from the middle" {
+test "a point stays until it is further than 2 from the middle" fn() {
     // 0 and -1 never leave. 1 goes by 1, 2 and 5, and 2 by 2 and 6: each is past 2 before the next turn.
     for (x:, turns:) in &[
         (x: 0.0_f64, turns: 50_u32),
@@ -49,6 +49,6 @@ test "a point stays until it is further than 2 from the middle" {
     assert(turns_of(100) == 244_052)
 }
 
-bench "a picture of 100 by 100 points" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| turns_of(hidden(100)))
+bench "a picture of 100 by 100 points" fn(bench: Bench) {
+    bench.move().run(|| turns_of(hidden(100)))?
 }

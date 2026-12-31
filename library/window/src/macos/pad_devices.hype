@@ -244,7 +244,7 @@ unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_copy(block: *u8) -> *mut u8
 @when(test)
 unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_release(block: *u8)
 
-test "what the system keeps of the handler is its own, and does nothing after the session" {
+test "what the system keeps of the handler is its own, and does nothing after the session" fn() {
     let own = handler()
     let own: *PadHandler = &own
     unsafe {

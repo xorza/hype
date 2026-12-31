@@ -338,7 +338,7 @@ pub unsafe fn draw_list(
 /// Where `ListRoot.range` is.
 comptime RANGE_AT = 80_u64
 
-test "the range of a list is the last of what the shader is given" {
+test "the range of a list is the last of what the shader is given" fn() {
     assert(ListRoot.layout().size == usize.from(RANGE_AT) + 8)
 }
 

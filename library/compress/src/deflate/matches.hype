@@ -127,7 +127,7 @@ fn cost_of(len: usize, distance: usize) -> i64 {
     12 + more_of_len + more_of_distance
 }
 
-test "what a copy costs has the bits after both codes" {
+test "what a copy costs has the bits after both codes" fn() {
     for (len:, distance:, bits:) in &[
         (len: 3_usize, distance: 1_usize, bits: 12_i64),
         (len: 10, distance: 4, bits: 12),

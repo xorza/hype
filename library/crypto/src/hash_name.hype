@@ -109,7 +109,7 @@ impl Hash for NamedDigest {
     }
 }
 
-test "the hash of a name is that hash" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the hash of a name is that hash" fn(heap: Heap) {
     let text = pattern(heap, 100)?
     held_to(.Sha224, sha256.Digest.new224(), &text)
     held_to(.Sha256, sha256.Digest.new(), &text)
@@ -121,7 +121,6 @@ test "the hash of a name is that hash" fn(heap: Heap) -> Result<(), OutOfMemory>
     held_to(.Sha3_256, sha3.Digest.new256(), &text)
     held_to(.Sha3_384, sha3.Digest.new384(), &text)
     held_to(.Sha3_512, sha3.Digest.new512(), &text)
-    Ok(())
 }
 
 @when(test)

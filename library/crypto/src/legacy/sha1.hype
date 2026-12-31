@@ -110,7 +110,7 @@ export fn sum(data: &[u8]) -> Array<u8, SIZE> {
     d.check_sum()
 }
 
-test "SHA-1 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA-1 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new(),
@@ -121,5 +121,5 @@ test "SHA-1 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(
             all: "43debf5006166594c976375f1c06253e43d53ddf",
             hmacs: "c7bae60d87c33aaea93b9ac9b5acacb66916cc49",
         ),
-    )
+    )?
 }

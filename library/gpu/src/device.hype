@@ -498,6 +498,6 @@ fn of_threads<@must_close T: Send + Sync>() -> bool {
     true
 }
 
-test "several threads use one device" {
+test "several threads use one device" fn() {
     assert(of_threads<Device>())
 }

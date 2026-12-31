@@ -145,7 +145,7 @@ fn coded(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     String.from(heap, hex.of(&bytes))
 }
 
-test "a text is coded as RFC 7541 shows it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {
     for (text:, bytes:) in &[
         (text: "", bytes: ""),
         (text: "www.example.com", bytes: "f1e3c2e5f23a6ba0ab90f4ff"),
@@ -163,11 +163,10 @@ test "a text is coded as RFC 7541 shows it" fn(heap: Heap) -> Result<(), OutOfMe
     ] {
         assert(coded(heap, *text)?.as_str() == *bytes)
     }
-    Ok(())
 }
 
 @cases(200)
-test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) -> Result<(), OutOfMemory> {
+test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) {
     let text = text.as_slice()
     mut bytes = Vec<u8>.new(heap)
     encode(text, &mut bytes)?
@@ -175,10 +174,9 @@ test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) -> Resul
     mut back = Vec<u8>.new(heap)
     assert(decode(&bytes, &mut back)?)
     assert(back.as_slice() == text)
-    Ok(())
 }
 
-test "bits that are no text are refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "bits that are no text are refused" fn(heap: Heap) {
     let cases: &[&[u8]] = &[
         // A whole byte of what fills one up.
         &[0xff],
@@ -194,5 +192,4 @@ test "bits that are no text are refused" fn(heap: Heap) -> Result<(), OutOfMemor
     mut zero = Vec<u8>.new(heap)
     assert(decode(&[0x07], &mut zero)?)
     assert(zero.as_slice() == "0".as_bytes())
-    Ok(())
 }

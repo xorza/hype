@@ -274,17 +274,14 @@ fn two_modules(heap: Heap) -> Result<(program: Program, b: FileId), OutOfMemory>
     Ok((program: program.move(), b:))
 }
 
-test "a program with no module has nothing to check" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a program with no module has nothing to check" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)?
     read_program(&mut program, RUN)?
     assert(check_more(&mut program, || panic("nothing is checked"))?)
     assert(diagnostics(&program)?.is_empty())
-    Ok(())
 }
 
-test "a program with a syntax error is checked no further" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program with a syntax error is checked no further" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)?
     let main = "fn main() { let a: bool = 1_u8 }\nfn"
     let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?
@@ -295,12 +292,9 @@ test "a program with a syntax error is checked no further" fn(
     assert(check_more(&mut program, || panic("nothing is checked"))?)
     assert(program.progress is .Stopped)
     assert(!program.is_sound())
-    Ok(())
 }
 
-test "a file is checked once, however often it is asked for" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a file is checked once, however often it is asked for" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)?
     // The bound asks any reference of what the impl gives, which has one alone.
     let main = "
@@ -319,10 +313,9 @@ test "a file is checked once, however often it is asked for" fn(
         assert(check_file(&mut program, main, || false)?)
         assert(program.told.errors().len() == 2)
     }
-    Ok(())
 }
 
-test "a check in steps finds what one at once does" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a check in steps finds what one at once does" fn(heap: Heap) {
     mut (program: whole, ..) = two_modules(heap)?
     check(&mut whole)?
 
@@ -360,7 +353,6 @@ test "a check in steps finds what one at once does" fn(heap: Heap) -> Result<(),
     assert(step_count == 9)
     assert(rendered(&stepped)? == rendered(&whole)?)
     assert(check_more(&mut stepped, || true)?)
-    Ok(())
 }
 
 /// When what is proven is asked to be checked too.
@@ -368,9 +360,7 @@ test "a check in steps finds what one at once does" fn(heap: Heap) -> Result<(),
 @derive(Copy, Eq)
 enum Asked { Not, Before, Amid, After }
 
-test "a dependency is checked after what the program reaches, unless it is proven" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a dependency is checked after what the program reaches, unless it is proven" fn(heap: Heap) {
     let main = "
         use lib.lib.reached
         fn main() { reached(1_i32).drop() }
@@ -434,5 +424,4 @@ test "a dependency is checked after what the program reaches, unless it is prove
         }
         assert(names.as_str() == *made)
     }
-    Ok(())
 }

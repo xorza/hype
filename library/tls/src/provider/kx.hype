@@ -215,11 +215,8 @@ fn joined(post_quantum: &SharedKey, classical: &SecretBlock) -> SecretBlock {
     secret
 }
 
-test "both sides of each group have one secret, and a share that is not of the group is refused" fn{
-    Random,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "both sides of each group have one secret, and a share that is not of the group is refused"
+fn{Random}(heap: Heap) {
     for group in &KX_GROUPS {
         let ours = group.start(heap)?
         assert(ours.group() == *group)
@@ -238,12 +235,9 @@ test "both sides of each group have one secret, and a share that is not of the g
         let zeros = Vec.filled(heap, long.len() - 1, 0_u8)?
         assert(ours.complete(&zeros) is Err(.PeerMisbehaved(.InvalidKeyShare)))
     }
-    Ok(())
 }
 
-test "the classical half of a hybrid share is one by itself" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the classical half of a hybrid share is one by itself" fn{Random}(heap: Heap) {
     let ours = KxGroup.X25519MlKem768.start(heap)?
     let half = ours.hybrid_component() else { panic("it has none") }
     assert(half.group == .X25519)
@@ -252,7 +246,6 @@ test "the classical half of a hybrid share is one by itself" fn{Random}(
     let secret = ours.complete_hybrid_component(&theirs.share) catch _ { panic("it is right") }
     assert(secret.as_slice() == theirs.secret.as_slice())
     assert(KxGroup.X25519.start(heap)?.hybrid_component() is None)
-    Ok(())
 }
 
 /// What the other side sends for `share`, and the secret it has, worked out by the primitives alone.

@@ -32,102 +32,102 @@ fn of_f64(bench: Bench, from: f64, to: f64, function: &fn(f64) -> f64) -> Result
     })
 }
 
-bench "no function of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), 0.0, 1.0, |x| x)
+bench "no function of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), 0.0, 1.0, |x| x)?
 }
 
-bench "`exp` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -80.0, 80.0, |x| x.exp())
+bench "`exp` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -80.0, 80.0, |x| x.exp())?
 }
 
-bench "`exp` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -700.0, 700.0, |x| x.exp())
+bench "`exp` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -700.0, 700.0, |x| x.exp())?
 }
 
-bench "`ln` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), 0.001, 1000.0, |x| x.ln())
+bench "`ln` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), 0.001, 1000.0, |x| x.ln())?
 }
 
-bench "`ln` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), 0.001, 1000.0, |x| x.ln())
+bench "`ln` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), 0.001, 1000.0, |x| x.ln())?
 }
 
-bench "`log2` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), 0.001, 1000.0, |x| x.log2())
+bench "`log2` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), 0.001, 1000.0, |x| x.log2())?
 }
 
-bench "`log2` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), 0.001, 1000.0, |x| x.log2())
+bench "`log2` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), 0.001, 1000.0, |x| x.log2())?
 }
 
-bench "`log10` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), 0.001, 1000.0, |x| x.log10())
+bench "`log10` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), 0.001, 1000.0, |x| x.log10())?
 }
 
-bench "`log10` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), 0.001, 1000.0, |x| x.log10())
+bench "`log10` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), 0.001, 1000.0, |x| x.log10())?
 }
 
-bench "`pow` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), 0.1, 10.0, |x| x.pow(2.7))
+bench "`pow` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), 0.1, 10.0, |x| x.pow(2.7))?
 }
 
-bench "`pow` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), 0.1, 10.0, |x| x.pow(2.7))
+bench "`pow` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), 0.1, 10.0, |x| x.pow(2.7))?
 }
 
-bench "`sin` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -10.0, 10.0, |x| x.sin())
+bench "`sin` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -10.0, 10.0, |x| x.sin())?
 }
 
-bench "`sin` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -10.0, 10.0, |x| x.sin())
+bench "`sin` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -10.0, 10.0, |x| x.sin())?
 }
 
-bench "`cos` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -10.0, 10.0, |x| x.cos())
+bench "`cos` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -10.0, 10.0, |x| x.cos())?
 }
 
-bench "`cos` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -10.0, 10.0, |x| x.cos())
+bench "`cos` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -10.0, 10.0, |x| x.cos())?
 }
 
-bench "`tan` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -10.0, 10.0, |x| x.tan())
+bench "`tan` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -10.0, 10.0, |x| x.tan())?
 }
 
-bench "`tan` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -10.0, 10.0, |x| x.tan())
+bench "`tan` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -10.0, 10.0, |x| x.tan())?
 }
 
-bench "`asin` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -1.0, 1.0, |x| x.asin())
+bench "`asin` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -1.0, 1.0, |x| x.asin())?
 }
 
-bench "`asin` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -1.0, 1.0, |x| x.asin())
+bench "`asin` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -1.0, 1.0, |x| x.asin())?
 }
 
-bench "`acos` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -1.0, 1.0, |x| x.acos())
+bench "`acos` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -1.0, 1.0, |x| x.acos())?
 }
 
-bench "`acos` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -1.0, 1.0, |x| x.acos())
+bench "`acos` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -1.0, 1.0, |x| x.acos())?
 }
 
-bench "`atan` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -10.0, 10.0, |x| x.atan())
+bench "`atan` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -10.0, 10.0, |x| x.atan())?
 }
 
-bench "`atan` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -10.0, 10.0, |x| x.atan())
+bench "`atan` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -10.0, 10.0, |x| x.atan())?
 }
 
-bench "`atan2` of an `f32`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f32(bench.move(), -10.0, 10.0, |x| x.atan2(0.7))
+bench "`atan2` of an `f32`" fn(bench: Bench) {
+    of_f32(bench.move(), -10.0, 10.0, |x| x.atan2(0.7))?
 }
 
-bench "`atan2` of an `f64`" fn(bench: Bench) -> Result<(), OutOfMemory> {
-    of_f64(bench.move(), -10.0, 10.0, |x| x.atan2(0.7))
+bench "`atan2` of an `f64`" fn(bench: Bench) {
+    of_f64(bench.move(), -10.0, 10.0, |x| x.atan2(0.7))?
 }

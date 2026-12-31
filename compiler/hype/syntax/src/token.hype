@@ -340,7 +340,7 @@ export struct Token { export kind: TokenKind, export start: usize }
 /// The place of a token among those of its text.
 export comptime TokenId = Id<Token>
 
-test "a word is its keyword or a name" {
+test "a word is its keyword or a name" fn() {
     assert(TokenKind.of_word("fn") == .KwFn)
     assert(TokenKind.of_word("use") == .KwUse)
     assert(TokenKind.of_word("_") == .Underscore)

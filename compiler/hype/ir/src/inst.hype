@@ -781,9 +781,7 @@ impl Op {
     }
 }
 
-test "mapping reads the operands in the same order as listing them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "mapping reads the operands in the same order as listing them" fn(heap: Heap) {
     let a = ValueId.new(1)
     let b = ValueId.new(2)
     let c = ValueId.new(3)
@@ -872,7 +870,6 @@ test "mapping reads the operands in the same order as listing them" fn(
     for is_held in &are_held {
         assert(*is_held)
     }
-    Ok(())
 }
 
 /// Where the variant of a value stands among those of its enum, and how many these are.

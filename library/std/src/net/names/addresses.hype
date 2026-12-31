@@ -50,7 +50,7 @@ impl Addresses {
     }
 }
 
-test "of many addresses the first of each kind are kept, each in its plain form" {
+test "of many addresses the first of each kind are kept, each in its plain form" fn() {
     mut addresses = Addresses.new()
     assert(addresses.is_empty())
     for nth in 0..20_u8 {

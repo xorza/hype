@@ -384,7 +384,7 @@ unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> Result<String, O
     String.from(heap, Str.from_bytes(&name.as_slice()[..len]) else "")
 }
 
-test "a state of GameInput is told by what is where" {
+test "a state of GameInput is told by what is where" fn() {
     mut reading = PadReading()
     // B, the cross to the left and Menu.
     let state = GameInputGamepadState(

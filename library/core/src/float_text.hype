@@ -387,7 +387,7 @@ fn put_zeros(count: usize, out: &mut Writer) {
     }
 }
 
-test "a float is taken apart" {
+test "a float is taken apart" fn() {
     let check = |
         parts: Parts,
         is_negative: bool,
@@ -536,7 +536,7 @@ fn check(parts: Parts) -> bool {
     true
 }
 
-test "the digits of each `f16` are the fewest" {
+test "the digits of each `f16` are the fewest" fn() {
     mut count = 0_u32
     for bits in 0..0x8000_u16 {
         if check(of_f16(f32.from(f16_of(bits)))) {
@@ -547,7 +547,7 @@ test "the digits of each `f16` are the fewest" {
     assert(count == 0x7c00 - 1)
 }
 
-test "the digits of a float are the fewest, beside each power of two too" {
+test "the digits of a float are the fewest, beside each power of two too" fn() {
     // The float below a power of two is half as far from it as the one above.
     for exponent in 0..255_u32 {
         for fraction in &[0_u32, 1, 2, 0x7f_fffe, 0x7f_ffff] {
@@ -563,7 +563,7 @@ test "the digits of a float are the fewest, beside each power of two too" {
     }
 }
 
-test "the digits of floats of any bits are the fewest" {
+test "the digits of floats of any bits are the fewest" fn() {
     mut state = 3_u64
     for _ in 0..20_000_u32 {
         // Knuth's numbers for 64 bits, of which the high ones are mixed best.

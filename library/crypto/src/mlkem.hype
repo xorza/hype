@@ -306,7 +306,7 @@ fn sample_a(rho: &[u8]) -> Array<NttElement, K_SQUARED> {
 }
 
 /// Go's `TestAccumulated`: the hash of all that a hundred keys give.
-test "a hundred keys are those of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a hundred keys are those of Go" fn(heap: Heap) {
     mut s = Shake.new128()
     mut o = Shake.new128()
     for _ in 0..100_u32 {
@@ -336,10 +336,9 @@ test "a hundred keys are those of Go" fn(heap: Heap) -> Result<(), OutOfMemory> 
         hex(heap, &sum)?.as_str() ==
             "1114b1b6699ed191734fa339376afa7e285c9e6acf6ff0177d346696ce564415",
     )
-    Ok(())
 }
 
-test "two keys are equal where all of their bytes are" {
+test "two keys are equal where all of their bytes are" fn() {
     let dk = DecapsulationKey.from_seed(&Array<u8, SEED_SIZE>.filled(7))
     let key = dk.encapsulation_key()
     let bytes = key.bytes()
@@ -378,17 +377,17 @@ fn{Random}(heap: Heap) {
     }
 }
 
-bench "ML-KEM-768 makes a key" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
-    bench.move().run(|| DecapsulationKey.from_seed(&Array.filled(7)))
+bench "ML-KEM-768 makes a key" fn(heap: Heap, bench: Bench) {
+    bench.move().run(|| DecapsulationKey.from_seed(&Array.filled(7)))?
 }
 
-bench "ML-KEM-768 encapsulates" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "ML-KEM-768 encapsulates" fn(heap: Heap, bench: Bench) {
     let dk = DecapsulationKey.from_seed(&Array.filled(7))
-    bench.move().run(|| dk.encapsulation_key().encapsulate_with(&Array.filled(5)))
+    bench.move().run(|| dk.encapsulation_key().encapsulate_with(&Array.filled(5)))?
 }
 
-bench "ML-KEM-768 decapsulates" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "ML-KEM-768 decapsulates" fn(heap: Heap, bench: Bench) {
     let dk = DecapsulationKey.from_seed(&Array.filled(7))
     let ciphertext = dk.encapsulation_key().encapsulate_with(&Array.filled(5)).ciphertext
-    bench.move().run(|| dk.decapsulate(&ciphertext))
+    bench.move().run(|| dk.decapsulate(&ciphertext))?
 }

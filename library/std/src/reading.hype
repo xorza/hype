@@ -73,7 +73,7 @@ fn read_by(heap: Heap, whole: &[u8], expected: u64, most: usize) -> (bytes: Vec<
     (bytes: bytes.move(), calls:)
 }
 
-test "what is read is whole, however much comes at once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is read is whole, however much comes at once" fn(heap: Heap) {
     mut whole = Vec<u8>.new(heap)
     for nth in 0..10_485_760_u32 {
         whole.push(u8.wrapping_from(nth * 31 >> 8 ^ nth))?
@@ -104,5 +104,4 @@ test "what is read is whole, however much comes at once" fn(heap: Heap) -> Resul
     }
     // One at a time takes as many calls and one for the end.
     assert(read_by(heap, &whole[..12_288], 0, 1).calls == 12_289)
-    Ok(())
 }

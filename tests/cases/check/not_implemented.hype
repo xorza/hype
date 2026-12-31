@@ -28,7 +28,7 @@ fn calls(n: i32) -> i32 {
 @deprecated("use `load`")
 fn read() -> i32 { not_implemented() }
 
-test "loads" { not_implemented() }
+test "loads" fn() { not_implemented() }
 //- lib/package.hon
 Package(name: "corpus.lib")
 //- lib/src/work.hype

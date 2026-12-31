@@ -405,9 +405,7 @@ impl<T, A: Alloc> IndexMut<Id<T>> for SlotMap<T, A> {
     }
 }
 
-test "a slot whose versions have run out is not taken again" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a slot whose versions have run out is not taken again" fn(heap: Heap) {
     mut map = SlotMap<u8>.new(heap)
     let first = map.add(1)?
     assert(map.remove(first) == Some(1))
@@ -425,5 +423,4 @@ test "a slot whose versions have run out is not taken again" fn(
     // The retired one stays so, and the other comes again.
     assert(map.add(5)? == Id(slot: 17, version: 1))
     assert(map.add(6)? == Id(slot: 18, version: 0))
-    Ok(())
 }

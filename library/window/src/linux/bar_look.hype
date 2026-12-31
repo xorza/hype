@@ -205,7 +205,7 @@ comptime PLAIN = Look(
     hovered: None,
 )
 
-test "a button is where it is seen, and the corner is the last one's" {
+test "a button is where it is seen, and the corner is the last one's" fn() {
     let at = |look: Look, x: f64| look.button_at(Place(x:, y: 5.0), 200)
     // From the right: 4 points of nothing, and 36 for each.
     assert(at(PLAIN, 199.9) == Some(.Close))
@@ -225,7 +225,7 @@ test "a button is where it is seen, and the corner is the last one's" {
     assert(at(look, 140.0) == None)
 }
 
-test "a window is resized by its sides and corners" {
+test "a window is resized by its sides and corners" fn() {
     // 100 points by 80, whose corner is at 10, 10.
     for (x:, y:, edge:) in &[
         (x: 5.0_f64, y: 50.0_f64, edge: 4_u32),
@@ -252,7 +252,7 @@ test "a window is resized by its sides and corners" {
     assert(cursor_of(9) == .NeResize)
 }
 
-test "a part of a color is a color between" {
+test "a part of a color is a color between" fn() {
     assert(mixed(0xff00_0000, 0xffff_8040, 0.0) == 0xff00_0000)
     assert(mixed(0xff00_0000, 0xffff_8040, 1.0) == 0xffff_8040)
     // 127.5 and 32 and 64.
@@ -270,9 +270,7 @@ fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Result<Vec<u32>, O
     Ok(pixels.move())
 }
 
-test "a bar has its color, and its buttons' at their middles" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
     let at = |pixels: &Vec<u32>, x: usize, y: usize| pixels[y * 200 + x]
     let bar = painted(heap, PLAIN, 200, 1)?
     assert(at(&bar, 0, 0) == 0xff2e_2e32)
@@ -300,5 +298,4 @@ test "a bar has its color, and its buttons' at their middles" fn(
     // A bar with no room for its buttons is painted as far as it goes.
     assert(painted(heap, PLAIN, 20, 1)?[0] == 0xff2e_2e32)
     assert(painted(heap, PLAIN, 1, 2)?.len() == 72)
-    Ok(())
 }

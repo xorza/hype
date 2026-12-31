@@ -190,9 +190,8 @@ fn is_opened_at{Random}(
     Ok(true)
 }
 
-test "a ticket is opened by the key that sealed it and until the one after it is over" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a ticket is opened by the key that sealed it and until the one after it is over"
+fn{Random}(heap: Heap) {
     let tickets = with Clock = SetClock.at(Time.from_unix(0, 0)) { TicketRotator.new() }
     let seal_at = |unix_s: i64| sealed_at(heap, &tickets, unix_s)
     let opens_at = |ticket: &Vec<u8>, unix_s: i64| is_opened_at(heap, &tickets, ticket, unix_s)
@@ -216,12 +215,9 @@ test "a ticket is opened by the key that sealed it and until the one after it is
     let late = seal_at(9 * KEY_LIFETIME_S)?
     assert(opens_at(&late, 11 * KEY_LIFETIME_S)?)
     assert(!opens_at(&late, 11 * KEY_LIFETIME_S + 1)?)
-    Ok(())
 }
 
-test "a ticket that another made, or changed, is not opened" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a ticket that another made, or changed, is not opened" fn{Random}(heap: Heap) {
     with Clock = SetClock.at(Time.from_unix(0, 0)) {
         let tickets = TicketRotator.new()
         let ticket = some(tickets.encrypt(heap, &[1, 2, 3])?)
@@ -237,5 +233,4 @@ test "a ticket that another made, or changed, is not opened" fn{Random}(
         assert(some(tickets.encrypt(heap, &message[1..])?).len() == TICKET_LEN_MAX)
         assert(tickets.encrypt(heap, &message)? is None)
     }
-    Ok(())
 }

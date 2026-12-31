@@ -90,7 +90,7 @@ fn the_library_is_checked_as_it_is_reached() {
     let root = with_std_of(
         "reached",
         b"use std.a\nfn main() { a.right() }",
-        b"export fn right() { }\nexport fn wrong() { 1_u8 }\ntest \"t\" { 2_u8 }",
+        b"export fn right() { }\nexport fn wrong() { 1_u8 }\ntest \"t\" fn() { 2_u8 }",
     );
     let check = |package: &str| Compiler::InC.run(&root, &["check", package]);
     let told = |lines: &[(&str, &str, &str)]| {
@@ -105,7 +105,7 @@ fn the_library_is_checked_as_it_is_reached() {
         "export fn wrong() { 1_u8 }",
         "                    ^^^^",
     );
-    let of_test = ("3:12", "test \"t\" { 2_u8 }", "           ^^^^");
+    let of_test = ("3:17", "test \"t\" fn() { 2_u8 }", "                ^^^^");
     assert_eq!(check("app"), printed(""));
     assert_eq!(check("std"), told(&[wrong, of_test]));
     // A dump has nothing of it.

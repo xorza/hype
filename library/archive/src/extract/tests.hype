@@ -77,9 +77,7 @@ fn may_link{Fs}(heap: Heap, name: &Str) -> Result<bool, OutOfMemory> {
     }
 }
 
-test "a tar is unpacked in each of its four ways, whole and in pieces" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a tar is unpacked in each of its four ways, whole and in pieces" fn{Fs}(heap: Heap) {
     let in_xz = sample(heap)
     let plain = xz.unpack(heap, &in_xz, 1 << 20) catch _ { panic("it is right") }
     let in_gzip = Format.Gzip.pack(heap, &plain, .Default)?
@@ -131,7 +129,7 @@ test "a tar is unpacked in each of its four ways, whole and in pieces" fn{Fs}(
             assert(Fs.is_program(&whole)? == is_program)
         }
     }
-    Fs.remove_all(heap, "build/extract/ways")
+    Fs.remove_all(heap, "build/extract/ways")?
 }
 
 fn in_pieces{Fs}(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result<(), ExtractError> {
@@ -157,7 +155,7 @@ fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     Ok(all.move())
 }
 
-test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) {
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
         mut writer = ZipWriter.new(heap, *method)
         let folder: EntryKind = .Folder
@@ -196,12 +194,11 @@ test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(),
         // Nothing of one that is too large.
         assert(names(heap, "build/extract/zip")?.as_str() == "")
     }
-    Fs.remove_all(heap, "build/extract/zip")
+    Fs.remove_all(heap, "build/extract/zip")?
 }
 
-test "a file of a zip that is not what was packed ends it, and is not written as a whole" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file of a zip that is not what was packed ends it, and is not written as a whole"
+fn{Fs}(heap: Heap) {
     mut writer = ZipWriter.new(heap, .Stored)
     for name in &["a", "b", "c"] {
         let entry = Entry(name: String.from(heap, *name)?)
@@ -217,10 +214,10 @@ test "a file of a zip that is not what was packed ends it, and is not written as
     assert(text(heap, &folder, "a")?.as_str() == "text")
     assert(text(heap, &folder, "b")?.as_str() == "")
     assert(text(heap, &folder, "c") is Err(.NotFound))
-    Fs.remove_all(heap, &folder)
+    Fs.remove_all(heap, &folder)?
 }
 
-test "a tar makes no more than it may" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a tar makes no more than it may" fn{Fs}(heap: Heap) {
     let bytes = tar(heap, "f a/b/c\nd a/b\ns d>a/b/c")?
     // Three entries and two folders, and 4 bytes more than the tar for the copy.
     let len = u64.from(bytes.len()) + 4
@@ -240,10 +237,10 @@ test "a tar makes no more than it may" fn{Fs}(heap: Heap) -> Result<(), IoError>
     let folder = fresh(heap, "limits")?
     let done = extract(heap, &packed, &folder, LIMITS)
     assert(done == Err(.TooManyBytes))
-    Fs.remove_all(heap, "build/extract/limits")
+    Fs.remove_all(heap, "build/extract/limits")?
 }
 
-test "a window past the limit is refused" fn{Fs}(heap: Heap) -> Result<(), OutOfMemory> {
+test "a window past the limit is refused" fn{Fs}(heap: Heap) {
     let in_xz = sample(heap)
     let plain = xz.unpack(heap, &in_xz, 1 << 20) catch _ { panic("it is right") }
     let in_zstd = zstd.pack(heap, &plain, .Default)?
@@ -264,12 +261,9 @@ test "a window past the limit is refused" fn{Fs}(heap: Heap) -> Result<(), OutOf
         }
     }
     Fs.remove_all(heap, "build/extract/window").drop()
-    Ok(())
 }
 
-test "what is no archive, or not all of one, is an error" fn{Fs}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is no archive, or not all of one, is an error" fn{Fs}(heap: Heap) {
     let in_xz = sample(heap)
     let in_xz = in_xz.as_slice()
     let plain = xz.unpack(heap, in_xz, 1 << 20) catch _ { panic("it is right") }
@@ -303,10 +297,9 @@ test "what is no archive, or not all of one, is an error" fn{Fs}(
         }
     }
     Fs.remove_all(heap, "build/extract/broken").drop()
-    Ok(())
 }
 
-test "a folder that holds something is left alone" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a folder that holds something is left alone" fn{Fs}(heap: Heap) {
     let folder = fresh(heap, "full")?
     let bytes = tar(heap, "f a")?
     Fs.make_folders("build/extract/full")?
@@ -317,12 +310,12 @@ test "a folder that holds something is left alone" fn{Fs}(heap: Heap) -> Result<
     assert(
         below == Err(.File(path: String.from(heap, "build/extract/full/a")?, error: .NotAFolder)),
     )
-    Fs.remove_all(heap, &folder)
+    Fs.remove_all(heap, &folder)?
 }
 
 // The ways out that Python had, by CVE-2025-4138, CVE-2025-4330 and CVE-2025-4517, are those by a link behind which a `..` stands, by a file that is the
 // same as what a link leads to, and by an entry below a link.
-test "nothing leads out of the folder" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "nothing leads out of the folder" fn{Fs}(heap: Heap) {
     for (lines:, expected:) in &[
         (lines: "f ../out", expected: "name ../out"),
         (lines: "f a/../../out", expected: "name a/../../out"),
@@ -355,14 +348,12 @@ test "nothing leads out of the folder" fn{Fs}(heap: Heap) -> Result<(), IoError>
     ] {
         expect(heap, "out", *lines, *expected)?
     }
-    Ok(())
 }
 
-test "a link is made last, in no other's place and through none" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a link is made last, in no other's place and through none" fn{Fs}(heap: Heap) {
     if !may_link(heap, "links")? {
-        return Fs.remove_all(heap, "build/extract/links")
+        Fs.remove_all(heap, "build/extract/links")?
+        return
     }
     for (lines:, expected:) in &[
         (lines: "l a>.\nl a/b>../out", expected: "taken a"),
@@ -385,7 +376,7 @@ test "a link is made last, in no other's place and through none" fn{Fs}(
     assert(text(heap, folder, "two/a")?.as_str() == "text")
     assert(names(heap, "build/extract/links/two")?.as_str() == "a")
     assert(Fs.info("build/extract/links/none") == Err(.NotFound))
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }
 
 /// Unpacks a tar of these lines, and looks for anything beside the folder it was to go to.
@@ -400,9 +391,7 @@ fn expect{Fs}(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result<(),
     Fs.remove_all(heap, above)
 }
 
-test "of two names that a disk sees no difference between the second is taken" fn{Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "of two names that a disk sees no difference between the second is taken" fn{Fs}(heap: Heap) {
     let folder = fresh(heap, "case")?
     let folder = folder.as_str()
     Fs.make_folders(folder)?
@@ -424,5 +413,5 @@ test "of two names that a disk sees no difference between the second is taken" f
             assert(names(heap, folder)?.as_str() == *there)
         }
     }
-    Fs.remove_all(heap, folder)
+    Fs.remove_all(heap, folder)?
 }

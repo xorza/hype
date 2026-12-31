@@ -330,9 +330,7 @@ fn branch(draft: &mut Draft, lhs: usize, rhs: usize, yes: usize, no: usize) {
     draft.branch(.Lt, ValueId.new(lhs), ValueId.new(rhs), (yes:, no:))
 }
 
-test "a variable is where the values are that its marks name" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a variable is where the values are that its marks name" fn(heap: Heap) {
     // 0(v0): v1 = v0 + v0, which is checked, a call, v3 = v1 + v1, and a jump to 1(v3).
     // 1(v4): return.
     mut draft = Draft.new(heap)?
@@ -407,10 +405,9 @@ test "a variable is where the values are that its marks name" fn(
             whole(9, 8, 12, slot),
         ],
     )
-    Ok(())
 }
 
-test "no variable is told to be in a scratch register" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "no variable is told to be in a scratch register" fn(heap: Heap) {
     // A call that takes the two parameters the other way round, so that a ring of moves goes by `r11`.
     let ring = [moved(R11, RDI), moved(RDI, RSI), moved(RSI, R11)]
     let held = [(reg: RDI, value: 0_usize), (reg: RSI, value: 1)]
@@ -463,12 +460,9 @@ test "no variable is told to be in a scratch register" fn(heap: Heap) -> Result<
             whole(1, 12, 20, reg(RDI)),
         ],
     )
-    Ok(())
 }
 
-test "a loop has what its first way there and its last turn agree of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a loop has what its first way there and its last turn agree of" fn(heap: Heap) {
     // 0(v0): jump to 1(v0).
     // 1(v1): v2 = v1 + v0, and on to 1(v2) or 2.
     // 2: return.
@@ -503,12 +497,9 @@ test "a loop has what its first way there and its last turn agree of" fn(
             whole(2, 12, 20, .Const(2)),
         ],
     )
-    Ok(())
 }
 
-test "where two ways meet a value is in the register that both have it in" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "where two ways meet a value is in the register that both have it in" fn(heap: Heap) {
     // 0(v0, v1): on to 1 or 2.
     // 1: v2 = v0 + v0, and a jump to 3.
     // 2: a call, and a jump to 3.
@@ -539,12 +530,9 @@ test "where two ways meet a value is in the register that both have it in" fn(
         &case.locate()?,
         &[whole(0, 0, 28, reg(RDI)), whole(1, 0, 21, reg(RSI)), whole(1, 21, 24, reg(RAX))],
     )
-    Ok(())
 }
 
-test "a value that has memory is there from where it is written on" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value that has memory is there from where it is written on" fn(heap: Heap) {
     // The memory is right under the frame pointer, 8 bytes under the 16 of that and of the address to
     // return to.
     let memory = past(.Caller, -24)
@@ -606,12 +594,9 @@ test "a value that has memory is there from where it is written on" fn(
     case.word(&[(block: 1, before: 2, shown: value(1))])?
     // The next one is written at 20, at the end of the turn, and the last block is at 24.
     is_told(&case.locate()?, &[whole(0, 8, 21, .At(memory)), whole(0, 24, 28, .At(memory))])
-    Ok(())
 }
 
-test "where a check fails is told what was so before its first instruction" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "where a check fails is told what was so before its first instruction" fn(heap: Heap) {
     // v2 = v0 + v1 and v3 = v2 + v0, with one check of both.
     mut draft = Draft.new(heap)?
     draft.block(&[.Word, .Word])?.drop()
@@ -637,10 +622,9 @@ test "where a check fails is told what was so before its first instruction" fn(
             whole(2, 8, 16, .Const(5)),
         ],
     )
-    Ok(())
 }
 
-test "a variable is told of in the code of its scope" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a variable is told of in the code of its scope" fn(heap: Heap) {
     // The bytes 10 to 50 of the source are a block, and in it 20 to 40 are another. Of three instructions the
     // first and the last are in the outer one, and the second in the inner one, with a check of each of
     // the last two.
@@ -688,12 +672,10 @@ test "a variable is told of in the code of its scope" fn(heap: Heap) -> Result<(
             whole(0, 20, 24, .Const(4)),
         ],
     )
-    Ok(())
 }
 
-test "what every way goes by stays known where a way leads out of the scope and back" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what every way goes by stays known where a way leads out of the scope and back"
+fn(heap: Heap) {
     // 0(v0): v1 = v0 + v0, and a jump to 1.
     // 1: v2 = v0 + v0, and on to 2 or 3.
     // 2: v3 = v0 + v0, and a jump to 1.
@@ -721,5 +703,4 @@ test "what every way goes by stays known where a way leads out of the scope and 
     case.word(&[(block: 0, before: 1, shown: .Const(1))])?
     case.names[0] = Some(Span.new(10, 50))
     is_told(&case.locate()?, &[whole(0, 4, 16, .Const(1))])
-    Ok(())
 }

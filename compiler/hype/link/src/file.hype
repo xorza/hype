@@ -134,7 +134,7 @@ impl File {
     }
 }
 
-test "a number is written in its bytes" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is written in its bytes" fn(heap: Heap) {
     mut file = File.new(heap)
     file.put_u16(0x0102)?
     file.put_u32(0x0304_0506)?
@@ -154,17 +154,15 @@ test "a number is written in its bytes" fn(heap: Heap) -> Result<(), OutOfMemory
     assert(file.bytes[13] == 1)
     0xa1b2_c3d4_u32.put_le(&mut file.bytes[2..])
     assert(u32.from_le(&file.bytes[2..]) == 0xa1b2_c3d4)
-    Ok(())
 }
 
-test "what is counted has its length before it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is counted has its length before it" fn(heap: Heap) {
     mut file = File.new(heap)
     file.put_u8(9)?
     let start = file.begin_counted()?
     file.put_bytes(&[1, 2, 3, 4, 5])?
     assert(file.end_counted(start) == Ok(()))
     assert(file.bytes == Vec.from(heap, [9_u8, 5, 0, 0, 0, 1, 2, 3, 4, 5])?)
-    Ok(())
 }
 
 test "a length is under 0xffff_fff0" fn() {
@@ -176,7 +174,7 @@ test "a length is under 0xffff_fff0" fn() {
 }
 
 /// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.
-test "a LEB128 number is as long as it needs" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a LEB128 number is as long as it needs" fn(heap: Heap) {
     let unsigned = [
         (value: 2_usize, bytes: Vec.from(heap, [2_u8])?),
         (value: 127, bytes: Vec.from(heap, [0x7f])?),
@@ -205,5 +203,4 @@ test "a LEB128 number is as long as it needs" fn(heap: Heap) -> Result<(), OutOf
         file.put_sleb(*value)?
         assert(file.bytes == *bytes)
     }
-    Ok(())
 }

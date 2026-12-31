@@ -150,7 +150,7 @@ test "the file of servers is read" fn(heap: Heap) {
     assert(some.attempts == 5)
 }
 
-test "a server may be of one link" {
+test "a server may be of one link" fn() {
     for (text:, server: expected) in &[
         (text: "fe80::1%7", server: Some(server("fe80::1", 7))),
         (text: "fe80::1%eth0", server: Some(server("fe80::1", 3))),

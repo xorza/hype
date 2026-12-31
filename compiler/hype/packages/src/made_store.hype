@@ -297,9 +297,7 @@ fn listed{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     Ok(told.move())
 }
 
-test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(heap: Heap) {
     mut store = empty_store(heap, "whole", 1_000_000)?
     let key = key_of(heap, "a")?
     let other = key_of(heap, "b")?
@@ -329,7 +327,7 @@ test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
     assert(store.take(.Package, key)? is None)
     store.keep(.Package, key, bytes_of(heap, "again")?)?
     assert(store.take(.Package, key)? == Some(bytes_of(heap, "again")?))
-    store.clear()
+    store.clear()?
 }
 
 /// The time of the use of the entry `a`, after one at `s`.
@@ -349,7 +347,7 @@ fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
     file.set_modified{Fs}(Time.from_unix(s, 0))
 }
 
-test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) {
     mut store = empty_store(heap, "used", 1_000_000)?
     let key = key_of(heap, "a")?
     with Clock = clock_at(0) {
@@ -361,7 +359,7 @@ test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Resul
     // A clock that is set back, by less than an hour and by one.
     assert(used_after(heap, &store, 1_000_001)? == 1_003_600)
     assert(used_after(heap, &store, 1_000_000)? == 1_000_000)
-    store.clear()
+    store.clear()?
 }
 
 /// Which of five entries are there.
@@ -381,9 +379,7 @@ fn written{Fs}(store: &MadeStore) -> Result<String, IoError> {
     Fs.read_text(store.heap, &join(store.heap, &store.folder, WRITTEN)?)
 }
 
-test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(heap: Heap) {
     // Each takes a block of 4096, and four of them the limit.
     mut store = empty_store(heap, "limit", 4 * 4096)?
     store.end()
@@ -428,10 +424,10 @@ test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
     store.clear()?
     assert(Fs.info(&store.folder) == Err(.NotFound))
     assert(store.size()?.bytes == 0)
-    store.clear()
+    store.clear()?
 }
 
-test "a limit of 0 keeps nothing" fn{Clock, Fs}(heap: Heap) -> Result<(), IoError> {
+test "a limit of 0 keeps nothing" fn{Clock, Fs}(heap: Heap) {
     mut store = empty_store(heap, "none", 0)?
     store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     store.end()
@@ -442,12 +438,10 @@ test "a limit of 0 keeps nothing" fn{Clock, Fs}(heap: Heap) -> Result<(), IoErro
     store.limit = ByteSize(bytes: 0)
     store.trim()?
     assert(store.size()?.bytes == 0)
-    store.clear()
+    store.clear()?
 }
 
-test "a folder that cannot be written is no error" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a folder that cannot be written is no error" fn{Clock, Fs}(heap: Heap) {
     mut store = empty_store(heap, "file", 1_000_000)?
     // A file where the folder would be.
     Fs.make_folders("build")?
@@ -457,12 +451,10 @@ test "a folder that cannot be written is no error" fn{Clock, Fs}(
     store.end()
     assert(store.take(.Package, key_of(heap, "a")?)? is None)
     assert(Fs.info(&store.folder)?.size == 0)
-    store.clear()
+    store.clear()?
 }
 
-test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}(heap: Heap) {
     mut store = empty_store(heap, "killed", 1_000_000)?
     store.keep(.Package, key_of(heap, "a")?, bytes_of(heap, "a")?)?
     for folder in &["build/made-store-killed/.hype-1", "build/made-store-killed/packages/.hype-1"] {
@@ -483,7 +475,7 @@ test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}
     assert(listed(heap, "build/made-store-killed")?.as_str() == "CACHEDIR.TAG packages written ")
     // The entry alone.
     assert(Fs.list(heap, "build/made-store-killed/packages")?.len() == 1)
-    store.clear()
+    store.clear()?
 }
 
 @when(test)
@@ -495,9 +487,7 @@ fn keep_in{Clock, Fs}(heap: Heap, folder: &Str, nth: usize) -> Result<(), OutOfM
     Ok(())
 }
 
-test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threads}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threads}(heap: Heap) {
     let folder = "build/made-store-many"
     mut first = empty_store(heap, "many", 1_000_000)?
     first.keep(.Package, key_of(heap, "first")?, bytes_of(heap, "first")?)?
@@ -522,5 +512,5 @@ test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threa
         let taken = first.take(.Package, key_of(heap, &name)?)?
         assert(taken == Some(bytes_of(heap, &name)?))
     }
-    first.clear()
+    first.clear()?
 }

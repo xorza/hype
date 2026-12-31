@@ -43,7 +43,7 @@ impl KeyWriter {
     }
 }
 
-test "parts run together in no key" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "parts run together in no key" fn(heap: Heap) {
     let key_of = |parts: &[&Str]| -> Result<Key, OutOfMemory> {
         mut writer = KeyWriter.new(heap)
         for part in parts {
@@ -74,5 +74,4 @@ test "parts run together in no key" fn(heap: Heap) -> Result<(), OutOfMemory> {
     mut writer = KeyWriter.new(heap)
     writer.put_text("ab")?
     assert(writer.key().digest == digest(&[2, 0, 0, 0, 0, 0, 0, 0, 0x61, 0x62]))
-    Ok(())
 }

@@ -9,9 +9,7 @@ use tar_writer.TarWriter
 use zip.Zip
 use zip_writer.{ZipMethod, ZipWriter}
 
-test "an archive is written and read on an arena, of entries that lie on the heap" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an archive is written and read on an arena, of entries that lie on the heap" fn(heap: Heap) {
     let arena = Arena.new(heap)
     let name = String.from(
         heap,
@@ -45,10 +43,9 @@ test "an archive is written and read on an arena, of entries that lie on the hea
         let held = zip.read(&arena, 0, 100) catch _ { panic("it was written here") }
         assert(held.as_slice() == bytes)
     }
-    Ok(())
 }
 
-test "what finds no memory leaves an archive as it was" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what finds no memory leaves an archive as it was" fn(heap: Heap) {
     let bytes = Vec.filled(heap, 700, 0x61_u8)?
     let long =
         "a name that is longer than the head of a tar has room for, so that a line of its own is written before it, as it has to be"
@@ -92,5 +89,4 @@ test "what finds no memory leaves an archive as it was" fn(heap: Heap) -> Result
         assert(writer.move().finish()?.as_slice() == zip.as_slice())
         result
     })
-    Ok(())
 }

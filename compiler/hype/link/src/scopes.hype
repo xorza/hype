@@ -181,7 +181,7 @@ fn in_call(function: Id<Inlinee>, above: Option<Id<Scope>>, place: SourcePlace) 
     Scope(kind: .Call(InlinedCall(function:, place:)), above:)
 }
 
-test "a call has the code of those inside it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a call has the code of those inside it" fn(heap: Heap) {
     mut object = Object.new(heap)
     let source = object.add_source("src/main.hype")?
     // A function before it, with a call of its own.
@@ -232,5 +232,4 @@ test "a call has the code of those inside it" fn(heap: Heap) -> Result<(), OutOf
         assert(object.place_in(rows[2], Some(a)) == Some(at(source, 21)))
         assert(object.place_in(rows[2], None) == Some(at(source, 3)))
     }
-    Ok(())
 }

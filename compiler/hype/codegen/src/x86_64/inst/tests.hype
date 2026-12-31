@@ -66,7 +66,7 @@ fn cmpxchg(rn: Reg, base: Reg, offset: i64) -> Inst {
     Inst.LockCmpxchg(rn:, at: Address.past(base, offset))
 }
 
-test "a number is moved in the shortest form" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is moved in the shortest form" fn(heap: Heap) {
     encodes(heap, mov_imm(RAX, 0), "xor eax, eax", "31 c0")?
     encodes(heap, mov_imm(R15, 0), "xor r15d, r15d", "45 31 ff")?
     encodes(heap, mov_imm(RAX, 1), "mov eax, 1", "b8 01 00 00 00")?
@@ -90,19 +90,17 @@ test "a number is moved in the shortest form" fn(heap: Heap) -> Result<(), OutOf
         mov_imm(R8, 0xffff_ffff_7fff_ffff),
         "movabs r8, 0xffffffff7fffffff",
         "49 b8 ff ff ff 7f ff ff ff ff",
-    )
+    )?
 }
 
-test "a register is copied" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a register is copied" fn(heap: Heap) {
     encodes(heap, .Mov(rd: RAX, rn: R15), "mov rax, r15", "4c 89 f8")?
     encodes(heap, .Mov(rd: R15, rn: RAX), "mov r15, rax", "49 89 c7")?
-    encodes(heap, .Mov(rd: RBP, rn: RSP), "mov rbp, rsp", "48 89 e5")
+    encodes(heap, .Mov(rd: RBP, rn: RSP), "mov rbp, rsp", "48 89 e5")?
 }
 
 /// `rsp` and `r12` take a byte more, and `rbp` and `r13` an offset of zero.
-test "an address is a base and an offset in as few bytes as hold it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an address is a base and an offset in as few bytes as hold it" fn(heap: Heap) {
     encodes(heap, load(.X, .Zero, RAX, RAX, 0), "mov rax, qword ptr [rax]", "48 8b 00")?
     encodes(heap, load(.X, .Zero, RAX, RSP, 0), "mov rax, qword ptr [rsp]", "48 8b 04 24")?
     encodes(heap, load(.X, .Zero, RAX, RBP, 0), "mov rax, qword ptr [rbp]", "48 8b 45 00")?
@@ -164,13 +162,11 @@ test "an address is a base and an offset in as few bytes as hold it" fn(
     encodes(heap, .LeaRip(RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")?
     encodes(heap, .LeaRip(R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")?
     encodes(heap, .LoadRip(RAX), "mov rax, qword ptr [rip + 0]", "48 8b 05 00 00 00 00")?
-    encodes(heap, .LoadRip(R15), "mov r15, qword ptr [rip + 0]", "4c 8b 3d 00 00 00 00")
+    encodes(heap, .LoadRip(R15), "mov r15, qword ptr [rip + 0]", "4c 8b 3d 00 00 00 00")?
 }
 
 /// The low bytes of `rsi` and `rdi` are named with a prefix.
-test "a narrow value is loaded extended and stored alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
     encodes(heap, load(.B, .Zero, RAX, RCX, 0), "movzx eax, byte ptr [rcx]", "0f b6 01")?
     encodes(heap, load(.B, .Zero, R15, R14, 0), "movzx r15d, byte ptr [r14]", "45 0f b6 3e")?
     encodes(heap, load(.B, .Zero, RSI, R12, 0), "movzx esi, byte ptr [r12]", "41 0f b6 34 24")?
@@ -238,10 +234,10 @@ test "a narrow value is loaded extended and stored alone" fn(
     encodes(heap, store(.X, R15, RAX, 0), "mov qword ptr [rax], r15", "4c 89 38")?
     encodes(heap, store(.X, RAX, R15, 0), "mov qword ptr [r15], rax", "49 89 07")?
     encodes(heap, store(.X, RSI, RAX, 0), "mov qword ptr [rax], rsi", "48 89 30")?
-    encodes(heap, store(.X, RDI, RSP, 0), "mov qword ptr [rsp], rdi", "48 89 3c 24")
+    encodes(heap, store(.X, RDI, RSP, 0), "mov qword ptr [rsp], rdi", "48 89 3c 24")?
 }
 
-test "an operation is of 32 or 64 bits" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an operation is of 32 or 64 bits" fn(heap: Heap) {
     let add = |rd: Reg, rn: Reg| Inst.Binary(op: .Add, width: .W, rd:, rn:)
     encodes(heap, add(RAX, RCX), "add eax, ecx", "01 c8")?
     encodes(heap, add(R8, R15), "add r8d, r15d", "45 01 f8")?
@@ -353,10 +349,10 @@ test "an operation is of 32 or 64 bits" fn(heap: Heap) -> Result<(), OutOfMemory
     encodes(heap, .ShiftImm(op: .Shr, rd: RAX, by: 2), "shr rax, 2", "48 c1 e8 02")?
     encodes(heap, .ShiftImm(op: .Shr, rd: R15, by: 63), "shr r15, 63", "49 c1 ef 3f")?
     encodes(heap, .ShiftImm(op: .Sar, rd: RAX, by: 2), "sar rax, 2", "48 c1 f8 02")?
-    encodes(heap, .ShiftImm(op: .Sar, rd: R15, by: 63), "sar r15, 63", "49 c1 ff 3f")
+    encodes(heap, .ShiftImm(op: .Sar, rd: R15, by: 63), "sar r15, 63", "49 c1 ff 3f")?
 }
 
-test "a condition is a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a condition is a byte" fn(heap: Heap) {
     encodes(heap, .Set(cond: .O, rd: RAX), "seto al", "0f 90 c0")?
     encodes(heap, .Set(cond: .B, rd: RAX), "setb al", "0f 92 c0")?
     encodes(heap, .Set(cond: .Ae, rd: RAX), "setae al", "0f 93 c0")?
@@ -371,11 +367,11 @@ test "a condition is a byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(heap, .Set(cond: .Le, rd: RAX), "setle al", "0f 9e c0")?
     encodes(heap, .Set(cond: .G, rd: RAX), "setg al", "0f 9f c0")?
     encodes(heap, .Set(cond: .E, rd: RSI), "sete sil", "40 0f 94 c6")?
-    encodes(heap, .Set(cond: .E, rd: R15), "sete r15b", "41 0f 94 c7")
+    encodes(heap, .Set(cond: .E, rd: R15), "sete r15b", "41 0f 94 c7")?
 }
 
 /// A distance is from the next instruction.
-test "a function is called and left" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a function is called and left" fn(heap: Heap) {
     encodes(heap, .Push(RBP), "push rbp", "55")?
     encodes(heap, .Push(R15), "push r15", "41 57")?
     encodes(heap, .Pop(RBP), "pop rbp", "5d")?
@@ -402,10 +398,10 @@ test "a function is called and left" fn(heap: Heap) -> Result<(), OutOfMemory> {
     encodes(heap, .JmpShort(-2), "jmp -2", "eb fe")?
     encodes(heap, .JccShort(cond: .G, distance: 127), "jg 127", "7f 7f")?
     encodes(heap, .Jcc(.O), "jo 0", "0f 80 00 00 00 00")?
-    encodes(heap, .Jcc(.G), "jg 0", "0f 8f 00 00 00 00")
+    encodes(heap, .Jcc(.G), "jg 0", "0f 8f 00 00 00 00")?
 }
 
-test "a float is computed with in its own registers" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a float is computed with in its own registers" fn(heap: Heap) {
     encodes(
         heap,
         .Float(op: .Add, size: .S, rd: XMM0, rn: XMM0, rm: XMM1),
@@ -603,10 +599,10 @@ test "a float is computed with in its own registers" fn(heap: Heap) -> Result<()
         .FloatToFloat(to: .D, rd: XMM15, rn: XMM0),
         "vcvtss2sd xmm15, xmm0, xmm0",
         "c5 7a 5a f8",
-    )
+    )?
 }
 
-test "a number is turned" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is turned" fn(heap: Heap) {
     encodes(
         heap,
         .RotateRight(size: .Wide, rd: RAX, rn: R15, by: 59),
@@ -618,10 +614,10 @@ test "a number is turned" fn(heap: Heap) -> Result<(), OutOfMemory> {
         .RotateRight(size: .Least, rd: R15, rn: RAX, by: 25),
         "rorx r15d, eax, 25",
         "c4 63 7b f0 f8 19",
-    )
+    )?
 }
 
-test "a number is counted, rounded and multiplied" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is counted, rounded and multiplied" fn(heap: Heap) {
     encodes(heap, .Count(op: .Ones, rd: RAX, rn: RAX), "popcnt rax, rax", "f3 48 0f b8 c0")?
     encodes(heap, .Count(op: .Ones, rd: R15, rn: R8), "popcnt r15, r8", "f3 4d 0f b8 f8")?
     encodes(heap, .SwapBytes(size: .Least, rd: RAX), "bswap eax", "0f c8")?
@@ -672,10 +668,10 @@ test "a number is counted, rounded and multiplied" fn(heap: Heap) -> Result<(), 
         parts(second(0xb9), .Wide, XMM0, XMM1, XMM15),
         "vfmadd231sd xmm0, xmm1, xmm15",
         "c4 c2 f1 b9 c7",
-    )
+    )?
 }
 
-test "a word changes at once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a word changes at once" fn(heap: Heap) {
     encodes(heap, xchg(RCX, RAX, 0), "xchg qword ptr [rax], rcx", "48 87 08")?
     encodes(heap, xchg(RAX, RBX, 0), "xchg qword ptr [rbx], rax", "48 87 03")?
     encodes(heap, xchg(R15, R12, 0), "xchg qword ptr [r12], r15", "4d 87 3c 24")?
@@ -688,14 +684,14 @@ test "a word changes at once" fn(heap: Heap) -> Result<(), OutOfMemory> {
         cmpxchg(RAX, R13, 8),
         "lock cmpxchg qword ptr [r13 + 8], rax",
         "f0 49 0f b1 45 08",
-    )
+    )?
 }
 
 fn at(base: Reg, index: Reg, by: u8, offset: i64) -> Address {
     Address(base:, index: Some(Index(reg: index, by:)), offset:)
 }
 
-test "a place is a base and a multiple of an index" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a place is a base and a multiple of an index" fn(heap: Heap) {
     encodes(
         heap,
         .Load(width: .X, extension: .Zero, rd: RAX, from: at(RBX, RCX, 8, 16)),
@@ -719,10 +715,10 @@ test "a place is a base and a multiple of an index" fn(heap: Heap) -> Result<(),
         .Store(width: .B, rn: RSI, to: at(R12, R13, 1, 0)),
         "mov byte ptr [r12 + r13], sil",
         "43 88 34 2c",
-    )
+    )?
 }
 
-test "a number is stored as wide as its place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a number is stored as wide as its place" fn(heap: Heap) {
     encodes(
         heap,
         .StoreImm(width: .B, imm: 127, to: Address.past(RAX, 0)),
@@ -746,10 +742,10 @@ test "a number is stored as wide as its place" fn(heap: Heap) -> Result<(), OutO
         .StoreImm(width: .X, imm: -1, to: at(RSP, R15, 8, 512)),
         "mov qword ptr [rsp + 8*r15 + 0x200], -1",
         "4a c7 84 fc 00 02 00 00 ff ff ff ff",
-    )
+    )?
 }
 
-test "a place in memory is compared as it is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a place in memory is compared as it is" fn(heap: Heap) {
     let past = Address.past(RDI, 8)
     encodes(heap, .CmpAt(width: .B, rn: RAX, at: past), "cmp byte ptr [rdi + 8], al", "38 47 08")?
     encodes(
@@ -830,10 +826,10 @@ test "a place in memory is compared as it is" fn(heap: Heap) -> Result<(), OutOf
         .CmpImmAt(width: .X, at: Address.past(RBP, -8), imm: -1),
         "cmp qword ptr [rbp - 8], -1",
         "48 83 7d f8 ff",
-    )
+    )?
 }
 
-test "a register is tested and multiplied by a number" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a register is tested and multiplied by a number" fn(heap: Heap) {
     encodes(heap, .Test(rd: RAX, rn: R9), "test rax, r9", "4c 85 c8")?
     encodes(heap, .Test(rd: R12, rn: RBX), "test r12, rbx", "49 85 dc")?
     encodes(heap, .ImulImm(rd: RAX, rn: R9, imm: -128), "imul rax, r9, -0x80", "49 6b c1 80")?
@@ -842,12 +838,10 @@ test "a register is tested and multiplied by a number" fn(heap: Heap) -> Result<
         .ImulImm(rd: R10, rn: RCX, imm: 128),
         "imul r10, rcx, 0x80",
         "4c 69 d1 80 00 00 00",
-    )
+    )?
 }
 
-test "a float and 16 bytes move between a register and a place" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
     encodes(heap, .MovFp(block: .B16, rd: XMM1, rn: XMM15), "vmovaps xmm1, xmm15", "c5 78 29 f9")?
     encodes(heap, .MovFp(block: .B16, rd: XMM15, rn: XMM1), "vmovaps xmm15, xmm1", "c5 78 28 f9")?
     encodes(
@@ -924,10 +918,10 @@ test "a float and 16 bytes move between a register and a place" fn(
         "vmovups ymmword ptr [rbx], ymm1",
         "c5 fc 11 0b",
     )?
-    encodes(heap, .ZeroUpper, "vzeroupper", "c5 f8 77")
+    encodes(heap, .ZeroUpper, "vzeroupper", "c5 f8 77")?
 }
 
-test "the parts of a register are worked on together" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the parts of a register are worked on together" fn(heap: Heap) {
     encodes(heap, .MovFp(block: .B32, rd: XMM1, rn: XMM15), "vmovaps ymm1, ymm15", "c5 7c 29 f9")?
     encodes(heap, .MovFp(block: .B32, rd: XMM15, rn: XMM1), "vmovaps ymm15, ymm1", "c5 7c 28 f9")?
     encodes(
@@ -1039,7 +1033,7 @@ test "the parts of a register are worked on together" fn(heap: Heap) -> Result<(
         .MaskBits(of: common(0x50), size: .Least, rd: RAX, rn: XMM1),
         "vmovmskpd eax, xmm1",
         "c5 f9 50 c1",
-    )
+    )?
 }
 
 fn parts(of: Vex, size: Size, rd: FpReg, rn: FpReg, rm: FpReg) -> Inst {

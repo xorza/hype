@@ -238,7 +238,7 @@ fn len_least(bin: usize) -> u32 {
     (STEPS + bin % STEPS) << (bin / STEPS - 1)
 }
 
-test "a bin holds what is between it and the next" {
+test "a bin holds what is between it and the next" fn() {
     // Each length to 15 has its own, then two share one, then four.
     for len in 1..16_u32 {
         assert(bin_below(len) == usize.from(len))
@@ -263,9 +263,7 @@ test "a bin holds what is between it and the next" {
     }
 }
 
-test "what is given back is one with what is free beside it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is given back is one with what is free beside it" fn(heap: Heap) {
     mut ranges = Ranges.new(heap, 100)?
     let start_of = |range: Option<Range>| range.map(|range| range.start)
     let a = ranges.take(10)? else { panic("there is room") }
@@ -284,12 +282,10 @@ test "what is given back is one with what is free beside it" fn(
     // 0 to 30 are one again.
     assert(start_of(ranges.take(30)?) == Some(0))
     assert(!ranges.is_unused())
-    Ok(())
 }
 
-test "ranges are apart and as long as they were asked, whatever is taken and given back" fn{Random}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "ranges are apart and as long as they were asked, whatever is taken and given back"
+fn{Random}(heap: Heap) {
     // The bound of a bin, so a range of the whole is found: 9 times 2^9.
     comptime LEN = 4608_u32
     mut ranges = Ranges.new(heap, LEN)?
@@ -321,5 +317,4 @@ test "ranges are apart and as long as they were asked, whatever is taken and giv
     assert(ranges.is_unused())
     let whole = ranges.take(LEN)? else { panic("the block is in pieces") }
     assert(whole.start == 0)
-    Ok(())
 }

@@ -80,13 +80,13 @@ fn address_of(path: &Str, is_abstract: bool) -> Option<(address: sockaddr_un, le
     Some((address:, len: PATH_AT + u32.from(if is_abstract { end } else { end + 1 })))
 }
 
-test "an address names a socket" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an address names a socket" fn(heap: Heap) {
     for (one:, start:, len:) in &[
         (one: "unix:path=/run/a%20b,guid=01", start: "/run/a b", len: 11_u32),
         (one: "unix:guid=01,path=/r", start: "/r", len: 5),
         (one: "unix:abstract=/tmp/x", start: "\0/tmp/x", len: 9),
     ] {
-        let (address:, len: found) = (socket_of(heap, *one)? else { return Ok(assert(false)) })
+        let (address:, len: found) = (socket_of(heap, *one)? else { panic("it names one") })
         assert(address.sun_family == 1)
         assert(address.sun_path.as_slice().starts_with(start.as_bytes()))
         assert(address.sun_path[start.len()] == 0)
@@ -110,5 +110,4 @@ test "an address names a socket" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(socket_of(heap, &long)? is Some((len: 110, ..)))
     long.append("a")?
     assert(socket_of(heap, &long)? is None)
-    Ok(())
 }

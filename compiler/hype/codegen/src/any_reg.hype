@@ -71,7 +71,7 @@ impl AnyReg {
     }
 }
 
-test "an integer is in a general register, and a float and a vector in one of the others" {
+test "an integer is in a general register, and a float and a vector in one of the others" fn() {
     for (class:, kind:) in &[
         (class: Class.Word, kind: RegKind.General),
         (class: .F16, kind: .Float),

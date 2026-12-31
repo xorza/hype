@@ -30,7 +30,7 @@ unsafe impl Alloc for &Counted {
     }
 }
 
-test "gaps are closed in place" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "gaps are closed in place" fn(heap: Heap) {
     let counted = Counted.new(heap)
     mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
@@ -53,12 +53,10 @@ test "gaps are closed in place" fn(heap: Heap) -> Result<(), OutOfMemory> {
         nth += 1
     }
     assert(nth == 400)
-    Ok(())
 }
 
-test "gaps stay where there is no memory to close them, and are closed once there is" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "gaps stay where there is no memory to close them, and are closed once there is"
+fn(heap: Heap) {
     let counted = Counted.new(heap)
     mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
@@ -80,12 +78,9 @@ test "gaps stay where there is no memory to close them, and are closed once ther
         assert(*value == *key * 7)
         assert(map.get(key) == Some(value))
     }
-    Ok(())
 }
 
-test "a map asks once for the room of as many as it is told of" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
     // With the one before them 6 of 8 places, one more, 12 of 16, one more, and as near a block of places.
     for count in &[0_u64, 5, 6, 11, 12, 383, 384, 5000] {
         let counted = Counted.new(heap)
@@ -106,12 +101,9 @@ test "a map asks once for the room of as many as it is told of" fn(
             assert(map.get(&key) == Some(&(key * 7)))
         }
     }
-    Ok(())
 }
 
-test "those that go through a map know how many are left" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "those that go through a map know how many are left" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     for key in 0..6_u64 {
         map.insert(key, key)?
@@ -140,10 +132,9 @@ test "those that go through a map know how many are left" fn(
         }
         assert(from_end.left_min() == left)
     }
-    Ok(())
 }
 
-test "values of no size are kept under their keys" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "values of no size are kept under their keys" fn(heap: Heap) {
     mut map = Map<u64, ()>.new(heap)
     // Of an ordered map 2,000 keys are three nodes high.
     mut ordered = OrderedMap<u64, ()>.new(heap)
@@ -173,12 +164,9 @@ test "values of no size are kept under their keys" fn(heap: Heap) -> Result<(), 
         nth += 1
     }
     assert(nth == 667)
-    Ok(())
 }
 
-test "a value is made where there is none, and changed where it lies" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value is made where there is none, and changed where it lies" fn(heap: Heap) {
     mut map = Map<u64, Vec<u64>>.new(heap)
     // Of an ordered map 2,000 keys are three nodes high, so nodes of each height are parted around what is added.
     mut ordered = OrderedMap<u64, Vec<u64>>.new(heap)
@@ -207,5 +195,4 @@ test "a value is made where there is none, and changed where it lies" fn(
         assert(map.get(key) == Some(value))
         next += 1
     }
-    Ok(())
 }

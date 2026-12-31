@@ -863,9 +863,7 @@ pub fn virtual_callee(
     Ok(Callee.Virtual(asyncness:, params: program.types.lists.intern(&all)?, ret:, slot:))
 }
 
-test "the operands of a value are given in the order they are written" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the operands of a value are given in the order they are written" fn(heap: Heap) {
     mut builder = BodyBuilder.new(heap)?
     let ty = TyId.new(0)
     let place = |nth: usize| Place.whole(LocalId.new(nth))
@@ -890,5 +888,4 @@ test "the operands of a value are given in the order they are written" fn(
     assert(one.place() == Some(place(1)))
     assert(two.place() == Some(place(2)))
     assert(three.place() is None)
-    Ok(())
 }

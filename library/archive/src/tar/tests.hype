@@ -97,17 +97,15 @@ fn hold(heap: Heap, suite: &[Case]) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
-test "what other programs write is read, whole and in parts" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
-    hold(heap, PROGRAMS)
+test "what other programs write is read, whole and in parts" fn(heap: Heap) {
+    hold(heap, PROGRAMS)?
 }
 
-test "each part of the format says what it is to say" fn(heap: Heap) -> Result<(), OutOfMemory> {
-    hold(heap, MADE)
+test "each part of the format says what it is to say" fn(heap: Heap) {
+    hold(heap, MADE)?
 }
 
-test "what is cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is cut anywhere is cut short" fn(heap: Heap) {
     for case in MADE {
         if case.name != "GNU's name and POSIX's size" {
             continue
@@ -117,10 +115,9 @@ test "what is cut anywhere is cut short" fn(heap: Heap) -> Result<(), OutOfMemor
             assert(told(heap, &bytes.as_slice()[..len], 1_000)?.as_str().ends_with("cut short"))
         }
     }
-    Ok(())
 }
 
-test "a head of which a byte is another one is none" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a head of which a byte is another one is none" fn(heap: Heap) {
     let bytes = MADE[0].bytes(heap)
     for at in 0..512_usize {
         for turned in &[1_u8, 0x40, 0x80] {
@@ -129,10 +126,9 @@ test "a head of which a byte is another one is none" fn(heap: Heap) -> Result<()
             assert(told(heap, &other, 1_000)?.as_str() == "malformed 0")
         }
     }
-    Ok(())
 }
 
-test "a file is as long as its number of 64 bits says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
     // What stands before the file `a`.
     let head = |kind: Kind, size: u64| -> Result<Head, OutOfMemory> {
         Ok(
@@ -158,7 +154,6 @@ test "a file is as long as its number of 64 bits says" fn(heap: Heap) -> Result<
     mut reader = TarReader.new(heap)
     let step = reader.step(&out) catch _ { panic("it is right") }
     assert(&step.part is .Entry(entry) && entry.size == size)
-    Ok(())
 }
 
 /// All entries, and their bytes.
@@ -178,9 +173,7 @@ fn entries(heap: Heap, bytes: &[u8]) -> Result<Vec<(entry: Entry, bytes: Vec<u8>
     }
 }
 
-test "what is written is what was read, and what Python writes" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is written is what was read, and what Python writes" fn(heap: Heap) {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
         mut writer = TarWriter.new(heap)
@@ -212,10 +205,9 @@ test "what is written is what was read, and what Python writes" fn(
             }
         }
     }
-    Ok(())
 }
 
-test "what is written with nothing said of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is written with nothing said of it" fn(heap: Heap) {
     mut writer = TarWriter.new(heap)
     writer.add(&Entry(name: String.from(heap, "a")?), "text".as_bytes())?
     writer.add(&Entry(name: String.from(heap, "run")?, is_program: true), "".as_bytes())?
@@ -241,7 +233,6 @@ test "what is written with nothing said of it" fn(heap: Heap) -> Result<(), OutO
         "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )?
     assert(told(heap, &writer.move().finish()?, 1_000)?.as_str() == wanted.as_str())
-    Ok(())
 }
 
 /// Whether each head has its sum again, of the blocks that are heads in `right`.
@@ -265,12 +256,8 @@ fn sum_again(heap: Heap, right: &[u8], bytes: &mut [u8]) -> Result<(), OutOfMemo
 }
 
 @cases(1_000)
-test "whatever comes in whatever pieces, it is as the whole and is written again" fn(
-    heap: Heap,
-    pick: u8,
-    edits: Vec<u32>,
-    size: u16,
-) -> Result<(), OutOfMemory> {
+test "whatever comes in whatever pieces, it is as the whole and is written again"
+fn(heap: Heap, pick: u8, edits: Vec<u32>, size: u16) {
     let at = usize.from(pick) % (PROGRAMS.len() + MADE.len())
     let case = if at < MADE.len() { &MADE[at] } else { &PROGRAMS[at - MADE.len()] }
     let right = case.bytes(heap)
@@ -284,7 +271,7 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     let whole = told(heap, bytes, 1 << 20)?
     assert(told(heap, bytes, usize.from(size) % 700 + 1)?.as_str() == whole.as_str())
     if !whole.as_str().ends_with("end") {
-        return Ok(())
+        return
     }
     let read = entries(heap, bytes)?
     mut as_tar = TarWriter.new(heap)
@@ -301,5 +288,4 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     let as_zip = as_zip.move().finish()?
     let zip = Zip.open(heap, &as_zip, names.len()) catch why { panic("${why}") }
     assert(zip.entries().len() == names.len())
-    Ok(())
 }

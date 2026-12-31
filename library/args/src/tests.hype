@@ -106,7 +106,7 @@ fn gives(
     Ok(())
 }
 
-test "a field is what its option or its place says" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a field is what its option or its place says" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     gives(heap, &[], |_| { Ok(()) })?
     gives(heap, &["here"], |it| {
@@ -169,10 +169,10 @@ test "a field is what its option or its place says" fn(heap: Heap) -> Result<(),
     gives(heap, &["--inner"], |it| {
         it.inner = true
         Ok(())
-    })
+    })?
 }
 
-test "what starts with a dash" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what starts with a dash" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     // Alone it is a value, and so is a number.
     gives(heap, &["-"], |it| {
@@ -192,10 +192,10 @@ test "what starts with a dash" fn(heap: Heap) -> Result<(), OutOfMemory> {
         it.package = Some(text("--jobs")?)
         Ok(())
     })?
-    gives(heap, &["--"], |_| { Ok(()) })
+    gives(heap, &["--"], |_| { Ok(()) })?
 }
 
-test "a line that is wrong says why" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a line that is wrong says why" fn(heap: Heap) {
     for case in &[
         Case(args: &["--job", "8"], says: "no option `--job`: `--jobs` is one"),
         Case(args: &["--jbos=8"], says: "no option `--jbos`: `--jobs` is one"),
@@ -238,7 +238,6 @@ test "a line that is wrong says why" fn(heap: Heap) -> Result<(), OutOfMemory> {
         let said = read<Test>(heap, case.args)?
         assert(said.as_str() == String.from(heap, "tool: ${case.says}")?.as_str())
     }
-    Ok(())
 }
 
 @derive(Args, Eq, Show)
@@ -250,9 +249,7 @@ struct Copy2 {
     @Rest @Arg(help: "What the copier is given") args: Vec<String>,
 }
 
-test "what has to be given is, and places are filled in their order" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what has to be given is, and places are filled in their order" fn(heap: Heap) {
     for case in &[
         Case(args: &[], says: "tool: `<from>` is missing"),
         Case(args: &["a"], says: "tool: `<to>` is missing"),
@@ -269,7 +266,6 @@ test "what has to be given is, and places are filled in their order" fn(
     ] {
         assert(read<Copy2>(heap, case.args)?.as_str() == case.says)
     }
-    Ok(())
 }
 
 @derive(Args, Show)
@@ -296,9 +292,7 @@ enum RemoteCommand { @Arg(help: "Add one") Add(of: Address), @Arg(help: "Name ea
 @derive(Args, Show)
 struct Address { @Place @Arg(help: "Where it is") address: String }
 
-test "a command is one of an enum's, and its options stand with those above it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a command is one of an enum's, and its options stand with those above it" fn(heap: Heap) {
     for case in &[
         Case(args: &["clean-up"], says: "Tool(verbose: false, from: None, command: CleanUp)"),
         Case(
@@ -339,7 +333,6 @@ test "a command is one of an enum's, and its options stand with those above it" 
         _ => panic("a list is asked for"),
     }
     assert(!(Command.parse(heap, &ABOUT, &["--verbose", "clean-up"]) is Ok(_)))
-    Ok(())
 }
 
 @derive(Args, Show)
@@ -348,7 +341,7 @@ enum Nested {
     @Arg(help: "Name all") List,
 }
 
-test "an enum in an enum is commands of a command" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an enum in an enum is commands of a command" fn(heap: Heap) {
     for case in &[
         Case(args: &["list"], says: "List"),
         Case(args: &["remote", "list"], says: "Remote(List)"),
@@ -358,10 +351,9 @@ test "an enum in an enum is commands of a command" fn(heap: Heap) -> Result<(), 
     ] {
         assert(read<Nested>(heap, case.args)?.as_str() == case.says)
     }
-    Ok(())
 }
 
-test "the help is told whatever else is wrong" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the help is told whatever else is wrong" fn(heap: Heap) {
     let whole = "
         tool 1.2.0
         Tests things
@@ -465,7 +457,6 @@ test "the help is told whatever else is wrong" fn(heap: Heap) -> Result<(), OutO
 
     "
     assert(read<Copy2>(heap, &["-h"])?.as_str() == copies)
-    Ok(())
 }
 
 @derive(Args, Show)
@@ -475,9 +466,7 @@ struct Defaults {
     @Arg(help: "") bare: u32 = 1,
 }
 
-test "what is not given is its default, and the help says which" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what is not given is its default, and the help says which" fn(heap: Heap) {
     for case in &[
         Case(args: &[], says: "Defaults(level: Some(3), tries: 1000, bare: 1)"),
         Case(
@@ -503,13 +492,11 @@ test "what is not given is its default, and the help says which" fn(
               --version        Print the version
 
     ")
-    Ok(())
 }
 
-test "the version is told as the help is" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the version is told as the help is" fn(heap: Heap) {
     assert(read<Tool>(heap, &["--version"])?.as_str() == "tool 1.2.0\n")
     assert(read<Tool>(heap, &["test", "--quiet", "--version"])?.as_str() == "tool 1.2.0\n")
-    Ok(())
 }
 
 /// What a program is started with, for as long as it runs.
@@ -620,9 +607,7 @@ fn ends_on(
     Ok(())
 }
 
-test "a program that has nothing to run says so and ends" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program that has nothing to run says so and ends" fn(heap: Heap) {
     ends(heap, 0, false, 100, "", "")?
     ends(heap, 1, false, 0, "tool 1.2.0\n", "")?
     ends(heap, 1, true, 1, "", "<stdout>: error: no space left\n")?
@@ -644,12 +629,10 @@ test "a program that has nothing to run says so and ends" fn(
         for more: tool --help
 
     "
-    ends(heap, 5, false, 2, "", bytes)
+    ends(heap, 5, false, 2, "", bytes)?
 }
 
-test "the help is as wide as the terminal, and an error in color" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the help is as wide as the terminal, and an error in color" fn(heap: Heap) {
     let help = "
         What the package knows of others
 
@@ -686,7 +669,6 @@ test "the help is as wide as the terminal, and an error in color" fn(
         )
         with Terminal = &world { assert(Page.of_output() == *expected) }
     }
-    Ok(())
 }
 
 struct NoArg { @Arg(help: "") a: bool, b: bool }
@@ -725,7 +707,7 @@ enum NoCommandArg { @Arg(help: "") A, B }
 enum CommandTaken { @Arg(help: "") Help }
 enum NoStruct { @Arg(help: "") A(of: Well, by: Well) }
 
-test "what no line can fill is found" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what no line can fill is found" fn(heap: Heap) {
     for case in &[
         (found: flaw_of<NameOfPlace>(), says: "None"),
         (
@@ -803,5 +785,4 @@ test "what no line can fill is found" fn(heap: Heap) -> Result<(), OutOfMemory> 
     ] {
         assert(String.from(heap, case.found)?.as_str() == case.says)
     }
-    Ok(())
 }

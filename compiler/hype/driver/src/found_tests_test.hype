@@ -36,24 +36,14 @@ fn found{Loading, Metrics, Terminal, Threads}(
     })
 }
 
-test "an executable that goes while another package is checked is built by the next run" fn{
-    Clock,
-    Env,
-    Fs,
-    Metrics,
-    Out,
-    Processes,
-    Terminal,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "an executable that goes while another package is checked is built by the next run"
+fn{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
     Fs.remove_all(heap, FOLDER).drop()
     write(heap, "workspace.hon", "Workspace(members: (a: \"a\", b: \"b\"))\n")?
     write(heap, "a/package.hon", "Package(name: \"t.a\")\n")?
     write(heap, "b/package.hon", "Package(name: \"t.b\")\n")?
-    write(heap, "a/src/main.hype", "test \"one\" { }\n")?
-    write(heap, "b/src/main.hype", "test \"one\" { }\n")?
+    write(heap, "a/src/main.hype", "test \"one\" fn() { }\n")?
+    write(heap, "b/src/main.hype", "test \"one\" fn() { }\n")?
     // By which what is made is kept in a folder of the test's own.
     mut env = GivenEnv.new(heap)
     env.set("HYPE_CACHE", "build/found-tests/cache")?
@@ -65,7 +55,7 @@ test "an executable that goes while another package is checked is built by the n
     assert(Fs.info(&gone) is Ok(_))
 
     // The tests of `b` are known by now, and are not checked beside those of `a`.
-    write(heap, "a/src/main.hype", "test \"two\" { }\n")?
+    write(heap, "a/src/main.hype", "test \"two\" fn() { }\n")?
     mut second = found(heap, &mut made)?
     Fs.remove(&first.packages[0].executable)?
     Fs.remove(&gone)?
@@ -76,5 +66,5 @@ test "an executable that goes while another package is checked is built by the n
     mut third = found(heap, &mut made)?
     assert(third.build(heap, &mut made)? is Some(_))
     assert(Fs.info(&gone) is Ok(_))
-    Fs.remove_all(heap, FOLDER)
+    Fs.remove_all(heap, FOLDER)?
 }

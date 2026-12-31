@@ -6,7 +6,6 @@
 use arriving_fs.ArrivingFs
 use byte_size.ByteSize
 use collections.sha256.digest
-use core.io_error.IoError
 use core.number.Parse
 use core.path.{join, parent}
 use held_library.held_files
@@ -356,9 +355,8 @@ fn root{Env}(heap: Heap) -> Result<String, LoadError> {
 /// Names the folder of the cache, where a person wants another.
 comptime CACHE_VARIABLE = "HYPE_CACHE"
 
-test "what a fetch that was killed left is taken away by one a day later" fn{Clock, Fs}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "what a fetch that was killed left is taken away by one a day later"
+fn{Clock, Fs}(heap: Heap) {
     let root = "build/cache-killed"
     Fs.remove_all(heap, root).drop()
     let git = "build/cache-killed/scratch/.hype-1/git"
@@ -377,12 +375,10 @@ test "what a fetch that was killed left is taken away by one a day later" fn{Clo
         assert((Fs.info(git) is Ok(_)) == *is_there)
     }
     assert(Fs.list(heap, "build/cache-killed/scratch")?.is_empty())
-    Fs.remove_all(heap, root)
+    Fs.remove_all(heap, root)?
 }
 
-test "a repository that another run puts there meanwhile is whole or not there yet" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a repository that another run puts there meanwhile is whole or not there yet" fn(heap: Heap) {
     let files = [ContentFile(path: String.from(heap, "a.hype")?, bytes: Vec.new(heap))]
     let list = ContentList.of(heap, &files)?
     let cache = Cache(heap:, root: String.from(heap, "/cache")?)
@@ -410,5 +406,4 @@ test "a repository that another run puts there meanwhile is whole or not there y
     for changed in &[&other, &none] {
         with Fs = *changed { assert(cache.files(list.hash) is Err(.Changed(..))) }
     }
-    Ok(())
 }

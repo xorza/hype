@@ -546,7 +546,7 @@ impl From<ChannelError> for TlsError {
     }
 }
 
-test "a lack of memory is told in one place" {
+test "a lack of memory is told in one place" fn() {
     assert(TlsError.from(NetError.OutOfMemory) == .OutOfMemory)
     assert(TlsError.from(Error.OutOfMemory) == .OutOfMemory)
     assert(TlsError.from(NetError.Reset) == .Net(.Reset))

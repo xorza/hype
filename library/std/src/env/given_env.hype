@@ -90,7 +90,7 @@ fn kept(heap: Heap, text: &Str) -> Result<&Str, OutOfMemory> from static {
     Ok(String.from(heap, text)?.into_box()?.leak())
 }
 
-test "it has what it is given, and at first nothing" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "it has what it is given, and at first nothing" fn(heap: Heap) {
     mut env = GivenEnv.new(heap)
     with Env = &env {
         assert(Env.args() == Ok(&[]))
@@ -117,5 +117,4 @@ test "it has what it is given, and at first nothing" fn(heap: Heap) -> Result<()
         assert(Env.args() == Ok(&["tool", "a"]))
         assert(Env.executable(heap) == Ok(String.from(heap, "/bin/tool")?))
     }
-    Ok(())
 }

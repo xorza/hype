@@ -302,7 +302,7 @@ impl Script for Benches {
     }
 }
 
-test "each error of an older build prints as a line" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each error of an older build prints as a line" fn(heap: Heap) {
     assert(OlderBuildError.not_run(String.from(heap, "p")?, .OutOfMemory) is .OutOfMemory)
     let text = |text: &Str| String.from(heap, text)
     let cases = Vec<(error: OlderBuildError, shown: &Str)>.from(
@@ -334,10 +334,9 @@ test "each error of an older build prints as a line" fn(heap: Heap) -> Result<()
         error.move().report(heap)?.render(Page(), &mut out)?
         assert(out.as_str() == shown)
     }
-    Ok(())
 }
 
-test "benches run in turns with an older build" fn{Clock}(heap: Heap) -> Result<(), OutOfMemory> {
+test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
     mut tests = Vec<PackageTest>.new(heap)
     for name in &["a: b", "a: new", "a: ends", "a: fails", "a: 日本日本"] {
         let shown = String.from(heap, *name)?
@@ -390,5 +389,4 @@ test "benches run in turns with an older build" fn{Clock}(heap: Heap) -> Result<
     printed.text.lock(|text| assert(text.as_str() == expected))
     // The names, five times old, new, new and old, ten turns of the one that is new, and one of each that fails.
     started.lock(|started| assert(started.as_str() == "oonnoonnoonnoonnoonnonnnnnnnnnnnnn"))
-    Ok(())
 }

@@ -259,7 +259,7 @@ test "the end of a text is an offset of 32 bits" fn() {
     assert(is_too_large(4_294_967_296))
 }
 
-test "an offset is a line and a column of characters" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "an offset is a line and a column of characters" fn(heap: Heap) {
     // "é" is bytes 1..3, the second line starts at 5 and the third, which is empty, at 8.
     let file = file_of(heap, "a.hype", "aéb\nc\r\n")?
     let cases = [
@@ -278,12 +278,9 @@ test "an offset is a line and a column of characters" fn(heap: Heap) -> Result<(
         assert(at.line == *line)
         assert(at.col == *col)
     }
-    Ok(())
 }
 
-test "a place far into a line is counted as one near its start" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a place far into a line is counted as one near its start" fn(heap: Heap) {
     // Each five characters are 11 bytes and 6 units, so that blocks end at each byte of one.
     mut text = String.from(heap, "é\n")?
     for _ in 0..500_usize {
@@ -302,19 +299,17 @@ test "a place far into a line is counted as one near its start" fn(
     }
     assert(file.line_col(5503) == LineCol(line: 1, col: 2500))
     assert(file.line_col(5505) == LineCol(line: 2, col: 1))
-    Ok(())
 }
 
-test "a file is hashed once it is asked for" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a file is hashed once it is asked for" fn(heap: Heap) {
     let file = file_of(heap, "a.hype", "abc")?
     assert(!file.is_hashed())
     assert(*file.digest() == sha256.digest(&[97, 98, 99]))
     assert(file.is_hashed())
     assert(!file.copy(heap)?.is_hashed())
-    Ok(())
 }
 
-test "a line ends before its line end" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a line ends before its line end" fn(heap: Heap) {
     let file = file_of(heap, "a.hype", "ab\nc\r\n\nd")?
     let ends = [
         (start: 0_usize, end: 2_usize),
@@ -327,13 +322,11 @@ test "a line ends before its line end" fn(heap: Heap) -> Result<(), OutOfMemory>
         assert(span.start() == ends[line].start)
         assert(span.end() == ends[line].end)
     }
-    Ok(())
 }
 
-test "a place prints from 1" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a place prints from 1" fn(heap: Heap) {
     let file = file_of(heap, "a.hype", "ab\nc")?
     assert(String.from(heap, file.position(0))?.as_str() == "a.hype:1:1")
     assert(String.from(heap, file.position(4))?.as_str() == "a.hype:2:2")
     assert(file.slice(Span.new(1, 4)) == "b\nc")
-    Ok(())
 }

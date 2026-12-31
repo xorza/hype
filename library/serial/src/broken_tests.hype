@@ -134,10 +134,8 @@ fn holds<T: Encode + Decode + Shaped>(
 }
 
 @cases(1_000)
-test "whatever comes is an error or is written again by every format" fn(
-    heap: Heap,
-    edits: Vec<u32>,
-) -> Result<(), OutOfMemory> {
+test "whatever comes is an error or is written again by every format"
+fn(heap: Heap, edits: Vec<u32>) {
     holds(heap, &save(heap)?, &edits)?
     let leaf = Tree(value: 2, next: None, under: Vec.new(heap))
     let tree = Tree(value: 1, next: Some(Box.new(heap, leaf.move())?), under: Vec.new(heap))
@@ -146,5 +144,5 @@ test "whatever comes is an error or is written again by every format" fn(
         heap,
         "{\"a\":[1,-0.5e3,null,{\"b\":\"c\"}],\"d\":true}",
     ) catch error { panic("${error}") }
-    holds(heap, &any, &edits)
+    holds(heap, &any, &edits)?
 }

@@ -114,7 +114,7 @@ fn text_of(heap: Heap, bytes: &Vec<u8>) -> Result<String, OutOfMemory> {
     Ok(text.move())
 }
 
-test "a line that is no text is left out alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a line that is no text is left out alone" fn(heap: Heap) {
     let cases = [
         (bytes: Vec.from(heap, [0x61_u8, 0x0a, 0xe9, 0x62, 0x0a, 0x63])?, text: "a\n\nc\n"),
         (bytes: Vec.from(heap, [0xc3_u8, 0xa9])?, text: "\u{e9}\n"),
@@ -123,7 +123,6 @@ test "a line that is no text is left out alone" fn(heap: Heap) -> Result<(), Out
     for (bytes:, text:) in &cases {
         assert(text_of(heap, bytes)?.as_str() == *text)
     }
-    Ok(())
 }
 
 /// Asks for a name as it is and with each end of `search`, in the order the file says, until one has addresses. Where no server says
@@ -351,9 +350,8 @@ fn assert_asked(asked: &Vec<String>, kind: &Str, expected: &[&Str]) {
 @when(test)
 comptime ENDS: Array<&Str, 3> = ["a.test", "b.test", "c.test"]
 
-test "a name is asked for as it is and with each end, in the order of its dots" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a name is asked for as it is and with each end, in the order of its dots"
+fn{Random, Tasks}(heap: Heap) {
     // With one dot needed, as it is first.
     let one = Asking(count: 1, dots: 1, search: &ENDS, says: &[])
     let (given:, asked:, took_s:) = looked_up(heap, "example.org", &one)?
@@ -386,12 +384,10 @@ test "a name is asked for as it is and with each end, in the order of its dots" 
     // One that ends in a dot is whole.
     let (asked:, ..) = looked_up(heap, "example.org.", &five)?
     assert_asked(&asked, "4", &["1 example.org v4"])
-    Ok(())
 }
 
-test "the first name that has addresses gives them, those of IPv6 first" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the first name that has addresses gives them, those of IPv6 first"
+fn{Random, Tasks}(heap: Heap) {
     let asking = Asking(
         count: 1,
         dots: 5,
@@ -416,12 +412,9 @@ test "the first name that has addresses gives them, those of IPv6 first" fn{Rand
     let (given:, asked:, ..) = looked_up(heap, "z", &asking)?
     assert(given is Err(.NoAnswer))
     assert_asked(&asked, "4", &["1 z.a.test v4", "1 z.b.test v4", "1 z.c.test v4", "1 z v4"])
-    Ok(())
 }
 
-test "the next server is asked where one does not say" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the next server is asked where one does not say" fn{Random, Tasks}(heap: Heap) {
     for (said:, took_s:) in &[
         (said: Said.Reply(.Failed), took_s: 0_i64),
         (said: .Error(.Refused), took_s: 0),
@@ -438,15 +431,10 @@ test "the next server is asked where one does not say" fn{Random, Tasks}(
         assert(took == *took_s)
         assert_asked(&asked, "4", &["1 a.b v4", "2 a.b v4"])
     }
-    Ok(())
 }
 
-test "where this machine has no room to ask, the name is not said to have no answer" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "where this machine has no room to ask, the name is not said to have no answer"
+fn{Random, Tasks}(heap: Heap) {
     for error in &[NetError.TooManyOpen, .OutOfMemory, .AddressInUse] {
         let says = [Line(server: 1, name: "a.b", record: .V4, said: .Error(*error))]
         let asking = Asking(count: 2, dots: 1, search: &ENDS, says: &says)
@@ -454,12 +442,10 @@ test "where this machine has no room to ask, the name is not said to have no ans
         assert(given is Err(why) && why == *error)
         assert_asked(&asked, "4", &["1 a.b v4"])
     }
-    Ok(())
 }
 
-test "a server that does not understand is asked again with no word of the room" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server that does not understand is asked again with no word of the room"
+fn{Random, Tasks}(heap: Heap) {
     let asking = Asking(
         count: 2,
         dots: 1,
@@ -470,12 +456,9 @@ test "a server that does not understand is asked again with no word of the room"
     let ips = given.move() catch why { panic("${why}") }
     assert(ips.as_slice() == &[ip_of(.V4, 99)])
     assert_asked(&asked, "4", &["1 a.b v4", "1 a.b v4 bare"])
-    Ok(())
 }
 
-test "servers that are silent are not waited for with each end" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "servers that are silent are not waited for with each end" fn{Random, Tasks}(heap: Heap) {
     mut says = Vec<Line>.new(heap)
     for name in &["example.org.a.test", "example.org"] {
         for record in &[Record.V4, .V6] {
@@ -503,5 +486,4 @@ test "servers that are silent are not waited for with each end" fn{Random, Tasks
     assert(given is Err(.NoAnswer))
     assert(took_s == 10)
     assert_asked(&asked, "4", &["1 example.org v4", "1 example.org v4"])
-    Ok(())
 }

@@ -7,7 +7,7 @@ use vec4.Vec4
 comptime INFINITY = 1.0_f32 / 0.0
 comptime NO_NUMBER = 0.0_f32 / 0.0
 
-test "each operator works part by part" {
+test "each operator works part by part" fn() {
     let a = Vec3(x: 1_i32, y: -2, z: 3)
     let b = Vec3(x: 4_i32, y: 5, z: -6)
     assert(a + b == Vec3(x: 5, y: 3, z: -3))
@@ -29,7 +29,7 @@ test "each operator works part by part" {
     assert(d.dot(Vec4.ONE) == 10)
 }
 
-test "a vector is changed in its place" {
+test "a vector is changed in its place" fn() {
     mut a = Vec2(x: 1_i64, y: 2)
     a += Vec2(x: 10, y: 20)
     assert(a == Vec2(x: 11, y: 22))
@@ -41,14 +41,14 @@ test "a vector is changed in its place" {
     assert(a == Vec2(x: 7, y: 16))
 }
 
-test "the constants are what they are named" {
+test "the constants are what they are named" fn() {
     assert(Vec2<i32>.ZERO + Vec2.X + Vec2<i32>.Y * 2 == Vec2(x: 1, y: 2))
     assert(Vec3<i32>.X + Vec3<i32>.Y * 2 + Vec3<i32>.Z * 3 == Vec3(x: 1, y: 2, z: 3))
     let each = Vec4<f16>.X + Vec4<f16>.Y * 2.0 + Vec4<f16>.Z * 3.0 + Vec4<f16>.W * 4.0
     assert(each == Vec4(x: 1.0, y: 2.0, z: 3.0, w: 4.0))
 }
 
-test "a vector becomes one of other numbers or of another length" {
+test "a vector becomes one of other numbers or of another length" fn() {
     assert(Vec3<i32>.from_each(Vec3(x: 1.9_f32, y: -1.9, z: 0.0)) == Vec3(x: 1, y: -1, z: 0))
     assert(Vec2<f32>.from_each(Vec2(x: 255_u8, y: 0)) == Vec2(x: 255.0, y: 0.0))
     let v = Vec2(x: 1_u8, y: 2).with_z(3).with_w(4)
@@ -57,7 +57,7 @@ test "a vector becomes one of other numbers or of another length" {
     assert(v.xyz().xy() == Vec2(x: 1, y: 2))
 }
 
-test "a length" {
+test "a length" fn() {
     assert(Vec2(x: 3.0_f32, y: -4.0).length() == 5.0)
     // 4 + 9 + 36
     assert(Vec3(x: 2.0_f64, y: 3.0, z: 6.0).length() == 7.0)
@@ -68,7 +68,7 @@ test "a length" {
     assert(Vec3<f32>.ZERO.length() == 0.0)
 }
 
-test "a length is right where the squares are too large or too small" {
+test "a length is right where the squares are too large or too small" fn() {
     // 3, 4 and 5 by a power of two, whose square is past `f32`.
     let long = Vec2(x: 3.0_f32, y: 4.0) * 1.0e20
     assert(long.length_squared() == INFINITY)
@@ -86,7 +86,7 @@ fn near(a: f32, b: f32) -> bool {
     (a - b).abs() <= b.abs() * 2.4e-7
 }
 
-test "what has no direction is none" {
+test "what has no direction is none" fn() {
     assert(Vec3(x: 0.0_f32, y: 0.0, z: -2.0).normalized() == Some(Vec3(x: 0.0, y: 0.0, z: -1.0)))
     for v in &[
         Vec3.ZERO,
@@ -98,7 +98,7 @@ test "what has no direction is none" {
     }
 }
 
-test "a way between two is exact at its ends" {
+test "a way between two is exact at its ends" fn() {
     let a = Vec2(x: 0.1_f32, y: 1.0e8)
     let b = Vec2(x: 0.7_f32, y: -0.3)
     assert(a.lerp(b, 0.0) == a)
@@ -106,7 +106,7 @@ test "a way between two is exact at its ends" {
     assert(Vec2(x: 2.0_f32, y: 8.0).lerp(Vec2(x: 4.0, y: 0.0), 0.25) == Vec2(x: 2.5, y: 6.0))
 }
 
-test "floats are rounded part by part, and a NaN stays one" {
+test "floats are rounded part by part, and a NaN stays one" fn() {
     let v = Vec4(x: 1.5_f32, y: -1.5, z: 2.4, w: -0.2)
     assert(v.floor() == Vec4(x: 1.0, y: -2.0, z: 2.0, w: -1.0))
     assert(v.round() == Vec4(x: 2.0, y: -2.0, z: 2.0, w: -0.0))
@@ -118,7 +118,7 @@ test "floats are rounded part by part, and a NaN stays one" {
     assert(1.0 / most.y == INFINITY)
 }
 
-test "a cross product is at right angles, by the right hand" {
+test "a cross product is at right angles, by the right hand" fn() {
     assert(Vec3<f32>.X.cross(Vec3.Y) == Vec3.Z)
     assert(Vec3<f32>.Y.cross(Vec3.Z) == Vec3.X)
     assert(Vec3<f32>.Z.cross(Vec3.X) == Vec3.Y)

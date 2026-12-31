@@ -308,9 +308,7 @@ test "a request says what is asked, of whom and how" fn(heap: Heap) {
     assert(!by_host.waits)
 }
 
-test "a request that has too little, too much or what is of 1.1 is none" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a request that has too little, too much or what is of 1.1 is none" fn(heap: Heap) {
     let start = ":method=GET\n:path=/\n:scheme=https\n:authority=a"
     for (lines:, why:) in &[
         (lines: ":path=/\n:scheme=https\n:authority=a", why: Malformed.BadFirstLine),
@@ -360,7 +358,6 @@ test "a request that has too little, too much or what is of 1.1 is none" fn(
     }
     let lines = String.from(heap, "${start}\nhost=A\nte=trailers")?
     assert(fields_of(heap, &lines).request(false) is .Ok(_))
-    Ok(())
 }
 
 @when(test)

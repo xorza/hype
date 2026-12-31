@@ -110,7 +110,7 @@ export fn sum(data: &[u8]) -> Array<u8, SIZE> {
     d.check_sum()
 }
 
-test "MD5 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "MD5 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new(),
@@ -121,5 +121,5 @@ test "MD5 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(),
             all: "bbc8219ce2f09cb1b1235ce3b7ef018c",
             hmacs: "ca069078a1781bce42a23d08ec769159",
         ),
-    )
+    )?
 }

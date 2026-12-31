@@ -261,7 +261,7 @@ fn summed(answer: &fn(char) -> CaseChars) -> u64 {
     sum
 }
 
-test "each character is what Unicode's files say" {
+test "each character is what Unicode's files say" fn() {
     assert(summed(upper) == unicode.SUMS[0])
     assert(summed(lower) == unicode.SUMS[1])
     assert(summed(folded) == unicode.SUMS[2])
@@ -279,7 +279,7 @@ test "each character is what Unicode's files say" {
     assert(summed(&class) == unicode.SUMS[3])
 }
 
-test "a character is equal to its other case" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a character is equal to its other case" fn(heap: Heap) {
     for number in 0..0x11_0000_u32 {
         let c = char.checked_from(number) else { continue }
         let text = String.from(heap, c)?
@@ -290,5 +290,4 @@ test "a character is equal to its other case" fn(heap: Heap) -> Result<(), OutOf
         assert(text.as_str().eq_ignoring_case(&small))
         assert(text.as_str().fold_case(heap)? == small.as_str().fold_case(heap)?)
     }
-    Ok(())
 }

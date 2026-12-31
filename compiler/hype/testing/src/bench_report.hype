@@ -328,7 +328,7 @@ fn orders(heap: Heap, count: usize, pairs: usize) -> Result<Orders, OutOfMemory>
     Ok(Orders(few:, all:))
 }
 
-test "the chances of an order are exact" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the chances of an order are exact" fn(heap: Heap) {
     // 20 choose 10, and the partitions of 0 to 8, and to 9, summed: 1, 1, 2, 3, 5, 7, 11, 15, 22 and 30.
     assert(orders(heap, 10, 8)? == Orders(few: 67, all: 184_756))
     assert(orders(heap, 10, 9)? == Orders(few: 97, all: 184_756))
@@ -339,7 +339,6 @@ test "the chances of an order are exact" fn(heap: Heap) -> Result<(), OutOfMemor
     for pairs in 0..5_usize {
         assert(orders(heap, 2, pairs)? == Orders(few: of_two[pairs], all: 6))
     }
-    Ok(())
 }
 
 /// Turns of 1 call each that took these times, in tenths.
@@ -353,7 +352,7 @@ fn turn(call_ns: f64) -> Turn {
     Turn(call_ns:, allocations: 0, calls: 1)
 }
 
-test "a change is told at one in a thousand" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a change is told at one in a thousand" fn(heap: Heap) {
     let before = turns_of(heap, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100])?
     let cases = [
         // All above, all below, and all alike.
@@ -371,7 +370,6 @@ test "a change is told at one in a thousand" fn(heap: Heap) -> Result<(), OutOfM
         assert(is_change(heap, &before, &now)? == case.is_change)
         assert(is_change(heap, &now, &before)? == case.is_change)
     }
-    Ok(())
 }
 
 /// Holds what `push` appends to a text.
@@ -387,7 +385,7 @@ fn pushes(
     Ok(())
 }
 
-test "a time has three digits that count" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a time has three digits that count" fn(heap: Heap) {
     let cases = [
         (ns: 0.0_f64, text: "0.00 ns"),
         (ns: 0.0254, text: "0.0254 ns"),
@@ -407,10 +405,9 @@ test "a time has three digits that count" fn(heap: Heap) -> Result<(), OutOfMemo
     for (ns:, text:) in &cases {
         pushes(heap, *text, |out| push_time(*ns, out))?
     }
-    Ok(())
 }
 
-test "a spread is rounded up" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a spread is rounded up" fn(heap: Heap) {
     let cases = [
         (spread: 0.0_f64, of: 0.0_f64, text: "±0%"),
         (spread: 0.0, of: 7.0, text: "±0%"),
@@ -425,10 +422,9 @@ test "a spread is rounded up" fn(heap: Heap) -> Result<(), OutOfMemory> {
     for (spread:, of:, text:) in &cases {
         pushes(heap, *text, |out| push_spread(*spread, *of, out))?
     }
-    Ok(())
 }
 
-test "what is over zero does not read as zero" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is over zero does not read as zero" fn(heap: Heap) {
     let cases = [
         (allocations: 0_u64, calls: 7_u64, text: "0 allocations"),
         (allocations: 7, calls: 7, text: "1 allocation"),
@@ -446,10 +442,10 @@ test "what is over zero does not read as zero" fn(heap: Heap) -> Result<(), OutO
     }
     pushes(heap, "-17.9%", |out| push_change(-2.7, 15.1, out))?
     pushes(heap, "+0.02%", |out| push_change(0.02, 100.0, out))?
-    pushes(heap, "+300.0%", |out| push_change(3.0, 1.0, out))
+    pushes(heap, "+300.0%", |out| push_change(3.0, 1.0, out))?
 }
 
-test "a turn is read from what a bench wrote" {
+test "a turn is read from what a bench wrote" fn() {
     let read = Turn.of_text("a\n\u{0}1 2 3\nb\u{0}12.5 30 10\nc\u{0}7") else {
         panic("it has a line")
     }
@@ -468,7 +464,7 @@ test "a turn is read from what a bench wrote" {
     }
 }
 
-test "the lines of benches have their columns" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the lines of benches have their columns" fn(heap: Heap) {
     // The median is 5.5, and the ninth and the second lie 3.5 from it: 63.6%.
     let one_to_ten = turns_of(heap, &[100, 10, 20, 30, 40, 50, 60, 70, 80, 90])?
     let hundreds = turns_of(heap, &[1000, 1010, 1020, 1030, 1040, 1050, 1060, 1070, 1080, 1090])?
@@ -500,5 +496,4 @@ test "the lines of benches have their columns" fn(heap: Heap) -> Result<(), OutO
                 String.from(heap, "${*start}    5.50 ns ±64%    0 allocations\n")?.as_str(),
         )
     }
-    Ok(())
 }

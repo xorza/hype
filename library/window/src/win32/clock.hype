@@ -89,7 +89,7 @@ fn left_of(now: i64, at: i64, period: i64) -> i64 {
     if past < 0 { -past } else { period - past }
 }
 
-test "the next picture is a whole number of periods from the last" {
+test "the next picture is a whole number of periods from the last" fn() {
     assert(left_of(1_003, 1_000, 10) == 7)
     assert(left_of(1_043, 1_000, 10) == 7)
     // It was taken just now, so the next one is a period away.
@@ -100,6 +100,6 @@ test "the next picture is a whole number of periods from the last" {
     assert(left_of(990, 1_000, 10) == 10)
 }
 
-test "a number of 8 bytes is its halves, the lower one first" {
+test "a number of 8 bytes is its halves, the lower one first" fn() {
     assert(whole([7, 2]) == 0x2_0000_0007)
 }

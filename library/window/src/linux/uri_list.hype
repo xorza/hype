@@ -38,7 +38,7 @@ pub fn path_of(heap: Heap, url: &Str) -> Result<Option<String>, OutOfMemory> {
     }
 }
 
-test "a list names the files of this machine alone" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list names the files of this machine alone" fn(heap: Heap) {
     let cases = [
         (list: "", paths: ""),
         (list: "file:///a/b%20c.txt\r\n", paths: "/a/b c.txt;"),
@@ -58,5 +58,4 @@ test "a list names the files of this machine alone" fn(heap: Heap) -> Result<(),
         }
         assert(found.as_str() == *paths)
     }
-    Ok(())
 }

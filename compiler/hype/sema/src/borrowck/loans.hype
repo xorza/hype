@@ -455,7 +455,7 @@ fn access(kind: UseKind) -> Access {
     }
 }
 
-test "two paths meet step by step" {
+test "two paths meet step by step" fn() {
     let a = Projection.Field(0)
     let b = Projection.Field(1)
     let i = Projection.Index(LocalId.new(1))

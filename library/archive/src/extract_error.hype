@@ -77,7 +77,7 @@ impl From<UnpackError> for ExtractError {
     }
 }
 
-test "each error of what is extracted is told in words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each error of what is extracted is told in words" fn(heap: Heap) {
     assert(ExtractError.from(ArchiveError.OutOfMemory) == .OutOfMemory)
     assert(ExtractError.from(UnpackError.OutOfMemory) == .OutOfMemory)
     assert(ExtractError.of_file(heap, "a", .OutOfMemory) == Err(OutOfMemory()))
@@ -125,5 +125,4 @@ test "each error of what is extracted is told in words" fn(heap: Heap) -> Result
         String.from(heap, ExtractError.of_file(heap, "a/b", .NoSpace)?)?.as_str() ==
             "`a/b`: no space left",
     )
-    Ok(())
 }

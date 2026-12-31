@@ -42,7 +42,7 @@ impl From<OutOfMemory> for UnpackError {
     }
 }
 
-test "each error of what is unpacked is told in words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each error of what is unpacked is told in words" fn(heap: Heap) {
     assert(
         String.from(heap, UnpackError.Malformed(12))?.as_str() ==
             "the packed data is malformed at byte 12",
@@ -60,5 +60,4 @@ test "each error of what is unpacked is told in words" fn(heap: Heap) -> Result<
         String.from(heap, UnpackError.Unsupported)?.as_str() ==
             "it is packed in a way that is not supported",
     )
-    Ok(())
 }

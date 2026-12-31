@@ -342,9 +342,7 @@ fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) -> Result<
     Ok(())
 }
 
-test "what ends in many parts is counted up to one more than is written in place" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what ends in many parts is counted up to one more than is written in place" fn(heap: Heap) {
     let text = "
         @lang(destroy)
         trait Destroy { fn destroy(self: &mut Self) }
@@ -376,5 +374,4 @@ test "what ends in many parts is counted up to one more than is written in place
     // It goes no further than what tells that they are more.
     let more = program.types.lists[params][1]
     assert(part_count(&mut program, more, 1)? == 3)
-    Ok(())
 }

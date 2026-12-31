@@ -24,9 +24,7 @@ struct Nothing { }
 @derive(Encode)
 enum Item { Key, Potion(heals: f64), Map(of: String, folds: Option<u32>) }
 
-test "a value in the language's syntax is an expression to its parser" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value in the language's syntax is an expression to its parser" fn(heap: Heap) {
     mut scores = OrderedMap<u8, Option<Nothing>>.new(heap)
     scores.insert(1_u8, Some(Nothing()))?
     scores.insert(2_u8, None)?
@@ -47,5 +45,4 @@ test "a value in the language's syntax is an expression to its parser" fn(
             panic("${error.kind} in ${written.as_str()}")
         }
     }
-    Ok(())
 }

@@ -22,7 +22,7 @@ pub fn words(heap: Heap, count: usize) -> Result<Vec<u64>, OutOfMemory> {
     Ok(words.move())
 }
 
-test "a hash is made of each word in turn" {
+test "a hash is made of each word in turn" fn() {
     assert(hash_of(&[]) == 0)
     assert(hash_of(&[1]) == 0x517c_c1b7_2722_0a95)
     // As Python computes them.
@@ -30,7 +30,7 @@ test "a hash is made of each word in turn" {
     assert(hash_of(&[2, 1]) == 0x6c07_9593_b6c9_8c79)
 }
 
-bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) {
     let words = words(heap, hidden(100_000))?
-    bench.move().run(|| hash_of(&words))
+    bench.move().run(|| hash_of(&words))?
 }

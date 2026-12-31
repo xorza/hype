@@ -140,7 +140,7 @@ fn read_script(script: &[u16], room: usize, expected: &Str, asked: usize) {
     assert(around[8 + room..].iter().all(|byte| *byte == 0xaa))
 }
 
-test "what a console gives stays in the room for it" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what a console gives stays in the room for it" fn(heap: Heap) {
     // A half with no other gives way where there is room for one character alone, and is shown where
     // there is more.
     read_script(&[0xd83d, 0x20ac], 4, "€", 1)
@@ -165,18 +165,15 @@ test "what a console gives stays in the room for it" fn(heap: Heap) -> Result<()
     expected.append("\u{fffd}€")?
     assert(expected.len() == 4095)
     read_script(&long, 4096, &expected, 1364)
-    Ok(())
 }
 
-test "Ctrl-Z ends what a console gives" {
+test "Ctrl-Z ends what a console gives" fn() {
     read_script(&[0x61, CTRL_Z], 9, "a", 2)
     read_script(&[CTRL_Z], 9, "", 2)
     read_script(&[0xd83d, CTRL_Z], 4, "", 1)
 }
 
-test "a console is given whole characters, and U+FFFD for what is none" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a console is given whole characters, and U+FFFD for what is none" fn(heap: Heap) {
     let given = |bytes: &[u8]| {
         mut all = Vec<u16>.new(heap)
         mut lens = Vec<usize>.new(heap)
@@ -218,5 +215,4 @@ test "a console is given whole characters, and U+FFFD for what is none" fn(
         assert(found.lens.as_slice() == **lens)
         assert(&found.units[*letters..] == &[0xd83d_u16, 0xde00, 0x61])
     }
-    Ok(())
 }

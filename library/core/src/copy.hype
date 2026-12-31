@@ -93,7 +93,7 @@ unsafe fn copy_block<B: Copy>(from: *u8, to: *mut u8, at: usize) {
 }
 
 /// Every size up to 200, from and to each offset of a word, with a byte on either side that stays.
-test "bytes are copied and none beside them" {
+test "bytes are copied and none beside them" fn() {
     mut source = Array<u8, 208>.filled(0)
     for at in 0_usize..208 {
         source[at] = u8.wrapping_from(at * 7 + 1)

@@ -67,7 +67,7 @@ fn is_lowercase(c: char) -> bool {
     c.is_ascii_letter() && !(c >= 'A' && c <= 'Z')
 }
 
-test "a name is an owner and a package" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is an owner and a package" fn(heap: Heap) {
     // 32 bytes a part, and no more.
     let longest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     let whole = String.from(heap, "${longest}.${longest}")?
@@ -117,5 +117,4 @@ test "a name is an owner and a package" fn(heap: Heap) -> Result<(), OutOfMemory
     for text in &wrong {
         assert(PackageName.new(heap, *text)? is None)
     }
-    Ok(())
 }

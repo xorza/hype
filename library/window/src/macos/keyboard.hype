@@ -144,7 +144,7 @@ fn is_held(number: u32, flags: usize) -> Option<bool> {
     Some(if flags & both != 0 { flags & own != 0 } else { flags & any != 0 })
 }
 
-test "a key that changes others is held by its own bit, or by that of both" {
+test "a key that changes others is held by its own bit, or by that of both" fn() {
     let shift = app_kit.NSEventModifierFlagShift
     assert(is_held(0x38, shift | 0x2) == Some(true))
     assert(is_held(0x3c, shift | 0x2) == Some(false))
@@ -158,7 +158,7 @@ test "a key that changes others is held by its own bit, or by that of both" {
     assert(is_held(0x00, shift) is None)
 }
 
-test "a keyboard for Europe has two keys the other way round" {
+test "a keyboard for Europe has two keys the other way round" fn() {
     assert(place_of(SECTION, kKeyboardISO) == GRAVE)
     assert(place_of(GRAVE, kKeyboardISO) == SECTION)
     assert(place_of(0x00, kKeyboardISO) == 0x00)

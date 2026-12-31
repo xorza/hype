@@ -111,7 +111,7 @@ comptime ON = test
 fn named_test() { }
 @when(test)
 fn asks_word() { named_test() }
-test "a word" { named_test() }
+test "a word" fn() { named_test() }
 @when(target.os == Os.Macos)
 fn wrong_system() { of_linux() }
 @when(test)

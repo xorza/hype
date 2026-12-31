@@ -84,7 +84,7 @@ fn handler(view: Id, panel: Id) -> PanelHandler {
     )
 }
 
-test "what describes a handler is there for as long as the program" {
+test "what describes a handler is there for as long as the program" fn() {
     let one = handler(Id(), Id())
     let described: *BlockDescriptor = &DESCRIPTOR
     assert(one.descriptor.address() == described.address())

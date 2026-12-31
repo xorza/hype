@@ -287,7 +287,7 @@ impl Str {
     }
 }
 
-test "what is no UTF-8 is told by where it starts and how much of a character it is" {
+test "what is no UTF-8 is told by where it starts and how much of a character it is" fn() {
     for (bytes:, valid_len:, wrong_len:) in &[
         (bytes: &[0xff_u8, 0x61].as_slice(), valid_len: 0_usize, wrong_len: Some(1_usize)),
         (bytes: &[0x61, 0x80].as_slice(), valid_len: 1, wrong_len: Some(1)),
@@ -313,7 +313,7 @@ test "what is no UTF-8 is told by where it starts and how much of a character it
     }
 }
 
-test "bytes are a text where UTF-8 has them" {
+test "bytes are a text where UTF-8 has them" fn() {
     for (bytes:, is_text:) in &[
         // The first and the last character of each length and beside the surrogates, and what stands before and after it.
         (bytes: &[0x7e_u8].as_slice(), is_text: true),

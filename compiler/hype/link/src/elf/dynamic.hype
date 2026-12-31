@@ -315,9 +315,7 @@ fn linux(name: &Str) -> Target {
     Target.from_name(name) else { panic("a target") }
 }
 
-test "the libraries are searched in the order reached, and C's last" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the libraries are searched in the order reached, and C's last" fn(heap: Heap) {
     mut object = Object.new(heap)
     let imports = [
         (name: "main", library: "libc.so.6"),
@@ -345,10 +343,9 @@ test "the libraries are searched in the order reached, and C's last" fn(
     assert(tables.loader.end() == tables.loader.offset + 28)
     // Four libraries and eleven entries more, of 16 bytes, then five addresses.
     assert(dynamic.written_len() == 240 + 40)
-    Ok(())
 }
 
-test "musl looks for a library in its folder" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "musl looks for a library in its folder" fn(heap: Heap) {
     mut object = Object.new(heap)
     for library in &["\$ORIGIN/liba.so", "\$ORIGIN/b/libb.so", "\$ORIGIN/libc.so", "/opt/libd.so"] {
         object.add_import(*library, *library)?.drop()
@@ -361,12 +358,9 @@ test "musl looks for a library in its folder" fn(heap: Heap) -> Result<(), OutOf
     assert(dynamic.folders == Some(names.len() - 18))
     // Four libraries, the folders and eleven entries more, of 16 bytes, then four addresses.
     assert(dynamic.written_len() == 256 + 32)
-    Ok(())
 }
 
-test "each import has a symbol and a place its address goes to" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
     let cases = [
         (name: "x86_64-linux", kind: 6_usize, loader: "/lib64/ld-linux-x86-64.so.2"),
         (name: "x86_64-linux-musl", kind: 6, loader: "/lib/ld-musl-x86_64.so.1"),
@@ -397,5 +391,4 @@ test "each import has a symbol and a place its address goes to" fn(
         expected.put_text(*loader)?
         assert(file.bytes == expected.bytes)
     }
-    Ok(())
 }

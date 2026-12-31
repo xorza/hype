@@ -182,7 +182,7 @@ fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(in
     Ok(value)
 }
 
-test "a tag and a length are written in one way alone" {
+test "a tag and a length are written in one way alone" fn() {
     let refused: Array<&[u8], 9> = [
         // A tag of the high form.
         &[0xff],
@@ -220,7 +220,7 @@ test "a tag and a length are written in one way alone" {
     assert(expect_tag(&mut Reader.new(&[INTEGER, 0]), SEQUENCE) is Err(.BadDer))
 }
 
-test "a value is as long as its two bytes say" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a value is as long as its two bytes say" fn(heap: Heap) {
     mut bytes = Vec.filled(heap, 0xffff + 4, 7_u8)?
     bytes[0] = SEQUENCE
     bytes[1] = 0x82
@@ -230,10 +230,9 @@ test "a value is as long as its two bytes say" fn(heap: Heap) -> Result<(), OutO
     // The longest that two bytes write is refused, as webpki does.
     bytes[3] = 0xff
     assert(expect_tag(&mut Reader.new(&bytes), SEQUENCE) is Err(.BadDer))
-    Ok(())
 }
 
-test "a bool is one of two values, and false where there is none" {
+test "a bool is one of two values, and false where there is none" fn() {
     let read = |bytes: &[u8]| read_bool(&mut Reader.new(bytes))
     assert(read(&[]) is Ok(false))
     assert(read(&[0x05, 0x00]) is Ok(false))
@@ -243,7 +242,7 @@ test "a bool is one of two values, and false where there is none" {
     assert(read(&[BOOLEAN, 2, 0xff, 0xff]) is Err(.TrailingData))
 }
 
-test "a string of bits is one of whole bytes" {
+test "a string of bits is one of whole bytes" fn() {
     let error = |bytes: &[u8]| bit_string_with_no_unused_bits(&mut Reader.new(bytes)) is
         Err(.TrailingData)
     assert(error(&[BOOLEAN, 1, 0xff]))
@@ -258,7 +257,7 @@ test "a string of bits is one of whole bytes" {
     )
 }
 
-test "a small number is one byte, with a zero before it where it would be negative" {
+test "a small number is one byte, with a zero before it where it would be negative" fn() {
     let read = |bytes: &[u8]| read_u8(&mut Reader.new(bytes))
     assert(read(&[INTEGER, 1, 0]) is Ok(0))
     assert(read(&[INTEGER, 1, 0x7f]) is Ok(0x7f))

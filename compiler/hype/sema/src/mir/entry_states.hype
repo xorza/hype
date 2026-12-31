@@ -112,7 +112,7 @@ impl Joined {
     }
 }
 
-test "a block starts with what the ways to it end with" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a block starts with what the ways to it end with" fn(heap: Heap) {
     let cases = [
         // The way back to the block 1 has 1, the way in nothing.
         Joined(
@@ -178,5 +178,4 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) -> Result
         }
         assert(starts.as_slice() == case.starts)
     }
-    Ok(())
 }

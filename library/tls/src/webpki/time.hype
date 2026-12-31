@@ -71,7 +71,7 @@ fn read(tag: u8, text: &Str) -> Result<i64, Error> {
     Ok(time_from_der(&mut Reader.new(&bytes[..end]))?.unix_s())
 }
 
-test "a time is read by either form" {
+test "a time is read by either form" fn() {
     assert(read(der.GENERALIZED_TIME, "19700101000000Z") is Ok(0))
     assert(read(der.GENERALIZED_TIME, "19700101000001Z") is Ok(1))
     assert(read(der.GENERALIZED_TIME, "19710101000000Z") is Ok(seconds) && seconds == 365 * 86_400)
@@ -88,7 +88,7 @@ test "a time is read by either form" {
     assert(read(der.UTC_TIME, "500101000000Z") is Err(.BadDerTime))
 }
 
-test "what is no time is refused" {
+test "what is no time is refused" fn() {
     let refused = &[
         "19691231235959Z",
         "20170001000000Z",

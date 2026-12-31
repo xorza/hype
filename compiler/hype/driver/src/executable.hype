@@ -227,17 +227,8 @@ fn loaded{Loading, Threads}(
     Ok((program: program.move(), root:))
 }
 
-test "an executable is the same whichever thread writes each function" fn{
-    Clock,
-    Env,
-    Fs,
-    Metrics,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an executable is the same whichever thread writes each function"
+fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
     // Enough functions for many threads. Each step is called by itself and by the one before it, and goes into none. Each half of a pair
     // calls the other, and what goes into the steps calls one of them.
     mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")?
@@ -278,20 +269,10 @@ test "an executable is the same whichever thread writes each function" fn{
         assert(is_same)
         assert(is_same_debug)
     }
-    Ok(())
 }
 
-test "an executable is the same whether its dependencies are checked with it, proven or taken" fn{
-    Clock,
-    Env,
-    Fs,
-    Metrics,
-    Out,
-    Processes,
-    Threads,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an executable is the same whether its dependencies are checked with it, proven or taken"
+fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
     // What the program does not reach makes a type, an instance, a constant, a table of a `dyn` and a frame of its own.
     // One of its instances is that of the program as well, and it needs how a type lies that the program only points to.
     let lib = "
@@ -402,10 +383,9 @@ test "an executable is the same whether its dependencies are checked with it, pr
         assert(is_same)
         assert(is_same_debug)
     }
-    Ok(())
 }
 
-test "a lack of memory is told in one place" {
+test "a lack of memory is told in one place" fn() {
     assert(BuildError.from(CodegenError.OutOfMemory) is .OutOfMemory)
     assert(BuildError.from(CodegenError.from(Unbuilt.OutOfMemory)) is .OutOfMemory)
     assert(BuildError.from(LinkError.OutOfMemory) is .OutOfMemory)

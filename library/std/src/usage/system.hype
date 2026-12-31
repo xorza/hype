@@ -31,9 +31,7 @@ impl Usage for SystemUsage {
     }
 }
 
-test "the heap and the system tell of what a program takes" fn{Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the heap and the system tell of what a program takes" fn{Usage}(heap: Heap) {
     let size = 64 * 1024 * 1024_usize
     let before = Usage.heap() else { panic("a test counts its heap") }
     let had = Usage.memory_max() else { panic("each system tells it") }
@@ -52,7 +50,6 @@ test "the heap and the system tell of what a program takes" fn{Usage}(
     assert(has >= u64.from(size))
     assert(has >= had)
     assert(Usage.processor_time().ns > start.ns)
-    Ok(())
 }
 
 /// A list with room for `size` bytes.
@@ -63,9 +60,7 @@ fn room(heap: Heap, size: usize) -> Result<Vec<u8>, OutOfMemory> {
     Ok(bytes.move())
 }
 
-test "a program goes on after its heap was at the limit" fn{Threads, Usage}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a program goes on after its heap was at the limit" fn{Threads, Usage}(heap: Heap) {
     let mib = 1024 * 1024_usize
     Usage.limit_heap(u64.from(32 * mib))
     assert(room(heap, 33 * mib) is Err(_))
@@ -92,5 +87,4 @@ test "a program goes on after its heap was at the limit" fn{Threads, Usage}(
     }
     let usage = Usage.heap() else { panic("a test counts its heap") }
     assert(usage.mapped_max <= u64.from(32 * mib))
-    Ok(())
 }

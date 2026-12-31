@@ -1,6 +1,5 @@
 //! The files of a package, as they lie on the disk.
 
-use core.io_error.IoError
 use core.path.{extension, join, name, parent, stem}
 use load_error.{LoadError, of_path}
 use manifest.package.MANIFEST_FILE
@@ -237,9 +236,7 @@ export fn replace{Fs, Random}(
     Ok(())
 }
 
-test "a file that another program wrote is left as it is" fn{Fs, Random}(
-    heap: Heap,
-) -> Result<(), IoError> {
+test "a file that another program wrote is left as it is" fn{Fs, Random}(heap: Heap) {
     let path = "build/written-since"
     Fs.make_folders("build")?
     Fs.write_all(path, "theirs".as_bytes())?
@@ -255,5 +252,4 @@ test "a file that another program wrote is left as it is" fn{Fs, Random}(
         told.as_str() ==
             "build/written-since: error: another program wrote the file, which is left as it is\n",
     )
-    Ok(())
 }

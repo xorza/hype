@@ -7,9 +7,7 @@ use jpeg
 use png
 use read_limits.ReadLimits
 
-test "a picture of the heap is written and read on an arena" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a picture of the heap is written and read on an arena" fn(heap: Heap) {
     let arena = Arena.new(heap)
     let samples = Vec.from(heap, [10_u8, 20, 30, 40, 50, 60])?
     let picture = Image.new(2, 1, .Rgb, .Bits8(samples.move()))
@@ -31,5 +29,4 @@ test "a picture of the heap is written and read on an arena" fn(
     let Samples.Bits8(back) = back.samples() else { panic("it has 8 bits") }
     let Samples.Bits8(same) = same.samples() else { panic("it has 8 bits") }
     assert(back.as_slice() == same.as_slice())
-    Ok(())
 }

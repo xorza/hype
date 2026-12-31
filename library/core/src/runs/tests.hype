@@ -35,9 +35,7 @@ unsafe impl Alloc for &Counted {
 }
 
 /// The runs have room for 16, 32 and 64, so their first values are numbered 16, 32 and 64.
-test "a value stays where it is, at the ends of each run" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
     let counted = Counted.new(heap)
     mut runs = Runs<u64, &Counted>.new(&counted)
     assert(counted.is_unused())
@@ -87,10 +85,9 @@ test "a value stays where it is, at the ends of each run" fn(
     assert(counted.bytes.load() == 896)
     runs.drop()
     assert(counted.is_unused())
-    Ok(())
 }
 
-test "runs of values that take no byte" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "runs of values that take no byte" fn(heap: Heap) {
     mut runs = Runs<()>.new(heap)
     for _ in 0..100_usize {
         runs.push(())?
@@ -98,7 +95,6 @@ test "runs of values that take no byte" fn(heap: Heap) -> Result<(), OutOfMemory
     assert(runs.iter().count() == 100)
     assert(runs.pop() is Some(_))
     assert(runs.len() == 99)
-    Ok(())
 }
 
 /// Adds `by` to a sum as it ends. It holds a pointer, as a closure can put no value with a reference in a list that
@@ -119,7 +115,7 @@ impl Destroy for Ended {
 }
 
 /// Each adds a power of two of its own, so the sum says which ended, and one that ends twice shows.
-test "each value ends once" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each value ends once" fn(heap: Heap) {
     let ends = Atomic.new(0_u64)
     mut runs = Runs<Ended>.new(heap)
     for nth in 0..40_u64 {
@@ -134,5 +130,4 @@ test "each value ends once" fn(heap: Heap) -> Result<(), OutOfMemory> {
     runs.push(Ended.new(&ends, 1 << 41))?
     runs.drop()
     assert(ends.load() == (1 << 42) - 1)
-    Ok(())
 }

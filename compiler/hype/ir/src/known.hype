@@ -138,9 +138,7 @@ impl KnownValues {
     }
 }
 
-test "equal hashes keep distinct instructions and the innermost fact wins" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "equal hashes keep distinct instructions and the innermost fact wins" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut known = KnownValues.new(heap)
     known.clear(0)?
@@ -174,12 +172,9 @@ test "equal hashes keep distinct instructions and the innermost fact wins" fn(
     assert(known.compared(&function, test) == Some(value))
     assert(known.compared(&function, test.negated()) is None)
     assert(function.insts.len() == 5)
-    Ok(())
 }
 
-test "zero and one belong to the scope that first wrote them" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "zero and one belong to the scope that first wrote them" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut known = KnownValues.new(heap)
     known.clear(0)?
@@ -199,5 +194,4 @@ test "zero and one belong to the scope that first wrote them" fn(
     known.clear(0)?
     assert(known.intern(&mut function, zero)? == ValueId.new(4))
     assert(known.intern(&mut function, one)? == ValueId.new(5))
-    Ok(())
 }

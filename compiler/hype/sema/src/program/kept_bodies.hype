@@ -275,7 +275,7 @@ impl BodyRows {
     }
 }
 
-test "a body and a row are found by where they start" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a body and a row are found by where they start" fn(heap: Heap) {
     mut rows = BodyRows.new(heap)
     let (near:, far:) = (near: PackageId.new(3), far: PackageId.new(2))
     let first = Named.Package(near)
@@ -315,5 +315,4 @@ test "a body and a row are found by where they start" fn(heap: Heap) -> Result<(
     assert(kept.known(1) == Some(0))
     assert(kept.known(0) is None)
     assert(KeptBodies.new(heap, Vec.new(heap))? is None)
-    Ok(())
 }

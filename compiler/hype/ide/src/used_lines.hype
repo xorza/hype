@@ -100,7 +100,7 @@ impl UsedLines {
     }
 }
 
-test "a name is brought in where it stands" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a name is brought in where it stands" fn(heap: Heap) {
     let cases = [
         (
             text: "//! A file.\n\nuse a\nuse c.D\n\nfn f() { }\n",
@@ -142,12 +142,9 @@ test "a name is brought in where it stands" fn(heap: Heap) -> Result<(), OutOfMe
     let text = "use a\nuse c.D\n"
     assert(UsedLines.new(heap, "a", &Ast.parse(heap, text)?, text, 13)? is None)
     assert(UsedLines.new(heap, "a", &Ast.parse(heap, text)?, text, 14)? is Some(_))
-    Ok(())
 }
 
-test "a package that is named twice is written by its first name" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a package that is named twice is written by its first name" fn(heap: Heap) {
     mut program = TestProgram(main: "", has_other: true).read(heap)?
     let module = |file: usize| {
         program.sources.module_of(FileId.new(file)) else { panic("it is a module") }
@@ -159,5 +156,4 @@ test "a package that is named twice is written by its first name" fn(
     program.add_dependency(own, name, other)?
     let path = used_path(&program, main, .Module(far))? else { panic("it depends on it") }
     assert(path.as_str() == "other.far")
-    Ok(())
 }

@@ -209,9 +209,7 @@ pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
     }
 }
 
-test "a type has its fields and how it lies once a body holds it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a type has its fields and how it lies once a body holds it" fn(heap: Heap) {
     let text = "
         struct Pair<T> { a: T, b: u8 }
         enum Maybe<T> { Full(of: T), Empty }
@@ -265,7 +263,6 @@ test "a type has its fields and how it lies once a body holds it" fn(
             assert(state(&program, found[nth], &env)?.as_str() == params[nth])
         }
     }
-    Ok(())
 }
 
 /// What is known of `ty`: its size, its alignment and where its fields start, where it is laid out.

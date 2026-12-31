@@ -65,9 +65,7 @@ async fn connected{Net}() -> Stream from Net {
     Net.connect_to(Address(ip: HOME, port: 80)).await() catch why { panic("${why}") }
 }
 
-test "a request comes over a path of the machine" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a request comes over a path of the machine" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, AT_ONCE)
     with Net = world.net() {
         with Clock = world.clock() {
@@ -96,7 +94,6 @@ test "a request comes over a path of the machine" fn{Random, Tasks}(
             done?
         }
     }
-    Ok(())
 }
 
 /// Answers by the path, and fails where the client does.
@@ -209,9 +206,8 @@ comptime HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\nhello"
 comptime LAST_HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\nconnection: close\r\n\r\nhello"
 
 @cases(10)
-test "a request is answered, and the connection is there for the next" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a request is answered, and the connection is there for the next"
+fn{Random, Tasks}(heap: Heap) {
     let cases = [
         (says: ASK, hears: HELLO),
         (says: "\r\nGET / HTTP/1.1\r\nhost: a\r\n\r\n", hears: HELLO),
@@ -306,13 +302,11 @@ test "a request is answered, and the connection is there for the next" fn{Random
     for (hears:, ..) in &cases {
         steps.push(.Hear(*hears))?
     }
-    met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
+    met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })?
 }
 
 @cases(5)
-test "a connection ends behind an answer that is its last" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a connection ends behind an answer that is its last" fn{Random, Tasks}(heap: Heap) {
     for (says:, hears:) in &[
         (says: "GET / HTTP/1.1\r\nhost: a\r\nconnection: x, Close\r\n\r\n", hears: LAST_HELLO),
         (says: "GET / HTTP/1.0\r\n\r\n", hears: LAST_HELLO),
@@ -338,16 +332,11 @@ test "a connection ends behind an answer that is its last" fn{Random, Tasks}(
             by_path(heap, request.move()).await()
         })?
     }
-    Ok(())
 }
 
 @cases(5)
-test "what two servers could read apart is refused, and nothing is read behind it" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what two servers could read apart is refused, and nothing is read behind it"
+fn{Random, Tasks}(heap: Heap) {
     let bad = "400 Bad Request"
     let unknown = "501 Not Implemented"
     for (says:, status:) in &[
@@ -388,13 +377,10 @@ test "what two servers could read apart is refused, and nothing is read behind i
             panic("`${request.method} ${request.target}` is read")
         })?
     }
-    Ok(())
 }
 
 @cases(5)
-test "a body that is wrong is none, and nothing is read behind it" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a body that is wrong is none, and nothing is read behind it" fn{Random, Tasks}(heap: Heap) {
     let hears = "HTTP/1.1 400 Bad Request\r\nDATEcontent-length: 0\r\n\r\n"
     for (body:, ..) in &BAD_CHUNKS {
         let says = String.from(
@@ -406,7 +392,6 @@ test "a body that is wrong is none, and nothing is read behind it" fn{Random, Ta
             by_path(heap, request.move()).await()
         })?
     }
-    Ok(())
 }
 
 /// A request with `count` chunks of a byte, each behind a line of `line_len` bytes.
@@ -430,9 +415,7 @@ fn chunks(heap: Heap, count: usize, line_len: usize) -> Result<String, OutOfMemo
 }
 
 @cases(5)
-test "the lines of chunks are not much longer than chunks need" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "the lines of chunks are not much longer than chunks need" fn{Random, Tasks}(heap: Heap) {
     for (count:, line_len:, end:) in &[
         (count: 20_000_usize, line_len: 1_usize, end: "20000"),
         // Such a line has 1,000 bytes that a chunk of one byte does not need, and 16,384 are borne.
@@ -453,13 +436,10 @@ test "the lines of chunks are not much longer than chunks need" fn{Random, Tasks
         let steps = [Step.Say(&says), .Hear(&hears), .Close]
         met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())?
     }
-    Ok(())
 }
 
 @cases(5)
-test "a request longer than it may be is refused" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) {
     let message = MessageLimits(line_bytes_max: 20, headers_bytes_max: 85, header_count_max: 2)
     let limits = ServerLimits(message:, unread_bytes_max: 20)
     let last = "DATEcontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -536,7 +516,6 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(
             async |request| { by_path(heap, request.move()).await() },
         )?
     }
-    Ok(())
 }
 
 /// Answers with the body of the request behind a header, all of it in the memory of the connection.
@@ -606,12 +585,8 @@ fn{Random, Tasks}(heap: Heap) {
     assert(run_count > 2)
 }
 
-test "what comes to no handler is told of, and what ends between two requests is not" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what comes to no handler is told of, and what ends between two requests is not"
+fn{Random, Tasks}(heap: Heap) {
     for (steps:, says:) in &[
         (
             steps: [
@@ -656,15 +631,10 @@ test "what comes to no handler is told of, and what ends between two requests is
         )?
         assert(told.lock(|told| String.from(heap, &*told))?.as_str() == *says)
     }
-    Ok(())
 }
 
-test "a listener that fails is asked again where others go on, and else ends the server" fn{
-    Random,
-    Tasks,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a listener that fails is asked again where others go on, and else ends the server"
+fn{Random, Tasks}(heap: Heap) {
     for (errors:, given:, ms:) in &[
         // Each is waited out for 10 ms.
         (errors: [NetError.TooManyOpen, .OutOfMemory], given: Ok(()), ms: 20_i64),
@@ -712,14 +682,11 @@ test "a listener that fails is asked again where others go on, and else ends the
             }
         }
     }
-    Ok(())
 }
 
 @cases(300)
-test "whatever comes, each answer is one and the connection ends" fn{Random, Tasks}(
-    heap: Heap,
-    picks: Vec<u8>,
-) -> Result<(), OutOfMemory> {
+test "whatever comes, each answer is one and the connection ends"
+fn{Random, Tasks}(heap: Heap, picks: Vec<u8>) {
     let says = mixed(heap, &picks)
     let asked = Atomic<usize>.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
@@ -751,12 +718,10 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
                 Ok(())
             },
         ).await()
-    })
+    })?
 }
 
-test "a slow client is waited for as long as was said" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a slow client is waited for as long as was said" fn{Random, Tasks}(heap: Heap) {
     let late =
         "HTTP/1.1 408 Request Timeout\r\ndate: Sat, 01 Jan 2000 00:00:30 GMT\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
     // It sends a byte each ten seconds, and nothing at all, and nothing after a request.
@@ -789,13 +754,11 @@ test "a slow client is waited for as long as was said" fn{Random, Tasks}(
         ]
         met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())?
     }
-    Ok(())
 }
 
 @cases(10)
-test "a client that waits to be asked for a body is, once somebody reads it" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a client that waits to be asked for a body is, once somebody reads it"
+fn{Random, Tasks}(heap: Heap) {
     let start =
         "POST /echo HTTP/1.1\r\nhost: a\r\nexpect: 100-Continue\r\ncontent-length: 2\r\n\r\n"
     let unread = "POST / HTTP/1.1\r\nhost: a\r\nexpect: 100-continue\r\ncontent-length: 2\r\n\r\n"
@@ -812,13 +775,12 @@ test "a client that waits to be asked for a body is, once somebody reads it" fn{
         .Hear(LAST_HELLO),
         .Wait,
     ]
-    met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+    met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())?
 }
 
 @cases(20)
-test "a server that is to stop answers those there are, and takes no more" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a server that is to stop answers those there are, and takes no more"
+fn{Random, Tasks}(heap: Heap) {
     for (count_s:, is_answered:) in &[
         (count_s: 25_i64, is_answered: true),
         (count_s: 35, is_answered: false),
@@ -860,13 +822,10 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
             Ok(())
         })?
     }
-    Ok(())
 }
 
 @cases(10)
-test "no more connections are open at once than was said" fn{Random, Tasks}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "no more connections are open at once than was said" fn{Random, Tasks}(heap: Heap) {
     let count = Atomic<usize>.new(0)
     let most = Mutex<usize>.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
@@ -905,5 +864,4 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(
         ).await()
     })?
     assert(most.lock(|most| *most) == 2)
-    Ok(())
 }

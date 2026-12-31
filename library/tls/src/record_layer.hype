@@ -208,7 +208,8 @@ fn action_of(write_seq: u64, write_seq_max: u64) -> PreEncryptAction {
     }
 }
 
-test "a key is refreshed as it nears the most it may seal, and refused at the end of the numbers" {
+test "a key is refreshed as it nears the most it may seal, and refused at the end of the numbers"
+fn() {
     assert(action_of(8 + 1, 10) == .Nothing)
     assert(action_of(8 + 2, 10) == .RefreshOrClose)
     assert(action_of(11, 10) == .RefreshOrClose)
@@ -216,9 +217,8 @@ test "a key is refreshed as it nears the most it may seal, and refused at the en
     assert(action_of(SEQ_HARD_LIMIT, SEQ_SOFT_LIMIT) == .Refuse)
 }
 
-test "each record has a number of its own by its key, and what comes before the key is in the clear" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "each record has a number of its own by its key, and what comes before the key is in the clear"
+fn(heap: Heap) {
     let suite = Tls13CipherSuite.Aes128GcmSha256
     let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
     let iv = Iv(bytes: Array.filled(0))
@@ -267,5 +267,4 @@ test "each record has a number of its own by its key, and what comes before the 
     out.clear()
     sender.encrypt_outgoing(typ, version, &[7], &mut out)?
     assert(receiver.decrypt_incoming(data, version, &mut out[5..]) is Ok(_))
-    Ok(())
 }

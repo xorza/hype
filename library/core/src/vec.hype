@@ -509,9 +509,7 @@ impl<T, A: Alloc> Destroy for Drain<T, A> {
     }
 }
 
-test "a list of a slice has room for no more than a push would give" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list of a slice has room for no more than a push would give" fn(heap: Heap) {
     let values = [1_u32, 2, 3, 4, 5]
     for (len:, room:) in &[
         (len: 5_usize, room: 5_usize),
@@ -527,12 +525,9 @@ test "a list of a slice has room for no more than a push would give" fn(
     list.clear()
     list.push_all(&values)?
     assert(list.room == room)
-    Ok(())
 }
 
-test "a list ends what lies in a range and what is not to be kept, and those alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a list ends what lies in a range and what is not to be kept, and those alone" fn(heap: Heap) {
     for (start:, end:, left:) in &[
         (start: 0_usize, end: 0_usize, left: "abcde"),
         (start: 5, end: 5, left: "abcde"),
@@ -570,10 +565,9 @@ test "a list ends what lies in a range and what is not to be kept, and those alo
             .collect(heap)?
         assert(numbers.iter().map(|it| **it).collect(heap)? == expected)
     }
-    Ok(())
 }
 
-test "a list is filled anew in the memory it has" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a list is filled anew in the memory it has" fn(heap: Heap) {
     mut list = Vec.from(heap, [1_u32, 2, 3, 4, 5])?
     assert(list.first() == Some(&1))
     let room = list.room
@@ -590,5 +584,4 @@ test "a list is filled anew in the memory it has" fn(heap: Heap) -> Result<(), O
     list.refill(0, 1)?
     assert(list.is_empty())
     assert(list.first() is None)
-    Ok(())
 }

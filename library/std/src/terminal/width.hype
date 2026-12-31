@@ -37,7 +37,7 @@ export fn cells_of(c: char) -> usize {
     if low < RUNS.len() && RUNS[low].first <= c { usize.from(RUNS[low].cells) } else { 1 }
 }
 
-test "a width is the first rule that holds" {
+test "a width is the first rule that holds" fn() {
     let cases = [
         (c: 'a', cells: 1_usize),
         (c: '~', cells: 1),
@@ -84,13 +84,13 @@ test "a width is the first rule that holds" {
     }
 }
 
-test "a text takes the cells of its characters" {
+test "a text takes the cells of its characters" fn() {
     assert(cells("") == 0)
     // 1 + 2, and a mark over the `a`.
     assert(cells("a\u{301}日") == 3)
 }
 
-test "the table is in order" {
+test "the table is in order" fn() {
     assert(RUNS[0].first == '\u{300}')
     for at in 0..RUNS.len() {
         assert(RUNS[at].first <= RUNS[at].last)

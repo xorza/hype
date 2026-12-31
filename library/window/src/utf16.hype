@@ -38,7 +38,7 @@ fn units_of(byte: u8) -> usize {
     if byte & 0xc0 == 0x80 { 0 } else if byte < 0xf0 { 1 } else { 2 }
 }
 
-test "a place in units is one in bytes" {
+test "a place in units is one in bytes" fn() {
     // `a`, `é`, an emoji and `b`: 1, 2, 4 and 1 bytes, 1, 1, 2 and 1 units.
     let text = "aé😀b"
     for (units:, bytes:) in &[
@@ -55,7 +55,7 @@ test "a place in units is one in bytes" {
     assert(bytes_before(text, 9) == 8)
 }
 
-test "a character is one unit or two" {
+test "a character is one unit or two" fn() {
     assert(character(0x61, 0) == Some('a'))
     assert(character(0xd83d, 0xde00) == Some('😀'))
     // Half of one.

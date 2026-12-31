@@ -33,7 +33,7 @@ fn len_with(
     Ok(code.here())
 }
 
-test "a branch is as short as it reaches" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a branch is as short as it reaches" fn(heap: Heap) {
     let holds = Some(Cond.G)
     // What is between and a return, and 2 bytes of a branch, or 5 and 6.
     for (cond:, between:, is_back:, len:) in &[
@@ -51,10 +51,9 @@ test "a branch is as short as it reaches" fn(heap: Heap) -> Result<(), OutOfMemo
     ] {
         assert(len_with(heap, *cond, *between, *is_back)? == *len)
     }
-    Ok(())
 }
 
-test "a branch that grows has the next one grow" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a branch that grows has the next one grow" fn(heap: Heap) {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
     let (first:, second:) = (first: code.label()?, second: code.label()?)
@@ -71,10 +70,9 @@ test "a branch that grows has the next one grow" fn(heap: Heap) -> Result<(), Ou
     assert(code.here() == 6 + 124 + 6 + 128)
     assert(&code.bytes[..6] == &[0x0f, 0x84, 131, 0, 0, 0])
     assert(&code.bytes[130..136] == &[0x0f, 0x80, 128, 0, 0, 0])
-    Ok(())
 }
 
-test "what was held is held where it is now" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what was held is held where it is now" fn(heap: Heap) {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
     let row = |source: usize| CodePlace(call: None, source:)
@@ -125,12 +123,9 @@ test "what was held is held where it is now" fn(heap: Heap) -> Result<(), OutOfM
         assert(code.rows.list[nth].at == rows[nth].at)
         assert(code.rows.list[nth].place.source == rows[nth].source)
     }
-    Ok(())
 }
 
-test "what fills up before a loop is as long as the branches before it leave" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "what fills up before a loop is as long as the branches before it leave" fn(heap: Heap) {
     // A branch and `before` bytes are written before the loop, and the branch becomes 4 bytes shorter.
     for (before:, written:, len:) in &[
         (before: 10_usize, written: 16_usize, len: 16_usize),
@@ -151,5 +146,4 @@ test "what fills up before a loop is as long as the branches before it leave" fn
         assert(code.here() == *len)
         assert(code.bytes[1] == u8.from(*len - 2))
     }
-    Ok(())
 }

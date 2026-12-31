@@ -765,14 +765,8 @@ fn standing(workspaces: &Vec<WorkspaceNode>, workspace: Option<usize>) -> Standi
     }
 }
 
-test "a manifest is read once, also to find the member that is `core`" fn{
-    Clock,
-    Env,
-    Out,
-    Processes,
-}(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a manifest is read once, also to find the member that is `core`"
+fn{Clock, Env, Out, Processes}(heap: Heap) {
     // `core` is read again, as a package, where it is not asked for.
     for (last:, folder:, core: core_folder, opened_count:) in &[
         (last: "Package(name: \"mona.d\")", folder: "w", core: None, opened_count: 4_usize),
@@ -811,5 +805,4 @@ test "a manifest is read once, also to find the member that is `core`" fn{
         }
         assert(files.opened_count(MANIFEST_FILE) == *opened_count)
     }
-    Ok(())
 }

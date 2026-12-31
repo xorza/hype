@@ -1476,7 +1476,7 @@ fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
         program.build(asked);
         fs::metadata(program.executable(*HOST)).unwrap().len()
     };
-    let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
+    let test = "test \"a test\" fn() { assert(\"one\" == \"two\") }\n";
     assert_eq!(len("none", ""), len("some", test));
 }
 

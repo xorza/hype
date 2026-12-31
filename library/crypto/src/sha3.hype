@@ -202,7 +202,7 @@ export fn sum512(data: &[u8]) -> Array<u8, 64> {
     sum
 }
 
-test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new224(),
@@ -213,10 +213,10 @@ test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) -> Resul
             all: "c3e220287bbbe4f55a033bf4025357172b04bb8082b2efd2e8a9cfe1",
             hmacs: "d504ce9d3ce2b2840434de7e089ad7682165ae5b246b5f6fab7f229c",
         ),
-    )
+    )?
 }
 
-test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new256(),
@@ -227,10 +227,10 @@ test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) -> Resul
             all: "8d5115b9f924b82804f0e5f484c1d89a5b4e94ff6459703f2995d140e24083a3",
             hmacs: "b3b119649f9b42434158ba88baaaf63b428dcd9e3f9bd0171863993aaa7ff843",
         ),
-    )
+    )?
 }
 
-test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new384(),
@@ -246,10 +246,10 @@ test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) -> Resul
             hmacs:
                 "3215303309ecf81d275a1a86175d16edf38784d1241ff7f4d9d45f371ef556c8d2ddd3b831b674877db0a5bdd4773380",
         ),
-    )
+    )?
 }
 
-test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) {
     hold(
         heap,
         Digest.new512(),
@@ -265,10 +265,10 @@ test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) -> Resul
             hmacs:
                 "85836b45c0dc43f50deee8131710f07512ae30e0d69b32dabc009c6f377d30abb6edf6c09eb4e778ea7ee31ef8d7e524e1f89fd9be36ea58b33ddd0f8274b2ce",
         ),
-    )
+    )?
 }
 
-test "a text cut in two has the sum of the whole" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a text cut in two has the sum of the whole" fn(heap: Heap) {
     let text = pattern(heap, 300)?
     for len in 0..=300_usize {
         let whole = sum256(&text[..len])
@@ -283,10 +283,9 @@ test "a text cut in two has the sum of the whole" fn(heap: Heap) -> Result<(), O
             }
         }
     }
-    Ok(())
 }
 
-bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) -> Result<(), OutOfMemory> {
+bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
     let text = Vec.filled(heap, 16_384, 1_u8)?
-    bench.move().run(|| sum256(&text))
+    bench.move().run(|| sum256(&text))?
 }

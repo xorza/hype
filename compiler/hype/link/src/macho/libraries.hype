@@ -42,9 +42,7 @@ impl Libraries {
     }
 }
 
-test "an executable loads as many libraries as an import can number" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "an executable loads as many libraries as an import can number" fn(heap: Heap) {
     mut object = Object.new(heap)
     // The system's library is the first, so 239 others fit, and it is no other where an import names it.
     for nth in 0..239_u32 {
@@ -62,5 +60,4 @@ test "an executable loads as many libraries as an import can number" fn(
     libraries.drop()
     object.add_import("f", "/lib/239.dylib")?.drop()
     assert(Libraries.new(heap, &object) is Err(.TooLarge))
-    Ok(())
 }

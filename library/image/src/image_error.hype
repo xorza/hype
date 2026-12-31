@@ -101,7 +101,7 @@ impl From<OutOfMemory> for UnwritableError {
     }
 }
 
-test "each error of a picture is told in words" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "each error of a picture is told in words" fn(heap: Heap) {
     assert(String.from(heap, ImageError.NotThisFormat)?.as_str() == "not a file of this format")
     assert(
         String.from(heap, ImageError.Malformed(33))?.as_str() ==
@@ -116,5 +116,4 @@ test "each error of a picture is told in words" fn(heap: Heap) -> Result<(), Out
             "a JPEG of two or four colors is not supported",
     )
     assert(String.from(heap, UnwritableError.HasAlpha)?.as_str() == "the format has no alpha")
-    Ok(())
 }

@@ -191,7 +191,7 @@ pub fn folded(heap: Heap, whole: &Str) -> Result<String, OutOfMemory> {
     Ok(short.move())
 }
 
-test "a path is folded to its shortest" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a path is folded to its shortest" fn(heap: Heap) {
     let paths = [
         (path: "", short: ""),
         (path: ".", short: ""),
@@ -208,5 +208,4 @@ test "a path is folded to its shortest" fn(heap: Heap) -> Result<(), OutOfMemory
     for one in &paths {
         assert(folded(heap, one.path)?.as_str() == one.short)
     }
-    Ok(())
 }

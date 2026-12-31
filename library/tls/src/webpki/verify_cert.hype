@@ -552,9 +552,8 @@ fn chain(
     Ok((authorities: authorities.move(), server: server.move()))
 }
 
-test "a certificate is valid from the start of its first second through the end of its last" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a certificate is valid from the start of its first second through the end of its last"
+fn(heap: Heap) {
     let party = Party.new(heap, "server", 1)?
     let params = Params(
         extensions: &[],
@@ -571,10 +570,9 @@ test "a certificate is valid from the start of its first second through the end 
     assert(at(end_s, 0) is Ok(_))
     assert(at(end_s, 999_999_999) is Ok(_))
     assert(at(end_s + 1, 0) is Err(.CertExpired(..)))
-    Ok(())
 }
 
-test "work without end is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "work without end is refused" fn(heap: Heap) {
     let root = Party.new(heap, "Bogus Subject", 1)?
     let trusted = authority(heap, &root, &root)?
 
@@ -593,12 +591,9 @@ test "work without end is refused" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let budget = Budget(signatures: 100, build_chain_calls: 2000, name_constraint_comparisons: 0)
     let error = error_of(found(heap, &server, &authorities, &untrusted, &[], budget.move()))
     assert(error == .MaximumPathBuildCallsExceeded)
-    Ok(())
 }
 
-test "a path has six authorities at most between the one trusted and a server" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a path has six authorities at most between the one trusted and a server" fn(heap: Heap) {
     let root = Party.new(heap, "Root", 1)?
     let trusted = authority(heap, &root, &root)?
     for count in 0..=6_u8 {
@@ -614,12 +609,9 @@ test "a path has six authorities at most between the one trusted and a server" f
     let (authorities:, server:) = chain(heap, &root, 7, false)?
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], Budget.new()))
     assert(error == .MaximumPathDepthExceeded)
-    Ok(())
 }
 
-test "a comparison of names counts for the certificates of the path alone" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a comparison of names counts for the certificates of the path alone" fn(heap: Heap) {
     let root = Party.new(heap, "Constrained Root", 1)?
     let com = tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x82, &[".com".as_bytes()])?])?
     let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[&com])?
@@ -646,12 +638,9 @@ test "a comparison of names counts for the certificates of the path alone" fn(
     assert(path.as_slice() == &[4])
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], budget(2)))
     assert(error == .MaximumNameConstraintComparisonsExceeded)
-    Ok(())
 }
 
-test "a key that is distrusted ends each path through it" fn(
-    heap: Heap,
-) -> Result<(), OutOfMemory> {
+test "a key that is distrusted ends each path through it" fn(heap: Heap) {
     let root = Party.new(heap, "Root", 1)?
     let issuing = Party.new(heap, "Issuing Intermediate", 2)?
     let intermediate = Party.new(heap, "Intermediate", 3)?
@@ -689,5 +678,4 @@ test "a key that is distrusted ends each path through it" fn(
     )?
     assert(path_without(&issuing, &crossed) is Ok(path) && path.as_slice() == &[2])
     assert(error_of(path_without(&intermediate, &crossed)) == .CertDistrusted)
-    Ok(())
 }

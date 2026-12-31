@@ -734,7 +734,7 @@ impl Node {
     }
 }
 
-test "a node is read back as it was written" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a node is read back as it was written" fn(heap: Heap) {
     let token = TokenId.new(4)
     let list = NodeList.of(Run.new(7, 9))
     let cases = [
@@ -774,5 +774,4 @@ test "a node is read back as it was written" fn(heap: Heap) -> Result<(), OutOfM
         assert(words.len() == *count)
         assert(Node.read(node.kind(), &words) == *node)
     }
-    Ok(())
 }

@@ -317,7 +317,7 @@ fn put_digits(value: u64, count: u32, out: &mut Writer) {
     out.write("${value}")
 }
 
-test "each day of the calendar follows the one before it" {
+test "each day of the calendar follows the one before it" fn() {
     // 800 years, twice what it takes to come again, across the years 0 and 1970.
     mut date = Date.new(-10, 1, 1) else { panic("a day") }
     mut days = date.time().unix_s() / S_PER_DAY
@@ -342,7 +342,7 @@ test "each day of the calendar follows the one before it" {
     }
 }
 
-test "a date and its text" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "a date and its text" fn(heap: Heap) {
     for (s:, ns:, text:) in &[
         (s: 0_i64, ns: 0_u32, text: "1970-01-01T00:00:00Z"),
         (s: -1, ns: 999_999_999, text: "1969-12-31T23:59:59.999999999Z"),
@@ -365,10 +365,9 @@ test "a date and its text" fn(heap: Heap) -> Result<(), OutOfMemory> {
     assert(Date.parse("2000-02-29T00:00:00.250Z") == Date.parse("2000-02-29T00:00:00.25Z"))
     let start = Date.new(2000, 2, 29) else { panic("a day") }
     assert(Date.parse("2000-02-29T00:00:00.000Z") == Ok(start))
-    Ok(())
 }
 
-test "the first and the last date are those of a time" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "the first and the last date are those of a time" fn(heap: Heap) {
     for (s:, text:, past:) in &[
         (s: LEAST_S, text: "-292277022657-01-27T08:29:52Z", past: "-292277022657-01-27T08:29:51Z"),
         (s: MOST_S, text: "+292277026596-12-04T15:30:07Z", past: "+292277026596-12-04T15:30:08Z"),
@@ -387,10 +386,9 @@ test "the first and the last date are those of a time" fn(heap: Heap) -> Result<
     assert(last.at(23, 59, 59) is None)
     assert(Date.new(292_277_026_596, 12, 5) is None)
     assert(Date.new(292_277_026_597, 1, 1) is None)
-    Ok(())
 }
 
-test "the days of the week follow one another, before 1970 too" {
+test "the days of the week follow one another, before 1970 too" fn() {
     for (year:, month:, day:, weekday:) in &[
         (year: 1970_i64, month: 1_u8, day: 1_u8, weekday: Weekday.Thursday),
         (year: 1969, month: 12, day: 31, weekday: .Wednesday),
@@ -412,14 +410,14 @@ test "the days of the week follow one another, before 1970 too" {
     }
 }
 
-test "of two dates the later is more" {
+test "of two dates the later is more" fn() {
     let of = |text: &Str| Date.parse(text) catch _ { panic("${text}") }
     assert(of("-000001-12-31T00:00:00Z") < of("0000-01-01T00:00:00Z"))
     assert(of("2025-12-31T23:59:59Z") < of("2026-01-01T00:00:00Z"))
     assert(of("2026-01-01T00:00:00Z") < of("2026-01-01T00:00:00.1Z"))
 }
 
-test "what is no date" fn(heap: Heap) -> Result<(), OutOfMemory> {
+test "what is no date" fn(heap: Heap) {
     assert(Date.new(2026, 0, 1) is None)
     assert(Date.new(2026, 13, 1) is None)
     assert(Date.new(2026, 1, 0) is None)
@@ -456,5 +454,4 @@ test "what is no date" fn(heap: Heap) -> Result<(), OutOfMemory> {
         assert(Date.parse(*text) == Err(DateError()))
     }
     assert(String.from(heap, "${DateError()}")?.as_str() == "not a date")
-    Ok(())
 }
