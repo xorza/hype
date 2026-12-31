@@ -1,4 +1,4 @@
 #pragma once
 #include "sema/borrowck/loans.h"
 
-void check_kept_pointers(Loans *loans);
+void check_kept_pointers(const Loans *loans);

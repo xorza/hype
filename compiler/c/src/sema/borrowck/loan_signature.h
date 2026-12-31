@@ -1,5 +1,8 @@
 #pragma once
 #include "sema/borrowck/loans.h"
+#include "sema/borrowck/search.h"
 
-void check_signature(Loans *loans);
-const ClosureTie *given_ties(Loans *loans);
+// Has each region outlive what the signature says that it does.
+void promise(Loans *loans);
+void check_signature(const Loans *loans, Search *found, Search *known);
+const ClosureTie *given_ties(const Loans *loans, Search *found);

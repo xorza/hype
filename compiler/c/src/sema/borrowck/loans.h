@@ -25,12 +25,10 @@ struct Constraint {
 // Edges run from a reference to every place that may keep it. An invariant
 // position also carries writes back from the destination to the source.
 struct Lifetime {
+    // Its place among all of the body.
+    size_t id;
     Constraint *first, *last;
     Constraint *guarantees;
-    // The last search of the body and the last of the signature's promises that met it.
-    size_t visited, known;
-    const Instruction *blame;
-    Lifetime *next, *via;
     size_t slot, position;
 };
 
@@ -82,6 +80,8 @@ typedef struct {
     Lifetime *region;
 } ParamRegion;
 
+// The regions of a body and what each has to outlive. It is whole before anything is asked of it:
+// what checks the body takes it as `const`.
 typedef struct {
     // What outlives the check lies in `arena`, types among it, and all that it works on in the
     // other.
@@ -91,23 +91,28 @@ typedef struct {
     Region *regions;
     Syntax *syntax;
     Lifetime constant;
-    const Instruction *at;
     Loan *first, **tail;
     ParamRegion *params;
     size_t param_count;
-    size_t searches;
+    size_t region_count;
 } Loans;
 
 void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Instruction *at);
 void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const Instruction *at);
-Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position);
-Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position);
+// The region at `position` of a place, for what `at` does with it: those that the type of a field
+// makes one are related by that.
+Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position,
+                         const Instruction *at);
+Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position, const Instruction *at);
+// The same of a body whose regions are all related.
+const Lifetime *place_region(const Loans *loans, size_t slot, const Projection *field,
+                             size_t position);
+const Lifetime *argument_region(const Loans *loans, Operand arg, size_t position);
 Lifetime *new_lifetimes(Loans *loans, size_t count);
 // What `arguments` says of its regions, kept in `kept` for each that asks: `at` is told where one
 // of its bounds is met for one reference alone.
 const SameRegions *kept_same(Loans *loans, const SameRegions **kept, Generics arguments,
                              const Instruction *at);
-size_t reach(Loans *loans, Lifetime *start, const bool *through);
 
 typedef struct ClosureUse ClosureUse;
 struct ClosureUse {

@@ -65,6 +65,7 @@ add_library(compiler OBJECT
     src/sema/borrowck/loan_withs.c
     src/sema/borrowck/loans.c
     src/sema/borrowck/same_regions.c
+    src/sema/borrowck/search.c
     src/sema/check/array.c
     src/sema/check/call.c
     src/sema/check/choose.c

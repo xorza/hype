@@ -1,6 +1,7 @@
 #include "loan_withs.h"
 #include "base/arena.h"
 #include "loans.h"
+#include "search.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
@@ -36,7 +37,8 @@ struct Outside {
 };
 
 typedef struct {
-    Loans *loans;
+    const Loans *loans;
+    Search *search;
     Outside *outside;
     ClosureUse *found, *told;
 } Withs;
@@ -72,7 +74,7 @@ static void remember(Withs *w, const Trait *effect, Call call) {
 }
 
 static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t start, size_t end) {
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     if (permitted(loans->function, effect)) {
         return;
     }
@@ -88,7 +90,7 @@ static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t s
             if (h->region == SIZE_MAX) {
                 call.parameter = true;
             } else if (h->region == h->of) {
-                through(w, &call, argument_lifetime(loans, arg, h->region));
+                through(w, &call, argument_region(loans, arg, h->region));
             }
         }
     }
@@ -96,7 +98,7 @@ static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t s
 }
 
 static void installed(Withs *w, const Installed *i) {
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     if (!i->binding->slot) {
         return;
     }
@@ -138,7 +140,7 @@ static void direct(Withs *w, const Instruction *i) {
 }
 
 static bool given_to_closure(Withs *w, const Instruction *taken, size_t position, Call *call) {
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     bool called = false;
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
         const Instruction *i = b->last;
@@ -147,13 +149,12 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
             continue;
         }
         called = true;
-        loans->at = i;
         size_t offset = position;
         for (size_t j = 1; j < i->arg_count; j++) {
             const Operand arg = i->args[j];
             const size_t count = region_count(arg.type);
             if (offset < count) {
-                through(w, call, argument_lifetime(loans, arg, offset));
+                through(w, call, argument_region(loans, arg, offset));
                 break;
             }
             offset -= count;
@@ -165,7 +166,6 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
 
     // A parameter supplied by a type argument shares a region with the writer.
     // Every other argument is chosen independently by the caller.
-    loans->at = taken;
     const Type type = taken->type;
     const Function *signature = function_inside(type);
     assert(signature);
@@ -173,7 +173,7 @@ static bool given_to_closure(Withs *w, const Instruction *taken, size_t position
     for (size_t j = 0; j < signature->given_count; j++) {
         if (signature->given[j] == given) {
             const size_t index = given_start(type) + j;
-            through(w, call, place_lifetime(loans, taken->dest, taken->field, index));
+            through(w, call, place_region(loans, taken->dest, taken->field, index));
             return true;
         }
     }
@@ -197,7 +197,7 @@ static void needs_declaration(Withs *w, const ClosureUse *use) {
     if (recorded(w, &w->told, *use)) {
         return;
     }
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     const char *start =
         combine(loans->arena, "the `fn` type of this closure does not declare `dyn ",
                 use->effect->item->name, "`, and what `");
@@ -214,15 +214,14 @@ static void closure(Withs *w, const Instruction *i) {
     if (!is_closure(type)) {
         return;
     }
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     const Function *f = named_record(type)->closure;
     for (const ClosureUse *use = closure_facts(f)->asks; use; use = use->next) {
         Call call = {.at = use->at};
-        loans->at = i;
         if (use->kind == ASK_PARAMETER) {
             call.parameter = true;
         } else if (made && use->kind == ASK_CAPTURE) {
-            through(w, &call, place_lifetime(loans, i->dest, i->field, use->position));
+            through(w, &call, place_region(loans, i->dest, i->field, use->position));
         } else if (!made && use->kind == ASK_GIVEN &&
                    !given_to_closure(w, i, use->position, &call)) {
             needs_declaration(w, use);
@@ -271,11 +270,11 @@ static void found(Withs *w, const Outside *outside, const Call *call, ClosureUse
     diagnose(w->loans->syntax, (Problem){.span = span_of(call->at), .text = message});
 }
 
-static void trace(Withs *w, const Outside *o, Lifetime *from, ClosureUse use) {
-    const size_t search = reach(w->loans, from, o->holders);
+static void trace(Withs *w, const Outside *o, const Lifetime *from, ClosureUse use) {
+    reach(w->search, from, o->holders);
     for (const Call *call = o->calls; call; call = call->next) {
         for (const Via *v = call->via; v; v = v->next) {
-            if (v->region->visited == search) {
+            if (has_met(w->search, v->region)) {
                 found(w, o, call, use);
                 break;
             }
@@ -284,7 +283,7 @@ static void trace(Withs *w, const Outside *o, Lifetime *from, ClosureUse use) {
 }
 
 static void inputs(Withs *w, const Outside *o) {
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     const Function *f = loans->function;
     size_t before = 0;
     for (size_t j = 0; j < f->arity - f->effects.passed; j++) {
@@ -314,7 +313,7 @@ static void inputs(Withs *w, const Outside *o) {
 }
 
 static void through_parameters(Withs *w, const Outside *o) {
-    Loans *loans = w->loans;
+    const Loans *loans = w->loans;
     const Function *f = loans->function;
     const ClosureUse param = {.kind = ASK_PARAMETER};
     for (Loan *loan = loans->first; loan; loan = loan->next) {
@@ -336,10 +335,9 @@ static void through_parameters(Withs *w, const Outside *o) {
                 !holds_written(f, i->args[0].type)) {
                 continue;
             }
-            loans->at = i;
             const size_t count = region_count(i->type);
             for (size_t j = 0; j < count; ++j) {
-                Lifetime *hidden = place_lifetime(loans, i->dest, i->field, j);
+                const Lifetime *hidden = place_region(loans, i->dest, i->field, j);
                 if (hidden && hidden != &loans->constant) {
                     trace(w, o, hidden, param);
                 }
@@ -353,12 +351,11 @@ static void through_parameters(Withs *w, const Outside *o) {
     }
 }
 
-const ClosureUse *check_withs(Loans *loans) {
+const ClosureUse *check_withs(const Loans *loans, Search *search) {
     const Function *f = loans->function;
-    Withs w = {.loans = loans};
+    Withs w = {.loans = loans, .search = search};
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            loans->at = i;
             if (i->kind == INVOKE) {
                 direct(&w, i);
             } else if ((i->kind == ASSEMBLE || i->kind == ERASE_TYPE) && i->dest != SIZE_MAX) {

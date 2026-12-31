@@ -143,7 +143,7 @@ static bool makes_pointers(const Mir *mir) {
 }
 
 // What a call is given is its own to let go of, and what it gives back is not known.
-void check_kept_pointers(Loans *loans) {
+void check_kept_pointers(const Loans *loans) {
     const Mir *mir = loans->function->mir;
     if (!makes_pointers(mir)) {
         return;

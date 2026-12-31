@@ -117,7 +117,7 @@ static void relate_declared(InstanceRegions instance, Type pattern, Operand oper
         const SourceRegion source =
             mapped_region(loans->scratch, declared_region(pattern, operand.type, j), args);
         const RegionInfo info = region_info(operand.type, j);
-        Lifetime *own = argument_lifetime(loans, operand, j);
+        Lifetime *own = argument_lifetime(loans, operand, j, instance.call);
         if (!source.parameter && source.position != SIZE_MAX) {
             if (info.hides && (side == OUTPUT || info.invariant)) {
                 hidden_arguments(instance, own, side);
@@ -164,13 +164,13 @@ static void indirect(Loans *loans, const Instruction *call, const Function *f) {
     for (size_t i = 0; i < f->given_count; ++i) {
         const RegionPart in = signature_part(f, f->given[i]);
         const Type type = in.nth ? f->params[in.nth - 1].type : f->result;
-        Lifetime *kept = argument_lifetime(loans, called, start + i);
+        Lifetime *kept = argument_lifetime(loans, called, start + i, call);
         const bool invariant = region_info(type, in.position).invariant;
         if (in.nth) {
             const Operand arg = call->args[in.nth];
-            relate(loans, argument_lifetime(loans, arg, in.position), kept, invariant, call);
+            relate(loans, argument_lifetime(loans, arg, in.position, call), kept, invariant, call);
         } else {
-            Lifetime *out = place_lifetime(loans, call->dest, call->field, in.position);
+            Lifetime *out = place_lifetime(loans, call->dest, call->field, in.position, call);
             relate(loans, kept, out, invariant, call);
         }
     }
@@ -202,7 +202,7 @@ Tie source_tie(const Binding *source, Type declared, Type type, size_t position,
 
 static void relate_sources(Loans *loans, const Instruction *call, const Function *f,
                            size_t position) {
-    Lifetime *into = place_lifetime(loans, call->dest, call->field, position);
+    Lifetime *into = place_lifetime(loans, call->dest, call->field, position, call);
     const RegionInfo result = region_info(f->result, position);
     const size_t start = call_by_value(call) ? 1U : 0U;
     for (size_t i = 0; i < f->arity; ++i) {
@@ -219,7 +219,7 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
         for (size_t j = 0; j < count; ++j) {
             const Tie tie = source_tie(b, declared, arg.type, j, result);
             if (tie != TIE_NONE) {
-                relate(loans, argument_lifetime(loans, arg, j), into, tie == TIE_SAME, call);
+                relate(loans, argument_lifetime(loans, arg, j, call), into, tie == TIE_SAME, call);
             }
         }
         if (reference(arg.type) && b->source == BORROW_PARAM) {

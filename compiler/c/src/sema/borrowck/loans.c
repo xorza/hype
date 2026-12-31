@@ -7,6 +7,7 @@
 #include "loan_signature.h"
 #include "loan_withs.h"
 #include "same_regions.h"
+#include "search.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/constants.h"
 #include "sema/mir/mir.h"
@@ -22,7 +23,7 @@
 Lifetime *new_lifetimes(Loans *loans, size_t count) {
     Lifetime *values = NEW(loans->scratch, Lifetime, count);
     for (size_t i = 0; i < count; ++i) {
-        values[i] = (Lifetime){.slot = SIZE_MAX, .position = i};
+        values[i] = (Lifetime){.id = loans->region_count++, .slot = SIZE_MAX, .position = i};
     }
     return values;
 }
@@ -59,27 +60,31 @@ void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const 
     }
 }
 
-Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position) {
+// The regions of what holds the place that the last step of `field` leads to, by one of the place.
+static SourceRegion outward(const Loans *loans, const Projection *field, size_t position) {
+    if (field->kind == FIELD_PATH) {
+        return field_regions(loans->scratch, field->container, field->step.member, position);
+    }
+    const bool lent = field->kind == DEREF_PATH && !pointer(field->container);
+    return (SourceRegion){.position = position + (lent ? 1U : 0U)};
+}
+
+Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position,
+                         const Instruction *at) {
+    for (; field && slot != SIZE_MAX && position != SIZE_MAX; field = field->parent) {
+        const SourceRegion of = outward(loans, field, position);
+        position = of.position;
+        if (of.next) {
+            Lifetime *first = place_lifetime(loans, slot, field->parent, position, at);
+            for (const SourceRegion *p = of.next; p; p = p->next) {
+                Lifetime *other = place_lifetime(loans, slot, field->parent, p->position, at);
+                relate(loans, first, other, true, at);
+            }
+            return first;
+        }
+    }
     if (slot == SIZE_MAX) {
         return NULL;
-    }
-    while (field && position != SIZE_MAX) {
-        if (field->kind == FIELD_PATH) {
-            const SourceRegion of =
-                field_regions(loans->scratch, field->container, field->step.member, position);
-            position = of.position;
-            if (of.next) {
-                Lifetime *first = place_lifetime(loans, slot, field->parent, position);
-                for (const SourceRegion *p = of.next; p; p = p->next) {
-                    Lifetime *other = place_lifetime(loans, slot, field->parent, p->position);
-                    relate(loans, first, other, true, loans->at);
-                }
-                return first;
-            }
-        } else if (field->kind == DEREF_PATH && !pointer(field->container)) {
-            ++position;
-        }
-        field = field->parent;
     }
     if (position == SIZE_MAX) {
         return &loans->constant;
@@ -88,41 +93,30 @@ Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, siz
     assert(position < owner->count);
     return &owner->regions[position];
 }
+Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position, const Instruction *at) {
+    return place_lifetime(loans, arg.slot, arg.field, position, at);
+}
 
-Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position) {
-    return place_lifetime(loans, arg.slot, arg.field, position);
+const Lifetime *place_region(const Loans *loans, size_t slot, const Projection *field,
+                             size_t position) {
+    if (slot == SIZE_MAX) {
+        return NULL;
+    }
+    for (; field && position != SIZE_MAX; field = field->parent) {
+        position = outward(loans, field, position).position;
+    }
+    if (position == SIZE_MAX) {
+        return &loans->constant;
+    }
+    assert(position < loans->locals[slot].count);
+    return &loans->locals[slot].regions[position];
+}
+const Lifetime *argument_region(const Loans *loans, Operand arg, size_t position) {
+    return place_region(loans, arg.slot, arg.field, position);
 }
 
 static Lifetime *dest(Loans *loans, const Instruction *i, size_t position) {
-    return place_lifetime(loans, i->dest, i->field, position);
-}
-
-// The number of the search, which each region it met keeps until the next one meets it. A shortest
-// path gives the last assignment responsible for each extended borrow.
-size_t reach(Loans *loans, Lifetime *start, const bool *through) {
-    const size_t search = ++loans->searches;
-    Lifetime *tail = start;
-    start->via = NULL;
-    start->blame = NULL;
-    start->visited = search;
-    start->next = NULL;
-    for (Lifetime *p = start; p; p = p->next) {
-        if (through && p->slot != SIZE_MAX && !through[p->slot]) {
-            continue;
-        }
-        for (const Constraint *link = p->first; link; link = link->next) {
-            Lifetime *to = link->shorter;
-            if (to->visited != search) {
-                to->visited = search;
-                to->blame = link->at;
-                to->via = p;
-                to->next = NULL;
-                tail->next = to;
-                tail = to;
-            }
-        }
-    }
-    return search;
+    return place_lifetime(loans, i->dest, i->field, position, i);
 }
 
 static void borrow_place(Loans *loans, Point *point) {
@@ -142,7 +136,8 @@ static void borrow_place(Loans *loans, Point *point) {
         }
     }
     Loan *loan = NEW(loans->scratch, Loan, 1);
-    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point, .field = field};
+    *loan = (Loan){
+        .lifetime = {.id = loans->region_count++, .slot = SIZE_MAX}, .made = point, .field = field};
     *loans->tail = loan;
     loans->tail = &loan->next;
     if (i->kind == ADDRESS && i->data.address.is_reserved) {
@@ -151,11 +146,11 @@ static void borrow_place(Loans *loans, Point *point) {
     add_constraint(loans, &loan->lifetime, dest(loans, i, 0), i);
     const size_t count = region_count(arg.type);
     for (size_t j = 0; j < count; ++j) {
-        add_constraint(loans, argument_lifetime(loans, arg, j), &loan->lifetime, i);
+        add_constraint(loans, argument_lifetime(loans, arg, j, i), &loan->lifetime, i);
     }
     for (const Projection *p = field; p; p = p->parent) {
         if (p->kind == DEREF_PATH) {
-            Lifetime *through = place_lifetime(loans, arg.slot, p->parent, 0);
+            Lifetime *through = place_lifetime(loans, arg.slot, p->parent, 0, i);
             add_constraint(loans, through, &loan->lifetime, i);
             if (p->container.kind == SHARED_REF) {
                 break;
@@ -180,7 +175,8 @@ static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
     const size_t offset = borrowed ? 1U : 0U;
     for (size_t j = 0; j < count; ++j) {
         const bool invariant = mutable_borrow || region_info(arg.type, j).invariant;
-        relate(loans, argument_lifetime(loans, arg, j), dest(loans, i, offset + j), invariant, i);
+        relate(loans, argument_lifetime(loans, arg, j, i), dest(loans, i, offset + j), invariant,
+               i);
     }
 }
 
@@ -202,7 +198,7 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
             continue;
         }
         const bool invariant = region_info(i->args[0].type, next).invariant;
-        relate(loans, argument_lifetime(loans, i->args[0], next), into, invariant, i);
+        relate(loans, argument_lifetime(loans, i->args[0], next, i), into, invariant, i);
         ++next;
     }
     assert(next == region_count(i->args[0].type));
@@ -245,7 +241,7 @@ static void join_made(Loans *loans, const Instruction *i) {
 static Lifetime *erased_region(Loans *loans, const Instruction *i, ArgumentRegion r) {
     if (!r.argument) {
         const Operand from = i->args[0];
-        return argument_lifetime(loans, from, part_start(from.type, 0) + r.position);
+        return argument_lifetime(loans, from, part_start(from.type, 0) + r.position, i);
     }
     const size_t object = part_start(i->type, 0);
     const size_t start = part_start(*element_of(i->type), r.argument - 1);
@@ -276,9 +272,9 @@ static void field_values(Loans *loans, const Instruction *i) {
                 .container = type,
                 .step.member =
                     record_if_any(type) ? &record_of(type)->members[first_member(i) + n] : NULL};
-            Lifetime *into =
-                record_if_any(type) ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
-            relate(loans, argument_lifetime(loans, arg, j), into,
+            Lifetime *into = record_if_any(type) ? place_lifetime(loans, i->dest, &part, j, i)
+                                                 : dest(loans, i, j);
+            relate(loans, argument_lifetime(loans, arg, j, i), into,
                    region_info(arg.type, j).invariant, i);
         }
     }
@@ -293,7 +289,7 @@ static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegio
         return loans->params[region.position].region;
     }
     if (region.kind == CAPTURED_REGION) {
-        return argument_lifetime(loans, i->args[0], captured + region.position);
+        return argument_lifetime(loans, i->args[0], captured + region.position, i);
     }
     const Function *fn = function_inside(i->type);
     size_t nth = 0;
@@ -353,7 +349,7 @@ static void erase(Loans *loans, Point *point) {
         tie_given(loans, i, named_record(erased)->closure, regions - region_count(erased), given);
     }
     for (size_t k = 0; k < regions; ++k) {
-        Lifetime *from = argument_lifetime(loans, arg, k);
+        Lifetime *from = argument_lifetime(loans, arg, k, i);
         const bool apart = closure || (reference(arg.type) && !k);
         const size_t end = apart && asked > given ? given : asked;
         for (size_t j = owned ? 1U : 0U; j < end; ++j) {
@@ -399,13 +395,13 @@ static void constrain(Loans *loans, Point *point) {
         if (pointer(to) && reference(i->args[0].type)) {
             const size_t count = region_count(to);
             for (size_t j = 0; j < count; ++j) {
-                relate(loans, argument_lifetime(loans, i->args[0], j + 1), dest(loans, i, j),
+                relate(loans, argument_lifetime(loans, i->args[0], j + 1, i), dest(loans, i, j),
                        region_info(to, j).invariant, i);
             }
         } else if (region_count(to) == region_count(i->args[0].type)) {
             flow_value(loans, i, i->args[0]);
         } else if (reference(to) && reference(i->args[0].type)) {
-            add_constraint(loans, argument_lifetime(loans, i->args[0], 0), dest(loans, i, 0), i);
+            add_constraint(loans, argument_lifetime(loans, i->args[0], 0, i), dest(loans, i, 0), i);
         }
     } else if (i->kind == COPY || i->kind == TO_SLICE || i->kind == MAKE_SLICE ||
                i->kind == UPCAST_TYPE || i->kind == REPEAT_VALUE || i->kind == OFFSET) {
@@ -468,7 +464,8 @@ void check_loans(const Flow *paths) {
                    .scratch = paths->scratch,
                    .function = f,
                    .syntax = f->module->syntax,
-                   .constant = {.slot = SIZE_MAX}};
+                   .constant = {.slot = SIZE_MAX},
+                   .region_count = 1};
     loans.tail = &loans.first;
     const size_t before = loans.syntax->error_count;
     prepare(&loans);
@@ -476,14 +473,15 @@ void check_loans(const Flow *paths) {
     for (size_t j = 0; j < f->mir->block_count; ++j) {
         const Region *block = &loans.regions[j];
         for (size_t n = 0; n < block->count; ++n) {
-            loans.at = block->points[n].instruction;
             constrain(&loans, &block->points[n]);
         }
     }
-    const ClosureTie *ties = f->enclosing ? given_ties(&loans) : NULL;
-    check_signature(&loans);
-    const ClosureUse *uses = check_withs(&loans);
-    check_access(&loans);
+    promise(&loans);
+    Search found = new_search(&loans), known = new_search(&loans);
+    const ClosureTie *ties = f->enclosing ? given_ties(&loans, &found) : NULL;
+    check_signature(&loans, &found, &known);
+    const ClosureUse *uses = check_withs(&loans, &found);
+    check_access(&loans, &found);
     check_kept_pointers(&loans);
     if (loans.syntax->error_count != before) {
         f->invalid = true;

@@ -1,6 +1,7 @@
 #include "access.h"
 #include "base/arena.h"
 #include "loans.h"
+#include "search.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/constants.h"
 #include "sema/mir/mir.h"
@@ -219,7 +220,7 @@ static bool through_destructor(const Projection *lent, const Projection *used) {
 }
 
 typedef struct {
-    Loans *loans;
+    const Loans *loans;
     Loan *loan;
     Point *point;
     const Instruction *made;
@@ -318,9 +319,10 @@ static bool check_point(Visit *v) {
            i != v->made;
 }
 
-static void lifetime(Loans *loans, Loan *loan) {
-    reach(loans, &loan->lifetime, NULL);
-    for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
+static void lifetime(const Loans *loans, Search *found, Loan *loan) {
+    reach(found, &loan->lifetime, NULL);
+    const Lifetime *kept = next_met(found, &loan->lifetime);
+    for (const Lifetime *p = kept; p; p = next_met(found, p)) {
         if (p->slot <= loans->function->arity || p == &loans->constant) {
             loan->universal = true;
             if (!p->slot) {
@@ -333,7 +335,7 @@ static void lifetime(Loans *loans, Loan *loan) {
         }
     }
     if (!loan->universal) {
-        for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
+        for (const Lifetime *p = kept; p; p = next_met(found, p)) {
             if (p->slot == SIZE_MAX) {
                 continue;
             }
@@ -364,7 +366,7 @@ static void queue_block(Visit v, const BasicBlock *block, Point **queue, size_t 
     }
 }
 
-void check_access(Loans *loans) {
+void check_access(const Loans *loans, Search *found) {
     if (!loans->first) {
         return;
     }
@@ -373,7 +375,7 @@ void check_access(Loans *loans) {
     Point **queue =
         (Point **)NEW(loans->scratch, Point *, 1 + 2 * loans->function->mir->block_count);
     for (Loan *loan = loans->first; loan; loan = loan->next) {
-        lifetime(loans, loan);
+        lifetime(loans, found, loan);
         Visit v = {.loans = loans, .loan = loan, .made = loan->made->instruction};
         assert(v.made->next);
         if (!arrive(v, loan->made + 1)) {
