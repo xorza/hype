@@ -16,6 +16,7 @@
 #include "sema/resolve/branches.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
+#include "sema/resolve/reflection.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/tuple.h"

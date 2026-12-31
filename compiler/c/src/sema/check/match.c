@@ -11,6 +11,7 @@
 #include "sema/program/ty.h"
 #include "sema/resolve/branches.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/names.h"
 #include "sema/resolve/reflection.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
