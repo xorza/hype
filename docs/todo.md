@@ -59,7 +59,7 @@ force Ok() and Some() return form or return at the end
 std - optional
 ndim arrays
 drop() like move - once in chain and make drops explicit?
-|kind: Kind, size: u64| -> Result<Head, OutOfMemory> { change closure syntax to fn(..)-> ... {}
+
 failed tests write to fs and need git comparison after run, maybe result shoould be in the same file as test
 
 
