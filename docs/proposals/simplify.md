@@ -12,14 +12,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## What a program meets first
 
-24. **One call for the common case.** 12 helpers for files and 4 loops over a child were written by hand.
-   - `Fs.read_text(alloc, path)`, `Fs.read_all(alloc, path)` and `Fs.write_all(path, bytes)`, as Go, Rust and Python have; `Out.print_error(value)`; `map.get_or_make(key, || made())`, which gives a `&mut V`.
-   - `Command(…).output(alloc, bytes_max)?` runs a program to its end and gives how it ended, its output and its errors, as Rust's [`Command::output`](https://doc.rust-lang.org/std/process/struct.Command.html#method.output). One that writes more than `bytes_max` to either is stopped, which is an error of its own. `Child` stays for what serves beside.
-26. **The library has one word for one thing.**
-   - **`Stream` and `Listener` for TCP and Unix**, so `hype.tls` and `hype.http` work over both, as Go's [`net.Conn`](https://pkg.go.dev/net#Conn). `Stream.peer()` gives `Peer.Tcp(Address)` or `Peer.Unix`. What TCP alone has, as `keep_alive`, does nothing over the other, and its documentation says so. The enum `Listener` of `http`, which kept room for this, goes, and `terminal.Stream` is named `StandardStream`, as in Rust's [`termcolor`](https://docs.rs/termcolor/latest/termcolor/struct.StandardStream.html).
-   - **`insert` of `Map` and `OrderedMap` gives nothing, and `replace` the old value**, as 237 of 382 calls drop it. `Set.insert` goes on to say whether the value is new, which 71 of 121 calls read.
-   - **The call that ends a digest or an encoder is `finish`**, the most bytes that a call takes are `bytes_max`, limits are given by value, and a wait that is stopped or late is the one `WaitError`.
-
 ## Documents and decisions
 
 32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
@@ -46,7 +38,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 Two parts are left, 9a and 9b, which share no source file:
 
-- **The library**: L13; 24 and 26 with L14 and L15; then 21 and the rest of 32.
+- **The library**: L15; then 21 and the rest of 32.
 - **The insides of the C compiler**: C9 to C17, which keep what it does.
 
 ## Looked at, and to stay

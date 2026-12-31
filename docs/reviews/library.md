@@ -14,114 +14,24 @@ Each bug says how it is known:
 The library's core is sound: no memory error was found in the collections, no wrong result in the arithmetic, the codecs or the numbers, no way out of a
 folder by an archive, and no request smuggled past `http`. What is wrong stands at the edges.
 
-**The worst is that input from outside can end a program**, as the JSON `1e999` does. Each cause behind the rest has a structure that removes it.
-
-What changes, in short: a reader that failed stays failed, and a shared test feeds every reader broken input. Errors keep what the system said. `core` gets the
-few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window and the
-swapchains of `gpu`.
-
-## 1.1 Input from outside reaches a panic
-
-A panic is right for a mistake of the program. Here the other end chooses it. One was reproduced:
-
-| Input | What ends the program |
-|---|---|
-| the JSON `1e999`, asked for as an `f64` | a `catch` that says it cannot be |
-
-Such bugs share a cause: **no test goes on after an error, and none gives what a reader took to a writer.** Tests turn bits, but each stops
-at the first `Err`.
-
-```
-before                                        after
-bytes ── step ──> Err ── the test ends        bytes ── step ──> Err(why) ── step ──> Err(why), for good
-                                                    └─ Ok(value) ── each writer ──> Ok | Err, never a panic
-```
-
-- **Each package that reads a format has a test `whatever comes`.** It turns bytes and lengths, cuts the input into pieces, goes on for some calls after an error,
-  and gives what was read to each writer. `compress`, `archive` and `image` have one, and the readers in pieces keep an error for good.
-
-## 1.3 An error is dropped where it was understood
-
-The layer that knows why something failed gives one word for several causes, or none. The next layer takes the harmless meaning.
-
-- A rename to another disk is `Other(18)` on Linux and macOS and `Other(17)` on Windows, so no program can answer it by a copy.
-
-And an error that does arrive is hard to show. The example in the log's own documentation, `Log.error("not saved", (path:, why: error))`, does not compile, as no
-error implements `Logged`. Eight others print their code: `NotANumber(at: 0)`.
-
-```
-before                                            after
-rename ── Other(18) | Other(17)                   rename ── IoError.OtherDisk
-```
-
-**One rule for `library/AGENTS.md`**: a caller turns an error into "nothing there" by naming the case, never by `_`. And each exported error is `@non_exhaustive`, has
-`Show` in words, and has `Logged`.
-
 ## 1.5 The same thing is written twice, and the copies have parted
 
 This is the cause of the most bugs. In each row the copies were alike once.
 
 | Written twice | What has parted | One owner |
 |---|---|---|
-| a swapchain's frames, by Vulkan and by Metal | with two windows, the commands of one pass the check of the other | `Swapchain` |
 | the shape of a type in `serial`, by `Encode` and by `Decode` | nothing yet; a type of a program's own that parts cannot read its files back | `Shaped` |
 | `Args` and `Commands` | nothing yet | `Args`, by `Self.is_enum` |
-| 58 functions of `std` for Linux and for macOS | one tries again after a signal, and the other does not; one compares size and time where it means the file | `platform/posix.hype` |
-
-## 1.7 A folder's names say nothing of what they are
-
-`Fs.list` gives names alone, so each caller asks the system about every name again, though the folder had said what it is. Nothing exported tells of a link, or reads one,
-so a walk goes into them.
 
 ## 1.9 The target
 
 Only what crosses from one part to another. The inside of a part is designed as its batch starts. A new function of batches 13 to 15 takes `A: Alloc`, as the notes of the
 [library](../../library/AGENTS.md) have it. `Fs.list` and `Fs.read_link` are operations of an effect, which have no type parameters, so they keep `Heap`.
 
-### `core`
-
-```
-// io_error.hype
-export enum IoError { …, OtherDisk, InUse, Other(code: i32) }
-```
-
-### `std` files
-
-```
-// fs.hype. `Seen` holds the number of the file and its `FileInfo`; `Itself` goes.
-@non_exhaustive
-export enum EntryKind { File, Folder, Link, Other }
-export struct Entry { export name: String, export kind: EntryKind }
-
-Fs.list(heap, path)       -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError>
-Fs.info_itself(path)      -> Result<FileInfo, IoError>       // of a link, and not of what it leads to
-Fs.read_link(heap, path)  -> Result<String, IoError>
-File.flush()              -> Result<(), IoError>
-```
-
-### `window`
-
-```
-// event.hype
-Pressed(window: WindowId, button: Button, is_down: bool, modifiers: Modifiers)
-Scrolled(window: WindowId, by: Scroll, modifiers: Modifiers)
-```
-
-### `gpu`
-
-```
-/// The device numbers the frames of all its windows, so a number is of one frame of one of them.
-export struct Swapchain { device: &Device, presenter: Box<dyn Presenter>, frame: Option<u64>, unseen: Option<Texture> }
-trait Presenter { acquire, present, end }                    // what a backend has of its own
-
-/// What is submitted beside the commands of a frame. It takes the place of four closures.
-pub struct FrameSync { before: CommandsHandle, after: CommandsHandle, available: u64, drawn: u64 }
-```
-
 ### `http`
 
 ```
-/// A handshake that failed, or a request that was answered or cut off before its handler ran. `Peer` is of item 26 of `simplify.md`.
+/// A handshake that failed, or a request that was answered or cut off before its handler ran.
 export struct Refused { export peer: Peer, export error: HttpError }
 
 serve(alloc, listener, over, limits, until, refused: &fn(Refused) + Sync, handler) -> Result<(), NetError>
@@ -133,47 +43,6 @@ serve(alloc, listener, over, limits, until, refused: &fn(Refused) + Sync, handle
 export trait Shaped { shape, is_key }                        // derived, by one body; `saved` asks for it beside `Encode` or `Decode`
 export trait Args { … }                                      // of a struct and of an enum; `Commands` goes
 ```
-
-### Ownership
-
-```
-Session
-└─ owns a system's State
-   ├─ owns Inbox
-   │  └─ owns News, one a window
-   └─ owns Frames: the system's objects
-      └─ handle WindowId → Inbox.news
-
-Device
-├─ owns the count of frames
-└─ lent to Swapchain
-   └─ owns Box<dyn Presenter>
-```
-
-### Calls
-
-```
-Session.run
-└─ a system's loop: translates what comes into Inbox              [I/O]
-   └─ Inbox.next() -> Option<Event> ──> the program
-
-Commands ── finish() ──> CommandsHandle ──> Device.submit(commands, Option<FrameSync>) -> Result<u64, GpuError>
-                                            └─ Driver.submit                              [I/O: the GPU]
-```
-
-### Modules
-
-```
-std/net.hype              the effect, Bound, Accepted, Received
-std/net/system.hype       SystemNet, which alone picks a system's way
-std/net/{stream,udp_socket,connector}.hype
-std/log/{lines,line_log}.hype
-window/inbox.hype         and `win32/` in the files that `macos/` has: view, session_state, win32_windows
-gpu/vulkan/               `VkResult`, which the common error type names today
-```
-
-No shared ownership is added. What stays was looked at: the counts of `SharedDisplay` and `SharedSurface` in `window`, as the display ends after the last window or the last
-surface of the GPU, whichever the program lets go of last.
 
 ## Decisions
 
@@ -203,6 +72,7 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - **What is being composed stays with each system's method of input**, and is not of `Inbox`: each says it in its own words and at its own time, and nothing of it is the same.
 - **ECDSA by a fixed number takes the name of a hash too**, as both paddings of RSA, so a signature names its hash in one way.
 - **`Recording` of `gpu` holds its commands and not its device**, which stands beside it: a struct has one lifetime for its references, so a `DrawPass` could not lend a recording that has one.
+- **`StopError` has neither `Show` nor `Logged`**, where the review asks both of each error: it gives back a child, and no trait shows what must be closed. The error in each of its cases has them.
 
 ## Declined
 
@@ -213,19 +83,10 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 From here on with batch 9 of `simplify.md`.
 
-## Batch 14: `std` for programs
-
-- [ ] Moves alone: `net.hype`, by 1.9. Items 24 and 26 of `simplify.md` come behind it.
-- [ ] `Entry`, `Fs.info_itself`, `Fs.read_link`, `File.flush`, `IoError.OtherDisk` and `InUse` (1.9).
-- [ ] The rule for errors (1.3), and each error held to it: `Logged` in `log/logged.hype` for those of `core` and `std`; `Show` in words for `ParseError`, `UnpackError`, `ArchiveError`, `ExtractError`, `ImageError`, `UnwritableError` and both `Unsupported`, and
-  for `StopError`, which has none; `@non_exhaustive` for those of `image`, `FolderError`, `OpenError` and `ReadErrorKind`, and for `Color`, `EntryKind` and `ZipMethod`. The example of `log.hype:88` becomes a case.
-- [ ] An `Env` of given variables and a `Clock` that is set are exported, which 14 tests write for themselves.
-
 ## Batch 15: the other packages, for programs
 
-- [ ] `serial`: `Shaped`; `write_to` for JSON and `.hon`, as the other two have it; the line and the column of an error; a map's key in the path of one.
+- [ ] `serial`: `Shaped`; `write_to` for JSON and `.hon`, as the other two have it; the line and the column of an error; a map's key in the path of one; a test `whatever comes`, as each other package that reads a format has: it turns bytes and lengths, and gives what was read to each writer.
 - [ ] `args`: `Args` for a struct and an enum. `Command.args` and its like can be given a list of `String`.
 - [ ] `http`: `HttpError.status()` and `Request.refuse(error)`, as each handler maps errors by itself now, and the 413 that the documentation tells is sent by none; `Answer.moved_to`; statuses 406, 410, 412 and 416; `Refused`, and the function of `serve` that is given one (1.9), with a test for a failed handshake, a 400 and a 408.
-- [ ] `tls`: `server_name()` and `version()` of a connection; `ServerName.parse` says why; `peer()` with no `Option`; one call that connects by a name under one `time`.
+- [ ] `tls`: `server_name()` and `version()` of a connection; `ServerName.parse` says why; one call that connects by a name under one `time`.
 - [ ] `archive`: `Zip.file(nth)` gives a file in pieces and `TarWriter` takes one so, as a tar is read today; `ZipWriter.add` gives an error for what data can bring, a name twice or one too long.
-- [ ] One word for one thing: an error in another is `error`, never `why`; `Modifiers` of `window` has the names of the terminal's; options go by value; `finish` for the archive writers too.
