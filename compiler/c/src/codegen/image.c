@@ -97,7 +97,7 @@ bool executable(const Checked *checked, Buffer *image) {
     if (!system_imports(checked, &reached, &link.imports)) {
         return false;
     }
-    link.values = link_data(checked, reached.seen, t.os == OS_LINUX ? SEGMENT_ALIGN : 0);
+    link.values = link_data(checked, reached.seen);
     bool ok = false;
     switch (t.os) {
     case OS_WINDOWS:

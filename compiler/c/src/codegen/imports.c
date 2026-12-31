@@ -1,21 +1,9 @@
 #include "imports.h"
-#include "abi.h"
 #include "base/arena.h"
-#include "base/bytes.h"
-#include "data.h"
-#include "elf.h"
 #include "image.h"
-#include "macho.h"
-#include "pe.h"
 #include "reach.h"
-#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
-#include "sema/program/intrinsic.h"
-#include "sema/program/lang.h"
 #include "sema/program/program.h"
-#include "sema/types/dynamic.h"
-#include "sema/types/layout.h"
-#include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -56,6 +44,9 @@ static void conflict(Program *p, const Function *f, const char *library, const F
     const char *note = "the other is here";
     tell_function(p, other, "note", (Text){.data = note, .length = strlen(note)});
 }
+size_t import_index(const Imports *imports, const Function *f) {
+    return placed(imports->by_index[f->index]);
+}
 static size_t library_index(Imports *imports, const char *library) {
     size_t i = 0;
     while (i < imports->library_count && strcmp(imports->libraries[i], library) != 0) {
@@ -67,9 +58,11 @@ static size_t library_index(Imports *imports, const char *library) {
     return i;
 }
 bool system_imports(const Checked *checked, const Reached *reached, Imports *api) {
-    static const char *const windows[] = {"ExitProcess", "GetStdHandle", "WriteFile"};
-    static const char *const mac[] = {"exit", "write", "_exit"};
-    static const char *const linux_start[] = {"__libc_start_main"};
+    static const char *const windows[] = {
+        [EXIT_PROCESS] = "ExitProcess", [STD_HANDLE] = "GetStdHandle", [WRITE_FILE] = "WriteFile"};
+    static const char *const mac[] = {
+        [SYSTEM_EXIT] = "exit", [SYSTEM_WRITE] = "write", [SYSTEM_EXIT_NOW] = "_exit"};
+    static const char *const linux_start[] = {[LIBC_START] = "__libc_start_main"};
     Program *p = checked->program;
     Arena *arena = p->arena;
     const Os os = p->target.os;

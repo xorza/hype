@@ -70,11 +70,8 @@ static void headers(Buffer *image, size_t sections, size_t code, size_t code_siz
     patch(image, OPTIONAL + 108, 16, 4);
 }
 
-static WindowsImage imports(Emitter *e, const Link *link) {
-    Buffer *image = e->code;
-    const Checked *checked = link->checked;
-    const bool *reachable = link->reachable;
-    const Imports api = link->imports;
+// Gives the slot of each.
+static size_t *imports(Buffer *image, Imports api) {
     enum { DESCRIPTOR = 20 };
     const size_t table = image->length;
     const size_t descriptors = (api.library_count + 1) * DESCRIPTOR;
@@ -114,14 +111,7 @@ static WindowsImage imports(Emitter *e, const Link *link) {
     }
     directory(image, 1, table, descriptors);
     directory(image, 12, slots, width);
-    for (const Function *f = checked->functions; f; f = f->next) {
-        if (reachable[f->index] && external_function(f)) {
-            api.by_index[f->index] = addresses[placed(api.by_index[f->index])];
-        }
-    }
-    e->external = api.by_index;
-    return (WindowsImage){
-        .exit_process = addresses[0], .std_handle = addresses[1], .write_file = addresses[2]};
+    return addresses;
 }
 
 static void relocations(Buffer *image, const Relocation *first, size_t data) {
@@ -192,12 +182,11 @@ bool pe_executable(const Link *link, Buffer *image) {
     section(image, 0, ".data", state, image->length, 0xc0000040U);
     align_page(image);
     const size_t read_only = image->length;
-    Emitter e = {.code = image, .values = values, .state = state};
-    WindowsImage api = imports(&e, link);
+    size_t *slots = imports(image, link->imports);
     repeat(image, 0, align_up(image->length, 4) - image->length);
     // x64 UNWIND_INFO lists prologue operations in reverse order. The entry reserves
     // 40 bytes, normal calls establish RBP, and the thread callback saves RSI and RDI.
-    api.entry_info = image->length;
+    WindowsImage api = {.entry_info = image->length};
     append(image, (Text){.data = "\1\4\1\0\4\102\0\0", .length = 8});
     api.frame_info = image->length;
     append(image, (Text){.data = "\1\4\2\5\4\3\1\120", .length = 8});
@@ -208,11 +197,16 @@ bool pe_executable(const Link *link, Buffer *image) {
     section(image, 1, ".rdata", read_only, image->length, 0x40000040);
     align_page(image);
     const size_t code = image->length;
-    e.windows = &api;
-    e.data = data;
+    Emitter e = {.code = image,
+                 .values = values,
+                 .imports = &link->imports,
+                 .sites = {.data = data, .state = state, .moved = UNPLACED, .imports = slots},
+                 .windows = &api};
     if (!x86_code(&e, checked, reachable)) {
         return false;
     }
+    x86_finish(&e);
+    patch_tables(image, values, data, data, e.entries);
     const size_t end = image->length;
     section(image, 2, ".text", code, end, 0x60000020);
     align_page(image);

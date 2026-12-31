@@ -298,7 +298,14 @@ bool macho_executable(const Link *link, Buffer *image) {
         api.names[i] = TEXT(image->arena, "_", api.names[i]);
         bytes += strlen(api.names[i]) + 1;
     }
-    Arm arm = {.code = image, .values = values, .os = OS_MACOS, .external = api.by_index};
+    Arm arm = {.code = image,
+               .values = values,
+               .imports = &link->imports,
+               .sites = {.data = UNPLACED,
+                         .state = UNPLACED,
+                         .moved = UNPLACED,
+                         .imports = unplaced(image->arena, api.count)},
+               .os = OS_MACOS};
     Mach m = {.api = api, .macos = MACOS_MIN};
     // Reserve room for the optional constants section before any PC-relative code is written.
     m.data_end = api.count * 8 + 1;
@@ -315,19 +322,21 @@ bool macho_executable(const Link *link, Buffer *image) {
         }
     }
     pad(image, PAGE_SIZE);
-    m.slots = arm.imports = image->length;
+    m.slots = image->length;
     for (size_t i = 0; i < m.api.count; i++) {
+        arm.sites.imports[i] = image->length;
         little(image, (UINT64_C(1) << 63U) | i, 8);
     }
-    arm.data = emit_data(values, image, 0);
+    arm.sites.data = emit_data(values, image, 0);
     m.data_end = image->length;
     pad(image, PAGE_SIZE);
-    m.state = arm.state = image->length;
+    m.state = arm.sites.state = image->length;
     repeat(image, 0, PAGE_SIZE);
     m.linkedit = image->length;
     if ((m.state - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm)) {
         return false;
     }
+    patch_tables(image, values, arm.sites.data, arm.sites.data, arm.entries);
     chained_fixups(image, m, values);
     symbols(image, &m);
     if (image->length > INT32_MAX) {

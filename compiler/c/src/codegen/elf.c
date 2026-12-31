@@ -244,41 +244,36 @@ static void write_sections(Buffer *image, ElfSections *sections) {
         offset += strlen(s->name) + 1;
     }
 }
-static bool write_code(Buffer *image, Elf *elf, const Link *link, LinuxStart start) {
+// The place of the state follows from the length of the code.
+static bool write_code(Buffer *image, Elf *elf, const Link *link, Sites sites) {
     const Checked *checked = link->checked;
     const bool *reachable = link->reachable;
-    const Imports *api = &link->imports;
+    const size_t *entries = NULL;
     if (checked->program->target.arch == ARCH_X86_64) {
-        if (api->count) {
-            for (const Function *f = checked->functions; f; f = f->next) {
-                if (reachable[f->index] && external_function(f)) {
-                    api->by_index[f->index] =
-                        start.libc_start - start.code_base + placed(api->by_index[f->index]) * 8;
-                }
-            }
-        }
-        Emitter e = {.code = image,
-                     .values = link->values,
-                     .data = elf->data,
-                     .start = start,
-                     .external = api->by_index};
+        Emitter e = {
+            .code = image, .values = link->values, .imports = &link->imports, .sites = sites};
         if (!x86_code(&e, checked, reachable)) {
             return false;
         }
-        elf->state = e.state;
+        elf->state = e.sites.state = align_up(image->length, SEGMENT_ALIGN);
+        x86_finish(&e);
+        entries = e.entries;
     } else {
         Arm a = {.code = image,
                  .values = link->values,
-                 .data = elf->data,
-                 .os = OS_LINUX,
-                 .start = start,
-                 .imports = start.libc_start,
-                 .external = api->by_index};
-        if (!arm_code(&a, checked, reachable) || !arm_finish(&a)) {
+                 .imports = &link->imports,
+                 .sites = sites,
+                 .os = OS_LINUX};
+        if (!arm_code(&a, checked, reachable)) {
             return false;
         }
-        elf->state = a.state;
+        elf->state = a.sites.state = align_up(image->length, SEGMENT_ALIGN);
+        if (!arm_finish(&a)) {
+            return false;
+        }
+        entries = a.entries;
     }
+    patch_tables(image, link->values, elf->data, sites.data, entries);
     return true;
 }
 
@@ -287,22 +282,28 @@ bool elf_executable(const Link *link, Buffer *image) {
     const Target target = link->checked->program->target;
     const ImageData *values = link->values;
     Elf elf = {.sections = {.count = 1}, .data_base = dynamic ? 2 * SEGMENT_ALIGN : SEGMENT_ALIGN};
-    elf.code_base = elf.data_base + code_delta(values);
+    elf.code_base = elf.data_base + SEGMENT_ALIGN;
     repeat(image, 0, HEADER + PROGRAM * segment_count(dynamic));
     if (dynamic) {
         elf.dynamic = elf_tables(image, target, &link->imports, &elf.sections);
     }
-    LinuxStart start = {.moved = moved_data(image, &elf, values), .code_base = elf.code_base};
+    const size_t moved = moved_data(image, &elf, values);
+    Sites sites = {.state = UNPLACED,
+                   .moved = moved ? moved - elf.code_base : UNPLACED,
+                   .imports = unplaced(image->arena, link->imports.count)};
     elf.headers = image->length;
     if (dynamic) {
         elf_align(image, PAGE);
         elf_imports(image, &elf.dynamic, &link->imports, &elf.sections);
-        start.libc_start = ELF_TABLE_BASE + elf.dynamic.slots;
+        for (size_t i = 0; i < link->imports.count; ++i) {
+            sites.imports[i] = ELF_TABLE_BASE + elf.dynamic.slots + i * 8 - elf.code_base;
+        }
     }
     elf_align(image, PAGE);
     elf.data = emit_data(values, image, elf.data_base);
-    if (start.moved) {
-        relocate_table(image, &elf, start.moved);
+    sites.data = elf.data_base + elf.data - elf.code_base;
+    if (moved) {
+        relocate_table(image, &elf, moved);
     }
     const size_t plain = elf.data + plain_offset(values);
     if (plain != elf.data) {
@@ -326,7 +327,7 @@ bool elf_executable(const Link *link, Buffer *image) {
                                             .start = plain,
                                             .size = elf.text - plain,
                                             .alignment = 1});
-    if (!write_code(image, &elf, link, start)) {
+    if (!write_code(image, &elf, link, sites)) {
         return false;
     }
     elf.end = image->length;

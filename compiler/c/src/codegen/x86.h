@@ -13,4 +13,6 @@ void set_displacement(Buffer *out, size_t at, size_t to);
 void x86_normalize(Buffer *out, Type type);
 void x86_load(const Emitter *e, Operand value);
 void x86_trap(Emitter *e, const Instruction *i, unsigned condition, Trap trap);
+// Ends with what is before the state, which `x86_finish` needs the place of.
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable);
+void x86_finish(const Emitter *e);

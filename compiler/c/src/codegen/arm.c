@@ -4,6 +4,7 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
+#include "imports.h"
 #include "reach.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
@@ -59,16 +60,11 @@ bool arm_finish(const Arm *a) {
     for (const ArmFix *f = a->fixes; f; f = f->next) {
         const size_t to = (f->base ? placed(*f->base) : 0) + f->offset;
         if (f->kind == ADDRESS_FIX) {
-            size_t from = f->at;
-            if (f->base == &a->data) {
-                from += code_delta(a->values);
-            } else if (f->base == &a->start.moved || f->base == &a->imports) {
-                from += a->start.code_base;
-            }
-            const size_t delta = to / 4096 - from / 4096;
-            if (delta + 0x100000 > 0x1fffff) {
+            const size_t pages = to - to % 4096 - (f->at - f->at % 4096);
+            if (pages + (UINT64_C(1) << 32U) >= UINT64_C(1) << 33U) {
                 return false;
             }
+            const size_t delta = pages / 4096;
             patch(out, f->at,
                   0x90000000U | ((delta & 3U) << 29U) | (((delta >> 2U) & 0x7ffffU) << 5U) | f->reg,
                   4);
@@ -82,7 +78,6 @@ bool arm_finish(const Arm *a) {
             patch(out, f->at, op | ((delta >> 2U) & 0x3ffffffU), 4);
         }
     }
-    patch_tables(out, a->values, a->data, a->entries);
     return true;
 }
 
@@ -93,12 +88,12 @@ static void call(Arm *a, size_t index) {
     fix(a, (ArmFix){.base = &a->entries[index], .kind = CALL_FIX});
 }
 
-static void service(Arm *a, size_t index) {
+static void service(Arm *a, SystemCall call) {
     if (a->os == OS_LINUX) {
-        immediate(a, 8, index == 0 ? 94 : 64);
+        immediate(a, 8, call == SYSTEM_WRITE ? 64 : 94);
         inst(a, 0xd4000001);
     } else {
-        fix(a, (ArmFix){.base = &a->imports, .offset = index * 8, .kind = ADDRESS_FIX, .reg = 16});
+        fix(a, (ArmFix){.base = &a->sites.imports[call], .kind = ADDRESS_FIX, .reg = 16});
         inst(a, 0xf9400210);
         inst(a, 0xd63f0200);
     }
@@ -112,9 +107,9 @@ static void panic_exit(Arm *a, Text line) {
     const size_t length = out->length;
     inst(a, 0);
     inst(a, 0);
-    service(a, 1);
+    service(a, SYSTEM_WRITE);
     immediate(a, 0, 101);
-    service(a, a->os == OS_MACOS ? 2U : 0U);
+    service(a, SYSTEM_EXIT_NOW);
     *message = out->length;
     append(out, line);
     const size_t size = out->length - *message;
@@ -182,7 +177,7 @@ static void address(Arm *a, size_t slot, const Projection *field) {
 }
 
 static void data_address(Arm *a, size_t offset) {
-    fix(a, (ArmFix){.base = &a->data,
+    fix(a, (ArmFix){.base = &a->sites.data,
                     .offset = data_offset(a->values, offset),
                     .kind = ADDRESS_FIX,
                     .reg = 9});
@@ -527,6 +522,9 @@ static void finish(Arm *a) {
     inst(a, 0xa8c17bfd);
     inst(a, 0xd65f03c0);
 }
+static const size_t *import_slot(const Arm *a, const Function *f) {
+    return &a->sites.imports[import_index(a->imports, f)];
+}
 static void emit(Arm *a, const Instruction *i) {
     switch (i->kind) {
     case LIVE:
@@ -574,9 +572,7 @@ static void emit(Arm *a, const Instruction *i) {
     }
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
-            fix(a, (ArmFix){.kind = ADDRESS_FIX,
-                            .base = &a->imports,
-                            .offset = placed(a->external[i->data.function->index]) * 8});
+            fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = import_slot(a, i->data.function)});
             inst(a, 0xf9400000);
         } else {
             fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = &a->entries[i->data.function->index]});
@@ -736,7 +732,7 @@ static void prologue(Arm *a, const Function *f) {
 }
 
 static void state_address(Arm *a, unsigned reg, size_t offset) {
-    fix(a, (ArmFix){.base = &a->state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
+    fix(a, (ArmFix){.base = &a->sites.state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
 }
 static void heap_call(Arm *a, const Function *f, const Function *runtime) {
     const size_t hidden = indirect(f->result) ? 1U : 0U;
@@ -811,13 +807,7 @@ static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
     const Function *runtime = runtime_function(checked, f->intrinsic);
     switch (f->intrinsic) {
     case NO_INTRINSIC:
-        if (!a->external) {
-            abort();
-        }
-        fix(a, (ArmFix){.base = &a->imports,
-                        .offset = placed(a->external[f->index]) * 8,
-                        .kind = ADDRESS_FIX,
-                        .reg = 16});
+        fix(a, (ArmFix){.base = import_slot(a, f), .kind = ADDRESS_FIX, .reg = 16});
         if (f->node->kind == N_EXTERN_LET) {
             inst(a, 0xf9400200);
             inst(a, 0xd65f03c0);
@@ -954,14 +944,14 @@ static void move_data(Arm *a) {
     inst(a, 0xf10005bf);
 }
 static void linux_start(Arm *a) {
-    if (a->start.libc_start) {
+    if (started_by_libc(arm_target(a), a->imports)) {
         inst(a, 0xaa0003e5);
     }
     check_processor(a);
     require_equal(a, "this program needs an ARMv8.1 processor that computes on 16-bit floats and "
                      "has AES, as the Neoverse N1\n");
-    if (a->start.moved) {
-        fix(a, (ArmFix){.base = &a->start.moved, .kind = ADDRESS_FIX, .reg = 9});
+    if (a->sites.moved != UNPLACED) {
+        fix(a, (ArmFix){.base = &a->sites.moved, .kind = ADDRESS_FIX, .reg = 9});
         move_data(a);
         require_equal(a, NOT_MOVED);
     }
@@ -976,7 +966,7 @@ static void startup(Arm *a, const Checked *checked) {
     state_address(a, 9, 0);
     inst(a, 0xb9000120);
     inst(a, 0xa9008921);
-    if (a->start.libc_start) {
+    if (started_by_libc(arm_target(a), a->imports)) {
         inst(a, 0xaa0103e2);
         inst(a, 0xaa0003e1);
         immediate(a, 3, 0);
@@ -984,7 +974,7 @@ static void startup(Arm *a, const Checked *checked) {
         inst(a, 0x910003e6);
         size_t *main_at = unplaced(a->code->arena, 1);
         fix(a, (ArmFix){.base = main_at, .kind = ADDRESS_FIX});
-        fix(a, (ArmFix){.base = &a->imports, .kind = ADDRESS_FIX, .reg = 16});
+        fix(a, (ArmFix){.base = &a->sites.imports[LIBC_START], .kind = ADDRESS_FIX, .reg = 16});
         inst(a, 0xf9400210);
         inst(a, 0xd63f0200);
         inst(a, 0xd4200000);
@@ -997,11 +987,11 @@ static void startup(Arm *a, const Checked *checked) {
         call(a, start->index);
     }
     call(a, checked->entry->index);
-    if (a->start.libc_start) {
+    if (started_by_libc(arm_target(a), a->imports)) {
         inst(a, 0xa8c17bfd);
         inst(a, 0xd65f03c0);
     } else {
-        service(a, 0);
+        service(a, SYSTEM_EXIT);
     }
 }
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
@@ -1043,11 +1033,8 @@ bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
         }
         a->callback = NULL;
     }
-    if (a->start.libc_start) {
+    if (started_by_libc(arm_target(a), a->imports)) {
         linked_entries(checked, a->entries, reachable);
-    }
-    if (a->os == OS_LINUX) {
-        a->state = align_up(image->length, SEGMENT_ALIGN);
     }
     return true;
 }

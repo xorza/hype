@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "data.h"
 #include "image.h"
+#include "imports.h"
 #include "reach.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
@@ -46,7 +47,7 @@ static void panic_exit(Emitter *e, Text message) {
     Buffer *out = e->code;
     if (e->windows) {
         BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
-        relative(e, &e->windows->std_handle);
+        relative(e, &e->sites.imports[STD_HANDLE]);
         BYTES(out, "\x48\x89\xc1\x48\x8d\x15");
     } else {
         BYTES(out, "\xb8\x01\0\0\0\xbf\x02\0\0\0\x48\x8d\x35");
@@ -60,9 +61,9 @@ static void panic_exit(Emitter *e, Text message) {
     const size_t length = displacement(out);
     if (e->windows) {
         BYTES(out, "\x4c\x8d\x4c\x24\x28\x48\xc7\x44\x24\x20\0\0\0\0\xff\x15");
-        relative(e, &e->windows->write_file);
+        relative(e, &e->sites.imports[WRITE_FILE]);
         BYTES(out, "\xb9\x65\0\0\0\xff\x15");
-        relative(e, &e->windows->exit_process);
+        relative(e, &e->sites.imports[EXIT_PROCESS]);
     } else {
         BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
@@ -350,7 +351,7 @@ static void copy_bytes(Buffer *out, Place from, Place to, size_t bytes) {
 static Place data_place(const Emitter *e, size_t offset) {
     BYTES(e->code, "\x4c\x8d\x1d");
     set_displacement(e->code, displacement(e->code),
-                     e->data + data_offset(e->values, offset) - code_delta(e->values));
+                     e->sites.data + data_offset(e->values, offset));
     return (Place){.base = R11};
 }
 static Place operand_place(const Emitter *e, Operand arg) {
@@ -550,6 +551,9 @@ static void frame(Emitter *e, size_t start, size_t info) {
     api->frames[api->frame_count++] =
         (WindowsFrame){.start = start, .end = e->code->length, .info = info};
 }
+static const size_t *import_slot(const Emitter *e, const Function *f) {
+    return &e->sites.imports[import_index(e->imports, f)];
+}
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
     switch (i->kind) {
@@ -608,7 +612,7 @@ static void emit(Emitter *e, const Instruction *i) {
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
             BYTES(out, "\x48\x8b\x05");
-            relative(e, &e->external[i->data.function->index]);
+            relative(e, import_slot(e, i->data.function));
         } else {
             BYTES(out, "\x48\x8d\x05");
             relative(e, &e->entries[i->data.function->index]);
@@ -810,7 +814,7 @@ static void emit(Emitter *e, const Instruction *i) {
 
 static void state_address(Emitter *e) {
     BYTES(e->code, "\x48\x8d\x05");
-    relative(e, &e->state);
+    relative(e, &e->sites.state);
 }
 static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
     Buffer *out = e->code;
@@ -846,11 +850,11 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     case NO_INTRINSIC:
         if (f->node->kind == N_EXTERN_LET) {
             BYTES(out, "\x48\x8b\x05");
-            relative(e, &e->external[f->index]);
+            relative(e, import_slot(e, f));
             BYTES(out, "\xc3");
         } else {
             BYTES(out, "\xff\x25");
-            relative(e, &e->external[f->index]);
+            relative(e, import_slot(e, f));
         }
         break;
     case THREAD_ENTRY: {
@@ -973,20 +977,20 @@ static void require_equal(Emitter *e, const char *message) {
 }
 static void linux_entry(Emitter *e) {
     Buffer *out = e->code;
-    if (e->start.moved) {
+    if (e->sites.moved != UNPLACED) {
         BYTES(out, "\x4c\x8d\x05");
-        set_displacement(out, displacement(out), e->start.moved - e->start.code_base);
+        set_displacement(out, displacement(out), e->sites.moved);
         move_data(out);
         require_equal(e, NOT_MOVED);
     }
     state_address(e);
     BYTES(out, "\x48\x8b\x0c\x24\x48\x89\x08\x48\x8d\x54\x24\x08\x48\x89\x50\x08"
                "\x48\x8d\x54\xca\x08\x48\x89\x50\x10");
-    if (e->start.libc_start) {
+    if (started_by_libc(x86_target(e), e->imports)) {
         BYTES(out, "\x48\x89\xce\x48\x8d\x54\x24\x08\x31\xc9\x45\x31\xc0\x48\x8d\x3d");
         const size_t main_at = displacement(out);
         BYTES(out, "\x50\x54\xff\x15");
-        set_displacement(out, displacement(out), e->start.libc_start - e->start.code_base);
+        set_displacement(out, displacement(out), e->sites.imports[LIBC_START]);
         BYTES(out, "\x0f\x0b");
         set_displacement(out, main_at, out->length);
         prologue(out);
@@ -1018,9 +1022,9 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     relative(e, &e->entries[checked->entry->index]);
     if (e->windows) {
         BYTES(image, "\x89\xc1\xff\x15");
-        relative(e, &e->windows->exit_process);
+        relative(e, &e->sites.imports[EXIT_PROCESS]);
         frame(e, start_code, e->windows->entry_info);
-    } else if (e->start.libc_start) {
+    } else if (started_by_libc(x86_target(e), e->imports)) {
         epilogue(e);
     } else {
         BYTES(image, "\x89\xc7\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
@@ -1077,15 +1081,13 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
             frame(e, e->entries[f->index], e->windows->frame_info);
         }
     }
-    if (!e->windows) {
-        e->state = align_up(image->length, SEGMENT_ALIGN);
-    }
-    if (e->start.libc_start) {
+    if (started_by_libc(x86_target(e), e->imports)) {
         linked_entries(checked, e->entries, reachable);
     }
-    patch_tables(image, e->values, e->data, e->entries);
-    for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
-        set_displacement(image, fix->at, placed(*fix->destination));
-    }
     return true;
+}
+void x86_finish(const Emitter *e) {
+    for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
+        set_displacement(e->code, fix->at, placed(*fix->destination));
+    }
 }

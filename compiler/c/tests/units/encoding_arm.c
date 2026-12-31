@@ -1,7 +1,5 @@
-#include "base/arena.h"
 #include "codegen/abi.h"
 #include "codegen/arm.h"
-#include "codegen/data.h"
 #include "codegen/image.h"
 #include "encoding.h"
 #include "sema/mir/mir.h"
@@ -17,6 +15,7 @@
 // What encodes one instruction is the files' own.
 #include "codegen/arm.c"     // NOLINT(bugprone-suspicious-include)
 #include "codegen/arm_ops.c" // NOLINT(bugprone-suspicious-include)
+#include "codegen/imports.h"
 
 static uint32_t word_at(const Buffer *code, size_t at) {
     uint32_t word = 0;
@@ -69,13 +68,11 @@ static void loaded(Arm *a, const char *type) {
 // A jump over a call back to it, and the addresses of `data` and of the call, each of the page the
 // code is in.
 static bool linked_at(Arm *a, size_t data) {
-    Arena *arena = a->code->arena;
-    a->values = link_data(checked_with(arena, NULL), NULL, 0);
     a->fixes = NULL;
-    a->data = data;
+    a->sites.data = data;
     fix(a, (ArmFix){.offset = 8, .kind = JUMP_FIX});
     fix(a, (ArmFix){.offset = 0, .kind = CALL_FIX});
-    fix(a, (ArmFix){.base = &a->data, .kind = ADDRESS_FIX, .reg = 9});
+    fix(a, (ArmFix){.base = &a->sites.data, .kind = ADDRESS_FIX, .reg = 9});
     fix(a, (ArmFix){.offset = 8, .kind = ADDRESS_FIX, .reg = 30});
     return arm_finish(a);
 }
@@ -1204,7 +1201,7 @@ static void starts(Arm *a) {
        "\xa8\x0b\x80\xd2"   // mov x8, #93
        "\x01\x00\x00\xd4"   // svc #0
        "\x00\x00\x20\xd4"); // brk #0
-    service(&mac, 0);
+    service(&mac, SYSTEM_EXIT);
     IS(a->code,
        "\x00\x00\x00\x00"   // adrp x16, imports
        "\x00\x00\x00\x00"   // add x16, x16, :lo12:imports
@@ -1212,6 +1209,27 @@ static void starts(Arm *a) {
        "\x00\x02\x3f\xd6"); // blr x16
 }
 static void links(Arm *a) {
+    static const struct {
+        size_t data;
+        bool is_near;
+    } reached[] = {{0xffffffff, true},
+                   {0x100000000, false},
+                   {(size_t)0 - 0x100000000, true},
+                   {(size_t)0 - 0x100000001, false}};
+    for (size_t i = 0; i < sizeof reached / sizeof *reached; ++i) {
+        const bool is_near = linked_at(a, reached[i].data);
+        a->code->length = 0;
+        repeat(a->code, 0, is_near == reached[i].is_near ? 0 : 1);
+        IS(a->code, "");
+    }
+    (void)linked_at(a, (size_t)0 - 0x10000 + 8);
+    IS(a->code,
+       "\x02\x00\x00\x14"   // b .+8
+       "\xff\xff\xff\x97"   // bl .-4
+       "\x89\xff\xff\x90"   // adrp x9, #-0x10000
+       "\x29\x21\x00\x91"   // add x9, x9, #8
+       "\x1e\x00\x00\x90"   // adrp x30, #0
+       "\xde\x23\x00\x91"); // add x30, x30, #8
     (void)linked_at(a, 0x12345678);
     IS(a->code,
        "\x02\x00\x00\x14"   // b .+8
@@ -1223,7 +1241,14 @@ static void links(Arm *a) {
 }
 void hold_arm(Buffer *code, const Function *function, const Samples *samples) {
     size_t entry = 0;
-    Arm a = {.code = code, .function = function, .os = OS_LINUX, .entries = &entry};
+    size_t slots[3] = {0};
+    const Imports none = {0};
+    Arm a = {.code = code,
+             .function = function,
+             .os = OS_LINUX,
+             .entries = &entry,
+             .imports = &none,
+             .sites = {.moved = UNPLACED, .imports = slots}};
     immediates(&a);
     places(&a);
     stack(&a);

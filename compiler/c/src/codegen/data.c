@@ -24,7 +24,7 @@ struct ImageData {
     const Checked *checked;
     const bool *reachable;
     Piece **buckets, *first, *last;
-    size_t capacity, size, plain, delta;
+    size_t capacity, size, plain;
     Relocation *relocations;
 };
 
@@ -129,20 +129,15 @@ static void locate(ImageData *data, Relocation *links) {
     }
     *tail = NULL;
 }
-size_t code_delta(const ImageData *data) {
-    return data->delta;
-}
 size_t plain_offset(const ImageData *data) {
     return data->plain;
 }
-const ImageData *link_data(const Checked *checked, const bool *reachable, size_t delta) {
+const ImageData *link_data(const Checked *checked, const bool *reachable) {
     Arena *arena = checked->program->arena;
     const Links links = sort_links(checked);
     ImageData *data = NEW(arena, ImageData, 1);
-    *data = (ImageData){.checked = checked,
-                        .reachable = reachable,
-                        .delta = delta,
-                        .capacity = 1 + checked->count + links.count};
+    *data = (ImageData){
+        .checked = checked, .reachable = reachable, .capacity = 1 + checked->count + links.count};
     data->buckets = (Piece **)NEW(arena, Piece *, data->capacity);
     memset((void *)data->buckets, 0, data->capacity * sizeof(*data->buckets));
     for (const VTable *t = checked->tables; t; t = t->next) {
@@ -185,23 +180,24 @@ size_t emit_data(const ImageData *data, Buffer *image, uint64_t base) {
     }
     return start;
 }
-void patch_tables(Buffer *image, const ImageData *data, size_t start, const size_t *entries) {
+void patch_tables(Buffer *image, const ImageData *data, size_t start, size_t site,
+                  const size_t *entries) {
     const size_t first = first_method(data->checked);
     for (const VTable *table = data->checked->tables; table; table = table->next) {
         const Piece *p = known(data, table->offset);
         if (!p->layout.size) {
             continue;
         }
-        const size_t base = start + p->offset;
+        const size_t words = start + p->offset, own = site + p->offset;
         for (size_t k = first; k < table->count; k++) {
             const Function *f = table->methods[k];
             if (f && f->index < data->checked->count && data->reachable[f->index]) {
-                patch(image, base + k * 8, placed(entries[f->index]) + data->delta - base, 8);
+                patch(image, words + k * 8, placed(entries[f->index]) - own, 8);
             }
         }
         for (size_t field = table->count * 8; field < p->layout.size; field += 8) {
             const size_t source = super_address(data, p, field);
-            patch(image, base + field, data_offset(data, source) - p->offset, 8);
+            patch(image, words + field, data_offset(data, source) - p->offset, 8);
         }
     }
 }
