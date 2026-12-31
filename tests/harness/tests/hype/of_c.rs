@@ -210,7 +210,7 @@ fn a_folder_includes_from_those_before_it() {
             }
             let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
             let name = name.replace('\\', "/");
-            let is_header = name.ends_with(".h");
+            let is_header = path.extension().is_some_and(|it| it == "h");
             let text = fs::read_to_string(&path).unwrap();
             for line in text.lines() {
                 let included = line.strip_prefix("#include \"");
@@ -223,9 +223,10 @@ fn a_folder_includes_from_those_before_it() {
                 count += 1;
                 // Only a source names one of its own folder by its file alone: what a header names so, Windows' compilers
                 // look for beside each file that leads to the header too, where another of that name may be.
-                let is_right = match of.contains('/') {
-                    true => place(of) < place(&name) || (is_header && place(of) == place(&name)),
-                    false => !is_header,
+                let is_right = if of.contains('/') {
+                    place(of) < place(&name) || (is_header && place(of) == place(&name))
+                } else {
+                    !is_header
                 };
                 if !is_right {
                     wrong.push(format!("{name}: {of}"));
