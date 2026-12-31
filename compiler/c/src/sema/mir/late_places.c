@@ -1,8 +1,11 @@
 #include "late_places.h"
 #include "base/arena.h"
 #include "bounds.h"
-#include "lower.h"
+#include "builder.h"
+#include "calls.h"
 #include "mir.h"
+#include "operands.h"
+#include "scopes.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -11,6 +14,7 @@
 #include "sema/types/method.h"
 #include "sema/types/type.h"
 #include "syntax/node.h"
+#include "values.h"
 #include <assert.h>
 
 struct Position {

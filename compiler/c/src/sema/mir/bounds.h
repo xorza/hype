@@ -1,7 +1,7 @@
 #pragma once
 #include "sema/hir/hir.h"
-#include "sema/mir/lower.h"
 #include "sema/mir/mir.h"
+#include "sema/mir/scopes.h"
 
 Operand indexed(Lowering *l, const Expr *e);
 // The value or the range of `base` that `e` names, which is checked to be there.

@@ -104,6 +104,8 @@ add_library(compiler OBJECT
     src/sema/mir/arms.c
     src/sema/mir/bounds.c
     src/sema/mir/builder.c
+    src/sema/mir/calls.c
+    src/sema/mir/conditions.c
     src/sema/mir/constants.c
     src/sema/mir/destructor.c
     src/sema/mir/drops.c
@@ -116,10 +118,13 @@ add_library(compiler OBJECT
     src/sema/mir/lower_show.c
     src/sema/mir/mir.c
     src/sema/mir/moves.c
+    src/sema/mir/operands.c
     src/sema/mir/paths.c
     src/sema/mir/primitives.c
     src/sema/mir/run.c
+    src/sema/mir/scopes.c
     src/sema/mir/table.c
+    src/sema/mir/values.c
     src/sema/program/checked.c
     src/sema/program/lang.c
     src/sema/program/notes.c
