@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::process::Command;
 
-use harness::{Executable, Mode, Stated, repository, sha256};
+use harness::{Executable, Mode, Stated, repository, sha256, tell};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
@@ -342,12 +342,14 @@ fn the_code_is_as_large_as_it_was() {
             writeln!(sizes, "{package} {target} {}", code.size).unwrap();
         }
     }
-    let kept = repository().join("tests/kernels/code_sizes.txt");
-    match Mode::from_env() {
-        Mode::Bless => fs::write(kept, sizes).unwrap(),
-        Mode::Compare => {
-            let kept = fs::read_to_string(kept).unwrap();
-            assert_eq!(sizes, kept, "HYPE_BLESS=1 writes them anew");
-        }
+    let path = repository().join("tests/kernels/code_sizes.txt");
+    let kept = fs::read_to_string(&path).unwrap();
+    if Mode::from_env() == Mode::Compare {
+        assert_eq!(sizes, kept, "HYPE_BLESS=1 writes them anew");
+    } else if sizes != kept {
+        fs::write(path, &sizes).unwrap();
+        tell(&format!(
+            "\nHYPE_BLESS=1 changed the sizes of code:\n{kept}now:\n{sizes}"
+        ));
     }
 }

@@ -116,7 +116,7 @@ impl fmt::Display for Mismatch {
                 line,
             } => write!(
                 f,
-                "{path}: by its name the case gives `.{expected}`, and it gives `.{given}`: {line}"
+                "{path}: its suite and its name ask for `.{expected}`, and it gives `.{given}`: {line}"
             ),
         }
     }

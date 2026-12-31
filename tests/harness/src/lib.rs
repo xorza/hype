@@ -21,7 +21,7 @@ pub mod sha256;
 mod side_by_side;
 mod suite;
 
-pub use crate::corpus::{Corpus, Expected, Mode, Outcome};
+pub use crate::corpus::{Corpus, Expected, Mode, Outcome, tell};
 pub use crate::debug_info::{
     DebugCall, DebugFunction, DebugInfo, DebugPlace, DebugRow, DebugVariable,
 };

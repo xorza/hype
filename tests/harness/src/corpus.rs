@@ -84,15 +84,14 @@ impl Corpus {
         if mode == Mode::Compare {
             assert!(
                 mismatches.is_empty(),
-                "{} of the corpus differ; HYPE_BLESS=1 writes what a case may give, to be read in the diff:\n{}",
+                "{} of the corpus differ; HYPE_BLESS=1 writes what a case may give, by the bootstrap where both compilers are held to it:\n{}",
                 mismatches.len(),
                 list(&mismatches, Mismatch::to_string)
             );
             return;
         }
         if let Some(told) = self.bless(&mismatches) {
-            // Past what the test runner captures, as it shows nothing of a test that passes.
-            io::stderr().write_all(told.as_bytes()).unwrap();
+            tell(&told);
         }
     }
 
@@ -212,6 +211,12 @@ impl Corpus {
             })
             .collect()
     }
+}
+
+/// Prints `text` past what the test runner captures, as it shows nothing of a test that passes: what a run with
+/// `HYPE_BLESS=1` changed.
+pub fn tell(text: &str) {
+    io::stderr().write_all(text.as_bytes()).unwrap();
 }
 
 fn read(path: &Path) -> String {

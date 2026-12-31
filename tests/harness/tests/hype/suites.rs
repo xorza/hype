@@ -9,7 +9,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use harness::{
-    Fixture, Mode, Outcome, Suite, remove_folder, repository, side_by_side, with_root, without_root,
+    Corpus, Fixture, Mode, Outcome, Suite, remove_folder, repository, side_by_side, with_root,
+    without_root,
 };
 
 use crate::SCRATCH;
@@ -22,7 +23,7 @@ use crate::host::{HOST, TARGETS, debug_file, executable, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript, without_library_lines};
-use crate::texts::{Text, trees};
+use crate::texts::{Text, facts, trees};
 
 of_both! {
     syntax,
@@ -41,6 +42,72 @@ fn mode(asked: Compiler) -> Mode {
         Compiler::InC | Compiler::Peer => Mode::from_env(),
         Compiler::InHype => Mode::Compare,
     }
+}
+
+/// What is wrong with `cases`, each by its name and its text: where that starts with `err_unparsed` one of its files has a
+/// syntax error, and nowhere else, as such an error hides all that the case is there for.
+fn wrong_syntax(cases: &[(String, String)]) -> String {
+    let cases = cases.iter().map(|(name, text)| Fixture::parse(name, text));
+    let cases: Vec<Fixture<'_>> = cases.collect();
+    let files = cases.iter().flat_map(Fixture::files);
+    let files: Vec<Text<'_>> = files
+        .map(|&(path, text)| Text::of_file(path, text))
+        .collect();
+    let mut facts = facts(Compiler::Peer, &files).into_iter().zip(&files);
+    let mut wrong = String::new();
+    for case in &cases {
+        let mut of_case = facts.by_ref().take(case.files().len());
+        let unparsed = of_case.find(|(facts, _)| !facts.parses);
+        of_case.for_each(drop);
+        let name = case.case();
+        match unparsed {
+            Some((_, file)) if !name.starts_with("err_unparsed") => {
+                let told = trees(Compiler::Peer, &[*file]).remove(0);
+                let error = told.lines().next().unwrap();
+                writeln!(wrong, "  {name} is not named `err_unparsed…`: {error}").unwrap();
+            }
+            None if name.starts_with("err_unparsed") => {
+                writeln!(wrong, "  {name} has no syntax error").unwrap();
+            }
+            _ => {}
+        }
+    }
+    wrong
+}
+
+/// Called before a case is run, so nothing is written where one is wrong.
+fn hold_to_syntax(corpus: &Corpus) {
+    let cases = corpus.cases().into_iter().map(|path| {
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        (String::from(name), fs::read_to_string(&path).unwrap())
+    });
+    let wrong = wrong_syntax(&cases.collect::<Vec<_>>());
+    assert!(wrong.is_empty(), "\n{wrong}");
+}
+
+#[test]
+fn a_syntax_error_is_in_a_case_that_is_named_so() {
+    let case = |name: &str, main: &str, other: &str| {
+        let text = format!(
+            "//- package.hon\nPackage(name: \"corpus.a\")\n//- src/main.hype\n{main}\n//- src/other.hype\n{other}\n"
+        );
+        (String::from(name), text)
+    };
+    let [right, broken] = ["fn f() { missing() }", "fn f( { }"];
+    let cases = [
+        case("err_missing", right, right),
+        case("err_unparsed", broken, right),
+        case("err_unparsed_other", right, broken),
+        case("err_first", broken, right),
+        case("err_unparsed_no_more", right, right),
+        case("last", right, broken),
+        case("err_after_it", right, right),
+    ];
+    let expected = "  err_first is not named `err_unparsed…`: src/main.hype:1:7: error: expected a name, found `{`
+  err_unparsed_no_more has no syntax error
+  last is not named `err_unparsed…`: src/other.hype:1:7: error: expected a name, found `{`
+";
+    assert_eq!(wrong_syntax(&cases), expected);
 }
 
 /// The source files and the manifests alone.
@@ -69,6 +136,7 @@ fn check(asked: Compiler) {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = asked.place(&format!("{}_{form}", suite.name()));
         let corpus = suite.corpus();
+        hold_to_syntax(&corpus);
         corpus.check(mode(asked), |case, text| {
             let program = Program::of_case(&group, case, text);
             let run = program.checked(asked, form);
@@ -104,7 +172,9 @@ fn checked_outcomes(run: Run, form: &'static str) -> Vec<Outcome> {
 
 fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
     let folder = asked.place(suite.name());
-    suite.corpus().check(mode(asked), |case, text| {
+    let corpus = suite.corpus();
+    hold_to_syntax(&corpus);
+    corpus.check(mode(asked), |case, text| {
         let program = Program::of_case(&folder, case, text);
         vec![Outcome {
             extension: "out",
@@ -406,6 +476,7 @@ fn target(asked: Compiler) {
         let said = corpus.folder.join(case).with_extension("out");
         let said = fs::read_to_string(said).unwrap_or_default();
         let mut out = String::new();
+        let mut is_built_once = false;
         for (target, _) in TARGETS {
             let built = program.build_for(asked, target);
             let is_built = built.end == End::Status(0);
@@ -414,6 +485,7 @@ fn target(asked: Compiler) {
             if !is_built {
                 continue;
             }
+            is_built_once = true;
             let start = format!("=== {target}: interpret\n");
             let interpreted = if asked == Compiler::InHype {
                 let part = said.split_once(&start).map_or("", |(_, part)| part);
@@ -432,6 +504,8 @@ fn target(asked: Compiler) {
             out.push_str(&start);
             out.push_str(&interpreted);
         }
+        // One target may have no such library, and what none builds is a broken case.
+        assert!(is_built_once, "{name} is built for no target:\n{out}");
         vec![Outcome {
             extension: "out",
             text: out,

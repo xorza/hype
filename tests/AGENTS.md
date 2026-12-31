@@ -28,6 +28,7 @@ Decisions:
 
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds the program gives it. `.err` is the same diagnostic from each compiler that reads the case. The C test tool `texts` supplies `.ast`, and `bootstrap-c check` supplies `.hir` and `.mir`. The compiler in Hype must agree.
 - **The name of a case says which file it gives**, and the harness holds it to that: `err_…` gives `.err` alone. So a case that breaks, or one whose error is gone, is told as that, and never gets a file of the other kind.
+  - `err_unparsed…` alone has a syntax error, outside of `syntax/` and `hon/`, as one hides every other error of its case. A case of `target/` is built for one target at the least.
   - Refused: the kind stated in the case, as rustc's [`//@ check-pass`](https://rustc-dev-guide.rust-lang.org/tests/ui.html), which says again what its name does.
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization) have those in its own.
   - Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.

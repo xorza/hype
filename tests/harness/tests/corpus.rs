@@ -227,9 +227,9 @@ fn nothing_is_written_where_a_case_gives_what_its_name_does_not_say() {
     );
     let at = |case: &str| folder.join(case).display().to_string();
     let wrong = format!(
-        "  {}: by its name the case gives `.out`, and it gives `.err`: !TWO\n  \
-           {}: by its name the case gives `.err`, and it gives `.out`: THREE\n  \
-           {}: by its name the case gives `.err`, and it gives `.out`: ?FOUR\n",
+        "  {}: its suite and its name ask for `.out`, and it gives `.err`: !TWO\n  \
+           {}: its suite and its name ask for `.err`, and it gives `.out`: THREE\n  \
+           {}: its suite and its name ask for `.err`, and it gives `.out`: ?FOUR\n",
         at("b.hype"),
         at("err_c.hype"),
         at("err_d.hype"),
@@ -241,7 +241,7 @@ fn nothing_is_written_where_a_case_gives_what_its_name_does_not_say() {
     assert_eq!(
         refused(&folder, Mode::Compare, shout),
         format!(
-            "4 of the corpus differ; HYPE_BLESS=1 writes what a case may give, to be read in the diff:\n  \
+            "4 of the corpus differ; HYPE_BLESS=1 writes what a case may give, by the bootstrap where both compilers are held to it:\n  \
              {}: the case has no expectation\n{wrong}",
             at("a.out")
         )

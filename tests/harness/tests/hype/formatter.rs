@@ -13,7 +13,9 @@ use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::lsp::{Server, asked, changed, edited, opened_as, told};
 use crate::run::{End, Run, fed, gave, printed};
 use crate::texts::{Facts, Text, deepest, facts};
-use harness::{Fixture, Mode, Outcome, Suite, hype_files, is_hon_path, repository, side_by_side};
+use harness::{
+    Fixture, Mode, Outcome, Suite, hype_files, is_hon_path, repository, side_by_side, tell,
+};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -318,6 +320,7 @@ fn the_code_of_the_repository_is_formatted() {
     files.retain(|(path, _)| !apart.iter().any(|folder| path.starts_with(folder)));
     let sources = files.iter().flat_map(|(path, text)| sources_of(path, text));
     let formatted = formatted(sources.collect());
+    let mode = Mode::from_env();
     let mut unformatted = String::new();
     for (path, text) in &files {
         let styled = Fixture::parse(path, text).rewritten(|path, text| {
@@ -331,10 +334,14 @@ fn the_code_of_the_repository_is_formatted() {
         if styled == *text {
             continue;
         }
-        match Mode::from_env() {
-            Mode::Bless => fs::write(repository().join(path), styled).unwrap(),
-            Mode::Compare => unformatted.extend(["  ", path.as_str(), "\n"]),
+        unformatted.extend(["  ", path.as_str(), "\n"]);
+        if mode == Mode::Bless {
+            fs::write(repository().join(path), styled).unwrap();
         }
+    }
+    if mode == Mode::Bless && !unformatted.is_empty() {
+        tell(&format!("\nHYPE_BLESS=1 formatted:\n{unformatted}"));
+        return;
     }
     assert!(
         unformatted.is_empty(),
