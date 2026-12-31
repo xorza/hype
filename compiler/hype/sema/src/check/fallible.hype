@@ -9,7 +9,7 @@ use check.construct.{has_fields, positional_field}
 use check.expect.Expect
 use check.fit.{adapted, allowed, could_be, given, known, unify, viewed}
 use check.generic_args.forget_ty
-use check.overload.{lang_call, lang_method}
+use check.overload.{borrowed, call_of_bounds_met, lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
 use check.pending.{is_known_there, note_open}
 use check.place.reach
@@ -22,7 +22,8 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm, FallibleKind, ToWrap}
 use program.error.lang_error.LangUse
-use program.reported.or_reported
+use program.goal.or_unmet
+use program.reported.{Stopped, or_reported}
 use program.ty.{Arg, TyId}
 use resolve.adts.enum_variants
 use resolve.lang.lang_def
@@ -31,6 +32,7 @@ use syntax.node.NodeId
 use syntax.power.Power
 use syntax.token.TokenId
 use types.ownership.is_copy
+use types.solve.solve
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
 local comptime PRESENT: usize = 0
@@ -50,11 +52,20 @@ local struct Fallible {
     pub error: Option<TyId>,
 }
 
+/// How an error, or a `None`, leaves what is being checked.
+@derive(Copy)
+enum Exit {
+    /// In what the function or the closure returns.
+    Returned(result: Fallible),
+    /// It is told, and what computes the `comptime` value ends.
+    Computed,
+}
+
 /// What the variant that holds no value is matched with, and what its arm does.
 @derive(Copy)
 enum Absent {
-    /// The arm leaves the function with this, of its result's type: `?`.
-    Returned(value: Fallible),
+    /// The arm leaves with it: `?`.
+    Left(exit: Exit),
     /// The arm is the value of the expression at this node, checked to the value's type:
     /// `else`'s.
     Otherwise(node: NodeId),
@@ -89,8 +100,10 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Result<Option<Fallible>, O
 
 /// What the function or the closure being checked returns, as far as it is known.
 fn returned(checker: &mut Checker) -> Result<Option<TyId>, OutOfMemory> {
-    let ret = checker.flow.ret else { return Ok(None) }
-    Ok(Some(resolved(checker, ret)?))
+    match checker.flow.leaving {
+        .Returned(ret) => Ok(Some(resolved(checker, ret)?)),
+        .Computed => Ok(None),
+    }
 }
 
 /// The error of `expr`, of the type `found`, where its place takes an `Option` or a `Result`, `expected`,
@@ -195,23 +208,32 @@ local fn option_value(
     variant_of(checker, option, variant, value, node)
 }
 
-/// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
+/// `fail value`: the function returns the `Err` of its `Result` that holds `value`, and a `comptime` value has none.
 local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.first_token(node)
     jump_from_defer(checker, .Function, token)?.drop()
     let at = checker.names.at_token(token)
-    let ret = exit_result(checker, .ResultTy, .Check(.FailOutsideResult(at)), at)? else {
-        checker.expr(value, .Returned(checker.error))?.drop()
-        return checker.error_expr(node)
+    match exit(checker, .ResultTy, .Check(.FailOutsideResult(at)), at)? {
+        Some(.Returned(ret)) => {
+            let error = ret.error else { panic("a `Result` holds an error") }
+            let value = checker.expr(value, .Returned(error))?
+            let err = variant_of(checker, ret, ABSENT, Some(value), node)?
+            checker.push(.Return(Some(err)), checker.never, node)
+        },
+        Some(.Computed) => {
+            let error = checker.expr(value, .Anything)?
+            failed(checker, error, at, node)
+        },
+        None => {
+            checker.expr(value, .Returned(checker.error))?.drop()
+            checker.error_expr(node)
+        },
     }
-    let error = ret.error else { panic("a `Result` holds an error") }
-    let value = checker.expr(value, .Returned(error))?
-    let err = variant_of(checker, ret, ABSENT, Some(value), node)?
-    checker.push(.Return(Some(err)), checker.never, node)
 }
 
 /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
-/// error, an error of another type converted through `From`, as `DESIGN.md` says.
+/// error, an error of another type converted through `From`, as `DESIGN.md` says, and a `comptime` value
+/// has none.
 local fn try_(
     checker: &mut Checker,
     value: NodeId,
@@ -224,28 +246,31 @@ local fn try_(
     })
     let at = checker.names.at_token(token)
     let other = SemaError.Check(.TryReturn(of: held.kind, at:))
-    let ret = exit_result(checker, held.kind, other, at)? else { return checker.error_expr(node) }
+    let exit = exit(checker, held.kind, other, at)? else { return checker.error_expr(node) }
     jump_from_defer(checker, .Function, token)?.drop()
-    split(checker, scrutinee, held, token, .Returned(ret), node)
+    split(checker, scrutinee, held, token, .Left(exit), node)
 }
 
-/// What the function or the closure being checked returns, where it is one of the `kind`,
-/// which an exit at `at` leaves it with. Else that is reported, as `other` where it is another type, and
-/// so is a closure's where nothing states it yet, or its error.
-fn exit_result(
+/// How an exit at `at` leaves what is being checked with what a `kind` holds in the place of a value: a function
+/// or a closure returns a `kind` for it, and a `comptime` value takes an error alone. Else that is reported, as
+/// `other` where it is another type, and so is a closure's where nothing states it yet, or its error.
+fn exit(
     checker: &mut Checker,
     kind: FallibleKind,
     other: SemaError,
     at: Location,
-) -> Result<Option<Fallible>, OutOfMemory> {
+) -> Result<Option<Exit>, OutOfMemory> {
+    if checker.flow.leaving is .Computed && kind == .ResultTy {
+        return Ok(Some(.Computed))
+    }
     mut error = other.move()
     if returned(checker)? is Some(ty) {
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
         if fallible(checker, ty)? is Some(ret) && ret.kind == kind {
-            let left_with = ret.error else { return Ok(Some(ret)) }
+            let left_with = ret.error else { return Ok(Some(.Returned(ret))) }
             let left_with = resolved(checker, left_with)?
             if !checker.names.program.types.facts(left_with).holds_infer {
-                return Ok(Some(ret))
+                return Ok(Some(.Returned(ret)))
             }
             // Taken from this exit, it would be the order of a closure's lines that decides it.
             open = Some(left_with)
@@ -262,6 +287,38 @@ fn exit_result(
     }
     checker.names.error(error.move())?.drop()
     Ok(None)
+}
+
+/// The end of a `comptime` value by `error`, which leaves it at `at`: the library's `comptime_failed`, which is lent
+/// it, does not come back.
+fn failed(
+    checker: &mut Checker,
+    error: ExprId,
+    at: Location,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.ty(error)?
+    if ty == checker.error || !is_known_there(checker, ty, at)? {
+        return checker.error_expr(node)
+    }
+    let ty = resolved(checker, ty)?
+    let teller = or_reported(teller(checker, ty, at))? catch _ { return checker.error_expr(node) }
+    let lent = borrowed(checker, error)?
+    call_of_bounds_met(checker, teller, &[], &[lent], node)
+}
+
+/// The library's function that tells of an error of the type `error`, which leaves a `comptime` value at `at`.
+fn teller(checker: &mut Checker, error: TyId, at: Location) -> Result<DefId, Stopped> {
+    let show = lang_def(&mut checker.names, .Show, .ComptimeError, at)?
+    let teller = lang_def(&mut checker.names, .ComptimeFailed, .ComptimeError, at)?
+    let env = checker.names.scope.env
+    let program = &mut *checker.names.program
+    let args = program.types.args.intern(&[.Ty(error)])?
+    let goal = program.trait_ref(show, args)
+    if or_unmet(solve(program, goal, env))? is Err(_) {
+        fail .Reported(program.report(.Comptime(.ComptimeErrorHidden(ty: error, at:)))?)
+    }
+    Ok(teller)
 }
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
@@ -348,7 +405,14 @@ fn split(
 
     let scope = checker.names.scope.locals_mark()
     let (pat:, value:) = match absent {
-        .Returned(ret) => {
+        .Left(.Computed) => {
+            let error = fallible.error else { panic("a `None` leaves no `comptime` value") }
+            let held = checker.made_binding(token, name, error, .Shared)?
+            let pat = bound_variant(checker, fallible, ABSENT, held, node)?
+            let error = checker.push(.Binding(held), error, node)?
+            (pat:, value: failed(checker, error, checker.names.at_token(token), node)?)
+        },
+        .Left(.Returned(ret)) => {
             let (pat:, value: error) = match fallible.error {
                 Some(error) => {
                     let held = checker.made_binding(token, name, error, .Shared)?

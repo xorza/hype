@@ -4,58 +4,51 @@ Package(
     has_unsafe: true,
 )
 //- src/main.hype
-// The function of a `comptime` value takes the heap and nothing else, in a module and in a body.
+// What a `comptime` value that asks for the heap is held to.
 use core.alloc.Alloc
 use core.sync.Atomic
 use core.marker.Send
 
-comptime NOTHING = fn() -> i32 { 1 }
-comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
-comptime OTHER = fn(n: i32) -> i32 { n }
-comptime LENT = fn(heap: &Heap) -> i32 { 1 }
-comptime NAMELESS = fn(Heap) -> i32 { 1 }
-comptime MISSING = fn(heap: Missing) -> i32 { 1 }
-comptime USES = fn{dyn Log}(heap: Heap) -> i32 { 1 }
-comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
-comptime FROM = fn(heap: Heap) -> &i32 from static { &1 }
-comptime MARKED = fn(heap: Heap) -> i32 + Send { 1 }
-
-// Its body is held to what a function's is.
-comptime WRONG = fn(heap: Heap) -> i32 { "one" }
-comptime PRINTS = fn(heap: Heap) -> i32 {
+comptime WRONG: i32 = "one"
+comptime PRINTS: i32 = {
     Log.note(1)
     1
 }
-comptime KEPT = fn(heap: Heap) -> Result<&[i32], OutOfMemory> {
+comptime KEPT: &[i32] = {
+    let heap = Heap.at_comptime()
     mut list = Vec<i32>.new(heap)
     list.push(1_i32)?
-    Ok(list.as_slice())
+    list.as_slice()
 }
 // What it allocates is no value of the program.
-comptime HELD = fn(heap: Heap) -> Result<Vec<i32>, OutOfMemory> {
+comptime HELD: Vec<i32> = {
+    let heap = Heap.at_comptime()
     mut list = Vec<i32>.new(heap)
     list.push(1_i32)?
-    Ok(list.move())
+    list.move()
 }
 
-comptime BOXED = fn(heap: Heap) -> Result<Box<i32>, OutOfMemory> { Ok(Box.new(heap, 1)?) }
+comptime BOXED: Box<i32> = Box.new(Heap.at_comptime(), 1)?
 // Nor is what it leaks and could be changed, or would end: an `Atomic`, a list.
-comptime ATOMIC = fn(heap: Heap) -> Result<&Atomic<i32>, OutOfMemory> { Ok(Box.new(heap, Atomic.new(1_i32))?.leak()) }
-comptime LISTS = fn(heap: Heap) -> Result<&[Vec<i32>], OutOfMemory> {
+comptime ATOMIC: &Atomic<i32> = Box.new(Heap.at_comptime(), Atomic.new(1_i32))?.leak()
+comptime LISTS: &[Vec<i32>] = {
+    let heap = Heap.at_comptime()
     mut lists = Vec<Vec<i32>>.new(heap)
     lists.push(Vec.new(heap))?
-    Ok(lists.move().into_box()?.leak())
+    lists.move().into_box()?.leak()
 }
 
 // Nor where the fields that refer to one are made, whichever is the first.
 struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
 struct First { a: Atomic<i32>, b: i32 }
 struct Last { a: i32, b: Atomic<i32> }
-comptime FIRST = fn(heap: Heap) -> Result<Refs<First>, OutOfMemory> {
-    Ok(Refs(a: Box.new(heap, Atomic.new(1_i32))?.leak(), b: Box.new(heap, 2_i32)?.leak()))
+comptime FIRST: Refs<First> = {
+    let heap = Heap.at_comptime()
+    Refs(a: Box.new(heap, Atomic.new(1_i32))?.leak(), b: Box.new(heap, 2_i32)?.leak())
 }
-comptime LAST = fn(heap: Heap) -> Result<Refs<Last>, OutOfMemory> {
-    Ok(Refs(a: Box.new(heap, 1_i32)?.leak(), b: Box.new(heap, Atomic.new(2_i32))?.leak()))
+comptime LAST: Refs<Last> = {
+    let heap = Heap.at_comptime()
+    Refs(a: Box.new(heap, 1_i32)?.leak(), b: Box.new(heap, Atomic.new(2_i32))?.leak())
 }
 
 // Nor is a heap, by which a function that names it would allocate and not say so.
@@ -65,29 +58,35 @@ struct Pool { heap: Heap }
 struct Named { id: u8, heap: Heap }
 @derive(Copy)
 enum Source { Nothing, One(heap: Heap) }
-comptime HEAP = fn(heap: Heap) -> Heap { heap }
-comptime POOL = fn(heap: Heap) -> Pool { Pool(heap:) }
-comptime NAMED = fn(heap: Heap) -> Named { Named(id: 1, heap:) }
-comptime SOURCE = fn(heap: Heap) -> Source { Source.One(heap) }
-comptime PAIR = fn(heap: Heap) -> (heap: Heap, count: u8) { (heap:, count: 1) }
-comptime EVERY = fn(heap: Heap) -> Array<Heap, 1_000_000_000_000> { Array.filled(heap) }
-comptime LEAKED = fn(heap: Heap) -> Result<&Heap, OutOfMemory> { Ok(Box.new(heap, heap)?.leak()) }
-comptime LEAKED_NAMED = fn(heap: Heap) -> Result<&Named, OutOfMemory> {
-    Ok(Box.new(heap, Named(id: 1, heap:))?.leak())
+comptime HEAP: Heap = Heap.at_comptime()
+comptime POOL: Pool = Pool(heap: Heap.at_comptime())
+comptime NAMED: Named = Named(id: 1, heap: Heap.at_comptime())
+comptime SOURCE: Source = Source.One(Heap.at_comptime())
+comptime PAIR: (heap: Heap, count: u8) = (heap: Heap.at_comptime(), count: 1)
+comptime EVERY: Array<Heap, 1_000_000_000_000> = Array.filled(Heap.at_comptime())
+comptime LEAKED: &Heap = {
+    let heap = Heap.at_comptime()
+    Box.new(heap, heap)?.leak()
 }
-comptime LEAKED_LIST = fn(heap: Heap) -> Result<&[Heap], OutOfMemory> {
+comptime LEAKED_NAMED: &Named = {
+    let heap = Heap.at_comptime()
+    Box.new(heap, Named(id: 1, heap:))?.leak()
+}
+comptime LEAKED_LIST: &[Heap] = {
+    let heap = Heap.at_comptime()
     mut list = Vec<Heap>.new(heap)
     list.push(heap)?
-    Ok(list.move().into_box()?.leak())
+    list.move().into_box()?.leak()
 }
-comptime EMPTY_LIST = fn(heap: Heap) -> Vec<i32> { Vec.new(heap) }
-comptime EMPTY_TEXT = fn(heap: Heap) -> String { String.new(heap) }
+comptime EMPTY_LIST: Vec<i32> = Vec.new(Heap.at_comptime())
+comptime EMPTY_TEXT: String = String.new(Heap.at_comptime())
 // What could hold one and does not is a value.
-comptime NO_SOURCE = fn(heap: Heap) -> Source { Source.Nothing }
-comptime NO_HEAP = fn(heap: Heap) -> Option<Heap> { None }
-comptime NO_HEAPS = fn(heap: Heap) -> Array<Heap, 0> { [] }
-comptime NO_LIST = fn(heap: Heap) -> Result<&[Heap], OutOfMemory> {
-    Ok(Vec<Heap>.new(heap).into_box()?.leak())
+comptime NO_SOURCE: Source = Source.Nothing
+comptime NO_HEAP: Option<Heap> = None
+comptime NO_HEAPS: Array<Heap, 0> = []
+comptime NO_LIST: &[Heap] = {
+    let heap = Heap.at_comptime()
+    Vec<Heap>.new(heap).into_box()?.leak()
 }
 // Values of no size, 4,294,967,296 of them by four types in one another.
 @derive(Copy)
@@ -97,39 +96,42 @@ struct Eight<T> { of: Two<Two<Two<Two<Two<Two<Two<Two<T>>>>>>>> }
 fn two<T: Copy>(of: T) -> Two<T> { Two(a: of, b: of) }
 fn eight<T: Copy>(of: T) -> Eight<T> { Eight(of: two(two(two(two(two(two(two(two(of))))))))) }
 comptime MANY = eight(eight(eight(eight(()))))
-comptime MANY_HEAPS = fn(heap: Heap) -> Eight<Eight<Eight<Eight<Heap>>>> { eight(eight(eight(eight(heap)))) }
+comptime MANY_HEAPS: Eight<Eight<Eight<Eight<Heap>>>> = eight(eight(eight(eight(Heap.at_comptime()))))
 
-comptime FREED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+comptime FREED: u8 = {
+    let heap = Heap.at_comptime()
     let at = heap.alloc(1, 1)?
-    Ok(unsafe {
+    unsafe {
         *at = 1
         heap.free(at, 1, 1)
         *at
-    })
+    }
 }
-comptime UNSET = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+comptime UNSET: u8 = {
+    let heap = Heap.at_comptime()
     let at = heap.alloc(1, 1)?
-    Ok(unsafe { *at })
+    unsafe { *at }
 }
-comptime FULL = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+comptime FULL: usize = {
+    let heap = Heap.at_comptime()
     heap.alloc(2_000_000_000, 1)?.drop()
-    Ok(1)
+    1
 }
 // Nor is the address of what a pointer points to, which is a number once the program runs, or a byte
 // that nobody wrote.
-comptime AT = fn(heap: Heap) -> usize {
+comptime AT: usize = {
     let x = 5_i32
     let p: *i32 = &x
     p.address()
 }
-comptime ADDRESSES = fn(heap: Heap) -> Array<usize, 1> {
+comptime ADDRESSES: Array<usize, 1> = {
     let x = 5_i32
     let p: *i32 = &x
     [p.address()]
 }
 @derive(Copy)
 struct Bytes { a: u8, b: u8 }
-comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+comptime HALF_WRITTEN: Bytes = half_written(Heap.at_comptime())?
 fn half_written(heap: Heap) -> Result<Bytes, OutOfMemory> {
     let at = heap.alloc(2, 1)?
     Ok(unsafe {
@@ -143,11 +145,10 @@ effect Log {
 }
 
 fn main() {
-    comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
-    comptime IN_BODY = fn(heap: Heap) -> Heap { heap }
+    comptime IN_BODY: Heap = Heap.at_comptime()
 }
 
-// An error that the function returns is one of the compiler, by what it shows.
+// An error that leaves the value is one of the compiler, by what it shows.
 @derive(Show)
 enum Wrong { NoWord, TooLong(length: usize) }
 struct Unshown { }
@@ -156,23 +157,24 @@ fn length(word: &Str) -> Result<usize, Wrong> {
     if word.len() > 4 { fail .TooLong(word.len()) }
     Ok(word.len())
 }
-comptime EMPTY = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
-comptime LONG = fn(heap: Heap) -> Result<usize, Wrong> { Ok(length("one")? + length("three")?) }
-comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> { fail "two\nlines" }
-comptime UNSHOWN = fn(heap: Heap) -> Result<usize, Unshown> { fail Unshown() }
-comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
+comptime EMPTY: usize = length("")?
+comptime LONG: usize = length("one")? + length("three")?
+comptime CHECKED: () = { fail "two\nlines" }
+comptime UNSHOWN: usize = { fail Unshown() }
+comptime PANICKED: usize = panic("no more")
 
 // The value alone is what a name of it is.
-comptime SHORT = fn(heap: Heap) -> Result<usize, Wrong> { length("one") }
+comptime SHORT: usize = length("one")?
 comptime OPENED: usize = SHORT catch _ { 0 }
 
 struct Table<T> { value: T }
+fn asked<T>() -> Result<usize, T> { Ok(1) }
 impl<T> Table<T> {
-    comptime NONE = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
-    comptime SHOWN = fn(heap: Heap) -> Result<usize, T> { Ok(1) }
-    comptime EMPTY = fn(heap: Heap) -> Vec<T> { Vec.new(heap) }
-    comptime BOXED = fn(heap: Heap) -> Result<Box<u8>, OutOfMemory> { Box.new(heap, 1) }
-    comptime HALF = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+    comptime NONE: usize = length("")?
+    comptime SHOWN: usize = asked<T>()?
+    comptime EMPTY: Vec<T> = Vec.new(Heap.at_comptime())
+    comptime BOXED: Box<u8> = Box.new(Heap.at_comptime(), 1)?
+    comptime HALF: Bytes = half_written(Heap.at_comptime())?
 }
 comptime ASKED = Table<u8>.NONE
 comptime ASKED_EMPTY = Table<u8>.EMPTY.len()

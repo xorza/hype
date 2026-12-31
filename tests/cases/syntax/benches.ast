@@ -43,7 +43,7 @@ File
     Use
       path: Field name=bench
         base: Name std
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=bench
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=bench
       params:
         Param mutability=Shared name=bench
           ty: Field name=Bench
@@ -56,7 +56,7 @@ File
               Str
                 pieces:
                   StrText a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=filled
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=filled
       when: When
         condition: Binary op=Or
           lhs: Name test

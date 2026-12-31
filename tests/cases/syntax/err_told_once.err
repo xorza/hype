@@ -7,7 +7,7 @@ fn types(b: (i32 }
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=types
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=types
       params:
         Param mutability=Shared name=b
           ty: Paren

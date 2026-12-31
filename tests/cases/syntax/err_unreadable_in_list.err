@@ -27,7 +27,7 @@ File
       names:
         Error §
         Name b
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -41,7 +41,7 @@ File
         Error 1
         Name b
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Let

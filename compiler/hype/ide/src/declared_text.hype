@@ -90,7 +90,6 @@ pub fn docs_of(node: Node) -> NodeList {
         .Field(..) |
         .FnType(..) |
         .ExternFnType(..) |
-        .ComptimeFn(..) |
         .MutBind(_) |
         .Wildcard |
         .Error => NO_NODES,
@@ -199,10 +198,7 @@ fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option<usize> {
     if !written.contains("\n") && written.chars().count() <= VALUE_LEN_MAX {
         return None
     }
-    match ast.node(value) {
-        .ComptimeFn(body:, ..) => Some(ast.span(text, body).start()),
-        _ => Some(at.start()),
-    }
+    Some(at.start())
 }
 
 /// How many bytes of spaces and tabs a line starts with. No other white space is a depth, and one of

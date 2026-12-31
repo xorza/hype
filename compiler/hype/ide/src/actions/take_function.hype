@@ -470,6 +470,9 @@ impl Taken {
         let text = self.text()
         out.push(self.word("\n\n")?)?
         self.condition(out)?
+        if self.apart.stage == .Comptime {
+            out.push(self.word("comptime ")?)?
+        }
         out.push(
             self.word(match self.apart.asyncness {
                 .Plain => "fn ",

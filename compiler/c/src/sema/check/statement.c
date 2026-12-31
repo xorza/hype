@@ -1,6 +1,5 @@
 #include "statement.h"
 #include "call.h"
-#include "comptime.h"
 #include "construct.h"
 #include "coverage.h"
 #include "expect.h"
@@ -284,7 +283,7 @@ Expr *return_expr(Checker *c, const Node *n) {
                                       .text = "`return` cannot leave a deferred call"});
     }
     const Node *v = child(n, R_VALUE);
-    if (standalone_constant(c->function)) {
+    if (c->function->constant) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`return` is outside a function"});
         if (v) {

@@ -431,7 +431,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         }
         const Token *at = token_of(n, R_NAME);
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN &&
-            tag_of(n, R_ASYNCNESS) == V_ASYNC) {
+            tag_of(n, R_ASYNCNESS) == V_ASYNC && tag_of(n, R_STAGE) == V_ANY) {
             diagnose(s, (Problem){.span = at->span,
                                   .text = "an external function is no `async` one: "
                                           "it is called as C calls a function, and holds its "

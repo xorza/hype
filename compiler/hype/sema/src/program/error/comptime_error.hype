@@ -60,14 +60,14 @@ pub enum ComptimeError {
         what: Symbol,
         panicked: Location,
     ),
-    /// A `comptime` binding, `def`, whose function returned an error.
+    /// A comptime value, `def`, that an error left.
     ComptimeFailed(
         def: DefId,
         /// The error as it is shown.
         what: Symbol,
+        left: Location,
     ),
-    /// The function of a `comptime` binding whose error, of the type `ty`, has no impl of `Show`. `at` is what it
-    /// returns.
+    /// An error of the type `ty`, which has no impl of `Show`, that leaves a comptime value at `at`.
     ComptimeErrorHidden(ty: TyId, at: Location),
     /// A comptime value, `def`, whose computing did what no checked program does, in the
     /// `unsafe` code at `inside`.
@@ -87,9 +87,10 @@ pub enum ComptimeError {
     ComptimeRefers(def: DefId),
     /// A comptime value, `def`, that holds the address of a pointer as a number.
     ComptimeAddress(def: DefId),
-    /// What the function of a `comptime` value has beside its heap and its result, or the function,
-    /// where it takes no heap.
-    ComptimeFnShape(at: Location),
+    /// A `comptime fn`, named at `at`, that is also what one cannot be.
+    ComptimeFnForm(why: ComptimeFnWhy, at: Location),
+    /// `def`, a `comptime fn`, called or named at `at` in what a program runs.
+    ComptimeFnInProgram(def: DefId, at: Location),
     /// A constant of an `impl` block with parameters that states no type, where what one is decides
     /// its value. `at` is its name.
     ConstantUnstated(at: Location),
@@ -100,6 +101,18 @@ pub enum ComptimeError {
     ComptimeTooDeepCalls(def: DefId, at: Location),
     /// A name an arm of a `comptime match` binds.
     ComptimeArmBinds(at: Location),
+}
+
+/// What a `comptime fn` cannot be.
+@derive(Copy, Eq)
+pub enum ComptimeFnWhy {
+    Async,
+    Extern,
+    HasEffects,
+    /// Of a trait, of an effect or of an impl of one.
+    OfTrait,
+    /// `main`, or one under `@lang`.
+    Started,
 }
 
 impl ComptimeError {
@@ -252,17 +265,18 @@ impl ComptimeError {
                 )?
                 (message: message.move(), location: program.def_location(def))
             },
-            .ComptimeFailed(def:, what:) => (
-                message: String.from(
+            .ComptimeFailed(def:, what:, left:) => {
+                notes = note(program, "failed here", left)?
+                let message = String.from(
                     program.heap,
                     "computing ${computed_name(program, def)?} failed: ${program.symbols[what]}",
-                )?,
-                location: program.def_location(def),
-            ),
+                )?
+                (message: message.move(), location: program.def_location(def))
+            },
             .ComptimeErrorHidden(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error a `comptime` value's function returns is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
+                    "an error that leaves a `comptime` value is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
                 )?,
                 location: at,
             ),
@@ -333,13 +347,30 @@ impl ComptimeError {
                 )?,
                 location: program.def_location(def),
             ),
-            .ComptimeFnShape(at) => (
-                message: String.from(
-                    program.heap,
-                    "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
-                )?,
+            .ComptimeFnForm(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .Async =>
+                        "a `comptime fn` is no `async` one, as nothing waits while a program is compiled",
+                    .Extern =>
+                        "a `comptime fn` is no `extern` one, as another language is met only in a program",
+                    .HasEffects =>
+                        "a `comptime fn` uses no effect, as what runs while a program is compiled has none",
+                    .OfTrait =>
+                        "a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs",
+                    .Started => "a program runs this function, so it is no `comptime fn`",
+                })?,
                 location: at,
             ),
+            .ComptimeFnInProgram(def:, at:) => {
+                let name = item_name(program, def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`",
+                    )?,
+                    location: at,
+                )
+            },
             .ConstantUnstated(at) => (
                 message: String.from(
                     program.heap,

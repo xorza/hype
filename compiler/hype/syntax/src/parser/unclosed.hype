@@ -153,16 +153,19 @@ impl Unclosed {
     }
 }
 
-/// Whether the line that starts here, at `column`, starts an item. A `comptime` starts one where it
+/// Whether the line that starts here, at `column`, starts an item. A `comptime` binding is one where it
 /// stands no deeper than the item before, and else a statement of that.
 fn is_item_line(parser: &Parser, before: Option<&Open>, column: usize) -> bool {
+    if parser.at_item() {
+        return true
+    }
     if parser.at(.KwComptime) && !(parser.nth(1) is .KwIf | .KwFor | .KwMatch) {
         return match before {
             Some(item) => column <= item.column,
             None => true,
         }
     }
-    parser.at_item()
+    false
 }
 
 impl Scan {

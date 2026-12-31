@@ -10,7 +10,9 @@ use  a . b . { c , d }
 
 comptime MAX_PLAYERS = 10_usize
 pub comptime LIMIT: u8 = 0xff
-comptime TABLE = fn(heap: Heap) -> usize { 1 }
+comptime TABLE = table(Heap.at_comptime())?
+export comptime fn table() -> usize { 1 }
+local comptime unsafe fn row() -> usize { 1 }
 comptime Test = fn(heap: Heap) -> usize
 /// It has no name.
 @when(LINUX)

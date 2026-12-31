@@ -8,14 +8,12 @@
 #include "sema/drive/compute.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/circle.h"
 #include "sema/resolve/constant.h"
 #include "sema/resolve/generics.h"
-#include "sema/resolve/lang.h"
 #include "sema/resolve/member_constant.h"
 #include "sema/resolve/names.h"
 #include "sema/resolve/path.h"
@@ -27,13 +25,10 @@
 #include "sema/resolve/type_read.h"
 #include "sema/resolve/warnings.h"
 #include "sema/types/instance.h"
-#include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "source/diagnostic.h"
-#include "source/source.h"
 #include "source/text.h"
-#include "statement.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <assert.h>
@@ -78,71 +73,6 @@ bool prepare_arguments(Checker *c, Generics g) {
     return !c->function->invalid && valid_instance_arguments(g);
 }
 
-bool standalone_constant(const Function *f) {
-    return f->constant && !f->arity;
-}
-// Whether the library tells of an `error` that the function of a `comptime` value returns, which
-// stands at `ret`.
-static bool error_is_shown(Checker *c, const Node *ret, Type error) {
-    static const char returns[] = "the error a `comptime` value's function returns is printed";
-    const char *why = COMBINE(c->arena, returns, " by");
-    const Span at = span_of(ret);
-    const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
-    if (!show || !require_lang(c->syntax, &c->checked->lang, LI_COMPTIME_FAILED, at, why)) {
-        return false;
-    }
-    const Bound goal = goal_for(c->arena, show->value.trait, error);
-    if (error.kind != UNKNOWN && select_impl(c->arena, &goal).kind == MISSING) {
-        check_error(c, ret,
-                    COMBINE(c->arena, returns, ", and `", error.name, "` has no impl of `Show`"));
-        return false;
-    }
-    return true;
-}
-static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
-    const Node *shape = required(fn, R_SIGNATURE);
-    const Node *param = child(shape, R_PARAMS);
-    const Node *more = param ? param->next : NULL;
-    if (!more) {
-        more = child(shape, R_FROM);
-    }
-    if (!more) {
-        more = child(shape, R_EFFECTS);
-    }
-    if (!more) {
-        more = child(shape, R_MARKS);
-    }
-    if (!more) {
-        more = stated;
-    }
-    if (!more && tag_of(shape, R_ASYNCNESS) == V_ASYNC) {
-        more = shape;
-    }
-    if (!more && (!param || param->kind != N_PARAM)) {
-        more = param ? param : shape;
-    }
-    Type heap = unknown_type();
-    if (!more) {
-        heap = read_type(c, required(param, R_TY));
-        if (heap.kind != UNKNOWN && !is_lang(heap, LI_HEAP)) {
-            more = param;
-        }
-    }
-    if (more) {
-        check_error(
-            c, more,
-            "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else");
-        return false;
-    }
-    Function *f = c->function;
-    f->params = bind_name(c, token_of(param, R_NAME), heap);
-    f->params->slot = 1;
-    f->params->mutable = tag_of(param, R_MUTABILITY) == V_MUTABLE;
-    f->arity = 1;
-    const Node *ret = child(shape, R_RET);
-    f->result = ret ? read_type(c, ret) : unit_type();
-    return !is_fallible(f) || error_is_shown(c, ret, record_of(f->result)->members[1].type);
-}
 // The condition `n` of a `comptime if`, as the body of the constant being checked: whether it
 // holds, or what it finds for the name that the constant is of.
 static Expr *condition_body(Checker *c, const Node *n) {
@@ -197,15 +127,7 @@ void check_value(Checker *c) {
     } else {
         value = required(n, R_VALUE);
         const Node *type = child_if_any(n, R_TY);
-        if (value->kind == N_COMPTIME_FN) {
-            c->exposure = exposed_by(c->module, n, exposure_of_member(f));
-            if (!heap_function(c, value, type)) {
-                f->invalid = true;
-                return;
-            }
-            c->exposure = V_PRIVATE;
-            value = required(value, R_BODY);
-        } else if (type) {
+        if (type) {
             c->exposure = exposed_by(c->module, n, exposure_of_member(f));
             f->result = read_type(c, type);
             c->exposure = V_PRIVATE;
@@ -224,9 +146,7 @@ void check_value(Checker *c) {
         }
         return;
     }
-    Expect expect = expects(f->result, standalone_constant(f)   ? GIVEN
-                                       : f->result.kind == UNIT ? DISCARD
-                                                                : RETURNED);
+    Expect expect = expects(f->result, GIVEN);
     if ((before != c->syntax->problems.error_count && holds_error(f->result, 0)) ||
         (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)) {
         expect.use = PLACE;
@@ -269,7 +189,7 @@ void check_value(Checker *c) {
         f->invalid = true;
         return;
     }
-    constant->type = constant_type(f);
+    constant->type = f->result;
     if (!constant->finds) {
         // The condition's own body tells of the same.
         warn_unread_results(c);
@@ -391,7 +311,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         if (f->constant->state == PENDING) {
             compute_item(c, f->constant->item, n);
         }
-        const Type held = constant_type(f);
+        const Type held = f->result;
         const Type result = held.name && !depends_on_arguments(held) ? held : unknown_type();
         return make_expr(c, n, LITERAL, result, NULL);
     }
@@ -430,7 +350,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
         item->value.constant = instance->constant;
     }
     if (abstract_arguments(g)) {
-        Expr *e = make_expr(c, n, GLOBAL, constant_type(instance), NULL);
+        Expr *e = make_expr(c, n, GLOBAL, instance->result, NULL);
         e->named = instance->constant;
         return e;
     }
@@ -438,7 +358,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     Expr *e = computed(c, instance->constant, n);
     if (e->type.kind == UNKNOWN) {
         // Its type is known whatever is wrong with its value, as what a function gives is.
-        e->type = constant_type(instance);
+        e->type = instance->result;
         c->function->invalid = true;
     }
     return e;

@@ -184,6 +184,15 @@ export enum Asyncness {
     Async,
 }
 
+/// Where a function runs.
+@derive(Copy, Eq, Field)
+export enum Stage {
+    /// In a program, and as one is compiled.
+    Any,
+    /// `comptime fn`: only as a program is compiled.
+    Comptime,
+}
+
 /// What runs a `test "…"` or a `bench "…"`, and is built for that alone.
 @derive(Copy, Eq, Field, Hash, Show)
 export enum TestKind {
@@ -341,6 +350,7 @@ export enum Node {
         attributes: NodeList,
         when: Option<NodeId>,
         visibility: Visibility,
+        stage: Stage,
         asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
@@ -608,9 +618,6 @@ export enum Node {
     ),
     /// `extern fn(*u8, usize) -> i32`, the type of a function called as C's are.
     ExternFnType(params: NodeList, ret: Option<NodeId>),
-    /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
-    /// `signature` is a `FnType`.
-    ComptimeFn(signature: NodeId, body: NodeId),
     /// `mut name`, in a pattern, or a name in brackets that a `mut` stands before.
     MutBind(name: TokenId),
     /// `_`, in a pattern.

@@ -162,6 +162,9 @@ static inline bool run_job(Type type) {
 static inline bool c_function(const Function *f) {
     return f->node && f->node->kind == N_FN && tag_of(f->node, R_LINKAGE) == V_EXTERN;
 }
+static inline bool comptime_fn(const Function *f) {
+    return f->node && f->node->kind == N_FN && tag_of(f->node, R_STAGE) == V_COMPTIME;
+}
 static inline bool variadic_function(const Function *f) {
     return f->node->kind == N_FN && token_of(f->node, R_VARIADIC);
 }

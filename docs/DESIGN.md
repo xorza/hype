@@ -708,7 +708,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 - **They are not overloaded**: a module, an `impl` or a trait declares one function of a name, so a search for the name finds what a call runs, and the name alone is a value, as in `items.each(check)`.
   - Refused: a function for each number of arguments, as Swift and Java have, by which a reader counts them to know which one runs, and an import, an error and a value of a `fn` type each speak of a set.
-- The words before `fn` stand in one order, `pub async unsafe extern fn`, and a closure's as `async move ||`. The `comptime` of [a function that runs in no program](#comptime) stands where `async` does, as no function has both.
+- The words before `fn` stand in one order, `pub comptime async unsafe extern fn`, and a closure's as `async move ||`. No function has all of them: [a `comptime fn`](#comptime) is neither `async` nor `extern`.
 
 ### Formatting
 
@@ -1840,6 +1840,13 @@ comptime WORD_COUNT = {
 }
 
 comptime PORT = parse_port("8080")?     // may fail, and needs no heap
+
+// Asks for the heap itself, so no program calls it.
+comptime fn joined(words: &[&Str]) -> Result<&Str, OutOfMemory> from static {
+    mut text = String.new(Heap.at_comptime())
+    for word in words { text.append(*word)? }
+    Ok(text.move().into_box()?.leak())
+}
 ```
 
 - **`Heap.at_comptime()` gives a `comptime` value the heap**, by an ordinary call. It is a `comptime fn`, so what allocates says so where it is declared, by its `heap: Heap` or by the word `comptime`. A binding has neither a caller nor a signature, and says it by the call.

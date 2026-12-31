@@ -31,32 +31,32 @@ fn local() -> *i64 {
     &x
 }
 
-comptime OUT_OF_BOUNDS = fn(heap: Heap) -> isize {
+comptime OUT_OF_BOUNDS: isize = {
     let values = [1_i64, 2, 3]
     let p: *i64 = &values[0]
     unsafe { p.add(4).offset_from(p) }
 }
 
-comptime DEAD = fn(heap: Heap) -> i64 {
+comptime DEAD: i64 = {
     let p = local()
     unsafe { *p }
 }
 
-comptime READ_ONLY = fn(heap: Heap) -> i64 {
+comptime READ_ONLY: i64 = {
     let first: *i64 = &TABLE[0]
     let first: *mut i64 = unsafe { first.cast_mut() }
     unsafe { *first = 3 }
     TABLE[0]
 }
 
-comptime UNSET = fn(heap: Heap) -> u8 {
+comptime UNSET: u8 = {
     let tagged = Tagged(tag: 1, value: 2)
     let p: *Tagged = &tagged
     let bytes: *u8 = p.cast()
     unsafe { *bytes.add(1) }
 }
 
-comptime MISALIGNED = fn(heap: Heap) -> i64 {
+comptime MISALIGNED: i64 = {
     let values = [1_i64, 2]
     let p: *i64 = &values[0]
     let bytes: *u8 = p.cast()
@@ -64,28 +64,28 @@ comptime MISALIGNED = fn(heap: Heap) -> i64 {
     unsafe { *inside }
 }
 
-comptime NO_POINTER = fn(heap: Heap) -> i64 {
+comptime NO_POINTER: i64 = {
     let x = 8_i64
     let p: *i64 = &x
     let as_pointer: **i64 = p.cast()
     unsafe { **as_pointer }
 }
 
-comptime POINTER_READ = fn(heap: Heap) -> usize {
+comptime POINTER_READ: usize = {
     let x = 7_i64
     let p: *i64 = &x
     p.address() + 1
 }
 
 // No address is known, and so not that it is none either.
-comptime POINTER_IS_NULL = fn(heap: Heap) -> bool {
+comptime POINTER_IS_NULL: bool = {
     let x = 7_i64
     let p: *i64 = &x
     p.address() == 0
 }
 
 // The bytes that a write over a part of a pointer left of it.
-comptime POINTER_LEFT = fn(heap: Heap) -> u8 {
+comptime POINTER_LEFT: u8 = {
     let x = 7_i64
     mut p: *i64 = &x
     let word: *mut *i64 = &mut p
@@ -97,30 +97,32 @@ comptime POINTER_LEFT = fn(heap: Heap) -> u8 {
 }
 
 // A block that lies where another was that is freed.
-comptime BLOCK_REUSED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+comptime BLOCK_REUSED: u8 = {
+    let heap = Heap.at_comptime()
     let first = heap.alloc(8, 8)?
     unsafe { heap.free(first, 8, 8) }
     let second = heap.alloc(8, 8)?
-    Ok(unsafe {
+    unsafe {
         *second = 1
         *first
-    })
+    }
 }
 
-comptime INVALID = fn(heap: Heap) -> bool {
+comptime INVALID: bool = {
     let two = 2_u8
     let p: *u8 = &two
     let flag: *bool = p.cast()
     unsafe { *flag }
 }
 
-comptime FREE_MISMATCH = fn(heap: Heap) -> Result<i32, OutOfMemory> {
+comptime FREE_MISMATCH: i32 = {
+    let heap = Heap.at_comptime()
     let block = heap.alloc(16, 8)?
     unsafe { heap.free(block, 8, 8) }
-    Ok(1)
+    1
 }
 
-comptime APART = fn(heap: Heap) -> isize {
+comptime APART: isize = {
     let x = 7_i64
     let y = 8_i64
     let p: *i64 = &x
@@ -128,19 +130,19 @@ comptime APART = fn(heap: Heap) -> isize {
     unsafe { p.offset_from(q) }
 }
 
-comptime OVERLAP = fn(heap: Heap) -> u8 {
+comptime OVERLAP: u8 = {
     mut word = [1_u8, 2, 3, 4, 5, 6, 7, 8]
     let first: *mut u8 = &mut word[0]
     unsafe { copy_bytes(first, first.add(3), 4) }
     word[3]
 }
 
-comptime RELOCKED = fn(heap: Heap) -> i64 {
+comptime RELOCKED: i64 = {
     let n = Mutex.new(1_i64)
     n.lock(|a| n.lock(|b| *a + *b))
 }
 
-comptime NOT_LOCKED = fn(heap: Heap) -> u64 {
+comptime NOT_LOCKED: u64 = {
     mut word = 0_u64
     unsafe { unlock(&mut word) }
     word
@@ -149,20 +151,20 @@ comptime NOT_LOCKED = fn(heap: Heap) -> u64 {
 // A field of a value, a value of a slice and a tag, each at a number near the last address or past it.
 comptime FAR: usize = 0xffff_ffff_ffff_fff8
 
-comptime FIELD = fn(heap: Heap) -> u64 {
-    let p: *mut Pair = from_address(FAR) else { return 0 }
+comptime FIELD: u64 = {
+    let p: *mut Pair = from_address(FAR) else { panic("none") }
     unsafe { (*p).b }
 }
 
-comptime ELEMENT = fn(heap: Heap) -> u64 {
+comptime ELEMENT: u64 = {
     let x = 7_u64
     let p: *u64 = &x
     let values = unsafe { from_parts(p, 1 << 62) }
     values[1 << 61]
 }
 
-comptime VARIANT = fn(heap: Heap) -> i32 {
-    let p: *mut Light = from_address(FAR) else { return 0 }
+comptime VARIANT: i32 = {
+    let p: *mut Light = from_address(FAR) else { panic("none") }
     match unsafe { *p } {
         .Red => 1,
         .Green => 2,
@@ -170,27 +172,27 @@ comptime VARIANT = fn(heap: Heap) -> i32 {
 }
 
 // What a reference refers to is there whole, whether it is read or not.
-comptime TO_NUMBER = fn(heap: Heap) -> u32 {
-    let p: *mut u32 = from_address(4096) else { return 0 }
+comptime TO_NUMBER: u32 = {
+    let p: *mut u32 = from_address(4096) else { panic("none") }
     let r: &u32 = unsafe { &*p }
     1
 }
 
-comptime TO_PAST = fn(heap: Heap) -> u32 {
+comptime TO_PAST: u32 = {
     let x = 7_u32
     let p: *u32 = &x
     let r: &u32 = unsafe { &*p.add(1) }
     1
 }
 
-comptime TO_LONG = fn(heap: Heap) -> usize {
+comptime TO_LONG: usize = {
     let values = [1_u32, 2]
     let p: *u32 = &values[0]
     let r: &[u32] = unsafe { &*from_parts(p, 3) }
     r.len()
 }
 
-comptime TO_ASKEW = fn(heap: Heap) -> usize {
+comptime TO_ASKEW: usize = {
     let values = [1_i64, 2]
     let p: *i64 = &values[0]
     let bytes: *u8 = p.cast()
@@ -200,19 +202,19 @@ comptime TO_ASKEW = fn(heap: Heap) -> usize {
 }
 
 // No value is behind it, and still it is no place for one.
-comptime TO_ASKEW_NUMBER = fn(heap: Heap) -> usize {
-    let p: *mut i32 = from_address(2) else { return 0 }
+comptime TO_ASKEW_NUMBER: usize = {
+    let p: *mut i32 = from_address(2) else { panic("none") }
     let r: &[i32] = unsafe { &*from_parts(p, 0) }
     r.len()
 }
 
-comptime TO_DYN = fn(heap: Heap) -> i32 {
+comptime TO_DYN: i32 = {
     let pair = Pair(a: 1, b: 2)
     let shape: &dyn Shape = &pair
     let shape: *&dyn Shape = &shape
     let raw: *Raw = shape.cast()
     let table = unsafe { (*raw).table }
-    let raw = Raw(at: from_address(8) else { return 0 }, table:)
+    let raw = Raw(at: from_address(8) else { panic("none") }, table:)
     let raw: *Raw = &raw
     let shape: *&dyn Shape = raw.cast()
     let r: &dyn Shape = unsafe { &**shape }
@@ -222,14 +224,14 @@ comptime TO_DYN = fn(heap: Heap) -> i32 {
 // The same of a value that is kept, which nothing in its function refers to so.
 struct Named { name: &Str, on: bool, few: u3 }
 
-comptime KEPT_NUMBER = fn(heap: Heap) -> &u32 {
+comptime KEPT_NUMBER: &u32 = {
     mut raw = 4096_usize
     let p: *mut usize = &mut raw
     let r: *&u32 = p.cast()
     unsafe { *r }
 }
 
-comptime KEPT_ASKEW = fn(heap: Heap) -> &u32 {
+comptime KEPT_ASKEW: &u32 = {
     let p: *i64 = &TABLE[0]
     let p: *u8 = p.cast()
     let askew: *u32 = unsafe { p.add(1) }.cast()
@@ -238,12 +240,12 @@ comptime KEPT_ASKEW = fn(heap: Heap) -> &u32 {
     unsafe { *r }
 }
 
-comptime KEPT_LONG = fn(heap: Heap) -> &[i64] {
+comptime KEPT_LONG: &[i64] = {
     let p: *i64 = &TABLE[0]
     unsafe { from_parts(p, 1000) }
 }
 
-comptime KEPT_NAME = fn(heap: Heap) -> Named {
+comptime KEPT_NAME: Named = {
     let p: *u8 = &"abc".as_bytes()[0]
     let name = unsafe { from_parts(p, 1000) }
     let name: *&[u8] = &name
@@ -251,7 +253,7 @@ comptime KEPT_NAME = fn(heap: Heap) -> Named {
     Named(name: unsafe { *name }, on: true, few: 1)
 }
 
-comptime KEPT_BOOL = fn(heap: Heap) -> Named {
+comptime KEPT_BOOL: Named = {
     mut named = Named(name: "", on: true, few: 1)
     let p: *mut bool = &mut named.on
     let p: *mut u8 = p.cast()
@@ -259,7 +261,7 @@ comptime KEPT_BOOL = fn(heap: Heap) -> Named {
     named
 }
 
-comptime KEPT_FEW = fn(heap: Heap) -> Array<u3, 2> {
+comptime KEPT_FEW: Array<u3, 2> = {
     mut few = [1_u3, 2]
     let p: *mut u3 = &mut few[1]
     let p: *mut u8 = p.cast()
@@ -279,7 +281,7 @@ impl Other for Pair { fn other(self: &Self) -> i32 { 2 } }
 struct Raw { at: *Pair, table: usize }
 
 // A table that is none, and one of another trait.
-comptime NO_TABLE = fn(heap: Heap) -> i32 {
+comptime NO_TABLE: i32 = {
     let pair = Pair(a: 1, b: 2)
     let raw = Raw(at: &pair, table: 999)
     let raw: *Raw = &raw
@@ -287,7 +289,7 @@ comptime NO_TABLE = fn(heap: Heap) -> i32 {
     unsafe { *shape }.area()
 }
 
-comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
+comptime OTHER_TABLE: i32 = {
     let pair = Pair(a: 1, b: 2)
     let other: &dyn Other = &pair
     let shape: &dyn Shape = &pair
@@ -299,8 +301,8 @@ comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
 // What reads a value of a struct with an error in it is not run, and told of no more than the error.
 struct Broken { a: Undeclared, b: u64 }
 
-comptime BROKEN_FIELD = fn(heap: Heap) -> u64 {
-    let p: *mut Broken = from_address(8) else { return 0 }
+comptime BROKEN_FIELD: u64 = {
+    let p: *mut Broken = from_address(8) else { panic("none") }
     unsafe { (*p).b }
 }
 

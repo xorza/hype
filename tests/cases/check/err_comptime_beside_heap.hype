@@ -1,20 +1,10 @@
 //- package.hon
 Package(name: "corpus.err_comptime_beside_heap")
 //- src/main.hype
-// What a comptime function leaves unsaid is told beside a wrong type of its heap, as a function's is.
-fn g<T>(x: T) -> Option<T> { None }
-comptime A = fn(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
-comptime B = fn(heap: Heap) -> Nope { Box.new(heap, 1) }
-comptime C = fn(heap: Heap) -> Box<Nope> { Box.new(heap, 1) }
-comptime D = fn(heap: Nope) -> Option<i32> { g(1) }
-comptime E1 = fn(heap: Nope) -> Box<u8> { Box.new(heap, 300) }
-comptime F = fn(heap: Nope) -> Box<i32> { let b = Box.new(heap, 1)
-    b }
+// What a function leaves unsaid is told beside a wrong type of what it takes.
 fn a(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
 fn b(heap: Nope) -> Box<u8> { Box.new(heap, 1) }
 fn c(heap: Nope) { let b = Box.new(heap, 1) }
-comptime H = fn(heap: 1) -> Nope { Box.new(heap, 1) }
-comptime I = fn(heap: Nope) -> Nope { g(1) }
 
 // Nor does a wrong place state what the call that is returned there, or kept, leaves open.
 struct Pair<T, A> { t: T, a: A }

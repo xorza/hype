@@ -85,7 +85,6 @@ typedef enum {
     N_FIELD,
     N_FN_TYPE,
     N_EXTERN_FN_TYPE,
-    N_COMPTIME_FN,
     N_MUT_BIND,
     N_WILDCARD,
     N_ERROR
@@ -99,6 +98,7 @@ typedef enum {
     R_ATTRIBUTES,
     R_VISIBILITY,
     R_KIND,
+    R_STAGE,
     R_ASYNCNESS,
     R_SAFETY,
     R_LINKAGE,
@@ -150,8 +150,7 @@ typedef enum {
     R_CALLEE,
     R_ARGS,
     R_BASE,
-    R_INDEX,
-    R_SIGNATURE
+    R_INDEX
 } Role;
 typedef enum {
     V_PRIVATE,
@@ -160,6 +159,8 @@ typedef enum {
     V_EXPORTED,
     V_TEST,
     V_BENCH,
+    V_ANY,
+    V_COMPTIME,
     V_PLAIN,
     V_ASYNC,
     V_SAFE,

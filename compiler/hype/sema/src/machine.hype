@@ -200,16 +200,18 @@ impl Machine {
         self.frames[innermost].block = block
     }
 
-    /// The call of the program that runs the library's `panic` or what compares two values, the
-    /// innermost that is none of these.
-    fn panics(self: &Self) -> Frame {
+    /// The call of the program that runs one of [`PLACED`], the innermost that is none of these, and
+    /// which one.
+    fn panics(self: &Self) -> (caller: Frame, called: Option<DefId>) {
         let program = self.program
+        mut called: Option<DefId> = None
         for back in (0..self.frames.len()).rev() {
             let frame = self.frames[back]
             let def = Some(instance(program, frame.instance).def)
             if !PLACED.as_slice().iter().any(|item| program.lang.get(*item) == def) {
-                return frame
+                return (caller: frame, called:)
             }
+            called = def
         }
         panic("the program calls them")
     }
@@ -306,16 +308,19 @@ impl Machine {
                 }
                 assert(bits == 0)
                 let (at:, is_told:) = match kind {
-                    // The library's `panic` and what compares two values are where
-                    // the program calls them.
+                    // What of the library ends a program is where the program calls it.
                     .Message => {
-                        let caller = self.panics()
+                        let (caller:, called:) = self.panics()
                         let node = program.mir(caller.instance).blocks[caller.block].node
-                        let def = instance(program, caller.instance).def
-                        (
-                            at: node_at(program, caller, node),
-                            is_told: program.lang.get(.ComptimeFailed) == Some(def),
-                        )
+                        let is_told = called is Some(_) &&
+                            called == program.lang.get(.ComptimeFailed)
+                        let at = if is_told {
+                            let def = instance(program, caller.instance).def
+                            program.exit_location(program.def_file(def), node)
+                        } else {
+                            node_at(program, caller, node)
+                        }
+                        (at:, is_told:)
                     },
                     _ => (at: node_at(program, frame, block.node), is_told: false),
                 }

@@ -1,0 +1,48 @@
+src/main.hype:5:22: error: `one` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+fn called() -> i32 { one() }
+                     ^^^^^
+src/main.hype:7:28: error: `one` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+    let f: &fn() -> i32 = &one
+                           ^^^
+src/main.hype:11:16: error: `one` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+    let f = || one()
+               ^^^^^
+src/main.hype:15:5: error: `one` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+    one().drop()
+    ^^^^^
+src/main.hype:19:26: error: `Heap.at_comptime` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+fn allocates() -> Heap { Heap.at_comptime() }
+                         ^^^^^^^^^^^^^^^^^^
+src/main.hype:25:39: error: `Counter.next` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+fn method(counter: &Counter) -> i32 { counter.next() + Counter.made().count }
+                                      ^^^^^^^^^^^^^^
+src/main.hype:25:56: error: `Counter.made` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+fn method(counter: &Counter) -> i32 { counter.next() + Counter.made().count }
+                                                       ^^^^^^^^^^^^^^
+src/main.hype:26:49: error: `one` is a `comptime fn`, which only a `comptime` value and another `comptime fn` use: one that a program runs too has no `comptime`
+test "a test is run by a program" fn() { assert(one() == 1) }
+                                                ^^^^^
+src/main.hype:29:19: error: a `comptime fn` is no `async` one, as nothing waits while a program is compiled
+comptime async fn waits() { }
+                  ^^^^^
+src/main.hype:30:20: error: a `comptime fn` is no `extern` one, as another language is met only in a program
+comptime extern fn given_to_c() { }
+                   ^^^^^^^^^^
+src/main.hype:31:13: error: a `comptime fn` uses no effect, as what runs while a program is compiled has none
+comptime fn logs{Log}() { }
+            ^^^^
+src/main.hype:32:26: error: a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs
+effect Log { comptime fn note(self: &Self) }
+                         ^^^^
+src/main.hype:33:27: error: a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs
+trait Named { comptime fn name(self: &Self) -> i32 }
+                          ^^^^
+src/main.hype:35:36: error: a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs
+impl Named for Point { comptime fn name(self: &Self) -> i32 { 1 } }
+                                   ^^^^
+src/main.hype:36:35: error: a function of a trait or an effect is no `comptime fn`, as a call does not say which one runs
+impl Show for Point { comptime fn show(self: &Self, out: &mut Writer) { } }
+                                  ^^^^
+src/main.hype:37:13: error: a program runs this function, so it is no `comptime fn`
+comptime fn main() { }
+            ^^^^

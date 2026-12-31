@@ -84,7 +84,7 @@ impl Checker {
                 heap:,
                 names: names.move(),
                 body: BodyTables.new(heap),
-                flow: Flow.new(heap, None),
+                flow: Flow.new(heap, .Computed),
                 walk: Walk.new(heap),
                 scope: Vec.new(heap),
                 text: String.new(heap),

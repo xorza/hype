@@ -51,6 +51,13 @@ export struct Heap { private: () }
 
 impl Copy for Heap { }
 
+impl Heap {
+    /// The heap of a `comptime` value, which no function gives it: `comptime SQUARES = squares(Heap.at_comptime(), 5)?`.
+    export comptime fn at_comptime() -> Heap {
+        Heap(private: ())
+    }
+}
+
 unsafe impl Alloc for Heap {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         let pointer = unsafe { heap_alloc(size, align) } else { fail OutOfMemory() }

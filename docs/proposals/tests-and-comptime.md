@@ -24,7 +24,7 @@ comptime SQUARES: &[i64] = squares(Heap.at_comptime(), 5)?
 
 ## Shape
 
-The same in both compilers, here in Hype. In the syntax tree `Test` loses its `ret` and `ComptimeFn` goes. What an exit leaves is no longer a type or nothing: `Flow.leaving` takes the place of `Flow.ret`, for `return`, `?` and `fail` alike.
+The same in both compilers, here in Hype. In the syntax tree `Test` loses its `ret`. What an exit leaves is `Flow.leaving`, for `return`, `?` and `fail` alike, which gets `Run`:
 
 ```
 pub enum Leaving {
@@ -64,26 +64,21 @@ export comptime fn at_comptime() -> Heap { Heap(private: ()) }
 - **A name after `fn` ends the head of a test**, so with a half-written `test "…"` above it, a function stays declared, and the error is at the test.
 - **The formatter breaks a head before its `fn` only where it does not fit on a line**, and the `fn` starts at the column of `test`. Only a signature that is too long alone has a parameter a line. About 170 of the 1,900 heads break.
   - Refused: a break before each `fn`, which costs 1,750 lines more.
+- **The words before `fn` stand as `comptime async unsafe extern`**, `comptime` first, as it says where the function runs at all. The parser takes it beside each other word, and that it is `async`, `extern` or has an effect is an error of the checker, which says why.
+- **The action that takes a function out of a body writes `comptime fn` where the part calls one**, and is not offered for a `?` or a `fail` of a `comptime` value, which the function would not leave.
 - **Reflection stays as it is.** `T.fields` and a field's description are no values, so nothing of them is left as a program runs, and `T.name`, `T.fields.len()` and `x.field<f.name>()` are of use in code that runs, where no `comptime fn` could be called.
 
 ## The plan
 
-1. **`?` and `fail` end a `comptime` value, and `comptime fn` with `Heap.at_comptime`**, in both compilers and the grammars of the editors, beside the old form. `Leaving` comes with it. Shared cases:
-   - a binding with and without the heap, one inside a function that returns a `Result`, one in a generic `impl`, a check, a condition, what a `comptime match` goes by, a default and a marker's argument;
-   - an error with no `Show`, `?` on an `Option`, `fail .Missing`, `?` inside a closure, `return`;
-   - a `comptime fn` called and named in a function, in another `comptime fn`, in a closure of a `comptime` value and of a function;
-   - the word with `async`, `extern` and an effect, on `main`, under `@lang`, in a trait, an `impl` of one and an effect;
-   - a value that holds a `Result`, and what a failed one prints.
-2. **The bindings that take a function are written anew, and `ComptimeFn` goes** from both compilers, the formatter, the language server and the grammars. The example of `comptime fn` joins those of `DESIGN.md`, all of which both parsers read.
-3. **A test and a bench may leave out their result, and break before `fn`**, in both compilers, the formatter and the grammars. `Outcome.is_like` goes by the place of an error. Shared cases:
+1. **A test and a bench may leave out their result, and break before `fn`**, in both compilers, the formatter and the grammars. `Outcome.is_like` goes by the place of an error. Shared cases:
    - two kinds of error in one body, one that refers to a local, one that leaves while a value with a destructor and a `defer` are held;
    - a bare `return`, an `async` test, a test that ends in a `Result`, a bench that fails;
    - a `test "…"` with a function on the next line, which stays declared;
    - what a failed test prints, and a case of `@cases` that is made smaller where a lesser one fails by another error.
-4. **Every test and bench is written anew by a script that is not kept**, the programs inside the harness's texts by hand. It lands as a commit of its own. Beside taking the result away it:
+2. **Every test and bench is written anew by a script that is not kept**, the programs inside the harness's texts by hand. It lands as a commit of its own. Beside taking the result away it:
    - writes the missing `fn()`;
    - drops an `Ok(())` at the end, and puts a `?` after any other `Result` there, of which there are some 380;
    - names the enum of a bare `fail .Missing`, of which there are about 10.
 
    Before and after, `hype test` and `hype bench` list the same names, and every test passes under `--rerun`.
-5. **A result and a missing `fn` are errors.** The rules of the formatter and of what makes two failures alike go to the `AGENTS.md` of `fmt` and `testing`, `special-cases.md` no longer says that `comptime fn` is given a `Heap`, and this file is deleted.
+3. **A result and a missing `fn` are errors.** The rules of the formatter and of what makes two failures alike go to the `AGENTS.md` of `fmt` and `testing`, and this file is deleted.

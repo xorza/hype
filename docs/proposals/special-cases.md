@@ -32,7 +32,7 @@ Each function, type and rule that the compiler of 2026-12-27 treats in its own w
 - **`Fmt`**, a text with `${ }`: it refers to the values of its literal, so no field holds one. Any function may take it.
 - **`.drop()`, `.move()` and `.await()`** are forms of the language that look like methods.
 - **`T.name`, `T.fields`, `T.variants` and the like** read a type, in any package.
-- **`Heap`, the bench's timer and a test's cases**, which `main`, `test` and `bench` are given, and `comptime fn` a `Heap`, which no `comptime` value may hold. An effect it starts with is open to all, by `@default`.
+- **`Heap`, the bench's timer and a test's cases**, which `main`, `test` and `bench` are given. No `comptime` value may hold a `Heap`, and one asks for it by a `comptime fn` of `core`, a word that is open to any package. An effect it starts with is open to all, by `@default`.
 - **What runs a program**, the `@lang` functions of `std` that start it, give memory and start threads.
 - **`@intrinsic` functions with no body**: any package may declare one, and it was tried. Those with a body, the vector ones and `mul_wide`, are of `core` alone, as nothing elsewhere holds the body to what the instruction does.
 - **`target_os` and `target_arch`** are known by name in a condition, `@when`, which is answered before any function is run.

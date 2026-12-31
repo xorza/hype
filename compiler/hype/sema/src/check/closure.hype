@@ -166,7 +166,7 @@ local fn closure(
     } else {
         ret
     }
-    checker.flow.ret = Some(left_with)
+    checker.flow.leaving = .Returned(left_with)
     let stmts = take_apart(checker, taken_apart.move())?
     let is_taken_wrong = checker.names.program.told.count_here() > told
     checker.walk.pat_names.truncate(names)
@@ -382,7 +382,7 @@ fn enter_closure(
     ret: TyId,
 ) -> Result<Flow, OutOfMemory> {
     checker.walk.closure_frames.push(frame.move())?
-    Ok(replace(&mut checker.flow, Flow.new(checker.heap, Some(ret))))
+    Ok(replace(&mut checker.flow, Flow.new(checker.heap, .Returned(ret))))
 }
 
 fn leave_closure(checker: &mut Checker, outer: Flow) -> ClosureFrame {

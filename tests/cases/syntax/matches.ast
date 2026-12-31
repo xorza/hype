@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let
@@ -189,7 +189,7 @@ File
                 patterns:
                   Wildcard _
                 value: Int 2
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=over_lines
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=over_lines
       body: Block
         statements:
           Let

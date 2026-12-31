@@ -3519,32 +3519,6 @@
     }
   },
   {
-    "type": "comptime_fn",
-    "named": true,
-    "fields": {
-      "body": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "block",
-            "named": true
-          }
-        ]
-      },
-      "signature": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "fn_type",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "comptime_let",
     "named": true,
     "fields": {
@@ -3770,10 +3744,6 @@
           },
           {
             "type": "comptime",
-            "named": true
-          },
-          {
-            "type": "comptime_fn",
             "named": true
           },
           {
@@ -7227,6 +7197,16 @@
         "types": [
           {
             "type": "unsafe",
+            "named": false
+          }
+        ]
+      },
+      "stage": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "comptime",
             "named": false
           }
         ]

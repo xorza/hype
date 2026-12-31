@@ -622,7 +622,7 @@ local fn return_(
 ) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.first_token(node)
     jump_from_defer(checker, .Function, token)?.drop()
-    let ret = checker.flow.ret else {
+    let .Returned(ret) = checker.flow.leaving else {
         let at = checker.names.at_token(token)
         checker.names.error(.Check(.OutsideFunction(at)))?.drop()
         if value is Some(value) {

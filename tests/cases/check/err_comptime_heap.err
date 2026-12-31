@@ -1,172 +1,157 @@
-src/main.hype:6:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime NOTHING = fn() -> i32 { 1 }
-                   ^^^^^^^^^^^
-src/main.hype:7:34: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
-                                 ^^^^^^
-src/main.hype:8:21: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime OTHER = fn(n: i32) -> i32 { n }
-                    ^^^^^^
-src/main.hype:9:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime LENT = fn(heap: &Heap) -> i32 { 1 }
-                   ^^^^^^^^^^^
-src/main.hype:10:24: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime NAMELESS = fn(Heap) -> i32 { 1 }
-                       ^^^^
-src/main.hype:11:29: error: `Missing` is not declared
-comptime MISSING = fn(heap: Missing) -> i32 { 1 }
-                            ^^^^^^^
-src/main.hype:12:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime USES = fn{dyn Log}(heap: Heap) -> i32 { 1 }
-                   ^^^^^^^
-src/main.hype:13:18: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
-                 ^^^
-src/main.hype:14:45: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime FROM = fn(heap: Heap) -> &i32 from static { &1 }
-                                            ^^^^^^
-src/main.hype:15:43: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime MARKED = fn(heap: Heap) -> i32 + Send { 1 }
-                                          ^^^^
-src/main.hype:18:42: error: expected `i32`, found `&Str`
-comptime WRONG = fn(heap: Heap) -> i32 { "one" }
-                                         ^^^^^
-src/main.hype:20:5: error: `Log.note` uses `Log`, and what is computed as the program is compiled has no effects
+src/main.hype:4:17: warning: nothing in this file reads `Send`
+use core.marker.Send
+                ^^^^
+src/main.hype:6:23: error: expected `i32`, found `&Str`
+comptime WRONG: i32 = "one"
+                      ^^^^^
+src/main.hype:8:5: error: `Log.note` uses `Log`, and what is computed as the program is compiled has no effects
     Log.note(1)
     ^^^^^^^^^^^
-src/main.hype:26:8: error: the result refers to `list`, which ends with the call
-    Ok(list.as_slice())
-       ^^^^
-src/main.hype:27:1: note: it ends here
+src/main.hype:15:5: error: the result refers to `list`, which ends with the call
+    list.as_slice()
+    ^^^^
+src/main.hype:16:1: note: it ends here
 }
 ^
-src/main.hype:29:10: error: `HELD` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
-comptime HELD = fn(heap: Heap) -> Result<Vec<i32>, OutOfMemory> {
+src/main.hype:18:10: error: `HELD` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
+comptime HELD: Vec<i32> = {
          ^^^^
-src/main.hype:35:10: error: `BOXED` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
-comptime BOXED = fn(heap: Heap) -> Result<Box<i32>, OutOfMemory> { Ok(Box.new(heap, 1)?) }
+src/main.hype:25:10: error: `BOXED` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
+comptime BOXED: Box<i32> = Box.new(Heap.at_comptime(), 1)?
          ^^^^^
-src/main.hype:37:10: error: `ATOMIC` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
-comptime ATOMIC = fn(heap: Heap) -> Result<&Atomic<i32>, OutOfMemory> { Ok(Box.new(heap, Atomic.new(1_i32))?.leak()) }
+src/main.hype:27:10: error: `ATOMIC` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime ATOMIC: &Atomic<i32> = Box.new(Heap.at_comptime(), Atomic.new(1_i32))?.leak()
          ^^^^^^
-src/main.hype:38:10: error: `LISTS` refers to `Vec<i32, Heap>` that comptime code made, which is no data of the program, as it is not `Copy`
-comptime LISTS = fn(heap: Heap) -> Result<&[Vec<i32>], OutOfMemory> {
+src/main.hype:28:10: error: `LISTS` refers to `Vec<i32, Heap>` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime LISTS: &[Vec<i32>] = {
          ^^^^^
-src/main.hype:48:10: error: `FIRST` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
-comptime FIRST = fn(heap: Heap) -> Result<Refs<First>, OutOfMemory> {
+src/main.hype:39:10: error: `FIRST` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime FIRST: Refs<First> = {
          ^^^^^
-src/main.hype:51:10: error: `LAST` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
-comptime LAST = fn(heap: Heap) -> Result<Refs<Last>, OutOfMemory> {
+src/main.hype:43:10: error: `LAST` refers to `Atomic<i32>` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime LAST: Refs<Last> = {
          ^^^^
-src/main.hype:62:10: error: `HEAP` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime HEAP = fn(heap: Heap) -> Heap { heap }
+src/main.hype:55:10: error: `HEAP` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime HEAP: Heap = Heap.at_comptime()
          ^^^^
-src/main.hype:63:10: error: `POOL` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime POOL = fn(heap: Heap) -> Pool { Pool(heap:) }
+src/main.hype:56:10: error: `POOL` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime POOL: Pool = Pool(heap: Heap.at_comptime())
          ^^^^
-src/main.hype:64:10: error: `NAMED` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime NAMED = fn(heap: Heap) -> Named { Named(id: 1, heap:) }
+src/main.hype:57:10: error: `NAMED` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime NAMED: Named = Named(id: 1, heap: Heap.at_comptime())
          ^^^^^
-src/main.hype:65:10: error: `SOURCE` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime SOURCE = fn(heap: Heap) -> Source { Source.One(heap) }
+src/main.hype:58:10: error: `SOURCE` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime SOURCE: Source = Source.One(Heap.at_comptime())
          ^^^^^^
-src/main.hype:66:10: error: `PAIR` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime PAIR = fn(heap: Heap) -> (heap: Heap, count: u8) { (heap:, count: 1) }
+src/main.hype:59:10: error: `PAIR` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime PAIR: (heap: Heap, count: u8) = (heap: Heap.at_comptime(), count: 1)
          ^^^^
-src/main.hype:67:10: error: `EVERY` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime EVERY = fn(heap: Heap) -> Array<Heap, 1_000_000_000_000> { Array.filled(heap) }
+src/main.hype:60:10: error: `EVERY` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime EVERY: Array<Heap, 1_000_000_000_000> = Array.filled(Heap.at_comptime())
          ^^^^^
-src/main.hype:68:10: error: `LEAKED` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime LEAKED = fn(heap: Heap) -> Result<&Heap, OutOfMemory> { Ok(Box.new(heap, heap)?.leak()) }
+src/main.hype:61:10: error: `LEAKED` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime LEAKED: &Heap = {
          ^^^^^^
-src/main.hype:69:10: error: `LEAKED_NAMED` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime LEAKED_NAMED = fn(heap: Heap) -> Result<&Named, OutOfMemory> {
+src/main.hype:65:10: error: `LEAKED_NAMED` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime LEAKED_NAMED: &Named = {
          ^^^^^^^^^^^^
-src/main.hype:72:10: error: `LEAKED_LIST` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime LEAKED_LIST = fn(heap: Heap) -> Result<&[Heap], OutOfMemory> {
+src/main.hype:69:10: error: `LEAKED_LIST` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime LEAKED_LIST: &[Heap] = {
          ^^^^^^^^^^^
-src/main.hype:77:10: error: `EMPTY_LIST` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime EMPTY_LIST = fn(heap: Heap) -> Vec<i32> { Vec.new(heap) }
+src/main.hype:75:10: error: `EMPTY_LIST` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime EMPTY_LIST: Vec<i32> = Vec.new(Heap.at_comptime())
          ^^^^^^^^^^
-src/main.hype:78:10: error: `EMPTY_TEXT` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime EMPTY_TEXT = fn(heap: Heap) -> String { String.new(heap) }
+src/main.hype:76:10: error: `EMPTY_TEXT` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime EMPTY_TEXT: String = String.new(Heap.at_comptime())
          ^^^^^^^^^^
-src/main.hype:94:10: error: `MANY_HEAPS` holds a `Heap`, which no comptime value does: a function that allocates is given one
-comptime MANY_HEAPS = fn(heap: Heap) -> Eight<Eight<Eight<Eight<Heap>>>> { eight(eight(eight(eight(heap)))) }
+src/main.hype:93:10: error: `MANY_HEAPS` holds a `Heap`, which no comptime value does: a function that allocates is given one
+comptime MANY_HEAPS: Eight<Eight<Eight<Eight<Heap>>>> = eight(eight(eight(eight(Heap.at_comptime()))))
          ^^^^^^^^^^
-src/main.hype:96:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
-comptime FREED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+src/main.hype:95:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
+comptime FREED: u8 = {
          ^^^^^
 src/main.hype:101:9: note: here
         *at
         ^^^
 src/main.hype:104:10: error: computing `UNSET`: a byte that was never written is read
-comptime UNSET = fn(heap: Heap) -> Result<u8, OutOfMemory> {
+comptime UNSET: u8 = {
          ^^^^^
-src/main.hype:106:17: note: here
-    Ok(unsafe { *at })
-                ^^^
-src/main.hype:108:10: error: computing `FULL` failed: there is no more memory
-comptime FULL = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+src/main.hype:107:14: note: here
+    unsafe { *at }
+             ^^^
+src/main.hype:109:10: error: computing `FULL` failed: there is no more memory
+comptime FULL: usize = {
          ^^^^
-src/main.hype:114:10: error: `AT` holds the address of a pointer, which is known as the program runs
-comptime AT = fn(heap: Heap) -> usize {
+src/main.hype:111:33: note: failed here
+    heap.alloc(2_000_000_000, 1)?.drop()
+                                ^
+src/main.hype:116:10: error: `AT` holds the address of a pointer, which is known as the program runs
+comptime AT: usize = {
          ^^
-src/main.hype:119:10: error: `ADDRESSES` holds the address of a pointer, which is known as the program runs
-comptime ADDRESSES = fn(heap: Heap) -> Array<usize, 1> {
+src/main.hype:121:10: error: `ADDRESSES` holds the address of a pointer, which is known as the program runs
+comptime ADDRESSES: Array<usize, 1> = {
          ^^^^^^^^^
-src/main.hype:126:10: error: computing `HALF_WRITTEN`: a byte that was never written is read
-comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+src/main.hype:128:10: error: computing `HALF_WRITTEN`: a byte that was never written is read
+comptime HALF_WRITTEN: Bytes = half_written(Heap.at_comptime())?
          ^^^^^^^^^^^^
-src/main.hype:126:10: note: here
-comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+src/main.hype:128:10: note: here
+comptime HALF_WRITTEN: Bytes = half_written(Heap.at_comptime())?
          ^^^^^^^^^^^^
-src/main.hype:140:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-    comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
-                                    ^^^^^^^^^^
-src/main.hype:141:14: error: `IN_BODY` holds a `Heap`, which no comptime value does: a function that allocates is given one
-    comptime IN_BODY = fn(heap: Heap) -> Heap { heap }
+src/main.hype:142:14: error: `IN_BODY` holds a `Heap`, which no comptime value does: a function that allocates is given one
+    comptime IN_BODY: Heap = Heap.at_comptime()
              ^^^^^^^
-src/main.hype:153:10: error: computing `EMPTY` failed: NoWord
-comptime EMPTY = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+src/main.hype:154:10: error: computing `EMPTY` failed: NoWord
+comptime EMPTY: usize = length("")?
          ^^^^^
-src/main.hype:154:10: error: computing `LONG` failed: TooLong(5)
-comptime LONG = fn(heap: Heap) -> Result<usize, Wrong> { Ok(length("one")? + length("three")?) }
+src/main.hype:154:35: note: failed here
+comptime EMPTY: usize = length("")?
+                                  ^
+src/main.hype:155:10: error: computing `LONG` failed: TooLong(5)
+comptime LONG: usize = length("one")? + length("three")?
          ^^^^
-src/main.hype:155:10: error: computing `CHECKED` failed: two, lines
-comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> { fail "two\nlines" }
+src/main.hype:155:56: note: failed here
+comptime LONG: usize = length("one")? + length("three")?
+                                                       ^
+src/main.hype:156:10: error: computing `CHECKED` failed: two, lines
+comptime CHECKED: () = { fail "two\nlines" }
          ^^^^^^^
-src/main.hype:156:38: error: the error a `comptime` value's function returns is printed, and `Unshown` has no impl of `Show`
-comptime UNSHOWN = fn(heap: Heap) -> Result<usize, Unshown> { fail Unshown() }
-                                     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:157:10: error: computing `PANICKED` panicked: no more
-comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
+src/main.hype:156:26: note: failed here
+comptime CHECKED: () = { fail "two\nlines" }
+                         ^^^^
+src/main.hype:157:29: error: an error that leaves a `comptime` value is printed, and `Unshown` has no impl of `Show`
+comptime UNSHOWN: usize = { fail Unshown() }
+                            ^^^^
+src/main.hype:158:10: error: computing `PANICKED` panicked: no more
+comptime PANICKED: usize = panic("no more")
          ^^^^^^^^
-src/main.hype:157:62: note: panicked here
-comptime PANICKED = fn(heap: Heap) -> Result<usize, Wrong> { panic("no more") }
-                                                             ^^^^^^^^^^^^^^^^
-src/main.hype:161:26: error: `catch` takes a `Result`, and this is `usize`
+src/main.hype:158:28: note: panicked here
+comptime PANICKED: usize = panic("no more")
+                           ^^^^^^^^^^^^^^^^
+src/main.hype:162:26: error: `catch` takes a `Result`, and this is `usize`
 comptime OPENED: usize = SHORT catch _ { 0 }
                          ^^^^^
-src/main.hype:165:14: error: computing `Table.NONE` failed: NoWord
-    comptime NONE = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
+src/main.hype:167:14: error: computing `Table.NONE` failed: NoWord
+    comptime NONE: usize = length("")?
              ^^^^
+src/main.hype:167:38: note: failed here
+    comptime NONE: usize = length("")?
+                                     ^
 note: found in the instance `Table.NONE<u8>`
-src/main.hype:166:40: error: the error a `comptime` value's function returns is printed, and `T` has no impl of `Show`
-    comptime SHOWN = fn(heap: Heap) -> Result<usize, T> { Ok(1) }
-                                       ^^^^^^^^^^^^^^^^
-src/main.hype:167:14: error: `Table.EMPTY` holds a `Heap`, which no comptime value does: a function that allocates is given one
-    comptime EMPTY = fn(heap: Heap) -> Vec<T> { Vec.new(heap) }
+src/main.hype:168:39: error: an error that leaves a `comptime` value is printed, and `T` has no impl of `Show`
+    comptime SHOWN: usize = asked<T>()?
+                                      ^
+src/main.hype:169:14: error: `Table.EMPTY` holds a `Heap`, which no comptime value does: a function that allocates is given one
+    comptime EMPTY: Vec<T> = Vec.new(Heap.at_comptime())
              ^^^^^
 note: found in the instance `Table.EMPTY<u8>`
-src/main.hype:168:14: error: `Table.BOXED` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
-    comptime BOXED = fn(heap: Heap) -> Result<Box<u8>, OutOfMemory> { Box.new(heap, 1) }
+src/main.hype:170:14: error: `Table.BOXED` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
+    comptime BOXED: Box<u8> = Box.new(Heap.at_comptime(), 1)?
              ^^^^^
 note: found in the instance `Table.BOXED<u8>`
-src/main.hype:169:14: error: computing `Table.HALF`: a byte that was never written is read
-    comptime HALF = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+src/main.hype:171:14: error: computing `Table.HALF`: a byte that was never written is read
+    comptime HALF: Bytes = half_written(Heap.at_comptime())?
              ^^^^
-src/main.hype:169:14: note: here
-    comptime HALF = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+src/main.hype:171:14: note: here
+    comptime HALF: Bytes = half_written(Heap.at_comptime())?
              ^^^^
 note: found in the instance `Table.HALF<u8>`

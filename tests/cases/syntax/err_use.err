@@ -95,5 +95,5 @@ File
       names:
         Name Player
         Name spawn
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after
       body: Block

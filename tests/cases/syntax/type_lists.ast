@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=map
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=map
       generics:
         TypeParam name=T
           bound: Binary op=Add
@@ -358,7 +358,7 @@ File
                         Name B
                 args:
                   Name A
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=compared
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=compared
       body: Block
         statements:
           If

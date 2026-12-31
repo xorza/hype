@@ -645,6 +645,24 @@ fn method_of(
     Ok(Some(or_reported(own_method(checker, owner, of, args, method, node))?))
 }
 
+/// Refuses `def` at `node`, called or as a value, where it is a `comptime fn` and a program runs the body being
+/// checked.
+local fn refuse_comptime_fn(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
+    let program = &*checker.names.program
+    let is_refused = program.stage(def) == .Comptime &&
+        checker.body.function is Some(function) &&
+        program.stage(function) == .Any
+    if is_refused {
+        let at = checker.names.at(node)
+        checker.names.error(.Comptime(.ComptimeFnInProgram(def:, at:)))?.drop()
+    }
+    Ok(())
+}
+
 /// A call of the function `def`, with the generic arguments `instance`, and the
 /// arguments written, after `receiver` where it is a method called on one, where `expect`
 /// takes the result.
@@ -658,6 +676,7 @@ local fn call_function(
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
     let signature = or_reported(signature(&mut checker.names, def))?
+    refuse_comptime_fn(checker, def, node)?
     if is_destructor(checker.names.program, def) {
         let at = checker.names.at(node)
         checker.names.error(.Check(.DestroyCalled(at)))?.drop()

@@ -1,6 +1,5 @@
 use collections.id.Id
 use program.Program
-use program.names.args_ty
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{PositionsId, TyId, TysId}
 use program.types.{NO_EFFECTS, NO_POSITIONS, Types}
@@ -72,24 +71,6 @@ export enum Arity {
     /// `...` after the last parameter, of an external function: each argument past the
     /// parameters is a number or a raw pointer, of its own type.
     Variadic,
-}
-
-/// What the function of a `comptime` binding returns, `ret`, where that is a `Result`: the type of the value, which
-/// the binding holds, and that of the error. `takes_heap` says whether a function gives the value, as one that
-/// is written alone is what it is.
-pub fn fallible(
-    program: &mut Program,
-    takes_heap: bool,
-    ret: TyId,
-) -> Option<(value: TyId, error: TyId)> {
-    if !takes_heap {
-        return None
-    }
-    match program.types[ret] {
-        .Adt(def:, args:) if program.lang.get(.ResultTy) == Some(def) =>
-            Some((value: args_ty(program, args, 0), error: args_ty(program, args, 1))),
-        _ => None,
-    }
 }
 
 /// What the body of a constant of the type `ty` is, as a function's.

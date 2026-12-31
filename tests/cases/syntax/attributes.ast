@@ -24,14 +24,14 @@ File
         TypeParam name=T
       variants:
         Variant name=None
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=size_of
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=size_of
       attributes:
         Attribute
           value: Name intrinsic
       generics:
         TypeParam name=T
       ret: Name usize
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=syscall
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=syscall
       attributes:
         Attribute
           value: Name intrinsic

@@ -134,7 +134,7 @@ File
               name: Name y
               ty: Name i32
         Variant name=F
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Match
@@ -161,7 +161,7 @@ File
                 patterns:
                   Int 1
                 value: Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Let
@@ -180,7 +180,7 @@ File
                 value: Binary op=Add
                   lhs: Error +
                   rhs: Error )
-    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=open
+    Fn visibility=Private stage=Any asyncness=Plain safety=Unsafe linkage=Extern name=open
       params:
         Param mutability=Shared name=path
           ty: Unary op=Deref
@@ -188,8 +188,8 @@ File
         Param mutability=Shared name=flags
           ty: Name i32
       ret: Name i32
-    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=twice variadic=...
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
+    Fn visibility=Private stage=Any asyncness=Plain safety=Unsafe linkage=Extern name=twice variadic=...
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=none
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -201,7 +201,7 @@ File
       body: Block
         statements:
           Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=one
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=one
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -213,7 +213,7 @@ File
       body: Block
         statements:
           Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=empty
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=empty
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -223,7 +223,7 @@ File
       body: Block
         statements:
           Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=list
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=list
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -232,12 +232,12 @@ File
         operand: Name B
       from:
         Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=untyped
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=untyped
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
             operand: Name A
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=no_param
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=no_param
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -250,7 +250,7 @@ File
       body: Block
         statements:
           Name a
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=two
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=two
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -271,7 +271,7 @@ File
           name: Name b
           ty: Generic
             base: Name A
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=none
       body: Block
         statements:
           Call
@@ -291,7 +291,7 @@ File
               name: Error ,
               ty: Error ,
         Variant name=C
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=grouped
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=grouped
       params:
         Param mutability=Shared name=x
           ty: Paren

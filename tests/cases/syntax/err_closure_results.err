@@ -22,7 +22,7 @@ err_closure_results.hype:11:49: error: nothing goes on after the `}` of an expre
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let

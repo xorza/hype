@@ -6,7 +6,7 @@ use hir.parts.{Part, parts_of}
 use program.adt_region.region_count
 use program.def.DefId
 use program.ty.{FnHead, FnTy, TyId}
-use syntax.node.{Asyncness, Mutability, NodeId}
+use syntax.node.{Asyncness, Mutability, NodeId, Stage}
 use syntax.token.TokenId
 use types.ownership.acts_at_end
 
@@ -19,6 +19,8 @@ export struct Apart {
     /// The type of the value it ends with, where that is more than `()`.
     export value: Option<TyId>,
     export used_effects: Vec<DefId>,
+    /// Whether it calls a `comptime fn`.
+    export stage: Stage,
     export asyncness: Asyncness,
 }
 
@@ -277,10 +279,16 @@ impl Cut {
         for binding in hir.tables.bindings.ids() {
             uses_of.push((binding:, inside: Vec.new(heap), outside: Vec.new(heap)))?
         }
+        mut stage = Stage.Any
         for expr in hir.tables.exprs.ids() {
-            if hir.tables.exprs[expr] is .Binding(binding) {
-                let of = &mut uses_of[binding.index()]
-                if self.holds(expr) { of.inside.push(expr)? } else { of.outside.push(expr)? }
+            match hir.tables.exprs[expr] {
+                .Binding(binding) => {
+                    let of = &mut uses_of[binding.index()]
+                    if self.holds(expr) { of.inside.push(expr)? } else { of.outside.push(expr)? }
+                },
+                .Call(callee:, ..) if program.stage(callee) == .Comptime && self.holds(expr) =>
+                    stage = .Comptime,
+                _ => { },
             }
         }
         mut apart = Apart(
@@ -291,6 +299,7 @@ impl Cut {
                 _ => None,
             },
             used_effects: Vec.new(heap),
+            stage:,
             asyncness:,
         )
         // What the part gives may refer to what is lent to it, and not to a copy.
@@ -422,15 +431,19 @@ impl Cut {
     /// Whether something in `expr` goes on after what it is in, or as a block around it ends.
     fn leaves(self: &Self, expr: ExprId, around: Around) -> Result<bool, OutOfMemory> {
         let hir = self.hir()
+        let program = self.code.program
         let around = match hir.tables.exprs[expr] {
             .Return(_) => return Ok(true),
+            // A `?` or a `fail` of a `comptime` value.
+            .Call(callee:, ..) if program.lang.get(.ComptimeFailed) == Some(callee) =>
+                return Ok(true),
             .Break | .Continue => return Ok(!around.is_loop),
             .Defer(_) if !around.is_block => return Ok(true),
             .While(..) | .Loop(_) => Around(is_loop: true, is_block: around.is_block),
             .Block(..) => Around(is_loop: around.is_loop, is_block: true),
             _ => around,
         }
-        mut parts = Vec<Part>.new(self.code.program.heap)
+        mut parts = Vec<Part>.new(program.heap)
         parts_of(hir, expr, &mut parts)?
         parts.iter().try_any(|one| self.leaves(one.part, around))
     }

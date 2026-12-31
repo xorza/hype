@@ -166,6 +166,8 @@ class Dumper:
                 line += f" {name}={VISIBILITY[level]}"
             elif ty == "TestKind":
                 line += f" {name}={tokens[0].capitalize()}"
+            elif ty == "Stage":
+                line += f" {name}={'Comptime' if 'comptime' in tokens else 'Any'}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
             elif ty == "EffectForm":

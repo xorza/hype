@@ -61,7 +61,7 @@ let open = "
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let
@@ -88,7 +88,7 @@ File
           Let
             pattern: Name far
             value: Str
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Let

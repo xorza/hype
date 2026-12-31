@@ -5,6 +5,7 @@ use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.read_deprecated
 use program.error.SemaError
+use program.error.comptime_error.ComptimeFnWhy
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
@@ -295,7 +296,18 @@ impl Collector {
         let file = self.program.sources.modules[module].file
         let ast = self.program.sources.ast(file)
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
-            .Fn(attributes:, visibility:, asyncness:, linkage:, library:, name:, body:, ..) => {
+            .Fn(
+                attributes:,
+                visibility:,
+                stage:,
+                asyncness:,
+                linkage:,
+                library:,
+                name:,
+                used_effects:,
+                body:,
+                ..,
+            ) => {
                 let is_elsewhere = linkage == .Extern && (body is None || library is Some(_))
                 let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
@@ -303,7 +315,27 @@ impl Collector {
                     self.program.report(.Trait(.ExternInImpl(at)))?.drop()
                     return Ok(())
                 }
-                if asyncness == .Async && linkage == .Extern {
+                let is_of_trait = match parent {
+                    .Trait(_) => true,
+                    .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
+                    _ => false,
+                }
+                let refused = if stage == .Any {
+                    None
+                } else if is_of_trait {
+                    Some(ComptimeFnWhy.OfTrait)
+                } else if linkage == .Extern {
+                    Some(.Extern)
+                } else if asyncness == .Async {
+                    Some(.Async)
+                } else if !used_effects.is_empty() {
+                    Some(.HasEffects)
+                } else {
+                    None
+                }
+                if refused is Some(why) {
+                    self.program.report(.Comptime(.ComptimeFnForm(why:, at:)))?.drop()
+                } else if asyncness == .Async && linkage == .Extern {
                     self.program.report(.Resolve(.ExternAsync(at)))?.drop()
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
@@ -357,17 +389,22 @@ impl Collector {
             self.program.report(.Resolve(.ReservedName(at)))?.drop()
             return Ok(())
         }
+        let symbol = self.program.symbols.intern(name_text)?
         // The second of a lang item is not declared, as the first holds its name.
         match lang {
-            Ok(Some(item)) => if self.program.lang.get(item) is Some(first) {
-                let first = self.program.def_location(first)
-                let error = SemaError.Lang(.LangTwice(item:, at:, first:))
-                self.program.report(error)?.drop()
-                return Ok(())
+            Ok(Some(lang)) => {
+                if self.program.lang.get(lang) is Some(first) {
+                    let first = self.program.def_location(first)
+                    let error = SemaError.Lang(.LangTwice(item: lang, at:, first:))
+                    self.program.report(error)?.drop()
+                    return Ok(())
+                }
+                if self.program.sources.ast(file).node(item) is .Fn(stage: .Comptime, ..) {
+                    self.program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop()
+                }
             },
             _ => { },
         }
-        let symbol = self.program.symbols.intern(name_text)?
         let first = match parent {
             .Module => self.program.sources.modules[module].items.get(&symbol).map(|item| *item),
             .Trait(def) => self.program.members.item(def, symbol),

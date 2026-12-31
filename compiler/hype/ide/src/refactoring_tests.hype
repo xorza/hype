@@ -445,6 +445,18 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
             written:
                 "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow{Fs}(a: u8) -> u8 { a + Fs.read() }\nasync fn f{Fs}(a: u8) -> u8 {\n    taken_out(a).await()\n}\n\nasync fn taken_out{Fs}(a: u8) -> u8 {\n    let b = slow(a).await()\n    b + 1\n}\n",
         ),
+        // A call that no program makes, and a part beside it that a program may run.
+        (
+            text: "comptime fn one() -> u8 { 1 }\ncomptime fn f(a: u8) -> u8 { ‹one() + a› }\n",
+            written:
+                "comptime fn one() -> u8 { 1 }\ncomptime fn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\ncomptime fn taken_out(a: u8) -> u8 {\n    one() + a\n}\n",
+        ),
+        (
+            text:
+                "comptime fn one() -> u8 { 1 }\ncomptime fn f(a: u8) -> u8 { one() + ‹(a + 1)› }\n",
+            written:
+                "comptime fn one() -> u8 { 1 }\ncomptime fn f(a: u8) -> u8 {\n    one() + taken_out(a)\n}\n\nfn taken_out(a: u8) -> u8 {\n    (a + 1)\n}\n",
+        ),
         // Beside a test.
         (
             text:
@@ -490,6 +502,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
         // It would end what it is in, or go on in it.
         "fn f(a: u8) -> u8 { ‹if a > 1 { return 2 }›\n    a }\n",
         "fn f(a: Option<u8>) -> Option<u8> { ‹let b = a?›\n    Some(b) }\n",
+        "fn g() -> Result<u8, u8> { Ok(1) }\nfn f() -> u8 { comptime A = ‹g()? + 1›\n    A }\n",
         "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
         "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
         // What it binds would end sooner, and so would what it is given.

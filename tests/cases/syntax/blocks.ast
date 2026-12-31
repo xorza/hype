@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=main
       body: Block
         statements:
           Let
@@ -56,7 +56,7 @@ File
                 LineEnd
                 Subst
                   value: Name last
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=of_two
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=of_two
       body: Block
         statements:
           Let
@@ -74,7 +74,7 @@ File
                       value: Name of
                     StrText  it
                 Int 2
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=of_tabs
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=of_tabs
       body: Block
         statements:
           Let

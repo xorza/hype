@@ -119,7 +119,6 @@ impl Open {
             .ComptimeLet(..) |
             .ComptimeCheck(..) |
             .Defer(_) |
-            .ComptimeFn(..) |
             .Error => Ok(.Type),
             // No value is one of these.
             .File(..) |

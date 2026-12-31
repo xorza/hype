@@ -614,7 +614,7 @@ impl ShapeBuilder {
         )?
         // What tells of the error a `main` returns.
         self.begin_fn(.MainFailed, "main_failed", &[stated("error", shown)], .Unit)?
-        // What tells of the error the function of a `comptime` binding returns.
+        // What tells of an error that leaves a `comptime` value.
         self.begin_fn(.ComptimeFailed, "comptime_failed", &[stated("error", shown)], .NeverTy)?
         // What an `assert` of a comparison runs where it does not hold, given its place.
         self.begin_fn(

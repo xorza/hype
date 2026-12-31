@@ -1,0 +1,40 @@
+//- package.hon
+Package(name: "corpus.err_comptime_fn")
+//- src/main.hype
+// A `comptime fn` is called, and named, in what the compiler computes and in another one alone.
+comptime fn one() -> i32 { 1 }
+comptime fn two() -> i32 { one() + one() }
+comptime TWO = two()
+fn called() -> i32 { one() }
+fn named() -> i32 {
+    let f: &fn() -> i32 = &one
+    f()
+}
+fn closed() -> i32 {
+    let f = || one()
+    f()
+}
+fn generic<T: Copy>(value: T) -> T {
+    one().drop()
+    comptime INNER = one()
+    value
+}
+fn allocates() -> Heap { Heap.at_comptime() }
+struct Counter { count: i32 }
+impl Counter {
+    comptime fn made() -> Counter { Counter(count: 1) }
+    comptime fn next(self: &Self) -> i32 { self.count + 1 }
+}
+fn method(counter: &Counter) -> i32 { counter.next() + Counter.made().count }
+test "a test is run by a program" fn() { assert(one() == 1) }
+
+// What a program starts, waits for or picks as it runs is none.
+comptime async fn waits() { }
+comptime extern fn given_to_c() { }
+comptime fn logs{Log}() { }
+effect Log { comptime fn note(self: &Self) }
+trait Named { comptime fn name(self: &Self) -> i32 }
+struct Point { x: i32 }
+impl Named for Point { comptime fn name(self: &Self) -> i32 { 1 } }
+impl Show for Point { comptime fn show(self: &Self, out: &mut Writer) { } }
+comptime fn main() { }

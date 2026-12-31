@@ -1,87 +1,48 @@
-src/main.hype:3:23: error: `Nope` is not declared
-comptime A = fn(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
-                      ^^^^
-src/main.hype:3:57: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-comptime A = fn(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
-                                                        ^
-src/main.hype:4:32: error: `Nope` is not declared
-comptime B = fn(heap: Heap) -> Nope { Box.new(heap, 1) }
-                               ^^^^
-src/main.hype:5:36: error: `Nope` is not declared
-comptime C = fn(heap: Heap) -> Box<Nope> { Box.new(heap, 1) }
-                                   ^^^^
-src/main.hype:6:23: error: `Nope` is not declared
-comptime D = fn(heap: Nope) -> Option<i32> { g(1) }
-                      ^^^^
-src/main.hype:7:24: error: `Nope` is not declared
-comptime E1 = fn(heap: Nope) -> Box<u8> { Box.new(heap, 300) }
-                       ^^^^
-src/main.hype:7:57: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-comptime E1 = fn(heap: Nope) -> Box<u8> { Box.new(heap, 300) }
-                                                        ^^^
-src/main.hype:8:23: error: `Nope` is not declared
-comptime F = fn(heap: Nope) -> Box<i32> { let b = Box.new(heap, 1)
-                      ^^^^
-src/main.hype:8:65: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-comptime F = fn(heap: Nope) -> Box<i32> { let b = Box.new(heap, 1)
-                                                                ^
-src/main.hype:10:12: error: `Nope` is not declared
+src/main.hype:2:12: error: `Nope` is not declared
 fn a(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
            ^^^^
-src/main.hype:10:46: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:2:46: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn a(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
                                              ^
-src/main.hype:11:12: error: `Nope` is not declared
+src/main.hype:3:12: error: `Nope` is not declared
 fn b(heap: Nope) -> Box<u8> { Box.new(heap, 1) }
            ^^^^
-src/main.hype:11:45: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:3:45: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn b(heap: Nope) -> Box<u8> { Box.new(heap, 1) }
                                             ^
-src/main.hype:12:12: error: `Nope` is not declared
+src/main.hype:4:12: error: `Nope` is not declared
 fn c(heap: Nope) { let b = Box.new(heap, 1) }
            ^^^^
-src/main.hype:12:42: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:4:42: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn c(heap: Nope) { let b = Box.new(heap, 1) }
                                          ^
-src/main.hype:13:23: error: expected a type
-comptime H = fn(heap: 1) -> Nope { Box.new(heap, 1) }
-                      ^
-src/main.hype:13:29: error: `Nope` is not declared
-comptime H = fn(heap: 1) -> Nope { Box.new(heap, 1) }
-                            ^^^^
-src/main.hype:14:23: error: `Nope` is not declared
-comptime I = fn(heap: Nope) -> Nope { g(1) }
-                      ^^^^
-src/main.hype:14:32: error: `Nope` is not declared
-comptime I = fn(heap: Nope) -> Nope { g(1) }
-                               ^^^^
-src/main.hype:19:13: error: `Nope` is not declared
+src/main.hype:9:13: error: `Nope` is not declared
 fn first(h: Nope) -> Nope { pair(h, 1) }
             ^^^^
-src/main.hype:19:22: error: `Nope` is not declared
+src/main.hype:9:22: error: `Nope` is not declared
 fn first(h: Nope) -> Nope { pair(h, 1) }
                      ^^^^
-src/main.hype:20:12: error: `Nope` is not declared
+src/main.hype:10:12: error: `Nope` is not declared
 fn last(h: Nope) -> Nope { pair(1, h) }
            ^^^^
-src/main.hype:20:21: error: `Nope` is not declared
+src/main.hype:10:21: error: `Nope` is not declared
 fn last(h: Nope) -> Nope { pair(1, h) }
                     ^^^^
-src/main.hype:21:12: error: `Nope` is not declared
+src/main.hype:11:12: error: `Nope` is not declared
 fn kept(h: Nope) { let x: Nope = pair(h, 1) }
            ^^^^
-src/main.hype:21:27: error: `Nope` is not declared
+src/main.hype:11:27: error: `Nope` is not declared
 fn kept(h: Nope) { let x: Nope = pair(h, 1) }
                           ^^^^
-src/main.hype:22:14: error: `Nope` is not declared
+src/main.hype:12:14: error: `Nope` is not declared
 fn stated(h: Nope) -> i32 { pair(h, 1) }
              ^^^^
-src/main.hype:22:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:12:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn stated(h: Nope) -> i32 { pair(h, 1) }
                                     ^
-src/main.hype:23:16: error: `Nope` is not declared
+src/main.hype:13:16: error: `Nope` is not declared
 fn missed() -> Nope { pair(missing, 1) }
                ^^^^
-src/main.hype:23:28: error: `missing` is not declared
+src/main.hype:13:28: error: `missing` is not declared
 fn missed() -> Nope { pair(missing, 1) }
                            ^^^^^^^

@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -228,7 +228,7 @@ File
                     value: Dyn
                       ty: Name Shape
       ret: Name Never
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=same
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=same
       generics:
         TypeParam name=T
           bound: Binary op=Add
@@ -240,7 +240,7 @@ File
         Param mutability=Shared name=b
           ty: Name T
       ret: Name bool
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=total
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=total
       generics:
         TypeParam name=I
           bound: Binary op=Add

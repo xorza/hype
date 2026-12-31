@@ -61,7 +61,7 @@ File
     Use
       path: Field name=test
         base: Name std
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=test
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=test
       params:
         Param mutability=Shared name=test
           ty: Field name=Test

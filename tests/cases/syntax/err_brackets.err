@@ -58,7 +58,7 @@ fn g() { ) }
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Param mutability=Shared name=a
           ty: Name i32
@@ -102,7 +102,7 @@ File
             index: Range limits=Closed
               start: Int 1
               end: Error ]
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=stated
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=stated
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -156,7 +156,7 @@ File
               lhs: Name i
               rhs: Paren
                 inner: Name Item
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Error )

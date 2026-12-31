@@ -87,7 +87,7 @@ File
                 FieldDecl visibility=Private
                   name: Name version
                   ty: Name u32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=values
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=values
       body: Block
         statements:
           Call
@@ -288,7 +288,7 @@ File
               name: Name last
               ty: Name u8
         Variant name=None
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unwrap
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=unwrap
       generics:
         TypeParam name=T
           attributes:

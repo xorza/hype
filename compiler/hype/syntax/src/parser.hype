@@ -5,8 +5,8 @@ use core.cmp.{max, min}
 use core.mem.replace
 use error.{DEPTH_MAX, Expected, HEIGHT_MAX, SyntaxError, SyntaxErrorKind}
 use node.{
-    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,
-    Visibility,
+    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, Stage,
+    TestKind, Visibility,
 }
 use number_type.NumberType
 use parser.expression
@@ -70,6 +70,7 @@ struct Limit {
 @derive(Copy)
 struct FnWords {
     visibility: Visibility,
+    stage: Stage,
     asyncness: Asyncness,
     safety: Safety,
     linkage: Linkage,
@@ -842,7 +843,7 @@ impl Parser {
     pub fn at_item(self: &Self) -> bool {
         match self.kind() {
             .KwUnsafe => self.nth(1) is .KwImpl | .KwTrait || self.at_function(),
-            .KwFn | .KwAsync | .KwExtern => self.at_function(),
+            .KwFn | .KwComptime | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
             _ => self.at_type_item() || self.at_test() is Some(_) || self.at_local(0),
@@ -879,8 +880,8 @@ impl Parser {
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
-    /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
-    /// and `unsafe` a block. `extern`, which starts a variable of a library too, and `unsafe fn` start
+    /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure,
+    /// `unsafe` a block and `comptime` a binding. `extern`, which starts a variable of a library too, and `unsafe fn` start
     /// nothing else.
     fn at_function(self: &Self) -> bool {
         mut n = 0_usize
@@ -890,7 +891,7 @@ impl Parser {
             match self.nth(n) {
                 // `pub(crate)`, which is an error.
                 .KwPub if self.nth(n + 1) == .LParen => n += 3,
-                .KwAsync | .KwPub | .KwExport => { },
+                .KwComptime | .KwAsync | .KwPub | .KwExport => { },
                 .KwUnsafe => is_unsafe = true,
                 .KwExtern => return true,
                 _ if self.at_local(n) => { },
@@ -906,6 +907,7 @@ impl Parser {
     fn words(self: &mut Self, visibility: Visibility) -> Result<FnWords, OutOfMemory> {
         mut words = FnWords(
             visibility:,
+            stage: .Any,
             asyncness: .Plain,
             safety: .Safe,
             linkage: .Own,
@@ -914,22 +916,26 @@ impl Parser {
         if !self.at_function() {
             return Ok(words)
         }
-        // The place of the word before in `pub async unsafe extern`, the one for who sees it the first.
+        // The place of the word before in `pub comptime async unsafe extern`, the one for who sees it the first.
         mut place_before = 0_usize
         loop {
             let place = match self.kind() {
                 .KwPub | .KwExport => 0_usize,
+                .KwComptime => {
+                    words.stage = .Comptime
+                    1
+                },
                 .KwAsync => {
                     words.asyncness = .Async
-                    1
+                    2
                 },
                 .KwUnsafe => {
                     words.safety = .Unsafe
-                    2
+                    3
                 },
                 .KwExtern => {
                     words.linkage = .Extern
-                    3
+                    4
                 },
                 _ if self.at_local(0) => 0,
                 _ => return Ok(words),
@@ -943,7 +949,7 @@ impl Parser {
             } else {
                 self.skip()
             }
-            if place == 3 && self.at(.StrStart) {
+            if place == 4 && self.at(.StrStart) {
                 words.library = self.plain_text(.LibraryName)?
             }
         }
@@ -995,7 +1001,10 @@ impl Parser {
         }
         let is_type_item = self.at_type_item()
         let is_variable = self.at(.KwLet) || self.at(.KwMut)
-        if is_variable && words.linkage == .Extern && words.asyncness == .Plain {
+        if is_variable &&
+                words.linkage == .Extern &&
+                words.asyncness == .Plain &&
+                words.stage == .Any {
             return self.extern_let(start, marks, words)
         }
         let is_statement = !has_words && (is_variable || self.at(.KwUse))
@@ -1183,6 +1192,7 @@ impl Parser {
                 attributes: marks.attributes,
                 when: marks.when,
                 visibility: words.visibility,
+                stage: words.stage,
                 asyncness: words.asyncness,
                 safety: words.safety,
                 linkage: words.linkage,
@@ -1636,10 +1646,6 @@ impl Parser {
         visibility: Visibility,
     ) -> Result<NodeId, OutOfMemory> {
         self.skip()
-        if self.at(.KwFn) {
-            self.error(.ComptimeFn)?
-            return self.error_line(start)
-        }
         if self.at(.Underscore) {
             // Nothing names it, so none is told of it.
             if visibility != .Private || !marks.attributes.is_empty() {
@@ -1656,14 +1662,7 @@ impl Parser {
         let name = self.name()? else { return self.error_line(start) }
         let ty = self.ty_after(.Colon)?
         self.expect(.Eq)?.drop()
-        let value_start = self.pos()
-        mut value = expression.expression(self)?
-        // The braces tell a function from the type of one.
-        if self.at(.LBrace) && self.ast.node(value) is .FnType(..) {
-            let signature = value
-            let body = expression.block(self)?
-            value = self.finish(value_start, .ComptimeFn(signature:, body:))?
-        }
+        let value = expression.expression(self)?
         self.finish(
             start,
             .ComptimeLet(

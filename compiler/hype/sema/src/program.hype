@@ -61,7 +61,7 @@ use source.location.Location
 use source.source_file.{FileId, SourceFile}
 use syntax.ast.{Ast, Unreadable}
 use syntax.name.is_name
-use syntax.node.{Linkage, NodeId, TestKind}
+use syntax.node.{Linkage, NodeId, Stage, TestKind}
 use syntax.token.TokenId
 use target.platform.Target
 use value.{Value, ValueId}
@@ -874,6 +874,15 @@ impl Program {
         }
     }
 
+    /// Where the body of `def` runs: that of what is no function or test is a `comptime` value.
+    pub fn stage(self: &Self, def: DefId) -> Stage {
+        match self.sources.ast(self.def_file(def)).node(self.defs[def].node) {
+            .Fn(stage:, ..) => stage,
+            .Test(..) => .Any,
+            _ => .Comptime,
+        }
+    }
+
     /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet
@@ -1014,6 +1023,17 @@ impl Program {
     pub fn node_location(self: &Self, file: FileId, node: NodeId) -> Location {
         let span = self.sources.ast(file).span(self.sources.files()[file].text(), node)
         Location(file:, span:)
+    }
+
+    /// Where an error leaves by the `?` or the `fail` that `node` of `file` is: at that word.
+    pub fn exit_location(self: &Self, file: FileId, node: NodeId) -> Location {
+        let ast = self.sources.ast(file)
+        let word = if ast.node(node) is .Try(_) {
+            ast.last_token(node)
+        } else {
+            ast.first_token(node)
+        }
+        self.token_location(file, word)
     }
 
     export fn token_location(self: &Self, file: FileId, token: TokenId) -> Location {

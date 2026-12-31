@@ -15,7 +15,7 @@ File
       path: Field name=Os
         base: Field name=target
           base: Name std
-    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=play
+    Fn visibility=Package stage=Any asyncness=Plain safety=Safe linkage=Own name=play
       docs:
         Doc /// Plays it.
       attributes:
@@ -51,7 +51,7 @@ File
       when: When
         condition: Name test
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=seen
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=seen
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -68,7 +68,7 @@ File
         condition: Name test
       ty: Name Fake
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=play
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=play
           when: When
             condition: Field name=audio
               base: Name options
@@ -81,7 +81,7 @@ File
           rhs: Field name=X86_64
             base: Name Arch
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=when
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=when
       params:
         Param mutability=Shared name=module
           ty: Name i32

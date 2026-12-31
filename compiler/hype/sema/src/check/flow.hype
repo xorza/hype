@@ -2,9 +2,7 @@ use program.ty.TyId
 
 /// What a closure's body has of its own, apart from the body it is written in.
 pub struct Flow {
-    /// What the function, or the closure of it being checked, returns: `None` in a `comptime` value,
-    /// which no function is around.
-    pub ret: Option<TyId>,
+    pub leaving: Leaving,
     /// The loops around the place being checked, the innermost last.
     pub loops: Vec<LoopFrame>,
     /// How many loops were around the deferred call being checked, where one is: a jump
@@ -13,9 +11,19 @@ pub struct Flow {
 }
 
 impl Flow {
-    pub fn new(heap: Heap, ret: Option<TyId>) -> Self {
-        Flow(ret:, loops: Vec.new(heap), defer_loops: None)
+    pub fn new(heap: Heap, leaving: Leaving) -> Self {
+        Flow(leaving:, loops: Vec.new(heap), defer_loops: None)
     }
+}
+
+/// What `return`, `?` and `fail` leave.
+@derive(Copy)
+pub enum Leaving {
+    /// A function or a closure, which returns this.
+    Returned(ty: TyId),
+    /// A `comptime` value, which no function is around: an error is told by the library's `comptime_failed`,
+    /// and there is no `return`.
+    Computed,
 }
 
 /// A loop around the place being checked.

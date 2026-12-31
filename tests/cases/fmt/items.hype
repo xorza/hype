@@ -154,9 +154,9 @@ fn stated(a: &dyn Iterator< Item=i32 >, b: &dyn Pair<i32,A = &[ u8 ],B=Vec<T>>) 
 fn stated_on_lines(a_parameter_of_it: &mut dyn ATraitWithALongName<AnArgument, First=TheFirstTypeOfIt, Second=TheSecond>) {}
 fn types(f: &fn{dyn Out}(&T, i32) -> bool + Send + Sync, g: async fn(), h: &dyn Show + Send, i: *mut *u8, j: (i32, u8)) {}
 comptime TABLE:[ u8 ]=[ 1,2 , ]
-comptime COUNT=fn( heap:Heap , )->usize{ 1 }
-comptime ELEVEN = fn(heap: Heap) -> Result<Array<SomethingWithALongName, 4>, &Str> { a(heap)?
+comptime COUNT={ a( Heap.at_comptime( ) )?
 b }
+export   comptime  unsafe   fn eleven( heap:Heap , )->usize{ 1 }
 @deprecated("use `b`") pub comptime A = 1_i32
 export   struct Seen{ local   a:i32,export b : i32 }
 local     fn near(){}

@@ -14,7 +14,6 @@ use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.layouts.NO_BOUNDS
 use program.reported.{Stopped, or_reported}
-use program.signature.fallible
 use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
@@ -24,8 +23,7 @@ use types.layouts.layout
 use value.ValueId
 
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it
-/// states, or else its value's, whose body is checked for it. Where a function that returns a `Result` gives it,
-/// that is what an `Ok` of it holds.
+/// states, or else its value's, whose body is checked for it.
 pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<TyId, Stopped> {
     if program.defs.signatures[def] == .Pending {
         let module = program.defs[def].module
@@ -35,14 +33,7 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<Ty
         check_constant(program, def, at)?
     }
     match program.defs.signatures[def] {
-        .Done(signature) => {
-            let signature = signature?
-            let takes_heap = !program.types.lists[signature.params].is_empty()
-            Ok(match fallible(program, takes_heap, signature.ret) {
-                Some((value:, ..)) => value,
-                None => signature.ret,
-            })
-        },
+        .Done(signature) => Ok(signature?.ret),
         _ => panic("the check of a constant's body finds its type"),
     }
 }

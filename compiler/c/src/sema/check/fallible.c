@@ -1,5 +1,4 @@
 #include "fallible.h"
-#include "comptime.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -17,6 +16,7 @@
 #include "sema/resolve/requirements.h"
 #include "sema/types/instance.h"
 #include "sema/types/method.h"
+#include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
@@ -43,8 +43,7 @@ Type result_type(const Checker *c) {
 }
 // Whether the function states a type that is wrong, which is told where it stands.
 static bool returns_wrong_type(const Checker *c) {
-    return !c->function->enclosing && !standalone_constant(c->function) &&
-           result_type(c).kind == UNKNOWN;
+    return !c->function->enclosing && !c->function->constant && result_type(c).kind == UNKNOWN;
 }
 // Whether what the closure being checked returns is told of: the type its place states is wrong, or
 // an earlier exit was told that nothing states one.
@@ -75,7 +74,44 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
                          "... }`"});
     return true;
 }
+// Whether an `error` that leaves a `comptime` value at `at` is known, and the library tells of it.
+static bool is_error_told(Checker *c, const Node *n, const Token *at, Type error) {
+    static const char printed[] = "an error that leaves a `comptime` value is printed";
+    need_known(c, error, n);
+    const char *why = COMBINE(c->arena, printed, " by");
+    const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at->span, why);
+    if (!show || !require_lang(c->syntax, &c->checked->lang, LI_COMPTIME_FAILED, at->span, why)) {
+        return false;
+    }
+    if (error.open || error.kind == UNKNOWN) {
+        return false;
+    }
+    const Bound goal = goal_for(c->arena, show->value.trait, error);
+    if (select_impl(c->arena, &goal).kind == MISSING) {
+        diagnose(c->syntax, (Problem){.span = at->span,
+                                      .text = COMBINE(c->arena, printed, ", and `", error.name,
+                                                      "` has no impl of `Show`")});
+        return false;
+    }
+    return true;
+}
+// The end of a `comptime` value by `error`, which leaves it at `at`: the library's
+// `comptime_failed`, which is lent it, does not come back.
+static Expr *failed(Checker *c, const Node *n, const Token *at, Expr *error) {
+    if (!is_error_told(c, n, at, resolve_type(c->arena, error->type))) {
+        return wrong_expr(c, n, error);
+    }
+    Function *teller = lang_function(c->checked, LI_COMPTIME_FAILED);
+    Expr *lent = borrow(c, n, error, SHARED_REF);
+    Expr *call = make_expr(c, n, CALL, teller->result, coerce(c, n, lent, teller->params[0].type));
+    call->value.callee = teller;
+    return call;
+}
 Expr *fail_expr(Checker *c, const Node *n) {
+    if (c->function->constant) {
+        return failed(c, n, n->first,
+                      check_as(c, required(n, R_VALUE), expects(unknown_type(), GIVEN)));
+    }
     const Type result = result_type(c);
     Expr *value = NULL;
     if (in_deferred(c)) {
@@ -84,7 +120,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
     }
     if (returns_wrong_type(c) || missing_result(c, LI_RESULT, n->first)) {
         // It is told of.
-    } else if (!standalone_constant(c->function) && wraps(result, LI_RESULT)) {
+    } else if (wraps(result, LI_RESULT)) {
         const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), expects(error, RETURNED));
         value = make_variant(c, n, result, 1, given_error);
@@ -295,7 +331,7 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
             return wrong_expr(c, n, source);
         }
-        if (standalone_constant(c->function) || !wraps(result_type(c), expected)) {
+        if (c->function->constant ? option : !wraps(result_type(c), expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "
@@ -326,7 +362,8 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     Expr *absent = make_variant(c, n, type, 1, error);
     Expr *other = NULL;
     if (n->kind == N_TRY) {
-        other = early_return(c, n, result_type(c), error);
+        other = c->function->constant ? failed(c, n, op, field_value(c, n, error))
+                                      : early_return(c, n, result_type(c), error);
     } else {
         const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
         const Node *otherwise = required(n, role);

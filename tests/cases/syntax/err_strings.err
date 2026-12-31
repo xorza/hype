@@ -43,7 +43,7 @@ err_strings.hype:11:13: error: the character literal is not closed on its line
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let

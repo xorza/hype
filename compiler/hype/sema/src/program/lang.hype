@@ -113,9 +113,9 @@ pub comptime OF_BACKEND: Array<LangItem, 4> = [
     .WaitLinkedThread,
 ]
 
-/// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
-/// it.
-pub comptime PLACED: Array<LangItem, 2> = [.PanicAt, .AssertFailedAt]
+/// The functions a call of `panic` and of `assert` runs, and an error that leaves a `comptime` value: a panic
+/// in one is where the program calls it.
+pub comptime PLACED: Array<LangItem, 3> = [.PanicAt, .AssertFailedAt, .ComptimeFailed]
 
 impl LangItem {
     /// How many there are.

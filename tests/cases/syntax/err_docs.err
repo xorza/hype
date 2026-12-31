@@ -64,12 +64,12 @@ File
     Enum visibility=Private name=Empty
       variants:
         Variant name=A
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Error /// Of a parameter.
       body: Block
     Error
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=body
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=body
       body: Block
         statements:
           Let

@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=each
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -14,7 +14,7 @@ File
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=for_each
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=for_each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -28,11 +28,11 @@ File
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=run
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=run
       params:
         Param mutability=Shared name=f
           ty: FnType asyncness=Plain
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=timed
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=timed
       generics:
         TypeParam name=R
       params:
@@ -48,7 +48,7 @@ File
           effect: Name Clock
         UsedEffect form=Plain
           effect: Name Out
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=both
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=both
       params:
         Param mutability=Shared name=f
           ty: FnType asyncness=Plain
@@ -64,7 +64,7 @@ File
             effects:
               UsedEffect form=Dyn
                 effect: Name Out
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=pair
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=pair
       params:
         Param mutability=Shared name=p
           ty: Generic
@@ -85,7 +85,7 @@ File
                     effect: Name Out
                   UsedEffect form=Dyn
                     effect: Name Net
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=serve
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=serve
       params:
         Param mutability=Shared name=h
           ty: Generic
@@ -143,7 +143,7 @@ File
                 effects:
                   UsedEffect form=Dyn
                     effect: Name Out
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Call

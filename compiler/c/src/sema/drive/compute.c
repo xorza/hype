@@ -1,7 +1,6 @@
 #include "compute.h"
 #include "base/arena.h"
 #include "check.h"
-#include "entry.h"
 #include "finalize.h"
 #include "instantiate.h"
 #include "reach.h"
@@ -13,12 +12,12 @@
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
-#include "sema/program/lang.h"
 #include "sema/program/notes.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/circle.h"
 #include "sema/resolve/constant.h"
 #include "source/diagnostic.h"
+#include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -49,15 +48,15 @@ static const char *one_line(Arena *arena, Text text) {
     return out.data;
 }
 
+// The `?` or the `fail` by which an error leaves at `n`.
+static Span exit_span(const Node *n) {
+    return n->kind == N_TRY ? n->last->span : n->first->span;
+}
 // Where a computation ended that gave no value.
 static Note stopped(const Execution *result, const char *text) {
     const Instruction *i = result->at;
     const Function *f = result->function;
     return note_at(f->module->syntax, span_of(i && i->at ? i->at->node : f->body->node), text);
-}
-static bool is_told(const Checked *checked, const Execution *result) {
-    const Item *item = checked->lang.items[LI_COMPTIME_FAILED];
-    return item && result->function == item->value.function;
 }
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
@@ -86,10 +85,14 @@ static void failed(Checker *c, Execution result) {
         }
         break;
     case PANICKED:
-        if (is_told(c->checked, &result)) {
+        if (result.is_told) {
             problem.text = COMBINE(c->arena, name, "failed: ",
                                    one_line(c->arena, (Text){.data = result.message.data,
                                                              .length = result.message.length}));
+            const Function *left = result.function;
+            problem = with_note(
+                c->arena, problem,
+                note_at(left->module->syntax, exit_span(result.at->at->node), "failed here"));
             break;
         }
         problem.text = COMBINE(c->arena, name, "panicked: ",
@@ -206,22 +209,17 @@ static void evaluate(Checker *c) {
         lower_body(c->checked, f, c->checked->program->arena);
     }
     const size_t first = c->syntax->problems.count;
-    Function *run = f;
-    if (!f->invalid && is_fallible(f)) {
-        run = start_fallible(c->checked, f);
-        c->function = run;
-    }
     if (f->invalid || !reach_value(c)) {
         computed_nothing(f, first);
         return;
     }
-    const Execution result = evaluate_mir(c->checked, run, NULL);
+    const Execution result = evaluate_mir(c->checked, f, NULL);
     if (result.status != FINISHED) {
         failed(c, result);
         computed_nothing(f, first);
         return;
     }
-    constant->value = keep_result(c->checked, run);
+    constant->value = keep_result(c->checked, f);
     if (!constant->value) {
         computed_nothing(f, first);
         return;

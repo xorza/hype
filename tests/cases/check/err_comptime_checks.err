@@ -19,7 +19,10 @@ comptime _ = missing(1)
 src/main.hype:13:14: error: `Out.print` uses `Out`, and what is computed as the program is compiled has no effects
 comptime _ = Out.print("x")
              ^^^^^^^^^^^^^^
-src/main.hype:14:16: error: `fail` returns an error, and what it leaves returns no `Result`
+src/main.hype:14:10: error: computing `_` failed: 1
+comptime _ = { fail 1_i32 }
+         ^
+src/main.hype:14:16: note: failed here
 comptime _ = { fail 1_i32 }
                ^^^^
 src/main.hype:17:10: error: computing `_` panicked: assertion `left == right` failed, left:  40, right: 1

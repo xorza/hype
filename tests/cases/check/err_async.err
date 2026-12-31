@@ -46,87 +46,84 @@ src/main.hype:39:9: error: expected `async fn(i32) -> i32`, found `fn(i32) -> i3
 src/main.hype:44:21: error: `one` is `async`, and nothing waits as the program is compiled
 comptime COMPUTED = one(1).await()
                     ^^^^^^^^^^^^^^
-src/main.hype:46:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime BY_HEAP = async fn(heap: Heap) -> i32 { 1 }
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:52:25: error: the trait declares this an `async fn`, and the impl writes it `fn`
+src/main.hype:51:25: error: the trait declares this an `async fn`, and the impl writes it `fn`
 impl Waits for i32 { fn wait(self: &Self) { } }
                         ^^^^
-src/main.hype:48:24: note: declared here
+src/main.hype:47:24: note: declared here
 trait Waits { async fn wait(self: &Self) }
                        ^^^^
-src/main.hype:54:31: error: the trait declares this a `fn`, and the impl writes it `async fn`
+src/main.hype:53:31: error: the trait declares this a `fn`, and the impl writes it `async fn`
 impl Works for i32 { async fn work(self: &Self) { } }
                               ^^^^
-src/main.hype:50:18: note: declared here
+src/main.hype:49:18: note: declared here
 trait Works { fn work(self: &Self) }
                  ^^^^
-src/main.hype:58:18: error: `dyn Waits` calls its trait's functions through a table, and `main.Waits.wait` is `async`, and each implementation needs room of its own size to run
+src/main.hype:57:18: error: `dyn Waits` calls its trait's functions through a table, and `main.Waits.wait` is `async`, and each implementation needs room of its own size to run
 fn take(_waits: &dyn Waits) { }
                  ^^^^^^^^^
-src/main.hype:48:24: note: declared here
+src/main.hype:47:24: note: declared here
 trait Waits { async fn wait(self: &Self) }
                        ^^^^
-src/main.hype:62:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
+src/main.hype:61:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
 async unsafe extern fn poll()
                        ^^^^
-src/main.hype:64:16: error: `one` is `async`, and `"waits"`, which calls it, is not
+src/main.hype:63:16: error: `one` is `async`, and `"waits"`, which calls it, is not
 test "waits" { one(1).await().drop() }
                ^^^^^^^^^^^^^^
-src/main.hype:78:5: error: `async fn()` does not implement `Runs`
+src/main.hype:77:5: error: `async fn()` does not implement `Runs`
     starts(waits)
     ^^^^^^^^^^^^^
-src/main.hype:74:23: note: required by this bound
+src/main.hype:73:23: note: required by this bound
 fn starts<@unsized T: Runs>(x: &T) { x.start() }
                       ^^^^
-src/main.hype:84:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:83:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let _waits = async |n: i32| n
                  ^^^^^^^^^^^^^^^^
-src/main.hype:85:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:84:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let _named = one
                  ^^^
-src/main.hype:89:18: error: `nowhere` is not declared
+src/main.hype:88:18: error: `nowhere` is not declared
 fn misplaced() { nowhere(async || missing()) }
                  ^^^^^^^
-src/main.hype:89:35: error: `missing` is not declared
+src/main.hype:88:35: error: `missing` is not declared
 fn misplaced() { nowhere(async || missing()) }
                                   ^^^^^^^
-src/main.hype:91:27: error: `Unknown` is not declared
+src/main.hype:90:27: error: `Unknown` is not declared
 fn broken<T>(value: T) -> Unknown<T> { loop { } }
                           ^^^^^^^
-src/main.hype:94:16: error: `Missing` is not declared
+src/main.hype:93:16: error: `Missing` is not declared
     let first: Missing = Box.new(heap, async || { })
                ^^^^^^^
-src/main.hype:94:40: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:93:40: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let first: Missing = Box.new(heap, async || { })
                                        ^^^^^^^^^^^^
-src/main.hype:95:17: error: `Missing` is not declared
+src/main.hype:94:17: error: `Missing` is not declared
     let second: Missing = broken(async || missing())
                 ^^^^^^^
-src/main.hype:95:43: error: `missing` is not declared
+src/main.hype:94:43: error: `missing` is not declared
     let second: Missing = broken(async || missing())
                                           ^^^^^^^
-src/main.hype:100:42: error: `Missing` is not declared
+src/main.hype:99:42: error: `Missing` is not declared
 async fn called_beside_wrong_values() -> Missing {
                                          ^^^^^^^
-src/main.hype:101:5: error: expected 1 argument, found 0
+src/main.hype:100:5: error: expected 1 argument, found 0
     one().await()
     ^^^^^
-src/main.hype:101:5: error: this value is not used: `.drop()` discards it
+src/main.hype:100:5: error: this value is not used: `.drop()` discards it
     one().await()
     ^^^^^
-src/main.hype:102:5: error: expected 0 arguments, found 1
+src/main.hype:101:5: error: expected 0 arguments, found 1
     two(1).await()
     ^^^^^^
-src/main.hype:102:5: error: `two` is not `async`, and is called with no `.await()`
+src/main.hype:101:5: error: `two` is not `async`, and is called with no `.await()`
     two(1).await()
     ^^^^^^^^^^^^^^
-src/main.hype:103:5: error: `one` is `async`, and is called with `.await()` after the call
+src/main.hype:102:5: error: `one` is `async`, and is called with `.await()` after the call
     one()
     ^^^^^
-src/main.hype:103:5: error: expected 1 argument, found 0
+src/main.hype:102:5: error: expected 1 argument, found 0
     one()
     ^^^^^
-src/main.hype:104:18: error: `Unstated` is not declared
+src/main.hype:103:18: error: `Unstated` is not declared
     let invalid: Unstated = given(3_i32).await()
                  ^^^^^^^^

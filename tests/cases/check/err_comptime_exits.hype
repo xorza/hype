@@ -22,3 +22,45 @@ fn main() {
     let f = |n: i32| { return n + 1 }
     f(1).drop()
 }
+
+// An error leaves the value and is told, by what it shows. It is of a type that is known, and shown.
+@derive(Show)
+enum Wrong { Missing, Bad(size: i32) }
+struct Unshown { }
+fn given(is_right: bool) -> Result<i32, Wrong> { if is_right { Ok(1) } else { fail .Missing } }
+fn unshown() -> Result<i32, Unshown> { Ok(1) }
+comptime LEFT = given(true)? + given(false)?
+comptime FAILS: i32 = { fail Wrong.Bad(3) }
+comptime BY_DOT: i32 = { fail .Missing }
+comptime HIDDEN = unshown()?
+comptime HIDDEN_FAIL: i32 = { fail Unshown() }
+comptime HELD = given(false)
+comptime NO_RESULT = 1_i32?
+comptime IN_CLOSURE = {
+    let f = || given(false)?
+    f()
+}
+comptime STATED_CLOSURE = {
+    let f = || -> Result<i32, Wrong> { Ok(given(false)? + 1) }
+    f() catch _ { 5 }
+}
+comptime _ = assert(given(false)? == 1)
+struct ByDefault { a: i32 = given(false)? }
+struct Range { from: i32 }
+struct Ranged { @Range(from: given(false)?) x: i32 }
+struct Table<T> { value: T }
+impl<T> Table<T> { comptime ROOM = given(false)? }
+comptime ROOM = Table<u8>.ROOM
+fn body() -> Result<i32, Wrong> {
+    comptime IN_BODY = given(false)?
+    comptime if given(false)? == 1 { }
+    comptime match given(false)? {
+        1 => { },
+        _ => { },
+    }
+    comptime DEFERRED = {
+        defer given(false)?.drop()
+        1_i32
+    }
+    Ok(given(true)?)
+}

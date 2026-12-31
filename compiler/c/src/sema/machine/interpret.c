@@ -547,9 +547,19 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
                          Execution *out) {
     const Item *panic = checked->lang.items[LI_PANIC_AT];
     const Item *comparison = checked->lang.items[LI_ASSERT_FAILED_AT];
+    const Item *told = checked->lang.items[LI_COMPTIME_FAILED];
     while (depth) {
         const Frame *origin = frame_at(machine, --depth);
         const Instruction *call = origin->call;
+        if (told && origin->function == told->value.function) {
+            // The place of an error is where it leaves the value, and its text has none.
+            assert(depth);
+            origin = frame_at(machine, --depth);
+            out->function = origin->function;
+            out->at = origin->call;
+            out->is_told = true;
+            return;
+        }
         if ((!panic || call->data.call.callee != panic->value.function) &&
             (!comparison || call->data.call.callee != comparison->value.function)) {
             continue;

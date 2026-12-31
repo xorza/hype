@@ -216,7 +216,7 @@ pub fn body(
 ) -> Result<BodyState, Stopped> {
     let written = checker.names.function(node)
     let signature = body_head(checker, def, kind, &written)?
-    checker.flow.ret = Some(signature.ret)
+    checker.flow.leaving = .Returned(signature.ret)
     body_params(checker, &written, signature)?
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
     // package without one, so the answer does not hang on who calls it.

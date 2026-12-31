@@ -25,12 +25,12 @@ src/main.hype:36:17: error: `Lost` is not declared
 src/main.hype:37:18: error: this operator does not take `u8`
     let _ = || -(1 + 1) == small()
                  ^^^^^
-src/main.hype:44:36: error: `Missing` is not declared
-comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
-                                   ^^^^^^^
-src/main.hype:44:46: error: `Absent` is not declared
-comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
-                                             ^^^^^^
+src/main.hype:44:17: error: `Missing` is not declared
+comptime MADE: &Missing = Absent.new(Heap.at_comptime())
+                ^^^^^^^
+src/main.hype:44:27: error: `Absent` is not declared
+comptime MADE: &Missing = Absent.new(Heap.at_comptime())
+                          ^^^^^^
 src/main.hype:47:12: error: `Nowhere` is not declared
 fn grow<T: Nowhere>(value: T) { grow((a: value, b: value)) }
            ^^^^^^^

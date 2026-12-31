@@ -40,7 +40,7 @@ fn k() { match a { x => y => 1 } }
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=a
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=a
       body: Block
         statements:
           Match
@@ -48,7 +48,7 @@ File
               Block
                 statements:
                   Name x
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=b
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=b
       body: Block
         statements:
           Match
@@ -57,7 +57,7 @@ File
               Block
                 statements:
                   Name x
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=c
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=c
       body: Block
         statements:
           Match
@@ -69,7 +69,7 @@ File
                   Name x
                   Error =>
                 value: Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=d
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=d
       body: Block
         statements:
           Match
@@ -81,7 +81,7 @@ File
                   Name x
                 guard: Error =>
                 value: Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=e
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=e
       body: Block
         statements:
           Match
@@ -97,7 +97,7 @@ File
                 patterns:
                   Name z
                 value: Int 2
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Match
@@ -111,7 +111,7 @@ File
                 value: Block
                   statements:
                     Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Match
@@ -122,7 +122,7 @@ File
                 patterns:
                   Error .
                 value: Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=h
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=h
       body: Block
         statements:
           Match
@@ -135,9 +135,9 @@ File
                     condition: Name x
                     then: Error =>
                 value: Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=i
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=i
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=j
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=j
       body: Block
         statements:
           Match
@@ -156,7 +156,7 @@ File
                 patterns:
                   VariantName name=Low
                 value: Int 1
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=k
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=k
       body: Block
         statements:
           Match

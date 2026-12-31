@@ -94,7 +94,7 @@ comptime match x {
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=few
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=few
       body: Block
         statements:
           Comptime
@@ -111,7 +111,7 @@ File
                         inner: Match
                           scrutinees:
                             Name x
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=deep
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=deep
       body: Block
         statements:
           Paren

@@ -49,7 +49,7 @@ err_numbers.hype:23:19: error: no token starts with this character
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let
@@ -62,7 +62,7 @@ File
           Let
             pattern: Name b
             value: Float 1.5_i32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=exponents
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=exponents
       body: Block
         statements:
           Let
@@ -92,7 +92,7 @@ File
                   rhs: Int 1_f64
                 rhs: Int 1_000_u32
               rhs: Float 1e5_f32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unseen
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=unseen
       body: Block
         statements:
           Let

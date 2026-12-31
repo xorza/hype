@@ -14,7 +14,8 @@ use core.sync.Atomic
 use std.out.Out
 
 comptime LIMIT = 1000_usize
-comptime PRIME_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+comptime PRIME_COUNT: usize = {
+    let heap = Heap.at_comptime()
     mut is_prime = Vec<bool>.new(heap)
     for _ in 0..LIMIT {
         is_prime.push(true)?
@@ -31,11 +32,12 @@ comptime PRIME_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
             multiple += n
         }
     }
-    Ok(count)
+    count
 }
 
 // Its runs lead to each other by pointers, and a run has 4096 bytes at first.
-comptime IN_ARENA = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+comptime IN_ARENA: usize = {
+    let heap = Heap.at_comptime()
     let arena = Arena.new(heap)
     mut sum = 0_usize
     for n in 0..3_usize {
@@ -44,40 +46,85 @@ comptime IN_ARENA = fn(heap: Heap) -> Result<usize, OutOfMemory> {
             sum += *value + 1
         }
     }
-    Ok(sum)
+    sum
 }
 
-// The heap by another name, and the value of a `return`.
-pub comptime DIGITS = fn(own: Heap) -> Result<Array<u8, 4>, OutOfMemory> {
+// The heap by another name.
+pub comptime DIGITS: Array<u8, 4> = {
+    let own = Heap.at_comptime()
     mut text = String.new(own)
     for n in 0_u32..4 {
         text.append(n)?
     }
     let bytes = text.as_str().as_bytes()
-    if bytes.len() != 4 {
-        return Ok([0, 0, 0, 0])
-    }
-    Ok([bytes[3], bytes[2], bytes[1], bytes[0]])
+    assert(bytes.len() == 4)
+    [bytes[3], bytes[2], bytes[1], bytes[0]]
 }
 
 // Where the function returns a `Result` the binding holds what an `Ok` does, so `?` is written in it as anywhere.
-comptime PARSED = fn(heap: Heap) -> Result<usize, &Str> {
+comptime PARSED: usize = {
+    let heap = Heap.at_comptime()
     let found = longest(heap, &["a", "four", "of"])?
-    Ok(found + 1)
+    found + 1
 }
-comptime CHECKED = fn(heap: Heap) -> Result<(), &Str> {
+comptime CHECKED: () = {
+    let heap = Heap.at_comptime()
     assert(longest(heap, &["one"])? == 3)
-    Ok(())
 }
-comptime WORDS_LENT = fn(heap: Heap) -> Result<&[usize], &Str> {
+comptime WORDS_LENT: &[usize] = {
+    let heap = Heap.at_comptime()
     mut lengths = Vec<usize>.new(heap)
     lengths.push_all(&[longest(heap, &["one"])?, PARSED]) catch _ { fail "no memory" }
     let lengths = lengths.move().into_box() catch _ { fail "no memory" }
-    Ok(lengths.move().leak())
+    lengths.move().leak()
 }
-comptime MAYBE = fn(heap: Heap) -> Option<usize> { Some(longest(heap, &["to"]) catch _ { 0 }) }
-// A `Result` that no function gives by its body is a value as any other.
+comptime MAYBE: Option<usize> = Some(longest(Heap.at_comptime(), &["to"]) catch _ { 0 })
+// What only the compiler runs: it takes no heap, and asks for one. In a closure of either it may be called.
+comptime fn joined(words: &[&Str]) -> Result<&Str, OutOfMemory> from static {
+    let made = || String.new(Heap.at_comptime())
+    mut text = made()
+    for word in words {
+        text.append(*word)?
+    }
+    Ok(text.move().into_box()?.leak())
+}
+comptime fn doubled<T: Copy>(value: T) -> Result<&[T], OutOfMemory> {
+    Ok(Vec.from(Heap.at_comptime(), [value, value])?.into_box()?.leak())
+}
+impl Mark {
+    comptime fn first() -> char {
+        'a'
+    }
+}
+struct Mark { }
+comptime FIRST = Mark.first()
+comptime JOINED = joined(&["a", "bc"])?
+comptime DOUBLED = doubled(7_u8)?
+comptime BY_CLOSURE: &Str = {
+    let twice = |word: &Str| joined(&[word, word])
+    twice("ab")?
+}
+comptime BY_NAME: &Str = {
+    let join: &fn(&[&Str]) -> Result<&Str, OutOfMemory> from static = &joined
+    join(&["x", "y"])?
+}
+// An error may leave any value the compiler computes.
+comptime NO_HEAP = parsed(true)? + 1
+comptime _ = assert(parsed(true)? == 1)
+struct Sized { of: Array<u8, SIZE>, size: u32 = parsed(true)? }
+comptime SIZE = usize.from(parsed(true)? + 2)
+struct Range { from: u32 }
+struct Ranged { @Range(from: parsed(true)? + 4) x: i32 }
+// A `Result` is a value as any other.
 comptime KEPT = parsed(false)
+
+fn print_ranges<T>{Out}() {
+    comptime for f in T.fields {
+        if f.attr<Range>() is Some(range) {
+            Out.print(range.from)
+        }
+    }
+}
 
 fn parsed(is_right: bool) -> Result<u32, &Str> {
     if is_right { Ok(1) } else { fail "not right" }
@@ -85,8 +132,9 @@ fn parsed(is_right: bool) -> Result<u32, &Str> {
 
 struct Table<T> { value: T }
 impl<T> Table<T> {
-    comptime BYTES = fn(heap: Heap) -> Result<usize, &Str> {
-        Ok(longest(heap, &["seven"])? + size_of<T>())
+    comptime BYTES: usize = {
+        let heap = Heap.at_comptime()
+        longest(heap, &["seven"])? + size_of<T>()
     }
     comptime ROOM: usize = Self.BYTES * 2
     fn bytes() -> usize {
@@ -108,8 +156,8 @@ fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
     Ok(longest)
 }
 
-comptime SQUARES = fn(heap: Heap) -> Result<&[i64], OutOfMemory> { squares(heap, 5) }
-comptime NO_SQUARES = fn(heap: Heap) -> Result<&[i64], OutOfMemory> { squares(heap, 0) }
+comptime SQUARES: &[i64] = squares(Heap.at_comptime(), 5)?
+comptime NO_SQUARES: &[i64] = squares(Heap.at_comptime(), 0)?
 
 fn squares(heap: Heap, count: i64) -> Result<&[i64], OutOfMemory> {
     mut list = Vec<i64>.new(heap)
@@ -123,42 +171,46 @@ fn squares(heap: Heap, count: i64) -> Result<&[i64], OutOfMemory> {
 }
 
 // A list of texts, of the heap and of the program, and one of lists.
-comptime NAMES = fn(heap: Heap) -> Result<&[&Str], OutOfMemory> {
+comptime NAMES: &[&Str] = {
+    let heap = Heap.at_comptime()
     mut names = Vec<&Str>.new(heap)
     for n in 0_u32..2 {
         names.push(String.from(heap, "né ${n}")?.into_box()?.leak())?
     }
     names.push("literal")?
     names.push("")?
-    Ok(names.move().into_box()?.leak())
+    names.move().into_box()?.leak()
 }
-comptime TRIANGLE = fn(heap: Heap) -> Result<&[&[i64]], OutOfMemory> {
+comptime TRIANGLE: &[&[i64]] = {
+    let heap = Heap.at_comptime()
     mut rows = Vec<&[i64]>.new(heap)
     for n in 0_i64..4 {
         rows.push(squares(heap, n)?)?
     }
-    Ok(rows.move().into_box()?.leak())
+    rows.move().into_box()?.leak()
 }
 
 // Two references to one block, one to its middle, and a block that only a reference to its middle keeps.
 struct Views { whole: &[u16], tail: &[u16], last: &u16, other: Option<&[u16]>, none: Option<&u16> }
 
-comptime VIEWS = fn(heap: Heap) -> Result<Views, OutOfMemory> {
+comptime VIEWS: Views = {
+    let heap = Heap.at_comptime()
     let whole = Vec.from(heap, [1_u16, 2, 3])?.into_box()?.leak()
     let other = Vec.from(heap, [4_u16, 5, 6])?.into_box()?.leak()
-    Ok(Views(whole:, tail: &whole[1..3], last: &whole[2], other: Some(&other[1..2]), none: None))
+    Views(whole:, tail: &whole[1..3], last: &whole[2], other: Some(&other[1..2]), none: None)
 }
 
 // As many blocks as no recursion over them holds.
 @derive(Copy)
 struct Node { value: i64, next: Option<&Node> }
 
-comptime CHAIN = fn(heap: Heap) -> Result<&Node, OutOfMemory> {
+comptime CHAIN: &Node = {
+    let heap = Heap.at_comptime()
     mut last = Box.new(heap, Node(value: 0, next: None))?.leak()
     for value in 1_i64..20000 {
         last = Box.new(heap, Node(value:, next: Some(last)))?.leak()
     }
-    Ok(last)
+    last
 }
 
 fn print_leaked{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -191,40 +243,58 @@ fn print_leaked{Out}(heap: Heap) -> Result<(), OutOfMemory> {
 // Each value that is kept is asked, and no type that none is of.
 struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
 struct Pair { a: i32, b: i32 }
-comptime REFS = fn(heap: Heap) -> Result<Refs<Pair>, OutOfMemory> {
-    Ok(Refs(a: Box.new(heap, 3_i32)?.leak(), b: Box.new(heap, 4_i32)?.leak()))
+comptime REFS: Refs<Pair> = {
+    let heap = Heap.at_comptime()
+    Refs(a: Box.new(heap, 3_i32)?.leak(), b: Box.new(heap, 4_i32)?.leak())
 }
-comptime NO_ATOMIC = fn(heap: Heap) -> Result<Option<&Atomic<i32>>, OutOfMemory> {
+comptime NO_ATOMIC: Option<&Atomic<i32>> = {
+    let heap = Heap.at_comptime()
     Box.new(heap, 1_i32)?.drop()
-    Ok(None)
+    None
 }
 struct Gen<T> { of: T }
 struct Outer { inner: Option<&Gen<u8>>, n: i32 }
 impl Copy for Outer { }
-comptime OUTER = fn(heap: Heap) -> Result<&Outer, OutOfMemory> {
-    Ok(Box.new(heap, Outer(inner: None, n: 1))?.leak())
+comptime OUTER: &Outer = {
+    let heap = Heap.at_comptime()
+    Box.new(heap, Outer(inner: None, n: 1))?.leak()
 }
 
 // A block that was asked for with a wider alignment than its values have.
-comptime WIDE = fn(heap: Heap) -> Result<&[u16], OutOfMemory> {
+comptime WIDE: &[u16] = {
+    let heap = Heap.at_comptime()
     let bytes = heap.alloc(4, 16)?
     let p: *mut u16 = bytes.cast()
-    Ok(unsafe {
+    unsafe {
         *p = 258
         *p.add(1) = 772
         from_parts(p, 2)
-    })
+    }
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     print_leaked(heap)?
-    comptime DISTINCT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+    comptime DISTINCT: usize = {
+        let heap = Heap.at_comptime()
         mut seen = Map<&Str, ()>.new(heap)
         for word in &["a", "b", "a"] {
             seen.insert(*word, ())?
         }
-        Ok(seen.len())
+        seen.len()
     }
+    // It leaves the value, and not the function.
+    comptime IN_BODY = joined(&["in ", "body"])?
+    comptime if parsed(true)? == 1 {
+        Out.print(
+            "${IN_BODY} ${JOINED} ${DOUBLED.len()} ${DOUBLED[1]} ${BY_CLOSURE} ${BY_NAME} ${FIRST}",
+        )
+    }
+    comptime match parsed(true)? {
+        1 => Out.print("one"),
+        _ => Out.print("other"),
+    }
+    Out.print("${NO_HEAP} ${Sized(of: [0, 0, 0]).size}")
+    print_ranges<Ranged>()
     comptime if DISTINCT == 2 {
         Out.print("two")
     } else {

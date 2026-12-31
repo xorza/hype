@@ -199,11 +199,6 @@ local fn expression(
             comma_list(f, .LParen, params, .Tight, .FnParam)?.drop()
             returned(f, ret, NO_NODES)?
         },
-        .ComptimeFn(signature:, body:) => {
-            value(f, signature)?
-            f.space()?
-            return Ok(Some(block(f, body, .Value)?))
-        },
         .MutBind(..) => f.take(.Ident)?,
         .Name | .Int | .Float | .Char | .True | .False | .Break | .Continue | .Wildcard | .Rest =>
             f.take_any()?,

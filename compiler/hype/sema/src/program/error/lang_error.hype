@@ -111,7 +111,7 @@ impl LangError {
                     .EntryError(.Test) => "the error a test returns is printed by the item",
                     .EntryError(.Bench) => "the error a bench returns is printed by the item",
                     .ComptimeError =>
-                        "the error a `comptime` value's function returns is printed by the item",
+                        "an error that leaves a `comptime` value is printed by the item",
                     .AsyncEntry(.Main) => "a `main` that may wait is run by the item",
                     .AsyncEntry(.Test) => "a test that may wait is run by the item",
                     .AsyncEntry(.Bench) => "a bench that may wait is run by the item",

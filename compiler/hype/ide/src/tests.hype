@@ -304,7 +304,7 @@ test "a long value is not shown" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let long = String.from(heap, "${whole}é")?
     let text = String.from(
         heap,
-        "comptime WHOLE: &Str = \"${whole}\"\ncomptime LONG: &Str = \"${long}\"\ncomptime LINES = 1_u8 +\n    1\ncomptime MADE = fn(heap: Heap) -> u8 {\n    1\n}\nstruct Point { x: u8 = 1 +\n    1, y: u8 = 1 }\n",
+        "comptime WHOLE: &Str = \"${whole}\"\ncomptime LONG: &Str = \"${long}\"\ncomptime LINES = 1_u8 +\n    1\nstruct Point { x: u8 = 1 +\n    1, y: u8 = 1 }\n",
     )?
     let program = TestProgram(main: &text).checked(heap)?
     let shown = String.from(heap, "comptime WHOLE: &Str = \"${whole}\"")?
@@ -312,7 +312,6 @@ test "a long value is not shown" fn(heap: Heap) -> Result<(), OutOfMemory> {
         (part: "WHOLE", shown: shown.as_str()),
         (part: "LONG", shown: "comptime LONG: &Str = …"),
         (part: "LINES", shown: "comptime LINES = …"),
-        (part: "MADE", shown: "comptime MADE = fn(heap: Heap) -> u8 …"),
         (part: "x:", shown: "x: u8 = …"),
         (part: "y:", shown: "y: u8 = 1"),
     ] {

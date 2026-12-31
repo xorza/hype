@@ -4,9 +4,9 @@ effect Log { fn note(self: &Never, x: i32) }
 src/main.hype:4:29: error: `Missing` is not declared
 effect Two { fn note(self: &Missing, x: i32) }
                             ^^^^^^^
-src/main.hype:9:38: error: `Fs.read` uses `Fs`, and what is computed as the program is compiled has no effects
-comptime B = fn(heap: Heap) -> i32 { Fs.read() }
-                                     ^^^^^^^^^
+src/main.hype:9:19: error: `Fs.read` uses `Fs`, and what is computed as the program is compiled has no effects
+comptime B: i32 = Fs.read()
+                  ^^^^^^^^^
 src/main.hype:11:5: error: `Two.note` uses `Two`, and what is computed as the program is compiled has no effects
     Two.note(1)
     ^^^^^^^^^^^

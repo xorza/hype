@@ -823,6 +823,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
         signature(c->checked, named);
+        refuse_comptime_fn(c, n, named);
         const bool external = !target && c_function(named);
         if (external && variadic_function(named) && !is_misread(named)) {
             check_error(c, n,

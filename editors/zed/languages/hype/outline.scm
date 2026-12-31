@@ -4,6 +4,7 @@
 
 (fn
   ["export" "pub"]? @context
+  "comptime"? @context
   "async"? @context
   "unsafe"? @context
   "extern"? @context

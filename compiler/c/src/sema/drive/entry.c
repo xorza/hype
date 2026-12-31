@@ -13,7 +13,6 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
-#include "sema/resolve/constant.h"
 #include "sema/resolve/entry.h"
 #include "sema/resolve/lang.h"
 #include "sema/resolve/on_demand.h"
@@ -107,33 +106,6 @@ static Operand moved_temporary(Builder *b, Type type) {
     Operand value = temporary(b, type);
     value.moving = true;
     return value;
-}
-Function *start_fallible(Checked *checked, Function *f) {
-    Function *failed = lang_function(checked, LI_COMPTIME_FAILED);
-    const Type heap = f->params->type;
-    const Type held = constant_type(f);
-    Builder b = {0};
-    Function *start =
-        begin_apart(&b, checked, f, COMBINE(checked->program->arena, f->name, ".start"), held);
-    start->constant = f->constant;
-    start->arity = 1;
-    start->params = NEW(b.storage, Binding, 1);
-    *start->params = (Binding){.type = heap, .function = start, .slot = 1};
-    const Operand given = moved_temporary(&b, heap);
-    const Operand result = temporary(&b, f->result);
-    BasicBlock *returned = fresh(&b);
-    emit_call(&b, f, one_argument(&b, given), result.slot, returned);
-    place(&b, returned);
-    BasicBlock *err = NULL;
-    Operand value = opened(&b, result, &err);
-    value.moving = true;
-    emit_copy(&b, (Operand){.slot = 0, .type = held}, value);
-    emit(&b, (Instruction){.kind = RET});
-    place(&b, err);
-    (void)tell(&b, result, failed);
-    emit(&b, (Instruction){.kind = RET});
-    finish_body(checked, start);
-    return start;
 }
 static Function *instance(Checked *checked, Function *entry, Generics g) {
     Function *called = function_instance(checked->program->arena, entry, g);

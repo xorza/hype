@@ -115,6 +115,9 @@ void read_signature(Checked *checked, Function *f) {
     }
 }
 
+static bool main_function(const Function *f) {
+    return !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
+}
 static void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
     const Binding *b = &f->params[index];
     if (!f->owner.name || strcmp(b->name, "self") != 0) {
@@ -129,6 +132,29 @@ static void check_receiver(Checker *c, Function *f, const Node *param, size_t in
         diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
                                       .text = message});
     }
+}
+// What a `comptime fn` cannot be beside it, where `f` is that.
+static const char *comptime_fn_error(const Checked *checked, const Function *f) {
+    const Node *n = f->node;
+    if (f->trait || f->implementation) {
+        return "a function of a trait or an effect is no `comptime fn`, as a call does not say "
+               "which one runs";
+    }
+    if (tag_of(n, R_LINKAGE) == V_EXTERN) {
+        return "a `comptime fn` is no `extern` one, as another language is met only in a program";
+    }
+    if (tag_of(n, R_ASYNCNESS) == V_ASYNC) {
+        return "a `comptime fn` is no `async` one, as nothing waits while a program is compiled";
+    }
+    if (child(n, R_EFFECTS)) {
+        return "a `comptime fn` uses no effect, as what runs while a program is compiled has none";
+    }
+    bool started = main_function(f);
+    for (size_t i = 0; i < LI_COUNT; ++i) {
+        const Item *item = checked->lang.items[i];
+        started = started || (item && item->node == n);
+    }
+    return started ? "a program runs this function, so it is no `comptime fn`" : NULL;
 }
 // Gives how many parameters it names, none where what is wrong leaves them unread.
 static size_t declare(Checker *c, Function *f) {
@@ -152,6 +178,10 @@ static size_t declare(Checker *c, Function *f) {
                                        : "an external function is written `unsafe extern fn`, "
                                          "and one that C calls has a body"});
     }
+    const char *refused = comptime_fn(f) ? comptime_fn_error(c->checked, f) : NULL;
+    if (refused) {
+        diagnose(c->syntax, (Problem){.span = at->span, .text = refused});
+    }
     if (variable) {
         check_unsafe(f->module, at->span);
         c->exposure = exposed_by(c->module, n, exposure_of_member(f));
@@ -168,7 +198,7 @@ static size_t declare(Checker *c, Function *f) {
         f->result = reference_to(c->arena, kind, ty);
         return 0;
     }
-    const bool main_function = !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
+    const bool is_main = main_function(f);
     const bool test = n->kind == N_TEST;
     if (callback) {
         if (child(n, R_GENERICS)) {
@@ -196,7 +226,7 @@ static size_t declare(Checker *c, Function *f) {
     if (unsafe_fn || (external && !callback)) {
         check_unsafe(f->module, at->span);
     }
-    if (main_function && child(n, R_GENERICS)) {
+    if (is_main && child(n, R_GENERICS)) {
         name_error(c, at, "` takes no generic parameters");
         return 0;
     }
@@ -253,7 +283,7 @@ static size_t declare(Checker *c, Function *f) {
     if (external && f->result.kind != UNIT && f->result.kind != NEVER) {
         (void)external_type(c, child(n, R_RET), f->result);
     }
-    if (test || (main_function && !external)) {
+    if (test || (is_main && !external)) {
         check_entry(c, f, at);
     }
     effect_parameters(c, f);

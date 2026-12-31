@@ -44,7 +44,7 @@ fn small() -> u8 { 1 }
 
 // The function of a constant is read whatever is wrong with what it gives.
 
-comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
+comptime MADE: &Missing = Absent.new(Heap.at_comptime())
 
 // A bound that is wrong makes no instance that grows with each call.
 fn grow<T: Nowhere>(value: T) { grow((a: value, b: value)) }

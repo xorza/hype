@@ -48,29 +48,16 @@ fn read_stated(
             }),
         )
     }
-    let .ComptimeLet(ty: stated, value:, ..) = resolver.node(node) else {
+    let .ComptimeLet(ty: written, ..) = resolver.node(node) else {
         panic("a constant is a `comptime` binding")
     }
-    let (ty_written:, is_fn:) = match resolver.node(value) {
-        .ComptimeFn(signature:, ..) => match resolver.node(signature) {
-            .FnType(ret:, ..) if stated is None => (ty_written: ret, is_fn: true),
-            _ => (ty_written: None, is_fn: true),
-        },
-        _ => (ty_written: stated, is_fn: false),
-    }
-    let written = ty_written else { return Ok(None) }
+    let written = written else { return Ok(None) }
     let audience = audience_of_member(resolver.program, def)?
     let ty = ty(resolver, written, audience)?
     if resolver.program.types[ty] == .Error {
         return Ok(Some(Err(resolver.assert_reported())))
     }
-    let program = &mut *resolver.program
-    mut signature = signature_of_constant(program, ty)?
-    if is_fn && program.lang.get(.Heap) is Some(heap) {
-        let heap = program.types.intern(.Adt(def: heap, args: NO_ARGS))?
-        signature.params = program.types.lists.intern(&[heap])?
-    }
-    Ok(Some(Ok(signature)))
+    Ok(Some(Ok(signature_of_constant(resolver.program, ty)?)))
 }
 
 /// The type of the field of the struct `owner` whose default is `def`.

@@ -2,7 +2,7 @@ File
   items:
     Trait visibility=Private safety=Safe name=Shape
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=area
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -10,7 +10,7 @@ File
           ret: Name f32
     Trait visibility=Package safety=Safe name=Eq
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=eq
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=eq
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -22,7 +22,7 @@ File
           body: Block
             statements:
               True true
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=ne
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=ne
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -37,7 +37,7 @@ File
         rhs: Name Show
       items:
         AssocType name=Item
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=cmp
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=cmp
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -46,7 +46,7 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name i32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=largest
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=largest
       generics:
         TypeParam name=T
           bound: Binary op=Add
@@ -76,7 +76,7 @@ File
       items:
         AssocType name=Output
           ty: Name Tile
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=index
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=index
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -95,7 +95,7 @@ File
                   index: Name i
     Effect visibility=Private name=Clock
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=now
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=now
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -104,7 +104,7 @@ File
     Impl safety=Safe
       ty: Name Player
       items:
-        Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=new
+        Fn visibility=Package stage=Any asyncness=Plain safety=Safe linkage=Own name=new
           params:
             Param mutability=Shared name=heap
               ty: Name Heap
@@ -119,7 +119,7 @@ File
                 args:
                   Name heap
                   Name name
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=retire
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=retire
           params:
             Param mutability=Shared name=self
               ty: Name Self
@@ -134,7 +134,7 @@ File
           Name T
           Name A
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=first
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=first
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -152,7 +152,7 @@ File
       implemented: Name Shape
       ty: Name Circle
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=area
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -204,7 +204,7 @@ File
     Trait visibility=Package safety=Unsafe name=Alloc
       bounds: Name Copy
       items:
-        Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Own name=free
+        Fn visibility=Private stage=Any asyncness=Plain safety=Unsafe linkage=Own name=free
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -221,7 +221,7 @@ File
         args:
           Name T
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=get
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=get
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref

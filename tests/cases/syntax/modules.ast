@@ -29,15 +29,23 @@ File
       ty: Name u8
       value: Int 0xff
     ComptimeLet visibility=Private name=TABLE
-      value: ComptimeFn
-        signature: FnType asyncness=Plain
-          params:
-            Param mutability=Shared name=heap
-              ty: Name Heap
-          ret: Name usize
-        body: Block
-          statements:
-            Int 1
+      value: Try
+        value: Call
+          callee: Name table
+          args:
+            Call
+              callee: Field name=at_comptime
+                base: Name Heap
+    Fn visibility=Exported stage=Comptime asyncness=Plain safety=Safe linkage=Own name=table
+      ret: Name usize
+      body: Block
+        statements:
+          Int 1
+    Fn visibility=Parent stage=Comptime asyncness=Plain safety=Unsafe linkage=Own name=row
+      ret: Name usize
+      body: Block
+        statements:
+          Int 1
     ComptimeLet visibility=Private name=Test
       value: FnType asyncness=Plain
         params:
@@ -53,7 +61,7 @@ File
         callee: Name check
         args:
           Name LIMIT
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=checks
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=checks
       body: Block
         statements:
           ComptimeCheck name=_

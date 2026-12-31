@@ -1,7 +1,7 @@
 //! A function given as a value, and what a `fn` type says of it.
 
 use check.Checker
-use check.call.stated_by_call
+use check.call.{refuse_comptime_fn, stated_by_call}
 use check.captures.ClosureFrame
 use check.closure.{Taken, async_unstated, closure_value, fn_taken}
 use check.effects.{enter_effect, hold_in_force, pass_effects}
@@ -40,6 +40,7 @@ local fn function_value(
         }
         return checker.error_expr(node)
     }
+    refuse_comptime_fn(checker, def, node)?
     let stated = fn_taken(checker, expect)?
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
         return checker.error_expr(node)

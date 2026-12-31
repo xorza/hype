@@ -19,6 +19,8 @@ typedef struct {
     const Function *function;
     const Instruction *at;
     Trap trap;
+    // Of one that panicked, whether an error that left the value ended it.
+    bool is_told;
     Undefined why;
     uint64_t syscall;
     Buffer message;

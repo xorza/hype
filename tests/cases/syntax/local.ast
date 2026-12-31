@@ -1,10 +1,10 @@
 File
   items:
-    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=near
+    Fn visibility=Parent stage=Any asyncness=Plain safety=Safe linkage=Own name=near
       body: Block
-    Fn visibility=Parent asyncness=Async safety=Unsafe linkage=Own name=all
+    Fn visibility=Parent stage=Any asyncness=Async safety=Unsafe linkage=Own name=all
       body: Block
-    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=below
+    Fn visibility=Parent stage=Any asyncness=Plain safety=Safe linkage=Own name=below
       attributes:
         Attribute
           value: Name inline
@@ -37,10 +37,10 @@ File
               ty: Name i32
     Trait visibility=Parent safety=Safe name=Shown
       items:
-        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=shown
+        Fn visibility=Parent stage=Any asyncness=Plain safety=Safe linkage=Own name=shown
     Effect visibility=Parent name=Log
       items:
-        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=write
+        Fn visibility=Parent stage=Any asyncness=Plain safety=Safe linkage=Own name=write
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -55,7 +55,7 @@ File
     Impl safety=Safe
       ty: Name Seen
       items:
-        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=local
+        Fn visibility=Parent stage=Any asyncness=Plain safety=Safe linkage=Own name=local
           params:
             Param mutability=Shared name=local
               ty: Name Seen
@@ -86,7 +86,7 @@ File
                       callee: Field name=drop
                         base: Name local
               Name local
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after
       ret: Name local
       from:
         Name local

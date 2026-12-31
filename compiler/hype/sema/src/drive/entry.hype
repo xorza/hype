@@ -80,6 +80,11 @@ local fn entries(program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
             program.report(.Resolve(.WhenOfLanguage(at)))?.drop()
             continue
         }
+        if program.stage(def) == .Comptime {
+            let at = program.def_location(def)
+            program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop()
+            continue
+        }
         let Started(instance:, result: ends, ..) = (entry_instance(program, .Main, def)? else {
             continue
         })

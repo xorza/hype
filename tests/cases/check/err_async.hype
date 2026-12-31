@@ -49,7 +49,6 @@ fn same(n: i32) -> i32 { n }
 
 comptime COMPUTED = one(1).await()
 
-comptime BY_HEAP = async fn(heap: Heap) -> i32 { 1 }
 
 trait Waits { async fn wait(self: &Self) }
 

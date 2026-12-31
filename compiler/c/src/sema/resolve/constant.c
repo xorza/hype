@@ -6,9 +6,7 @@
 #include "sema/drive/compute.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/ty.h"
-#include "sema/types/instance.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -64,14 +62,6 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
     expr->value = value->value;
     expr->named = constant;
     return expr;
-}
-
-bool is_fallible(const Function *f) {
-    return f->constant && f->arity && wraps(f->result, LI_RESULT);
-}
-
-Type constant_type(const Function *f) {
-    return is_fallible(f) ? success_type(f->result) : f->result;
 }
 
 Item *constant_decl(Checker *c, const Node *n, const Token *id, const char *name) {

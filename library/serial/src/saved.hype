@@ -60,15 +60,14 @@ export fn write_to<T: Encode + Shaped, A: Alloc>(
     lists: Lists,
     out: &mut Vec<u8, A>,
 ) -> Result<(), OutOfMemory> {
-    comptime SIZES = fn(heap: Heap) -> Result<Sizes, OutOfMemory> {
-        Sizes.of(heap, |to| shape_of<T, Heap>(to))
-    }
+    comptime SIZES = Sizes.of(Heap.at_comptime(), |to| shape_of<T, Heap>(to))?
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
-    comptime STATED = fn(heap: Heap) -> Result<Stated<NODES, MEMBERS, LEN>, OutOfMemory> {
-        Stated.of(heap, |to| shape_of<T, Heap>(to))
-    }
+    comptime STATED: Stated<NODES, MEMBERS, LEN> = Stated.of(
+        Heap.at_comptime(),
+        |to| shape_of<T, Heap>(to),
+    )?
     let stated = &STATED
     let start = out.len()
     out.reserve(HEAD.len() + 1)?
@@ -85,15 +84,14 @@ export fn write_to<T: Encode + Shaped, A: Alloc>(
 
 /// The value that `bytes` are, all of them, written by any version of `T`.
 export fn read<T: Decode + Shaped>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
-    comptime SIZES = fn(heap: Heap) -> Result<Sizes, OutOfMemory> {
-        Sizes.of(heap, |to| shape_of<T, Heap>(to))
-    }
+    comptime SIZES = Sizes.of(Heap.at_comptime(), |to| shape_of<T, Heap>(to))?
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
     comptime LEN: usize = SIZES.bytes
-    comptime STATED = fn(heap: Heap) -> Result<Stated<NODES, MEMBERS, LEN>, OutOfMemory> {
-        Stated.of(heap, |to| shape_of<T, Heap>(to))
-    }
+    comptime STATED: Stated<NODES, MEMBERS, LEN> = Stated.of(
+        Heap.at_comptime(),
+        |to| shape_of<T, Heap>(to),
+    )?
     let stated = &STATED
     let lists = head(heap, bytes)?
     mut from = ByteSource.new(heap, bytes, HEAD.len() + 1, lists)

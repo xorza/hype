@@ -11,6 +11,9 @@ bool arguments(Checker *c, const Node *n, size_t arity);
 // of a wrong type leaves what each call states unknown.
 bool held_to_none(const Function *f);
 
+// Refuses `f` at `n`, called or as a value, where it is a `comptime fn` and a program runs the body
+// being checked.
+void refuse_comptime_fn(Checker *c, const Node *n, const Function *f);
 Expr *check_argument(Checker *c, const Node *n, Expect expect);
 Expr *failed_call(Checker *c, const Node *n);
 Expr *check_call(Checker *c, const Node *n, Expect expect);

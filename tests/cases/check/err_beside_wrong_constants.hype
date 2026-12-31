@@ -25,5 +25,5 @@ fn uses_them() {
 }
 
 fn main() { }
-comptime MADE = fn(heap: Heap) -> i64 { 1 }
+comptime MADE: i64 = 1
 trait Same { fn same(self: &Self, other: &Self) -> bool { self.same(Self) } }

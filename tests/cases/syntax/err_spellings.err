@@ -198,10 +198,10 @@ File
       path: Name world
       names:
         Name Tile
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=nothing
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=nothing
       ret: Unit
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=calls
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=calls
       params:
         Param mutability=Shared name=f
           ty: FnType asyncness=Plain
@@ -210,7 +210,7 @@ File
           ty: Paren
             inner: Name i32
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=results
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=results
       params:
         Param mutability=Shared name=f
           ty: Unary op=Ref
@@ -229,7 +229,7 @@ File
                 Name i32
               ret: Unit
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=results_that_go_on
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=results_that_go_on
       params:
         Param mutability=Shared name=f
           ty: Unary op=Ref
@@ -268,7 +268,7 @@ File
     Test kind=Bench asyncness=Plain name=gives nothing
       ret: Unit
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=numbers
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=numbers
       body: Block
         statements:
           Let
@@ -322,7 +322,7 @@ File
                   rhs: Float 1E+3_f32
                 rhs: Float 1e3
               rhs: Float 1e-3
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=operators
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=operators
       body: Block
         statements:
           Let
@@ -482,7 +482,7 @@ File
               otherwise: Else
                 value: Name y
                 otherwise: Name z
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=assignments
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=assignments
       body: Block
         statements:
           Binary op=Assign
@@ -519,7 +519,7 @@ File
             lhs: Return
               value: Name a
             rhs: Name b
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=blocks
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=blocks
       body: Block
         statements:
           Let
@@ -601,7 +601,7 @@ File
                 otherwise: Block
                   statements:
                     Name e
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=variants
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=variants
       ret: Name Kind
       body: Block
         statements:
@@ -655,7 +655,7 @@ File
                 Else
                   value: Name x
                   otherwise: VariantName name=Red
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parens
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=parens
       body: Block
         statements:
           If
@@ -770,7 +770,7 @@ File
                   ty: Name i32
               body: Paren
                 inner: Name x
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=loops
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=loops
       body: Block
         statements:
           While
@@ -780,7 +780,7 @@ File
             condition: Unary op=Not
               operand: False false
             body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=declared
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=declared
       body: Block
         statements:
           Let
@@ -795,7 +795,7 @@ File
           Let
             pattern: MutBind name=e
             value: Int 2
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=arms
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=arms
       body: Block
         statements:
           Match

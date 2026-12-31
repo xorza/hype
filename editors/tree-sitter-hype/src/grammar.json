@@ -626,6 +626,22 @@
           "members": [
             {
               "type": "FIELD",
+              "name": "stage",
+              "content": {
+                "type": "STRING",
+                "value": "comptime"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
               "name": "asyncness",
               "content": {
                 "type": "STRING",
@@ -3528,17 +3544,8 @@
           "type": "FIELD",
           "name": "value",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_expression"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "comptime_fn"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         }
       ]
@@ -3710,17 +3717,8 @@
               "type": "FIELD",
               "name": "value",
               "content": {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_expression"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "comptime_fn"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_expression"
               }
             }
           ]
@@ -7737,27 +7735,6 @@
         {
           "type": "STRING",
           "value": ")"
-        }
-      ]
-    },
-    "comptime_fn": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "FIELD",
-          "name": "signature",
-          "content": {
-            "type": "SYMBOL",
-            "name": "fn_type"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "block"
-          }
         }
       ]
     },

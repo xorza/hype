@@ -19,7 +19,7 @@ fn parens(x: i32) -> bool { x is (2) }
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           If
@@ -52,7 +52,7 @@ File
             value: Is
               value: Name x
               pattern: Error }
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parens
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=parens
       params:
         Param mutability=Shared name=x
           ty: Name i32

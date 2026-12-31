@@ -60,17 +60,17 @@ fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: ex
 
 fn after_c() { }
 
-// What is known as the program is compiled stands in `< >`, and any function may run then.
+// What is known as the program is compiled stands in `< >`.
 fn known(comptime n: usize, comptime mut m: i32) { }
 
-comptime fn computed() { }
+async comptime fn computed() { }
 
 impl Known {
-    comptime fn computed() { }
+    comptime comptime fn computed() { }
 }
 
 trait Known {
-    comptime fn computed()
+    comptime fn()
 }
 fn drop() { }
 struct H { drop: i32 }

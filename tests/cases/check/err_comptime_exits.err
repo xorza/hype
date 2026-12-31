@@ -13,7 +13,10 @@ comptime LOOPED = loop { return }
 src/main.hype:6:23: error: `return` is outside a function
 comptime PAIR = (a: { return }, b: 1_i32)
                       ^^^^^^
-src/main.hype:7:39: error: `fail` returns an error, and what it leaves returns no `Result`
+src/main.hype:7:10: error: computing `FAILED` failed: 1
+comptime FAILED: Result<i32, i32> = { fail 1_i32 }
+         ^^^^^^
+src/main.hype:7:39: note: failed here
 comptime FAILED: Result<i32, i32> = { fail 1_i32 }
                                       ^^^^
 src/main.hype:8:38: error: nothing here states the argument of `T`: a call states it in `< >`
@@ -37,3 +40,76 @@ src/main.hype:16:27: error: `return` is outside a function
 src/main.hype:17:19: error: `return` is outside a function
     comptime if { return true } { }
                   ^^^^^^
+src/main.hype:29:10: error: computing `LEFT` failed: Missing
+comptime LEFT = given(true)? + given(false)?
+         ^^^^
+src/main.hype:29:44: note: failed here
+comptime LEFT = given(true)? + given(false)?
+                                           ^
+src/main.hype:30:10: error: computing `FAILS` failed: Bad(3)
+comptime FAILS: i32 = { fail Wrong.Bad(3) }
+         ^^^^^
+src/main.hype:30:25: note: failed here
+comptime FAILS: i32 = { fail Wrong.Bad(3) }
+                        ^^^^
+src/main.hype:31:31: error: nothing here states the enum of `.Missing`: it is written with it, as `Shape.Circle`
+comptime BY_DOT: i32 = { fail .Missing }
+                              ^^^^^^^^
+src/main.hype:32:28: error: an error that leaves a `comptime` value is printed, and `Unshown` has no impl of `Show`
+comptime HIDDEN = unshown()?
+                           ^
+src/main.hype:33:31: error: an error that leaves a `comptime` value is printed, and `Unshown` has no impl of `Show`
+comptime HIDDEN_FAIL: i32 = { fail Unshown() }
+                              ^^^^
+src/main.hype:35:22: error: `?` takes an `Option` or a `Result`, and this is `i32`
+comptime NO_RESULT = 1_i32?
+                     ^^^^^
+src/main.hype:37:28: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
+    let f = || given(false)?
+                           ^
+src/main.hype:44:10: error: computing `_` failed: Missing
+comptime _ = assert(given(false)? == 1)
+         ^
+src/main.hype:44:33: note: failed here
+comptime _ = assert(given(false)? == 1)
+                                ^
+src/main.hype:45:20: error: computing `ByDefault.a` failed: Missing
+struct ByDefault { a: i32 = given(false)? }
+                   ^
+src/main.hype:45:41: note: failed here
+struct ByDefault { a: i32 = given(false)? }
+                                        ^
+src/main.hype:47:18: error: computing `Range` failed: Missing
+struct Ranged { @Range(from: given(false)?) x: i32 }
+                 ^^^^^
+src/main.hype:47:42: note: failed here
+struct Ranged { @Range(from: given(false)?) x: i32 }
+                                         ^
+src/main.hype:49:29: error: computing `Table.ROOM` failed: Missing
+impl<T> Table<T> { comptime ROOM = given(false)? }
+                            ^^^^
+src/main.hype:49:48: note: failed here
+impl<T> Table<T> { comptime ROOM = given(false)? }
+                                               ^
+note: found in the instance `Table.ROOM<u8>`
+src/main.hype:52:14: error: computing `IN_BODY` failed: Missing
+    comptime IN_BODY = given(false)?
+             ^^^^^^^
+src/main.hype:52:36: note: failed here
+    comptime IN_BODY = given(false)?
+                                   ^
+src/main.hype:53:5: error: computing this condition failed: Missing
+    comptime if given(false)? == 1 { }
+    ^^^^^^^^
+src/main.hype:53:29: note: failed here
+    comptime if given(false)? == 1 { }
+                            ^
+src/main.hype:54:5: error: computing what this matches failed: Missing
+    comptime match given(false)? {
+    ^^^^^^^^
+src/main.hype:54:32: note: failed here
+    comptime match given(false)? {
+                               ^
+src/main.hype:59:27: error: `?` cannot leave a deferred call
+        defer given(false)?.drop()
+                          ^

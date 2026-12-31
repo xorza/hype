@@ -45,7 +45,7 @@ File
   docs:
     Doc //! A `{` that nothing closes is one error, at the `{`, and what stands below its item is read.
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=first
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=first
       params:
         Param mutability=Shared name=a
           ty: Name i32
@@ -71,7 +71,7 @@ File
         Doc /// The last of its block.
       ty: Name Shape
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=whole
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=whole
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -82,7 +82,7 @@ File
                 callee: Name f
                 args:
                   Error }
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=middle
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=middle
           docs:
             Doc /// It has documentation.
           attributes:
@@ -106,7 +106,7 @@ File
                       statements:
                         Field name=Flat
                           base: Int 1
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=last
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=last
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -159,7 +159,7 @@ File
         FieldDecl visibility=Private
           name: Name y
           ty: Name i32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=doubled
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=doubled
       body: Block
         statements:
           Block
@@ -167,7 +167,7 @@ File
               Int 1
     Trait visibility=Private safety=Safe name=Named
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=name
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=name
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -179,27 +179,27 @@ File
               Str
                 pieces:
                   StrText a
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=wrong
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=wrong
           body: Block
             statements:
               Binary op=Add
                 lhs: Int 1
                 rhs: Error }
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=other
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=other
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
                 operand: Name Self
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=outer
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=outer
       body: Block
         statements:
-          Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=inner
+          Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=inner
             body: Block
               statements:
                 Int 1
     AssocType name=Id
       ty: Name i32
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=end
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=end
       body: Block
         statements:
           While

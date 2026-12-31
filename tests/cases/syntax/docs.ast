@@ -52,7 +52,7 @@ File
         AssocType name=Unit
           docs:
             Doc /// What it is measured in.
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=area
           docs:
             Doc /// The area.
           params:
@@ -70,7 +70,7 @@ File
           docs:
             Doc /// Square metres.
           ty: Name f64
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=area
           docs:
             Doc /// By the kind.
           params:
@@ -85,7 +85,7 @@ File
       docs:
         Doc /// Where text goes.
       items:
-        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=write
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=write
           docs:
             Doc /// Writes it.
           params:
@@ -100,7 +100,7 @@ File
         Doc /// The most of them.
         Doc /// A blank line between changes nothing.
       value: Int 3
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=main
       docs:
         Doc /// Starts it.
       body: Block

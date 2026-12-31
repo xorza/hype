@@ -67,7 +67,7 @@ impl[T] Old<T> { }
 
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=a
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=a
       params:
         Param mutability=Shared name=x
           ty: Generic
@@ -79,7 +79,7 @@ File
               Name K
               Name W
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=b
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=b
       params:
         Param mutability=Shared name=x
           ty: Generic
@@ -87,12 +87,12 @@ File
             args:
               Name u8
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=c
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=c
       params:
         Param mutability=Shared name=x
           ty: Name u8
       body: Block
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=d
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=d
       body: Block
         statements:
           Let
@@ -168,7 +168,7 @@ File
         FieldDecl visibility=Private
           name: Name a
           ty: Name T
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=old
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=old
       generics:
         TypeParam name=T
           bound: Name Copy

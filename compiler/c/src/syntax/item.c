@@ -125,7 +125,8 @@ static bool at_function(const Parser *p) {
             unsafe = true;
         } else if (k == T_EXTERN) {
             return true;
-        } else if (k != T_ASYNC && k != T_PUB && k != T_EXPORT && !at_local(p, n)) {
+        } else if (k != T_COMPTIME && k != T_ASYNC && k != T_PUB && k != T_EXPORT &&
+                   !at_local(p, n)) {
             break;
         }
     }
@@ -144,6 +145,7 @@ static bool at_alias(const Parser *p) {
 bool at_item(const Parser *p) {
     switch (peek(p)) {
     case T_FN:
+    case T_COMPTIME:
     case T_ASYNC:
     case T_UNSAFE:
     case T_EXTERN:
@@ -368,11 +370,12 @@ Node *marks(Parser *p) {
 }
 
 typedef struct {
-    Tag visibility, asyncness, safety, linkage;
+    Tag visibility, stage, asyncness, safety, linkage;
     const Token *library;
 } Words;
 static Words words(Parser *p, Tag visible) {
     Words w = {.visibility = visible,
+               .stage = V_ANY,
                .asyncness = V_PLAIN,
                .safety = V_SAFE,
                .linkage = V_OWN,
@@ -387,16 +390,20 @@ static Words words(Parser *p, Tag visible) {
         case T_PUB:
         case T_EXPORT:
             break;
-        case T_ASYNC:
+        case T_COMPTIME:
             order = 1;
+            w.stage = V_COMPTIME;
+            break;
+        case T_ASYNC:
+            order = 2;
             w.asyncness = V_ASYNC;
             break;
         case T_UNSAFE:
-            order = 2;
+            order = 3;
             w.safety = V_UNSAFE;
             break;
         case T_EXTERN:
-            order = 3;
+            order = 4;
             w.linkage = V_EXTERN;
             break;
         default:
@@ -413,7 +420,7 @@ static Words words(Parser *p, Tag visible) {
         } else {
             bump(p);
         }
-        if (order == 3 && peek(p) == T_STR_START) {
+        if (order == 4 && peek(p) == T_STR_START) {
             w.library = plain_text(p, ERR_LIBRARY_NAME);
         }
     }
@@ -434,7 +441,7 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
     Node *body = peek(p) == T_LC ? block(p) : NULL;
-    return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility),
+    return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility), TAG_OF(STAGE, w.stage),
                 TAG_OF(ASYNCNESS, w.asyncness), TAG_OF(SAFETY, w.safety),
                 TAG_OF(LINKAGE, w.linkage), TOKEN_OF(LIBRARY, w.library), TOKEN_OF(NAME, id),
                 LIST_OF(GENERICS, types), LIST_OF(PARAMS, params), TOKEN_OF(VARIADIC, variadic),
@@ -576,10 +583,6 @@ static Node *type_item(Parser *p, const Token *start, Marks m, Tag visible, Tag 
 
 static Node *constant(Parser *p, const Token *start, Marks m, Tag visible) {
     bump(p);
-    if (peek(p) == T_FN) {
-        problem(p, p->at, ERR_COMPTIME_FN);
-        return error_line(p, start);
-    }
     if (peek(p) == T_BLANK) {
         // Nothing names it, so none is told of it.
         if (visible != V_PRIVATE || m.attributes) {
@@ -597,12 +600,7 @@ static Node *constant(Parser *p, const Token *start, Marks m, Tag visible) {
     }
     Node *type = eat(p, T_COLON) ? ty(p) : NULL;
     expect(p, T_EQ);
-    const Token *begin = p->at;
     Node *value = expression(p);
-    if (value->kind == N_FN_TYPE && peek(p) == T_LC) {
-        Node *body = block(p);
-        value = MAKE(p, begin, COMPTIME_FN, CHILD_OF(SIGNATURE, value), CHILD_OF(BODY, body));
-    }
     return MAKE(p, start, COMPTIME_LET, MARKS(m), TAG_OF(VISIBILITY, visible), TOKEN_OF(NAME, id),
                 CHILD_OF(TY, type), CHILD_OF(VALUE, value));
 }
@@ -623,7 +621,8 @@ static Node *item_after(Parser *p, Node *doc) {
         safety = V_UNSAFE;
     }
     const Kind k = peek(p);
-    if ((k == T_LET || k == T_MUT) && w.linkage == V_EXTERN && w.asyncness == V_PLAIN) {
+    if ((k == T_LET || k == T_MUT) && w.linkage == V_EXTERN && w.asyncness == V_PLAIN &&
+        w.stage == V_ANY) {
         return extern_let(p, start, m, w);
     }
     const bool unmarked = !has_words && (k == T_USE || k == T_LET || k == T_MUT);

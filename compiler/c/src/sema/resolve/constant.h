@@ -19,12 +19,6 @@ Function *function_around(Function *f);
 Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name);
 void collect_constant(Checked *checked, const Item *item);
 Expr *computed(Checker *c, Constant *constant, const Node *at);
-// Whether `f` computes a `comptime` value as a function that is given the heap and returns a
-// `Result`.
-bool is_fallible(const Function *f);
-// The type of what the constant holds that `f` computes: what an `Ok` holds where that
-// `is_fallible`.
-Type constant_type(const Function *f);
 // What picks the code of the `comptime if` or the `comptime match` that `n` starts.
 Constant *pick_value(Checker *c, const Node *n);
 // Binds the names that `condition`, which `n` declares and which holds, binds: each is a constant.
