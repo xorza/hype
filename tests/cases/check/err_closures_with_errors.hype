@@ -184,5 +184,15 @@ fn h() { let c = |x| x
  let k: &fn(i32) -> bool = &c }
 fn i() { let c = |x: i32| 1
  let k: &fn(i32) -> bool = &c }
+//- src/branches.hype
+// Branches that are an argument give one type, of which the first closure tells that nothing states it.
+fn id<T>(value: T) -> T { value.move() }
+fn of_if(b: bool) { let _f = id(if b { |x| x + 1 } else { |x| x + 2 }) }
+fn of_match(b: bool) {
+    let _f = id(match b {
+        true => |x| x,
+        false => |x| x,
+    })
+}
 //- src/main.hype
 fn main() { }

@@ -37,6 +37,12 @@ src/bodies.hype:6:35: error: expected `i32`, found `bool`
 src/bodies.hype:7:7: error: expected `i32`, found `bool`
     g(true).drop()
       ^^^^
+src/branches.hype:3:41: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn of_if(b: bool) { let _f = id(if b { |x| x + 1 } else { |x| x + 2 }) }
+                                        ^
+src/branches.hype:6:18: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+        true => |x| x,
+                 ^
 src/exits.hype:3:38: error: `missing` is not declared
     let f = |n: i32| { if b { return missing }
                                      ^^^^^^^

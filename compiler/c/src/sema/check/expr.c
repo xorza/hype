@@ -426,9 +426,28 @@ static Expr *wait_call(Checker *c, const Node *node, Expect expect) {
     return make_expr(c, node, LITERAL, unknown_type(), NULL);
 }
 
+// Whether what an expression of the kind gives is what one in it does, which its place takes.
+static bool hands_on(NodeKind kind) {
+    switch (kind) {
+    case N_BLOCK:
+    case N_COMPTIME:
+    case N_IF:
+    case N_MATCH:
+    case N_PAREN:
+    case N_UNSAFE:
+    case N_WITH:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // Each form of more than a few lines has a function of its own: expressions nest through this one,
 // and a compiler that does not optimize gives every form of a function room in its frame.
 static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
+    if (expect.want.kind == INFER_TYPE && !hands_on(n->kind)) {
+        expect.want = unknown_type();
+    }
     if (c->function->node && c->function->node->kind == N_ATTRIBUTE &&
         n == required(c->function->node, R_VALUE)) {
         Expr *made = attribute_value(c, n, expect);
@@ -547,11 +566,7 @@ static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
     }
 }
 Expr *infer_expression(Checker *c, const Node *n, Expect expect) {
-    Expect stated = expect;
-    if (stated.want.kind == INFER_TYPE) {
-        stated.want = unknown_type();
-    }
-    Expr *e = check_inner(c, n, stated);
+    Expr *e = check_inner(c, n, expect);
     e->type = resolve_type(c->arena, e->type);
     if (expect.state == MISPLACED) {
         // There is no parameter or field layout to lower this value into.
