@@ -6,20 +6,17 @@ It is carried out together with the review of the [C compiler](../reviews/bootst
 
 An item leaves this file when it lands. A missing number is of one that was refused or is done. Counts are by search, so near and not exact.
 
-## Less in the library
-
-21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
-
-## What a program meets first
-
 ## Documents and decisions
 
-32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
 
 ## Changed
 
 - **What allocates takes any allocator (2), but for three kinds of functions that stay on the `Heap`**, which the notes of the [library](../../library/AGENTS.md) name with their reasons: what hands its heap on to an operation or a `dyn`, what is read into a type of the program's by a derived trait, and what a connection of `tls` or `http` holds.
+
+## Declined
+
+- **The compiler's folders for what it is still writing by `TempFolder`** (32). They hold what is moved to its place after, and on Windows a file keeps the rights of the folder it was made in: a built program, and a cache that several people share by `HYPE_CACHE`, would be the one user's alone. The other half of the item landed: a file that is replaced takes its name of the system's `Random`.
 
 ## Decisions
 
@@ -36,10 +33,7 @@ This is the one order of two documents. C9 is batch 9 of the review of the [C co
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
-Two parts are left, 9a and 9b, which share no source file:
-
-- **The library**: 21 and the rest of 32.
-- **The insides of the C compiler**: C9 to C17, which keep what it does.
+Left are **the insides of the C compiler**: C9 to C17, which keep what it does.
 
 ## Looked at, and to stay
 

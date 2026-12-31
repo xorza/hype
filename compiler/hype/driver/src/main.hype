@@ -38,6 +38,7 @@ use std.fs.counted.CountedFs
 use std.input.In
 use std.out.Out
 use std.process.Processes
+use std.random.Random
 use std.terminal.Terminal
 use std.threads.Threads
 use std.usage.Usage
@@ -52,7 +53,7 @@ use update_run.update
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
-fn main{In, Loading, Terminal, Threads, Usage}(heap: Heap) -> u8 {
+fn main{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap) -> u8 {
     let asked = Command.from_env{Env, Terminal}(heap, &command.about()) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -61,7 +62,7 @@ fn main{In, Loading, Terminal, Threads, Usage}(heap: Heap) -> u8 {
 
 /// Does what is asked for, tells what it took where that is asked too, and gives the status of the process. All is counted
 /// either way, so there is one compiler and not a second that is measured.
-fn work{In, Loading, Terminal, Threads, Usage}(heap: Heap, asked: &Command) -> u8 {
+fn work{In, Loading, Random, Terminal, Threads, Usage}(heap: Heap, asked: &Command) -> u8 {
     let files = CountedFs.new(Fs)
     let measured = Measured.new(heap)
     let status = with Fs = &files { with Metrics = &measured { command_work(heap, asked) } }
@@ -76,7 +77,10 @@ fn work{In, Loading, Terminal, Threads, Usage}(heap: Heap, asked: &Command) -> u
     status
 }
 
-fn command_work{In, Loading, Metrics, Terminal, Threads}(heap: Heap, asked: &Command) -> u8 {
+fn command_work{In, Loading, Metrics, Random, Terminal, Threads}(
+    heap: Heap,
+    asked: &Command,
+) -> u8 {
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()

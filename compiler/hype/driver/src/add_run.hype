@@ -25,6 +25,7 @@ use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use std.random.Random
 use syntax.ast.Ast
 use syntax.name.is_name
 
@@ -40,7 +41,7 @@ pub struct Wanted {
     pub at: Option<At>,
 }
 
-pub fn add{Loading}(heap: Heap, wanted: Wanted) -> Result<(), LoadError> {
+pub fn add{Loading, Random}(heap: Heap, wanted: Wanted) -> Result<(), LoadError> {
     mut listing = Listing.read{Fs}(heap, ".")?
     let path = listing.path(heap, listing.here)
     let by = path.as_str()
@@ -147,7 +148,7 @@ fn package_folder{Fs}(
 }
 
 /// Writes a manifest's text in the one style, over the text `before` that it was made of.
-pub fn write_formatted{Clock, Fs}(
+pub fn write_formatted{Fs, Random}(
     heap: Heap,
     path: &Str,
     before: &Str,
@@ -155,7 +156,7 @@ pub fn write_formatted{Clock, Fs}(
 ) -> Result<(), LoadError> {
     let ast = Ast.parse_hon(heap, text)
     assert(ast.errors().is_empty())
-    replace{Clock, Fs}(heap, path, before, &format(heap, path, &ast, text))
+    replace{Fs, Random}(heap, path, before, &format(heap, path, &ast, text))
 }
 
 fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {

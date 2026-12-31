@@ -13,7 +13,7 @@
   - Refused: a sequence joined by U+200D measured whole, as the crate [`unicode-width`](https://docs.rs/unicode-width) does, which is wrong on each terminal that does not join it.
   - Cost: a family of emoji is counted for each of its members on one that does.
 - **`Screens` is an effect beside `Terminal`**, so who asks for a width does not say that it takes the keys, and a test with a width answers for no key.
-  - Refused: `Terminal.open`, one effect for both, which the bootstrap would [leave out](../../../../compiler/c/AGENTS.md) too, and with it the colors of the compiler's own messages.
+  - Refused: `Terminal.open`, one effect for both.
 - **It is in `std`, as a panic has to put the terminal back.** A panic unwinds nothing, and leaves a shell that shows nothing of what is typed. What a program changed outside itself is a `Change`, whose place is [one of the words the program starts with](../platform/program.hype): a panic, a fault and a request to stop that nobody listens to put it back before the program says or does anything more. A program without a `Screen` holds nothing of it. No other package can do so, and nothing helps against `SIGKILL`.
 - **A panic, a signal and `close` may all put it back at once**: whoever is first does, with no lock and no memory, as a signal comes at any place.
 - **What is typed is read by a thread of [the pool](../tasks/blocking.hype), for one `next` at a time.** So what is typed after `close` is the next program's, and the system holds what waits, as it does for each program.

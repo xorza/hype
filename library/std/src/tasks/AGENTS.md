@@ -32,7 +32,7 @@
 - **`join` stops neither where one fails**, as `Threads.join` does not.
   - Refused: one that stops the rest at the first error, as Swift's and Trio's groups.
 - **`sleep` is an operation of `Tasks`.**
-  - Refused: of `Clock`, whose file the bootstrap needs, so it can hold nothing `async`.
+  - Refused: of `Clock`, as what lets a task wait is the scheduler: each clock that a test sets would need one.
 - **`Tasks.blocking` has 512 threads at most**, as [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
 - **A thread that ran for `blocking` ends once it had nothing to do for 10 s**, as [Tokio's](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.thread_keep_alive). It is joined by the next that ends, as no thread waits for itself, so one that has ended is kept at the most.
 - **A lookup of a name has threads of its own, 64 at the most**, as the system's cannot be stopped: those that a `timeout` gave up would else have every thread that reads a file. libuv [holds them to half](https://github.com/libuv/libuv/blob/v1.49.2/src/threadpool.c) of its threads for the same reason.

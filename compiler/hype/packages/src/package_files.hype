@@ -10,8 +10,8 @@ use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
 use source.page.Page
 use source.source_file.SourceFile
-use std.clock.Clock
 use std.fs.{Entry, Fs}
+use std.random.Random
 use whole_file
 
 /// How deep folders nest under `src`: more than a package has.
@@ -219,7 +219,7 @@ export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, L
 }
 
 /// Writes `text` over the file `path`, whose text was `before` as it was read.
-export fn replace{Clock, Fs}(
+export fn replace{Fs, Random}(
     heap: Heap,
     path: &Str,
     before: &Str,
@@ -232,7 +232,7 @@ export fn replace{Clock, Fs}(
     Ok(())
 }
 
-test "a file that another program wrote is left as it is" fn{Clock, Fs}(
+test "a file that another program wrote is left as it is" fn{Fs, Random}(
     heap: Heap,
 ) -> Result<(), IoError> {
     let path = "build/written-since"

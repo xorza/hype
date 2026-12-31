@@ -7,7 +7,7 @@ use core.sync.Atomic
 use set_clock.clock_at
 use std.clock.Clock
 use std.fs.{Entry, File, FileInfo, Fs, OpenMode}
-use std.random.{Random, SeededRandom}
+use std.random.Random
 use std.threads.Threads
 use std.time.Time
 
@@ -96,7 +96,7 @@ fn put{Fs}(new: &Str, path: &Str, bytes: &[u8], mode: OpenMode) -> Result<FileIn
 
 /// Writes `text` over a file whose text was `before`: `false`, and nothing written, where it has another since. By another name, as a
 /// link's, it may hold `text` already.
-pub fn replace{Clock, Fs}(
+pub fn replace{Fs, Random}(
     heap: Heap,
     path: &Str,
     before: &Str,
@@ -109,10 +109,7 @@ pub fn replace{Clock, Fs}(
     if now.as_str() != before {
         return Ok(false)
     }
-    // The bootstrap has no `Random` of the system's, and a name that another run has is passed over.
-    with Random = SeededRandom.new(u64.wrapping_from(Clock.now().ns)) {
-        Fs.replace{Random}(heap, path, |file| file.write{Fs}(text.as_bytes()))?
-    }
+    Fs.replace{Random}(heap, path, |file| file.write{Fs}(text.as_bytes()))?
     Ok(true)
 }
 
@@ -161,7 +158,7 @@ pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
     time_s < age_s && time_s > -age_s
 }
 
-test "a file is replaced where it holds what was read" fn{Clock, Fs}(
+test "a file is replaced where it holds what was read" fn{Clock, Fs, Random}(
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/whole-file"

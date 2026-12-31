@@ -20,6 +20,7 @@ use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use std.random.Random
 
 /// A dependency that may move: one of a repository, at a tag.
 struct Candidate { label: String, name: String, at: Span, origin: Origin, version: Version }
@@ -36,7 +37,7 @@ struct Edited {
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
 /// written. Gives whether any is.
-pub fn update{Loading}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
+pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
     mut listing = Listing.read{Fs}(heap, ".")?
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
@@ -117,7 +118,7 @@ pub fn update{Loading}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
 
 /// Writes each manifest, and prints what moves in those that are written: one that is not leaves those
 /// before it as they are now.
-fn write_all{Clock, Fs, Out}(heap: Heap, edited: &[Edited]) -> Result<(), LoadError> {
+fn write_all{Fs, Out, Random}(heap: Heap, edited: &[Edited]) -> Result<(), LoadError> {
     mut moves = String.new(heap)
     mut failed: Option<LoadError> = None
     for one in edited {
@@ -185,7 +186,7 @@ fn candidates(
     candidates
 }
 
-test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}(
+test "what is written before a manifest that cannot be is told of" fn{Fs, Random}(
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/update-test"

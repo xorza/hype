@@ -60,7 +60,7 @@
 
 - **A folder is the one temporary thing**, and a file is a file in it. The folder is its owner's alone, so names inside need not be hard to guess and another program can be handed them.
   - Refused: a temporary file of its own, as each library has too, by which there are two types, four questions of who removes it, and a path in a folder that all users share.
-- **It is made for its owner alone, by a name with 80 bits of `Random`**, and a name that is taken is passed over, 100 times at most. A `Random` that can be guessed costs nothing but tries, as a folder that is there is never taken for ours: so the compiler, whose bootstrap has no `Random` of the system's, goes by a `SeededRandom` of the clock.
+- **It is made for its owner alone, by a name with 80 bits of `Random`**, and a name that is taken is passed over, 100 times at most. A folder that is there is never taken for ours, so a name that somebody guesses costs a try.
 - **`close` removes all of it and gives no error**, as `File.close`, so `defer` stands alone.
   - Cost: on Windows a file that another program holds stays, unseen.
 - **A panic or a kill leaves it there**, as nothing is unwound. The system's cleaner takes it days later.
