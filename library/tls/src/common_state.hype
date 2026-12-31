@@ -298,7 +298,6 @@ impl<A: Alloc> CommonState<A> {
         let desc = match err {
             .InvalidCertificate(e) => alert_of_certificate(e),
             .PeerMisbehaved(_) => .IllegalParameter,
-            .OutOfMemory => .InternalError,
             _ => .HandshakeFailure,
         }
         self.send_fatal_alert(desc, err)
@@ -309,10 +308,11 @@ impl<A: Alloc> CommonState<A> {
         self.send_fatal_alert(alert, .PeerMisbehaved(error))
     }
 
-    /// Sends a fatal alert, and gives `err` back. Where there is no memory for the alert, the other end sees that the connection ends and
-    /// not why.
+    /// Sends a fatal alert, and gives `err` back. A lack of memory is an `InternalError` whatever was being done, as the other end is not
+    /// at fault. Where there is none for the alert either, it sees that the connection ends and not why.
     pub fn send_fatal_alert(self: &mut Self, desc: AlertDescription, err: Error) -> Error {
         assert(!self.has_sent_fatal_alert())
+        let desc = if err == .OutOfMemory { AlertDescription.InternalError } else { desc }
         self.send_alert(.Fatal, desc).drop()
         self.last_alert = Some(.Fatal(err))
         err

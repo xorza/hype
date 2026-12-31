@@ -10,6 +10,7 @@ use conn.Connection
 use core.alloc.Alloc
 use core.arena.Arena
 use core.cmp.min
+use core.failing_alloc.FailingAlloc
 use enums.{ContentType, ProtocolVersion}
 use error.{Error, PeerMisbehaved}
 use msgs.codec.{CodePoint, Codec, Reader}
@@ -91,6 +92,99 @@ test "both ends agree, and each opens what the other seals" fn{Random}(
     Ok(())
 }
 
+test "a connection of 1.3 that finds no memory ends with that error, by a new session" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    lacking(heap, .Tls13, .Full)
+}
+
+test "a connection of 1.3 that finds no memory ends with that error, by a resumed session" fn{
+    Random,
+}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    lacking(heap, .Tls13, .Resumed)
+}
+
+test "a connection of 1.2 that finds no memory ends with that error, by a new session" fn{Random}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    lacking(heap, .Tls12, .Full)
+}
+
+test "a connection of 1.2 that finds no memory ends with that error, by a resumed session" fn{
+    Random,
+}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    lacking(heap, .Tls12, .Resumed)
+}
+
+/// Has two ends agree on `version` by a handshake of `kind`, with each block that they ask for refused in turn.
+fn lacking{Random}(
+    heap: Heap,
+    version: ProtocolVersion,
+    kind: HandshakeKind,
+) -> Result<(), OutOfMemory> {
+    let cast = Cast.new(heap)?
+    let trust = cast.trust()
+    with Clock = SetClock.at(NOW) {
+        mut by_server = cast.server("example.com", 2)?
+        by_server.highest = version
+        FailingAlloc.each(heap, |alloc| {
+            let by_client = ClientConfig.new(heap, &trust)
+            if kind == .Resumed {
+                // It leaves a session, which is good for one more.
+                agree(heap, heap, &by_client, &by_server, .Full)?
+            }
+            agree(heap, alloc, &by_client, &by_server, kind)
+        })
+    }
+    Ok(())
+}
+
+/// Gives the error of a connection that had no memory, and holds it to that error from there on.
+fn whole<A: Alloc>{Clock, Random}(
+    ends: &Joined,
+    client: &mut Connection<A>,
+    server: &mut Connection<A>,
+) -> Result<(), OutOfMemory> {
+    if ends.client is Ok(_) && ends.server is Ok(_) {
+        return Ok(())
+    }
+    assert(ends.client == Err(.OutOfMemory) || ends.server == Err(.OutOfMemory))
+    keeps(&ends.client, client)
+    keeps(&ends.server, server)
+    fail OutOfMemory()
+}
+
+/// Holds an end to what came of it where either had no memory.
+fn keeps<A: Alloc>{Clock, Random}(result: &Result<(), Error>, end: &mut Connection<A>) {
+    match *result {
+        Err(.OutOfMemory) => {
+            // `room` had none, which changes nothing and may be asked again.
+            if end.process() == Ok(()) {
+                return
+            }
+            assert(end.process() == Err(.OutOfMemory))
+            assert(end.write(&[1]) == Err(.OutOfMemory))
+            assert(end.sendable().is_empty())
+        },
+        Err(why) => assert(why == .AlertReceived(.InternalError)),
+        // There was no memory for the alert either.
+        Ok(_) => { },
+    }
+}
+
+/// What an end wrote is one byte, or there was no memory for it.
+fn is_written(written: Result<usize, Error>) -> Result<(), OutOfMemory> {
+    if written == Err(.OutOfMemory) {
+        fail OutOfMemory()
+    }
+    assert(written == Ok(1))
+    Ok(())
+}
+
 /// Holds two ends whose memory is `alloc`'s to a handshake of `kind`, and to what each writes after it.
 fn agree<A: Alloc>{Clock, Random}(
     heap: Heap,
@@ -107,15 +201,15 @@ fn agree<A: Alloc>{Clock, Random}(
             assert(is_tls13 == (by_server.highest == .Tls13))
         }
     })?
-    assert(ends.client == Ok(()))
-    assert(ends.server == Ok(()))
+    whole(&ends, &mut client, &mut server)?
     assert(!client.is_handshaking())
     assert(!server.is_handshaking())
     assert(client.handshake_kind() == Some(kind))
     assert(server.handshake_kind() == Some(kind))
-    assert(client.write(&[7]) == Ok(1))
-    assert(server.write(&[8]) == Ok(1))
-    joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())?.drop()
+    is_written(client.write(&[7]))?
+    is_written(server.write(&[8]))?
+    let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())?
+    whole(&ends, &mut client, &mut server)?
     mut room = [0_u8, 0]
     assert(server.read(&mut room) == 1)
     assert(room[0] == 7)

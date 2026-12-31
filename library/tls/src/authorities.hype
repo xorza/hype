@@ -7,6 +7,7 @@ use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
 use pki_types.pem.{Error, SliceIter}
 use std.log.logged.Logged
 use std.time.Time
+use std.usage.Usage
 use verification.roots.RootCertStore
 use verification.webpki
 use webpki.test_pki.{Party, authority, pem, some}
@@ -159,6 +160,27 @@ test "the names of authorities are said where a request has room for all of them
 /// A certificate that is none.
 @when(test)
 pub comptime BAD_PEM = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
+
+test "of a text for which the heap has no room none is trusted" fn{Usage}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let one = Party.new(heap, "one", 1)?
+    let text = pem(heap, &authority(heap, &one, &one)?)?
+    mut many = String.new(heap)
+    for _ in 0..1000_u32 {
+        many.append(text.as_str())?
+    }
+    mut authorities = Authorities.new(heap)
+    assert(authorities.add_pem(text.as_str().as_bytes()) is Ok(_))
+    // It gets no more pages, and the names of a thousand take more than one.
+    Usage.limit_heap(1)
+    assert(authorities.add_pem(many.as_str().as_bytes()) == Err(.OutOfMemory))
+    assert(authorities.len() == 1)
+    Usage.limit_heap(!0_u64)
+    assert(authorities.add_pem(many.as_str().as_bytes()) is Ok(_))
+    assert(authorities.len() == 1001)
+    Ok(())
+}
 
 test "a file of certificates is trusted, or none of it" fn(heap: Heap) -> Result<(), OutOfMemory> {
     let one = Party.new(heap, "one", 1)?

@@ -271,7 +271,6 @@ pub fn alert_of_message(error: InvalidMessage) -> AlertDescription {
     match error {
         .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) => .IllegalParameter,
         .UnknownHelloRetryRequestExtension => .UnsupportedExtension,
-        .OutOfMemory => .InternalError,
         _ => .DecodeError,
     }
 }

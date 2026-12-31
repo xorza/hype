@@ -11,6 +11,7 @@ use std.clock.Duration
 use std.fs.Fs
 use std.log.logged.Logged
 use std.time.Time
+use std.usage.Usage
 use test_ends.named
 use verification.{system, webpki}
 use webpki.test_pki.{IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem}
@@ -255,7 +256,7 @@ test "a server is trusted by the word of who is added" fn(heap: Heap) -> Result<
     hold(heap, Trust.of(Authorities.new(heap)))
 }
 
-test "a text of certificates is trusted by the system too, or none of it" fn(
+test "a text of certificates is trusted by the system too, or none of it" fn{Usage}(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
     let one = Party.new(heap, "one", 1)?
@@ -270,6 +271,14 @@ test "a text of certificates is trusted by the system too, or none of it" fn(
     let bad = String.from(heap, "${text}${BAD_PEM}")?
     let expected = AddError.Certificate(.BadEncoding)
     assert(trust.add_pem(bad.as_str().as_bytes()) == Err(expected))
+    assert(count(&trust) == 1)
+    mut many = String.new(heap)
+    for _ in 0..1000_u32 {
+        many.append(text.as_str())?
+    }
+    // It gets no more pages, and the certificates of a thousand take more than one.
+    Usage.limit_heap(1)
+    assert(trust.add_pem(many.as_str().as_bytes()) == Err(.OutOfMemory))
     assert(count(&trust) == 1)
     Ok(())
 }

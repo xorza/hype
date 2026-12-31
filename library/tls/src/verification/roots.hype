@@ -3,15 +3,16 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
 use core.alloc.Alloc
+use core.failing_alloc.FailingAlloc
 use msgs.base.{NonEmpty, PayloadU16}
 use webpki.der
 use webpki.trust_anchor.TrustAnchor
 
 /// A container for root certificates able to provide a root-of-trust for connection authentication.
-pub struct RootCertStore {
+pub struct RootCertStore<A: Alloc = Heap> {
     /// The parts of each root that count, one after the other.
-    bytes: Vec<u8>,
-    roots: Vec<Root>,
+    bytes: Vec<u8, A>,
+    roots: Vec<Root, A>,
 }
 
 /// Where the parts of a root stand in the bytes: each from the end of the one before it.
@@ -23,10 +24,10 @@ struct Root {
     name_constraints_end: Option<usize>,
 }
 
-impl RootCertStore {
+impl<A: Alloc> RootCertStore<A> {
     /// Create a new, empty `RootCertStore`.
-    pub fn empty(heap: Heap) -> RootCertStore {
-        RootCertStore(bytes: Vec.new(heap), roots: Vec.new(heap))
+    pub fn empty(alloc: A) -> RootCertStore<A> {
+        RootCertStore(bytes: Vec.new(alloc), roots: Vec.new(alloc))
     }
 
     /// Adds a copy of what is trusted of each authority, or of none where there is no memory for all.
@@ -62,11 +63,11 @@ impl RootCertStore {
     }
 
     /// The names of the roots, each in DER.
-    pub fn subjects<A: Alloc>(
+    pub fn subjects<B: Alloc>(
         self: &Self,
-        alloc: A,
-    ) -> Result<Vec<PayloadU16<NonEmpty, A>, A>, OutOfMemory> {
-        mut subjects = Vec<PayloadU16<NonEmpty, A>>.new(alloc)
+        alloc: B,
+    ) -> Result<Vec<PayloadU16<NonEmpty, B>, B>, OutOfMemory> {
+        mut subjects = Vec<PayloadU16<NonEmpty, B>>.new(alloc)
         for root in &self.roots {
             let subject = der.sequence(alloc, &self.bytes[root.start..root.subject_end])?
             subjects.push(PayloadU16<NonEmpty>.new(subject.move()))?
@@ -75,7 +76,7 @@ impl RootCertStore {
     }
 
     /// The roots, as webpki takes them.
-    pub fn anchors<A: Alloc>(self: &Self, alloc: A) -> Result<Vec<TrustAnchor, A>, OutOfMemory> {
+    pub fn anchors<B: Alloc>(self: &Self, alloc: B) -> Result<Vec<TrustAnchor, B>, OutOfMemory> {
         let bytes = self.bytes.as_slice()
         mut anchors = Vec<TrustAnchor>.new(alloc)
         anchors.reserve(self.roots.len())?
@@ -94,4 +95,32 @@ impl RootCertStore {
         }
         Ok(anchors.move())
     }
+}
+
+test "of authorities for which there is no memory none is trusted" fn(heap: Heap) {
+    let of = |subject: &[u8], name_constraints: Option<&[u8]>| -> TrustAnchor {
+        TrustAnchor(subject:, subject_public_key_info: &[7, 8], name_constraints:)
+    }
+    let before = of(&[1], None)
+    let long = Array<u8, 100>.filled(5)
+    let added = [of(&[2, 3], None), of(&long, Some(&long)), of(&[4], Some(&[6]))]
+    FailingAlloc.each(heap, |alloc| {
+        mut roots = RootCertStore.empty(alloc)
+        roots.add(&[before])?
+        for _ in 0..3_u32 {
+            let count = roots.len()
+            let done = roots.add(&added)
+            assert(roots.len() == if done is Ok(_) { count + 3 } else { count })
+            // What comes next stands where the refused stood.
+            let anchors = roots.anchors(heap)?
+            for (at:, item: anchor) in anchors.iter().enumerate() {
+                let wanted = if at == 0 { &before } else { &added[(at - 1) % 3] }
+                assert(anchor.subject == wanted.subject)
+                assert(anchor.subject_public_key_info == &[7, 8])
+                assert(anchor.name_constraints == wanted.name_constraints)
+            }
+            done?
+        }
+        Ok(())
+    })
 }
