@@ -6,6 +6,7 @@
 #include "host.h"
 #include "manifest/manifest.h"
 #include "sema/program/program.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/token.h"
 #include "target/platform.h"
@@ -75,7 +76,7 @@ bool packages_for(Graph *graph, const char *path, Selection selection, Request *
         return false;
     }
     if (ws->manifest.state != MANIFEST_READ) {
-        report(&ws->manifest.syntax, graph->told);
+        report(&ws->manifest.syntax.problems, &ws->manifest.syntax.file, graph->told);
         return false;
     }
     if (!members_of(graph, ws, requests)) {

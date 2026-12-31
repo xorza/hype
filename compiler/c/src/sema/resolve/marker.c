@@ -9,6 +9,7 @@
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"

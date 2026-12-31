@@ -16,6 +16,7 @@
 #include "sema/types/solve.h"
 #include "sema/types/stated.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"

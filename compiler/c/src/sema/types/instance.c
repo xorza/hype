@@ -13,6 +13,7 @@
 #include "sema/resolve/on_demand.h"
 #include "sema/value/literal.h"
 #include "solve.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "stated.h"
 #include "syntax/node.h"

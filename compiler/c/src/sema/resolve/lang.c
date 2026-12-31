@@ -3,6 +3,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "shape.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -284,7 +285,7 @@ static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
     return LI_NONE;
 }
 Lang read_lang(Syntax *s, const Node *n) {
-    const size_t before = s->error_count;
+    const size_t before = s->problems.error_count;
     Lang found = LI_NONE;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (marker_kind(s, a) != MARK_LANG) {
@@ -297,13 +298,13 @@ Lang read_lang(Syntax *s, const Node *n) {
         }
         const Lang item = named_item(s, n, arg);
         if (item != LI_NONE) {
-            if (found != LI_NONE || before != s->error_count) {
+            if (found != LI_NONE || before != s->problems.error_count) {
                 malformed_lang(s, a);
             }
             found = item;
         }
     }
-    return before == s->error_count ? found : LI_NONE;
+    return before == s->problems.error_count ? found : LI_NONE;
 }
 const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use) {
     assert(kind != LI_NONE);

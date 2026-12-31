@@ -1,5 +1,6 @@
 #pragma once
 #include "syntax/node.h"
+#include "syntax/syntax_error.h"
 #include "syntax/token.h"
 
 enum { DEPTH_MAX = 256 };

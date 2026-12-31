@@ -79,7 +79,7 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     if (from.kind == UNKNOWN || from.kind == NEVER) {
         return value;
     }
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     if (to.kind == CHARACTER) {
         if (!integer(from) && from.kind != UNBOUND_INT) {
             check_error(c, arg,
@@ -105,7 +105,7 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
                                     "` converts a number, and this is ");
         check_error(c, arg, combine(c->arena, start, type_phrase(c->arena, from), ""));
     }
-    if (before != c->syntax->error_count) {
+    if (before != c->syntax->problems.error_count) {
         return wrong_expr(c, n, NULL);
     }
     if (op == FITS) {

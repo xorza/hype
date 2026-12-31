@@ -42,6 +42,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -338,7 +339,7 @@ void check_body(Checked *checked, Function *f) {
     for (size_t i = 0; i < f->arity; ++i) {
         (void)whole_record(f->params[i].type);
     }
-    const size_t first = c->syntax->problem_count;
+    const size_t first = c->syntax->problems.count;
     BodyCheck state = {0};
     f->checking = true;
     c->function = f;
@@ -363,7 +364,7 @@ void check_body(Checked *checked, Function *f) {
         f->reflecting = f->origin->reflecting;
     }
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     Expect returned = expects(f->result, f->result.kind == UNIT ? DISCARD : RETURNED);
     returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
     f->body = check_as(c, body, returned);
@@ -376,7 +377,7 @@ void check_body(Checked *checked, Function *f) {
             (void)check_threads(c, inner->node, without_reference(env), inner->callable.threads);
         }
     }
-    if (!is_whole || before != c->syntax->error_count || f->calls_misread) {
+    if (!is_whole || before != c->syntax->problems.error_count || f->calls_misread) {
         f->invalid = true;
     } else if (!f->invalid && f->package->role == ROLE_BUILT) {
         warn_unread_results(c);

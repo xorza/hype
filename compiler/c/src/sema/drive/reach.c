@@ -22,6 +22,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/method.h"
+#include "source/diagnostic.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 

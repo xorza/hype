@@ -1,4 +1,5 @@
 #include "dump.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/parser.h"
@@ -264,7 +265,7 @@ static void show(const Syntax *s, const Node *node, Buffer *out, size_t depth) {
 
 void describe(Syntax *s, Grammar grammar, Buffer *out) {
     const Node *root = parse(s, grammar);
-    report(s, out);
+    report(&s->problems, &s->file, out);
     if (out->length) {
         write_string(out, "\n");
     }

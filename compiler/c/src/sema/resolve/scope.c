@@ -10,6 +10,7 @@
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -436,7 +437,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
                                           "thread until it returns"});
         }
         const char *name = token_text(s, at);
-        const size_t before = s->error_count;
+        const size_t before = s->problems.error_count;
         const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {
             const Item *first = lang->items[kind];
@@ -444,7 +445,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
                 redeclared_in(s, at, name, first->module->syntax, first->at);
                 continue;
             }
-        } else if (before == s->error_count && !check_name(s, at, name)) {
+        } else if (before == s->problems.error_count && !check_name(s, at, name)) {
             continue;
         }
         Item *item = insert(m, at, name);

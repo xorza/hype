@@ -46,6 +46,7 @@
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
 #include "sema/value/builtin.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"

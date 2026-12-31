@@ -22,6 +22,7 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "sources.h"
@@ -648,9 +649,10 @@ void verify_traits(Checker *c) {
         if (is_brought(impl->module->scope->package)) {
             continue;
         }
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         check_header(c, impl);
-        const HeaderState state = before == c->syntax->error_count ? VALID_HEADER : INVALID_HEADER;
+        const HeaderState state =
+            before == c->syntax->problems.error_count ? VALID_HEADER : INVALID_HEADER;
         if (impl->header.trait->lang == LI_COPY) {
             check_copy(c, impl);
         }

@@ -4,7 +4,9 @@
 #include "item.h"
 #include "lexer.h"
 #include "node.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
+#include "syntax_error.h"
 #include "token.h"
 #include "unclosed.h"
 #include <assert.h>
@@ -31,26 +33,23 @@ bool eat(Parser *p, Kind kind) {
     bump(p);
     return true;
 }
-static void syntax_problem(Parser *p, const Token *at, Problem issue) {
+static void syntax_problem(Parser *p, const Token *at, const char *text) {
     if (p->abandoned || p->last_error == at || at >= p->sure_end || at->kind == T_INVALID) {
         return;
     }
     if (!p->last_error || p->last_error < at) {
         p->last_error = at;
     }
-    issue.span = at->span;
-    diagnose(p->s, issue);
+    diagnose(p->s, (Problem){.span = at->span, .text = text});
 }
 void problem(Parser *p, const Token *at, SyntaxError error) {
-    syntax_problem(p, at, (Problem){.error = error});
+    syntax_problem(p, at, syntax_error(p->s, error, at->span.start));
 }
 void expected(Parser *p, Expected what, Kind kind) {
     if (peek(p) == T_DOC) {
         problem(p, p->at, ERR_STRAY_DOC);
     } else {
-        syntax_problem(
-            p, p->at,
-            (Problem){.error = ERR_EXPECTED, .expected = what, .want = kind, .found = peek(p)});
+        syntax_problem(p, p->at, expected_text(p->s->arena, what, kind, peek(p)));
     }
 }
 bool expect(Parser *p, Kind kind) {
@@ -376,11 +375,11 @@ Node *braces(Parser *p, ParseOne one) {
 // One value to the end of the file. Past an error nothing is said of what follows it.
 static Node *hon(Parser *p) {
     newlines(p);
-    const size_t problem_count = p->s->problem_count;
+    const size_t problem_count = p->s->problems.count;
     Node *value = expression(p);
     newlines(p);
     if (peek(p) != T_EOF) {
-        if (p->s->problem_count == problem_count) {
+        if (p->s->problems.count == problem_count) {
             expected(p, EXPECT_FILE_END, T_EOF);
         }
         p->at = p->limit;

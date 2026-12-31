@@ -1,6 +1,8 @@
 #include "lexer.h"
 #include "base/arena.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
+#include "syntax_error.h"
 #include "token.h"
 #include <string.h>
 
@@ -41,7 +43,7 @@ static void error(const Lexer *l, SyntaxError kind, size_t start, size_t end) {
     // What is read again was told of the first time.
     if (l->syntax) {
         diagnose(l->syntax, (Problem){.span = {.start = (uint32_t)start, .end = (uint32_t)end},
-                                      .error = kind});
+                                      .text = syntax_error(l->syntax, kind, start)});
     }
 }
 static void emit(Lexer *l, Kind kind, size_t start, size_t end) {

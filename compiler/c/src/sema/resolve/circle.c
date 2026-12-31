@@ -3,6 +3,7 @@
 #include "checker.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"

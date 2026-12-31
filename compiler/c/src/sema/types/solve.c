@@ -7,6 +7,7 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "stated.h"
 #include "syntax/node.h"

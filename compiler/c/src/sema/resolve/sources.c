@@ -6,6 +6,7 @@
 #include "sema/program/ty.h"
 #include "sema/types/regions.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"

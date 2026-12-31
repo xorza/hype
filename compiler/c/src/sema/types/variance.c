@@ -5,6 +5,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "source/diagnostic.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include "type.h"

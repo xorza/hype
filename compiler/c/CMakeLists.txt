@@ -193,6 +193,7 @@ add_library(compiler OBJECT
     src/sema/value/float.c
     src/sema/value/integer.c
     src/sema/value/literal.c
+    src/source/diagnostic.c
     src/source/source.c
     src/source/text.c
     src/syntax/expression.c
@@ -201,6 +202,7 @@ add_library(compiler OBJECT
     src/syntax/node.c
     src/syntax/number_text.c
     src/syntax/parser.c
+    src/syntax/syntax_error.c
     src/syntax/token.c
     src/syntax/type_lists.c
     src/syntax/unclosed.c

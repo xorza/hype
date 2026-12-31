@@ -6,6 +6,7 @@
 #include "sema/types/frame.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -54,8 +55,8 @@ static void require_layout(Function *f, Type type) {
     const Span span = name_span(f);
     const char *text = combine(s->arena, "this function uses ", type_phrase(s->arena, type),
                                ", which is too large: a value has less than 2^63 bytes");
-    for (size_t i = 0; i < s->problem_count; ++i) {
-        const Problem *prior = &s->problems[i];
+    for (size_t i = 0; i < s->problems.count; ++i) {
+        const Problem *prior = &s->problems.items[i];
         if (prior->span.start == span.start && prior->text && !strcmp(prior->text, text)) {
             return;
         }

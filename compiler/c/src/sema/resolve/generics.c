@@ -25,6 +25,7 @@
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "stated_types.h"
 #include "syntax/node.h"
@@ -685,7 +686,7 @@ bool unread(const Checker *c, size_t errors_before) {
     if (!c->reading_header) {
         return false;
     }
-    if (c->syntax->error_count != errors_before) {
+    if (c->syntax->problems.error_count != errors_before) {
         c->kept->member = NULL;
     }
     return c->kept->associated || c->kept->member;

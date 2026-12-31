@@ -16,6 +16,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/resolve/circle.h"
 #include "sema/resolve/constant.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -123,12 +124,12 @@ static void check_own_value(Checker *c) {
         return;
     }
     const Syntax *syntax = computing->step.item->module->syntax;
-    const size_t before = syntax->error_count;
+    const size_t before = syntax->problems.error_count;
     computing->own_body = true;
     check_value(c);
     computing->own_body = false;
-    bool is_wrong =
-        computing->names_wrong || syntax->error_count - before > computing->errors_elsewhere;
+    bool is_wrong = computing->names_wrong ||
+                    syntax->problems.error_count - before > computing->errors_elsewhere;
     if (!computing->needed && computing->layout && body_holds(c, computing->layout)) {
         // The body does not name the struct: what it calls gives it one.
         computing->needed = computing->layout;
@@ -183,7 +184,7 @@ static void evaluate(Checker *c) {
         }
         lower_body(c->checked, f, c->checked->program->arena);
     }
-    const size_t first = c->syntax->problem_count;
+    const size_t first = c->syntax->problems.count;
     if (f->invalid || !reach_value(c)) {
         f->invalid = true;
         if (f->origin) {
@@ -267,7 +268,7 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
                            .layout = c->layout,
                            .step = {.module = c->module, .item = item, .at = at}};
     c->checked->computing = &computing;
-    const size_t first = inner.syntax->problem_count;
+    const size_t first = inner.syntax->problems.count;
     evaluate(&inner);
     if (!constant->enclosing) {
         note_declaration(inner.function, first);

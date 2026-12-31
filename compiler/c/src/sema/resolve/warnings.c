@@ -10,6 +10,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/lexer.h"
@@ -179,8 +180,8 @@ static void warn(Module *m, Span at, Text text) {
         }
     }
     Syntax *s = m->syntax;
-    for (size_t i = 0; i < s->problem_count; ++i) {
-        const Problem *prior = &s->problems[i];
+    for (size_t i = 0; i < s->problems.count; ++i) {
+        const Problem *prior = &s->problems.items[i];
         if (prior->warning && prior->span.start == at.start && prior->span.end == at.end &&
             equals(text, prior->text)) {
             return;

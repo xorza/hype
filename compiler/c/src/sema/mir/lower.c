@@ -345,7 +345,7 @@ void lower_body(Checked *checked, Function *f, Arena *storage) {
             return;
         }
     }
-    const size_t start = checked->constants.length, first = f->module->syntax->problem_count;
+    const size_t start = checked->constants.length, first = f->module->syntax->problems.count;
     Relocation *references = checked->relocations;
     Lowering l = {
         .b = {.storage = storage, .checked = checked}, .function = f, .parameter_count = f->arity};

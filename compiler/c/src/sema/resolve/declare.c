@@ -19,6 +19,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "sources.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -68,16 +69,16 @@ void function_bounds(Checker *c, Function *f) {
                   : n->kind == N_TEST ? V_PRIVATE
                                       : exposed_by(c->module, n, outer);
     if (f->generics.count == f->impl_count && child(n, R_GENERICS)) {
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         f->generics = parameters(c, f->generics, n);
         c->generics = f->generics;
         read_bounds(c, f->generics, f->impl_count);
-        f->invalid_signature = before != c->syntax->error_count;
+        f->invalid_signature = before != c->syntax->problems.error_count;
     }
     if (!operation(f) && !f->effects.items && child(n, R_EFFECTS)) {
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         read_effects(c, f);
-        f->invalid_signature = f->invalid_signature || before != c->syntax->error_count;
+        f->invalid_signature = f->invalid_signature || before != c->syntax->problems.error_count;
     }
 }
 void signature(Checked *checked, Function *f) {
@@ -99,14 +100,14 @@ void read_signature(Checked *checked, Function *f) {
         return;
     }
     Checker c = signature_context(checked, f);
-    const size_t before = c.syntax->error_count;
+    const size_t before = c.syntax->problems.error_count;
     if (record_if_any(f->owner) && named_record(f->owner)->item) {
         const Item *item = named_record(f->owner)->item;
         (void)declared_type(&c, item);
     }
     const size_t named = declare(&c, f);
     f->invalid_signature =
-        f->invalid_signature || before != c.syntax->error_count || holds_unknown(f);
+        f->invalid_signature || before != c.syntax->problems.error_count || holds_unknown(f);
     f->invalid = f->invalid_signature;
     // A name says nothing of what the function takes and gives.
     for (size_t i = 0; i < named; ++i) {

@@ -1,5 +1,6 @@
 #include "manifest.h"
 #include "base/arena.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/lexer.h"
@@ -704,7 +705,7 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     const Dependency *set =
         values[PART_SET_OPTIONS] ? set_options(s, values[PART_SET_OPTIONS]) : NULL;
     // What hangs on several fields is looked at where each is right.
-    if (s->error_count) {
+    if (s->problems.error_count) {
         return;
     }
     if (m->name && library_named(m->name) != LIBRARY_NONE && m->dependencies) {
@@ -716,7 +717,7 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     } else {
         take_shared(m, standing, workspace);
     }
-    if (!s->error_count) {
+    if (!s->problems.error_count) {
         apply_options(m, set);
     }
 }
@@ -725,11 +726,11 @@ void read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
     Syntax *s = &m->syntax;
     const Node *root = parse(s, HON);
     // As of an item of a module, with an error of syntax only that is told.
-    const bool parsed = !s->error_count;
+    const bool parsed = !s->problems.error_count;
     if (parsed) {
         read_parts(m, required(root, R_VALUE), standing, workspace);
     }
-    if (s->error_count) {
+    if (s->problems.error_count) {
         *m = (Manifest){.syntax = *s, .state = parsed ? MANIFEST_WRONG : MANIFEST_UNPARSED};
     } else {
         m->state = MANIFEST_READ;

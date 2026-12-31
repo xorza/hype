@@ -27,6 +27,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"
@@ -159,7 +160,7 @@ void check_value(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
     const Node *n = f->node->kind == N_COMPTIME ? required(f->node, R_INNER) : f->node;
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     const Node *value = n;
     if (n->kind == N_FIELD_DECL) {
         value = required(n, R_DEFAULT);
@@ -204,7 +205,7 @@ void check_value(Checker *c) {
     Expect expect = expects(f->result, standalone_constant(f)   ? GIVEN
                                        : f->result.kind == UNIT ? DISCARD
                                                                 : RETURNED);
-    if ((before != c->syntax->error_count && holds_error(f->result, 0)) ||
+    if ((before != c->syntax->problems.error_count && holds_error(f->result, 0)) ||
         (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)) {
         expect.use = PLACE;
         expect.state = MISPLACED;
@@ -217,15 +218,15 @@ void check_value(Checker *c) {
         Checker from = *c;
         from.body = &own;
         from.syntax = setting->syntax;
-        const size_t errors = from.syntax->error_count;
+        const size_t errors = from.syntax->problems.error_count;
         const Type declared = f->body->type;
-        const bool is_known = is_whole && before == c->syntax->error_count;
+        const bool is_known = is_whole && before == c->syntax->problems.error_count;
         const Expect stated = {.want = declared,
                                .use = is_known ? GIVEN : PLACE,
                                .state = is_known ? SOUND : MISPLACED};
         Expr *set = check_as(&from, required(setting->field, R_VALUE), stated);
         is_whole = settle_body(&from) && is_whole;
-        if (errors != from.syntax->error_count || set->kind != LITERAL) {
+        if (errors != from.syntax->problems.error_count || set->kind != LITERAL) {
             f->invalid = true;
         } else {
             set->node = value;
@@ -242,7 +243,7 @@ void check_value(Checker *c) {
     }
     f->invalid = f->invalid || !is_whole;
     finish_body(c->checked, f);
-    if (before != c->syntax->error_count || f->result.kind == UNKNOWN || f->invalid) {
+    if (before != c->syntax->problems.error_count || f->result.kind == UNKNOWN || f->invalid) {
         f->invalid = true;
         return;
     }

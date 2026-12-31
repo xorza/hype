@@ -15,6 +15,7 @@
 #include "sema/resolve/reflection.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"

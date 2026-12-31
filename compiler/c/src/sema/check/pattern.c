@@ -29,6 +29,7 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "statement.h"
@@ -704,9 +705,9 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         text->type = type;
         return text;
     }
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     Expr *value = check_expr(c, n, type);
-    if (before != c->syntax->error_count) {
+    if (before != c->syntax->problems.error_count) {
         // What is matched is told of here, and not again where nothing states its type.
         abandon_inference(type);
     }

@@ -295,7 +295,7 @@ void read_kept(Checker *c, KeptType *kept, const Node *at, TypeReader read) {
     RunningType running;
     begin_type(c->checked, &running, kept);
     NamesInType found = {0};
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     kept->type = right_whole(declared_as(c, at, read, &found));
     kept->references = found.first;
     end_type(c->checked, &running);

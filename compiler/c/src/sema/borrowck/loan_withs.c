@@ -9,6 +9,7 @@
 #include "sema/types/effect_holds.h"
 #include "sema/types/regions.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"

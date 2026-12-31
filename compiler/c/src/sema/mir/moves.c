@@ -7,6 +7,7 @@
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -77,8 +78,8 @@ static void report_move(Syntax *syntax, const MovedUse *found) {
                       earlier_turn[] = "moved here, in an earlier turn of the loop";
     const Expr *binding = place_of(found->use), *moved = place_of(found->moved.at);
     const Span at = span_of(binding->node);
-    for (size_t j = 0; j < syntax->problem_count; j++) {
-        const Problem *earlier = &syntax->problems[j];
+    for (size_t j = 0; j < syntax->problems.count; j++) {
+        const Problem *earlier = &syntax->problems.items[j];
         const bool of_move = earlier->note == here || earlier->note == earlier_turn;
         if (of_move && earlier->span.start == at.start && earlier->span.end == at.end) {
             return;
@@ -384,7 +385,7 @@ static void report_destroyed(const Function *f) {
 void check_moves(Flow *flow, FlowStage stage) {
     Function *f = flow->function;
     const Mir *mir = f->mir;
-    const size_t before = f->module->syntax->error_count;
+    const size_t before = f->module->syntax->problems.error_count;
     if (stage != DROP_CHOSEN) {
         report_destroyed(f);
     }
@@ -406,7 +407,7 @@ void check_moves(Flow *flow, FlowStage stage) {
             check_closing(&scan);
         }
     }
-    if (scan.syntax->error_count != before) {
+    if (scan.syntax->problems.error_count != before) {
         f->invalid = true;
     }
 }

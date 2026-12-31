@@ -17,6 +17,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -189,7 +190,7 @@ bool instantiate_body(Checked *checked, Function *f) {
         }
     }
     if (!f->mir && f->origin->reflecting && !f->origin->invalid) {
-        const size_t first = f->module->syntax->problem_count;
+        const size_t first = f->module->syntax->problems.count;
         check_body(checked, f);
         lower_body(checked, f, checked->program->arena);
         if (!f->caller || !f->caller->constant || !f->caller->origin ||

@@ -23,6 +23,7 @@
 #include "sema/types/regions.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -162,10 +163,10 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
     }
     const Node *id = required(d, R_NAME);
     const Token *token = id->first;
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     const char *name = id->kind == N_NAME ? token_text(c->syntax, token) : reflected_name(c, id);
     if (!name) {
-        if (before == c->syntax->error_count) {
+        if (before == c->syntax->problems.error_count) {
             check_error(
                 c, id,
                 record->derived
@@ -491,10 +492,11 @@ void declare_fields(Checker *c, Record *record) {
                        .indirect = true,
                        .module = item->module,
                        .syntax = item->module->syntax};
-    const size_t before = inner->syntax->error_count;
+    const size_t before = inner->syntax->problems.error_count;
     const Tag visibility = exposed_by(inner->module, n, V_EXPORTED);
     declaration->visibility = visibility;
-    record->invalid_fields = record->invalid_fields || before != inner->syntax->error_count;
+    record->invalid_fields =
+        record->invalid_fields || before != inner->syntax->problems.error_count;
     for (const Node *d = n->kind == N_STRUCT ? child(n, R_MEMBERS) : NULL; d; d = d->next) {
         if (d->kind == N_COMPTIME && !record->derived) {
             record->derived = NEW(c->arena, DerivedFields, 1);
@@ -799,7 +801,7 @@ void derived_fields(Record *record) {
                  .generics = record->generics,
                  .function = context,
                  .body = &state};
-    const size_t first = m->syntax->problem_count;
+    const size_t first = m->syntax->problems.count;
     Declaration declaration = {.checker = c,
                                .record = record,
                                .type = type,

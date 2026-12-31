@@ -4,6 +4,7 @@
 #include "options.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -135,7 +136,7 @@ static void find_taken(Program *program) {
 // holds for every target. What cannot be read of a file may be some.
 static bool may_have_unsafe(const Package *p) {
     for (const Module *m = p->modules; m; m = m->next) {
-        if (m->syntax->error_count) {
+        if (m->syntax->problems.error_count) {
             return true;
         }
         for (size_t i = 0; i < m->syntax->count; ++i) {
@@ -370,7 +371,7 @@ static bool parsed(const Program *program) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {
-            if (m->syntax->error_count) {
+            if (m->syntax->problems.error_count) {
                 return false;
             }
         }

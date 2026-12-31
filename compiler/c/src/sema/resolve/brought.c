@@ -4,6 +4,7 @@
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"

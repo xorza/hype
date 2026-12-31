@@ -1,5 +1,6 @@
 #pragma once
 #include "base/arena.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 
@@ -118,130 +119,20 @@ static inline uint32_t token_character(const Token *token) {
            (uint32_t)token->character[2] << 16U;
 }
 
-typedef enum {
-    ERR_BYTE_ORDER_MARK,
-    ERR_INVALID_CHARACTER,
-    ERR_UNTERMINATED_STRING,
-    ERR_UNTERMINATED_BLOCK,
-    ERR_BLOCK_INDENT,
-    ERR_UNTERMINATED_SUBST,
-    ERR_TRIPLE_QUOTES,
-    ERR_STRAY_DOC,
-    ERR_DOC_AFTER_CODE,
-    ERR_MODULE_DOC_BELOW,
-    ERR_UNTERMINATED_CHAR,
-    ERR_NOT_ONE_CHAR,
-    ERR_UNKNOWN_ESCAPE,
-    ERR_INVALID_ESCAPE,
-    ERR_NO_DIGITS,
-    ERR_INVALID_DIGIT,
-    ERR_MISPLACED_UNDERSCORE,
-    ERR_SUFFIX_WITHOUT_UNDERSCORE,
-    ERR_UNKNOWN_SUFFIX,
-    ERR_INT_SUFFIX_ON_FLOAT,
-    ERR_FLOAT_SUFFIX_ON_PREFIXED,
-    ERR_UNMARKABLE,
-    ERR_WHEN_TWICE,
-    ERR_WHEN_PLACE,
-    ERR_VARIADIC_NOT_LAST,
-    ERR_WORD_ORDER,
-    ERR_PUB_OF_OTHER,
-    ERR_TEST_NAME,
-    ERR_BENCH_NAME,
-    ERR_LIBRARY_NAME,
-    ERR_UNCLOSED,
-    ERR_ITEM_IN_BODY,
-    ERR_VARIANT_IN_BRACES,
-    ERR_LET_CONDITION,
-    ERR_COMPTIME_MATCH_IN_LIST,
-    ERR_COMPTIME_IN_PICKED_ARMS,
-    ERR_FROM_IN_PARENS,
-    ERR_GENERIC_EFFECT,
-    ERR_COMPTIME_FN,
-    ERR_COMPTIME_PARAM,
-    ERR_COMPTIME_IN_ANGLES,
-    ERR_TYPES_IN_BRACKETS,
-    ERR_EMPTY_TYPES,
-    ERR_EMPTY_EFFECTS,
-    ERR_EMPTY_FIELDS,
-    ERR_COMMA_IN_PARENS,
-    ERR_IMPL_OF_EFFECT,
-    ERR_AWAIT_OF_NO_CALL,
-    ERR_CHAINED_COMPARISON,
-    ERR_LET_MUT,
-    ERR_VARIANT_FIRST,
-    ERR_NAME_WITHOUT_WORD,
-    ERR_SECOND_WORD,
-    ERR_ARM_GOES_ON,
-    ERR_CHAINED_RANGE,
-    ERR_MINUS_BEFORE_NUMBER,
-    ERR_ASSIGNMENT_AS_VALUE,
-    ERR_STATED_BEFORE_ARGUMENT,
-    ERR_AFTER_BLOCK,
-    ERR_LONG_FALLBACK,
-    ERR_BLOCK_AS_ARM,
-    ERR_NOT_BEFORE_COMPARISON,
-    ERR_OPERATOR_TWICE,
-    ERR_NEEDLESS_PARENS,
-    ERR_WHILE_TRUE,
-    ERR_UNIT_RESULT,
-    ERR_ONE_IN_BRACES,
-    ERR_LEADING_ZERO,
-    ERR_EXPONENT_FORM,
-    ERR_TOO_DEEP,
-    ERR_TOO_LONG,
-    ERR_HIDDEN,
-    ERR_EXPECTED
-} SyntaxError;
-typedef enum {
-    EXPECT_TOKEN,
-    EXPECT_COMMA_OR,
-    EXPECT_ITEM,
-    EXPECT_EXPRESSION,
-    EXPECT_FILE_END,
-    EXPECT_LINE_END
-} Expected;
-typedef struct {
-    const Source *file;
-    Span span;
-    const char *text;
-} Note;
-typedef struct {
-    Span span;
-    SyntaxError error;
-    Expected expected;
-    Kind want, found;
-    const char *text;
-    // What a person is to write, where the text ends in that: lines, each with its end.
-    const char *lines;
-    const Source *note_file;
-    Span note_span;
-    const char *note;
-    const Note *more_notes;
-    size_t note_count, order;
-    bool warning;
-    // It is wrong with a declaration, whatever instance is the first to need that.
-    bool of_declaration;
-    // It tells of a use of an item where its condition is not known to hold.
-    bool unavailable;
-    enum { AT_SPAN, AT_FILE } place;
-} Problem;
 typedef struct {
     Arena *arena;
     Source file;
     Token *tokens;
     size_t count;
-    Problem *problems;
-    size_t problem_count, error_count, capacity;
+    Problems problems;
 } Syntax;
 
 void diagnose(Syntax *s, Problem problem);
-// `problem` with `note`, which has no place, after its others, where there is one.
-Problem with_note(Arena *arena, Problem problem, const char *note);
 Text span_text(const Syntax *s, Span span);
 Text spelling(const Syntax *s, const Token *token);
 const char *token_text(const Syntax *s, const Token *token);
+// How a word or a mark is written.
+const char *symbol(Kind kind);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);
-void report(Syntax *s, Buffer *out);
 bool is_local(const Syntax *s, const Token *at);

@@ -16,7 +16,7 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     const Mir *mir = f->mir;
     Arena scratch = {.memory = arena->memory};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
-    const size_t first = f->module->syntax->problem_count;
+    const size_t first = f->module->syntax->problems.count;
     if (mir->has_moves) {
         check_moves(&flow, stage);
     }

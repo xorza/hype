@@ -44,6 +44,7 @@
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
 #include "sema/value/builtin.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -612,13 +613,13 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
     if (!f || !visible_from(c->module, f->module, f->node)) {
         const Node *callee = required(n, R_CALLEE);
         const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         Function *method = trait_method_of_type(c, &owner, required(id, R_BASE), at);
         if (method) {
             f = method;
         } else if (owner.open) {
             abandon_inference(owner);
-            if (before != c->syntax->error_count) {
+            if (before != c->syntax->problems.error_count) {
                 return failed_call(c, n);
             }
         }
@@ -757,11 +758,11 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
     }
     // A type nests `TYPE_DEPTH_MAX` deep at most, so its boxes end.
     for (;;) {
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         Function *fn = number_method(op, type)
                            ? method_named(c->checked, type, token_text(c->syntax, at))
                            : receiver_method(c, type, at);
-        if (before != c->syntax->error_count) {
+        if (before != c->syntax->problems.error_count) {
             return failed_call(c, n);
         }
         if (fn) {

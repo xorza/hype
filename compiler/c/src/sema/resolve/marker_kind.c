@@ -1,4 +1,5 @@
 #include "marker_kind.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"

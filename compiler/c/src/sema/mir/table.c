@@ -29,7 +29,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
                 return NULL;
             }
         }
-        if (caller->module->syntax->error_count) {
+        if (caller->module->syntax->problems.error_count) {
             return NULL;
         }
         abort();

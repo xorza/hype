@@ -12,6 +12,7 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "stated_types.h"
 #include "syntax/node.h"

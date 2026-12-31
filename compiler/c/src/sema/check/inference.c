@@ -26,6 +26,7 @@
 #include "sema/types/stated.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -403,10 +404,10 @@ static void meet_obligations(Checker *c) {
     c->body->obligations = NULL;
     Checker user = *c;
     for (const Obligation *p = first; p; p = p->next) {
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         user.function = p->user;
         meet(&user, p);
-        if (before != c->syntax->error_count) {
+        if (before != c->syntax->problems.error_count) {
             p->user->invalid = true;
         }
     }
@@ -725,9 +726,9 @@ bool settle_body(Checker *c) {
         }
         (void)layout_fields(r);
         f->callable = resolve_type(c->arena, f->callable);
-        const size_t before = c->syntax->error_count;
+        const size_t before = c->syntax->problems.error_count;
         settle_expr(c, f->body);
-        if (before != c->syntax->error_count) {
+        if (before != c->syntax->problems.error_count) {
             f->invalid = true;
         }
     }

@@ -1,6 +1,7 @@
 #include "notes.h"
 #include "base/arena.h"
 #include "checked.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -41,14 +42,14 @@ Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *count) {
 
 void note_declaration(const Function *f, size_t first) {
     const Syntax *s = f->module->syntax;
-    for (size_t i = first; !f->origin && i < s->problem_count; ++i) {
-        s->problems[i].of_declaration = true;
+    for (size_t i = first; !f->origin && i < s->problems.count; ++i) {
+        s->problems.items[i].of_declaration = true;
     }
 }
 
 void note_instance(const Function *f, size_t first) {
     Syntax *s = f->module->syntax;
-    if (first == s->problem_count) {
+    if (first == s->problems.count) {
         return;
     }
     size_t count = 0;
@@ -61,8 +62,8 @@ void note_instance(const Function *f, size_t first) {
         chain[0].file = &f->default_of->module->syntax->file;
         chain[0].span = span_of(f->called_at);
     }
-    for (size_t i = first; i < s->problem_count; ++i) {
-        Problem *issue = &s->problems[i];
+    for (size_t i = first; i < s->problems.count; ++i) {
+        Problem *issue = &s->problems.items[i];
         if (issue->warning || issue->of_declaration) {
             continue;
         }

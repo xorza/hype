@@ -35,7 +35,7 @@ ErrorsElsewhere errors_elsewhere(const Checked *checked) {
     if (!computing || !computing->own_body) {
         return (ErrorsElsewhere){0};
     }
-    return (ErrorsElsewhere){.told = computing->step.item->module->syntax->error_count,
+    return (ErrorsElsewhere){.told = computing->step.item->module->syntax->problems.error_count,
                              .elsewhere = computing->errors_elsewhere};
 }
 
@@ -44,7 +44,8 @@ void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before) {
     if (computing && computing->own_body) {
         // Those of one that is read within are among them.
         computing->errors_elsewhere =
-            before.elsewhere + (computing->step.item->module->syntax->error_count - before.told);
+            before.elsewhere +
+            (computing->step.item->module->syntax->problems.error_count - before.told);
     }
 }
 

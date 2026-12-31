@@ -3,6 +3,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
@@ -32,7 +33,7 @@ Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first
 Expr *wrong_expr(Checker *c, const Node *n, Expr *parts) {
     // A function that is marked as wrong is held to an error at the end.
     const bool marked = c->function && c->function->invalid;
-    assert(marked || c->syntax->error_count || program_has_error(c->checked->program));
+    assert(marked || c->syntax->problems.error_count || program_has_error(c->checked->program));
     (void)marked;
     return make_expr(c, n, parts ? BLOCK : LITERAL, unknown_type(), parts);
 }

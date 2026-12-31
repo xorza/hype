@@ -8,6 +8,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -109,8 +110,8 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
                                              "runs a destructor, which may change it"};
     if (how != DESTROY_VALUE) {
         const Span blame = span_of(at), original = span_of(loan->at->node);
-        for (size_t j = 0; j < loans->syntax->problem_count; j++) {
-            const Problem *problem = &loans->syntax->problems[j];
+        for (size_t j = 0; j < loans->syntax->problems.count; j++) {
+            const Problem *problem = &loans->syntax->problems.items[j];
             if (problem->span.start == blame.start && problem->span.end == blame.end &&
                 problem->note && problem->note_span.start == original.start &&
                 problem->note_span.end == original.end) {

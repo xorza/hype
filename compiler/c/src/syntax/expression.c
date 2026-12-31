@@ -2,6 +2,7 @@
 #include "item.h"
 #include "node.h"
 #include "parser.h"
+#include "syntax_error.h"
 #include "token.h"
 #include "type_lists.h"
 

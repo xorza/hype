@@ -467,7 +467,7 @@ void check_loans(const Flow *paths) {
                    .constant = {.slot = SIZE_MAX},
                    .region_count = 1};
     loans.tail = &loans.first;
-    const size_t before = loans.syntax->error_count;
+    const size_t before = loans.syntax->problems.error_count;
     prepare(&loans);
     liveness(&loans, paths->drops);
     for (size_t j = 0; j < f->mir->block_count; ++j) {
@@ -483,7 +483,7 @@ void check_loans(const Flow *paths) {
     const ClosureUse *uses = check_withs(&loans, &found);
     check_access(&loans, &found);
     check_kept_pointers(&loans);
-    if (loans.syntax->error_count != before) {
+    if (loans.syntax->problems.error_count != before) {
         f->invalid = true;
     } else {
         Arena *arena = paths->arena;

@@ -44,7 +44,7 @@ ItemShape read_shape(Arena *arena, const char *text) {
     const Text whole = {.data = text, .length = strlen(text)};
     *syntax = (Syntax){.arena = arena, .file = source_make(arena, "a shape", whole)};
     const Node *file = parse(syntax, MODULE);
-    assert(!syntax->error_count);
+    assert(!syntax->problems.error_count);
     return (ItemShape){.syntax = syntax, .item = required(file, R_ITEMS)};
 }
 void write_shape(Buffer *out, const ItemShape *shape, Span span) {

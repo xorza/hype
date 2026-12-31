@@ -9,6 +9,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -57,8 +58,8 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
         return;
     }
     Syntax *s = from->syntax;
-    for (size_t i = s->problem_count; i; --i) {
-        const Problem *prior = &s->problems[i - 1];
+    for (size_t i = s->problems.count; i; --i) {
+        const Problem *prior = &s->problems.items[i - 1];
         if (prior->unavailable && prior->span.start == at->span.start &&
             prior->note_file == &owner->syntax->file &&
             prior->note_span.start == name->span.start) {

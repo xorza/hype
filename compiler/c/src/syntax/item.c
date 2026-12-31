@@ -3,7 +3,9 @@
 #include "lexer.h"
 #include "node.h"
 #include "parser.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
+#include "syntax_error.h"
 #include "token.h"
 
 typedef struct {
@@ -203,9 +205,9 @@ static Node *use_path(Parser *p, const Token *start) {
                 bump(p);
             } else {
                 const Token *open = p->at;
-                const size_t errors = p->s->problem_count;
+                const size_t errors = p->s->problems.count;
                 names = braces(p, bare);
-                if (names && !names->next && p->s->problem_count == errors) {
+                if (names && !names->next && p->s->problems.count == errors) {
                     problem(p, open, ERR_ONE_IN_BRACES);
                 }
             }
@@ -693,7 +695,9 @@ Node *item(Parser *p) {
             if (lost->brace < first) {
                 first = lost->brace;
             }
-            diagnose(p->s, (Problem){.span = lost->brace->span, .error = ERR_UNCLOSED});
+            diagnose(p->s,
+                     (Problem){.span = lost->brace->span,
+                               .text = syntax_error(p->s, ERR_UNCLOSED, lost->brace->span.start)});
         }
         p->sure_end = first + 1;
         if (cut->end < limit) {

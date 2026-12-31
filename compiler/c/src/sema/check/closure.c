@@ -865,7 +865,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
         }
         return wrong_expr(c, n, NULL);
     }
-    const size_t before = c->syntax->error_count;
+    const size_t before = c->syntax->problems.error_count;
     Function *root = c->function->enclosing ? c->function->enclosing : c->function;
     Function *f = NEW(c->arena, Function, 1);
     *f =
@@ -918,7 +918,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (!closure_params(&inner, f, want, target, named, unstated, &tail)) {
         return wrong_expr(c, n, NULL);
     }
-    const bool valid_params = before == c->syntax->error_count;
+    const bool valid_params = before == c->syntax->problems.error_count;
     if (!named) {
         f->result = stated_result(c, f->result, required(n, R_BODY));
     }
@@ -941,7 +941,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     }
     f->body = body;
     c->history = inner.history;
-    if (f->invalid || before != c->syntax->error_count) {
+    if (f->invalid || before != c->syntax->problems.error_count) {
         c->function->invalid = true;
         f->invalid = true;
         f->told_wrong = f->told_wrong || !valid_params;
@@ -992,13 +992,13 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (target && !boxed) {
         f->callable = thread_type(c->arena, f->callable, expected.threads);
     }
-    const size_t prior = c->syntax->error_count;
+    const size_t prior = c->syntax->problems.error_count;
     Expr *closure = environment(c, f, want, NULL);
     if (record_of(closure->type)->captured_types > TYPE_NODES_MAX) {
         f->invalid = true;
         return wrong_expr(c, n, NULL);
     }
-    if (prior != c->syntax->error_count) {
+    if (prior != c->syntax->problems.error_count) {
         // Its type is known whatever it may not capture.
         f->invalid = true;
         c->function->invalid = true;

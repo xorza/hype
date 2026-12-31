@@ -268,7 +268,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (!test && !entry->waits && !entry->arity && !result) {
         return entry;
     }
-    if (entry->invalid || entry->module->syntax->error_count || !entry->body ||
+    if (entry->invalid || entry->module->syntax->problems.error_count || !entry->body ||
         entry->generics.count != entry->effects.direct) {
         return NULL;
     }

@@ -28,7 +28,7 @@ static void facts(Syntax *s, Grammar grammar, Buffer *out) {
     for (size_t i = 0; i < s->count; ++i) {
         block = block || s->tokens[i].kind == T_BLOCK_START;
     }
-    write_string(out, s->problem_count ? "0" : "1");
+    write_string(out, s->problems.count ? "0" : "1");
     write_string(out, block ? "1\n" : "0\n");
 }
 

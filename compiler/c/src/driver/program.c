@@ -23,6 +23,7 @@ typedef struct {
 } LibraryFile;
 // The path of each is from the folder of the library, and the manifest of `core` is the first.
 #include "library.inc"
+#include "source/diagnostic.h"
 
 Text library_version(void) {
     static const char key[] = "\n    version: \"";
@@ -522,13 +523,13 @@ bool report_errors(Program *program) {
     Workspace *ws = program->workspaces;
     for (Package *p = program->packages; p; p = p->next) {
         if (ws && p->workspace == ws) {
-            report(&ws->manifest.syntax, out);
+            report(&ws->manifest.syntax.problems, &ws->manifest.syntax.file, out);
             ws = ws->next;
         }
-        report(&p->manifest.syntax, out);
+        report(&p->manifest.syntax.problems, &p->manifest.syntax.file, out);
         for (Module *m = p->modules; m; m = m->next) {
             if (m->syntax != &p->manifest.syntax) {
-                report(m->syntax, out);
+                report(&m->syntax->problems, &m->syntax->file, out);
             }
         }
     }
