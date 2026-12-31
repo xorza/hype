@@ -208,6 +208,58 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
     assert(next == region_count(i->args[0].type));
 }
 
+static void tell_same(const Loans *loans, const SameRegions *same, const Instruction *at) {
+    if (same->narrow) {
+        tell_narrow(loans->syntax, span_of(at->at->node), same->narrow, NULL);
+    }
+}
+const SameRegions *kept_same(Loans *loans, const SameRegions **kept, Generics arguments,
+                             const Instruction *at) {
+    if (!*kept) {
+        SameRegions *same = NEW(loans->arena, SameRegions, 1);
+        *same = same_regions(loans->arena, loans->scratch, arguments);
+        *kept = same;
+    }
+    tell_same(loans, *kept, at);
+    return *kept;
+}
+
+static Lifetime *made_region(Loans *loans, const Instruction *i, ArgumentRegion r) {
+    return dest(loans, i, part_start(i->type, r.argument) + r.position);
+}
+// A closure has the parameters of the function it is written in, which are held to their bounds
+// there.
+static void join_made(Loans *loans, const Instruction *i) {
+    const Type type = i->type;
+    if ((type.kind != STRUCT_TYPE && type.kind != ENUM_TYPE) || is_closure(type)) {
+        return;
+    }
+    Record *r = type.data.record;
+    const SameRegions *same = kept_same(loans, &r->same, r->generics, i);
+    for (const RegionJoin *join = same->joins; join; join = join->next) {
+        Lifetime *left = join->constant ? &loans->constant : made_region(loans, i, join->left);
+        relate(loans, left, made_region(loans, i, join->right), true, i);
+    }
+}
+
+static Lifetime *erased_region(Loans *loans, const Instruction *i, ArgumentRegion r) {
+    if (!r.argument) {
+        const Operand from = i->args[0];
+        return argument_lifetime(loans, from, part_start(from.type, 0) + r.position);
+    }
+    const size_t object = part_start(i->type, 0);
+    const size_t start = part_start(*element_of(i->type), r.argument - 1);
+    return dest(loans, i, object + start + r.position);
+}
+static void join_erased(Loans *loans, const Instruction *i) {
+    const SameRegions same = regions_erased(loans->arena, loans->scratch, i->args[0].type, i->type);
+    tell_same(loans, &same, i);
+    for (const RegionJoin *join = same.joins; join; join = join->next) {
+        Lifetime *left = join->constant ? &loans->constant : erased_region(loans, i, join->left);
+        relate(loans, left, erased_region(loans, i, join->right), true, i);
+    }
+}
+
 static void field_values(Loans *loans, const Instruction *i) {
     const Type type = i->type;
     const size_t inputs = i->arg_count;
@@ -308,7 +360,7 @@ static void erase(Loans *loans, Point *point) {
             add_constraint(loans, from, dest(loans, i, j), i);
         }
     }
-    join_erasure(loans, i);
+    join_erased(loans, i);
     if (reference(arg.type)) {
         for (size_t j = 2; j < count; ++j) {
             add_constraint(loans, dest(loans, i, j), dest(loans, i, 0), i);
@@ -419,7 +471,6 @@ void check_loans(const Flow *paths) {
                    .constant = {.slot = SIZE_MAX}};
     loans.tail = &loans.first;
     const size_t before = loans.syntax->error_count;
-    plan_regions(&loans);
     prepare(&loans);
     liveness(&loans, paths->drops);
     for (size_t j = 0; j < f->mir->block_count; ++j) {
@@ -432,7 +483,6 @@ void check_loans(const Flow *paths) {
     const ClosureTie *ties = f->enclosing ? given_ties(&loans) : NULL;
     check_signature(&loans);
     const ClosureUse *uses = check_withs(&loans);
-    assert(!loans.joins);
     check_access(&loans);
     check_kept_pointers(&loans);
     if (loans.syntax->error_count != before) {

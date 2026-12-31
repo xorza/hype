@@ -65,14 +65,20 @@ typedef struct {
 
 // Each reference in a type argument belongs to one region for this call. A write
 // through an invariant argument can therefore reach every other occurrence.
-static InstanceRegions instance_regions(Loans *loans, Contract contract, const Instruction *call) {
+static InstanceRegions instance_regions(Loans *loans, Contract contract, const SameRegions *same,
+                                        const Instruction *call) {
     const Generics args = contract.arguments;
     Lifetime **groups = (Lifetime **)NEW(loans->scratch, Lifetime *, args.count);
     for (size_t i = 0; i < args.count; ++i) {
         const size_t count = region_count(args.args[i].type);
         groups[i] = count ? new_lifetimes(loans, count) : NULL;
     }
-    join_call(loans, call, groups);
+    for (const RegionJoin *join = same->joins; join; join = join->next) {
+        Lifetime *left =
+            join->constant ? &loans->constant : &groups[join->left.argument][join->left.position];
+        Lifetime *right = &groups[join->right.argument][join->right.position];
+        relate(loans, left, right, true, call);
+    }
     return (InstanceRegions){.loans = loans, .contract = contract, .groups = groups, .call = call};
 }
 
@@ -138,7 +144,8 @@ static void relate_declared(InstanceRegions instance, Type pattern, Operand oper
 }
 
 void assume_contract(Loans *loans, Contract contract) {
-    const InstanceRegions instance = instance_regions(loans, contract, NULL);
+    const SameRegions same = same_regions(loans->arena, loans->scratch, contract.arguments);
+    const InstanceRegions instance = instance_regions(loans, contract, &same, NULL);
     const Function *decl = contract.declaration;
     for (size_t slot = 0; slot <= loans->function->arity; ++slot) {
         const Type pattern = slot ? decl->params[slot - 1].type : decl->result;
@@ -228,13 +235,14 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
 }
 
 void constrain_call(Loans *loans, const Instruction *call) {
-    const Function *f = call->data.call.callee;
+    Function *f = call->data.call.callee;
     const bool by_value = call_by_value(call);
     if (by_value) {
         indirect(loans, call, f);
     } else if (f->origin) {
         const Contract contract = {.declaration = f->origin, .arguments = f->generics};
-        const InstanceRegions instance = instance_regions(loans, contract, call);
+        const SameRegions *same = kept_same(loans, &f->same, f->generics, call);
+        const InstanceRegions instance = instance_regions(loans, contract, same, call);
         for (size_t j = 0; j < f->arity; ++j) {
             relate_declared(instance, f->origin->params[j].type, call->args[j], INPUT);
         }

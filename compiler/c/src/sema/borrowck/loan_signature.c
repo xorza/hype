@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "loan_call.h"
 #include "loans.h"
-#include "same_regions.h"
 #include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
@@ -20,6 +19,18 @@ typedef struct {
     Loans *loans;
     Contract contract;
 } Signature;
+
+static Contract body_contract(const Function *f) {
+    if (!f->enclosing) {
+        if (f->contract) {
+            return *f->contract;
+        }
+        if (f->origin) {
+            return (Contract){.declaration = f->origin, .arguments = f->generics};
+        }
+    }
+    return (Contract){0};
+}
 
 typedef enum { WRITTEN, BY_PARAMETER, BY_ASSOCIATION, BY_CAPTURE } ResultOrigin;
 

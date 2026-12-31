@@ -1,5 +1,6 @@
 #pragma once
 #include "base/arena.h"
+#include "sema/borrowck/same_regions.h"
 #include "sema/mir/mir.h"
 #include "sema/mir/paths.h"
 #include "sema/program/checked.h"
@@ -92,7 +93,6 @@ typedef struct {
     Lifetime constant;
     const Instruction *at;
     Loan *first, **tail;
-    struct RegionJoin *joins;
     ParamRegion *params;
     size_t param_count;
     size_t searches;
@@ -103,6 +103,10 @@ void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const 
 Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position);
 Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position);
 Lifetime *new_lifetimes(Loans *loans, size_t count);
+// What `arguments` says of its regions, kept in `kept` for each that asks: `at` is told where one
+// of its bounds is met for one reference alone.
+const SameRegions *kept_same(Loans *loans, const SameRegions **kept, Generics arguments,
+                             const Instruction *at);
 size_t reach(Loans *loans, Lifetime *start, const bool *through);
 
 typedef struct ClosureUse ClosureUse;

@@ -329,6 +329,8 @@ struct Record {
     Generics generics;
     // Those of a declaration with other arguments than its own parameters.
     Interner *instances;
+    // Which regions of its arguments are one, once a body that makes one was checked.
+    const struct SameRegions *same;
     // One that is `DERIVING` computes values that say which fields it has.
     enum { UNREAD, READING, DERIVING, DECLARED, LAYING_OUT, COMPLETE } state;
     struct PendingField *pending;

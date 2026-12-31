@@ -107,6 +107,8 @@ struct Function {
     // Positions introduced by type arguments, counting the result before the parameters.
     size_t given_count;
     const size_t *given;
+    // Which regions of its arguments are one, once a call of it was checked.
+    const struct SameRegions *same;
     size_t arity, index, impl_count;
     struct Binding *params;
     struct Expr *body;

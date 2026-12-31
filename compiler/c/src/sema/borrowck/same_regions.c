@@ -1,8 +1,5 @@
 #include "same_regions.h"
 #include "base/arena.h"
-#include "loans.h"
-#include "sema/hir/hir.h"
-#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
 #include "sema/types/associated.h"
@@ -19,19 +16,6 @@
 #include "syntax/token.h"
 #include <assert.h>
 
-typedef struct {
-    size_t argument, position;
-} Position;
-
-typedef struct RegionJoin RegionJoin;
-struct RegionJoin {
-    const Instruction *at;
-    Position left, right;
-    // Whether `right` is one with constant data, and `left` says nothing.
-    bool constant;
-    RegionJoin *next;
-};
-
 typedef struct Class Class;
 typedef struct Part Part;
 struct Part {
@@ -41,7 +25,7 @@ struct Part {
 struct Class {
     Class *parent;
     size_t size, id;
-    Position root;
+    ArgumentRegion root;
     const Bound *any;
     Part *parts;
     bool at_impl, constant;
@@ -144,7 +128,7 @@ static Environment roots(Classes *c, Generics args) {
         const size_t count = env.regions[i].count;
         for (size_t j = 0; j < count; ++j) {
             Class *p = add(c);
-            p->root = (Position){.argument = i, .position = j};
+            p->root = (ArgumentRegion){.argument = i, .position = j};
             env.regions[i].items[j] = p;
         }
     }
@@ -472,7 +456,7 @@ static const Bound *solve(Classes *c) {
     return NULL;
 }
 
-static void report_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *declared) {
+void tell_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *declared) {
     Arena *arena = s->arena;
     const char *name = bound_name(arena, narrow);
     const char *start = combine(arena, "`", narrow->args.args[0].type.name, "` implements `");
@@ -503,7 +487,7 @@ static void hold_regions(Arena *arena, Arena *scratch, const Implementation *imp
         enqueue_goal(&classes, goal);
         const Bound *narrow = solve(&classes);
         if (narrow) {
-            report_narrow(impl->module->syntax, token_of(assoc->node, R_NAME)->span, narrow, bound);
+            tell_narrow(impl->module->syntax, token_of(assoc->node, R_NAME)->span, narrow, bound);
         }
     }
 }
@@ -520,77 +504,52 @@ void check_associated_regions(const Checked *checked) {
     arena_clear(&scratch);
 }
 
-Contract body_contract(const Function *f) {
-    if (!f->enclosing) {
-        if (f->contract) {
-            return *f->contract;
-        }
-        if (f->origin) {
-            return (Contract){.declaration = f->origin, .arguments = f->generics};
-        }
-    }
-    return (Contract){0};
-}
-
-typedef struct {
-    Loans *loans;
-    RegionJoin **tail;
-} Plan;
-
-static void record(Plan *plan, Classes *classes, Environment env, const Instruction *i) {
-    const Bound *narrow = solve(classes);
-    if (i && narrow) {
-        report_narrow(plan->loans->syntax, span_of(i->at->node), narrow, NULL);
-    }
+// What the classes that are solved say of `env`, whose regions they began with.
+static SameRegions answer(Arena *arena, Classes *classes, Environment env) {
+    SameRegions same = {.narrow = solve(classes)};
+    const RegionJoin **tail = &same.joins;
     for (size_t arg = 0; arg < env.args.count; ++arg) {
-        const size_t count = env.regions[arg].count;
-        for (size_t pos = 0; pos < count; ++pos) {
+        for (size_t pos = 0; pos < env.regions[arg].count; ++pos) {
             const Class *of = leader(env.regions[arg].items[pos]);
             if (of->constant || of->root.argument != arg || of->root.position != pos) {
-                RegionJoin *join = NEW(classes->scratch, RegionJoin, 1);
-                *join = (RegionJoin){.at = i,
-                                     .left = of->root,
+                RegionJoin *join = NEW(arena, RegionJoin, 1);
+                *join = (RegionJoin){.left = of->root,
                                      .right = {.argument = arg, .position = pos},
                                      .constant = of->constant};
-                *plan->tail = join;
-                plan->tail = &join->next;
+                *tail = join;
+                tail = &join->next;
             }
         }
     }
+    return same;
 }
 
-static void plan_call(Plan *plan, Generics arguments, const Instruction *i) {
+SameRegions same_regions(Arena *arena, Arena *scratch, Generics arguments) {
     bool constrained = false;
-    for (size_t j = 0; j < arguments.count; ++j) {
-        if (arguments.params[j]->bounds) {
-            constrained = true;
-            break;
-        }
+    for (size_t j = 0; j < arguments.count && !constrained; ++j) {
+        constrained = arguments.params[j]->bounds;
     }
     if (!constrained) {
-        return;
+        return (SameRegions){0};
     }
-    Classes c = {
-        .arena = plan->loans->arena, .scratch = plan->loans->scratch, .remaining = GOALS_MAX};
+    Classes c = {.arena = arena, .scratch = scratch, .remaining = GOALS_MAX};
     c.tail = &c.first;
     const Environment env = roots(&c, arguments);
     parameter_goals(&c, env, REQUIRED);
-    record(plan, &c, env, i);
+    return answer(arena, &c, env);
 }
 
-static void plan_erasure(Plan *plan, const Instruction *i) {
-    const Type type = i->type;
-    const Type object = element_if_any(type) ? *element_of(type) : type;
-    if (object.kind != DYN_TYPE || !element_if_any(i->args[0].type)) {
-        return;
+SameRegions regions_erased(Arena *arena, Arena *scratch, Type from, Type to) {
+    const Type object = element_if_any(to) ? *element_of(to) : to;
+    if (object.kind != DYN_TYPE || !element_if_any(from)) {
+        return (SameRegions){0};
     }
-    const Type owner = *element_of(i->args[0].type);
+    const Type owner = *element_of(from);
     if (!region_count(owner) && object_bound(object)->args.count == 1 &&
         !object_bound(object)->trait->supers) {
-        return;
+        return (SameRegions){0};
     }
-    Classes c = {
-        .arena = plan->loans->arena, .scratch = plan->loans->scratch, .remaining = GOALS_MAX};
+    Classes c = {.arena = arena, .scratch = scratch, .remaining = GOALS_MAX};
     c.tail = &c.first;
     Bound need = *object_bound(object);
     need.args = fresh_arguments(c.arena, object_bound(object)->args);
@@ -608,79 +567,5 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
                              .count = need.args.count - own};
     join_stated(&c, stated, env.regions + own, &goal);
     enqueue_goal(&c, &goal);
-    record(plan, &c, env, i);
-}
-
-// A closure has the parameters of the function it is written in, which are held to their bounds
-// there.
-static bool made_record(const Instruction *i) {
-    const Type type = i->type;
-    return (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) && !is_closure(type);
-}
-
-void plan_regions(Loans *loans) {
-    Plan plan = {.loans = loans, .tail = &loans->joins};
-    for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
-        for (const Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == INVOKE && !call_by_value(i)) {
-                const Function *f = i->data.call.callee;
-                if (f->origin) {
-                    plan_call(&plan, f->generics, i);
-                }
-            } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX) {
-                plan_erasure(&plan, i);
-            } else if (i->kind == ASSEMBLE && i->dest != SIZE_MAX && made_record(i)) {
-                plan_call(&plan, named_record(i->type)->generics, i);
-            }
-        }
-    }
-    const Contract contract = body_contract(loans->function);
-    if (contract.declaration) {
-        plan_call(&plan, contract.arguments, NULL);
-    }
-}
-
-void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
-    while (loans->joins && loans->joins->at == call) {
-        const RegionJoin *join = loans->joins;
-        Lifetime *left = &groups[join->left.argument][join->left.position];
-        Lifetime *right = &groups[join->right.argument][join->right.position];
-        relate(loans, join->constant ? &loans->constant : left, right, true, call);
-        loans->joins = join->next;
-    }
-}
-
-static Lifetime *made_region(Loans *loans, const Instruction *i, Position p) {
-    const size_t position = part_start(i->type, p.argument) + p.position;
-    return place_lifetime(loans, i->dest, i->field, position);
-}
-
-void join_made(Loans *loans, const Instruction *i) {
-    while (loans->joins && loans->joins->at == i) {
-        const RegionJoin *join = loans->joins;
-        Lifetime *left = made_region(loans, i, join->left);
-        Lifetime *right = made_region(loans, i, join->right);
-        relate(loans, join->constant ? &loans->constant : left, right, true, i);
-        loans->joins = join->next;
-    }
-}
-
-static Lifetime *erased_region(Loans *loans, const Instruction *i, Position p) {
-    if (!p.argument) {
-        const size_t position = part_start(i->args[0].type, 0) + p.position;
-        return argument_lifetime(loans, i->args[0], position);
-    }
-    const size_t object = part_start(i->type, 0);
-    const size_t position = object + part_start(*element_of(i->type), p.argument - 1) + p.position;
-    return place_lifetime(loans, i->dest, i->field, position);
-}
-
-void join_erasure(Loans *loans, const Instruction *i) {
-    while (loans->joins && loans->joins->at == i) {
-        const RegionJoin *join = loans->joins;
-        Lifetime *left = erased_region(loans, i, join->left);
-        Lifetime *right = erased_region(loans, i, join->right);
-        relate(loans, join->constant ? &loans->constant : left, right, true, i);
-        loans->joins = join->next;
-    }
+    return answer(arena, &c, env);
 }
