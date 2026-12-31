@@ -7,24 +7,31 @@ Package(
 struct Words { of: Array<u64, 2097152> }
 
 // It is given the address, so the caller's local is memory.
-@cold fn word(words: &Words, at: usize) -> u64 { words.of[at] }
+@cold fn word(words: &Words) -> u64 { words.of[0] }
 
-unsafe fn first(at: *Words) -> u64 {
+unsafe fn small(at: *Words) -> u64 {
     let words = unsafe { at.read() }
-    word(&words, 0)
+    word(&words)
 }
 
-unsafe fn second(at: *Words) -> u64 {
+unsafe fn large<N: u64>(at: *Words) -> u64 {
     let words = unsafe { at.read() }
-    word(&words, 1)
+    word(&words) ^ word(&words) ^ word(&words) ^ N
 }
 
-// Both hold too much, and the error is of the one named first, whichever is compiled first.
+// Each holds too much, and the error is of the one named first. The largest are compiled first, on several threads.
 fn main() {
     let word = 7_u64
     let at: *u64 = &word
     unsafe {
-        second(at.cast()).drop()
-        first(at.cast()).drop()
+        small(at.cast()).drop()
+        large<1>(at.cast()).drop()
+        large<2>(at.cast()).drop()
+        large<3>(at.cast()).drop()
+        large<4>(at.cast()).drop()
+        large<5>(at.cast()).drop()
+        large<6>(at.cast()).drop()
+        large<7>(at.cast()).drop()
+        large<8>(at.cast()).drop()
     }
 }

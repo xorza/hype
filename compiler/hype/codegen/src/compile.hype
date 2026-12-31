@@ -82,7 +82,11 @@ fn object_of<M: Machine + Send>{Threads}(
             places.insert(functions[index].item, (writer:, index:))
         }
     }
-    let alike = Alike.find(heap, &all_written(heap, program, &writers)?)
+    // Where one could not be written nothing is the same as another, so that the walk below tells of the first one it
+    // names. The writers have theirs in the order that the threads took them.
+    let written = all_written(heap, program, &writers) catch _ { Vec.new(heap) }
+    let alike = Alike.find(heap, &written)
+    written.drop()
     mut symbols = Symbols.new(heap, system, &alike)
     mut parts = FunctionParts()
     for writer in &writers {
@@ -104,7 +108,7 @@ fn object_of<M: Machine + Send>{Threads}(
     Ok(symbols.move().finish(program))
 }
 
-/// The instances that the writers wrote.
+/// The instances that the writers wrote, or the error of any that could not be.
 fn all_written<M: Machine>(
     heap: Heap,
     program: &Program,

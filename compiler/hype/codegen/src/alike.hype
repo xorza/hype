@@ -119,12 +119,6 @@ impl Alike {
         Alike(set_of: set_of.move(), count:)
     }
 
-    /// No function is the same as another.
-    @when(test)
-    pub fn none(heap: Heap) -> Self {
-        Alike(set_of: Map.new(heap), count: 0)
-    }
-
     /// Which set one is in, by a number below the count, or `None` for one that is alone, as each of the runtime's is.
     pub fn set(self: &Self, item: Item) -> Option<usize> {
         let .Instance(instance) = item else { return None }

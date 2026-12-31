@@ -1,5 +1,5 @@
 --- stderr
-frames_too_large/src/main.hype:11:11: error: `main.second` holds 16 MiB of locals or more
-unsafe fn second(at: *Words) -> u64 {
-          ^^^^^^
+frames_too_large/src/main.hype:6:11: error: `main.small` holds 16 MiB of locals or more
+unsafe fn small(at: *Words) -> u64 {
+          ^^^^^
 --- status 1

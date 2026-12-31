@@ -477,7 +477,7 @@ fn in_object(first: usize, scope: Option<Id<CodeScope>>) -> Option<Id<Scope>> {
 }
 
 test "what names no library is of the system's, also where another names that" fn(heap: Heap) {
-    let alike = Alike.none(heap)
+    let alike = Alike.find(heap, &[])
     mut symbols = Symbols.new(heap, .Windows, &alike)
     let first = symbols.import("GetLastError", None)
     assert(symbols.import("GetLastError", Some(KERNEL32)) == first)
