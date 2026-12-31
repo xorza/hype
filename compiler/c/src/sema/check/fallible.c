@@ -78,16 +78,16 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
 // Whether the library tells of an error that leaves what is being checked: it is a `comptime` value
 // or a run, which return none.
 static bool tells(const Checker *c) {
-    return c->function->constant || c->function->is_run;
+    return c->function->constant || is_run(c->function);
 }
 static Lang teller_of(const Checker *c) {
-    return c->function->is_run ? LI_TEST_FAILED : LI_COMPTIME_FAILED;
+    return is_run(c->function) ? LI_TEST_FAILED : LI_COMPTIME_FAILED;
 }
 // Whether an `error` that leaves a `comptime` value or a run at `at` is known, and the library
 // tells of it.
 static bool is_error_told(Checker *c, const Node *n, const Token *at, Type error) {
     const Function *f = c->function;
-    const char *left = !f->is_run                           ? "a `comptime` value"
+    const char *left = !is_run(f)                           ? "a `comptime` value"
                        : tag_of(f->node, R_KIND) == V_BENCH ? "a bench"
                                                             : "a test";
     const char *leaving = COMBINE(c->arena, "an error that leaves ", left, " is ");
@@ -102,7 +102,7 @@ static bool is_error_told(Checker *c, const Node *n, const Token *at, Type error
     if (error.open) {
         return false;
     }
-    if (f->is_run && must_close(error)) {
+    if (is_run(f) && must_close(error)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
                            .text = COMBINE(c->arena, leaving, "dropped once it is printed, and `",
@@ -130,10 +130,10 @@ static Expr *failed(Checker *c, const Node *n, const Token *at, Expr *error) {
         return wrong_expr(c, n, error);
     }
     Function *teller = lang_function(c->checked, teller_of(c));
-    const bool is_run = c->function->is_run;
+    const bool run = is_run(c->function);
     Expr *lent = borrow(c, n, error, SHARED_REF);
-    Expr *args = coerce(c, n, lent, teller->params[is_run].type);
-    if (is_run) {
+    Expr *args = coerce(c, n, lent, teller->params[run].type);
+    if (run) {
         Buffer text = {.arena = c->arena};
         write_location(&text, c->function, at->span);
         write_string(&text, ": error: ");
@@ -144,7 +144,7 @@ static Expr *failed(Checker *c, const Node *n, const Token *at, Expr *error) {
     }
     Expr *call = make_expr(c, n, CALL, teller->result, args);
     call->value.callee = teller;
-    if (!is_run) {
+    if (!run) {
         return call;
     }
     call->next = make_expr(c, n, RETURN, primitive("Never"), run_status(c, n, 1));

@@ -18,13 +18,13 @@ impl K for Missing { fn i32() { }
  fn a(self: &Self) { }
  fn a() { }
  struct B { }
- test "a" { }
+ test "a" fn() { }
  comptime X = 1 }
 impl Missing { fn i32() { }
  fn b() { }
  fn b() { }
  struct C { }
- test "a" { }
+ test "a" fn() { }
  type D = i32 }
 impl i32 { fn i32() { }
  fn b() { }

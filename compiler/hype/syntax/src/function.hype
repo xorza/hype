@@ -4,8 +4,8 @@ use ast.Ast
 use node.{Asyncness, Linkage, NO_NODES, NodeId, NodeList, Safety}
 use token.TokenId
 
-/// A function or a test: a test takes no generic parameters, has a body, and is neither `unsafe` nor
-/// `extern`.
+/// A function or a test: a test takes no generic parameters, states no result, has a body, and is
+/// neither `unsafe` nor `extern`.
 @derive(Copy)
 export struct Function {
     export attributes: NodeList,
@@ -53,7 +53,7 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
             used_effects:,
             body:,
         ),
-        .Test(attributes:, asyncness:, name:, params:, ret:, used_effects:, body:, ..) => Function(
+        .Test(attributes:, asyncness:, name:, params:, used_effects:, body:, ..) => Function(
             attributes:,
             asyncness:,
             safety: .Safe,
@@ -62,7 +62,7 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
             name:,
             params:,
             variadic: None,
-            ret:,
+            ret: None,
             from: NO_NODES,
             used_effects:,
             body: Some(body),

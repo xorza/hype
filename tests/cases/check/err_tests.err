@@ -1,14 +1,14 @@
 src/main.hype:6:20: error: a test stands in a module, and in no other item
-trait Seen { test "in a trait" { } }
+trait Seen { test "in a trait" fn() { } }
                    ^^^^^^^^^^
 src/main.hype:8:21: error: a test stands in a module, and in no other item
-impl Hidden { test "in an impl" { } }
+impl Hidden { test "in an impl" fn() { } }
                     ^^^^^^^^^^
 src/main.hype:12:7: error: `twice` is already declared
-test "twice" { }
+test "twice" fn() { }
       ^^^^^
 src/main.hype:10:7: note: the first is here
-test "twice" { }
+test "twice" fn() { }
       ^^^^^
 src/main.hype:14:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @inline
@@ -22,39 +22,33 @@ src/main.hype:20:1: error: a test takes no marker but `@cases(100)`, how many ti
 src/main.hype:23:1: error: the compiler has no marker `@test`, and one of the program's own is a struct, named with a capital
 @test
 ^^^^^
-src/main.hype:26:32: error: `twice` is not declared
-test "no name of the module" { twice() }
-                               ^^^^^
-src/main.hype:29:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+src/main.hype:26:37: error: `twice` is not declared
+test "no name of the module" fn() { twice() }
+                                    ^^^^^
+src/main.hype:28:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it
 test "takes a number" fn(count: i32) { }
       ^^^^^^^^^^^^^^
-src/main.hype:31:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "returns a status" fn() -> u8 { 0 }
-      ^^^^^^^^^^^^^^^^
-src/main.hype:33:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "returns a number" fn() -> i32 { 0 }
-      ^^^^^^^^^^^^^^^^
-src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "returns a status or an error" fn() -> Result<u8, Hidden> { Ok(0) }
-      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:37:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
+src/main.hype:30:32: error: this value is not used: `.drop()` discards it
+test "ends in a number" fn() { 0_u8 }
+                               ^^^^
+src/main.hype:32:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
 test "has no default" fn{Clock}() { }
       ^^^^^^^^^^^^^^
-src/main.hype:39:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
+src/main.hype:34:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
 test "has a dyn" fn{dyn Clock}() { }
       ^^^^^^^^^
-src/main.hype:41:7: error: an error that leaves a test is printed, and `Hidden` has no impl of `Show`
-test "hides its error" fn() -> Result<(), Hidden> { Ok(()) }
-      ^^^^^^^^^^^^^^^
-src/main.hype:43:1: error: a test takes no marker but `@cases(100)`, how many times it runs
+src/main.hype:36:31: error: an error that leaves a test is printed, and `Hidden` has no impl of `Show`
+test "hides its error" fn() { fail Hidden() }
+                              ^^^^
+src/main.hype:38:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @off(false)
 ^^^^^^^^^^^
-src/main.hype:46:29: error: `Missing` is not declared
-test "missing type" fn() -> Missing { }
-                            ^^^^^^^
-src/main.hype:48:35: error: expected an effect
+src/main.hype:41:27: error: `Missing` is not declared
+test "missing type" fn(a: Missing) { }
+                          ^^^^^^^
+src/main.hype:43:35: error: expected an effect
 test "a type as an effect" fn{dyn i32}() { }
                                   ^^^
-lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it
 test "of a dependency" fn(count: i32) { }
       ^^^^^^^^^^^^^^^

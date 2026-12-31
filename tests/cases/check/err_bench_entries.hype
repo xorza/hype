@@ -3,7 +3,7 @@ Package(
     name: "corpus.err_bench_entries",
 )
 //- src/main.hype
-// What a bench may take, use and return: what `main` does, and once what times it.
+// What a bench may take and use: what `main` does, and once what times it.
 use std.bench.{Bench, hidden}
 use std.random.Random
 
@@ -11,14 +11,13 @@ effect Own { fn own(self: &Self) }
 
 struct Bare { a: u8 }
 
-bench "is right" fn(bench: Bench) -> Result<(), OutOfMemory> { bench.move().run(|| hidden(7_u8)) }
+bench "is right" fn(bench: Bench) { bench.move().run(|| hidden(7_u8))? }
 
-bench "is right with a heap, and may fail and wait" async fn{Random}(heap: Heap, bench: Bench) -> Result<(), u8> {
-    bench.move().run_on(|| Ok(Random.bits()), |n| *n + 1).drop()
-    Ok(())
+bench "is right with a heap, and may fail and wait" async fn{Random}(heap: Heap, bench: Bench) {
+    bench.move().run_on(|| Ok(Random.bits()), |n| *n + 1)?
 }
 
-bench "takes nothing" { }
+bench "takes nothing" fn() { }
 
 bench "takes the heap alone" fn(heap: Heap) { }
 
@@ -26,9 +25,7 @@ bench "takes two" fn(a: Bench, b: Bench) { a.move().run(|| { }).drop() }
 
 bench "takes a number" fn(bench: Bench, a: u8) { bench.move().run(|| a).drop() }
 
-bench "returns a number" fn(bench: Bench) -> u8 { 1 }
-
-bench "fails by what is not shown" fn(bench: Bench) -> Result<(), Bare> { Ok(()) }
+bench "fails by what is not shown" fn(bench: Bench) { fail Bare(a: 1) }
 
 bench "has an effect of its own" fn{Own}(bench: Bench) { }
 

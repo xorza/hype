@@ -291,7 +291,7 @@ Expr *return_expr(Checker *c, const Node *n) {
         }
         return wrong_expr(c, n, NULL);
     }
-    if (c->function->is_run) {
+    if (is_run(c->function)) {
         Expr *end = make_expr(c, n, RETURN, primitive("Never"), run_status(c, n, 0));
         if (!v) {
             return end;

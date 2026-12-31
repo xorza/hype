@@ -32,10 +32,10 @@ use types.solve.solve
 use value.{Value, ValueId}
 use value.symbol.Symbol
 
-/// What a `main` or a test returns.
+/// What a `main` returns.
 @derive(Copy)
 enum EntryResult {
-    /// Nothing, or a `u8` of a `main` or of a run.
+    /// Nothing, or a `u8`.
     Status,
     /// A `Result` of either, whose `Err` is of the type `error`.
     Fallible(error: TyId),
@@ -49,8 +49,8 @@ struct TestRun { test: Test, start: InstanceId }
 @derive(Copy)
 struct Started {
     instance: InstanceId,
-    /// `None` where no run ends with what it returns, which is reported.
-    result: Option<EntryResult>,
+    /// The error that a `main` may return.
+    error: Option<TyId>,
     runs: TestRuns,
     /// As in `Test`.
     has_effects: bool,
@@ -85,14 +85,10 @@ local fn entries(program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
             program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop()
             continue
         }
-        let Started(instance:, result: ends, ..) = (entry_instance(program, .Main, def)? else {
+        let Started(instance:, error:, ..) = (entry_instance(program, .Main, def)? else {
             continue
         })
         program.sources.packages[package].entry = Some(instance)
-        let error = match ends {
-            Some(.Fallible(error)) => Some(error),
-            _ => None,
-        }
         if !program.has_error() && (error is Some(_) || program.is_async(def)) {
             let started = start(program, .Main, instance, error, None)?
             program.sources.packages[package].entry = Some(started)
@@ -125,18 +121,14 @@ local fn entries(program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
         let entry = Entry.of_test(kind)
         let made = entry_instance(program, entry, def)?
         match made {
-            Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => if !program.has_error() &&
+            Some(Started(instance:, runs:, has_effects:, ..)) => if !program.has_error() &&
                     kind == built &&
                     program.sources.packages[package].is_built() &&
                     is_test_there(program, def) {
-                let error = match ends {
-                    .Status => None,
-                    .Fallible(error) => Some(error),
-                }
                 let start = match runs {
-                    .Alike => start(program, entry, instance, error, None)?,
-                    .Drawn => start_cases(program, instance, error, 1)?,
-                    .Cases(count) => start_cases(program, instance, error, count)?,
+                    .Alike => start(program, entry, instance, None, None)?,
+                    .Drawn => start_cases(program, instance, 1)?,
+                    .Cases(count) => start_cases(program, instance, count)?,
                 }
                 let test = Test(def:, runs:, has_effects:)
                 started.push((package:, run: TestRun(test:, start:)))?
@@ -190,7 +182,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) -> Result<()
 }
 
 /// The instance of `def`, an `entry` of its package, with the default implementation of each
-/// effect it uses, and what it returns, where a run ends with that. An error is reported.
+/// effect it uses, and the error that a `main` may return. What is wrong with it is reported.
 fn entry_instance(
     program: &mut Program,
     entry: Entry,
@@ -232,17 +224,18 @@ fn entry_instance(
     let is_taken = heap_count <= 1 &&
         bench_count == (if entry == .Bench { 1 } else { 0 }) &&
         (values.is_empty() || cases is Some(_))
-    let ends = if program.is_run(def) {
-        Some(EntryResult.Status)
-    } else {
-        entry_result(program, entry, signature.ret)?
+    let ends = match entry {
+        .Main => main_result(program, signature.ret)?,
+        .Test | .Bench => Some(EntryResult.Status),
     }
     if !is_taken || ends is None {
         program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }
-    match ends {
-        Some(.Fallible(error)) => entry_error(program, entry, error, at)?,
-        _ => { },
+    let error = if ends is Some(.Fallible(error)) {
+        main_error(program, error, at)?
+        Some(error)
+    } else {
+        None
     }
     if signature.asyncness == .Async && program.lang.get(.RuntimeRun) is None {
         let by = LangUse.AsyncEntry(entry)
@@ -275,7 +268,7 @@ fn entry_instance(
         Some(count) => TestRuns.Cases(count),
         None => if is_drawn { TestRuns.Drawn } else { TestRuns.Alike },
     }
-    Ok(Some(Started(instance:, result: ends, runs:, has_effects:)))
+    Ok(Some(Started(instance:, error:, runs:, has_effects:)))
 }
 
 /// The type of the default implementation of each effect `entry` uses, of `signature`, as the
@@ -331,13 +324,9 @@ fn default_implementations(
     )
 }
 
-/// What `ret` is as the type `entry` returns: `None` where no run ends with one.
-fn entry_result(
-    program: &mut Program,
-    entry: Entry,
-    ret: TyId,
-) -> Result<Option<EntryResult>, OutOfMemory> {
-    if is_status(program, entry, ret)? {
+/// What `ret` is as the type a `main` returns: `None` where no run ends with one.
+fn main_result(program: &mut Program, ret: TyId) -> Result<Option<EntryResult>, OutOfMemory> {
+    if is_status(program, ret)? {
         return Ok(Some(.Status))
     }
     let .Adt(def:, args:) = program.types[ret] else { return Ok(None) }
@@ -345,34 +334,29 @@ fn entry_result(
         return Ok(None)
     }
     let error = args_ty(program, args, 1)
-    Ok(is_status(program, entry, args_ty(program, args, 0))?.then(|| EntryResult.Fallible(error)))
+    Ok(is_status(program, args_ty(program, args, 0))?.then(|| EntryResult.Fallible(error)))
 }
 
-/// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
+/// Holds the type of the error of a `main` to what ends a run with one: it is shown, and
 /// then dropped. An error is reported at `at`.
-fn entry_error(
-    program: &mut Program,
-    entry: Entry,
-    ty: TyId,
-    at: Location,
-) -> Result<(), OutOfMemory> {
+fn main_error(program: &mut Program, ty: TyId, at: Location) -> Result<(), OutOfMemory> {
     let listed = [LangItem.Show, .MainFailed]
     for item in &listed {
         if program.lang.get(*item) is None {
-            let by = LangUse.EntryError(entry)
+            let by = LangUse.EntryError(.Main)
             program.report(.Lang(.LangMissing(item: *item, by:, at:)))?.drop()
             return Ok(())
         }
     }
     if is_must_close(program, ty) {
-        program.report(.Instance(.EntryErrorKept(entry:, ty:, at:)))?.drop()
+        program.report(.Instance(.EntryErrorKept(entry: .Main, ty:, at:)))?.drop()
         return Ok(())
     }
     let def = program.lang.get(.Show) else { unreachable() }
     let args = program.types.args.intern(&[.Ty(ty)])?
     let goal = program.trait_ref(def, args)
     if or_unmet(solve(program, goal, NO_BOUNDS))? is Err(_) {
-        program.report(.Instance(.EntryErrorHidden(entry:, ty:, at:)))?.drop()
+        program.report(.Instance(.EntryErrorHidden(entry: .Main, ty:, at:)))?.drop()
     }
     Ok(())
 }
@@ -382,12 +366,11 @@ fn entry_error(
 fn start_cases(
     program: &mut Program,
     called: InstanceId,
-    error: Option<TyId>,
     count: u32,
 ) -> Result<InstanceId, OutOfMemory> {
     let at = program.instances[called].def
     let cases = cases_ty(program) else { panic("the library has what makes the cases") }
-    let case = start(program, .Test, called, error, Some(cases))?
+    let case = start(program, .Test, called, None, Some(cases))?
     let count = Value.Int(ty: U32, bits: u64.from(count))
     let count = program.types.values.intern(count)?
     let name = String.from(program.heap, test_name(program, at))?
@@ -475,9 +458,9 @@ fn start_closure(program: &mut Program, started: &StartOf) -> Result<TyId, OutOf
 }
 
 /// Whether what an entry returns says by itself how the program ends.
-fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> Result<bool, OutOfMemory> {
+fn is_status(program: &mut Program, ty: TyId) -> Result<bool, OutOfMemory> {
     let u8_ty = program.types.intern(.Int(U8))?
-    Ok(program.types[ty] == .Unit || entry == .Main && ty == u8_ty)
+    Ok(program.types[ty] == .Unit || ty == u8_ty)
 }
 
 /// The tests `runs` of a package, with what an executable of them starts at: `None` where

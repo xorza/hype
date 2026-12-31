@@ -138,7 +138,7 @@ local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
                 block(f, body, .Statement)?.drop()
             }
         },
-        .Test(docs:, attributes:, when:, params:, ret:, used_effects:, body:, ..) => {
+        .Test(docs:, attributes:, when:, params:, used_effects:, body:, ..) => {
             write_docs(f, docs)?
             write_attributes(f, attributes, when)?
             let mark = f.open()?
@@ -146,20 +146,12 @@ local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
             f.take(.StrStart)?
             f.take(.StrText)?
             f.take(.StrEnd)?
-            if f.kind() is .KwAsync | .KwFn && ret is None {
-                f.line(true)?
-                let signature = f.open()?
-                f.eat_word(.KwAsync)?
-                f.take(.KwFn)?
-                effects_and_params(f, used_effects, params, false)?
-                f.close(signature, None)?
-            } else if f.kind() is .KwAsync | .KwFn {
-                f.space()?
-                f.eat_word(.KwAsync)?
-                f.take(.KwFn)?
-                effects_and_params(f, used_effects, params, false)?
-                returned(f, ret, NO_NODES)?
-            }
+            f.line(true)?
+            let signature = f.open()?
+            f.eat_word(.KwAsync)?
+            f.take(.KwFn)?
+            effects_and_params(f, used_effects, params, false)?
+            f.close(signature, None)?
             f.close(mark, None)?
             f.space()?
             block(f, body, .Statement)?.drop()

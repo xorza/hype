@@ -61,7 +61,7 @@ struct Empty {}
 @derive(Copy) @layout(c) struct Conditional {}
 @when(test) pub fn helper() {}
 @when(  a_long_name_of_a_condition ||another_long_name_of_a_condition|| yet_another_long_name_of_one)
-test "conditional" {}
+test "conditional" fn(){}
 @when(!test) impl Conditional { @when(audio) pub fn of() {} }
 struct Commented { // on the brace's line
   // before the first
@@ -171,9 +171,8 @@ unsafe fn below(){}
 local struct Seen{local:i32,local   local:i32}
 
 /// Of a test.
-test   "a row is read"{ }
-test "a  file is moved" async   fn{Fs, dyn Net}(heap:Heap,)->Result<(), IoError> {go()  }
-test "a head longer than a line has room for, which breaks between its parameters" fn(heap: Heap) -> Result<(), IoError> { }
+test   "a row is read"fn( ){ }
+test "a  file is moved" async   fn{Fs, dyn Net}(heap:Heap,){go()?  }
 test "a head as wide as a line is stays on it, with its braces: this is 100 wide"  fn(heap: Heap) { }
 test "a head wider than a line breaks before its `fn`: this one would be 101 wide"  fn(heap: Heap) { }
 test "it breaks there for a word before it as well, as it is a part of the signature" async fn{Net}(heap: Heap) {}

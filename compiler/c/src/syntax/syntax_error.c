@@ -79,6 +79,10 @@ const char *syntax_error(const Syntax *s, SyntaxError error, size_t at) {
                            "`${}` and no `\\`"),
         [ERR_BENCH_NAME] = ("a bench is named by a text of one line, which is not empty and has no "
                             "`${}` and no `\\`"),
+        [ERR_TEST_RESULT] =
+            "a test states no result: `?` and `fail` end it with any error that is shown",
+        [ERR_BENCH_RESULT] =
+            "a bench states no result: `?` and `fail` end it with any error that is shown",
         [ERR_LIBRARY_NAME] =
             ("a library is named by a text of one line, which is not empty and has "
              "no `${}` and no `\\`"),

@@ -65,7 +65,7 @@ err_visibility.hype:15:7: error: an attribute, `local`, `pub` or `export` cannot
 local type B = u8
       ^^^^
 err_visibility.hype:16:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
-local test "a" { }
+local test "a" fn() { }
       ^^^^
 err_visibility.hype:17:5: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
 pub local fn j() { }

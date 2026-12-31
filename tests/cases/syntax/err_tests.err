@@ -1,60 +1,87 @@
 err_tests.hype:1:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
-test "" { }
+test "" fn() { }
      ^
 err_tests.hype:2:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
-test "a ${name}" { }
+test "a ${name}" fn() { }
      ^
 err_tests.hype:3:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
-test "a tab\tin it" { }
+test "a tab\tin it" fn() { }
      ^
 err_tests.hype:4:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
 test "
      ^
 err_tests.hype:8:5: error: an attribute, `local`, `pub` or `export` cannot stand before this
-pub test "seen" { }
+pub test "seen" fn() { }
     ^^^^
 err_tests.hype:9:18: error: expected `(`, found `<`
 test "generic" fn<T>() { }
                  ^
-err_tests.hype:10:15: error: expected `{`, found the end of the line
-test "no body"
-              ^
-err_tests.hype:11:15: error: expected `{`, found `(`
-test "no `fn`"(heap: Heap) { }
-              ^
-err_tests.hype:12:36: error: expected `fn`, found `(`
+err_tests.hype:10:20: error: expected `{`, found the end of the line
+test "no body" fn()
+                   ^
+err_tests.hype:11:20: error: expected `fn`, found the end of the line
+test "a name alone"
+                   ^
+err_tests.hype:12:16: error: expected `fn`, found `{`
+test "no `fn`" { let a = 1 }
+               ^
+err_tests.hype:13:36: error: expected `fn`, found `(`
+test "no `fn` before what it takes"(heap: Heap) { }
+                                   ^
+err_tests.hype:14:36: error: expected `fn`, found `(`
 test "no `fn` after `async`" async (heap: Heap) { }
                                    ^
-err_tests.hype:13:26: error: expected `(`, found `{`
+err_tests.hype:15:26: error: expected `(`, found `{`
 test "no parentheses" fn { }
                          ^
-err_tests.hype:14:51: error: expected `{`, found the end of the line
+err_tests.hype:16:22: error: a test states no result: `?` and `fail` end it with any error that is shown
+test "a result" fn() -> Result<(), A> { }
+                     ^^
+err_tests.hype:17:54: error: a test states no result: `?` and `fail` end it with any error that is shown
+test "a result that is nothing" async fn(heap: Heap) -> () { }
+                                                     ^^
+err_tests.hype:18:35: error: a test states no result: `?` and `fail` end it with any error that is shown
+test "a result with no body" fn() -> Result<(), A>
+                                  ^^
+err_tests.hype:18:51: error: expected `{`, found the end of the line
 test "a result with no body" fn() -> Result<(), A>
                                                   ^
-err_tests.hype:15:25: error: expected `{`, found the end of the line
+err_tests.hype:19:35: error: a test states no result: `?` and `fail` end it with any error that is shown
+test "a result with no type" fn() -> { }
+                                  ^^
+err_tests.hype:19:41: error: expected `{`, found the end of the line
+test "a result with no type" fn() -> { }
+                                        ^
+err_tests.hype:20:25: error: expected `fn`, found the end of the line
 test "before a function"
                         ^
-err_tests.hype:17:37: error: expected `{`, found the end of the line
+err_tests.hype:22:37: error: expected `fn`, found the end of the line
 bench "before a function that waits"
                                     ^
-err_tests.hype:19:28: error: expected `:`, found `)`
+err_tests.hype:24:28: error: expected `:`, found `)`
 test "before a type" fn(i32)
                            ^
-err_tests.hype:19:29: error: expected `{`, found the end of the line
+err_tests.hype:24:29: error: expected `{`, found the end of the line
 test "before a type" fn(i32)
                             ^
-err_tests.hype:20:1: error: expected an item, found `unsafe`
-unsafe test "unsafe" { }
+err_tests.hype:25:1: error: expected an item, found `unsafe`
+unsafe test "unsafe" fn() { }
 ^^^^^^
-err_tests.hype:22:5: error: an item cannot stand inside a body
-    test "in a body" { }
+err_tests.hype:27:5: error: an item cannot stand inside a body
+    test "in a body" fn() { }
     ^^^^
-err_tests.hype:25:7: error: a bench is named by a text of one line, which is not empty and has no `${}` and no `\`
-bench "" { }
+err_tests.hype:30:7: error: a bench is named by a text of one line, which is not empty and has no `${}` and no `\`
+bench "" fn() { }
       ^
-err_tests.hype:26:16: error: expected `{`, found the end of the line
-bench "no body"
-               ^
+err_tests.hype:31:17: error: expected `fn`, found `{`
+bench "no `fn`" { }
+                ^
+err_tests.hype:32:35: error: a bench states no result: `?` and `fail` end it with any error that is shown
+bench "a result" fn(bench: Bench) -> Result<(), A> { }
+                                  ^^
+err_tests.hype:33:21: error: expected `{`, found the end of the line
+bench "no body" fn()
+                    ^
 
 File
   items:
@@ -71,13 +98,24 @@ File
     Error
     Error
     Error
-    Test kind=Test asyncness=Async name=no `fn` after `async`
+    Test kind=Test asyncness=Plain name=no `fn`
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Int 1
+    Error
+    Error
+    Test kind=Test asyncness=Plain name=no parentheses
+      body: Block
+    Test kind=Test asyncness=Plain name=a result
+      body: Block
+    Test kind=Test asyncness=Async name=a result that is nothing
       params:
         Param mutability=Shared name=heap
           ty: Name Heap
       body: Block
-    Test kind=Test asyncness=Plain name=no parentheses
-      body: Block
+    Error
     Error
     Error
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after_one
@@ -94,5 +132,12 @@ File
             body: Block
     Struct visibility=Private name=A
     Test kind=Bench asyncness=Plain name="
+      body: Block
+    Test kind=Bench asyncness=Plain name=no `fn`
+      body: Block
+    Test kind=Bench asyncness=Plain name=a result
+      params:
+        Param mutability=Shared name=bench
+          ty: Name Bench
       body: Block
     Error

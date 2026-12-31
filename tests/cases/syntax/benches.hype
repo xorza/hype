@@ -4,9 +4,9 @@ bench "a key is found" fn(heap: Heap, bench: Bench) {
 
 /// Of a bench.
 @when(target.os == Os.Linux)
-bench "a file is read" async fn{Fs}(bench: Bench) -> Result<(), IoError> { }
+bench "a file is read" async fn{Fs}(bench: Bench) { }
 
-bench "nothing is timed" { }
+bench "nothing is timed" fn() { }
 
 // A name anywhere else.
 use std.bench

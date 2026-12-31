@@ -23,12 +23,12 @@ src/main.hype:32:1: note: the first is here
 @cases(3)
 ^^^^^^^^^
 src/main.hype:37:7: error: each run of the test is alike: it takes no value beside the heap, and names no `Random`
-test "is alike" { }
+test "is alike" fn() { }
       ^^^^^^^^
 src/main.hype:40:7: error: each run of the test is alike: it takes no value beside the heap, and names no `Random`
 test "is alike with the heap" fn(heap: Heap) { }
       ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:43:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+src/main.hype:43:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it
 test "takes two heaps" fn(heap: Heap, a: u8, other: Heap) { }
       ^^^^^^^^^^^^^^^
 src/main.hype:46:30: error: a test is given a value that is made and shown, and `Bare` has no impl of `Made`
@@ -43,30 +43,24 @@ test "is not shown" fn(unseen: Unseen) { }
 src/main.hype:52:29: error: a test is given a value that is made and shown, and `&u8` has no impl of `Made`
 test "takes a reference" fn(a: &u8) { }
                             ^^^^^^
-src/main.hype:55:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "returns a number" fn(a: u8) -> u8 { a }
-      ^^^^^^^^^^^^^^^^
-src/main.hype:57:1: error: `@cases` stands on a test
+src/main.hype:54:1: error: `@cases` stands on a test
 @cases(3)
 ^^^^^^^^^
-src/main.hype:60:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+src/main.hype:57:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it
 test "says nothing of its cases" fn(a: u8) { }
       ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:71:1: error: `@cases` stands on a test
+src/main.hype:66:1: error: `@cases` stands on a test
 @cases(3)
 ^^^^^^^^^
-src/main.hype:74:1: error: `@cases` stands on a test
+src/main.hype:69:1: error: `@cases` stands on a test
 @cases(3) @cases(4)
 ^^^^^^^^^
-src/main.hype:74:11: error: `@cases` stands on a test
+src/main.hype:69:11: error: `@cases` stands on a test
 @cases(3) @cases(4)
           ^^^^^^^^^
-src/main.hype:79:36: error: `Missing` is not declared
+src/main.hype:74:36: error: `Missing` is not declared
 test "takes what is no type" fn(a: Missing, b: &Missing) { }
                                    ^^^^^^^
-src/main.hype:79:49: error: `Missing` is not declared
+src/main.hype:74:49: error: `Missing` is not declared
 test "takes what is no type" fn(a: Missing, b: &Missing) { }
                                                 ^^^^^^^
-src/main.hype:81:51: error: `Missing` is not declared
-test "returns what is no type" fn() -> Result<(), Missing> { Ok(()) }
-                                                  ^^^^^^^

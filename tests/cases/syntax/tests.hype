@@ -1,12 +1,12 @@
-test "a row is as wide as the map" { assert(add(2, 2) == 4) }
+test "a row is as wide as the map" fn() { assert(add(2, 2) == 4) }
 
 /// Of a test.
 @Range(max: 1)
-test "it has what `main` has: é" fn{Fs, dyn Out}(heap: Heap,) -> Result<(), IoError> {
+test "it has what `main` has: é" fn{Fs, dyn Out}(heap: Heap,) {
     read(heap)?
 }
 
-test "a page is fetched" async fn{Net}() -> Result<(), NetError> { }
+test "a page is fetched" async fn{Net}() { }
 
 test "an effect alone" fn{Clock}() { }
 

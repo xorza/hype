@@ -367,8 +367,8 @@ export enum Node {
         used_effects: NodeList,
         body: Option<NodeId>,
     ),
-    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`, or `bench` in the
-    /// place of `test`. `name` is the text between the quotes.
+    /// `test "a row is read" fn(heap: Heap) { }`, or `bench` in the place of `test`. `name` is the
+    /// text between the quotes.
     Test(
         kind: TestKind,
         docs: NodeList,
@@ -377,7 +377,6 @@ export enum Node {
         asyncness: Asyncness,
         name: TokenId,
         params: NodeList,
-        ret: Option<NodeId>,
         used_effects: NodeList,
         body: NodeId,
     ),

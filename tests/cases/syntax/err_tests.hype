@@ -1,26 +1,33 @@
-test "" { }
-test "a ${name}" { }
-test "a tab\tin it" { }
+test "" fn() { }
+test "a ${name}" fn() { }
+test "a tab\tin it" fn() { }
 test "
     of two
     lines
-" { }
-pub test "seen" { }
+" fn() { }
+pub test "seen" fn() { }
 test "generic" fn<T>() { }
-test "no body"
-test "no `fn`"(heap: Heap) { }
+test "no body" fn()
+test "a name alone"
+test "no `fn`" { let a = 1 }
+test "no `fn` before what it takes"(heap: Heap) { }
 test "no `fn` after `async`" async (heap: Heap) { }
 test "no parentheses" fn { }
+test "a result" fn() -> Result<(), A> { }
+test "a result that is nothing" async fn(heap: Heap) -> () { }
 test "a result with no body" fn() -> Result<(), A>
+test "a result with no type" fn() -> { }
 test "before a function"
 fn after_one() { }
 bench "before a function that waits"
 async fn after_other() { }
 test "before a type" fn(i32)
-unsafe test "unsafe" { }
+unsafe test "unsafe" fn() { }
 fn f() {
-    test "in a body" { }
+    test "in a body" fn() { }
 }
 struct A { }
-bench "" { }
-bench "no body"
+bench "" fn() { }
+bench "no `fn`" { }
+bench "a result" fn(bench: Bench) -> Result<(), A> { }
+bench "no body" fn()

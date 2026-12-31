@@ -472,31 +472,31 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
     bump(p);
     const Token *before = p->at;
     const Token *id = plain_text(p, kind == V_TEST ? ERR_TEST_NAME : ERR_BENCH_NAME);
-    Tag asyncness = V_PLAIN;
-    Node *params = NULL, *ret = NULL, *named = NULL;
+    Node *params = NULL, *named = NULL;
     head_below(p);
-    if (peek(p) == T_FN || peek(p) == T_ASYNC) {
-        if (eat(p, T_ASYNC)) {
-            asyncness = V_ASYNC;
-        }
-        expect(p, T_FN);
+    const Tag asyncness = eat(p, T_ASYNC) ? V_ASYNC : V_PLAIN;
+    const bool has_fn = expect(p, T_FN);
+    if (has_fn) {
         named = effects(p);
         if (expect(p, T_LP)) {
             params = commas(p, T_RP, param);
         }
-        if (eat(p, T_ARROW)) {
-            ret = ty(p);
-            refuse_unit(p, ret);
+        if (peek(p) == T_ARROW) {
+            problem(p, p->at, kind == V_TEST ? ERR_TEST_RESULT : ERR_BENCH_RESULT);
+            bump(p);
+            (void)ty(p);
         }
     }
     if (peek(p) != T_LC) {
-        expected(p, EXPECT_TOKEN, T_LC);
+        if (has_fn) {
+            expected(p, EXPECT_TOKEN, T_LC);
+        }
         return error_line(p, start);
     }
     Node *body = block(p);
     return MAKE(p, start, TEST, MARKS(m), TAG_OF(KIND, kind), TAG_OF(ASYNCNESS, asyncness),
-                TOKEN_OF(NAME, id ? id : before), LIST_OF(PARAMS, params), CHILD_OF(RET, ret),
-                LIST_OF(EFFECTS, named), CHILD_OF(BODY, body));
+                TOKEN_OF(NAME, id ? id : before), LIST_OF(PARAMS, params), LIST_OF(EFFECTS, named),
+                CHILD_OF(BODY, body));
 }
 
 Node *member(Parser *p) {

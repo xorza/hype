@@ -71,7 +71,7 @@ impl Missing for Os {
     fn of<T: MissingBound>{MissingEffect}(self: &Self) {}
     fn of() {}
     struct Inner { }
-    test "nested" {}
+    test "nested" fn() {}
 }
 
 impl Lost {

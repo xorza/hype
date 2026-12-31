@@ -22,169 +22,163 @@ fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ())
 err_spellings.hype:9:78: error: a function that returns nothing has no `-> ()`
 fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ()) { }
                                                                              ^
-err_spellings.hype:16:30: error: a function that returns nothing has no `-> ()`
-test "gives nothing" fn() -> () { }
-                             ^
-err_spellings.hype:17:31: error: a function that returns nothing has no `-> ()`
-bench "gives nothing" fn() -> () { }
-                              ^
-err_spellings.hype:20:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+err_spellings.hype:18:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
     let a = -2.5.floor()
             ^
-err_spellings.hype:21:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+err_spellings.hype:19:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
     let b = -5.abs() + -x.abs() + (-2.5).floor() + -(2.5.floor())
             ^
-err_spellings.hype:22:13: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+err_spellings.hype:20:13: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
     let c = 007 + 0_1 + 0 + 0.5 + 0x0f
             ^^^
-err_spellings.hype:22:19: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+err_spellings.hype:20:19: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
     let c = 007 + 0_1 + 0 + 0.5 + 0x0f
                   ^^^
-err_spellings.hype:23:14: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:21:14: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
              ^^
-err_spellings.hype:23:20: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:21:20: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
                    ^^^
-err_spellings.hype:23:27: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:21:27: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
                           ^^^^
-err_spellings.hype:27:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+err_spellings.hype:25:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
     let a = --b
             ^
-err_spellings.hype:28:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+err_spellings.hype:26:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
     let c = !!d || !-e
             ^
-err_spellings.hype:29:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+err_spellings.hype:27:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
     let f = !a == b
             ^
-err_spellings.hype:30:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+err_spellings.hype:28:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
     let g = !a is Some(_)
             ^
-err_spellings.hype:32:17: error: ranges do not chain: put one of them in parentheses
+err_spellings.hype:30:17: error: ranges do not chain: put one of them in parentheses
     let i = 0..1..2
                 ^^
-err_spellings.hype:33:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:31:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let j = x else a || b
                    ^
-err_spellings.hype:34:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:32:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let k = x else 0..5
                    ^
-err_spellings.hype:35:23: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:33:23: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let m = xs[x else 1..] + xs[x else 1..4] + xs[(x else 1)..] + xs[x else 1]
                       ^
-err_spellings.hype:35:40: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:33:40: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let m = xs[x else 1..] + xs[x else 1..4] + xs[(x else 1)..] + xs[x else 1]
                                        ^
-err_spellings.hype:36:37: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:34:37: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let n = xs[if x { 1 } else { 2 }..] + xs[x catch _ { 0 }..] + xs[(if x { 1 } else { 2 })..]
                                     ^^
-err_spellings.hype:36:61: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:34:61: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let n = xs[if x { 1 } else { 2 }..] + xs[x catch _ { 0 }..] + xs[(if x { 1 } else { 2 })..]
                                                             ^^
-err_spellings.hype:41:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:39:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     a = b = c
           ^
-err_spellings.hype:42:12: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:40:12: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     a += b -= c
            ^^
-err_spellings.hype:43:15: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:41:15: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     let d = e = f
               ^
-err_spellings.hype:44:9: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:42:9: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     f(a = b, (a = b))
         ^
-err_spellings.hype:44:17: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:42:17: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     f(a = b, (a = b))
                 ^
-err_spellings.hype:45:10: error: expected `{`, found `=`
+err_spellings.hype:43:10: error: expected `{`, found `=`
     if a = b { }
          ^
-err_spellings.hype:45:14: error: expected the end of the line, found `{`
+err_spellings.hype:43:14: error: expected the end of the line, found `{`
     if a = b { }
              ^
-err_spellings.hype:50:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:48:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let a = if b { 1 } else { 2 } + 3
                                   ^
-err_spellings.hype:51:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:49:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let c = match d { _ => e }.len()
                               ^
-err_spellings.hype:52:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:50:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let f = g() catch _ { 0 } * 2
                               ^
-err_spellings.hype:53:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:51:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let h = { i }?
                  ^
-err_spellings.hype:63:20: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
+err_spellings.hype:61:20: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
     let a = if b { .Red } else { .Blue(1) }
                    ^
-err_spellings.hype:63:34: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
+err_spellings.hype:61:34: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
     let a = if b { .Red } else { .Blue(1) }
                                  ^
-err_spellings.hype:76:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:74:8: error: these parentheses hold nothing apart: leave them out
     if (a) { }
        ^
-err_spellings.hype:77:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:75:8: error: these parentheses hold nothing apart: leave them out
     if (a == b) { }
        ^
-err_spellings.hype:78:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:76:11: error: these parentheses hold nothing apart: leave them out
     while (a) { }
           ^
-err_spellings.hype:79:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:77:9: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
         ^
-err_spellings.hype:79:16: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:77:16: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
                ^
-err_spellings.hype:80:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:78:11: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
           ^
-err_spellings.hype:80:20: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:78:20: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                    ^
-err_spellings.hype:80:25: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:78:25: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                         ^
-err_spellings.hype:80:47: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:78:47: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                                               ^
-err_spellings.hype:81:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:79:9: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
         ^
-err_spellings.hype:81:15: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:79:15: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
               ^
-err_spellings.hype:82:12: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:80:12: error: these parentheses hold nothing apart: leave them out
     let g: (u8) = (h)
            ^
-err_spellings.hype:86:14: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:84:14: error: these parentheses hold nothing apart: leave them out
     let i = |(x)| x
              ^
-err_spellings.hype:87:17: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:85:17: error: these parentheses hold nothing apart: leave them out
     let j = |x: (i32), y: &(dyn A + Send)| x
                 ^
-err_spellings.hype:92:5: error: a loop with no condition is `loop { … }`
+err_spellings.hype:90:5: error: a loop with no condition is `loop { … }`
     while true { }
     ^^^^^
-err_spellings.hype:97:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:95:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut a = 1
         ^^^
-err_spellings.hype:98:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:96:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut (b, c) = d
         ^^^
-err_spellings.hype:105:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:103:17: error: one expression after `=>` takes no braces, as `.Red => return None`
         .One => { return 1 },
                 ^
-err_spellings.hype:106:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:104:17: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Two => { b = 2 },
                 ^
-err_spellings.hype:107:19: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:105:19: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Three => {
                   ^
-err_spellings.hype:111:18: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:109:18: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Four => { { d } },
                  ^
-err_spellings.hype:120:32: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:118:32: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Ten => match j { _ => { k } },
                                ^
 
@@ -261,12 +255,6 @@ File
                     operand: Name u8
               from:
                 Name a
-      body: Block
-    Test kind=Test asyncness=Plain name=gives nothing
-      ret: Unit
-      body: Block
-    Test kind=Bench asyncness=Plain name=gives nothing
-      ret: Unit
       body: Block
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=numbers
       body: Block

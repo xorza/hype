@@ -35,7 +35,7 @@ impl CaseArgs {
 pub struct StartOf {
     /// A `main`, a test or a bench.
     pub called: InstanceId,
-    /// The error it may return.
+    /// The error that a `main` may return.
     pub error: Option<StartError>,
     /// Of a test that is given values or random numbers.
     pub cases: Option<CaseArgs>,

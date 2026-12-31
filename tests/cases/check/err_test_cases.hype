@@ -39,7 +39,7 @@ test "says a text" fn(a: u8) { }
 test "says it twice" fn(a: u8) { }
 
 @cases(3)
-test "is alike" { }
+test "is alike" fn() { }
 
 @cases(3)
 test "is alike with the heap" fn(heap: Heap) { }
@@ -57,17 +57,12 @@ test "is not shown" fn(unseen: Unseen) { }
 test "takes a reference" fn(a: &u8) { }
 
 @cases(3)
-test "returns a number" fn(a: u8) -> u8 { a }
-
-@cases(3)
 fn no_test() { }
 
 test "says nothing of its cases" fn(a: u8) { }
 
 @cases(MANY)
-test "is right" fn(a: u8, heap: Heap, list: Vec<u8>) -> Result<(), u8> {
-    Ok(())
-}
+test "is right" fn(a: u8, heap: Heap, list: Vec<u8>) { }
 
 @cases(MANY)
 test "is right by its own numbers" fn{Random}() { Random.bits().drop() }
@@ -82,5 +77,3 @@ struct NoTest { }
 // The type is said to be wrong, and nothing more.
 @cases(2)
 test "takes what is no type" fn(a: Missing, b: &Missing) { }
-
-test "returns what is no type" fn() -> Result<(), Missing> { Ok(()) }

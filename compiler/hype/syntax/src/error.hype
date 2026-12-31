@@ -94,6 +94,8 @@ export enum SyntaxErrorKind {
     /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at its
     /// start.
     TestName(kind: TestKind),
+    /// A result that a test or a bench states.
+    TestResult(kind: TestKind),
     /// The string after `extern` that names no library, at its quote.
     LibraryName,
     /// `.await()` after what is no call, at the `await`.
@@ -263,6 +265,10 @@ impl Show for Message {
                 "a bench is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
             .TestName(.Test) =>
                 "a test is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
+            .TestResult(.Bench) =>
+                "a bench states no result: `?` and `fail` end it with any error that is shown",
+            .TestResult(.Test) =>
+                "a test states no result: `?` and `fail` end it with any error that is shown",
             .LibraryName =>
                 "a library is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
             .ItemInBody => "an item cannot stand inside a body",

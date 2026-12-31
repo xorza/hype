@@ -29,11 +29,6 @@ File
       params:
         Param mutability=Shared name=bench
           ty: Name Bench
-      ret: Generic
-        base: Name Result
-        args:
-          Unit
-          Name IoError
       effects:
         UsedEffect form=Plain
           effect: Name Fs

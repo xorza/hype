@@ -165,7 +165,7 @@ src/undeclared.hype:6:2: error: an impl of a trait holds the functions and the a
  struct B { }
  ^^^^^^^^^^^^
 src/undeclared.hype:7:8: error: a test stands in a module, and in no other item
- test "a" { }
+ test "a" fn() { }
        ^
 src/undeclared.hype:8:2: error: an impl of a trait holds the functions and the associated types of the trait
  comptime X = 1 }
@@ -180,7 +180,7 @@ src/undeclared.hype:12:2: error: an `impl` block of no trait holds functions and
  struct C { }
  ^^^^^^^^^^^^
 src/undeclared.hype:13:8: error: a test stands in a module, and in no other item
- test "a" { }
+ test "a" fn() { }
        ^
 src/undeclared.hype:14:2: error: an `impl` block of no trait holds functions and `comptime` values alone
  type D = i32 }

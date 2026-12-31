@@ -21,27 +21,25 @@
 #include "syntax/token.h"
 #include "when.h"
 
-static void entry_error(Checker *c, const Function *f, const char *entry, Span at, Type error) {
-    const char *prefix = f->node->kind == N_TEST
-                             ? COMBINE(c->arena, "an error that leaves ", entry, " is ")
-                             : "the error `main` returns is ";
-    const char *why = COMBINE(c->arena, prefix, "printed by");
+static void main_error(Checker *c, Span at, Type error) {
+    const char *why = "the error `main` returns is printed by";
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
     if (!show || !require_lang(c->syntax, &c->checked->lang, LI_MAIN_FAILED, at, why)) {
         return;
     }
     const char *message = NULL;
     if (must_close(error)) {
-        message =
-            COMBINE(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
+        message = COMBINE(c->arena, "the error `main` returns is dropped once it is printed, and `",
+                          error.name, "` is must-close");
     } else {
         const Bound goal = goal_for(c->arena, show->value.trait, error);
         if (select_impl(c->arena, &goal).kind != MISSING) {
             return;
         }
-        message = COMBINE(c->arena, "printed, and `", error.name, "` has no impl of `Show`");
+        message = COMBINE(c->arena, "the error `main` returns is printed, and `", error.name,
+                          "` has no impl of `Show`");
     }
-    diagnose(c->syntax, (Problem){.span = at, .text = COMBINE(c->arena, prefix, message)});
+    diagnose(c->syntax, (Problem){.span = at, .text = message});
 }
 
 static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
@@ -176,21 +174,19 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     const bool takes = heaps <= 1 && timers == (bench ? 1U : 0U) && (!values || run->count);
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
-    const bool status = (main || f->is_run) && same_type(value, primitive("u8"));
-    const bool ends = status || value.kind == UNIT;
+    const bool ends = !main || value.kind == UNIT || same_type(value, primitive("u8"));
     if (!takes || !ends) {
         const char *why =
             main    ? "`main` takes the heap, `heap: Heap`, or nothing, and "
                       "returns nothing, a `u8` or a `Result` of either"
             : bench ? "a bench takes what times it, `bench: Bench`, and may take the heap, "
-                      "`heap: Heap`, and returns nothing or a `Result` of nothing"
+                      "`heap: Heap`"
                     : "a test takes the heap, `heap: Heap`, and values made by "
-                      "chance where `@cases(100)` stands above it, and "
-                      "returns nothing or a `Result` of nothing";
+                      "chance where `@cases(100)` stands above it";
         diagnose(c->syntax, (Problem){.span = at->span, .text = why});
     }
     if (ends && result) {
-        entry_error(c, f, entry, at->span, record_of(f->result)->members[1].type);
+        main_error(c, at->span, record_of(f->result)->members[1].type);
     }
     const Function *cases = !main && !bench ? lang_function(c->checked, LI_TEST_CASES) : NULL;
     if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {

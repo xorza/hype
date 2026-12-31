@@ -1218,25 +1218,25 @@ impl Parser {
         self.skip()
         let start_of_name = TokenId.new(self.pos)
         let name = self.plain_text(.TestName(kind))? else start_of_name
-        mut asyncness = Asyncness.Plain
         mut params = NO_NODES
-        mut ret: Option<NodeId> = None
         mut used_effects = NO_NODES
         self.head_below()
-        if self.kind() is .KwFn | .KwAsync {
-            if self.eat(.KwAsync) {
-                asyncness = .Async
-            }
-            self.expect(.KwFn)?.drop()
+        let asyncness = if self.eat(.KwAsync) { Asyncness.Async } else { Asyncness.Plain }
+        let has_fn = self.expect(.KwFn)?
+        if has_fn {
             used_effects = self.effects()?
             if self.expect(.LParen)? {
                 params = self.comma_list(.RParen, |parser| parser.param())?
             }
-            ret = self.ty_after(.Arrow)?
-            self.refuse_unit(ret)?
+            if self.at(.Arrow) {
+                self.error(.TestResult(kind))?
+                self.ty_after(.Arrow)?.drop()
+            }
         }
         if !self.at(.LBrace) {
-            self.expected(.Token(.LBrace))?
+            if has_fn {
+                self.expected(.Token(.LBrace))?
+            }
             return self.error_line(start)
         }
         let body = expression.block(self)?
@@ -1250,7 +1250,6 @@ impl Parser {
                 asyncness:,
                 name:,
                 params:,
-                ret:,
                 used_effects:,
                 body:,
             ),

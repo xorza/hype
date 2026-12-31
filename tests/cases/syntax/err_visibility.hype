@@ -13,7 +13,7 @@ trait T { export type J }
 local impl A { }
 local use a.b
 local type B = u8
-local test "a" { }
+local test "a" fn() { }
 pub local fn j() { }
 unsafe local fn k() { }
 local pub fn l() { }

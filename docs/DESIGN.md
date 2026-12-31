@@ -2164,12 +2164,12 @@ test "a sum has no order" fn(a: i32, b: i32) { assert(add(a, b) == add(b, a)) }
 use std.bench.{Bench, hidden}
 
 bench "a key is found" fn(heap: Heap, bench: Bench) {
-    let map = filled(heap, 1000)
-    bench.move().run(|| map.get(&hidden(7_u32)))
+    let map = filled(heap, 1000)?
+    bench.move().run(|| map.get(&hidden(7_u32)))?
 }
 
 bench "a list is sorted" fn(heap: Heap, bench: Bench) {
-    bench.move().run_on(|| shuffled(heap, 1000), |list| list.as_mut_slice().sort())
+    bench.move().run_on(|| shuffled(heap, 1000), |list| list.as_mut_slice().sort())?
 }
 ```
 

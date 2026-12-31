@@ -367,11 +367,11 @@ void check_body(Checked *checked, Function *f) {
     }
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
     const size_t before = c->syntax->problems.error_count;
-    const Type given = f->is_run ? unit_type() : f->result;
+    const Type given = is_run(f) ? unit_type() : f->result;
     Expect returned = expects(given, given.kind == UNIT ? DISCARD : RETURNED);
     returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
     f->body = check_as(c, body, returned);
-    if (f->is_run) {
+    if (is_run(f)) {
         f->body->next = run_status(c, body, 0);
         f->body = make_expr(c, body, BLOCK, f->result, f->body);
     }

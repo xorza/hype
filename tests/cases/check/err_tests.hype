@@ -9,47 +9,42 @@ effect Clock { fn now(self: &Self) -> i64 }
 
 struct Hidden {}
 
-trait Seen { test "in a trait" { } }
+trait Seen { test "in a trait" fn() { } }
 
-impl Hidden { test "in an impl" { } }
+impl Hidden { test "in an impl" fn() { } }
 
-test "twice" { }
+test "twice" fn() { }
 
-test "twice" { }
+test "twice" fn() { }
 
 @inline
-test "with a hint" { }
+test "with a hint" fn() { }
 
 @deprecated("use `other`")
-test "deprecated" { }
+test "deprecated" fn() { }
 
 @test
-test "with the marker it had" { }
+test "with the marker it had" fn() { }
 
 @test
 fn with_the_marker() { }
 
-test "no name of the module" { twice() }
-
+test "no name of the module" fn() { twice() }
 
 test "takes a number" fn(count: i32) { }
 
-test "returns a status" fn() -> u8 { 0 }
-
-test "returns a number" fn() -> i32 { 0 }
-
-test "returns a status or an error" fn() -> Result<u8, Hidden> { Ok(0) }
+test "ends in a number" fn() { 0_u8 }
 
 test "has no default" fn{Clock}() { }
 
 test "has a dyn" fn{dyn Clock}() { }
 
-test "hides its error" fn() -> Result<(), Hidden> { Ok(()) }
+test "hides its error" fn() { fail Hidden() }
 
 @off(false)
-test "unknown marker" { }
+test "unknown marker" fn() { }
 
-test "missing type" fn() -> Missing { }
+test "missing type" fn(a: Missing) { }
 
 test "a type as an effect" fn{dyn i32}() { }
 //- lib/package.hon

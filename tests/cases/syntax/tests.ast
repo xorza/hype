@@ -26,11 +26,6 @@ File
       params:
         Param mutability=Shared name=heap
           ty: Name Heap
-      ret: Generic
-        base: Name Result
-        args:
-          Unit
-          Name IoError
       effects:
         UsedEffect form=Plain
           effect: Name Fs
@@ -44,11 +39,6 @@ File
               args:
                 Name heap
     Test kind=Test asyncness=Async name=a page is fetched
-      ret: Generic
-        base: Name Result
-        args:
-          Unit
-          Name NetError
       effects:
         UsedEffect form=Plain
           effect: Name Net

@@ -12,9 +12,9 @@ effect Clock { fn now(self: &Self) -> i64 }
 
 struct Hidden {}
 
-trait Seen { bench "in a trait" { } }
+trait Seen { bench "in a trait" fn() { } }
 
-impl Hidden { bench "in an impl" { } }
+impl Hidden { bench "in an impl" fn() { } }
 
 bench "twice" fn(bench: Bench) { }
 

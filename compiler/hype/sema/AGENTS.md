@@ -16,6 +16,8 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **Errors are told in the order of the text**, of two at one place an error before a warning, and then by what they say, so neither compiler's list hangs on what it looks at first.
 - **A closure that a `let` binds is called through its table**, as a `&fn` to it is, so there is one way into a closure. [`ir`](../ir/AGENTS.md) calls it straight where the table is known.
 - **`?`, `else`, `catch`, `fail` and `for` are made of other `Hir`**, so no later stage knows them.
+- **The body of a test gives a status**, a `u8` that no source writes: 0 at its end and at a `return`, and 1 where an error leaves it, once `test_failed` told of it. So what the test holds ends as in any function.
+  - Refused: a `test_failed` that ends the process, as `panic` does, by which a test that fails leaves its folder behind.
 - **What a number has, `wrapping_add` or `sqrt`, the checker gives**, as an operator of the `Hir`.
   - Refused: a trait of the integers with an intrinsic behind each, two ways to say what one operator does.
 - **What of a number is written in Hype is one block of `core`, `@lang(integer) impl<T: …> T`**, for every integer, and a block of each float type, so such a function needs no change of a compiler.

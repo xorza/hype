@@ -83,7 +83,7 @@ src/main.hype:70:5: error: an impl of a trait holds the functions and the associ
     struct Inner { }
     ^^^^^^^^^^^^^^^^
 src/main.hype:71:11: error: a test stands in a module, and in no other item
-    test "nested" {}
+    test "nested" fn() {}
           ^^^^^^
 src/main.hype:74:6: error: `Lost` is not declared
 impl Lost {

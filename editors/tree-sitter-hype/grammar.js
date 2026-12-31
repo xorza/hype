@@ -232,7 +232,7 @@ module.exports = grammar({
         '"',
         field("name", $.str_text),
         '"',
-        optional($._test_head),
+        $._test_head,
         field("body", $.block),
       ),
 
@@ -243,7 +243,6 @@ module.exports = grammar({
         "fn",
         optional($._effects),
         $._params,
-        optional(seq("->", field("ret", $._type))),
       ),
 
     // Rules of their own, as `_above` is one.
