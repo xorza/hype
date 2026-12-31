@@ -9,12 +9,12 @@
    Memcheck:Cond
    fun:*words.is_same
    ...
-   fun:ticketer.AeadTicketer.decrypt
+   fun:ticketer.AeadTicketer.decrypt<*>
 }
 {
    whether a ticket is opened: that its key has another name, or its tag is wrong, is the answer
    Memcheck:Cond
-   fun:ticketer.AeadTicketer.decrypt
+   fun:ticketer.AeadTicketer.decrypt<*>
 }
 {
    whether a client finished a handshake as it has to
