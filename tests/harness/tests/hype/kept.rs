@@ -11,6 +11,7 @@ use harness::{Fixture, Mutator, Suite, remove_folder, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::beside::workspace;
+use crate::changed::is_tested;
 use crate::compared::first_difference;
 use crate::compiler::COMPILER;
 use crate::host::{HOST, executable_name};
@@ -147,6 +148,10 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
                 0 => {}
                 _ if nth % 3 == 0 => mutator.edit_line(&mut text),
                 _ => mutator.replace_word(&mut text),
+            }
+            // Each is drawn, so one is the same whichever are tested.
+            if nth != 0 && !is_tested(&format!("{name}_{nth}")) {
+                continue;
             }
             let program =
                 Program::of_fixture("self/kept/changed", name, &case.with_text(file, &text));
