@@ -67,6 +67,7 @@ add_library(compiler OBJECT
     src/sema/borrowck/same_regions.c
     src/sema/borrowck/search.c
     src/sema/check/array.c
+    src/sema/check/before_dot.c
     src/sema/check/call.c
     src/sema/check/choose.c
     src/sema/check/closure.c

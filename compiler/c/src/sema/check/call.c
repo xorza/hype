@@ -1,4 +1,5 @@
 #include "call.h"
+#include "before_dot.h"
 #include "closure.h"
 #include "comptime.h"
 #include "construct.h"
@@ -16,14 +17,12 @@
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"
-#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/brought.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/declare.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/member_constant.h"
-#include "sema/resolve/names.h"
 #include "sema/resolve/on_demand.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
@@ -107,14 +106,6 @@ Expr *failed_call(Checker *c, const Node *n) {
         }
     }
     return wrong_expr(c, n, parts);
-}
-// Whether generic arguments are written after the name that the call `n` is by, which takes none.
-static bool refuse_arguments(Checker *c, const Node *n) {
-    if (required(n, R_CALLEE)->kind != N_GENERIC) {
-        return false;
-    }
-    check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
-    return true;
 }
 // The call `n` that gives nothing, beside whose arguments stands `taken`, which it names: a closure
 // captures that.
@@ -635,18 +626,6 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
     return f ? call_method(c, n, f, at, (CallSite){.owner = owner, .expect = expect})
              : no_method(c, n, owner, at);
 }
-static Expr *record_method(Checker *c, const Node *n, const Node *base, const Item *item,
-                           const Token *at, Expect expect) {
-    Type owner = declared_type(c, item);
-    if (owner.kind == ENUM_TYPE && variant_named(record_of(owner), token_text(c->syntax, at)) &&
-        refuse_arguments(c, n)) {
-        return failed_call(c, n);
-    }
-    if (owner.kind != UNKNOWN && !associated_item(c->checked, owner, token_text(c->syntax, at))) {
-        owner = infer_instance(c, base, item->value.record);
-    }
-    return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, expect);
-}
 static Type receiver_type(Type type) {
     while (reference(type)) {
         assert(element_if_any(type));
@@ -654,180 +633,114 @@ static Type receiver_type(Type type) {
     }
     return type;
 }
-static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
+// `x.move()` or `x.drop()`, the call `n`, which ends the place `base`.
+static Expr *end_place(Checker *c, const Node *n, const Node *base, bool drop) {
+    if (refuse_arguments(c, n)) {
+        return failed_call(c, n);
+    }
+    Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
+    (void)arguments(c, n, 0);
+    if (value->type.kind == UNKNOWN) {
+        return drop ? make_expr(c, n, DROP, unit_type(), value) : wrong_expr(c, n, NULL);
+    }
+    const PlaceReach reach = reach_of(c, value);
+    if (drop) {
+        need_known(c, value->type, n);
+    }
+    if (drop && must_close(value->type)) {
+        check_error(
+            c, n,
+            combine(c->arena, "`", value->type.name,
+                    "` is must-close: it ends by being closed, and `.drop()` does not close it"));
+        value->type = unknown_type();
+    } else if (reach.kind == INDEXED &&
+               (value->type.kind == SLICE_TYPE || value->type.kind == STR_TYPE)) {
+        lent_alone(c, value->node, value->type);
+        value->type = unknown_type();
+    } else if (reach.kind == INDEXED) {
+        check_error(c, value->node, "a value of an array is not ended by itself: the array is");
+        value->type = unknown_type();
+    } else if (reach.kind == BEHIND_POINTER || reach.kind == BEHIND_REFERENCE) {
+        check_error(
+            c, value->node,
+            reach.kind == BEHIND_POINTER
+                ? "`.move()` and `.drop()` end a place, and this one is behind a pointer"
+                : "`.move()` and `.drop()` end a place, and this one is behind a reference");
+        value->type = unknown_type();
+    } else if (cannot_take(c, value, reach)) {
+        value->type = unknown_type();
+    } else if (reach.kind == OWNED) {
+        value = make_expr(c, value->node, TAKE, value->type, value);
+    } else if (!drop) {
+        check_error(c, base, "this value is in no place, and is given away without `.move()`");
+        return wrong_expr(c, n, NULL);
+    }
+    return drop ? make_expr(c, n, DROP, unit_type(), value) : value;
+}
+// The call `n` of what the effect `of` declares or names as `at`.
+static Expr *effect_call(Checker *c, const Node *n, const Item *of, const Token *at,
+                         Expect expect) {
+    Trait *trait = of->value.trait;
+    const char *member = token_text(c->syntax, at);
+    Function *function = named_method(trait->functions, member);
+    if (function) {
+        return call_method(c, n, function, at, (CallSite){.expect = expect});
+    }
+    Function *operation_fn = method_of(trait, member);
+    if (!operation_fn) {
+        has_no_method(c, combine(c->arena, "`", of->name, "`"), at, &(Brought){0});
+        return failed_call(c, n);
+    }
+    signature(c->checked, operation_fn);
+    note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME),
+             token_text(c->syntax, at));
+    if (!check_visibility(c->module, at, operation_fn->module, operation_fn->node,
+                          token_of(operation_fn->node, R_NAME))) {
+        return failed_call(c, n);
+    }
+    Expr *object = effect_receiver(c, n, operation_fn);
+    if (!object) {
+        c->function->invalid = true;
+        if (operation_fn->unread_signature || !has_receiver(operation_fn)) {
+            return failed_call(c, n);
+        }
+        // What it gives is known without the implementation.
+        object = wrong_expr(c, n, NULL);
+    }
+    return invoke(c, n, operation_fn, (CallSite){.receiver = object, .expect = expect});
+}
+// The call `n` of what the numbers of `type` are built in with, on `value`.
+static Expr *number_call(Checker *c, const Node *n, Builtin op, Type type, Expr *value) {
+    if (refuse_arguments(c, n)) {
+        return failed_call(c, n);
+    }
+    if (!arguments(c, n, method_arity(op))) {
+        return failed_call(c, n);
+    }
+    if (op >= COUNT_ONES && op <= TRAILING_ZEROS) {
+        if (unbound_number(type)) {
+            // Nothing states the number's type here, which its statement's end tells.
+            return failed_call(c, n);
+        }
+        if (type.kind == SIGNED) {
+            type = primitive(combine(c->arena, "u", type.name + 1, ""));
+            value = builtin_expr(c, n, WRAPPING, type, value);
+        }
+        Expr *result = builtin_expr(c, n, op, type, value);
+        return type.bits == 32 ? result : builtin_expr(c, n, WRAPPING, primitive("u32"), result);
+    }
+    Expr *tail = value;
+    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
+        tail->next = check_argument(c, arg, expects(type, GIVEN));
+        tail = tail->next;
+    }
+    return builtin_expr(c, n, op, type, value);
+}
+static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
     const Text name = spelling(c->syntax, at);
-    const bool drop = at->kind == T_DROP;
-    if (drop || at->kind == T_MOVE) {
-        if (read_path(c, base).kind == PATH_MODULE) {
-            return NULL;
-        }
-        if (refuse_arguments(c, n)) {
-            return failed_call(c, n);
-        }
-        Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
-        (void)arguments(c, n, 0);
-        if (value->type.kind == UNKNOWN) {
-            return drop ? make_expr(c, n, DROP, unit_type(), value) : wrong_expr(c, n, NULL);
-        }
-        const PlaceReach reach = reach_of(c, value);
-        if (drop) {
-            need_known(c, value->type, n);
-        }
-        if (drop && must_close(value->type)) {
-            check_error(
-                c, n,
-                combine(
-                    c->arena, "`", value->type.name,
-                    "` is must-close: it ends by being closed, and `.drop()` does not close it"));
-            value->type = unknown_type();
-        } else if (reach.kind == INDEXED &&
-                   (value->type.kind == SLICE_TYPE || value->type.kind == STR_TYPE)) {
-            lent_alone(c, value->node, value->type);
-            value->type = unknown_type();
-        } else if (reach.kind == INDEXED) {
-            check_error(c, value->node, "a value of an array is not ended by itself: the array is");
-            value->type = unknown_type();
-        } else if (reach.kind == BEHIND_POINTER || reach.kind == BEHIND_REFERENCE) {
-            check_error(
-                c, value->node,
-                reach.kind == BEHIND_POINTER
-                    ? "`.move()` and `.drop()` end a place, and this one is behind a pointer"
-                    : "`.move()` and `.drop()` end a place, and this one is behind a reference");
-            value->type = unknown_type();
-        } else if (cannot_take(c, value, reach)) {
-            value->type = unknown_type();
-        } else if (reach.kind == OWNED) {
-            value = make_expr(c, value->node, TAKE, value->type, value);
-        } else if (!drop) {
-            check_error(c, base, "this value is in no place, and is given away without `.move()`");
-            return wrong_expr(c, n, NULL);
-        }
-        return drop ? make_expr(c, n, DROP, unit_type(), value) : value;
-    }
-    const Node *root = base->kind == N_GENERIC ? required(base, R_BASE) : base;
-    const ItemPath path = read_path(c, root);
-    const Item *head = path.item;
-    if ((head || path.module) && !item_at_path(c->module, root, path)) {
-        return failed_call(c, n);
-    }
-    if ((head && (head->node->kind == N_FN || head->node->kind == N_EFFECT_SET)) ||
-        (base->kind == N_NAME && path.kind != PATH_BODY &&
-         equals(spelling(c->syntax, base->first), "Never"))) {
-        const char *written = copy_text(c->arena, span_text(c->syntax, span_of(base)));
-        check_error(
-            c, base,
-            combine(c->arena, "`", written,
-                    "` has nothing that is named after it, as a module, a struct, an enum, a "
-                    "trait or an effect has"));
-        return failed_call(c, n);
-    }
-    Expr *reflected = reflected_call(c, n, callee);
-    if (reflected) {
-        return reflected;
-    }
-    const Turn *turn = turn_named(c, base);
-    if (turn && turn->value.kind == INVALID_REFLECTION) {
-        return failed_call(c, n);
-    }
-    if (turn) {
-        const Type owner = reflected_type(c, base);
-        if (owner.kind != UNKNOWN) {
-            return type_method(c, n, owner, at, expect);
-        }
-    }
     const Builtin op = builtin_method(name);
-    if (head && head->node->kind == N_EFFECT) {
-        if (root != base) {
-            check_error(c, n, "this takes no generic arguments");
-            return failed_call(c, n);
-        }
-        Trait *trait = head->value.trait;
-        const char *member = token_text(c->syntax, at);
-        Function *function = named_method(trait->functions, member);
-        if (function) {
-            return call_method(c, n, function, at, (CallSite){.expect = expect});
-        }
-        Function *operation_fn = method_of(trait, member);
-        if (!operation_fn) {
-            has_no_method(c, combine(c->arena, "`", head->name, "`"), at, &(Brought){0});
-            return failed_call(c, n);
-        }
-        signature(c->checked, operation_fn);
-        note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME),
-                 token_text(c->syntax, at));
-        if (!check_visibility(c->module, at, operation_fn->module, operation_fn->node,
-                              token_of(operation_fn->node, R_NAME))) {
-            return failed_call(c, n);
-        }
-        Expr *object = effect_receiver(c, n, operation_fn);
-        if (!object) {
-            c->function->invalid = true;
-            if (operation_fn->unread_signature || !has_receiver(operation_fn)) {
-                return failed_call(c, n);
-            }
-            // What it gives is known without the implementation.
-            object = wrong_expr(c, n, NULL);
-        }
-        return invoke(c, n, operation_fn, (CallSite){.receiver = object, .expect = expect});
-    }
-    if (head && head->node->kind == N_TRAIT) {
-        Function *f = method_of(head->value.trait, token_text(c->syntax, at));
-        if (f) {
-            return call_method(c, n, f, at, (CallSite){.expect = expect, .trait = base});
-        }
-        has_no_method(c, combine(c->arena, "`", head->name, "`"), at, &(Brought){0});
-        return failed_call(c, n);
-    }
-    if (root->kind == N_NAME && equals(spelling(c->syntax, root->first), "Array")) {
-        Type array = {.kind = ARRAY_TYPE, .name = "Array"};
-        if (base->kind == N_GENERIC ||
-            !associated_item(c->checked, array, token_text(c->syntax, at))) {
-            array = read_array(c, base);
-            if (array.kind == UNKNOWN) {
-                return failed_call(c, n);
-            }
-        }
-        return type_method(c, n, array, at, expect);
-    }
-    if (path.kind == PATH_MODULE && root == base) {
-        return NULL;
-    }
-    if (head && (head->node->kind == N_STRUCT || head->node->kind == N_ENUM)) {
-        return record_method(c, n, base, head, at, expect);
-    }
-    if (type_name(head)) {
-        const Type owner = named_owner(c, head, base);
-        return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, expect);
-    }
-    if (root->kind == N_NAME) {
-        const char *id = token_text(c->syntax, root->first);
-        const Type to = path.kind == PATH_BODY ? unknown_type() : primitive(id);
-        if (to.kind != UNKNOWN && base->kind == N_GENERIC) {
-            check_error(c, base, "this takes no generic arguments");
-            return failed_call(c, n);
-        }
-        if (to.kind != UNKNOWN) {
-            return type_method(c, n, to, at, expect);
-        }
-        if (root == base && !local_binding(c, id) && !strcmp(id, "Self")) {
-            if (!c->function->owner.name) {
-                (void)type_expression(c, base);
-                return failed_call(c, n);
-            }
-            if (!record_if_any(c->function->owner) && !c->function->trait &&
-                !c->function->implementation) {
-                self_is_no_struct(c, base, c->function->owner);
-                return failed_call(c, n);
-            }
-            return type_method(c, n, c->function->owner, at, expect);
-        }
-        const Parameter *p = parameter_named(c->generics, id);
-        if (root == base && p && !local_binding(c, id) && p->node->kind == N_TYPE_PARAM) {
-            return type_method(c, n, c->generics.args[p->index].type, at, expect);
-        }
-    }
     Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
     Type type = receiver_type(value->type);
     if (type.kind == INFER_TYPE) {
@@ -880,30 +793,42 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
         value->next = failed->first;
         return wrong_expr(c, n, value);
     }
-    if (refuse_arguments(c, n)) {
+    return number_call(c, n, op, type, value);
+}
+// The call `n` of what stands after the dot of `callee`, or NULL where that is an item of a module.
+static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
+    const Node *base = required(callee, R_BASE);
+    const Token *at = token_of(callee, R_NAME);
+    if (at->kind == T_DROP || at->kind == T_MOVE) {
+        return read_path(c, base).kind == PATH_MODULE ? NULL
+                                                      : end_place(c, n, base, at->kind == T_DROP);
+    }
+    Expr *reflected = reflected_call(c, n, callee);
+    if (reflected) {
+        return reflected;
+    }
+    const BeforeDot before = before_dot(c, n, callee);
+    switch (before.kind) {
+    case MODULE_BEFORE:
+        return NULL;
+    case WRONG_BEFORE:
+        return failed_call(c, n);
+    case TYPE_BEFORE:
+        return type_method(c, n, before.type, at, expect);
+    case EFFECT_BEFORE:
+        return effect_call(c, n, before.item, at, expect);
+    case TRAIT_BEFORE: {
+        Function *f = method_of(before.item->value.trait, token_text(c->syntax, at));
+        if (f) {
+            return call_method(c, n, f, at, (CallSite){.expect = expect, .trait = base});
+        }
+        has_no_method(c, combine(c->arena, "`", before.item->name, "`"), at, &(Brought){0});
         return failed_call(c, n);
     }
-    if (!arguments(c, n, method_arity(op))) {
-        return failed_call(c, n);
+    case VALUE_BEFORE:
+        return value_call(c, n, callee, expect);
     }
-    if (op >= COUNT_ONES && op <= TRAILING_ZEROS) {
-        if (unbound_number(type)) {
-            // Nothing states the number's type here, which its statement's end tells.
-            return failed_call(c, n);
-        }
-        if (type.kind == SIGNED) {
-            type = primitive(combine(c->arena, "u", type.name + 1, ""));
-            value = builtin_expr(c, n, WRAPPING, type, value);
-        }
-        Expr *result = builtin_expr(c, n, op, type, value);
-        return type.bits == 32 ? result : builtin_expr(c, n, WRAPPING, primitive("u32"), result);
-    }
-    Expr *tail = value;
-    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
-        tail->next = check_argument(c, arg, expects(type, GIVEN));
-        tail = tail->next;
-    }
-    return builtin_expr(c, n, op, type, value);
+    abort();
 }
 static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     Expr *fn = check_as(c, callee, expects(unknown_type(), PLACE));
