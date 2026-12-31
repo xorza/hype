@@ -1159,8 +1159,8 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case SWITCH: {
         load(e, i->args[0]);
-        const SwitchCase first_arm = first_case(i);
-        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+        const Switch *branch = i->data.branch;
+        for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (arm->value) {
                 BYTES(out, "\x48\xb9");
                 little(out,
@@ -1175,7 +1175,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x0f\x84");
             relative(e, &e->blocks[arm->target->id]);
         }
-        jump(e, i->data.branch->other);
+        jump(e, branch->other);
         break;
     }
     case RET:

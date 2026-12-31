@@ -108,11 +108,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
         place(b, next);
     }
     BasicBlock *failure = fresh(b), *next = fresh(b);
-    emit(b, (Instruction){.kind = SWITCH,
-                          .at = call,
-                          .args = (Operand[1]){{.slot = holds, .type = cond->type}},
-                          .target = failure,
-                          .data.branch = &(Branch){.other = next}});
+    branch(b, (Operand){.slot = holds, .type = cond->type}, 0, failure, next);
     place(b, failure);
     Cleanup *mark = b->cleanup;
     static const char *const operators[] = {"==", "!=", "<", "<=", ">", ">="};

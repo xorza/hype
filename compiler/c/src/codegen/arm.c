@@ -683,8 +683,8 @@ static void emit(Arm *a, const Instruction *i) {
         break;
     case SWITCH: {
         arm_load(a, 0, i->args[0]);
-        const SwitchCase first_arm = first_case(i);
-        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+        const Switch *branch = i->data.branch;
+        for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             immediate(a, 1,
                       negative(i->args[0].type, arm->value) ? arm->value | ~mask_of(i->args[0].type)
                                                             : arm->value);
@@ -692,7 +692,7 @@ static void emit(Arm *a, const Instruction *i) {
             inst(a, 0x54000041);
             jump(a, arm->target);
         }
-        jump(a, i->data.branch->other);
+        jump(a, branch->other);
         break;
     }
     case ASSERT_VALUE:

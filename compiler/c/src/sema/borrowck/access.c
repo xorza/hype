@@ -350,12 +350,10 @@ static bool arrive(Visit v, Point *point) {
 }
 
 static void queue_block(Visit v, const BasicBlock *block, Point **queue, size_t *end) {
-    if (block) {
-        Point *point = v.loans->regions[block->id].points;
-        if (arrive(v, point)) {
-            assert(*end < 1 + 2 * v.loans->function->mir->block_count);
-            queue[(*end)++] = point;
-        }
+    Point *point = v.loans->regions[block->id].points;
+    if (arrive(v, point)) {
+        assert(*end < 1 + 2 * v.loans->function->mir->block_count);
+        queue[(*end)++] = point;
     }
 }
 
@@ -382,10 +380,8 @@ void check_access(Loans *loans) {
             while (check_point(&v)) {
                 const Instruction *i = v.point->instruction;
                 if (!i->next) {
-                    queue_block(v, i->target, queue, &end);
-                    queue_block(v, other_target(i), queue, &end);
-                    for (const SwitchCase *arm = more_cases(i); arm; arm = arm->next) {
-                        queue_block(v, arm->target, queue, &end);
+                    for (size_t j = 0; j < successor_count(i); ++j) {
+                        queue_block(v, successor(i, j), queue, &end);
                     }
                     break;
                 }

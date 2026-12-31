@@ -45,6 +45,9 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer);
 BasicBlock *fresh(Builder *b);
 void place(Builder *b, BasicBlock *block);
 Instruction *emit(Builder *b, Instruction value);
+void emit_switch(Builder *b, Operand key, const SwitchCase *cases, size_t count, BasicBlock *other);
+// Goes to `yes` where `key` has the value `value`, and else to `no`.
+void branch(Builder *b, Operand key, uint64_t value, BasicBlock *yes, BasicBlock *no);
 size_t local(Builder *b, Type type, const char *name);
 Operand operand(Builder *b, const Expr *e);
 Operand in_temp(Builder *b, const Expr *e);

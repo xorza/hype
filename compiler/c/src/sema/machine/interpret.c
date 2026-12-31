@@ -879,12 +879,12 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             continue;
         case SWITCH: {
             const uint64_t key = read_value(mir, stack, &i->args[0]);
-            const SwitchCase first_arm = first_case(i);
-            const SwitchCase *arm = &first_arm;
-            while (arm && arm->value != key) {
-                arm = arm->next;
+            const Switch *branch = i->data.branch;
+            size_t arm = 0;
+            while (arm < branch->count && branch->cases[arm].value != key) {
+                ++arm;
             }
-            i = (arm ? arm->target : i->data.branch->other)->first;
+            i = successor(i, arm)->first;
             continue;
         }
         case RET: {

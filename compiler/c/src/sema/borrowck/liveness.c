@@ -98,11 +98,6 @@ static void uses(Loans *loans, Region *region, const BasicBlock *b, Following *f
             (Point){.instruction = i, .destroying = region->destroying && i->kind == DESTROY};
     }
 }
-static void lead_to(Following *f, const BasicBlock *next, size_t block) {
-    if (next) {
-        add(&f->scratch, &f->before[next->id], block);
-    }
-}
 // Finds where each local is live as a block starts or ends.
 static void follow(const Loans *loans, Following *f) {
     const Mir *mir = loans->function->mir;
@@ -191,10 +186,8 @@ void liveness(Loans *loans, const Drop *drops) {
         region->destroying = b->last->kind == DESTROY && may_destroy(b->last->args[0].type) &&
                              may_drop(&drops[b->id]);
         uses(loans, region, b, &f, read, written);
-        lead_to(&f, b->last->target, b->id);
-        lead_to(&f, other_target(b->last), b->id);
-        for (const SwitchCase *arm = more_cases(b->last); arm; arm = arm->next) {
-            lead_to(&f, arm->target, b->id);
+        for (size_t j = 0; j < successor_count(b->last); ++j) {
+            add(&f.scratch, &f.before[successor(b->last, j)->id], b->id);
         }
     }
     follow(loans, &f);

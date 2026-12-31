@@ -122,11 +122,11 @@ static Samples samples_for(Arena *arena, BasicBlock *target) {
     s.upcast.data.constant = 40;
     s.copy.dest = FAR;
     s.same_text.data.op = V_EQ;
-    SwitchCase *five = NEW(arena, SwitchCase, 1);
-    *five = (SwitchCase){.value = 5, .target = target};
-    s.select.target = target;
-    s.select.data.branch = NEW(arena, Branch, 1);
-    *s.select.data.branch = (Branch){.value = 0, .more = five, .other = target};
+    SwitchCase *cases = NEW(arena, SwitchCase, 2);
+    cases[0] = (SwitchCase){.value = 0, .target = target};
+    cases[1] = (SwitchCase){.value = 5, .target = target};
+    s.select.data.branch = NEW(arena, Switch, 1);
+    *s.select.data.branch = (Switch){.cases = cases, .count = 2, .other = target};
     s.external.args[0] = constant("f64", 0);
     s.external.args[1] = constant("u32", 7);
     s.external.target = s.method.target = target;

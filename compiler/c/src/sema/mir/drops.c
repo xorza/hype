@@ -128,17 +128,15 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
         Operand arg = {.type = type};
         Instruction end = {
             .kind = DESTROY, .args = &arg, .dest = i->dest, .field = step->field, .target = after};
-        Branch branch = {0};
+        BasicBlock *drop = step->guard || step->previous ? additional(arena, extra) : out;
+        make_instruction(arena, drop, end);
         if (step->guard) {
-            BasicBlock *drop = additional(arena, extra);
-            make_instruction(arena, drop, end);
-            arg = (Operand){.type = primitive("bool"), .slot = step->guard->flag};
-            branch = (Branch){.other = drop};
-            end = (Instruction){
-                .kind = SWITCH, .args = &arg, .target = after, .data.branch = &branch};
+            const Operand held = {.type = primitive("bool"), .slot = step->guard->flag};
+            BasicBlock *test = step->previous ? additional(arena, extra) : out;
+            make_switch(arena, test, held, &(SwitchCase){.target = after}, 1, drop);
+            drop = test;
         }
-        after = step->previous ? additional(arena, extra) : out;
-        make_instruction(arena, after, end);
+        after = drop;
     }
 }
 void elaborate_drops(const Flow *flow) {

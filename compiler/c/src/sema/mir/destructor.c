@@ -26,7 +26,7 @@ static Operand temporary(Builder *b, Type type) {
     const size_t slot = add_local(b->storage, b->mir, type, NULL);
     return (Operand){.type = type, .slot = slot};
 }
-static Operand count(size_t value) {
+static Operand number(size_t value) {
     return (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = value};
 }
 // Calls `callee`, which gives `()`, with `value` lent as its `parameter`, a `&mut` or a pointer.
@@ -107,7 +107,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     if (!may_destroy(element) || (sequence.kind == ARRAY_TYPE && !array_length(sequence))) {
         return next;
     }
-    Operand limit = sequence.kind == ARRAY_TYPE ? count(array_length(sequence))
+    Operand limit = sequence.kind == ARRAY_TYPE ? number(array_length(sequence))
                                                 : temporary(b, primitive("usize"));
     const Operand index = temporary(b, primitive("usize"));
     const Operand more = temporary(b, primitive("bool"));
@@ -118,25 +118,23 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                           .dest = more.slot,
                           .args = (Operand[2]){index, limit},
                           .at = b->body});
-    Instruction *branch =
-        emit(b, (Instruction){.kind = SWITCH,
-                              .args = (Operand[1]){more},
-                              .data.branch = &(Branch){.other = next, .value = 1}});
+    // Where the element ends is known once that is written.
+    branch(b, more, 1, NULL, next);
     place(b, advance);
     emit(b, (Instruction){.kind = CALCULATE,
                           .data.op = V_ADD,
                           .dest = index.slot,
-                          .args = (Operand[2]){index, count(1)},
+                          .args = (Operand[2]){index, number(1)},
                           .at = b->body});
     jump(b, test);
     Projection *at = NEW(b->storage, Projection, 1);
     *at = (Projection){
         .kind = INDEX_PATH, .container = sequence, .start = index.slot, .parent = values.field};
-    branch->target =
+    test->last->data.branch->cases->target =
         end_part(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
     BasicBlock *first = fresh(b);
     place(b, first);
-    emit(b, (Instruction){.kind = COPY, .dest = index.slot, .args = (Operand[1]){count(0)}});
+    emit(b, (Instruction){.kind = COPY, .dest = index.slot, .args = (Operand[1]){number(0)}});
     jump(b, test);
     if (sequence.kind == SLICE_TYPE) {
         BasicBlock *read = fresh(b);
@@ -162,34 +160,25 @@ static BasicBlock *end_fields(Builder *b, Operand value, size_t start, size_t le
 }
 static BasicBlock *end_variant(Builder *b, Operand value, BasicBlock *next) {
     const Record *r = record_of(value.type);
-    Instruction end = {.kind = SWITCH, .data.branch = &(Branch){.other = next}};
-    SwitchCase **tail = &end.data.branch->more;
+    SwitchCase *cases = NEW(b->storage, SwitchCase, r->variant_count);
+    size_t count = 0;
     for (size_t j = 0; j < r->variant_count; ++j) {
         const Variant *v = &r->variants[j];
         BasicBlock *then = end_fields(b, value, v->start, v->count, next);
-        if (then == next) {
-            continue;
-        }
-        if (!end.target) {
-            end.target = then;
-            end.data.branch->value = v->index;
-        } else {
-            *tail = NEW(b->storage, SwitchCase, 1);
-            **tail = (SwitchCase){.value = v->index, .target = then};
-            tail = &(*tail)->next;
+        if (then != next) {
+            cases[count++] = (SwitchCase){.value = v->index, .target = then};
         }
     }
-    if (!end.target) {
+    if (!count) {
         return next;
     }
     BasicBlock *first = fresh(b);
     place(b, first);
-    Operand tag = temporary(b, tag_type(r));
-    end.args = &tag;
+    const Operand tag = temporary(b, tag_type(r));
     emit(b,
          (Instruction){
              .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = tag.slot, .at = b->body});
-    emit(b, end);
+    emit_switch(b, tag, cases, count, next);
     return first;
 }
 static Function *destructor(Builder *b, Type type) {

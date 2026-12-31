@@ -45,10 +45,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
                               .at = call->at,
                               .args = (Operand[2]){left, right},
                               .dest = slot});
-        emit(b, (Instruction){.kind = SWITCH,
-                              .args = (Operand[1]){{.slot = slot, .type = boolean}},
-                              .target = outcomes[i - 1],
-                              .data.branch = &(Branch){.value = 1, .other = otherwise}});
+        branch(b, (Operand){.slot = slot, .type = boolean}, 1, outcomes[i - 1], otherwise);
         otherwise = test;
     }
     return otherwise;

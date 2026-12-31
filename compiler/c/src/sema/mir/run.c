@@ -235,10 +235,7 @@ static void wait_for(Run *r, const RunFrame *run, size_t nth, const Instruction 
     poll(r, of->method_slot ? r->signature : of->callee, of->method_slot, target, over.slot);
     BasicBlock *pending = fresh(b);
     BasicBlock *done = fresh(b);
-    emit(b, (Instruction){.kind = SWITCH,
-                          .args = &over,
-                          .target = pending,
-                          .data.branch = &(Branch){.value = 0, .other = done}});
+    branch(b, over, 0, pending, done);
     place(b, pending);
     suspend(r, run, nth);
     place(b, done);
@@ -346,21 +343,13 @@ static void run_body(Run *r, const Mir *source) {
     if (run->wait_count) {
         BasicBlock *start = fresh(b);
         r->resumes = (BasicBlock **)NEW(&b->scratch, BasicBlock *, run->wait_count);
-        Branch dispatch = {.value = 1, .other = start};
-        SwitchCase **tail = &dispatch.more;
+        SwitchCase *cases = NEW(&b->scratch, SwitchCase, run->wait_count);
         for (size_t j = 0; j < run->wait_count; ++j) {
             r->resumes[j] = fresh(b);
-            if (j) {
-                *tail = NEW(b->storage, SwitchCase, 1);
-                **tail = (SwitchCase){.value = j + 1, .target = r->resumes[j]};
-                tail = &(*tail)->next;
-            }
+            cases[j] = (SwitchCase){.value = j + 1, .target = r->resumes[j]};
         }
-        Operand saved = room(r, r->frame, 0, primitive("u32"));
-        emit(b, (Instruction){.kind = SWITCH,
-                              .target = r->resumes[0],
-                              .args = &saved,
-                              .data.branch = &dispatch});
+        const Operand saved = room(r, r->frame, 0, primitive("u32"));
+        emit_switch(b, saved, cases, run->wait_count, start);
         place(b, start);
     }
     for (size_t j = 1; j <= b->function->arity; ++j) {

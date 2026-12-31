@@ -216,20 +216,14 @@ static const bool *chain_starts(Arena *scratch, const Mir *mir) {
     memset(starts, 0, mir->block_count * sizeof(bool));
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         const Instruction *end = b->last;
-        if (end->target == b->next && end->kind != SWITCH) {
+        if (end->target && end->target == b->next) {
             continue;
         }
         if (b->next) {
             starts[b->next->id] = true;
         }
-        if (end->target) {
-            starts[end->target->id] = true;
-        }
-        if (other_target(end)) {
-            starts[other_target(end)->id] = true;
-        }
-        for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-            starts[arm->target->id] = true;
+        for (size_t j = 0; j < successor_count(end); ++j) {
+            starts[successor(end, j)->id] = true;
         }
     }
     return starts;
@@ -258,14 +252,8 @@ static void enqueue_edge(Work *work, Edge edge) {
 }
 static void successors(Work *work, Edge edge) {
     const Instruction *end = edge.block->last;
-    if (end->target) {
-        enqueue_edge(work, (Edge){.block = end->target, .moved = edge.moved});
-    }
-    if (other_target(end)) {
-        enqueue_edge(work, (Edge){.block = other_target(end), .moved = edge.moved});
-    }
-    for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-        enqueue_edge(work, (Edge){.block = arm->target, .moved = edge.moved});
+    for (size_t j = 0; j < successor_count(end); ++j) {
+        enqueue_edge(work, (Edge){.block = successor(end, j), .moved = edge.moved});
     }
 }
 // The two possible states of a path each reach a block at most once.

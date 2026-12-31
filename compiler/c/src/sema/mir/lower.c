@@ -48,6 +48,15 @@ Instruction *emit(Builder *b, Instruction value) {
     }
     return i;
 }
+void emit_switch(Builder *b, Operand key, const SwitchCase *cases, size_t count,
+                 BasicBlock *other) {
+    assert(b->block);
+    make_switch(b->storage, b->block, key, cases, count, other);
+    b->block = NULL;
+}
+void branch(Builder *b, Operand key, uint64_t value, BasicBlock *yes, BasicBlock *no) {
+    emit_switch(b, key, &(SwitchCase){.value = value, .target = yes}, 1, no);
+}
 void jump(Builder *b, BasicBlock *to) {
     emit(b, (Instruction){.kind = GOTO, .target = to});
 }
@@ -494,10 +503,7 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
     BasicBlock *yes = fresh(b);
     Cleanup *temps = b->cleanup;
     BasicBlock *clean = temps != outer ? fresh(b) : no;
-    emit(b, (Instruction){.kind = SWITCH,
-                          .args = (Operand[1]){value},
-                          .target = clean,
-                          .data.branch = &(Branch){.other = yes}});
+    branch(b, value, 0, clean, yes);
     if (clean != no) {
         place(b, clean);
         unwind(b, outer, test);
@@ -508,7 +514,7 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
     unwind(b, mark, test);
 }
 
-static void branch(Builder *b, const Expr *expr, size_t dest) {
+static void lower_if(Builder *b, const Expr *expr, size_t dest) {
     const Expr *test = expr->first, *then = test->next, *otherwise = then->next;
     BasicBlock *no = fresh(b);
     Cleanup *mark = b->cleanup;
@@ -611,10 +617,8 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         }
         unwind(b, mark, lhs);
         BasicBlock *right = fresh(b), *end = fresh(b);
-        emit(b, (Instruction){.kind = SWITCH,
-                              .args = (Operand[1]){{.type = expr->type, .slot = dest}},
-                              .target = op == V_AND ? end : right,
-                              .data.branch = &(Branch){.other = op == V_OR ? end : right}});
+        branch(b, (Operand){.type = expr->type, .slot = dest}, 0, op == V_AND ? end : right,
+               op == V_AND ? right : end);
         place(b, right);
         into(b, rhs, dest);
         unwind(b, mark, rhs);
@@ -735,40 +739,24 @@ static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     b->saw_choice = true;
-    BasicBlock *start = fresh(b);
-    Instruction select = {.kind = SWITCH,
-                          .at = expr,
-                          .args = (Operand[1]){{.type = primitive("usize"),
-                                                .slot = SIZE_MAX,
-                                                .value = expr->value.chosen}},
-                          .data.branch = &(Branch){.other = start}};
-    SwitchCase **tail = &select.data.branch->more;
     size_t count = 0;
     for (const Expr *e = first->next; e; e = e->next) {
-        BasicBlock *arm = fresh(b);
         ++count;
-        if (!select.target) {
-            select.target = arm;
-            select.data.branch->value = count;
-        } else {
-            *tail = NEW(b->storage, SwitchCase, 1);
-            **tail = (SwitchCase){.value = count, .target = arm};
-            tail = &(*tail)->next;
-        }
     }
-    emit(b, select);
+    BasicBlock *start = fresh(b);
+    SwitchCase *cases = NEW(&b->scratch, SwitchCase, count);
+    for (size_t i = 0; i < count; ++i) {
+        cases[i] = (SwitchCase){.value = i + 1, .target = fresh(b)};
+    }
+    const Operand chosen = {
+        .type = primitive("usize"), .slot = SIZE_MAX, .value = expr->value.chosen};
+    emit_switch(b, chosen, cases, count, start);
     BasicBlock *join = fresh(b);
-    const SwitchCase first_arm = first_case(&select);
-    const SwitchCase *arm = &first_arm;
-    BasicBlock *block = start;
-    for (const Expr *e = first; e; e = e->next) {
-        place(b, block);
-        chosen_value(b, e, dest);
+    const Expr *value = first;
+    for (size_t i = 0; i <= count; ++i, value = value->next) {
+        place(b, i ? cases[i - 1].target : start);
+        chosen_value(b, value, dest);
         jump(b, join);
-        if (arm) {
-            block = arm->target;
-            arm = arm->next;
-        }
     }
     place(b, join);
 }
@@ -1112,7 +1100,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         write_unit(b, expr, dest);
         break;
     case IF:
-        branch(b, expr, dest);
+        lower_if(b, expr, dest);
         if (!arg->next->next) {
             write_unit(b, expr, dest);
         }
@@ -1164,24 +1152,21 @@ void lower(Checked *checked, Function *first) {
         }
     }
 }
-static void reach(BasicBlock **work, size_t *count, BasicBlock *block) {
-    if (block && block->id != SIZE_MAX) {
-        block->id = SIZE_MAX;
-        work[(*count)++] = block;
-    }
-}
 // Locals keep their declaration numbers even where a path to the end of a scope is dead.
 static void keep_reached(Builder *b) {
     Mir *mir = b->mir;
     BasicBlock **work = (BasicBlock **)NEW(&b->scratch, BasicBlock *, mir->block_count);
-    size_t count = 0;
-    reach(work, &count, mir->blocks);
+    size_t count = 1;
+    *work = mir->blocks;
+    mir->blocks->id = SIZE_MAX;
     for (size_t j = 0; j < count; ++j) {
         const Instruction *end = work[j]->last;
-        reach(work, &count, end->target);
-        reach(work, &count, other_target(end));
-        for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-            reach(work, &count, arm->target);
+        for (size_t n = 0; n < successor_count(end); ++n) {
+            BasicBlock *next = successor(end, n);
+            if (next->id != SIZE_MAX) {
+                next->id = SIZE_MAX;
+                work[count++] = next;
+            }
         }
     }
     BasicBlock *block = mir->blocks;

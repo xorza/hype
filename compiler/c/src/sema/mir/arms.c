@@ -129,10 +129,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             bits = p->value.bits;
         }
         BasicBlock *next = fresh(b);
-        emit(b, (Instruction){.kind = SWITCH,
-                              .args = (Operand[1]){key},
-                              .target = next,
-                              .data.branch = &(Branch){.value = bits, .other = fail}});
+        branch(b, key, bits, next, fail);
         place(b, next);
     }
     if (shape->fields) {

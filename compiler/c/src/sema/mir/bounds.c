@@ -52,10 +52,7 @@ static void check_edge(Builder *b, const Expr *at, Operand base, Operand pos, Op
     Operand valid = temp(b, primitive("bool"));
     binary(b, done, V_EQ, pos, length, at);
     BasicBlock *inside = fresh(b), *next = fresh(b);
-    emit(b, (Instruction){.kind = SWITCH,
-                          .args = (Operand[1]){done},
-                          .target = next,
-                          .data.branch = &(Branch){.value = 1, .other = inside}});
+    branch(b, done, 1, next, inside);
     place(b, inside);
     Operand value = part(b, base, pos.slot, SIZE_MAX, at);
     value.type = byte;

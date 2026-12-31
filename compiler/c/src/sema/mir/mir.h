@@ -10,7 +10,6 @@ typedef struct Projection Projection;
 typedef struct Local Local;
 typedef struct Instruction Instruction;
 typedef struct BasicBlock BasicBlock;
-typedef struct SwitchCase SwitchCase;
 typedef struct Mir Mir;
 
 struct Projection {
@@ -84,20 +83,20 @@ typedef enum {
     FINISH_PANIC,
     CHAR_EDGE
 } Trap;
-struct SwitchCase {
+typedef struct {
     uint64_t value;
     BasicBlock *target;
-    SwitchCase *next;
-};
+} SwitchCase;
+// To the case whose value the operand has, and else to `other`.
+typedef struct {
+    SwitchCase *cases;
+    size_t count;
+    BasicBlock *other;
+} Switch;
 typedef struct {
     Function *callee;
     size_t arity, method_slot;
 } Invocation;
-typedef struct {
-    uint64_t value;
-    SwitchCase *more;
-    BasicBlock *other;
-} Branch;
 struct Instruction {
     InstructionKind kind;
     // An ADDRESS a match holds its subject by keeps the path to it unchanged.
@@ -111,7 +110,7 @@ struct Instruction {
     union {
         Tag op;
         Invocation *call;
-        Branch *branch;
+        Switch *branch;
         size_t constant;
         const VTable *table;
         Trap trap;
@@ -123,13 +122,9 @@ static inline bool calls_address(const Instruction *i) {
 static inline bool indirect_call(const Instruction *i) {
     return i->data.call->method_slot || calls_address(i);
 }
-static inline BasicBlock *other_target(const Instruction *i) {
-    return i->kind == SWITCH ? i->data.branch->other : NULL;
-}
-static inline const SwitchCase *more_cases(const Instruction *i) {
-    return i->kind == SWITCH ? i->data.branch->more : NULL;
-}
-SwitchCase first_case(const Instruction *i);
+// Each block that the end of one may go on to, of a `SWITCH` its cases' and then the other one.
+size_t successor_count(const Instruction *end);
+BasicBlock *successor(const Instruction *end, size_t nth);
 struct BasicBlock {
     size_t id;
     Instruction *first, *last;
@@ -161,6 +156,9 @@ size_t input_count(const Instruction *i);
 size_t operand_count(const Instruction *i);
 Instruction *copy_instruction(Arena *arena, const Instruction *source);
 Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
+// Ends `block` by going to a case whose value `key` has, and else to `other`.
+Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
+                         size_t count, BasicBlock *other);
 size_t layout_value(const Instruction *i);
 typedef struct {
     enum { FIXED_LAYOUT, SLICE_SIZE, TABLE_LAYOUT } kind;

@@ -122,8 +122,11 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
         i->target = &in->blocks[i->target->id];
     }
     if (i->kind == SWITCH) {
-        i->data.branch->other = &in->blocks[i->data.branch->other->id];
-        assert(!i->data.branch->more);
+        Switch *branch = i->data.branch;
+        branch->other = &in->blocks[branch->other->id];
+        for (size_t j = 0; j < branch->count; ++j) {
+            branch->cases[j].target = &in->blocks[branch->cases[j].target->id];
+        }
     }
     return i;
 }

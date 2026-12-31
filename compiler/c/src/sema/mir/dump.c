@@ -351,8 +351,8 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         write_string(out, "switch ");
         value(out, i->args[0]);
         write_string(out, " [");
-        const SwitchCase first_arm = first_case(i);
-        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+        const Switch *branch = i->data.branch;
+        for (const SwitchCase *arm = branch->cases; arm < branch->cases + branch->count; ++arm) {
             if (i->args[0].type.kind == SIGNED) {
                 show_literal(out, i->args[0].type, arm->value);
             } else {
@@ -363,7 +363,7 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
             write_string(out, ", ");
         }
         write_string(out, "else: ");
-        label(out, i->data.branch->other);
+        label(out, branch->other);
         write_string(out, "]");
         break;
     }

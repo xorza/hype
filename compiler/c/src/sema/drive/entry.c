@@ -85,14 +85,11 @@ static void lend(Builder *b, Operand value, Operand dest) {
 }
 static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
     const Record *r = record_of(result.type);
-    Operand tag = temporary(b, tag_type(r));
+    const Operand tag = temporary(b, tag_type(r));
     emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){result}, .dest = tag.slot});
     BasicBlock *ok = fresh(b);
     BasicBlock *err = fresh(b);
-    emit(b, (Instruction){.kind = SWITCH,
-                          .args = (Operand[1]){tag},
-                          .target = ok,
-                          .data.branch = &(Branch){.other = err}});
+    branch(b, tag, 0, ok, err);
     place(b, ok);
     success(b, dest, project(b->storage, result, &r->members[0]));
     place(b, err);
@@ -147,13 +144,6 @@ static Operand moved_temporary(Builder *b, Type type) {
     Operand value = temporary(b, type);
     value.moving = true;
     return value;
-}
-
-static void branch(Builder *b, Operand arg, uint64_t value, BasicBlock *yes, BasicBlock *no) {
-    emit(b, (Instruction){.kind = SWITCH,
-                          .args = &arg,
-                          .target = yes,
-                          .data.branch = &(Branch){.value = value, .other = no}});
 }
 
 static Function *start_cases(Checked *checked, Function *entry, Function *once) {

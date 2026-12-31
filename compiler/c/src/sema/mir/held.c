@@ -123,9 +123,6 @@ static Step effects(const Spot *locals, size_t first, const Instruction *i) {
 
 static void join(Flow *flows, const BasicBlock *to, uint64_t written, uint64_t *live,
                  bool *changed) {
-    if (!to) {
-        return;
-    }
     Flow *dest = &flows[to->id];
     *live |= dest->live;
     if (written & ~dest->written) {
@@ -147,20 +144,16 @@ static void solve(Flow *flows, size_t count) {
             }
             const Instruction *last = f->block->last;
             uint64_t unused = 0;
-            join(flows, last->target, written, &unused, &changed);
-            join(flows, other_target(last), written, &unused, &changed);
-            for (const SwitchCase *a = more_cases(last); a; a = a->next) {
-                join(flows, a->target, written, &unused, &changed);
+            for (size_t n = 0; n < successor_count(last); ++n) {
+                join(flows, successor(last, n), written, &unused, &changed);
             }
         }
         for (size_t j = count; j > 0; --j) {
             Flow *f = &flows[j - 1];
             const Instruction *last = f->block->last;
             uint64_t live = 0;
-            join(flows, last->target, 0, &live, &changed);
-            join(flows, other_target(last), 0, &live, &changed);
-            for (const SwitchCase *a = more_cases(last); a; a = a->next) {
-                join(flows, a->target, 0, &live, &changed);
+            for (size_t n = 0; n < successor_count(last); ++n) {
+                join(flows, successor(last, n), 0, &live, &changed);
             }
             for (const Step *s = f->end; s != f->first;) {
                 --s;

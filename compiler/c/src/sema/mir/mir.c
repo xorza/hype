@@ -14,10 +14,16 @@
 #include <assert.h>
 #include <string.h>
 
-SwitchCase first_case(const Instruction *i) {
-    assert(i->kind == SWITCH);
-    return (SwitchCase){
-        .value = i->data.branch->value, .target = i->target, .next = i->data.branch->more};
+size_t successor_count(const Instruction *end) {
+    return end->kind == SWITCH ? end->data.branch->count + 1 : end->target ? 1 : 0;
+}
+BasicBlock *successor(const Instruction *end, size_t nth) {
+    assert(nth < successor_count(end));
+    if (end->kind != SWITCH) {
+        return end->target;
+    }
+    const Switch *branch = end->data.branch;
+    return nth < branch->count ? branch->cases[nth].target : branch->other;
 }
 Operand pointed_to(Arena *arena, Operand base) {
     assert(element_if_any(base.type));
@@ -160,8 +166,11 @@ Instruction *copy_instruction(Arena *arena, const Instruction *source) {
         i->data.call = NEW(arena, Invocation, 1);
         *i->data.call = *source->data.call;
     } else if (i->kind == SWITCH) {
-        i->data.branch = NEW(arena, Branch, 1);
-        *i->data.branch = *source->data.branch;
+        const Switch *of = source->data.branch;
+        i->data.branch = NEW(arena, Switch, 1);
+        *i->data.branch = *of;
+        i->data.branch->cases = NEW(arena, SwitchCase, of->count);
+        memcpy(i->data.branch->cases, of->cases, of->count * sizeof(SwitchCase));
     }
     return i;
 }
@@ -175,6 +184,14 @@ Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value
     }
     append_instruction(block, i);
     return i;
+}
+Instruction *make_switch(Arena *arena, BasicBlock *block, Operand key, const SwitchCase *cases,
+                         size_t count, BasicBlock *other) {
+    assert(count);
+    Switch branch = {.cases = NEW(arena, SwitchCase, count), .count = count, .other = other};
+    memcpy(branch.cases, cases, count * sizeof(SwitchCase));
+    return make_instruction(arena, block,
+                            (Instruction){.kind = SWITCH, .args = &key, .data.branch = &branch});
 }
 
 Type written_type(const Instruction *i) {
