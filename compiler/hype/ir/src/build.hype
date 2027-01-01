@@ -14,7 +14,7 @@ use core.iter.DoubleEndedIterator
 use core.mem.replace
 use error.Unbuilt
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
-use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId, is_fill}
 use leaves.Leaves
 use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
@@ -943,7 +943,7 @@ impl Building {
         }
     }
 
-    /// Writes the array `ty` of copies of a value: each apart where the array is values, and else
+    /// Writes the array `ty` of copies of a value: each apart where the array is values, a scalar by a fill, and else
     /// the first, then what is written copied after itself, twice as much each time.
     fn repeat(self: &mut Self, place: Place, ty: TyId, value: Operand) -> Result<(), OutOfMemory> {
         let size = known_layout(self.program, ty).size
@@ -957,6 +957,19 @@ impl Building {
                 self.write(place, nth * stride, elem, value)?
             }
             return
+        }
+        if self.by.leaves.of(self.program, elem)? is Some(leaves) && leaves.len() == 1 {
+            let access = self.by.leaves.list[leaves.start()].access
+            if access.bytes() == stride && is_fill(access, size) {
+                let start = self.by.values.len()
+                self.read(value, leaves)?
+                let value = self.by.values[start]
+                self.by.values.truncate(start)
+                let whole = self.place(place)?
+                let to = self.pointer(whole)?
+                self.push(.Fill(access:, to:, value:, size:), .Nothing)?.drop()
+                return
+            }
         }
         self.write(place, 0, elem, value)?
         let whole = self.place(place)?

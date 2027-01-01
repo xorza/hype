@@ -5,7 +5,7 @@
 use collections.id.Id
 use core.cmp.min
 use function.{Function, Slot}
-use inst.{Access, Address, Inst, Op, Scaled, ValueId}
+use inst.{Access, Address, Inst, Op, Scaled, ValueId, is_fill}
 use leaves.LEAVES_MAX
 
 pub struct Memory {
@@ -27,6 +27,16 @@ pub comptime NOTHING: Cells = Cells(last: None, count: 0)
 @derive(Copy)
 struct Cell { at: Address, has: Has, next: Option<usize> }
 
+impl Cell {
+    /// How many bytes past its own first one an address of the same base is, where it is not before that.
+    fn past(self: Self, at: Address) -> Option<u64> {
+        if self.at.base != at.base || self.at.index != at.index {
+            return None
+        }
+        return u64.checked_from(i64.from(at.offset) - i64.from(self.at.offset))
+    }
+}
+
 /// What is at an address.
 @derive(Copy, Eq)
 enum Has {
@@ -36,6 +46,8 @@ enum Has {
     Copied(from: Address, size: u64),
     /// Nothing that is of use.
     Fresh(size: u64),
+    /// What a store by the access wrote, again and again.
+    Filled(access: Access, value: ValueId, size: u64),
 }
 
 /// Some of the bytes that a copy is made of, `offset` bytes into it.
@@ -44,6 +56,7 @@ pub enum Part {
     Value(offset: i32, access: Access, value: ValueId),
     Copied(offset: i32, from: Address, size: u64),
     Fresh(offset: i32, size: u64),
+    Filled(offset: i32, access: Access, value: ValueId, size: u64),
 }
 
 /// The most values and copies that a copy is written as: as many as a value is taken apart into.
@@ -101,6 +114,13 @@ impl Memory {
             while next is Some(nth) {
                 let cell = self.cells[nth]
                 next = cell.next
+                if cell.has is .Filled(access: held, value:, size:) &&
+                        held == access &&
+                        cell.past(at) is Some(past) &&
+                        past < size &&
+                        past % access.bytes() == 0 {
+                    return .Value(value)
+                }
                 if cell.at == at && cell.has is .Value(access: held, value:) {
                     if held == access {
                         return .Value(value)
@@ -149,16 +169,13 @@ impl Memory {
             next = cell.next
             let (from:, whole:) = match cell.has {
                 .Copied(from:, size: whole) => (from:, whole:),
-                .Value(..) | .Fresh(..) => continue,
+                .Value(..) | .Fresh(..) | .Filled(..) => continue,
             }
-            if cell.at.base != at.base || cell.at.index != at.index || at.offset < cell.at.offset {
+            let past = cell.past(at) else { continue }
+            if past + size > whole {
                 continue
             }
-            let past = i64.from(at.offset) - i64.from(cell.at.offset)
-            if u64.from(past) + size > whole {
-                continue
-            }
-            let offset = i32.checked_from(i64.from(from.offset) + past) else { continue }
+            let offset = i32.checked_from(i64.from(from.offset) + i64.from(past)) else { continue }
             return Some(Address(base: from.base, index: from.index, offset:))
         }
         return None
@@ -190,6 +207,17 @@ impl Memory {
         self.add(at, .Fresh(size))?
     }
 
+    /// Says that a load by the access gives the value anywhere in these bytes from now on, once they were written.
+    pub fn learn_filled(
+        self: &mut Self,
+        at: Address,
+        access: Access,
+        value: ValueId,
+        size: u64,
+    ) -> Result<(), OutOfMemory> {
+        self.add(at, .Filled(access:, value:, size:))?
+    }
+
     /// Adds what the bytes at `from` are made of to `parts`, for a copy of them to `written`: whether that is
     /// known of each, and is few values and copies. Where it is not, some may have been added.
     pub fn parts(
@@ -216,7 +244,7 @@ impl Memory {
                     }
                     size
                 },
-                .Fresh(size:, ..) => size,
+                .Fresh(size:, ..) | .Filled(size:, ..) => size,
             }
             if !(part is .Fresh(..)) {
                 if count == PARTS_MAX {
@@ -233,21 +261,15 @@ impl Memory {
     /// What is known of the bytes from the one `done` after `from` on, of `size` in all.
     fn part(self: &Self, from: Address, done: u64, size: u64) -> Option<Part> {
         let offset = i32.checked_from(done)?
-        let start = i64.from(from.offset) + i64.from(offset)
+        mut start = from
+        start.offset = i32.checked_from(i64.from(from.offset) + i64.from(offset))?
         mut found: Option<Part> = None
         mut next = self.now.last
         // The cells of one list.
         while next is Some(nth) {
             let cell = self.cells[nth]
             next = cell.next
-            if cell.at.base != from.base || cell.at.index != from.index {
-                continue
-            }
-            let past = start - i64.from(cell.at.offset)
-            if past < 0 {
-                continue
-            }
-            let past = u64.from(past)
+            let past = cell.past(start) else { continue }
             match cell.has {
                 .Value(access:, value:) => if past == 0 && access.bytes() <= size - done {
                     return Some(.Value(offset:, access:, value:))
@@ -261,6 +283,12 @@ impl Memory {
                 },
                 .Fresh(whole) if past < whole && found is None =>
                     found = Some(.Fresh(offset:, size: min(whole - past, size - done))),
+                .Filled(access:, value:, size: whole) if past < whole && found is None => {
+                    let size = min(whole - past, size - done)
+                    if past % access.bytes() == 0 && is_fill(access, size) {
+                        found = Some(.Filled(offset:, access:, value:, size:))
+                    }
+                },
                 _ => { },
             }
         }
@@ -291,12 +319,12 @@ impl Memory {
             next = cell.next
             let whole = match cell.has {
                 .Value(access:, ..) => access.bytes(),
-                .Copied(size:, ..) | .Fresh(size) => size,
+                .Copied(size:, ..) | .Fresh(size) | .Filled(size:, ..) => size,
             }
             let is_source_kept = match cell.has {
                 .Copied(from:, size:) =>
                     is_kept(function, params, written, Written(to: from, size:)),
-                .Value(..) | .Fresh(..) => true,
+                .Value(..) | .Fresh(..) | .Filled(..) => true,
             }
             if is_source_kept &&
                     is_kept(function, params, written, Written(to: cell.at, size: whole)) {
@@ -346,6 +374,12 @@ impl Memory {
                 Has.Copied(from:, size:)
             },
             .Fresh(..) => .Fresh(size),
+            .Filled(access:, value:, ..) => {
+                if past % i64.from(access.bytes()) != 0 || !is_fill(access, size) {
+                    return
+                }
+                Has.Filled(access:, value:, size:)
+            },
             .Value(..) => return,
         }
         self.kept.push(cell)?

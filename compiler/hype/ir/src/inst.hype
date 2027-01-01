@@ -115,6 +115,8 @@ export enum Op {
     Store(access: Access, to: Address, value: ValueId),
     /// Copies bytes between two addresses, which are equal or whose bytes are apart.
     Copy(to: ValueId, from: ValueId, size: u64),
+    /// Stores a scalar again and again from an address on, over `size` bytes, as [`is_fill`] has it.
+    Fill(access: Access, to: ValueId, value: ValueId, size: u64),
     /// What is in these bytes is of no use any more, as where a local begins: it writes no code. Whoever reads
     /// them before they are written may read anything.
     Fresh(at: ValueId, size: u64),
@@ -206,6 +208,12 @@ export enum Access {
     V64,
     V128,
     V256,
+}
+
+/// Whether so many bytes may be filled by stores of an access: whole scalars, and more than one register holds, as what has
+/// fewer bytes is stored or copied.
+export fn is_fill(access: Access, size: u64) -> bool {
+    !access.class().is_vector() && size > Access.Word.bytes() && size % access.bytes() == 0
 }
 
 /// A scalar or a vector of a value, and where it is in it.
@@ -687,6 +695,7 @@ impl Op {
             },
             .MulWide(lhs:, rhs:) | .MulHigh(lhs:, rhs:) => Operands.two(lhs, rhs),
             .Copy(to:, from:, ..) => Operands.two(to, from),
+            .Fill(to:, value:, ..) => Operands.two(to, value),
             .AtomicStore(at:, value:) | .AtomicSwap(at:, new: value) => Operands.two(at, value),
             .AtomicCompareSwap(at:, old:, new:) => Operands.three(at, old, new),
             .Call(callee:, args:) => {
@@ -744,6 +753,8 @@ impl Op {
             .Load(access:, from:) => .Load(access:, from: from.by(now)?),
             .Store(access:, to:, value:) => .Store(access:, to: to.by(now)?, value: now(value)?),
             .Copy(to:, from:, size:) => .Copy(to: now(to)?, from: now(from)?, size:),
+            .Fill(access:, to:, value:, size:) =>
+                .Fill(access:, to: now(to)?, value: now(value)?, size:),
             .Fresh(at:, size:) => .Fresh(at: now(at)?, size:),
             .MulWide(lhs:, rhs:) => .MulWide(lhs: now(lhs)?, rhs: now(rhs)?),
             .MulHigh(lhs:, rhs:) => .MulHigh(lhs: now(lhs)?, rhs: now(rhs)?),
@@ -828,6 +839,7 @@ test "mapping reads the operands in the same order as listing them" fn(heap: Hea
         (op: .Store(access: .U32, to: Address.of(a), value: b), own: two, listed: NO_RUN),
         (op: .Store(access: .U32, to: past, value: c), own: three, listed: NO_RUN),
         (op: .Copy(to: a, from: b, size: 8), own: two, listed: NO_RUN),
+        (op: .Fill(access: .U8, to: a, value: b, size: 9), own: two, listed: NO_RUN),
         (op: .Fresh(at: a, size: 8), own: one, listed: NO_RUN),
         (op: .Hidden(a), own: one, listed: NO_RUN),
         (op: .EvenTiming(is_on: a, by: .Asked), own: one, listed: NO_RUN),

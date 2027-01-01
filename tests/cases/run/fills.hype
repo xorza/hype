@@ -1,0 +1,383 @@
+//- package.hon
+Package(
+    name: "corpus.fills",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// An array of more than 8 scalars is filled by one instruction, whose last store may lie over the one before it: nothing
+// beside the array changes, whatever the size.
+use std.out.Out
+
+struct Row<T, N: usize> { before: T, cells: Array<T, N>, after: T }
+
+@cold
+fn fill<T: Copy, N: usize>(to: &mut Array<T, N>, value: T) {
+    *to = Array.filled(value)
+}
+
+@cold
+fn is_filled<T: Copy + Eq, N: usize>(value: T, other: T) -> bool {
+    mut row = Row(before: other, cells: Array<T, N>.filled(other), after: other)
+    fill(&mut row.cells, value)
+    row.before == other && row.after == other && row.cells.as_slice().iter().all(|it| *it == value)
+}
+
+fn bytes() -> bool {
+    is_filled<u8, 9>(0xa5, 0x3c) &&
+        is_filled<u8, 10>(0xa5, 0x3c) &&
+        is_filled<u8, 11>(0xa5, 0x3c) &&
+        is_filled<u8, 12>(0xa5, 0x3c) &&
+        is_filled<u8, 13>(0xa5, 0x3c) &&
+        is_filled<u8, 14>(0xa5, 0x3c) &&
+        is_filled<u8, 15>(0xa5, 0x3c) &&
+        is_filled<u8, 16>(0xa5, 0x3c) &&
+        is_filled<u8, 17>(0xa5, 0x3c) &&
+        is_filled<u8, 18>(0xa5, 0x3c) &&
+        is_filled<u8, 19>(0xa5, 0x3c) &&
+        is_filled<u8, 20>(0xa5, 0x3c) &&
+        is_filled<u8, 21>(0xa5, 0x3c) &&
+        is_filled<u8, 22>(0xa5, 0x3c) &&
+        is_filled<u8, 23>(0xa5, 0x3c) &&
+        is_filled<u8, 24>(0xa5, 0x3c) &&
+        is_filled<u8, 25>(0xa5, 0x3c) &&
+        is_filled<u8, 26>(0xa5, 0x3c) &&
+        is_filled<u8, 27>(0xa5, 0x3c) &&
+        is_filled<u8, 28>(0xa5, 0x3c) &&
+        is_filled<u8, 29>(0xa5, 0x3c) &&
+        is_filled<u8, 30>(0xa5, 0x3c) &&
+        is_filled<u8, 31>(0xa5, 0x3c) &&
+        is_filled<u8, 32>(0xa5, 0x3c) &&
+        is_filled<u8, 33>(0xa5, 0x3c) &&
+        is_filled<u8, 34>(0xa5, 0x3c) &&
+        is_filled<u8, 35>(0xa5, 0x3c) &&
+        is_filled<u8, 36>(0xa5, 0x3c) &&
+        is_filled<u8, 37>(0xa5, 0x3c) &&
+        is_filled<u8, 38>(0xa5, 0x3c) &&
+        is_filled<u8, 39>(0xa5, 0x3c) &&
+        is_filled<u8, 40>(0xa5, 0x3c) &&
+        is_filled<u8, 41>(0xa5, 0x3c) &&
+        is_filled<u8, 42>(0xa5, 0x3c) &&
+        is_filled<u8, 43>(0xa5, 0x3c) &&
+        is_filled<u8, 44>(0xa5, 0x3c) &&
+        is_filled<u8, 45>(0xa5, 0x3c) &&
+        is_filled<u8, 46>(0xa5, 0x3c) &&
+        is_filled<u8, 47>(0xa5, 0x3c) &&
+        is_filled<u8, 48>(0xa5, 0x3c) &&
+        is_filled<u8, 49>(0xa5, 0x3c) &&
+        is_filled<u8, 50>(0xa5, 0x3c) &&
+        is_filled<u8, 51>(0xa5, 0x3c) &&
+        is_filled<u8, 52>(0xa5, 0x3c) &&
+        is_filled<u8, 53>(0xa5, 0x3c) &&
+        is_filled<u8, 54>(0xa5, 0x3c) &&
+        is_filled<u8, 55>(0xa5, 0x3c) &&
+        is_filled<u8, 56>(0xa5, 0x3c) &&
+        is_filled<u8, 57>(0xa5, 0x3c) &&
+        is_filled<u8, 58>(0xa5, 0x3c) &&
+        is_filled<u8, 59>(0xa5, 0x3c) &&
+        is_filled<u8, 60>(0xa5, 0x3c) &&
+        is_filled<u8, 61>(0xa5, 0x3c) &&
+        is_filled<u8, 62>(0xa5, 0x3c) &&
+        is_filled<u8, 63>(0xa5, 0x3c) &&
+        is_filled<u8, 64>(0xa5, 0x3c) &&
+        is_filled<u8, 65>(0xa5, 0x3c) &&
+        is_filled<u8, 66>(0xa5, 0x3c) &&
+        is_filled<u8, 67>(0xa5, 0x3c) &&
+        is_filled<u8, 68>(0xa5, 0x3c) &&
+        is_filled<u8, 69>(0xa5, 0x3c) &&
+        is_filled<u8, 95>(0xa5, 0x3c) &&
+        is_filled<u8, 96>(0xa5, 0x3c) &&
+        is_filled<u8, 97>(0xa5, 0x3c) &&
+        is_filled<u8, 127>(0xa5, 0x3c) &&
+        is_filled<u8, 128>(0xa5, 0x3c) &&
+        is_filled<u8, 129>(0xa5, 0x3c) &&
+        is_filled<u8, 130>(0xa5, 0x3c) &&
+        is_filled<u8, 143>(0xa5, 0x3c) &&
+        is_filled<u8, 144>(0xa5, 0x3c) &&
+        is_filled<u8, 145>(0xa5, 0x3c) &&
+        is_filled<u8, 159>(0xa5, 0x3c) &&
+        is_filled<u8, 160>(0xa5, 0x3c) &&
+        is_filled<u8, 161>(0xa5, 0x3c) &&
+        is_filled<u8, 191>(0xa5, 0x3c) &&
+        is_filled<u8, 192>(0xa5, 0x3c) &&
+        is_filled<u8, 255>(0xa5, 0x3c) &&
+        is_filled<u8, 256>(0xa5, 0x3c) &&
+        is_filled<u8, 257>(0xa5, 0x3c) &&
+        is_filled<u8, 258>(0xa5, 0x3c) &&
+        is_filled<u8, 271>(0xa5, 0x3c) &&
+        is_filled<u8, 287>(0xa5, 0x3c) &&
+        is_filled<u8, 288>(0xa5, 0x3c) &&
+        is_filled<u8, 289>(0xa5, 0x3c) &&
+        is_filled<u8, 300>(0xa5, 0x3c)
+}
+
+fn halves() -> bool {
+    is_filled<u16, 5>(0xa51b, 0x3c42) &&
+        is_filled<u16, 6>(0xa51b, 0x3c42) &&
+        is_filled<u16, 7>(0xa51b, 0x3c42) &&
+        is_filled<u16, 8>(0xa51b, 0x3c42) &&
+        is_filled<u16, 9>(0xa51b, 0x3c42) &&
+        is_filled<u16, 15>(0xa51b, 0x3c42) &&
+        is_filled<u16, 16>(0xa51b, 0x3c42) &&
+        is_filled<u16, 17>(0xa51b, 0x3c42) &&
+        is_filled<u16, 31>(0xa51b, 0x3c42) &&
+        is_filled<u16, 32>(0xa51b, 0x3c42) &&
+        is_filled<u16, 33>(0xa51b, 0x3c42) &&
+        is_filled<u16, 63>(0xa51b, 0x3c42) &&
+        is_filled<u16, 64>(0xa51b, 0x3c42) &&
+        is_filled<u16, 65>(0xa51b, 0x3c42) &&
+        is_filled<u16, 71>(0xa51b, 0x3c42) &&
+        is_filled<u16, 72>(0xa51b, 0x3c42) &&
+        is_filled<u16, 73>(0xa51b, 0x3c42) &&
+        is_filled<u16, 127>(0xa51b, 0x3c42) &&
+        is_filled<u16, 128>(0xa51b, 0x3c42) &&
+        is_filled<u16, 129>(0xa51b, 0x3c42) &&
+        is_filled<u16, 143>(0xa51b, 0x3c42) &&
+        is_filled<u16, 144>(0xa51b, 0x3c42) &&
+        is_filled<u16, 145>(0xa51b, 0x3c42) &&
+        is_filled<u16, 150>(0xa51b, 0x3c42)
+}
+
+fn words() -> bool {
+    is_filled<u32, 3>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 4>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 5>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 7>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 8>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 9>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 15>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 16>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 17>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 31>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 32>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 33>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 35>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 36>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 37>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 63>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 64>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 65>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 71>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 72>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 73>(0xa51b_92d4, 0x3c42_0917) &&
+        is_filled<u32, 75>(0xa51b_92d4, 0x3c42_0917)
+}
+
+fn doubles() -> bool {
+    is_filled<u64, 2>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 3>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 4>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 5>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 7>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 8>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 9>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 15>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 16>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 17>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 18>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 19>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 31>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 32>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 33>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 35>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 36>(0xa51b_92d4_0e7f_6688, 0x3c42) &&
+        is_filled<u64, 37>(0xa51b_92d4_0e7f_6688, 0x3c42)
+}
+
+@derive(Copy)
+struct Flag { is_set: bool }
+
+// Numbers that are known, each of a kind that is stored its own way.
+@cold
+fn known() -> bool {
+    let signed: Array<i8, 20> = Array.filled(-1)
+    let flags: Array<bool, 40> = Array.filled(true)
+    let wrapped: Array<Flag, 11> = Array.filled(Flag(is_set: true))
+    let floats: Array<f32, 13> = Array.filled(1.5)
+    let doubles: Array<f64, 9> = Array.filled(-0.0)
+    let zeros: Array<i16, 33> = Array.filled(0)
+    signed[19] == -1 &&
+        flags[39] &&
+        wrapped[10].is_set &&
+        floats[12] == 1.5 &&
+        1.0 / doubles[8] < 0.0 &&
+        zeros[32] == 0
+}
+
+@cold
+fn sum(of: &[u16]) -> u64 {
+    mut sum = 0_u64
+    for it in of {
+        sum += u64.from(*it)
+    }
+    sum
+}
+
+// What is written into a fill is read, and what is beside it too.
+@cold
+fn written_into(value: u16, at: usize) -> u64 {
+    mut cells: Array<u16, 20> = Array.filled(value)
+    cells[7] = 1000
+    let known = u64.from(cells[7]) + u64.from(cells[6]) + u64.from(cells[8])
+    let copy = cells
+    cells[at] = 2050
+    known * 1_000_000 + sum(copy.as_slice()) * 100 + u64.from(cells[7]) % 100
+}
+
+struct Rows { first: Array<u16, 12>, second: Array<u16, 12> }
+
+// A copy in whole, and one of some of it.
+@cold
+fn copied(value: u16) -> u64 {
+    let all: Array<Array<u16, 12>, 3> = Array.filled(Array.filled(value))
+    let rows = Rows(first: all[1], second: all[2])
+    sum(rows.first.as_slice()) * 1000 + sum(&rows.second[3..])
+}
+
+// Values of other kinds, each read at a place that is not known.
+@derive(Copy, Eq)
+enum Side { Left, Right, Up }
+
+@derive(Copy, Eq)
+struct Padded { a: u32, b: u8 }
+
+@derive(Copy, Eq)
+struct Wrapped { a: f64 }
+
+@cold
+fn total(of: &[&u64]) -> u64 {
+    mut sum = 0_u64
+    for it in of {
+        sum += **it
+    }
+    sum
+}
+
+@cold
+fn touch(of: &mut [u64]) {
+    for it in &mut *of {
+        *it += 1
+    }
+}
+
+// A local is reached by the filled references alone, while others are made.
+@cold
+fn lent(n: u64, at: usize) -> u64 {
+    mut sum = 0_u64
+    {
+        let held: Array<u64, 12> = Array.filled(n)
+        let all: Array<&u64, 10> = Array.filled(&held[3])
+        mut other: Array<u64, 12> = Array.filled(n + 1)
+        touch(other.as_mut_slice())
+        sum += total(all.as_slice()) + other[at]
+    }
+    {
+        mut third: Array<u64, 12> = Array.filled(7)
+        touch(third.as_mut_slice())
+        sum += third[at]
+    }
+    sum
+}
+
+@cold
+fn half_floats(x: f16, at: usize) -> bool {
+    let all: Array<f16, 21> = Array.filled(x)
+    all[at] == x && all[0] == x && all[20] == x
+}
+
+@cold
+fn singles(x: f32, at: usize) -> bool {
+    let all: Array<f32, 70> = Array.filled(x)
+    all[at] == x && all[69] == x
+}
+
+@cold
+fn wrapped(x: f64, at: usize) -> bool {
+    let all: Array<Wrapped, 9> = Array.filled(Wrapped(a: x))
+    all[at].a == x && all[8].a == x
+}
+
+@cold
+fn sides(side: Side, at: usize) -> bool {
+    let all: Array<Side, 13> = Array.filled(side)
+    all[at] == side && all[12] == side
+}
+
+@cold
+fn some(x: &u64, at: usize) -> u64 {
+    let all: Array<Option<&u64>, 9> = Array.filled(Some(x))
+    let none: Array<Option<&u64>, 9> = Array.filled(None)
+    if none[at] is Some(_) {
+        return 0
+    }
+    if all[at] is Some(x) { *x } else { 1 }
+}
+
+@cold
+fn padded(a: u32, at: usize) -> bool {
+    let all: Array<Padded, 11> = Array.filled(Padded(a:, b: 3))
+    all[at] == Padded(a:, b: 3) && all[10].b == 3
+}
+
+@cold
+fn chars(c: char, at: usize) -> bool {
+    let all: Array<char, 10> = Array.filled(c)
+    all[at] == c && all[9] == c
+}
+
+@cold
+fn signed(x: i8, at: usize) -> i32 {
+    mut all: Array<i8, 40> = Array.filled(x)
+    let known = i32.from(all[39])
+    all[at] = 1
+    let all2 = all
+    known * 1000 + i32.from(all2[39]) + i32.from(all2[at])
+}
+
+// Far down in a large frame, each at another distance from its ends.
+@cold
+fn deep(x: u8, at: usize) -> u64 {
+    mut low: Array<u8, 37> = Array.filled(x)
+    mut large: Array<u8, 70001> = Array.filled(x)
+    mut high: Array<u8, 131> = Array.filled(x)
+    low[at] = 1
+    large[at * 1000] = 2
+    high[at] = 3
+    mut sum = 0_u64
+    for it in low.as_slice() {
+        sum += u64.from(*it)
+    }
+    for it in large.as_slice() {
+        sum += u64.from(*it)
+    }
+    for it in high.as_slice() {
+        sum += u64.from(*it)
+    }
+    sum
+}
+
+@cold
+fn turns(n: usize) -> u64 {
+    mut rows: Array<Array<u16, 30>, 5> = Array.filled(Array.filled(1))
+    for turn in 0..n {
+        rows[turn % 5] = Array.filled(u16.wrapping_from(turn))
+        rows[(turn + 1) % 5][turn % 30] += 3
+    }
+    mut sum = 0_u64
+    for row in rows.as_slice() {
+        for it in row.as_slice() {
+            sum += u64.from(*it)
+        }
+    }
+    sum
+}
+
+fn main{Out}() {
+    Out.print("${bytes()} ${halves()} ${words()} ${doubles()} ${known()}")
+    Out.print("${written_into(3, 7)} ${written_into(3, 9)} ${copied(5)}")
+    Out.print(
+        "${lent(5, 3)} ${half_floats(1.5, 4)} ${singles(2.5, 50)} ${wrapped(-3.5, 2)} ${sides(.Up, 5)}",
+    )
+    Out.print(
+        "${some(&9, 3)} ${padded(8, 7)} ${chars('x', 3)} ${signed(-7, 5)} ${deep(4, 30)} ${turns(23)}",
+    )
+}

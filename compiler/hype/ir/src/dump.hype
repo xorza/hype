@@ -296,6 +296,10 @@ impl Dump {
                 self.out.append("Copy[${size}](")?
                 self.pair(to, from)?
             },
+            .Fill(access:, to:, value:, size:) => {
+                self.out.append("Fill[${access.name()}, ${size}](")?
+                self.pair(to, value)?
+            },
             .Hidden(at) => self.unary("Hidden", at)?,
             .EvenTiming(is_on:, by:) => {
                 let name = match by {

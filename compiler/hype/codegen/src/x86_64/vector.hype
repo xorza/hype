@@ -224,6 +224,16 @@ local fn write(asm: &mut X64Assembler, step: Step) -> Result<(), OutOfMemory> {
     }
 }
 
+/// Has every part of `FP_TEMP` be a scalar.
+local fn fill_temp(
+    asm: &mut X64Assembler,
+    lanes: Lanes,
+    block: Block,
+    value: Place,
+) -> Result<(), OutOfMemory> {
+    Writer(asm:, lanes:, block:).splat(FP_TEMP, value)?
+}
+
 impl Writer {
     fn packed(
         self: &mut Self,

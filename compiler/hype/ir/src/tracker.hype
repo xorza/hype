@@ -165,7 +165,7 @@ impl Tracker {
                 let shown = self.shown(old, value, now, writer)
                 self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)?
             },
-            .Copy(to:, size:, ..) if !live.has(old, id) => {
+            .Copy(to:, size:, ..) | .Fill(to:, size:, ..) if !live.has(old, id) => {
                 let at = old.slot_place(to) else { return }
                 self.tell(at.slot, Bytes(offset: at.offset, size:), .Nowhere, writer)?
             },

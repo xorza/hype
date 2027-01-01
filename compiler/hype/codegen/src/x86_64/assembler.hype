@@ -11,6 +11,7 @@ use frame.RECORD_SIZE
 use high_bits.HighBits
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
+use ir.lanes.Lanes
 use ir.simplify.{constant, is_extended}
 use link.parts.FUNCTION_ALIGN
 use machine.{
@@ -59,6 +60,9 @@ comptime PROBE_STEP: u64 = 4096
 
 /// The most bytes copied by an instruction for each 32 of them; more are copied by a loop.
 comptime COPY_UNROLLED_MAX: u64 = 128
+
+/// The most stores that a fill is written as, one after another; more are written by a loop.
+comptime FILL_UNROLLED_MAX: u64 = 8
 
 /// The highest bit of a register: the sign of an integer and of an `f64`.
 comptime SIGN: u64 = 1 << 63
@@ -244,6 +248,12 @@ impl Machine for X64Assembler {
             .Copy(to:, from:, ..) => {
                 needs.operands[0] = Need.of_base(function, to)
                 needs.operands[1] = Need.of_base(function, from)
+            },
+            .Fill(to:, value:, ..) => {
+                needs.operands[0] = Need.of_base(function, to)
+                if constant(function, value) is Some(_) {
+                    needs.operands[1] = .Inside
+                }
             },
             .Splat(value:, ..) => if constant(function, value) is Some(_) {
                 needs.operands[0] = .Inside
@@ -554,6 +564,7 @@ impl Machine for X64Assembler {
             .Narrowed(..) |
             .LaneBits(..) => vector.write(self, step)?,
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size)?,
+            .Fill(access:, size:, ..) => self.fill(access, base_of(places[0]), places[1], size)?,
             .Hidden(..) => self.mov(given(result), word(places[0]))?,
             .MulWide(..) | .MulHigh(..) =>
                 self.push(.Unary(op: .Mul, width: .X, rd: word(places[1])))?,
@@ -1504,6 +1515,53 @@ impl X64Assembler {
             let bytes = 1_u64 << (64 - u64.from((size - copied - 1).leading_zeros()))
             let at = size - bytes
             self.copy_chunk(bytes, further(to, at), further(from, at))?
+        }
+    }
+
+    /// Stores a scalar all over `size` bytes, by what `FP_TEMP` holds of it. The last store lies over a part of another where
+    /// the size is no multiple.
+    fn fill(
+        self: &mut Self,
+        access: Access,
+        to: address.Address,
+        value: Place,
+        size: u64,
+    ) -> Result<(), OutOfMemory> {
+        let block = if size < Block.B32.bytes() { Block.B16 } else { Block.B32 }
+        vector.fill_temp(self, Lanes.of_bytes(access.bytes()), block, value)?
+        if size < Block.B16.bytes() {
+            for offset in &[0_u64, size - 8] {
+                let to = self.nearest(further(to, *offset))
+                self.push(.StoreFp(size: .D, rn: FP_TEMP, to:))?
+            }
+            return
+        }
+        let step = block.bytes()
+        let whole = size / step * step
+        if size > FILL_UNROLLED_MAX * step {
+            let next = self.code.label()?
+            let index = Some(Index(reg: TEMP, by: 1))
+            let target = address.Address(base: to.base, index:, offset: to.offset)
+            // From the end on, so what is left lies at the address itself.
+            self.mov_imm(TEMP, size - step)?
+            self.code.bind(next)
+            self.push(.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(target)))?
+            self.arith_imm(.Sub, TEMP, i64.from(step))?
+            self.branch_if(.Ae, next)?
+            if size > whole {
+                self.push(.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(to)))?
+            }
+            return
+        }
+        mut offset = 0_u64
+        while offset < whole {
+            let to = self.nearest(further(to, offset))
+            self.push(.StoreBlock(block:, rn: FP_TEMP, to:))?
+            offset += step
+        }
+        if size > whole {
+            let to = self.nearest(further(to, size - step))
+            self.push(.StoreBlock(block:, rn: FP_TEMP, to:))?
         }
     }
 

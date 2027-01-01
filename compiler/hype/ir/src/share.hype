@@ -185,6 +185,10 @@ impl Sharer {
                 self.reach(function, before, to)?
                 self.hand_on(function, before, &[value])?
             },
+            .Fill(to:, value:, ..) => {
+                self.name(function, before, &[to], .Name)?
+                self.hand_on(function, before, &[value])?
+            },
             .Copy(to:, from:, ..) => {
                 let does = if copied(function, op) is Some(_) { Does.CopyWhole } else { Does.Name }
                 self.name(function, before, &[to, from], does)?

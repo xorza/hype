@@ -74,3 +74,19 @@ Counted as 1, a function with a filled buffer goes into its callers: `show_integ
 - **With a fill counted as 20 ML-KEM keeps its gain**: 46.4, 39.1 and 58.9 us beside 49.6, 41.1 and 61.4 in the same turn. The others were not run so.
 - **RSA moves by 8% and says nothing.** It was 8% faster with fills counted as 1, as fast as today with 20, and 4% slower with changes that do not touch it. It has moved by [where its code lies](2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) before.
 - **`fib` was 20% slower in one comparison with the same instructions at the same address**, so a kernel's single number here is no evidence. The other nine moved by less than 1%, but Fannkuch, 9% faster with a change that does not touch it.
+
+## Fills as they landed
+
+The benches of `crypto`, the new build in turns with the old one: on one performance core of a high-end x86-64 laptop, and on an Apple M2. The others moved by less than their own spread.
+
+| | x86-64 | AArch64 |
+|---|---:|---:|
+| ML-KEM-768 makes a key | -5.5% | -2.2% |
+| encapsulates | -3.8% | -2.2% |
+| decapsulates | -3.0% | -1.2% |
+| ECDSA signs by P-256 | -3.9% | -2.6% |
+| AES-256-GCM seals 64 bytes | -3.9% | -2.4% |
+| SHA-512 of 16 KiB | no change that shows | -1.4% |
+| P-384 is verified | +0.5% | no change that shows |
+
+A check of the compiler takes the same cycles, 18.65 G, and a build of it 77.3 to 78.2 G for 80.1 to 80.8 G. The code of `tests/kernels` is 2.8% smaller on x86-64 and 2.4% on AArch64, and that of `tour` 3.5% and 2.8%.

@@ -74,7 +74,14 @@ struct Table { first: Row, second: Row }
     row.cells[8] += 1
 }
 
+// A fill that nothing reads is no code, and its variable is told to be gone.
+@cold fn idle(a: i64) -> i64 {
+    let cells: Array<i64, 9> = Array.filled(a)
+    read()
+}
+
 fn main() -> u8 {
+    idle(1).drop()
     let n = sum(Point(x: 1, y: 2), 3, "abc") + ways(4) + shadow(&[1, 2]) + put(5) + made(2)
     u8.wrapping_from(n)
 }

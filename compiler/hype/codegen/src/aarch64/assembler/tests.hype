@@ -572,3 +572,52 @@ fn(heap: Heap) {
     assert(is_step(op, 3, &[parts(bit, 3, 2, 1)])?)
     assert(is_step(op, 4, &[mov(4, 1), parts(bsl, 4, 2, 3)])?)
 }
+
+test "a fill ends with a store over a part of another, and a long one counts down" fn(heap: Heap) {
+    let rt = FP_TEMP
+    let fill = |size: u64| Op.Fill(access: .U8, to: Id.new(0), value: Id.new(1), size:)
+    let clear = Inst.MovBytes(rd: FP_TEMP, imm: 0)
+    let at = |base: Reg, offset: u64| Inst.StoreFp(width: .Q, rt:, base:, offset:)
+    let over = |base: Reg, offset: u64| Inst.StoreFpUnscaled(width: .Q, rt:, base:, offset:)
+    let places = [general(X0), .Const(0), .Const(0)]
+    let halves = [
+        clear,
+        .StoreFp(width: .D, rt:, base: X0, offset: 0),
+        .StoreFpUnscaled(width: .D, rt:, base: X0, offset: 1),
+    ]
+    assert(is_step(heap, &halves, fill(9), None, places)?)
+    assert(is_step(heap, &[clear, at(X0, 0)], fill(16), None, places)?)
+    assert(is_step(heap, &[clear, at(X0, 0), over(X0, 1)], fill(17), None, places)?)
+
+    // 128 bytes are 8 stores, and one more is a loop.
+    mut insts = Vec<Inst>.new(heap)
+    insts.push(clear)?
+    for nth in 0..8_u64 {
+        insts.push(at(X0, 16 * nth))?
+    }
+    assert(is_step(heap, &insts, fill(128), None, places)?)
+    for (size:, has_rest:) in &[(size: 129_u64, has_rest: true), (size: 144, has_rest: false)] {
+        insts.clear()
+        insts.push(clear)?
+        insts.push(.MovZ(rd: TEMP2, imm: *size - 16, word: 0))?
+        insts.push(.StoreFpAt(width: .Q, rt:, base: X0, index: TEMP2, is_scaled: false))?
+        insts.push(.Imm(width: .X, op: .Subs, rd: TEMP2, rn: TEMP2, imm: 16))?
+        insts.push(.BCond(cond: .Hs, offset: -2))?
+        if *has_rest {
+            insts.push(at(X0, 0))?
+        }
+        assert(is_step(heap, &insts, fill(*size), None, places)?)
+    }
+
+    // Of the frame it has the address in a register where its last store is out of reach.
+    let frame = |at: u64| [Place.Frame(at), .Const(0), .Const(0)]
+    let near = [clear, at(SP, 240), over(SP, 255)]
+    assert(is_step(heap, &near, fill(31), None, frame(240))?)
+    let far = [
+        clear,
+        .Imm(width: .X, op: .Add, rd: TEMP, rn: SP, imm: 256),
+        at(TEMP, 0),
+        over(TEMP, 15),
+    ]
+    assert(is_step(heap, &far, fill(31), None, frame(256))?)
+}

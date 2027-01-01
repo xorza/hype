@@ -158,6 +158,7 @@ impl Frame {
                     match function.insts[value].op {
                         .Load(from:, ..) => self.count_slot(function, from.base),
                         .Store(to:, ..) => self.count_slot(function, to.base),
+                        .Fill(to:, ..) => self.count_slot(function, to),
                         .Copy(to:, from:, ..) => {
                             self.count_slot(function, to)
                             self.count_slot(function, from)

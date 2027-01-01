@@ -226,7 +226,7 @@ impl Writer {
     pub fn append(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
         match op {
             .Store(access:, to:, ..) => self.write(Some(Written(to:, size: access.bytes())))?,
-            .Copy(to:, size:, ..) =>
+            .Copy(to:, size:, ..) | .Fill(to:, size:, ..) =>
                 self.write(Some(Written(to: self.address(Address.of(to)), size:)))?,
             .Fresh(at:, size:) =>
                 self.write(Some(Written(to: self.address(Address.of(at)), size:)))?,
@@ -336,6 +336,12 @@ impl Writer {
             .Widened(..) |
             .Narrowed(..) |
             .LaneBits(..) => { },
+            .Fill(access:, to:, value:, size:) => {
+                let fill = self.append(op, class)?
+                let at = self.address(Address.of(to))
+                self.memory.learn_filled(at, access, value, size)?
+                return fill
+            },
             .Copy(to:, from:, size:) => {
                 let place = self.address(Address.of(from))
                 let written = Written(to: self.address(Address.of(to)), size:)
@@ -508,6 +514,10 @@ impl Writer {
                     let to = self.past(to, offset)?
                     let from = self.past(from.base, from.offset)?
                     self.push(.Copy(to:, from:, size:), .Nothing)?.drop()
+                },
+                .Filled(offset:, access:, value:, size:) => {
+                    let to = self.past(to, offset)?
+                    self.push(.Fill(access:, to:, value:, size:), .Nothing)?.drop()
                 },
                 // Of other memory nothing is won by it.
                 .Fresh(offset:, size:) => if is_in_slot {

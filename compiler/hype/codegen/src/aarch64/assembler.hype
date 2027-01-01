@@ -20,6 +20,7 @@ use high_bits.HighBits
 use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test}
+use ir.lanes.Lanes
 use ir.simplify.constant
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
@@ -77,6 +78,9 @@ comptime PROBE_STEP: u64 = 4096
 
 /// The most bytes copied by an instruction for each 16 of them; more are copied by a loop.
 comptime COPY_UNROLLED_MAX: u64 = 128
+
+/// The most stores that a fill is written as, one after another; more are written by a loop.
+comptime FILL_UNROLLED_MAX: u64 = 8
 
 /// The registers from one number to another, both among them.
 fn general(heap: Heap, first: u8, last: u8) -> Result<Vec<AnyReg>, OutOfMemory> {
@@ -216,6 +220,12 @@ impl Machine for A64Assembler {
             .Copy(to:, from:, ..) => {
                 needs.operands[0] = Need.of_base(function, to)
                 needs.operands[1] = Need.of_base(function, from)
+            },
+            .Fill(to:, value:, ..) => {
+                needs.operands[0] = Need.of_base(function, to)
+                if constant(function, value) is Some(_) {
+                    needs.operands[1] = .Inside
+                }
             },
             .Splat(value:, ..) => if constant(function, value) is Some(_) {
                 needs.operands[0] = .Inside
@@ -411,6 +421,7 @@ impl Machine for A64Assembler {
             .Load(access:, from:) => self.load_from(access, from, places, result)?,
             .Store(access:, to:, ..) => self.store_to(access, to, places)?,
             .Copy(size:, ..) => self.copy(places[0], places[1], size)?,
+            .Fill(access:, size:, ..) => self.fill(access, places[0], places[1], size)?,
             .MulHigh(..) => self.arith(.Umulh, given(result), word(places[0]), word(places[1]))?,
             .MulWide(..) => panic("the halves are two instructions"),
             .Hidden(..) => self.push(mov(given(result), word(places[0])))?,
@@ -1381,7 +1392,48 @@ impl A64Assembler {
         }
     }
 
-    /// Where a copy counts from: `via` holds it where a chunk is out of reach from the stack pointer, past
+    /// Stores a scalar all over `size` bytes, by what `FP_TEMP` holds of it. The last store lies over a part of another where
+    /// the size is no multiple.
+    fn fill(
+        self: &mut Self,
+        access: Access,
+        to: Place,
+        value: Place,
+        size: u64,
+    ) -> Result<(), OutOfMemory> {
+        vector.fill_temp(self, Lanes.of_bytes(access.bytes()), value)?
+        let rt = FP_TEMP
+        let width = if size < FpWidth.Q.bytes() { FpWidth.D } else { FpWidth.Q }
+        let step = width.bytes()
+        let whole = size / step * step
+        if size > FILL_UNROLLED_MAX * step {
+            let to = self.copy_base(to, size, 0, TEMP)?
+            let next = self.code.label()?
+            // From the end on, so what is left lies at the address itself.
+            self.mov_imm(TEMP2, size - step)?
+            self.code.bind(next)
+            self.push(.StoreFpAt(width:, rt:, base: to.base, index: TEMP2, is_scaled: false))?
+            self.push(.Imm(width: .X, op: .Subs, rd: TEMP2, rn: TEMP2, imm: step))?
+            self.branch_if(.Hs, next)?
+            if size > whole {
+                self.push(.StoreFp(width:, rt:, base: to.base, offset: 0))?
+            }
+            return
+        }
+        let to = self.copy_base(to, size, if size > whole { 255 + step } else { 4096 }, TEMP)?
+        let start = u64.from(to.offset)
+        mut offset = 0_u64
+        while offset < whole {
+            self.push(.StoreFp(width:, rt:, base: to.base, offset: start + offset))?
+            offset += step
+        }
+        if size > whole {
+            let offset = start + size - step
+            self.push(.StoreFpUnscaled(width:, rt:, base: to.base, offset:))?
+        }
+    }
+
+    /// Where a copy or a fill counts from: `via` holds it where a chunk is out of reach from the stack pointer, past
     /// which the copy ends within `reach`.
     fn copy_base(
         self: &mut Self,

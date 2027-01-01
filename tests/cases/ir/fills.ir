@@ -1,0 +1,59 @@
+main.main
+    s0: 256 align 4
+    s1: 32 align 1
+    ; cells in s0
+    ; bytes in s1
+b0:
+    Fresh(s0, 256)
+    Fill[u32, 256](s0, 0)
+    v6: word = Call main.moved(s0, 1)
+    Fresh(s1, 32)
+    Fill[u8, 32](s1, 0)
+    Call main.cut(s1, 1)
+    v12: word = Call main.flag(1)
+    Fresh(s1, 32)
+    Fresh(s0, 256)
+    return
+main.moved
+b0(v0: word, v1: word):
+    ; to = v0
+    ; value = v1
+    ; cells = gone
+    ; cells[80..84] = 7
+    Fill[u32, 80](v0, v1)
+    Store[u32](v0 + 80, 7)
+    v6: word = AddWrapping[usize](v0, 84)
+    Fill[u32, 172](v6, v1)
+    v8: word = Add[u32](v1, 7)
+    ; sum = v8
+    Call main.lend(v0)
+    return v8
+main.cut
+    s0: 32 align 1
+    ; bytes in s0
+b0(v0: word, v1: word):
+    ; to = v0
+    ; value = v1
+    Fresh(s0, 32)
+    Fill[u8, 32](s0, v1)
+    Store[u8](s0 + 2, 7)
+    Copy[32](v0, s0)
+    Fresh(s0, 32)
+    return
+main.flag
+    s0: 9 align 1
+    ; flags in s0
+b0(v0: word):
+    ; at = v0
+    Fresh(s0, 9)
+    Fill[u8, 9](s0, 1)
+    Check(v0 <u 9, "index out of bounds")
+    v8: word = AddWrapping[usize](s0, v0)
+    v9: word = Load[u8](v8)
+    Fresh(s0, 9)
+    return v9
+main.lend
+b0(v0: word):
+    ; cells = v0
+    Store[u32](v0 + 12, 1)
+    return

@@ -292,6 +292,15 @@ impl Running {
                 }
                 0
             },
+            .Fill(access:, to:, value:, size:) => {
+                let start = self.place(Address.of(to))
+                let bits = self.of(value)
+                for nth in 0..size {
+                    let byte = bits >> 8 * (nth % access.bytes())
+                    self.frame[start + usize.from(nth)] = .Is(u8.wrapping_from(byte))
+                }
+                0
+            },
             .Holds(test) => {
                 assert(self.holds(test))
                 0

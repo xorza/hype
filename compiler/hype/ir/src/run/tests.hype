@@ -563,10 +563,26 @@ fn random_writes(
     for _ in 0..2 + random.below(7) {
         let slot = random.below(SLOTS)
         let base = builder.word(.Slot(Id.new(slot)))?
-        let kind = random.below(9)
+        let kind = random.below(10)
         if kind == 8 {
             // What a debugger shows is compared at each call.
             builder.call(2, &[values[0]])?.drop()
+            continue
+        }
+        if kind == 9 {
+            let accesses = [Access.U8, .I16, .U32, .Word]
+            let access = accesses[random.below(4)]
+            let bytes = usize.from(access.bytes())
+            let least = 8 / bytes + 1
+            let count = least + random.below(SLOT_SIZE / bytes - least + 1)
+            let at = bytes * random.below(SLOT_SIZE / bytes - count + 1)
+            let to = builder.past(base, at)?
+            let value = values[random.below(values.len())]
+            let size = count * bytes
+            builder.push(.Fill(access:, to:, value:, size: u64.from(size)), .Nothing)?.drop()
+            for nth in at..at + size {
+                written[(slot, nth)] = true
+            }
             continue
         }
         if kind < 5 {
@@ -650,7 +666,7 @@ test "what a function reads of its memory is what it wrote there" fn(heap: Heap)
         held.hold(heap, &function, .Finished, "`share`")?
     }
     // Of 1800.
-    assert(shared == 98)
+    assert(shared == 62)
 }
 
 test "a slot that is reached by a parameter or an index alone keeps its memory" fn(heap: Heap) {
@@ -1021,4 +1037,59 @@ test "what one case holds for true is not taken for true in another" fn(heap: He
     // A run asserts what it is held to on its way.
     let run = trace(heap, &function, &[2, 9])?
     assert(run.ended == .Returned(Vec.from(heap, [0_u64])?))
+}
+
+test "what is known of a fill is what is left of whole scalars" fn(heap: Heap) {
+    let data = Data.new(heap)
+    // 24 bytes of a slot are filled by an access, a byte of them is written where one is given, and some are copied to
+    // another. What is left of the two instructions in the end.
+    let cases = [
+        // The copy of all, and of a part that begins and ends with a scalar.
+        (
+            access: Access.U32,
+            hole: None,
+            from: 0_usize,
+            size: 24_u64,
+            copies: 0_usize,
+            fills: 1_usize,
+        ),
+        (access: .U32, hole: None, from: 4, size: 12, copies: 0, fills: 1),
+        // From inside a scalar on, up to inside one, and fewer than 9 bytes.
+        (access: .U32, hole: None, from: 2, size: 12, copies: 1, fills: 1),
+        (access: .U32, hole: None, from: 4, size: 14, copies: 1, fills: 1),
+        (access: .U8, hole: None, from: 3, size: 8, copies: 1, fills: 1),
+        (access: .U8, hole: None, from: 3, size: 9, copies: 0, fills: 1),
+        // A write into the middle leaves two runs: both are fills, or one is too short.
+        (access: .U8, hole: Some(10_usize), from: 0, size: 24, copies: 0, fills: 2),
+        (access: .U8, hole: Some(8), from: 0, size: 24, copies: 1, fills: 1),
+        (access: .U32, hole: Some(12), from: 0, size: 12, copies: 0, fills: 1),
+        (access: .U32, hole: Some(12), from: 0, size: 16, copies: 1, fills: 1),
+        (access: .U32, hole: Some(13), from: 0, size: 12, copies: 1, fills: 1),
+    ]
+    for (access:, hole:, from:, size:, copies:, fills:) in &cases {
+        mut builder = Builder.new(heap)?
+        let value = builder.start(1)?
+        for _ in 0..2_usize {
+            builder.function.slots.push(Slot(size: 24, align: 8))?.drop()
+        }
+        let of = builder.word(.Slot(Id.new(0)))?
+        let to = builder.word(.Slot(Id.new(1)))?
+        builder.push(.Fill(access: *access, to: of, value:, size: 24), .Nothing)?.drop()
+        if *hole is Some(at) {
+            let other = builder.constant(7)?
+            let to = Address(base: of, index: None, offset: i32.from(at))
+            builder.push(.Store(access: .U8, to:, value: other), .Nothing)?.drop()
+        }
+        let past = builder.past(of, *from)?
+        builder.push(.Copy(to:, from: past, size: *size), .Nothing)?.drop()
+        let given = builder.call(2, &[to])?
+        builder.give(given)?
+        mut rewriter = Rewriter.new(heap, &data)
+        for _ in 0..3_usize {
+            rewriter.rewrite(&mut builder.function)?.drop()
+        }
+        let insts = &builder.function.insts
+        assert(insts.iter().filter(|inst| inst.op is .Copy(..)).count() == *copies)
+        assert(insts.iter().filter(|inst| inst.op is .Fill(..)).count() == *fills)
+    }
 }

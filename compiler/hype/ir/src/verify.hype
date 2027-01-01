@@ -3,7 +3,7 @@
 use collections.id.{Id, NO_RUN, Run}
 use dominators.Dominators
 use function.{Block, BlockId, ENTRY, End, Function, OWN, Origin, Slot}
-use inst.{Address, Class, Inst, Op, Scaled, Test, TurnWidth, ValueId}
+use inst.{Access, Address, Class, Inst, Op, Scaled, Test, TurnWidth, ValueId, is_fill}
 use run.builder.Builder
 use sema.value.bin_op.BinOp
 use syntax.node.NodeId
@@ -252,6 +252,10 @@ impl Checked {
                 self.address(block, to)?
                 return self.reads(block, value, access.class())?
             },
+            .Fill(access:, to:, value:, ..) => {
+                self.reads(block, to, .Word)?
+                return self.reads(block, value, access.class())?
+            },
             .FloatToInt(value:, ..) | .FloatToFloat(value) => {
                 if self.function.insts[value].class.float() is None {
                     fail .WrongClass(block:, value:)
@@ -325,6 +329,7 @@ fn is_stated(inst: Inst) -> bool {
         .VectorShift(op:, ..) => op is .Shl | .Shr,
         .RotateLeft(width:, by:, ..) => 1 <= by && u64.from(by) < width.bits(),
         .Concat(by:, ..) => u64.from(by) < inst.class.bytes(),
+        .Fill(access:, size:, ..) => is_fill(access, size),
         .Load(from: at, ..) | .Store(to: at, ..) => match at.index {
             Some(index) => index.by is 1 | 2 | 4 | 8,
             None => true,
@@ -373,6 +378,7 @@ fn class_of(inst: Inst) -> Class {
         .Syscall(..) => .Word,
         .Store(..) |
         .Copy(..) |
+        .Fill(..) |
         .AtomicStore(..) |
         .Check(..) |
         .Holds(..) |
@@ -495,6 +501,12 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         (op: .Concat(by: 8, low: v(3), high: v(3)), fault: .WrongNumber(v(4))),
         (op: .Load(access: .Word, from: scaled(3)), fault: .WrongNumber(v(4))),
         (op: store(scaled(0)), fault: .WrongNumber(v(4))),
+        // No more than a register holds, a part of a scalar, and no scalar.
+        (op: fill(.U8, 8), fault: .WrongNumber(v(4))),
+        (op: fill(.U32, 14), fault: .WrongNumber(v(4))),
+        (op: fill(.V128, 32), fault: .WrongNumber(v(4))),
+        (op: fill(.F64, 16), fault: .WrongClass(block: b(1), value: v(3))),
+        (op: fill(.U8, 9), fault: .WrongResult(v(4))),
     ]
     for (op:, fault:) in &ops {
         mut function = a_loop(heap)?
@@ -597,6 +609,11 @@ fn scaled(by: u8) -> Address {
 @when(test)
 fn store(to: Address) -> Op {
     Op.Store(access: .Word, to:, value: v(3))
+}
+
+@when(test)
+fn fill(access: Access, size: u64) -> Op {
+    Op.Fill(access:, to: v(0), value: v(3), size:)
 }
 
 @when(test)

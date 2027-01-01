@@ -24,10 +24,13 @@ comptime CALLER_SIZE_MAX: usize = 10_000
 /// into one that calls itself, so that it goes nearly as deep as it did.
 pub comptime MEMORY_MAX: u64 = 1024
 
+/// What a fill counts as, about what it is in machine code.
+comptime FILL_SIZE: usize = 20
+
 /// What is known of a function that is finished, for its callers.
 @derive(Copy)
 pub struct Facts {
-    /// How many of its instructions do something where they stand.
+    /// How many of its instructions do something where they stand, a fill as `FILL_SIZE`.
     size: usize,
     /// The bytes of its slots, or a number past `MEMORY_MAX`.
     memory: u64,
@@ -47,7 +50,7 @@ impl Facts {
                 is_timing = true
             }
             if !inst.op.is_silent() && !(inst.op is .Param | .Given(..)) {
-                size += 1
+                size += if inst.op is .Fill(..) { FILL_SIZE } else { 1 }
             }
         }
         mut memory = 0_u64

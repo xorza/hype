@@ -1,10 +1,9 @@
-# Faster code: fills, failing asserts, `le_each`, bytes read as words
+# Faster code: failing asserts, `le_each`, bytes read as words
 
-Four places where the compiler in Hype writes worse code than it could. Each was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
+Three places where the compiler in Hype writes worse code than it could. Each was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
 
 | | Today | What changes | What it brings |
 |---|---|---|---|
-| [Fills](#fills) | 16 small stores, then copies of them | one instruction of the form | 2 to 6 times as fast; ML-KEM 3 to 5% |
 | [Failing asserts](#failing-asserts) | their code stands inside the loop | it stands after the function | the compiler checks in 1.4% fewer cycles |
 | [`le_each`](#le_each) | a `<`, then an inversion | the `<=` of the processor | 6 instructions become 2 for `u8` on x86-64 |
 | [Bytes read as words](#bytes-read-as-words) | joined, but not at `b[at + 1]` | joined there too | a third less time in such a loop |
@@ -12,54 +11,6 @@ Four places where the compiler in Hype writes worse code than it could. Each was
 All of it is in the compiler in Hype and in `core`. The bootstrap has no optimizer and stays as it is.
 
 ## Decisions
-
-### Fills
-
-`*to = Array.filled(0)` of 256 bytes writes 16 single bytes into a local, doubles them by copies, and copies the whole to `to`. The wide loads wait for the narrow stores before them.
-
-```
-// today                            // then
-Store[u8](s0, 0)                    Fill[u8, 256](v0, 0)
-…  15 more, 4 copies in s0
-Copy[256](v0, s0)
-```
-
-**A fill is one instruction of the form**, beside `Copy`:
-
-```
-/// Stores a scalar again and again from an address on, over `size` bytes: a multiple of the scalar's, and 9 or more.
-Fill(access: Access, to: ValueId, value: ValueId, size: u64),
-```
-
-It is a `Store` that repeats, so it says what it stores by the same `Access`. That tells a `bool`, a pointer and an `i8` apart, and a load by the same access gives the value back. The verifier refuses another `size`, as `WrongNumber`.
-
-**What is known of memory knows a fill.** So a copy of filled bytes is a fill of its own, the local is never written, and a load gives the number. LLVM turns a [`memcpy` of what was just set](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/MemCpyOptimizer.cpp) into a `memset` in the same way.
-
-```
-enum Has  { Value(..), Copied(..), Fresh(..), Filled(access: Access, value: ValueId, size: u64) }
-enum Part { Value(..), Copied(..), Fresh(..), Filled(offset: i32, access: Access, value: ValueId, size: u64) }
-```
-
-**What is left of a fill counts only where it is a fill.** A write into the middle leaves two runs, and a copy may take a part of one. A run that begins or ends inside a scalar, or has less than 9 bytes, is not known, and the copy of it stays a copy.
-
-```
-Building.repeat       one scalar an element, more than 8 of them -> Op.Fill
-Writer.simplified     .Fill -> append, Memory.learn_filled
-                      .Copy -> Memory.parts -> Part.Filled -> Op.Fill
-Memory.load           by the same access, a multiple of its bytes into the fill -> the value
-X64Assembler.fill     the scalar in every lane of FP_TEMP, then stores of 32 bytes
-A64Assembler.fill     the same by 16
-```
-
-- **These places take an unknown instruction in silence, and have to learn of it**: `written_slot` in `live`, or an idle fill is never left out; `Tracker.wrote`, or a debugger shows a variable whose fill is gone; `Sharer.gather`, or its slot shares with none; `Frame.gather`, and `needs` of both assemblers.
-- **The instruction has the scalar, not a vector that holds it.** The assembler spreads it over the register that copies go through, so a fill takes no other, and the form does not learn how wide a processor's registers are.
-- **The last store overlaps the one before it**, and 9 to 15 bytes are two of 8. Up to 8 stores stand one after another, 256 bytes on x86-64 and 128 on AArch64, and more are a loop. The 8 is my own number.
-- **An array of up to 8 values stays apart**, as today, so each can be in a register.
-- **An element of several values is still written once and doubled.** Those are a handful, against hundreds of `filled(0)`.
-- **The inliner counts a fill as 20 instructions**, about what it is today. As 1, functions with a buffer go into their callers, and `tour` grows by 2.9%. As 20 it shrinks by 2.4%. 20 is my own number.
-- Refused: `for one in to { *one = 0 }` as a fill. It would be a loop made into vectors, which [`ir` refuses](../../compiler/hype/ir/AGENTS.md).
-
-Secrets stay wiped: `wipe_at` hides the address after the write, which counts as reading it, for a fill as for a store.
 
 ### Failing asserts
 
@@ -152,12 +103,15 @@ The load is from the address of the piece that lies lowest, so no sum is made fo
 
 ## Plan
 
-Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. Fills come first, as they bring most. AArch64 has no times yet, so each is timed there before it lands.
+Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. AArch64 has no times yet, so each is timed there before it lands.
 
-1. **Fills.** Measured by a check and a build of the compiler, the kernels, `crypto` and the size. Cases in `tests/cases/run/`: each size from 9 to 300 for scalars of 1, 2, 4 and 8 bytes, with the bytes beside them unchanged; a known number, one that is not, `-1_i8`, `true` and a float. A fill that is written into and then read; one copied in whole, from inside a scalar on, and by less than 9 bytes. The verifier's test takes a wrong size, `variables.hype` a fill that is left out, and the tests of both assemblers the sizes at each limit.
-2. **`placed_checks.hype` becomes `placer.hype`**, and nothing else changes.
-3. **Failing asserts.** Measured as the fills are. Cases in `tests/cases/ir/`: an `assert` in a loop in a loop, a `panic` behind two branches, a function that only panics, a loop that ends only in one. In `codegen/AGENTS.md` the half of the refusal that is about panics becomes the rule, and the half about a loop's test stays.
-4. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
-5. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
+1. **`placed_checks.hype` becomes `placer.hype`**, and nothing else changes.
+2. **Failing asserts.** Measured by a check and a build of the compiler, the kernels, `crypto` and the size. Cases in `tests/cases/ir/`: an `assert` in a loop in a loop, a `panic` behind two branches, a function that only panics, a loop that ends only in one. In `codegen/AGENTS.md` the half of the refusal that is about panics becomes the rule, and the half about a loop's test stays.
+3. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
+4. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
 
-The rules of fills and of joined loads go to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.
+The rule of joined loads goes to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.
+
+## Found
+
+- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 3 adds to that case.

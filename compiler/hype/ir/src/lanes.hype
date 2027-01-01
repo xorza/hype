@@ -60,6 +60,17 @@ impl Lanes {
         }
     }
 
+    /// Those of a number without a sign of so many bytes, a power of two below 16.
+    export fn of_bytes(bytes: u64) -> Self {
+        match bytes {
+            1 => .U8,
+            2 => .U16,
+            4 => .U32,
+            8 => .U64,
+            _ => panic("no scalar has as many bytes"),
+        }
+    }
+
     /// The bytes of a part.
     export fn bytes(self: Self) -> u64 {
         match self {

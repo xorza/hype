@@ -157,6 +157,11 @@ local fn mov_vector(asm: &mut A64Assembler, rd: FpReg, rn: FpReg) -> Result<(), 
     }
 }
 
+/// Has every part of `FP_TEMP` be a scalar. `TEMP` is lost where that is a constant.
+local fn fill_temp(asm: &mut A64Assembler, lanes: Lanes, value: Place) -> Result<(), OutOfMemory> {
+    Writer(asm:).splat(lanes, FP_TEMP, value)?
+}
+
 impl Writer {
     fn parts(
         self: &mut Self,
