@@ -121,3 +121,15 @@ src/main.hype:206:14: error: this value is must-close, and is neither closed nor
 src/main.hype:207:26: error: this value is must-close, and is neither closed nor passed on here
         _ => is_first && is_open(&File.open(10)),
                          ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:214:6: error: `Opened` is must-close, and `Ticks` takes none: a trait that does is marked `@must_close`
+impl Ticks for Opened { fn ticks(self: &Self) -> u64 { 1 } }
+     ^^^^^
+src/main.hype:213:8: note: the effect is declared here
+effect Ticks { fn ticks(self: &Self) -> u64 }
+       ^^^^^
+src/main.hype:215:6: error: `Str` has no size of its own, and `Ticks` takes no such type: a trait that does is marked `@unsized`
+impl Ticks for Str { fn ticks(self: &Self) -> u64 { 1 } }
+     ^^^^^
+src/main.hype:213:8: note: the effect is declared here
+effect Ticks { fn ticks(self: &Self) -> u64 }
+       ^^^^^

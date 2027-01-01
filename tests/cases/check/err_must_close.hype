@@ -213,6 +213,12 @@ fn conditions(is_first: bool, n: i32) -> bool {
         _ => is_first && is_open(&File.open(10)),
     }
 }
+
+// Each tells of the effect as one.
+@must_close struct Opened { }
+effect Ticks { fn ticks(self: &Self) -> u64 }
+impl Ticks for Opened { fn ticks(self: &Self) -> u64 { 1 } }
+impl Ticks for Str { fn ticks(self: &Self) -> u64 { 1 } }
 //- src/fs.hype
 @must_close
 pub struct Handle { fd: i32 }

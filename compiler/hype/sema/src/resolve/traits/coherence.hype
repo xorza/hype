@@ -26,8 +26,7 @@ pub fn coherence(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         resolver.scope = Scope.of_module(resolver.program, module)
         if !is_placed(resolver, header, block) {
             let at = resolver.program.header_location(block)
-            let trait_at = resolver.program.def_location(header.def)
-            resolver.error(.Trait(.ImplOrphan(at:, trait_at:)))?.drop()
+            resolver.error(.Trait(.ImplOrphan(at:, trait_def: header.def)))?.drop()
             continue
         }
         if resolver.program.traits.sealed.contains(&header.def) &&
