@@ -55,7 +55,7 @@ HAVE = {
 CODES = {
     "Id": "@", "Selector": ":", "u16": "S", "i16": "s", "usize": "Q", "u64": "Q", "isize": "q", "i32": "i", "u32": "I", "bool": "B", "f64": "d", "f32": "f",
     "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "*PanelHandler": "@?", "Option<*PadHandler>": "@?",
-    "*mut NSRange": "^",
+    "*mut NSRange": "^", "*u32": "^",
 }
 # Of these each object may be of another class, which the class itself makes.
 MAKERS = ("MTL", "NSArray", "NSDictionary", "NSString")
