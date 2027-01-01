@@ -4,7 +4,7 @@ A field of the manifest, `files`: what a program needs beside it and no Hype sou
 
 ## Why
 
-A build of SQLite is 1.6 to 1.9 MB for each of six targets, and every update would stay in the repository for good. Today nothing takes such a file along: the hash of a package and the cache are of its `.hype` files, [`assets/`](embed.md) are to lie in the repository and go into the program, and `hype build` writes the executable and what a debugger reads.
+A build of SQLite is 1.6 to 1.9 MB for each of six targets, and every update would stay in the repository for good. Today nothing takes such a file along: the hash of a package and the cache are of its source and its [`assets/`](../DESIGN.md#files-that-become-data), which lie in the repository and go into the program, and `hype build` writes the executable and what a debugger reads.
 
 ## What it looks like
 

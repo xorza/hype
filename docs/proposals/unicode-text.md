@@ -101,7 +101,7 @@ Each module has its iterator with it, and `tables.hype` finds a character in the
   - Refused: `text.graphemes()` in `core`, as in Swift, which has no `assets/`, as the compilers hold its text, so some 60 KB of numbers in source would be read for every program.
 - **Functions, and no methods of a `Str`**, as [no package but `core` adds one](../DESIGN.md) to a built-in type.
 - **A table for each module**, in two steps, 12 to 21 KB, so a program pays for what it calls.
-- **They lie as bytes in `library/unicode/assets/`, by [`embed_bytes`](embed.md)**, written by `library/scripts/unicode.py` with those of `core` and `std`, so all are of one version, to which a test holds them. So the package comes after embedded files.
+- **They lie as bytes in `library/unicode/assets/`, by [`embed_bytes`](../DESIGN.md#files-that-become-data)**, written by `library/scripts/unicode.py` with those of `core` and `std`, so all are of one version, to which a test holds them. So the package comes after embedded files.
 - **Each iterator goes forward and back in a time that grows with the text**, also over a million flags, where a search back from each for the first of its row would not.
 - **It is written from the standard's rules and held to all of the standard's cases.**
 
