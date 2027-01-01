@@ -1,0 +1,78 @@
+//! A value as the numbers and the addresses that it is made of, in order.
+
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty}
+use sema.program.ty.TyId
+use shader_error.ShaderError
+use spirv.body.Body
+use spirv.module.Word
+use spirv.number.array_of
+use spirv.types.is_whole
+
+/// What the types of the parts of `ty` are.
+pub fn parts_of(program: &Program, ty: TyId, out: &mut Vec<TyId>) -> Result<(), OutOfMemory> {
+    if !is_whole(program, ty) {
+        out.push(ty)?
+    } else if array_of(program, ty) is Some((elem:, count:)) {
+        for _ in 0..count {
+            parts_of(program, elem, out)?
+        }
+    } else {
+        for field in 0..field_count(program, ty) {
+            parts_of(program, field_ty(program, ty, field), out)?
+        }
+    }
+}
+
+/// Appends the parts of `value`, of the type `ty`.
+pub fn taken_apart(
+    body: &mut Body,
+    ty: TyId,
+    value: Word,
+    out: &mut Vec<Word>,
+) -> Result<(), ShaderError> {
+    if !is_whole(body.program, ty) {
+        out.push(value)?
+        return
+    }
+    let array = array_of(body.program, ty)
+    let count = match array {
+        Some((count:, ..)) => usize.from(count),
+        None => field_count(body.program, ty),
+    }
+    for nth in 0..count {
+        let of = match array {
+            Some((elem:, ..)) => elem,
+            None => field_ty(body.program, ty, nth),
+        }
+        let word = body.types.of(&mut body.module, body.program, of)?
+        let part = body.value(.CompositeExtract, word, &[value.number, u32.from(nth)])?
+        taken_apart(body, of, part, out)?
+    }
+}
+
+/// A value of `ty`, whose parts are the next of `numbers`.
+pub fn filled(
+    body: &mut Body,
+    ty: TyId,
+    numbers: &[Word],
+    next: &mut usize,
+) -> Result<Word, ShaderError> {
+    if !is_whole(body.program, ty) {
+        let word = numbers[*next]
+        *next += 1
+        return word
+    }
+    mut parts = Vec<u32>.new(body.program.heap)
+    if array_of(body.program, ty) is Some((elem:, count:)) {
+        for _ in 0..count {
+            parts.push(filled(body, elem, numbers, next)?.number)?
+        }
+    } else {
+        for field in 0..field_count(body.program, ty) {
+            let of = field_ty(body.program, ty, field)
+            parts.push(filled(body, of, numbers, next)?.number)?
+        }
+    }
+    return body.made(ty, &parts)?
+}

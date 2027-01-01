@@ -3,7 +3,7 @@
 use commands.{DispatchArguments, Targets}
 use core.alloc.Alloc
 use core.mem.{align_of, size_of}
-use data.GpuData
+use data.GpuValue
 use device.{Device, SUBMITTED_MAX}
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
 use driver.{

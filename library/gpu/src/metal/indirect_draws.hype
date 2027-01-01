@@ -5,7 +5,7 @@
 
 use core.cmp.max
 use core.{mem, target}
-use data.GpuData
+use data.{GpuData, GpuValue}
 use driver.{Indices, ListPlaces}
 use gpu_error.GpuError
 use metal.metal_commands.MetalCommands

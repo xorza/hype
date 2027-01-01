@@ -2,7 +2,7 @@
 
 use core.cmp.max
 use core.mem.size_of
-use data.GpuData
+use data.{GpuData, GpuValue}
 use driver.{
     BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
 }
@@ -244,6 +244,6 @@ fn in_union<T: Copy>(data: T) -> VkAccelerationStructureGeometryDataKHR {
     assert(size_of<T>() <= size_of<VkAccelerationStructureGeometryDataKHR>())
     mut union = VkAccelerationStructureGeometryDataKHR(words: Array.filled(0))
     let to: *mut VkAccelerationStructureGeometryDataKHR = &mut union
-    unsafe { to.cast().write(data) }
+    unsafe { to.cast<T>().write(data) }
     union
 }

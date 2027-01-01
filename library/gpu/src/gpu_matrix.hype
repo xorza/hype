@@ -1,0 +1,85 @@
+//! What a GPU computes of the matrices of `hype.linear`.
+
+use core.number.Float
+use gpu_vector.{GpuVec3, GpuVec4}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+/// The numbers of `from` in their order, as a `U`, which has as many of the same type.
+@instruction(spirv: "numbers", metal: "numbers")
+gpu fn with_numbers_of<T, U>(from: T) -> U
+
+/// Three columns of three.
+export trait GpuMat3 {
+    /// What each part is.
+    type Number: Float
+
+    gpu fn of_columns(columns: Array<Vec3<Self.Number>, 3>) -> Self
+
+    gpu fn columns(self: Self) -> Array<Vec3<Self.Number>, 3>
+
+    gpu fn transposed(self: Self) -> Self
+}
+
+impl<T: Float> GpuMat3 for Mat3<T> {
+    type Number = T
+
+    gpu fn of_columns(columns: Array<Vec3<T>, 3>) -> Self {
+        let zero = T.from(0_u32)
+        with_numbers_of([columns[0].with_w(zero), columns[1].with_w(zero), columns[2].with_w(zero)])
+    }
+
+    gpu fn columns(self: Self) -> Array<Vec3<T>, 3> {
+        let columns: Array<Vec4<T>, 3> = with_numbers_of(self)
+        [columns[0].xyz(), columns[1].xyz(), columns[2].xyz()]
+    }
+
+    gpu fn transposed(self: Self) -> Self {
+        let c = self.columns()
+        Self.of_columns(
+            [
+                Vec3(x: c[0].x, y: c[1].x, z: c[2].x),
+                Vec3(x: c[0].y, y: c[1].y, z: c[2].y),
+                Vec3(x: c[0].z, y: c[1].z, z: c[2].z),
+            ],
+        )
+    }
+}
+
+/// Four columns of four.
+export trait GpuMat4 {
+    /// What each part is.
+    type Number: Float
+
+    gpu fn of_columns(columns: Array<Vec4<Self.Number>, 4>) -> Self
+
+    gpu fn columns(self: Self) -> Array<Vec4<Self.Number>, 4>
+
+    gpu fn transposed(self: Self) -> Self
+}
+
+impl<T: Float> GpuMat4 for Mat4<T> {
+    type Number = T
+
+    gpu fn of_columns(columns: Array<Vec4<T>, 4>) -> Self {
+        with_numbers_of(columns)
+    }
+
+    gpu fn columns(self: Self) -> Array<Vec4<T>, 4> {
+        with_numbers_of(self)
+    }
+
+    gpu fn transposed(self: Self) -> Self {
+        let c = self.columns()
+        Self.of_columns(
+            [
+                Vec4(x: c[0].x, y: c[1].x, z: c[2].x, w: c[3].x),
+                Vec4(x: c[0].y, y: c[1].y, z: c[2].y, w: c[3].y),
+                Vec4(x: c[0].z, y: c[1].z, z: c[2].z, w: c[3].z),
+                Vec4(x: c[0].w, y: c[1].w, z: c[2].w, w: c[3].w),
+            ],
+        )
+    }
+}

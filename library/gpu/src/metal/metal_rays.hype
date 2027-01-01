@@ -3,7 +3,7 @@
 @when(target.os == .Macos) module
 
 use core.target
-use data.GpuData
+use data.{GpuData, GpuValue}
 use driver.{
     BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
 }

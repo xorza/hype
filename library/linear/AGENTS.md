@@ -21,4 +21,4 @@ Vectors of 2 to 4 numbers, matrices of 3 and 4, and turns, for graphics, games a
 - **`Quat.between` of two opposite directions is a half turn** about an axis at right angles to them, one of many that are all right.
 - **`*` of two vectors is part by part**, as in GLSL, and the other products have names. A number stands at the right, `v * 2.0`: the left one would need an `impl` for each kind of number.
 - **An angle is in radians**, as those of `sin`.
-- **`hype.gpu` depends on it and gives each type its `GpuData`**, as an impl stands with its trait or its type: a `Mat3` is 36 bytes there.
+- **`hype.gpu` depends on it and gives each type its `GpuData`**, as an impl stands with its trait or its type: a `Mat3` is 48 bytes there, its fields.

@@ -1,6 +1,6 @@
 //! What the program writes for the GPU, against one copy of the same bytes.
 
-use data.GpuData
+use data.{GpuData, GpuValue}
 use linear.vec3.Vec3
 use std.bench.Bench
 
@@ -10,7 +10,7 @@ comptime LEN = 33_177_600_usize
 @derive(Copy, GpuData)
 struct Corner { at: Vec3, out_of: Vec3, side: u16, bent: u16, shade: f32 }
 
-fn time<T: GpuData>(heap: Heap, bench: Bench, item: T) -> Result<(), OutOfMemory> {
+fn time<T: Copy + GpuValue>(heap: Heap, bench: Bench, item: T) -> Result<(), OutOfMemory> {
     let from = Vec.filled(heap, LEN / T.layout().size, item)?
     mut to = Vec.filled(heap, LEN, 0_u8)?
     bench.move().run(|| T.write_all(&from, &mut to))?

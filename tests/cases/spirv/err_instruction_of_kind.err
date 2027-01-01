@@ -1,3 +1,3 @@
-err_instruction_of_kind/src/main.hype:22:8: error: the SPIR-V of `main.add` is no instruction
+err_instruction_of_kind/src/main.hype:21:8: error: the SPIR-V of `main.add` is no instruction
 gpu fn add<T>(x: &T, by: T) -> T
        ^^^

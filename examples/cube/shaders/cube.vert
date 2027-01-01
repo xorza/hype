@@ -12,7 +12,7 @@ layout(buffer_reference, scalar) readonly buffer Corners { Corner at[]; };
 
 layout(push_constant, scalar) uniform Root {
     mat4 clip;
-    mat3 turn;
+    mat3x4 turn;
     Corners corners;
 } root;
 
@@ -23,6 +23,6 @@ const vec3 LIGHT = vec3(0.48, 0.6, 0.64);
 void main() {
     Corner corner = root.corners.at[gl_VertexIndex];
     gl_Position = root.clip * vec4(corner.at, 1);
-    float light = 0.15 + 0.85 * max(dot(root.turn * corner.out_of, LIGHT), 0);
+    float light = 0.15 + 0.85 * max(dot(mat3(root.turn) * corner.out_of, LIGHT), 0);
     color = (0.55 + 0.45 * corner.out_of) * light;
 }

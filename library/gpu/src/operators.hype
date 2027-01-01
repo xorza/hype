@@ -1,9 +1,12 @@
-//! The operators of a type of the program in a `gpu fn`, each a trait, and those of the vectors and the quaternions of
-//! `hype.linear`. A number has the GPU's own.
+//! The operators of a type of the program in a `gpu fn`, each a trait, and those of the vectors, the quaternions and the
+//! matrices of `hype.linear`. A number has the GPU's own.
 
 use core.number.Float
 use core.ops.Neg
 use core.simd.Part
+use gpu_matrix.{GpuMat3, GpuMat4}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
 use linear.quat.Quat
 use linear.vec2.Vec2
 use linear.vec3.Vec3
@@ -347,6 +350,57 @@ impl<T: Float> GpuMul<Quat<T>> for Quat<T> {
             y: self.w * b.y - self.x * b.z + self.y * b.w + self.z * b.x,
             z: self.w * b.z + self.x * b.y - self.y * b.x + self.z * b.w,
             w: self.w * b.w - self.x * b.x - self.y * b.y - self.z * b.z,
+        )
+    }
+}
+
+// Each sum starts with the last column, as GLSL's `m * v` does: it is often multiplied by a constant 1, and a driver then has an
+// operation less.
+
+gpu fn sum_of_3<T: Float>(columns: Array<Vec3<T>, 3>, by: Vec3<T>) -> Vec3<T> {
+    columns[2] * by.z + columns[1] * by.y + columns[0] * by.x
+}
+
+gpu fn sum_of_4<T: Float>(columns: Array<Vec4<T>, 4>, by: Vec4<T>) -> Vec4<T> {
+    columns[3] * by.w + columns[2] * by.z + columns[1] * by.y + columns[0] * by.x
+}
+
+impl<T: Float> GpuMul<Vec3<T>> for Mat3<T> {
+    type Output = Vec3<T>
+
+    gpu fn mul(self: Self, rhs: Vec3<T>) -> Vec3<T> {
+        sum_of_3(self.columns(), rhs)
+    }
+}
+
+/// What `rhs` does, and then what `self` does.
+impl<T: Float> GpuMul<Mat3<T>> for Mat3<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, rhs: Self) -> Self {
+        let a = self.columns()
+        let b = rhs.columns()
+        Self.of_columns([sum_of_3(a, b[0]), sum_of_3(a, b[1]), sum_of_3(a, b[2])])
+    }
+}
+
+impl<T: Float> GpuMul<Vec4<T>> for Mat4<T> {
+    type Output = Vec4<T>
+
+    gpu fn mul(self: Self, rhs: Vec4<T>) -> Vec4<T> {
+        sum_of_4(self.columns(), rhs)
+    }
+}
+
+/// What `rhs` does, and then what `self` does.
+impl<T: Float> GpuMul<Mat4<T>> for Mat4<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, rhs: Self) -> Self {
+        let a = self.columns()
+        let b = rhs.columns()
+        Self.of_columns(
+            [sum_of_4(a, b[0]), sum_of_4(a, b[1]), sum_of_4(a, b[2]), sum_of_4(a, b[3])],
         )
     }
 }

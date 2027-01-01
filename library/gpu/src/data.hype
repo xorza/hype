@@ -3,7 +3,7 @@
 use core.cmp.max
 use core.mem.size_of
 use core.number.Float
-use core.simd.Part
+use core.simd.{Part, Simd}
 use core.slice
 use gpu_index.GpuIndex
 use linear.mat3.Mat3
@@ -14,32 +14,57 @@ use linear.vec3.Vec3
 use linear.vec4.Vec4
 use read.Read
 
-/// A type whose values a shader reads as its own struct of the same fields. Each stands at the next multiple of its largest
-/// number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it. `@derive(GpuData)` gives a struct all of it.
-export trait GpuData: Copy {
+/// What lies in the memory of the GPU: a number, an address, an array of such, and a struct of them that has [`GpuData`]. A shader
+/// finds each byte by the type alone, so what a type is there is not for a program to say.
+// What stands here is what a number does: one goes by its bytes, which are at any address and take one instruction, and many go by one
+// copy. An array and a struct say their own.
+@sealed
+export trait GpuValue {
     /// How many bytes one takes, and at a multiple of how many it stands.
     fn layout() -> Layout {
-        mut size = 0_usize
-        mut align = 1_usize
-        comptime for f in Self.fields {
-            let field = layout_of<f.type>()
-            size = next_multiple(size, field.align) + field.size
-            align = max(align, field.align)
-        }
-        // With bytes at its end that belong to no field, GLSL and C put what follows in different places.
-        if size % align != 0 {
-            panic("a `GpuData` ends with bytes of no field: a field is to be there")
-        }
-        Layout(size:, align:)
+        Layout(size: size_of<Self>(), align: size_of<Self>())
     }
 
     /// Writes the bytes that a shader reads, of which there are as many as `layout` says.
     fn write(self: &Self, to: &mut [u8]) {
+        comptime SIZE = size_of<Self>()
+        assert(to.len() == SIZE)
+        let from: *Self = self
+        unsafe {
+            to.as_mut_ptr().cast<Array<u8, SIZE>>().write(from.cast<Array<u8, SIZE>>().read())
+        }
+    }
+
+    /// Becomes the value whose bytes these are, as `write` gives them or a shader does.
+    fn read(self: &mut Self, from: &[u8]) {
+        comptime SIZE = size_of<Self>()
+        assert(from.len() == SIZE)
+        let to: *mut Self = self
+        unsafe { to.cast<Array<u8, SIZE>>().write(from.as_ptr().cast<Array<u8, SIZE>>().read()) }
+    }
+
+    /// Writes each of `items`, one right after another, to as many bytes as they take.
+    fn write_all(items: &[Self], to: &mut [u8]) {
+        let bytes = items.len() * size_of<Self>()
+        to.copy_from(unsafe { slice.from_parts(items.as_ptr().cast(), bytes) })
+    }
+
+    /// Reads as many values as `to` has, as `write_all` writes them.
+    fn read_all(from: &[u8], to: &mut [Self]) {
+        let bytes = to.len() * size_of<Self>()
+        unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), bytes) }.copy_from(from)
+    }
+}
+
+/// A struct that a shader reads as the program does, which `@derive(GpuData)` gives it. Each field stands at the next multiple of its
+/// largest number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it.
+export trait GpuData {
+    /// Writes each field where a shader has it, and 0 between two, so equal values are equal bytes.
+    fn write_fields(self: &Self, to: &mut [u8]) {
         mut at = 0_usize
         comptime for f in Self.fields {
             let field = layout_of<f.type>()
             let start = next_multiple(at, field.align)
-            // What is between two fields is 0, so equal values are equal bytes.
             for gap in &mut to[at..start] {
                 *gap = 0
             }
@@ -48,39 +73,60 @@ export trait GpuData: Copy {
         }
     }
 
-    /// The value whose bytes these are, as `write` gives them or a shader does.
-    fn read(from: &[u8]) -> Self {
-        mut fields = Fields(bytes: from, at: 0)
-        Self(comptime for f in Self.fields { f.name: next_field<f.type>(&mut fields) })
-    }
-
-    /// Writes each of `items`, one right after another, to as many bytes as they take.
-    fn write_all(items: &[Self], to: &mut [u8]) {
-        let size = layout_of<Self>().size
-        assert(to.len() == items.len() * size)
-        for (at:, item:) in items.iter().enumerate() {
-            item.write(&mut to[at * size..(at + 1) * size])
-        }
-    }
-
-    /// Reads as many values as `to` has, as `write_all` writes them.
-    fn read_all(from: &[u8], to: &mut [Self]) {
-        let size = layout_of<Self>().size
-        assert(from.len() == to.len() * size)
-        for at in 0..to.len() {
-            to[at] = Self.read(&from[at * size..(at + 1) * size])
+    fn read_fields(self: &mut Self, from: &[u8]) {
+        mut at = 0_usize
+        comptime for f in Self.fields {
+            let field = layout_of<f.type>()
+            let start = next_multiple(at, field.align)
+            at = start + field.size
+            self.field<f.name>().read(&from[start..at])
         }
     }
 }
 
-/// The bytes of a struct, read from one field to the next.
-struct Fields { bytes: &[u8], at: usize }
+impl<T: GpuData> GpuValue for T {
+    fn layout() -> Layout {
+        layout_of_fields<T>()
+    }
 
-fn next_field<T: GpuData>(fields: &mut Fields) -> T {
-    let field = T.layout()
-    let start = next_multiple(fields.at, field.align)
-    fields.at = start + field.size
-    T.read(&fields.bytes[start..fields.at])
+    fn write(self: &Self, to: &mut [u8]) {
+        self.write_fields(to)
+    }
+
+    fn read(self: &mut Self, from: &[u8]) {
+        self.read_fields(from)
+    }
+
+    fn write_all(items: &[T], to: &mut [u8]) {
+        let size = T.layout().size
+        assert(to.len() == items.len() * size)
+        for (at:, item:) in items.iter().enumerate() {
+            item.write_fields(&mut to[at * size..(at + 1) * size])
+        }
+    }
+
+    fn read_all(from: &[u8], to: &mut [T]) {
+        let size = T.layout().size
+        assert(from.len() == to.len() * size)
+        for (at:, item:) in to.iter_mut().enumerate() {
+            item.read_fields(&from[at * size..(at + 1) * size])
+        }
+    }
+}
+
+fn layout_of_fields<T>() -> Layout {
+    mut size = 0_usize
+    mut align = 1_usize
+    comptime for f in T.fields {
+        let field = layout_of<f.type>()
+        size = next_multiple(size, field.align) + field.size
+        align = max(align, field.align)
+    }
+    // With bytes at its end that belong to no field, GLSL and C put what follows in different places.
+    if size % align != 0 {
+        panic("a `GpuData` ends with bytes of no field: a field is to be there")
+    }
+    Layout(size:, align:)
 }
 
 /// Where in the memory of the GPU values of `T` are, one after another, as a shader names them by a pointer to its own struct.
@@ -92,7 +138,7 @@ export struct Address<T> {
 
 impl<T> Copy for Address<T> { }
 
-impl<T: GpuData> Address<T> {
+impl<T: GpuValue> Address<T> {
     /// Of the value that is `index` further.
     export fn at(self: Self, index: usize) -> Address<T> {
         Address(number: self.number + u64.from(index * T.layout().size))
@@ -104,30 +150,18 @@ impl<T: GpuData> Address<T> {
     }
 }
 
-impl<T: GpuData> GpuIndex for Address<T> {
+impl<T: GpuValue> GpuIndex for Address<T> {
     type Pointer = *mut T
 
     @instruction(spirv: "access", metal: "{0} + {1}")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 
-impl<T> GpuData for Address<T> {
-    fn layout() -> Layout {
-        u64.layout()
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        self.number.write(to)
-    }
-
-    fn read(from: &[u8]) -> Address<T> {
-        Address(number: u64.read(from))
-    }
-}
+impl<T> GpuData for Address<T> { }
 
 export struct Layout { export size: usize, export align: usize }
 
-fn layout_of<T: GpuData>() -> Layout {
+fn layout_of<T: GpuValue>() -> Layout {
     T.layout()
 }
 
@@ -135,260 +169,32 @@ fn next_multiple(of: usize, step: usize) -> usize {
     (of + step - 1) / step * step
 }
 
-// The machine and the GPU have the bytes of a number in one order. One number goes by its bytes, which are at any address and take
-// one instruction, and many go by one copy.
+// The machine and the GPU have the bytes of a number in one order.
 
-fn write_number<T: Copy>(number: &T, to: &mut [u8]) {
-    comptime SIZE = size_of<T>()
-    assert(to.len() == SIZE)
-    let from: *T = number
-    unsafe { to.as_mut_ptr().cast<Array<u8, SIZE>>().write(from.cast<Array<u8, SIZE>>().read()) }
-}
+impl GpuValue for u8 { }
 
-/// The number whose bytes these are, in the place of `number`.
-fn read_number<T: Copy>(number: T, from: &[u8]) -> T {
-    comptime SIZE = size_of<T>()
-    assert(from.len() == SIZE)
-    mut number = number
-    let to: *mut T = &mut number
-    unsafe { to.cast<Array<u8, SIZE>>().write(from.as_ptr().cast<Array<u8, SIZE>>().read()) }
-    number
-}
+impl GpuValue for u16 { }
 
-fn write_numbers<T: Copy>(numbers: &[T], to: &mut [u8]) {
-    let bytes = numbers.len() * size_of<T>()
-    to.copy_from(unsafe { slice.from_parts(numbers.as_ptr().cast(), bytes) })
-}
+impl GpuValue for u32 { }
 
-fn read_numbers<T: Copy>(from: &[u8], to: &mut [T]) {
-    let bytes = to.len() * size_of<T>()
-    unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), bytes) }.copy_from(from)
-}
+impl GpuValue for u64 { }
 
-impl GpuData for u8 {
-    fn layout() -> Layout {
-        Layout(size: size_of<u8>(), align: size_of<u8>())
-    }
+impl GpuValue for i8 { }
 
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
+impl GpuValue for i16 { }
 
-    fn read(from: &[u8]) -> u8 {
-        read_number(0, from)
-    }
+impl GpuValue for i32 { }
 
-    fn write_all(items: &[u8], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
+impl GpuValue for i64 { }
 
-    fn read_all(from: &[u8], to: &mut [u8]) {
-        read_numbers(from, to)
-    }
-}
+impl GpuValue for f32 { }
 
-impl GpuData for u16 {
-    fn layout() -> Layout {
-        Layout(size: size_of<u16>(), align: size_of<u16>())
-    }
+impl GpuValue for f64 { }
 
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> u16 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[u16], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [u16]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for u32 {
-    fn layout() -> Layout {
-        Layout(size: size_of<u32>(), align: size_of<u32>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> u32 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[u32], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [u32]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for u64 {
-    fn layout() -> Layout {
-        Layout(size: size_of<u64>(), align: size_of<u64>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> u64 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[u64], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [u64]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for i8 {
-    fn layout() -> Layout {
-        Layout(size: size_of<i8>(), align: size_of<i8>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> i8 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[i8], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [i8]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for i16 {
-    fn layout() -> Layout {
-        Layout(size: size_of<i16>(), align: size_of<i16>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> i16 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[i16], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [i16]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for i32 {
-    fn layout() -> Layout {
-        Layout(size: size_of<i32>(), align: size_of<i32>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> i32 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[i32], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [i32]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for i64 {
-    fn layout() -> Layout {
-        Layout(size: size_of<i64>(), align: size_of<i64>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> i64 {
-        read_number(0, from)
-    }
-
-    fn write_all(items: &[i64], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [i64]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for f32 {
-    fn layout() -> Layout {
-        Layout(size: size_of<f32>(), align: size_of<f32>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> f32 {
-        read_number(0.0, from)
-    }
-
-    fn write_all(items: &[f32], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [f32]) {
-        read_numbers(from, to)
-    }
-}
-
-impl GpuData for f64 {
-    fn layout() -> Layout {
-        Layout(size: size_of<f64>(), align: size_of<f64>())
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        write_number(self, to)
-    }
-
-    fn read(from: &[u8]) -> f64 {
-        read_number(0.0, from)
-    }
-
-    fn write_all(items: &[f64], to: &mut [u8]) {
-        write_numbers(items, to)
-    }
-
-    fn read_all(from: &[u8], to: &mut [f64]) {
-        read_numbers(from, to)
-    }
-}
-
-impl<T: GpuData, N: usize> GpuData for Array<T, N> {
+impl<T: GpuValue, N: usize> GpuValue for Array<T, N> {
     fn layout() -> Layout {
         if N == 0 {
-            panic("a `GpuData` has no empty array, as a shader has none")
+            panic("a shader has no empty array")
         }
         let item = T.layout()
         Layout(size: item.size * N, align: item.align)
@@ -398,10 +204,8 @@ impl<T: GpuData, N: usize> GpuData for Array<T, N> {
         T.write_all(self, to)
     }
 
-    fn read(from: &[u8]) -> Array<T, N> {
-        mut items = Array<T, N>.filled(T.read(&from[..T.layout().size]))
-        T.read_all(from, &mut items)
-        items
+    fn read(self: &mut Self, from: &[u8]) {
+        T.read_all(from, self)
     }
 
     fn write_all(items: &[Array<T, N>], to: &mut [u8]) {
@@ -416,43 +220,56 @@ impl<T: GpuData, N: usize> GpuData for Array<T, N> {
     }
 }
 
-impl<T: GpuData + Part> GpuData for Vec2<T> { }
+impl<T: GpuValue + Part> GpuData for Vec2<T> { }
 
-impl<T: GpuData + Part> GpuData for Vec3<T> { }
+impl<T: GpuValue + Part> GpuData for Vec3<T> { }
 
-impl<T: GpuData + Part> GpuData for Vec4<T> { }
+impl<T: GpuValue + Part> GpuData for Vec4<T> { }
 
-impl<T: GpuData + Float> GpuData for Quat<T> { }
+impl<T: GpuValue + Float> GpuData for Quat<T> { }
 
-/// Its columns, one after another, as a `mat3` of the `scalar` layout has them, in 36 bytes. In Metal they are a `packed_float3[3]`,
-/// as its `float3x3` has 48.
-impl<T: GpuData + Float> GpuData for Mat3<T> {
-    fn layout() -> Layout {
-        layout_of<Array<Vec3<T>, 3>>()
+/// What the processor computes with lies there as its numbers, one after another.
+impl<T: GpuValue + Part, N: usize> GpuData for Simd<T, N> {
+    fn write_fields(self: &Self, to: &mut [u8]) {
+        self.to_array().write(to)
     }
 
-    fn write(self: &Self, to: &mut [u8]) {
-        [self.column(0), self.column(1), self.column(2)].write(to)
+    fn read_fields(self: &mut Self, from: &[u8]) {
+        mut parts = self.to_array()
+        parts.read(from)
+        *self = Simd.of(parts)
+    }
+}
+
+/// Its columns, one after another, each of them four numbers with 0 as the last, as a `mat3x4` has them.
+impl<T: GpuValue + Float> GpuData for Mat3<T> {
+    fn write_fields(self: &Self, to: &mut [u8]) {
+        comptime ZERO = T.from(0_u8)
+        [
+            self.column(0).with_w(ZERO),
+            self.column(1).with_w(ZERO),
+            self.column(2).with_w(ZERO),
+        ].write(to)
     }
 
-    fn read(from: &[u8]) -> Mat3<T> {
-        Mat3.of_columns(Array<Vec3<T>, 3>.read(from))
+    fn read_fields(self: &mut Self, from: &[u8]) {
+        mut columns = [Vec4<T>.X, Vec4.X, Vec4.X]
+        columns.read(from)
+        *self = Mat3.of_columns([columns[0].xyz(), columns[1].xyz(), columns[2].xyz()])
     }
 }
 
 /// Its columns, one after another, as a `mat4` has them. In Metal they are a `packed_float4[4]`, as its `float4x4` stands at a
 /// multiple of 16.
-impl<T: GpuData + Float> GpuData for Mat4<T> {
-    fn layout() -> Layout {
-        layout_of<Array<Vec4<T>, 4>>()
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
+impl<T: GpuValue + Float> GpuData for Mat4<T> {
+    fn write_fields(self: &Self, to: &mut [u8]) {
         [self.column(0), self.column(1), self.column(2), self.column(3)].write(to)
     }
 
-    fn read(from: &[u8]) -> Mat4<T> {
-        Mat4.of_columns(Array<Vec4<T>, 4>.read(from))
+    fn read_fields(self: &mut Self, from: &[u8]) {
+        mut columns = [Vec4<T>.X, Vec4.X, Vec4.X, Vec4.X]
+        columns.read(from)
+        *self = Mat4.of_columns(columns)
     }
 }
 
@@ -474,6 +291,11 @@ test "a struct has its fields where C has them" fn() {
     assert(outer.align == 8)
 }
 
+@when(test)
+fn inner_of(a: u8) -> Inner {
+    Inner(a:, b: 0, c: 0)
+}
+
 test "a struct is written as its fields are and 0 between them" fn() {
     let outer = Outer(
         small: 1,
@@ -489,7 +311,9 @@ test "a struct is written as its fields are and 0 between them" fn() {
         0x18, 0, 0, 0x80, 0x3f, 0, 0, 0, 0xc0,
     ]
     assert(bytes == expected)
-    assert(Outer.read(&bytes) == outer)
+    mut back = Outer(small: 0, inner: [inner_of(0), inner_of(0)], address: 0, sides: [0.0, 0.0])
+    back.read(&bytes)
+    assert(back == outer)
 }
 
 test "many values are written as each alone is, and read back" fn() {
@@ -534,10 +358,10 @@ test "an address goes on by whole values" fn() {
 @derive(Copy, Eq, GpuData)
 struct Spatial { small: u8, at: Vec3, turn: Mat3, clip: Mat4, turned: Quat, cell: Vec2<u16> }
 
-test "a matrix is its columns with nothing between them" fn() {
-    // small 0, at 4 to 16, turn to 52, clip to 116, turned to 132, cell to 136.
+test "a matrix is its columns, each of four numbers" fn() {
+    // small 0, at 4 to 16, turn to 64, clip to 128, turned to 144, cell to 148.
     let layout = Spatial.layout()
-    assert(layout.size == 136)
+    assert(layout.size == 148)
     assert(layout.align == 4)
     let turn = Mat3.of_columns(
         [
@@ -562,12 +386,26 @@ test "a matrix is its columns with nothing between them" fn() {
         turned: Quat(x: 29.0, y: 30.0, z: 31.0, w: 32.0),
         cell: Vec2(x: 0x0201, y: 0x0403),
     )
-    mut bytes = Array<u8, 136>.filled(0xff)
+    mut bytes = Array<u8, 148>.filled(0xff)
     value.write(&mut bytes)
     assert(&bytes[..4] == [9, 0, 0, 0].as_slice())
-    for nth in 0..32_usize {
-        assert(f32.read(&bytes[4 + nth * 4..8 + nth * 4]) == f32.from(nth + 1))
+    // `at`, and the columns of `turn`, each with a 0 after it.
+    let first = [1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0, 0.0, 7.0, 8.0, 9.0, 0.0, 10.0, 11.0, 12.0, 0.0]
+    mut numbers = Array<f32, 35>.filled(0.0)
+    f32.read_all(&bytes[4..144], &mut numbers)
+    assert(&numbers[..15] == first.as_slice())
+    for nth in 15..35_usize {
+        assert(numbers[nth] == f32.from(nth - 2))
     }
-    assert(&bytes[132..] == [1, 2, 3, 4].as_slice())
-    assert(Spatial.read(&bytes) == value)
+    assert(&bytes[144..] == [1, 2, 3, 4].as_slice())
+    mut back = Spatial(
+        small: 0,
+        at: Vec3.X,
+        turn: Mat3.ONE,
+        clip: Mat4.ONE,
+        turned: Quat.ONE,
+        cell: Vec2(x: 0, y: 0),
+    )
+    back.read(&bytes)
+    assert(back == value)
 }

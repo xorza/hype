@@ -1,6 +1,6 @@
 //! Memory of the GPU that a shader only reads.
 
-use data.{GpuData, Layout}
+use data.{GpuData, GpuValue}
 use gpu_index.GpuIndex
 
 /// An `Address` that is only read from, and that nothing writes to for as long as a shader has it: the program's word, which the
@@ -10,23 +10,11 @@ export struct Read<T> { export number: u64 }
 
 impl<T> Copy for Read<T> { }
 
-impl<T: GpuData> GpuIndex for Read<T> {
+impl<T: GpuValue> GpuIndex for Read<T> {
     type Pointer = *T
 
     @instruction(spirv: "access", metal: "{0} + {1}")
     gpu fn place(self: Self, index: u32) -> *T
 }
 
-impl<T> GpuData for Read<T> {
-    fn layout() -> Layout {
-        u64.layout()
-    }
-
-    fn write(self: &Self, to: &mut [u8]) {
-        self.number.write(to)
-    }
-
-    fn read(from: &[u8]) -> Read<T> {
-        Read(number: u64.read(from))
-    }
-}
+impl<T> GpuData for Read<T> { }

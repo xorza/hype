@@ -10,6 +10,7 @@ use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
 use spirv.module.{Module, Word}
 use spirv.number.array_of
+use spirv.numbers.filled
 use spirv.place.{Place, part_as}
 use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole, lies}
 
@@ -156,30 +157,4 @@ fn thread(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
     }
     mut next = 0_usize
     return .Value(filled(body, ty, &numbers, &mut next)?)
-}
-
-/// A value of `ty`, whose numbers are the next of `numbers`.
-fn filled(
-    body: &mut Body,
-    ty: TyId,
-    numbers: &[Word],
-    next: &mut usize,
-) -> Result<Word, ShaderError> {
-    if !is_whole(body.program, ty) {
-        let word = numbers[*next]
-        *next += 1
-        return word
-    }
-    mut parts = Vec<u32>.new(body.program.heap)
-    if array_of(body.program, ty) is Some((elem:, count:)) {
-        for _ in 0..count {
-            parts.push(filled(body, elem, numbers, next)?.number)?
-        }
-    } else {
-        for field in 0..field_count(body.program, ty) {
-            let of = field_ty(body.program, ty, field)
-            parts.push(filled(body, of, numbers, next)?.number)?
-        }
-    }
-    return body.made(ty, &parts)?
 }

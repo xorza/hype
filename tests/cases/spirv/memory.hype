@@ -108,4 +108,25 @@ gpu fn own(root: Root) {
     root.to[0] = copied[n % 3]
     root.to[1] = u32.wrapping_from(i32.from(TABLE[n % 2][n % 3]))
 }
+@derive(Copy)
+struct Ends { a: u32, b: u16 }
+@derive(Copy)
+struct Lanes { parts: Array<f32, 4> }
+@derive(Copy)
+struct Wide { x: Lanes, y: Lanes }
+@derive(Copy)
+struct Four { x: f32, y: f32, z: f32, w: f32 }
+@derive(Copy)
+struct TurnedRoot { ends: Address<Ends>, wide: Address<Wide>, four: Address<Four> }
+// The numbers of one type as those of another, in their order.
+@instruction(spirv: "numbers", metal: "numbers")
+gpu fn with_numbers_of<T, U>(from: T) -> U
+// `Ends` has 2 bytes of no field at its end, which each but the last of several has too.
+@Compute(group: [1, 1, 1])
+gpu fn turned(root: TurnedRoot) {
+    root.ends[1].b = root.ends[0].b
+    let columns: Array<Four, 2> = with_numbers_of(root.wide[0])
+    root.four[0] = columns[1]
+    root.wide[1] = with_numbers_of(columns)
+}
 fn main() { }

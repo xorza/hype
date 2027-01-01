@@ -289,7 +289,7 @@ pub fn lies(program: &Program, ty: TyId) -> Laid {
                     align: max(laid.align, align),
                 )
             }
-            laid
+            Laid(size: next_multiple(laid.size, laid.align), align: laid.align)
         },
     }
 }

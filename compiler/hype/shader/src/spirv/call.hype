@@ -11,6 +11,7 @@ use spirv.body.{Body, Frame, body_of}
 use spirv.instruction.Operand
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
+use spirv.numbers.{filled, parts_of, taken_apart}
 use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write}
 use spirv.types.Storage
 
@@ -156,6 +157,9 @@ fn call_instruction(
         let chain = [base.number, first.number, index.number]
         return Some(body.value(.AccessChain, to, &chain)?)
     }
+    if text == "numbers" {
+        return Some(with_numbers(body, frame, def, args, ty)?)
+    }
     let kind = Kind.of(body.program, ty)
     let (op:, operands:) = (Operand.read(body.program.heap, text, kind)? else {
         fail .Instruction(def)
@@ -196,6 +200,32 @@ fn call_instruction(
     }
     let word = body.types.of(&mut body.module, body.program, ty)?
     return Some(body.value(op, word, &words)?)
+}
+
+/// A value of `ty`, made of the parts of the one in `args`, which have the same types in the same order.
+fn with_numbers(
+    body: &mut Body,
+    frame: &mut Frame,
+    def: DefId,
+    args: &[ExprId],
+    ty: TyId,
+) -> Result<Word, ShaderError> {
+    if args.len() != 1 {
+        fail .Instruction(def)
+    }
+    let from = frame.hir.tables.tys[args[0]]
+    mut given = Vec<TyId>.new(body.program.heap)
+    parts_of(body.program, from, &mut given)?
+    mut wanted = Vec<TyId>.new(body.program.heap)
+    parts_of(body.program, ty, &mut wanted)?
+    if given != wanted {
+        fail .Instruction(def)
+    }
+    let value = body.need(frame, args[0])?
+    mut parts = Vec<Word>.new(body.program.heap)
+    taken_apart(body, from, value, &mut parts)?
+    mut next = 0_usize
+    return filled(body, ty, &parts, &mut next)?
 }
 
 /// Whether a function returns anywhere but at its end.

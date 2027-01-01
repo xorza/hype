@@ -2,7 +2,7 @@
 
 use core.cmp.max
 use core.slice
-use data.{Address, GpuData}
+use data.{Address, GpuValue}
 use device.{Device, ROOT_SIZE_MAX}
 use driver.{CommandsHandle, RecorderHandles}
 use gpu_error.GpuError
@@ -84,7 +84,7 @@ impl Recording {
     }
 
     /// Writes `items` to memory that is there until the commands are done, and says where.
-    pub fn give<T: GpuData>(self: &mut Self, device: &Device, items: &[T]) -> Address<T> {
+    pub fn give<T: GpuValue>(self: &mut Self, device: &Device, items: &[T]) -> Address<T> {
         let place = self.write(
             device,
             items.len() * T.layout().size,
@@ -120,7 +120,7 @@ impl Recording {
     }
 
     /// Gives the shaders of what comes next the bytes of `root`.
-    pub fn set_root<R: GpuData>(self: &mut Self, device: &Device, root: &R) {
+    pub fn set_root<R: GpuValue>(self: &mut Self, device: &Device, root: &R) {
         comptime SIZE = root_size<R>()
         mut bytes = Array<u8, SIZE>.filled(0)
         root.write(&mut bytes)
@@ -136,7 +136,7 @@ impl Recording {
 }
 
 /// How many bytes a root has, asked as the program is compiled, which is when one that no shader could be given is refused.
-fn root_size<R: GpuData>() -> usize {
+fn root_size<R: GpuValue>() -> usize {
     let size = R.layout().size
     if size > ROOT_SIZE_MAX {
         panic(

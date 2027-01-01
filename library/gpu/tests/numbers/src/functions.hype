@@ -7,8 +7,11 @@ use gpu.compute_shader.{Compute, ComputeShader}
 use gpu.data.{Address, GpuData}
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_matrix.{GpuMat3, GpuMat4}
 use gpu.gpu_number.{GpuFloat, GpuNumber, GpuSigned}
 use gpu.gpu_vector.{GpuFloatVector, GpuVec2, GpuVec3, GpuVec4, GpuVector}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
 use linear.vec2.Vec2
 use linear.vec3.Vec3
 use linear.vec4.Vec4
@@ -102,10 +105,29 @@ gpu fn of_vectors(root: FunctionRoot) {
     put(root, &mut at, f32.from(four.dot(Vec4(x: 1, y: 10, z: 100, w: 1000))))
 }
 
+@derive(Copy, GpuData)
+struct MatrixRoot { wide: Address<Mat4>, small: Address<Mat3>, lists: Address<Vec4<f32>> }
+
+/// Of the first two of each, and what it makes after them.
+@Compute(group: [1, 1, 1])
+gpu fn of_matrices(root: MatrixRoot) {
+    let a = root.wide[0]
+    let b = root.wide[1]
+    root.wide[2] = a * b
+    root.wide[3] = a.transposed()
+    root.lists[0] = a * root.lists[0]
+    let a = root.small[0]
+    let b = root.small[1]
+    root.small[2] = a * b
+    root.small[3] = a.transposed()
+    root.lists[1] = (a * root.lists[1].xyz()).with_w(a.columns()[2].y)
+}
+
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     floats(bench)?
     integers(bench)?
     vectors(bench)?
+    matrices(bench)?
     Out.print("functions in Hype: ok")
 }
 
@@ -157,4 +179,48 @@ fn vectors{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         -95000, 82000, 1_632_000,
     ]
     same("functions of vectors", &given(bench, of_vectors, want.len())?, &want)
+}
+
+fn matrices{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, of_matrices)?
+    let a = Mat4.of_columns(
+        [
+            Vec4(x: 1.0_f32, y: 2.0, z: 3.0, w: 4.0),
+            Vec4(x: 5.0, y: 6.0, z: 7.0, w: 8.0),
+            Vec4(x: 9.0, y: 10.0, z: 11.0, w: 12.0),
+            Vec4(x: 13.0, y: 14.0, z: 15.0, w: 16.0),
+        ],
+    )
+    let b = Mat4.of_columns([Vec4.Y, Vec4.Z * 2.0_f32, Vec4.W - Vec4.X, Vec4.X * 3.0])
+    let small_a = Mat3.of_columns(
+        [
+            Vec3(x: 1.0_f32, y: 2.0, z: 3.0),
+            Vec3(x: 4.0, y: 5.0, z: 6.0),
+            Vec3(x: 7.0, y: 8.0, z: 9.0),
+        ],
+    )
+    let small_b = Mat3.of_columns([Vec3.Y, Vec3.Z * 2.0_f32, Vec3.X - Vec3.Y])
+    let wide: Buffer<Mat4> = bench.buffer(4, .Gpu)?
+    let small: Buffer<Mat3> = bench.buffer(4, .Gpu)?
+    let lists: Buffer<Vec4<f32>> = bench.buffer(2, .Gpu)?
+    bench.run(|commands| {
+        commands.write_buffer(&wide, 0, &[a, b])
+        commands.write_buffer(&small, 0, &[small_a, small_b])
+        let list = Vec4(x: 1.0_f32, y: 10.0, z: 100.0, w: 1000.0)
+        commands.write_buffer(&lists, 0, &[list, list])
+        let root = MatrixRoot(wide: wide.address(), small: small.address(), lists: lists.address())
+        commands.dispatch(&pipeline, &root, [1, 1, 1])
+    })?
+    // The processor has the same of whole numbers, which both hold exactly.
+    let want = [a, b, a * b, a.transposed()]
+    same("matrices of four", &bench.values(&wide, 4, Mat4.ONE)?, &want)
+    let want = [small_a, small_b, small_a * small_b, small_a.transposed()]
+    same("matrices of three", &bench.values(&small, 4, Mat3.ONE)?, &want)
+    let want = [
+        // 1 + 50 + 900 + 13000, and each row after it adds 1111.
+        Vec4(x: 13951.0_f32, y: 15062.0, z: 16173.0, w: 17284.0),
+        // 1 + 40 + 700, and each row after it adds 111. The last is the 8 of the third column.
+        Vec4(x: 741.0, y: 852.0, z: 963.0, w: 8.0),
+    ]
+    same("vectors by matrices", &bench.values(&lists, 2, Vec4.X)?, &want)
 }

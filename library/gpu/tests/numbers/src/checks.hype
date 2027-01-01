@@ -2,7 +2,7 @@
 
 use gpu.buffer.{Buffer, BufferOptions}
 use gpu.commands.{Commands, Region}
-use gpu.data.GpuData
+use gpu.data.GpuValue
 use gpu.device.Device
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
@@ -35,7 +35,7 @@ impl Bench {
         is_there
     }
 
-    pub fn buffer<T: GpuData>(
+    pub fn buffer<T: GpuValue>(
         self: &Self,
         len: usize,
         memory: Memory,
@@ -44,7 +44,7 @@ impl Bench {
     }
 
     /// The first `len` values that `buffer` holds, of a buffer that only the GPU reads.
-    pub fn values<T: GpuData>{Gpu}(
+    pub fn values<T: Copy + GpuValue>{Gpu}(
         self: &Self,
         buffer: &Buffer<T>,
         len: usize,
@@ -58,7 +58,7 @@ impl Bench {
     }
 
     /// What `region` holds, as `len` values.
-    pub fn pixels<T: GpuData>{Gpu}(
+    pub fn pixels<T: Copy + GpuValue>{Gpu}(
         self: &Self,
         texture: &Texture,
         region: &Region,

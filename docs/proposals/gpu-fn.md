@@ -211,7 +211,7 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
-7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
+7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
 ## Compute to SPIR-V
 
@@ -220,17 +220,15 @@ The inside of batch 1. It leaves with the batch.
 - **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
 - **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
 - **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
-- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, `f16` and the matrices, with the rows as its benches.
-- **Nothing holds the shader's layout of a type to what `GpuData` writes.** The writer goes by the fields, and an `impl GpuData` by hand may say something else, as `Mat3`'s does: 36 bytes, where its columns are 48.
+- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, and `f16`, with the rows as its benches.
 
 What is left, in this order, each a commit:
 
-1. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices. The writer takes a struct that ends in bytes of no field, which `GpuData` refuses, and what it writes of an array of them is no valid SPIR-V.
-2. **`GpuAtomic` and `Subgroup`.**
-3. **`f16` as a feature, and `@precise`.**
-4. **`Fixed`**, and how fast it is.
-5. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
-6. **The rows as benches.**
+1. **`GpuAtomic` and `Subgroup`.**
+2. **`f16` as a feature, and `@precise`.**
+3. **`Fixed`**, and how fast it is.
+4. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
+5. **The rows as benches.**
 
 ```
 /// A number that threads change at once: `u32` or `i32`.
@@ -243,7 +241,7 @@ export struct Subgroup { export size: u32, export nth: u32 }
 @lang(gpu_fixed)
 export struct Fixed<C> { export value: C }
 export struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: FixedWords }
-impl<R, F: GpuData> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }
+impl<R, F: GpuValue> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }
 ```
 
 Decided on the way:

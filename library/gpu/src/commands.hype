@@ -5,7 +5,7 @@ use compute_pipeline.ComputePipeline
 use core.marker.Sync
 use core.mem
 use core.ops.Destroy
-use data.{Address, GpuData}
+use data.{Address, GpuData, GpuValue}
 use device.Device
 use draw_pass.{DrawPass, Index}
 use driver.{
@@ -128,7 +128,7 @@ impl Commands {
     }
 
     /// Writes `items` to memory of their own, and says where shaders find them until these commands are done.
-    export fn give<T: GpuData>(self: &mut Self, items: &[T]) -> Address<T> {
+    export fn give<T: GpuValue>(self: &mut Self, items: &[T]) -> Address<T> {
         self.recording.give(self.device, items)
     }
 
@@ -196,7 +196,7 @@ impl Commands {
     }
 
     /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is, and gives it `root`.
-    export fn dispatch<R: GpuData>(
+    export fn dispatch<R: GpuValue>(
         self: &mut Self,
         pipeline: &ComputePipeline<R>,
         root: &R,
@@ -212,7 +212,7 @@ impl Commands {
     }
 
     /// As `dispatch`, of as many groups as the GPU reads at `index` of `groups`.
-    export fn dispatch_from<R: GpuData>(
+    export fn dispatch_from<R: GpuValue>(
         self: &mut Self,
         pipeline: &ComputePipeline<R>,
         root: &R,
@@ -226,7 +226,7 @@ impl Commands {
 
     /// Makes `mesh` anew of `part` of what is in `vertices` and `indices`, of which it needs nothing once it is made. Each vertex
     /// starts with its place, three `f32`, and each three indices are a triangle, whose front is where they go against the clock.
-    export fn build_ray_mesh<V: GpuData, I: Index>(
+    export fn build_ray_mesh<V: GpuValue, I: Index>(
         self: &mut Self,
         mesh: &RayMesh,
         vertices: &Buffer<V>,
@@ -316,7 +316,7 @@ impl Commands {
     }
 
     /// Writes `items` to `buffer`, from the one at `start` on.
-    export fn write_buffer<T: GpuData>(
+    export fn write_buffer<T: GpuValue>(
         self: &mut Self,
         buffer: &Buffer<T>,
         start: usize,
@@ -337,7 +337,7 @@ impl Commands {
     }
 
     /// Copies `len` values of `from`, from the one at `from_start` on, to those of `to` from the one at `to_start` on.
-    export fn copy_buffer<T: GpuData>(
+    export fn copy_buffer<T: GpuValue>(
         self: &mut Self,
         from: &Buffer<T>,
         from_start: usize,
@@ -365,7 +365,7 @@ impl Commands {
 
     /// Writes the pixels of `region`, row by row from the top with nothing between the rows. Of a format in blocks, a row is one of
     /// blocks.
-    export fn write_texture<T: GpuData>(
+    export fn write_texture<T: GpuValue>(
         self: &mut Self,
         texture: &Texture,
         region: &Region,
@@ -387,7 +387,7 @@ impl Commands {
     }
 
     /// Writes the pixels of `region` to the start of `buffer`, in the order that `write_texture` takes them.
-    export fn read_texture<T: GpuData>(
+    export fn read_texture<T: GpuValue>(
         self: &mut Self,
         texture: &Texture,
         region: &Region,
@@ -434,7 +434,7 @@ impl Commands {
         unsafe { self.driver().wait_for_all_before(self.handle()) }
     }
 
-    fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline<R>, root: &R) {
+    fn start_dispatch<R: GpuValue>(self: &mut Self, pipeline: &ComputePipeline<R>, root: &R) {
         self.device.check_own(pipeline.device.id(), "a compute pipeline")
         self.start()
         self.recording.set_root(self.device, root)

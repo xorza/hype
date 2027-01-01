@@ -1,10 +1,9 @@
 //- package.hon
 Package(
-    name: "corpus.err_instruction",
+    name: "corpus.err_instruction_of_kind",
     has_unsafe: true,
 )
 //- src/main.hype
-// The text of an `@instruction` names one of SPIR-V's.
 @lang(gpu_index)
 trait GpuIndex {
     type Pointer

@@ -2,14 +2,14 @@
 
 use core.ops.Destroy
 use core.slice
-use data.{Address, GpuData}
+use data.{Address, GpuValue}
 use device.Device
 use gpu_error.GpuError
 use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
 
 /// As many values of `T` as it was made with, which shaders reach by their address. What it holds at first is anything. Once it is
 /// let go of its memory is used again when the GPU is done with all commands that were begun before.
-export struct Buffer<T: GpuData> {
+export struct Buffer<T: GpuValue> {
     device: &Device,
     pub place: BufferPlace,
     memory: Memory,
@@ -26,7 +26,7 @@ export struct BufferOptions {
     export memory: Memory = .Gpu,
 }
 
-impl<T: GpuData> Buffer<T> {
+impl<T: GpuValue> Buffer<T> {
     export fn new(
         device: &Device,
         options: BufferOptions,
@@ -109,7 +109,7 @@ impl<T: GpuData> Buffer<T> {
     }
 }
 
-impl<T: GpuData> Destroy for Buffer<T> {
+impl<T: GpuValue> Destroy for Buffer<T> {
     fn destroy(self: &mut Self) {
         self.device.retire(.Buffer(self.place.place))
     }
