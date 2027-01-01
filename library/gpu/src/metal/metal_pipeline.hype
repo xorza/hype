@@ -198,16 +198,15 @@ pub unsafe fn new_compute_pipeline(
 ) -> Result<PipelineHandle, GpuError> {
     let group = size_of_sides(shader.forms.group)
     unsafe {
-        let state = compute_state(
+        let number = metal_handles.new(driver.heap, MetalPipeline(state: Id(), group:))?
+        metal_handles.value_at<MetalPipeline>(number).state = compute_state(
             driver,
             "a compute shader",
             shader.forms.metal,
             &shader.fixed,
             group,
         )
-        return PipelineHandle(
-            number: metal_handles.new(driver.heap, MetalPipeline(state:, group:))?,
-        )
+        return PipelineHandle(number:)
     }
 }
 
