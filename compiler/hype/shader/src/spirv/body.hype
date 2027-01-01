@@ -19,8 +19,8 @@ use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
 use spirv.pattern.{bind, is_sure, matches}
 use spirv.place.{
-    Lying, Place, address_of, bare, first_of, is_address, is_named, lend, place_of, read, refer,
-    write,
+    Lying, Place, address_of, bare, first_of, is_address, is_named, is_query, lend, place_of,
+    pointer_of, read, refer, write,
 }
 use spirv.types.Types
 
@@ -197,7 +197,11 @@ impl Body {
         }
         let hir = frame.hir
         let ty = hir.tables.tys[expr]
-        if is_named(self.program, ty) && !(hir.tables.exprs[expr] is .Return(_)) {
+        if is_query(self.program, ty) {
+            if !(hir.tables.exprs[expr] is .Call(..) | .Return(_)) {
+                return pointer_of(self, frame, expr)?
+            }
+        } else if is_named(self.program, ty) && !(hir.tables.exprs[expr] is .Return(_)) {
             panic("what is another name for a place is asked where that is, and is no value")
         }
         match hir.tables.exprs[expr] {

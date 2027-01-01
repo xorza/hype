@@ -422,4 +422,22 @@ fn of_processor() { }
 trait Marked { @uniform(flow: group) gpu fn of_trait(self: Self) }
 @uniform(flow: group)
 struct Struct { }
+// A ray that is the same for all goes on by whoever asks.
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+@instruction(spirv: "begin", metal: "begin")
+gpu fn begin(scene: u32) -> RayQuery
+@instruction(spirv: "next", metal: "next")
+gpu fn next(query: &RayQuery) -> bool
+gpu fn follows(query: &RayQuery) -> bool { next(query) }
+gpu fn traces(thread: Thread) {
+    let query = begin(1)
+    thread.wait()
+    if next(&query) {
+        thread.wait()
+    }
+    while follows(&query) {
+        thread.wait()
+    }
+}
 fn main() { }

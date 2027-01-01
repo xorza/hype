@@ -51,4 +51,6 @@ fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32,
 gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
     true
 }
+@lang(gpu_ray_query)
+struct RayQuery { number: u64 }
 fn main() { }

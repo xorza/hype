@@ -85,11 +85,19 @@ impl Module {
         self.capabilities.push_all(&[code, capability])?
     }
 
-    /// Says that the shader needs the extension `name`, the one that any does.
+    /// Says that the shader needs the extension `name`.
     pub fn extend(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
-        if self.extensions.is_empty() {
-            self.extensions.push(first_word(.Extension, text_len(name)))?
-            push_text(&mut self.extensions, name)?
+        let end = self.extensions.len()
+        self.extensions.push(first_word(.Extension, text_len(name)))?
+        push_text(&mut self.extensions, name)?
+        mut at = 0_usize
+        while at < end {
+            let next = at + usize.from(self.extensions[at] >> 16)
+            if self.extensions[at..next] == self.extensions[end..] {
+                self.extensions.truncate(end)
+                return
+            }
+            at = next
         }
     }
 

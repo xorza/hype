@@ -1,0 +1,25 @@
+//- package.hon
+Package(
+    name: "corpus.err_instruction_of_scene",
+    has_unsafe: true,
+)
+//- src/main.hype
+// A scene is given by its address, which is 8 bytes.
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+@derive(Copy)
+struct Scene { number: u32 }
+@instruction(
+    spirv: "OpRayQueryInitializeKHR {1} {scene:0} 0 255",
+    metal: "({1})->reset(raytracing::ray(), {0})",
+)
+gpu fn start(scene: Scene) -> RayQuery
+@derive(Copy)
+struct Root { scene: Scene }
+@Compute(group: [1, 1, 1])
+gpu fn run(root: Root) {
+    start(root.scene).drop()
+}
+fn main() { }

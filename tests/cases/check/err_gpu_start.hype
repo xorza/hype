@@ -207,4 +207,11 @@ gpu fn no_field() { }
 gpu fn short(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
+// A ray starts where it is sent, and is given to nobody.
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+@Compute(group: [1, 1, 1])
+gpu fn given_ray(root: Root, query: RayQuery) { }
+@Compute(group: [1, 1, 1])
+gpu fn of_ray(root: RayQuery) { }
 fn main() { }

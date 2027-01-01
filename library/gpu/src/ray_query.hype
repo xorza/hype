@@ -1,0 +1,228 @@
+//! What a shader finds where a ray goes.
+
+use core.panic.test_assert
+use data.GpuData
+use gpu_vector.GpuVector
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+
+/// Which scene a shader sends its rays through, by [`RayScene.address`](ray_scene.RayScene.address). What is there has no form that a
+/// program could read.
+@derive(Copy, GpuData)
+export struct RaySceneAddress { export number: u64 }
+
+/// The way of one ray through a scene, which [`RaySceneAddress.trace`](ray_query.RaySceneAddress.trace) starts.
+///
+/// It comes to the triangles of a mesh of [`RayHits.Asked`](ray_mesh.RayHits.Asked) one by one, in no order, for the shader to say which
+/// of them count. Those of any other mesh count as they are, and it stops at none.
+///
+/// ```
+/// let query = root.scene.trace(ray)
+/// while query.next() {
+///     if is_solid(query.candidate()) {
+///         query.take()
+///     }
+/// }
+/// let hit = query.hit()
+/// ```
+@lang(gpu_ray_query)
+export struct RayQuery { private: () }
+
+/// `along` needs no length of 1: what it is long is what a distance of 1 is.
+@derive(Copy)
+export struct Ray {
+    export from: Vec3,
+    export along: Vec3,
+    /// It meets what is no nearer, and not on the other side of where it starts.
+    export nearest: f32 = 0.0,
+    export farthest: f32,
+    /// The ray meets a mesh only if the lower 8 bits of this have one that the [mask](ray_scene.RayInstance.mask) of that has too.
+    export mask: u32 = 0xff,
+}
+
+/// A triangle that a ray meets.
+@derive(Copy)
+export struct RayHit {
+    /// That of the [instance](ray_scene.RayInstance.id).
+    export id: u32,
+    /// The number of the triangle in its mesh.
+    export triangle: u32,
+    export distance: f32,
+    /// Where in the triangle: how far it is to the second corner and to the third, of 1. The rest to 1 is how near the first is.
+    export at: Vec2,
+    /// Whether the corners go against the clock, as the ray comes to them.
+    export is_front: bool,
+}
+
+/// What a ray does with each triangle, by the [bits](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#Ray_Flags) of SPIR-V:
+/// each counts unasked, and the first that does is enough.
+comptime UNASKED = 1_u32
+comptime FIRST = 4_u32
+
+impl RaySceneAddress {
+    /// Sends `ray` into the scene.
+    export gpu fn trace(self: Self, ray: Ray) -> RayQuery {
+        begin(self, 0, ray)
+    }
+
+    /// The nearest triangle that `ray` meets, where those of `RayHits.Asked` count as any other.
+    export gpu fn nearest(self: Self, ray: Ray) -> Option<RayHit> {
+        let query = begin(self, UNASKED, ray)
+        query.next().drop()
+        return query.hit()
+    }
+
+    /// Whether `ray` meets any triangle, where those of `RayHits.Asked` count as any other. It is done at the first, so this is faster
+    /// than `nearest`.
+    export gpu fn is_met(self: Self, ray: Ray) -> bool {
+        let query = begin(self, UNASKED | FIRST, ray)
+        query.next().drop()
+        has_hit(&query)
+    }
+}
+
+impl RayQuery {
+    /// Goes on to the next triangle that the shader is asked about, or gives `false` where there is no more.
+    export gpu fn next(self: &Self) -> bool {
+        next(self)
+    }
+
+    /// The triangle that it came to, after a `next` that gave `true`.
+    export gpu fn candidate(self: &Self) -> RayHit {
+        RayHit(
+            id: candidate_id(self),
+            triangle: candidate_triangle(self),
+            distance: candidate_distance(self),
+            at: candidate_at(self),
+            is_front: is_candidate_front(self),
+        )
+    }
+
+    /// Has the triangle that it came to count, so that of those behind it none is met any more.
+    export gpu fn take(self: &Self) {
+        take(self)
+    }
+
+    /// Has the next `next` give `false`.
+    export gpu fn stop(self: &Self) {
+        stop(self)
+    }
+
+    /// The nearest triangle so far that counts.
+    export gpu fn hit(self: &Self) -> Option<RayHit> {
+        if !has_hit(self) {
+            return None
+        }
+        return Some(
+            RayHit(
+                id: hit_id(self),
+                triangle: hit_triangle(self),
+                distance: hit_distance(self),
+                at: hit_at(self),
+                is_front: is_hit_front(self),
+            ),
+        )
+    }
+}
+
+gpu fn begin(scene: RaySceneAddress, flags: u32, ray: Ray) -> RayQuery {
+    test_assert(ray.nearest >= 0.0)
+    test_assert(ray.nearest <= ray.farthest)
+    test_assert(ray.along.dot(ray.along) > 0.0)
+    start(scene, flags, ray.mask, ray.from, ray.nearest, ray.along, ray.farthest)
+}
+
+@instruction(
+    spirv: "OpRayQueryInitializeKHR {7} {scene:0} {1} {2} {3} {4} {5} {6}",
+    metal:
+        "({7})->reset(raytracing::ray({3}, {5}, {4}, {6}), {0}, {2}, [&]() { raytracing::intersection_params asked; asked.force_opacity(({1} & 1u) != 0u ? raytracing::forced_opacity::opaque : raytracing::forced_opacity::none); asked.accept_any_intersection(({1} & 4u) != 0u); return asked; }())",
+)
+gpu fn start(
+    scene: RaySceneAddress,
+    flags: u32,
+    mask: u32,
+    from: Vec3,
+    nearest: f32,
+    along: Vec3,
+    farthest: f32,
+) -> RayQuery
+
+@instruction(spirv: "OpRayQueryProceedKHR {0}", metal: "({0})->next()")
+gpu fn next(query: &RayQuery) -> bool
+
+@instruction(
+    spirv: "OpRayQueryConfirmIntersectionKHR {0}",
+    metal: "({0})->commit_triangle_intersection()",
+)
+gpu fn take(query: &RayQuery)
+
+@instruction(spirv: "OpRayQueryTerminateKHR {0}", metal: "({0})->abort()")
+gpu fn stop(query: &RayQuery)
+
+gpu fn has_hit(query: &RayQuery) -> bool {
+    hit_kind(query) != 0
+}
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionTypeKHR {0} 1",
+    metal:
+        "(({0})->get_committed_intersection_type() == raytracing::intersection_type::none ? 0u : 1u)",
+)
+gpu fn hit_kind(query: &RayQuery) -> u32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionInstanceCustomIndexKHR {0} 1",
+    metal: "({0})->get_committed_user_instance_id()",
+)
+gpu fn hit_id(query: &RayQuery) -> u32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionPrimitiveIndexKHR {0} 1",
+    metal: "({0})->get_committed_primitive_id()",
+)
+gpu fn hit_triangle(query: &RayQuery) -> u32
+
+@instruction(spirv: "OpRayQueryGetIntersectionTKHR {0} 1", metal: "({0})->get_committed_distance()")
+gpu fn hit_distance(query: &RayQuery) -> f32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionBarycentricsKHR {0} 1",
+    metal: "({0})->get_committed_triangle_barycentric_coord()",
+)
+gpu fn hit_at(query: &RayQuery) -> Vec2
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionFrontFaceKHR {0} 1",
+    metal: "({0})->is_committed_triangle_front_facing()",
+)
+gpu fn is_hit_front(query: &RayQuery) -> bool
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionInstanceCustomIndexKHR {0} 0",
+    metal: "({0})->get_candidate_user_instance_id()",
+)
+gpu fn candidate_id(query: &RayQuery) -> u32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionPrimitiveIndexKHR {0} 0",
+    metal: "({0})->get_candidate_primitive_id()",
+)
+gpu fn candidate_triangle(query: &RayQuery) -> u32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionTKHR {0} 0",
+    metal: "({0})->get_candidate_triangle_distance()",
+)
+gpu fn candidate_distance(query: &RayQuery) -> f32
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionBarycentricsKHR {0} 0",
+    metal: "({0})->get_candidate_triangle_barycentric_coord()",
+)
+gpu fn candidate_at(query: &RayQuery) -> Vec2
+
+@instruction(
+    spirv: "OpRayQueryGetIntersectionFrontFaceKHR {0} 0",
+    metal: "({0})->is_candidate_triangle_front_facing()",
+)
+gpu fn is_candidate_front(query: &RayQuery) -> bool

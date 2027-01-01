@@ -239,7 +239,10 @@ fn gives(op: Op) -> Gives {
         .Switch |
         .Return |
         .Unreachable |
-        .TerminateInvocation => .Nothing,
+        .TerminateInvocation |
+        .RayQueryInitializeKHR |
+        .RayQueryTerminateKHR |
+        .RayQueryConfirmIntersectionKHR => .Nothing,
         .ExtInstImport |
         .TypeVoid |
         .TypeBool |
@@ -254,6 +257,8 @@ fn gives(op: Op) -> Gives {
         .TypeStruct |
         .TypePointer |
         .TypeFunction |
+        .TypeRayQueryKHR |
+        .TypeAccelerationStructureKHR |
         .Label => .Word,
         _ => .TypedWord,
     }

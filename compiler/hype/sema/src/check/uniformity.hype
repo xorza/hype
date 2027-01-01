@@ -693,7 +693,7 @@ impl Walk {
         if found is Some(found) {
             result = self.put_in(found.result, expr, &given, args)
         } else {
-            if self.leads_to_shared(expr, args) {
+            if self.leads_to_shared(expr, args) || self.asks_query(args) {
                 result = result.join(Spread.of(.Differs, self.span(expr)))
             }
         }
@@ -723,6 +723,22 @@ impl Walk {
         return !(gpu_ty(self.program, of) is Some(.Read(_)))
     }
 
+    /// Whether one of `args` is the way of a ray, which goes on with each call, whoever makes it.
+    fn asks_query(self: &Self, args: &[ExprId]) -> bool {
+        args.iter().any(|arg| {
+            gpu_ty(self.program, self.referred(self.hir.tables.tys[*arg])) == Some(.RayQuery)
+        })
+    }
+
+    /// What a `ty` refers to, and any other type itself.
+    fn referred(self: &Self, ty: TyId) -> TyId {
+        mut ty = ty
+        while self.program.types[ty] is .Ref(pointee:, ..) {
+            ty = pointee
+        }
+        ty
+    }
+
     fn is_lent_mut(self: &Self, arg: ExprId) -> bool {
         self.program.types[self.hir.tables.tys[arg]] is .Ref(mutability: .Mutable, ..)
     }
@@ -730,11 +746,7 @@ impl Walk {
     /// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread`, a `Subgroup` and a `Pixel` itself, and
     /// knows nothing of those of another type.
     fn passed(self: &Self, spread: Spread, arg: ExprId) -> Spread {
-        mut ty = self.hir.tables.tys[arg]
-        while self.program.types[ty] is .Ref(pointee:, ..) {
-            ty = pointee
-        }
-        return match gpu_ty(self.program, ty) {
+        return match gpu_ty(self.program, self.referred(self.hir.tables.tys[arg])) {
             Some(.Thread | .Subgroup | .Pixel) => spread.with_own(None),
             _ => spread.whole(),
         }

@@ -1,0 +1,112 @@
+//- package.hon
+Package(
+    name: "corpus.rays",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a shader finds where a ray goes, which is a name for the variable that its way is kept in.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+
+@derive(Copy)
+struct Vec3 { x: f32, y: f32, z: f32 }
+@derive(Copy)
+struct Vec2 { x: f32, y: f32 }
+@derive(Copy)
+struct Scene { number: u64 }
+@instruction(
+    spirv: "OpRayQueryInitializeKHR {6} {scene:0} {1} 255 {2} {3} {4} {5}",
+    metal:
+        "({6})->reset(raytracing::ray({2}, {4}, {3}, {5}), {0}, 255u, [&]() { raytracing::intersection_params asked; asked.accept_any_intersection(({1} & 4u) != 0u); return asked; }())",
+)
+gpu fn start(
+    scene: Scene,
+    flags: u32,
+    from: Vec3,
+    nearest: f32,
+    along: Vec3,
+    farthest: f32,
+) -> RayQuery
+@instruction(spirv: "OpRayQueryProceedKHR {0}", metal: "({0})->next()")
+gpu fn next(query: &RayQuery) -> bool
+@instruction(
+    spirv: "OpRayQueryConfirmIntersectionKHR {0}",
+    metal: "({0})->commit_triangle_intersection()",
+)
+gpu fn take(query: &RayQuery)
+@instruction(spirv: "OpRayQueryTerminateKHR {0}", metal: "({0})->abort()")
+gpu fn stop(query: &RayQuery)
+@instruction(spirv: "OpRayQueryGetIntersectionTKHR {0} 1", metal: "({0})->get_committed_distance()")
+gpu fn distance(query: &RayQuery) -> f32
+@instruction(
+    spirv: "OpRayQueryGetIntersectionBarycentricsKHR {0} 1",
+    metal: "({0})->get_committed_triangle_barycentric_coord()",
+)
+gpu fn at(query: &RayQuery) -> Vec2
+@instruction(
+    spirv: "OpRayQueryGetIntersectionPrimitiveIndexKHR {0} 0",
+    metal: "({0})->get_candidate_primitive_id()",
+)
+// By value, as it is a name either way.
+gpu fn triangle(query: RayQuery) -> u32
+
+@derive(Copy)
+struct Root { scene: Scene, met: Address<f32>, count: u32 }
+
+// The query that it makes is the one that its caller has.
+gpu fn down(scene: Scene, x: f32) -> RayQuery {
+    let from = Vec3(x:, y: 0.5, z: 2.0)
+    start(scene, 0, from, 0.0, Vec3(x: 0.0, y: 0.0, z: -1.0), 9.0)
+}
+gpu fn has_next(query: &RayQuery) -> bool {
+    next(query)
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn many(root: Root) {
+    // One variable for all turns, which starts again in each.
+    for nth in 0..root.count {
+        let query = down(root.scene, f32.from(nth))
+        mut left = 8_u32
+        while has_next(&query) {
+            left -= 1
+            if left == 0 { stop(&query) } else { take(&query) }
+        }
+        let same = &query
+        root.met[nth] = distance(same) + at(&query).y
+    }
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn two(root: Root) {
+    let first = down(root.scene, 0.0)
+    let second = {
+        let made = down(root.scene, 1.0)
+        next(&made).drop()
+        made.move()
+    }
+    next(&first).drop()
+    root.met[0] = distance(&first) - distance(&second)
+    // What a call makes has a place for as long as it is asked.
+    root.met[1] = if next(&down(root.scene, 2.0)) { 1.0 } else { 0.0 }
+    root.met[2] = f32.from(triangle(first.move()))
+    let chosen = comptime if true { down(root.scene, 3.0) } else { down(root.scene, 4.0) }
+    root.met[3] = distance(&chosen)
+}
+
+fn main() { }

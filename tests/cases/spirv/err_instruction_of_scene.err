@@ -1,0 +1,3 @@
+err_instruction_of_scene/src/main.hype:12:8: error: the SPIR-V of `main.start` is no instruction
+gpu fn start(scene: Scene) -> RayQuery
+       ^^^^^

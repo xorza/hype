@@ -263,11 +263,15 @@ pub fn place_of(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Plac
             }
             return refer(body, frame, value)?
         },
+        .Chosen(branches:, nth:) =>
+            return place_of(body, frame, hir.tables.lists.get(branches)[nth])?,
         _ => {
             if body.program.types[ty] is .Ref(..) {
                 return refer(body, frame, expr)?
             }
             return match body.expr(frame, expr)? {
+                Some(word) if is_query(body.program, ty) =>
+                    .Behind(pointer: word, storage: .Function),
                 Some(word) => .Value(word),
                 None => .Nothing,
             }
@@ -340,6 +344,15 @@ pub fn refer(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, 
         },
         _ => return place_of(body, frame, expr)?,
     }
+}
+
+/// The pointer to the place that `expr` is another name for, or none where nothing comes there.
+pub fn pointer_of(
+    body: &mut Body,
+    frame: &mut Frame,
+    expr: ExprId,
+) -> Result<Option<Word>, ShaderError> {
+    return if refer(body, frame, expr)? is .Behind(pointer:, ..) { Some(pointer) } else { None }
 }
 
 /// Where the value of `expr` is for one who reads it alone: where it lies, if nothing changes it there meanwhile.
@@ -466,7 +479,12 @@ fn is_place(hir: &Hir, expr: ExprId) -> bool {
     }
 }
 
-/// Whether a value of `ty` is passed on as the place that it is: a reference, and what a group of threads shares.
+/// Whether a value of `ty` is passed on as the place that it is: a reference, what a group of threads shares, and the way of a ray.
 pub fn is_named(program: &Program, ty: TyId) -> bool {
-    program.types[ty] is .Ref(..) || gpu_ty(program, ty) is Some(.Group(..))
+    program.types[ty] is .Ref(..) || gpu_ty(program, ty) is Some(.Group(..) | .RayQuery)
+}
+
+/// Whether `ty` is the way of a ray, whose value is the pointer to the variable that it goes on in.
+pub fn is_query(program: &Program, ty: TyId) -> bool {
+    gpu_ty(program, ty) == Some(.RayQuery)
 }

@@ -187,7 +187,16 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
 
 /// Whether `item` is a type of which the GPU gives a value, and the program none.
 fn is_of_gpu(item: Option<LangItem>) -> bool {
-    item is Some(.GpuThread | .GpuSubgroup | .GpuGroup | .GpuFixed | .GpuVertex | .GpuPixel)
+    item is
+        Some(
+            .GpuThread |
+                .GpuSubgroup |
+                .GpuGroup |
+                .GpuRayQuery |
+                .GpuFixed |
+                .GpuVertex |
+                .GpuPixel,
+        )
 }
 
 /// Whether what starts a function of `stage` takes a `ty` of it.

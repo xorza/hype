@@ -12,13 +12,16 @@ use shader_error.ShaderError
 use spirv.between.{vector, vector_of}
 use spirv.body.{Body, Frame, Way, body_of}
 use spirv.checks.{Behind, asserted, behind, converted, index, is_there}
-use spirv.image.{ImageOperand, Numbered, Picked, Wanted, pick}
+use spirv.image.{ImageOperand, Numbered, Picked, Wanted, number_in, pick}
 use spirv.instruction.Operand
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.numbers.{filled, parts_of, taken_apart, zeros}
 use spirv.op.Op
-use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write, writes}
+use spirv.place.{
+    Place, at_index, bare, is_named, is_query, keep, lend, pointer_of, read, variable, write,
+    writes,
+}
 use spirv.types.Storage
 
 /// [`Fma`](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html) of `GLSL.std.450`.
@@ -181,7 +184,9 @@ fn call_instruction(
     if (is_own(text) || is_own(metal)) && text != metal {
         fail .OwnWord(def)
     }
-    if !is_text_for(metal, args.len()) {
+    // What makes the way of a ray is given the variable for it last.
+    let gives_query = is_query(body.program, ty)
+    if !is_text_for(metal, args.len() + if gives_query { 1 } else { 0 }) {
         fail .MetalArgument(def)
     }
     if text == "access" {
@@ -226,9 +231,12 @@ fn call_instruction(
     mut given = Vec<Numbered>.new(body.program.heap)
     for arg in args {
         let ty = hir.tables.tys[*arg]
-        let value = if body.program.types[ty] is .Ref(..) {
-            let .Behind(pointer:, ..) = refer(body, frame, *arg)? else { fail .Instruction(def) }
-            pointer
+        let value = if is_named(body.program, ty) {
+            let found = pointer_of(body, frame, *arg)?
+            if body.at is None {
+                return None
+            }
+            found else { fail .Instruction(def) }
         } else {
             body.need(frame, *arg)?
         }
@@ -236,6 +244,10 @@ fn call_instruction(
     }
     if body.at is None {
         return None
+    }
+    if gives_query {
+        let pointer = body.types.pointer(&mut body.module, body.program, .Function, ty)?
+        given.push(Numbered(ty:, value: body.module.local_variable(pointer, None)?))?
     }
     if op.is_of_memory() {
         writes(body)?
@@ -267,6 +279,14 @@ fn call_instruction(
         guard = Guard.begin(body, frame, expr, &of)?
         picture = Some((named:, picked: pick(body, &of)?))
     }
+    mut scene: Option<(nth: usize, word: Word)> = None
+    for operand in &operands {
+        let .Scene(nth) = *operand else { continue }
+        if nth >= given.len() || scene is Some(_) {
+            fail .Instruction(def)
+        }
+        scene = Some((nth:, word: (scene_at(body, given[nth])? else { fail .Instruction(def) })))
+    }
     // As the two texts name them.
     mut values = Vec<u32>.new(body.program.heap)
     for nth in 0..given.len() {
@@ -274,6 +294,7 @@ fn call_instruction(
             Some((named:, picked:)) if named.texture == nth => picked.texture,
             Some((named:, picked: Picked(sampler: Some(sampler), ..))) if named.sampler ==
                     Some(nth) => sampler,
+            _ if scene is Some((nth: at, word:)) && at == nth => word,
             _ => as_vector(body, given[nth])?,
         }
         values.push(value.number)?
@@ -281,7 +302,7 @@ fn call_instruction(
     mut words = Vec<u32>.new(body.program.heap)
     for operand in &operands {
         match *operand {
-            .Argument(nth) => {
+            .Argument(nth) | .Scene(nth) => {
                 if nth >= values.len() {
                     fail .Instruction(def)
                 }
@@ -298,6 +319,10 @@ fn call_instruction(
         }
     }
     body.module.say(metal, &values)?
+    if gives_query {
+        body.emit(op, &words)?
+        return Some(given[given.len() - 1].value)
+    }
     let value = given_by(body, op, &words, ty)?
     let guard = guard else { return value }
     return guard.end(body, ty, value)?
@@ -321,6 +346,13 @@ fn given_by(body: &mut Body, op: Op, words: &[u32], ty: TyId) -> Result<Option<W
         parts.push(body.value(.CompositeExtract, number, &[found.number, nth])?.number)?
     }
     return Some(body.made(ty, &parts)?)
+}
+
+/// The scene whose address `of`, a struct of one `u64`, holds.
+fn scene_at(body: &mut Body, of: Numbered) -> Result<Option<Word>, ShaderError> {
+    let number = (number_in(body, of, 64)? else { return None })
+    let ty = body.module.ty(.TypeAccelerationStructureKHR, &[])?
+    return Some(body.value(.ConvertUToAccelerationStructureKHR, ty, &[number.number])?)
 }
 
 /// A branch that is there where a texture and its sampler are, as tests have it.

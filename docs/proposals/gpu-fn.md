@@ -169,12 +169,12 @@ export struct Mesh<V> { … }                             // set_counts, set_cor
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-6. **Meshes, tasks and rays.**
+6. **Meshes and tasks.**
 7. **The shaders by hand go**: no file of GLSL or of Metal's language is left in the repository. Those of `library/gpu/tests/numbers/shaders/` become `gpu fn`s with the batch that brings their stage, and this one deletes the last, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
 ## Found
 
-Nothing now.
+- **AMD's own driver refuses an array of addresses as one value**, `let all = [root.to, root.more]`, with `VK_ERROR_UNKNOWN`, and runs out of stack at an array of structs that lead back to themselves, from GLSL too. So `library/gpu/tests/numbers.py` fails there at `wide`. An address that is its number in every value and in memory, and a pointer only where it is indexed, has neither.
 
 ## Decisions
 
@@ -209,9 +209,11 @@ Taken as the work went on, and there in the code.
 - **What goes between two stages and what a color is, is told as the shader is written**, by `hype` alone, as it may hang on the arguments that a program gives.
 - **The blend is said of the pixel's side alone**, where both drivers read it. The markers of fields around each other add up, and `@Flat` wins.
 - **The function that a pipeline starts has a root that is known where it is declared**, no type parameter.
-- **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
 - **An address is no constant of a shader**, also the one of 0, as SPIR-V has none behind a pointer of this kind. One in a table that `comptime` code made is an error there, and one that is made where the shader runs is right.
 - **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.
+- **A `RayQuery` is a name for a place that a function may give by its last expression**, and an instruction that gives one writes to a variable of the shader.
+- **In Metal a scene's address leads to its id in memory**, which its driver keeps in a buffer beside the scene, as the language makes no scene of a number.
+- **`nearest` and `is_met` stand beside `trace`**, which were not planned: each is one line for what most shaders ask.
 - **The address of a scene of rays is a type of its own**, `RaySceneAddress`, as what lies there has no form in Hype: an `Address<RayScene>` could be indexed.
 - **What is the same for all threads is told by one marker, `@uniform`**, with `flow`, `takes` and `gives`, and found from a summary of each function, read once.
   - Refused: to read it from an instruction's text, which the C compiler does not know, and a spread for each assignment, as WGSL has it.

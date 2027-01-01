@@ -32,8 +32,9 @@ const char *calls_started(Arena *arena, const Function *f, ShaderStage stage) {
 // Whether `type` is one of which the GPU gives a value, and the program none.
 static bool is_of_gpu(Type type) {
     return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP) ||
-           is_lang(type, LI_GPU_GROUP) || is_lang(type, LI_GPU_FIXED) ||
-           is_lang(type, LI_GPU_VERTEX) || is_lang(type, LI_GPU_PIXEL);
+           is_lang(type, LI_GPU_GROUP) || is_lang(type, LI_GPU_RAY_QUERY) ||
+           is_lang(type, LI_GPU_FIXED) || is_lang(type, LI_GPU_VERTEX) ||
+           is_lang(type, LI_GPU_PIXEL);
 }
 static bool is_own_struct(Type type) {
     return type.kind == STRUCT_TYPE && !is_of_gpu(type);

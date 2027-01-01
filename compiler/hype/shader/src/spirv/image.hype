@@ -1,6 +1,5 @@
 //! The textures and samplers of a program, each of which a shader names by its number in a table.
 
-use sema.program.Program
 use sema.program.adt.{field_count, field_ty}
 use sema.program.gpu.first_argument
 use sema.program.ty.TyId
@@ -112,10 +111,10 @@ impl Wanted {
         texture: Numbered,
         sampler: Option<Numbered>,
     ) -> Result<Option<Wanted>, ShaderError> {
-        let number = (number_in(body, texture)? else { return None })
+        let number = (number_in(body, texture, 32)? else { return None })
         let number_ty = (number_ty(body, texture.ty)? else { return None })
         let sampler = match sampler {
-            Some(sampler) => Some((number_in(body, sampler)? else { return None })),
+            Some(sampler) => Some((number_in(body, sampler, 32)? else { return None })),
             None => None,
         }
         return Some(Wanted(shape:, texture: number, sampler:, number_ty:))
@@ -189,15 +188,18 @@ fn element(body: &mut Body, ty: Word, of: Table, number: Word) -> Result<Word, S
     return found
 }
 
-/// The number that `of`, a struct of one `u32`, holds.
-fn number_in(body: &mut Body, of: Numbered) -> Result<Option<Word>, ShaderError> {
+/// The number that `of`, a struct of one unsigned number of `bits`, holds.
+pub fn number_in(body: &mut Body, of: Numbered, bits: u64) -> Result<Option<Word>, ShaderError> {
     let program = body.program
-    if !(program.types[of.ty] is .Adt(..)) ||
-            field_count(program, of.ty) != 1 ||
-            !is_u32(program, field_ty(program, of.ty, 0)) {
+    if !(program.types[of.ty] is .Adt(..)) || field_count(program, of.ty) != 1 {
         return None
     }
-    let ty = body.types.u32_ty(&mut body.module)?
+    let number = field_ty(program, of.ty, 0)
+    let .Int(int) = program.types[number] else { return None }
+    if !(int is .Bits(..)) || int.bits() != bits || int.is_signed() {
+        return None
+    }
+    let ty = body.types.of(&mut body.module, program, number)?
     return Some(body.value(.CompositeExtract, ty, &[of.value.number, 0])?)
 }
 
@@ -216,8 +218,4 @@ fn number_ty(body: &mut Body, ty: TyId) -> Result<Option<Word>, ShaderError> {
         return None
     }
     return Some(body.types.of(&mut body.module, program, number)?)
-}
-
-fn is_u32(program: &Program, ty: TyId) -> bool {
-    program.types[ty] is .Int(int) && int is .Bits(..) && int.bits() == 32 && !int.is_signed()
 }

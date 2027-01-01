@@ -199,6 +199,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_ADDRESS] = {"gpu_address", "struct Address<T> { number: u64 }"},
     [LI_GPU_READ] = {"gpu_read", "struct Read<T> { number: u64 }"},
     [LI_GPU_GROUP] = {"gpu_group", "struct Group<T, N: usize> { private: () }"},
+    [LI_GPU_RAY_QUERY] = {"gpu_ray_query", "struct RayQuery { private: () }"},
     [LI_GPU_THREAD] = {"gpu_thread", "struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, "
                                      "in_group: Array<u32, 3>, nth_in_group: u32 }"},
     [LI_GPU_SUBGROUP] = {"gpu_subgroup", "struct Subgroup { size: u32, nth: u32 }"},

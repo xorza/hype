@@ -66,6 +66,8 @@ pub struct RayHandle {
     pub number: u64 = 0,
     /// What shaders and scenes know it by.
     pub address: u64 = 0,
+    /// Memory that the driver took for it, and gives back with it.
+    pub beside: BufferHandle = BufferHandle(),
 }
 
 /// Of what such a thing is built, or at most.

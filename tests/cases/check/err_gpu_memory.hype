@@ -147,4 +147,32 @@ gpu fn named(a: Group<f32, 4>, b: &Group<f32, 4>) {
     let d = { a }
     c[0] = d[1] + b[2]
 }
+// The way of a ray is such a place as well, but a function gives the one that it made.
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+@instruction(spirv: "begin", metal: "begin")
+gpu fn begin(scene: Address) -> RayQuery
+@instruction(spirv: "next", metal: "next")
+gpu fn next(query: &RayQuery) -> bool
+struct Kept { query: RayQuery }
+gpu fn made(scene: Address) -> RayQuery {
+    let query = begin(scene)
+    next(&query).drop()
+    query.move()
+}
+gpu fn made_either(scene: Address, which: u32) -> RayQuery {
+    if which == 0 {
+        return begin(scene)
+    }
+    let a = if which == 1 { made(scene) } else { begin(scene) }
+    a.move()
+}
+gpu fn asks(scene: Address, of: &mut RayQuery) -> bool {
+    mut query = made(scene)
+    *of = begin(scene)
+    let kept = Kept(query: begin(scene))
+    let other = same(begin(scene))
+    let none: Option<RayQuery> = None
+    next(&made(scene)) && next(of)
+}
 fn main() { }

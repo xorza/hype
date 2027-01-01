@@ -118,6 +118,7 @@ export enum LangItem {
     GpuAddress,
     GpuRead,
     GpuGroup,
+    GpuRayQuery,
     GpuThread,
     GpuSubgroup,
     GpuFixed,

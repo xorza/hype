@@ -4,44 +4,115 @@ use checks.{Bench, same}
 use gpu.buffer.Buffer
 use gpu.commands.Commands
 use gpu.compute_pipeline.ComputePipeline
-use gpu.compute_shader.ComputeShader
+use gpu.compute_shader.Compute
 use gpu.data.{Address, GpuData}
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_number.GpuFloat
+use gpu.gpu_vector.GpuFloatVector
 use gpu.ray_mesh.{RayHits, RayMesh, RayMeshOptions, RayTriangles}
-use gpu.ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneAddress, RaySceneOptions}
-use shaders
+use gpu.ray_query.{Ray, RayHit, RaySceneAddress}
+use gpu.ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneOptions}
+use gpu.thread.Thread
+use linear.vec2.Vec2
+use linear.vec3.Vec3
 use std.out.Out
 
-/// As the shader has it.
 @derive(Copy, GpuData)
-struct Ray { from: Array<f32, 3>, along: Array<f32, 3>, farthest: f32 = 100.0, mask: u32 = 0xff }
+struct Sent { from: Vec3, along: Vec3, farthest: f32 = 100.0, mask: u32 = 0xff }
+
+/// Where a ray went, by numbers in 256ths.
+@derive(Copy, Eq, GpuData, Show)
+struct Met { id: u32, triangle: u32, is_front: u32, distance: u32, at: Vec2<u32> }
 
 @derive(Copy, GpuData)
-struct Root { scene: RaySceneAddress, rays: Address<Ray>, mets: Address<u32> }
+struct Root { scene: RaySceneAddress, rays: Address<Sent>, mets: Address<Met> }
+
+/// What a ray meets where nobody is asked, what the shader is asked about first, whether the ray meets anything, and how often the
+/// shader is asked that stops at once.
+@derive(Copy, Eq, GpuData, Show)
+struct Found { nearest: Met, asked: Met, is_met: u32, count: u32 }
+
+@derive(Copy, GpuData)
+struct FindRoot { scene: RaySceneAddress, rays: Address<Sent>, found: Address<Found> }
 
 /// A vertex has more than its place.
 @derive(Copy, GpuData)
 struct Vertex { place: Array<f32, 3>, color: u32 }
 
-comptime NOTHING = [0xffff_ffff_u32, 0, 0, 0, 0, 0]
+comptime NOTHING = met(0xffff_ffff, 0, 0, 0, 0, 0)
+comptime DOWN: Vec3 = Vec3(x: 0.0, y: 0.0, z: -1.0)
 /// Two triangles from 0 to 1, seen from where z is more.
 comptime SQUARE = RayTriangles(triangles: 2, vertices: 4, first_index: 3, first_vertex: 1)
+
+gpu fn in_numbers(hit: Option<RayHit>) -> Met {
+    let hit = hit else {
+        return Met(id: 0xffff_ffff, triangle: 0, is_front: 0, distance: 0, at: Vec2(x: 0, y: 0))
+    }
+    let at = (hit.at * 256.0).round()
+    Met(
+        id: hit.id,
+        triangle: hit.triangle,
+        is_front: if hit.is_front { 1 } else { 0 },
+        distance: u32.from((hit.distance * 256.0).round()),
+        at: Vec2(x: u32.from(at.x), y: u32.from(at.y)),
+    )
+}
+
+gpu fn ray(sent: Sent) -> Ray {
+    Ray(from: sent.from, along: sent.along, farthest: sent.farthest, mask: sent.mask)
+}
+
+/// What each ray meets first. Where the shader is asked, it takes the second triangle of each two.
+@Compute(group: [1, 1, 1])
+gpu fn trace_rays(root: Root, thread: Thread) {
+    let at = thread.at[0]
+    let query = root.scene.trace(ray(root.rays[at]))
+    while query.next() {
+        if query.candidate().triangle % 2 == 1 {
+            query.take()
+        }
+    }
+    root.mets[at] = in_numbers(query.hit())
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn find(root: FindRoot, thread: Thread) {
+    let at = thread.at[0]
+    let ray = ray(root.rays[at])
+    let query = root.scene.trace(ray)
+    mut asked: Option<RayHit> = None
+    mut count = 0_u32
+    while query.next() {
+        asked = Some(query.candidate())
+        count += 1
+        query.stop()
+    }
+    root.found[at] = Found(
+        nearest: in_numbers(root.scene.nearest(ray)),
+        asked: in_numbers(asked),
+        is_met: if root.scene.is_met(ray) { 1 } else { 0 },
+        count:,
+    )
+}
+
+fn met(id: u32, triangle: u32, is_front: u32, distance: u32, u: u32, v: u32) -> Met {
+    Met(id:, triangle:, is_front:, distance:, at: Vec2(x: u, y: v))
+}
 
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     if !bench.may(.RayQueries) {
         return
     }
-    let trace = ComputePipeline.new(bench.device, unsafe {
-        ComputeShader<Root>.by_hand(&shaders.TRACE_COMP)
-    })?
-    meets_the_nearest(bench, &trace)?
+    let trace = ComputePipeline.new(bench.device, trace_rays)?
+    let find = ComputePipeline.new(bench.device, find)?
+    meets_the_nearest(bench, &trace, &find)?
     meets_what_is_built_last(bench, &trace)?
     Out.print("rays: ok")
 }
 
-fn down(x: f32, y: f32) -> Ray {
-    Ray(from: [x, y, 2.0], along: [0.0, 0.0, -1.0])
+fn down(x: f32, y: f32) -> Sent {
+    Sent(from: Vec3(x:, y:, z: 2.0), along: DOWN)
 }
 
 fn moved(mesh: &RayMesh, x: f32, y: f32, z: f32) -> RayInstance {
@@ -76,15 +147,19 @@ fn trace(
     commands: &mut Commands,
     pipeline: &ComputePipeline<Root>,
     scene: &RayScene,
-    rays: &[Ray],
-    mets: Address<u32>,
+    rays: &[Sent],
+    mets: Address<Met>,
 ) {
     let count = u32.from(rays.len())
     let rays = commands.give(rays)
     commands.dispatch(pipeline, &Root(scene: scene.address(), rays:, mets:), [count, 1, 1])
 }
 
-fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline<Root>) -> Result<(), GpuError> {
+fn meets_the_nearest{Gpu}(
+    bench: &Bench,
+    pipeline: &ComputePipeline<Root>,
+    find: &ComputePipeline<FindRoot>,
+) -> Result<(), GpuError> {
     let vertices: Buffer<Vertex> = bench.buffer(5, .Gpu)?
     let short: Buffer<u16> = bench.buffer(9, .Gpu)?
     let long: Buffer<u32> = bench.buffer(9, .Gpu)?
@@ -96,14 +171,14 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline<Root>) -> Re
         down(0.5, 0.25),
         down(0.75, 0.75),
         // From behind.
-        Ray(from: [0.5, 0.25, -2.0], along: [0.0, 0.0, 1.0]),
+        Sent(from: Vec3(x: 0.5, y: 0.25, z: -2.0), along: Vec3(x: 0.0, y: 0.0, z: 1.0)),
         // Past all, and too short.
         down(30.0, 3.0),
-        Ray(from: [0.5, 0.25, 2.0], along: [0.0, 0.0, -1.0], farthest: 1.5),
+        Sent(from: Vec3(x: 0.5, y: 0.25, z: 2.0), along: DOWN, farthest: 1.5),
         // Of the one that is twice as large, one nearer, and met by the second bit alone.
         down(3.0, 0.5),
-        Ray(from: [3.0, 0.5, 2.0], along: [0.0, 0.0, -1.0], mask: 1),
-        Ray(from: [3.0, 0.5, 2.0], along: [0.0, 0.0, -1.0], mask: 2),
+        Sent(from: Vec3(x: 3.0, y: 0.5, z: 2.0), along: DOWN, mask: 1),
+        Sent(from: Vec3(x: 3.0, y: 0.5, z: 2.0), along: DOWN, mask: 2),
         // A mirror changes no side.
         down(-2.5, 0.25),
         // The shader says no to the first triangle.
@@ -112,7 +187,8 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline<Root>) -> Re
         // Two behind each other.
         down(8.5, 0.25),
     ]
-    let mets: Buffer<u32> = bench.buffer(rays.len() * 6, .Gpu)?
+    let mets: Buffer<Met> = bench.buffer(rays.len(), .Gpu)?
+    let found: Buffer<Found> = bench.buffer(rays.len(), .Gpu)?
     bench.run(|commands| {
         commands.overlap(|commands| {
             commands.write_buffer(&vertices, 0, &corners(0.0))
@@ -145,30 +221,50 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline<Root>) -> Re
         near.id = 6
         commands.build_ray_scene(&scene, &[own, large, mirrored, holes, far, near])
         trace(commands, pipeline, &scene, &rays, mets.address())
+        let root = FindRoot(
+            scene: scene.address(),
+            rays: commands.give(&rays),
+            found: found.address(),
+        )
+        commands.dispatch(find, &root, [u32.from(rays.len()), 1, 1])
     })?
-    let large = [RAY_ID_MAX, 0, 1, 256, 128, 64]
+    let large = met(RAY_ID_MAX, 0, 1, 256, 128, 64)
     let want = [
-        [7, 0, 1, 512, 128, 64],
-        [7, 1, 1, 512, 64, 128],
-        [7, 0, 0, 512, 128, 64],
+        met(7, 0, 1, 512, 128, 64),
+        met(7, 1, 1, 512, 64, 128),
+        met(7, 0, 0, 512, 128, 64),
         NOTHING,
         NOTHING,
         large,
         NOTHING,
         large,
-        [3, 0, 1, 512, 128, 64],
+        met(3, 0, 1, 512, 128, 64),
         NOTHING,
-        [4, 1, 1, 512, 64, 128],
-        [6, 0, 1, 384, 128, 64],
+        met(4, 1, 1, 512, 64, 128),
+        met(6, 0, 1, 384, 128, 64),
     ]
-    mut row = Vec<u32>.new(bench.heap)
-    for met in &want {
-        for number in met {
-            row.push(*number)?
+    same("rays", &bench.values(&mets, rays.len(), NOTHING)?, &want)
+    // The mesh of holes is the one that asks, and has no hole where nobody is.
+    let first = met(4, 0, 1, 512, 128, 64)
+    mut finds = Vec<Found>.new(bench.heap)
+    for (at:, item: nearest) in want.iter().enumerate() {
+        let asked = match at {
+            9 => first,
+            10 => *nearest,
+            _ => NOTHING,
         }
+        let nearest = if at == 9 { first } else { *nearest }
+        finds.push(
+            Found(
+                nearest:,
+                asked:,
+                is_met: if nearest == NOTHING { 0 } else { 1 },
+                count: if asked == NOTHING { 0 } else { 1 },
+            ),
+        )?
     }
-    // Six numbers a ray.
-    same("rays", &bench.values(&mets, rays.len() * 6, 0)?, &row)
+    let none = Found(nearest: NOTHING, asked: NOTHING, is_met: 0, count: 0)
+    same("what rays find", &bench.values(&found, rays.len(), none)?, &finds)
 }
 
 /// Builds and traces in turn, more often than a queue of Metal's older kind has room for.
@@ -181,9 +277,9 @@ fn meets_what_is_built_last{Gpu}(
     let vertices: Buffer<Vertex> = bench.buffer(5, .Gpu)?
     let square = mesh(bench, .Taken)?
     let scene = scene(bench)?
-    let mets: Buffer<u32> = bench.buffer((ROUNDS + 1) * 6, .Gpu)?
+    let mets: Buffer<Met> = bench.buffer(ROUNDS + 1, .Gpu)?
     let ray = [down(0.5, 0.25)]
-    mut want = Vec<u32>.new(bench.heap)
+    mut want = Vec<Met>.new(bench.heap)
     bench.run(|commands| {
         commands.write_buffer(&indices, 0, &[9, 9, 9, 0, 1, 2, 2, 1, 3])
         for nth in 0..ROUNDS {
@@ -191,14 +287,14 @@ fn meets_what_is_built_last{Gpu}(
             commands.write_buffer(&vertices, 0, &corners(f32.from(u16.from(nth)) / 256.0))
             commands.build_ray_mesh(&square, &vertices, &indices, SQUARE)
             commands.build_ray_scene(&scene, &[RayInstance(mesh: &square)])
-            trace(commands, pipeline, &scene, &ray, mets.address().at(nth * 6))
+            trace(commands, pipeline, &scene, &ray, mets.address().at(nth))
         }
         commands.build_ray_scene(&scene, &[])
-        trace(commands, pipeline, &scene, &ray, mets.address().at(ROUNDS * 6))
+        trace(commands, pipeline, &scene, &ray, mets.address().at(ROUNDS))
     })?
     for nth in 0..ROUNDS {
-        want.push_all(&[0, 0, 1, 512 - u32.from(nth), 128, 64])?
+        want.push(met(0, 0, 1, 512 - u32.from(nth), 128, 64))?
     }
-    want.push_all(&NOTHING)?
-    same("rays in turn", &bench.values(&mets, want.len(), 0)?, &want)
+    want.push(NOTHING)?
+    same("rays in turn", &bench.values(&mets, want.len(), NOTHING)?, &want)
 }

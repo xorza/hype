@@ -108,6 +108,7 @@ typedef enum {
     LI_GPU_ADDRESS,
     LI_GPU_READ,
     LI_GPU_GROUP,
+    LI_GPU_RAY_QUERY,
     LI_GPU_THREAD,
     LI_GPU_SUBGROUP,
     LI_GPU_FIXED,

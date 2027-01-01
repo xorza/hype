@@ -23,7 +23,13 @@
 
 // Whether a `type` is another name for a place, and no value.
 static bool names_place(Type type) {
-    return reference(type) || is_lang(type, LI_GPU_GROUP);
+    return reference(type) || is_lang(type, LI_GPU_GROUP) || is_lang(type, LI_GPU_RAY_QUERY);
+}
+
+// Whether a `type` is the way of a ray, the one name for a place that a `gpu fn` gives: that of
+// what it made.
+static bool is_query(Type type) {
+    return is_lang(type, LI_GPU_RAY_QUERY);
 }
 
 // What a value of `type` lacks by itself, whatever it holds. What is another name for a place is a
@@ -118,6 +124,9 @@ static bool tell_type(Checker *c, Type type, Span at, bool telling) {
     while (reference(type)) {
         type = *element_of(type);
     }
+    if (is_query(type)) {
+        return false;
+    }
     Type held;
     const GpuLack lack = lack_of(
         is_lang(type, LI_GPU_GROUP) ? named_record(type)->generics.args[0].type : type, &held);
@@ -177,6 +186,16 @@ static bool refuse_call(Checker *c, const Node *n, Function *f) {
 }
 
 static void tell_place(Checker *c, Type type, Span at) {
+    if (is_query(type)) {
+        diagnose(c->syntax,
+                 (Problem){.span = at,
+                           .text = "a `RayQuery` in a `gpu fn` is a name for the way of one ray: a "
+                                   "parameter, a `let`, what a pattern binds or what a function "
+                                   "gives by its last expression, and no `mut`, no type argument, "
+                                   "no value of a `return`, an `=`, an `if` or a `match` and "
+                                   "nothing that the sides of `|` bind"});
+        return;
+    }
     diagnose(
         c->syntax,
         (Problem){.span = at,
@@ -256,8 +275,15 @@ static bool walk(Checker *c, const Expr *e, bool behind) {
     if (told || behind) {
         return told;
     }
-    if ((e->kind == IF || e->kind == MATCH || e->kind == CALL) && names_place(e->type)) {
+    // Each function stands where it is called, and gives the query that is made there.
+    if ((e->kind == IF || e->kind == MATCH || (e->kind == CALL && !is_query(e->type))) &&
+        names_place(e->type)) {
         tell_place(c, e->type, span_of(e->node));
+        return true;
+    }
+    const bool gives = e->kind == RETURN || (e->kind == BINARY && e->value.op >= V_ASSIGN);
+    if (gives && e->first && is_query(e->first->type)) {
+        tell_place(c, e->first->type, span_of(e->node));
         return true;
     }
     if (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true)) {
@@ -277,7 +303,7 @@ static void hold_signature(Checker *c, const Function *f) {
     if (!ret) {
         return;
     }
-    if (names_place(f->result)) {
+    if (names_place(f->result) && !is_query(f->result)) {
         tell_place(c, f->result, span_of(ret));
     } else {
         const bool place = !child(f->node, R_BODY) && pointer(f->result);

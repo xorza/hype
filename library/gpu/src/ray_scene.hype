@@ -1,12 +1,12 @@
 //! Where the meshes are that rays are sent against.
 
 use core.ops.Destroy
-use data.GpuData
 use device.Device
 use driver.RayHandle
 use gpu_error.GpuError
 use memory.Place
 use ray_mesh.RayMesh
+use ray_query.RaySceneAddress
 
 /// What a shader sends rays through: meshes, each in its place, as `Commands.build_ray_scene` last put them. Only a device with
 /// `GpuFeature.RayQueries` has it.
@@ -67,16 +67,11 @@ impl RayScene {
         return RayScene(device:, handle:, place:, options:)
     }
 
-    /// For the shaders of what is submitted while this is there. GLSL has it as a `uint64_t`, of which it makes an
-    /// `accelerationStructureEXT`, and Metal as an `instance_acceleration_structure`.
+    /// For the shaders of what is submitted while this is there.
     export fn address(self: &Self) -> RaySceneAddress {
         RaySceneAddress(number: self.handle.address)
     }
 }
-
-/// Which scene a shader sends its rays through. What is there has no form that a program could read.
-@derive(Copy, GpuData)
-export struct RaySceneAddress { export number: u64 }
 
 impl Destroy for RayScene {
     fn destroy(self: &mut Self) {

@@ -37,6 +37,7 @@ impl Storage {
 
 pub comptime BLOCK = 2_u32
 comptime ARRAY_STRIDE = 6_u32
+comptime RAY_QUERY = 4472_u32
 comptime NON_WRITABLE = 24_u32
 pub comptime OFFSET = 35_u32
 /// Says of a variable that what it points to may be reached by another.
@@ -100,6 +101,11 @@ impl Types {
             },
             _ => match gpu_ty(program, ty) {
                 Some(kind) if kind is .Address(_) | .Read(_) => self.address(module, kind)?,
+                Some(.RayQuery) => {
+                    module.need(RAY_QUERY)?
+                    module.extend("SPV_KHR_ray_query")?
+                    module.ty(.TypeRayQueryKHR, &[])?
+                },
                 _ => {
                     let members = self.members(module, program, ty)?
                     module.ty(.TypeStruct, &members)?

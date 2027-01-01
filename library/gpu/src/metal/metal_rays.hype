@@ -2,17 +2,20 @@
 
 @when(target.os == .Macos) module
 
+use core.mem.size_of
 use core.target
 use data.{GpuData, GpuValue}
 use driver.{
-    BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
+    BlockHandles, BufferHandle, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces,
+    RayShape,
 }
 use gpu_error.GpuError
 use memory.BufferPlace
 use metal.metal_builds.Build
 use metal.metal_commands.commands_at
-use metal.metal_driver.{MetalDriver, in_pool}
+use metal.metal_driver.{MetalDriver, SharedBuffer, in_pool}
 use metal.metal_handles.{number_of_object, object}
+use metal.metal_memory.end_allocation
 use platform.macos.metal
 use platform.macos.objective_c.{Id, class, objc_release}
 use ray_scene.RayInstance
@@ -79,6 +82,7 @@ pub unsafe fn needs(driver: &MetalDriver, shape: &RayShape) -> RayNeeds {
 
 pub unsafe fn new(
     driver: &MetalDriver,
+    shape: &RayShape,
     size: u64,
     block: &BlockHandles,
     offset: u64,
@@ -95,13 +99,33 @@ pub unsafe fn new(
         if made.number == 0 {
             fail .OutOfMemory
         }
-        let address = (asked.gpuResourceID.call)(made, asked.gpuResourceID.name).number
-        return RayHandle(number: number_of_object(made), address:)
+        let id = (asked.gpuResourceID.call)(made, asked.gpuResourceID.name).number
+        if shape is .Mesh(_) {
+            return RayHandle(number: number_of_object(made), address: id)
+        }
+        // Metal's language makes no scene of a number, but reads one from memory that holds its id.
+        let SharedBuffer(buffer:, address:, mapped:) = driver.shared(size_of<u64>()) catch error {
+            objc_release(made)
+            fail error
+        }
+        let mapped = mapped else { unreachable() }
+        let held: *mut u64 = mapped.cast()
+        held.write(id)
+        return RayHandle(
+            number: number_of_object(made),
+            address:,
+            beside: BufferHandle(number: number_of_object(buffer)),
+        )
     }
 }
 
-pub unsafe fn end(rays: RayHandle) {
-    unsafe { objc_release(object(rays.number)) }
+pub unsafe fn end(driver: &MetalDriver, rays: RayHandle) {
+    unsafe {
+        objc_release(object(rays.number))
+        if rays.beside.number != 0 {
+            end_allocation(driver, object(rays.beside.number))
+        }
+    }
 }
 
 pub unsafe fn build_mesh(

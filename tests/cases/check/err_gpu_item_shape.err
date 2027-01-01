@@ -64,3 +64,6 @@ gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number
 src/main.hype:48:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
        ^^^^^^^^^^^^^^^^^
+src/main.hype:52:8: error: `@lang(gpu_ray_query)` marks an item of another shape: `RayQuery` is a struct with the fields `private: ()`
+struct RayQuery { number: u64 }
+       ^^^^^^^^

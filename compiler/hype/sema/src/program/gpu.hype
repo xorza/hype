@@ -47,6 +47,8 @@ export enum GpuTy {
     Read(of: TyId),
     /// `count` values that the threads of a group share.
     Group(of: TyId, count: u64),
+    /// The way of one ray through a scene, as far as it went.
+    RayQuery,
     /// Which thread runs: its place among all, its group's, its place in that and its number in it.
     Thread,
     /// Which threads run as one: how many, and the number of the one that runs.
@@ -73,6 +75,7 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
             let .Int(bits:, ..) = program.types.values[count] else { return None }
             GpuTy.Group(of: ty_of(args[0]), count: bits)
         },
+        .GpuRayQuery => .RayQuery,
         .GpuThread => .Thread,
         .GpuSubgroup => .Subgroup,
         .GpuFixed => .Fixed(ty_of(args[0])),

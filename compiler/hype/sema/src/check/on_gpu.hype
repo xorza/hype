@@ -7,7 +7,7 @@ use hir.parts.{Part, parts_of}
 use program.Program
 use program.def.DefId
 use program.error.gpu_error.GpuError
-use program.gpu.{GpuCall, Lacking}
+use program.gpu.{GpuCall, Lacking, gpu_ty}
 use program.signature.Signature
 use program.ty.{ArgsId, TyId}
 use source.location.Location
@@ -134,9 +134,20 @@ impl OnGpu {
         if is_behind {
             return false
         }
-        if self.hir.tables.exprs[expr] is .If(..) | .Match(..) | .Call(..) &&
-                names_place(checker.names.program, ty) {
+        let is_chosen = match self.hir.tables.exprs[expr] {
+            .If(..) | .Match(..) => names_place(checker.names.program, ty),
+            // Each function stands where it is called, and gives the query that is made there.
+            .Call(..) =>
+                names_place(checker.names.program, ty) && !is_query(checker.names.program, ty),
+            _ => false,
+        }
+        if is_chosen {
             self.tell(checker, .PlaceForm(ty:, at:))?
+            return true
+        }
+        if self.hir.tables.exprs[expr] is .Return(Some(given)) | .Assign(value: given, ..) &&
+                is_query(checker.names.program, self.hir.tables.tys[given]) {
+            self.tell(checker, .PlaceForm(ty: self.hir.tables.tys[given], at:))?
             return true
         }
         if self.types.lack(checker, ty)? is Some(lack) {
@@ -226,7 +237,8 @@ impl GpuTypes {
         }
         let ret = ret else { return has_told }
         let at = checker.names.at(ret)
-        if names_place(checker.names.program, signature.ret) {
+        if names_place(checker.names.program, signature.ret) &&
+                !is_query(checker.names.program, signature.ret) {
             checker.names.error(.Gpu(.PlaceForm(ty: signature.ret, at:)))?.drop()
             return true
         }
@@ -246,6 +258,9 @@ impl GpuTypes {
         mut ty = ty
         while checker.names.program.types[ty] is .Ref(pointee:, ..) {
             ty = pointee
+        }
+        if is_query(checker.names.program, ty) {
+            return None
         }
         if checker.names.program.types[ty] is .Adt(def:, args:) &&
                 checker.names.program.lang.item_of(def) == Some(.GpuGroup) {
@@ -333,9 +348,14 @@ fn calls_operator(
 fn names_place(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(..) => true,
-        .Adt(def:, ..) => program.lang.item_of(def) == Some(.GpuGroup),
+        .Adt(def:, ..) => program.lang.item_of(def) is Some(.GpuGroup | .GpuRayQuery),
         _ => false,
     }
+}
+
+/// Whether a `ty` is the way of a ray, the one name for a place that a `gpu fn` gives: that of what it made.
+fn is_query(program: &Program, ty: TyId) -> bool {
+    gpu_ty(program, ty) == Some(.RayQuery)
 }
 
 /// What a value of `ty` lacks by itself, whatever it holds. What is another name for a place is a parameter of a `gpu fn`, and

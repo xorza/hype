@@ -88,7 +88,7 @@ pub struct MetalDriver {
 pub struct Table { pub textures: SharedBuffer, pub samplers: SharedBuffer }
 
 /// One that the program writes while the GPU reads other parts.
-pub struct SharedBuffer { buffer: Id, pub address: u64, mapped: Option<*mut u8> = None }
+pub struct SharedBuffer { pub buffer: Id, pub address: u64, pub mapped: Option<*mut u8> = None }
 
 impl SharedBuffer {
     fn none() -> SharedBuffer {
@@ -188,7 +188,7 @@ impl MetalDriver {
         }
     }
 
-    unsafe fn shared(self: &Self, size: usize) -> Result<SharedBuffer, GpuError> {
+    pub unsafe fn shared(self: &Self, size: usize) -> Result<SharedBuffer, GpuError> {
         let asked = &self.methods.resource
         unsafe {
             let buffer = metal_memory.new_buffer(self, size, 0)?
@@ -467,16 +467,16 @@ impl Driver for MetalDriver {
 
     unsafe fn new_rays(
         self: &Self,
-        _shape: &RayShape,
+        shape: &RayShape,
         size: u64,
         block: &BlockHandles,
         offset: u64,
     ) -> Result<RayHandle, GpuError> {
-        return unsafe { metal_rays.new(self, size, block, offset)? }
+        return unsafe { metal_rays.new(self, shape, size, block, offset)? }
     }
 
     unsafe fn end_rays(self: &Self, rays: RayHandle) {
-        unsafe { metal_rays.end(rays) }
+        unsafe { metal_rays.end(self, rays) }
     }
 
     fn ray_scene_size(self: &Self, count: usize) -> usize {

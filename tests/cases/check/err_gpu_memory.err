@@ -133,3 +133,24 @@ gpu fn wide(a: Group<f64, 4>, b: &Group<Array<usize, 2>, 4>) { }
 src/main.hype:141:31: error: no `gpu fn` has `Group<Array<usize, 2>, 4>`, as it holds `usize`
 gpu fn wide(a: Group<f64, 4>, b: &Group<Array<usize, 2>, 4>) { }
                               ^
+src/main.hype:162:9: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+        return begin(scene)
+        ^^^^^^^^^^^^^^^^^^^
+src/main.hype:164:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+    let a = if which == 1 { made(scene) } else { begin(scene) }
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:168:9: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+    mut query = made(scene)
+        ^^^^^
+src/main.hype:169:5: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+    *of = begin(scene)
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:170:16: error: no `gpu fn` has `Kept`, as it holds `RayQuery`
+    let kept = Kept(query: begin(scene))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:171:17: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+    let other = same(begin(scene))
+                ^^^^^^^^^^^^^^^^^^
+src/main.hype:172:34: error: no `gpu fn` has `Option<RayQuery>`, as it holds `RayQuery`
+    let none: Option<RayQuery> = None
+                                 ^^^^

@@ -34,11 +34,14 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   - Refused: `pass.set_pipeline`, as WebGPU has it. The type of the root would be lost between the two calls.
 - **The colors that a shader gives are those of the pictures**, as many and of the same kind of numbers, or the pipeline is a panic: Vulkan leaves the rest undefined. `Colors` says what they are. A `Vec4` has it, and a struct of several derives `GpuColors`.
 - **Rays are sent by a shader's query, against a `RayMesh` in a `RayScene`**, which Vulkan calls the bottom and the top level. Both are built by `Commands`, in turn with all else, and one that changes is built anew.
+- **A shader asks a scene in one of three ways**: `nearest` and `is_met` for what most want, and `trace` for the `RayQuery` that is gone through step by step. By the first two a triangle of a mesh whose `hits` are `Asked` counts as any other, as nobody is there to be asked.
+  - A scene's address that leads to none is not found by a test. Passed over, the ray would never begin, and what is asked of it after that is not defined.
+- **On a Mac a scene's address leads to 8 bytes that hold its id**, a buffer of its own that the driver makes beside it, as Metal's language makes no scene of a number.
 - **A scene is made of a slice of `RayInstance`**, as each driver reads other bytes.
 - **The front of a triangle that a ray meets is where its corners go against the clock**, as in a pass, and a mirror changes nothing of it. Both drivers have it so.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a bug, and a device that is gone is none.
-- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides. Those of meshes, tasks and rays [are to come](../../docs/proposals/gpu-fn.md), and until then a tool from outside makes them.
+- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides. Those of meshes and tasks [are to come](../../docs/proposals/gpu-fn.md), and until then a tool from outside makes them.
 - **What a shader has of a texture says its shape and its numbers**: `Texture2d<u32>`, `TextureCube`, `DepthTexture2d`. `Texture.as_2d` and its like give one, and panic where the texture is another or holds other numbers, so what the GPU would read wrong without a word is told of by the program.
   - Refused: one type of number for all, as GLSL's table has it, by which the shader picks the shape.
 - **An `Image2d` is written to and never read.** No shader states its format, for which the device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.

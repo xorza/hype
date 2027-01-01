@@ -62,6 +62,8 @@ pub enum Operand {
     Bare(number: u32),
     /// The set that the functions are of.
     Functions,
+    /// `{scene:0}`: the scene for rays that the function is given the address of.
+    Scene(nth: usize),
     /// `{2d:0:1}`: the flat texture whose number the function is given first, read by the sampler whose number it is given second.
     /// `{2d:0}` is the texture alone.
     Image(of: ImageOperand),
@@ -92,6 +94,8 @@ impl Operand {
                 let inside = rest.strip_suffix("}") else { return None }
                 if usize.parse(inside) is Ok(nth) {
                     operands.push(.Argument(nth))?
+                } else if inside.strip_prefix("scene:") is Some(nth) {
+                    operands.push(.Scene((usize.parse(nth) catch _ { return None })))?
                 } else {
                     operands.push(.Image((image_operand(inside) else { return None })))?
                 }

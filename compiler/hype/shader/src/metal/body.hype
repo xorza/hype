@@ -275,9 +275,10 @@ impl Body {
                 self.variable(operands[1])?
                 return
             },
-            // No value is a texture or a sampler in Metal. Each is written where it is asked for.
+            // No value is a texture, a sampler or a scene in Metal. Each is written where it is asked for.
             .AccessChain if self.listing.is_table(operands[2]) => return,
             .Load | .SampledImage if self.listing.is_picture(operands[0]) => return,
+            .ConvertUToAccelerationStructureKHR => return,
             .AccessChain => {
                 self.chain(operands)?
                 return
@@ -293,7 +294,13 @@ impl Body {
                 self.out.append(";\n")?
                 return
             },
-            .ControlBarrier | .MemoryBarrier | .AtomicStore | .ImageWrite => {
+            .ControlBarrier |
+            .MemoryBarrier |
+            .AtomicStore |
+            .ImageWrite |
+            .RayQueryInitializeKHR |
+            .RayQueryTerminateKHR |
+            .RayQueryConfirmIntersectionKHR => {
                 let text = text else { panic("Metal has a text for each instruction of a library") }
                 self.line("")?
                 said(self, op, text.text, text.args)?

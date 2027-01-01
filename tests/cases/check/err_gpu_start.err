@@ -217,3 +217,9 @@ gpu fn unknown(root: Missing, more: Missing) -> Missing { }
 src/main.hype:206:49: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                                 ^^^^^^^
+src/main.hype:211:30: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+gpu fn given_ray(root: Root, query: RayQuery) { }
+                             ^^^^^
+src/main.hype:213:15: error: the first parameter of what a dispatch starts is the root: a struct, by value
+gpu fn of_ray(root: RayQuery) { }
+              ^^^^

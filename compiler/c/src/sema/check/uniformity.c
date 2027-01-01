@@ -463,6 +463,21 @@ static bool leads_to_shared(const Expr *e) {
     return pointer(e->type) && !is_lang(e->first->type, LI_GPU_READ);
 }
 
+// Whether one of the arguments of the call `e` is the way of a ray, which goes on with each call,
+// whoever makes it.
+static bool asks_query(const Expr *e) {
+    for (const Expr *arg = e->first; arg; arg = arg->next) {
+        Type type = arg->type;
+        while (reference(type)) {
+            type = *element_of(type);
+        }
+        if (is_lang(type, LI_GPU_RAY_QUERY)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Tells of the call `e` of `callee`, which needs the pixels beside its own, in what has none.
 static void hold_to_pixels(const Walk *w, const Expr *e, const Function *callee) {
     const ShaderStage stage = w->function->started;
@@ -517,7 +532,7 @@ static Spread walk_call(Walk *w, const Expr *e) {
     Spread result = all;
     if (found) {
         result = put_in(found->result, e, given);
-    } else if (leads_to_shared(e)) {
+    } else if (leads_to_shared(e) || asks_query(e)) {
         result = join(result, spread_of(DIFFERS, span_of(e->node)));
     }
     nth = 0;

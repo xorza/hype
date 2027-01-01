@@ -19,6 +19,11 @@ pub fn value(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
         return
     }
     match op {
+        .ConvertUToAccelerationStructureKHR => {
+            body.out.append("reinterpret_cast<const device T${ty}*>(")?
+            value(body, operands[2])?
+            body.out.append(")->it")?
+        },
         .ConstantComposite => {
             body.constants.insert(word)?.drop()
             body.name(word)?

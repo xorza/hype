@@ -216,6 +216,11 @@ impl Types {
             },
             .TypeImage => self.push_texture(listing, operands, out)?,
             .TypeSampler => out.append("sampler")?,
+            .TypeRayQueryKHR => out.append(
+                "raytracing::intersection_query<raytracing::triangle_data, raytracing::instancing>",
+            )?,
+            .TypeAccelerationStructureKHR =>
+                out.append("raytracing::instance_acceleration_structure")?,
             .TypeStruct => out.append("S${self.same(ty)}")?,
             .TypeArray => out.append("A${self.same(ty)}")?,
             .TypePointer => {
@@ -338,12 +343,12 @@ impl Types {
         }
         self.hold_sizes(listing, out)?
         self.declare_copies(listing, out)?
-        // What a table has of each texture and each sampler is a struct that holds it.
+        // What a table has of each texture and each sampler is a struct that holds it, and so is what the address of a scene leads to.
         mut start = listing.start()
         while start < listing.len() {
             let Instruction(op:, operands:) = listing.at(start)
             start = listing.after(start)
-            if op is .TypeImage | .TypeSampler {
+            if op is .TypeImage | .TypeSampler | .TypeAccelerationStructureKHR {
                 out.append("struct T${operands[0]} { ")?
                 self.push(listing, operands[0], out)?
                 out.append(" it; };\n")?

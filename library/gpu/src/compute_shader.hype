@@ -26,11 +26,3 @@ impl<R, F: GpuFixed> ComputeShader<R, F> {
         ComputeShader(forms: self.forms, fixed: values.words())
     }
 }
-
-impl<R> ComputeShader<R> {
-    /// One that was written by hand. The driver checks none of it, as of [`Shader.new`](shader.Shader.new), and reads a root of the
-    /// type `R`.
-    export unsafe fn by_hand(forms: &ShaderForms) -> ComputeShader<R> {
-        ComputeShader(forms:, fixed: Array.filled(0))
-    }
-}

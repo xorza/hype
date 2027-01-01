@@ -4,7 +4,7 @@ use checks.Bench
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
-use gpu.compute_shader.ComputeShader
+use gpu.data.Address
 use gpu.device.Device
 use gpu.draw_pass.Draw
 use gpu.format.Format
@@ -14,9 +14,9 @@ use gpu.gpu_texture.{Image2d, Texture2d}
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.texture.{Texture, TextureOptions}
 use linear.vec4.Vec4
+use numbers.{StepRoot, step_numbers}
 use platform.surface.Pixels
 use rects.{Rect, Root, Tint, corner, paint}
-use shaders
 
 comptime SIZE: Pixels = Pixels(width: 4, height: 4)
 
@@ -120,10 +120,10 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
             )?
         },
         "elsewhere: a compute pipeline" => {
-            let step = ComputePipeline.new(other, unsafe {
-                ComputeShader<u32>.by_hand(&shaders.STEP_COMP)
-            })?
-            bench.run(|commands| commands.dispatch(&step, &0_u32, [1, 1, 1]))?
+            let step = ComputePipeline.new(other, step_numbers)?
+            let none = Address<u32>(number: 0)
+            let root = StepRoot(from: none, to: none, count: 0, rounds: 0)
+            bench.run(|commands| commands.dispatch(&step, &root, [1, 1, 1]))?
         },
         _ => {
             let texture = texture(&there, |_| { })?

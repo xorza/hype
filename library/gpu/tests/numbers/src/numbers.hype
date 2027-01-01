@@ -4,11 +4,11 @@ use checks.{Bench, same}
 use gpu.buffer.Buffer
 use gpu.commands.{Commands, DispatchArguments}
 use gpu.compute_pipeline.ComputePipeline
-use gpu.compute_shader.ComputeShader
+use gpu.compute_shader.Compute
 use gpu.data.{Address, GpuData}
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use shaders
+use gpu.thread.Thread
 use std.out.Out
 use std.threads.Threads
 
@@ -23,13 +23,31 @@ pub struct StepRoot {
     pub rounds: u32,
 }
 
+/// Each number times the factor, and its place added.
+@Compute(group: [64, 1, 1])
+gpu fn scale_numbers(root: ScaleRoot, thread: Thread) {
+    let at = thread.at[0]
+    if at < root.count {
+        root.to[at] = root.from[at] * root.factor + at
+    }
+}
+
+/// So many steps of a row in which each needs the one before it, which takes as long as they are many.
+@Compute(group: [64, 1, 1])
+pub gpu fn step_numbers(root: StepRoot, thread: Thread) {
+    let at = thread.at[0]
+    if at < root.count {
+        mut number = root.from[at]
+        for _ in 0..root.rounds {
+            number = number * 3 + 1
+        }
+        root.to[at] = number
+    }
+}
+
 pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
-    let scale = ComputePipeline.new(bench.device, unsafe {
-        ComputeShader<ScaleRoot>.by_hand(&shaders.SCALE_COMP)
-    })?
-    let step = ComputePipeline.new(bench.device, unsafe {
-        ComputeShader<StepRoot>.by_hand(&shaders.STEP_COMP)
-    })?
+    let scale = ComputePipeline.new(bench.device, scale_numbers)?
+    let step = ComputePipeline.new(bench.device, step_numbers)?
     copies(bench)?
     computes(bench, &scale)?
     asks_the_gpu(bench, &scale)?
@@ -187,7 +205,7 @@ fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline<StepRoot>) -> Result<(), 
 /// So many take the GPU long.
 pub comptime ROUNDS = 200_000_u32
 
-/// What `step.comp` makes of a number.
+/// What `step_numbers` makes of a number.
 fn stepped(number: u32, rounds: u32) -> u32 {
     mut number = number
     for _ in 0..rounds {

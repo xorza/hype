@@ -1,7 +1,7 @@
 use program.Program
 use program.def.DefId
 use program.error.told
-use program.gpu.{Lacking, ShaderStage}
+use program.gpu.{Lacking, ShaderStage, gpu_ty}
 use program.names.{item_name, ty_phrase}
 use program.spread.Level
 use program.ty.TyId
@@ -161,10 +161,17 @@ impl GpuError {
                 location: at,
             ),
             .PlaceForm(ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "${if program.types[ty] is .Ref(..) { "a reference" } else { "a `Group`" }} in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind",
-                )?,
+                message: if gpu_ty(program, ty) == Some(.RayQuery) {
+                    String.from(
+                        program.heap,
+                        "a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind",
+                    )?
+                } else {
+                    String.from(
+                        program.heap,
+                        "${if program.types[ty] is .Ref(..) { "a reference" } else { "a `Group`" }} in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind",
+                    )?
+                },
                 location: at,
             ),
             .NoTy(ty:, held:, lacking:, at:) => {
