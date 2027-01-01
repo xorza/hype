@@ -359,8 +359,9 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
     const Node *fields = child_if_any(n, type.kind == TUPLE_TYPE ? R_FIELDS : R_ARGS);
     const Node *rest = NULL;
     bool labeled = true;
+    const bool usable = may_use(c, type, TAKES_APART, n);
     // Whether the fields are as the type has them, each once.
-    bool whole = true;
+    bool whole = usable;
     for (const Node *field = fields; field; field = field->next) {
         if (field->kind == N_REST) {
             if (field->next) {
@@ -398,7 +399,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
     }
     const bool foreign =
         type.kind == STRUCT_TYPE && record->item->module->scope->package != c->function->package;
-    if (!rest && foreign) {
+    if (!rest && foreign && usable) {
         whole = false;
         check_error(
             c, n,
@@ -540,7 +541,7 @@ static Expr *payload_pattern(Pattern p, const Node *n, Type type, const Turn *tu
     if (!count && at) {
         bind_local(c, pat, unit_type())->payload = e;
     }
-    bool seen = true;
+    bool seen = may_use(c, owner, TAKES_APART, n);
     for (size_t i = 0; i < count; ++i) {
         const Member *field = &record->members[start + i];
         if (owner.kind == STRUCT_TYPE && seen) {

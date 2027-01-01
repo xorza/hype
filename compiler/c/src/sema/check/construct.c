@@ -41,14 +41,33 @@ const char *declared_name(Type type) {
                ? named_record(type)->item->name
                : type.name;
 }
+// The module whose sight the body being checked has of the struct `type`.
+static const Module *module_seeing(const Checker *c, Type type) {
+    const Function *body = c->function;
+    return body && body->default_of && same_type(type, body->owner) ? body->default_of->module
+                                                                    : c->module;
+}
+bool may_use(Checker *c, Type type, SealedUse use, const Node *n) {
+    if (type.kind != STRUCT_TYPE || !record_of(type)->sealed) {
+        return true;
+    }
+    const Item *item = named_record(type)->item;
+    if (module_seeing(c, type)->scope->package == item->module->scope->package) {
+        return true;
+    }
+    const char *what = use == MAKES_ONE ? "builds one" : "takes one apart";
+    diagnose(c->syntax,
+             with_note(c->arena,
+                       (Problem){.span = span_of(n),
+                                 .text = COMBINE(c->arena, "`", item->name,
+                                                 "` is `@sealed`: its own package alone ", what)},
+                       note_at(item->module->syntax, item->at->span, "declared here")));
+    return false;
+}
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access) {
     const Module *owner = named_record(type)->item->module;
-    const Module *from = c->module;
-    const Function *body = c->function;
-    if (body && body->default_of && same_type(type, body->owner)) {
-        from = body->default_of->module;
-    }
+    const Module *from = module_seeing(c, type);
     if (!visible_from(from, owner, field->declaration)) {
         Syntax *s = c->syntax;
         const Tag visible = tag_of(field->declaration, R_VISIBILITY);
@@ -222,6 +241,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
         return failed_call(c, n);
     }
     ctor.type = type;
+    (void)may_use(c, type, MAKES_ONE, n);
     const size_t length = variant ? variant->count : record->count;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
     const Type want = resolve_type(c->arena, expect.want);

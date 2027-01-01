@@ -139,7 +139,7 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
         .Cases => "`@cases` stands on a test",
         .MustClose => "`@must_close` stands on a struct, an enum, a trait or a type parameter",
         .MustRead => "`@must_read` stands on a struct or an enum",
-        .Sealed => "`@sealed` stands on an `export trait`, which other packages name",
+        .Sealed => "`@sealed` stands on an `export trait`, or on an `export struct` with no field",
         .NonExhaustive =>
             "`@non_exhaustive` stands on an `export enum`, whose variants other packages match",
         .Unsized => "`@unsized` stands on a trait, an associated type of one or a type parameter",

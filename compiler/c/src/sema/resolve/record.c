@@ -459,6 +459,9 @@ void begin_record(Checker *c, Item *item) {
         case MARK_MUST_READ:
             record->must_read = true;
             break;
+        case MARK_SEALED:
+            record->sealed = n->kind == N_STRUCT;
+            break;
         case MARK_NON_EXHAUSTIVE:
             record->non_exhaustive = n->kind == N_ENUM;
             break;

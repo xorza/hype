@@ -128,7 +128,7 @@ fn note_value_fields(program: &mut Program, def: DefId) -> Result<(), OutOfMemor
     }
 }
 
-/// Reads the markers of a struct or an enum: `@must_close`, `@must_read`, those of its layout and its variants, and
+/// Reads the markers of a struct or an enum: `@must_close`, `@must_read`, `@sealed`, those of its layout and its variants, and
 /// the program's own.
 fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<(), Stopped> {
     mut result: Result<(), Reported> = Ok(())
@@ -139,6 +139,7 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<
         match MarkerKind.of(resolver.program, file, attribute) {
             .MustClose => resolver.program.adts.marked_must_close.insert(def)?.drop(),
             .MustRead => resolver.program.adts.must_read.insert(def)?.drop(),
+            .Sealed => resolver.program.adts.sealed.insert(def)?.drop(),
             .NonExhaustive => resolver.program.adts.non_exhaustive.insert(def)?.drop(),
             .Layout if resolver.program.defs[def].kind == .Struct => {
                 let ast = resolver.program.sources.ast(file)

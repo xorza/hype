@@ -1,0 +1,122 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", shut: "shut"),
+)
+//- package.hon
+Package(name: "corpus.sealed_struct", dependencies: (shut: Workspace))
+//- shut/package.hon
+Package(name: "corpus.shut")
+//- shut/src/token.hype
+@sealed
+export struct Token { }
+@sealed
+@must_close
+export struct Ticket { }
+@sealed
+export struct Of<T> { }
+
+// What a field says of the same is that no module but its own makes one.
+@sealed
+export struct WithPrivate { private: () }
+@sealed
+export struct WithOpen { export open: i32 }
+@sealed
+export struct WithLoop<T> { comptime for f in T.fields { f.name: f.type } }
+@sealed
+pub struct OfPackage { }
+@sealed
+struct OfModule { }
+@sealed
+export enum Kind { One }
+@sealed
+@sealed
+export struct Twice { }
+@sealed(1)
+export struct WithValue { }
+
+export trait Made {
+    fn made() -> Self {
+        comptime for v in Self.variants { return v() }
+        panic("it has one")
+    }
+}
+@must_close
+export trait Ended {
+    fn end(self: Self) { match self { comptime for v in Self.variants { v(a) => { } } } }
+}
+// So do the bodies that a trait gives an impl of this package.
+impl Made for Token { }
+impl Ended for Ticket { }
+@derive(Made)
+@sealed
+export struct Derived { }
+//- shut/src/more.hype
+// Every module of its package makes one and takes it apart.
+use token.{Of, Ticket, Token}
+
+export fn token() -> Token { Token() }
+export fn of<T>() -> Of<T> { Of() }
+export fn ticket() -> Ticket { Ticket() }
+export fn close(ticket: Ticket) { let Ticket() = ticket }
+//- src/main.hype
+use shut.more.{close, ticket, token}
+use shut.token.{Ended, Made, Of, Ticket, Token}
+
+fn makes() -> Token { Token() }
+fn makes_of() -> Of<u8> { Of() }
+fn makes_of_stated() { let a = Of<u8>() }
+fn makes_wrong() -> Token { Token(a: 1) }
+comptime TOKEN = Token()
+fn held() -> (token: Token) { (token: Token()) }
+
+fn takes(t: Token) { let Token() = t }
+fn takes_rest(t: Token) { let Token(..) = t }
+fn takes_of(t: Of<u8>) { let Of(..) = t }
+fn ends(t: Ticket) { let Ticket(..) = t }
+fn matched(t: &Token) -> i32 { match t { Token(..) => 1 } }
+fn nested(t: Option<Token>) -> bool { t is Some(Token(..)) }
+
+// A body of any type is one for each that it is called for.
+fn any<T>() -> T {
+    comptime for v in T.variants { return v() }
+    panic("it has one")
+}
+fn end_any<@must_close T>(t: T) { match t { comptime for v in T.variants { v(a) => { } } } }
+fn seen<T>(t: T) -> i32 { match t { comptime for v in T.variants { v(_) => 1 } } }
+fn lazily() -> Token {
+    let f = || Token()
+    return f()
+}
+@Token()
+struct Marked { at: Token = Token() }
+fn each(all: &[Token]) { for Token(..) in all { } }
+struct Own { }
+fn of_any() {
+    let a: Own = any()
+    let b: Token = any()
+    end_any(ticket())
+    seen(token()).drop()
+}
+
+// What the program gives one, it gives by its own sight.
+trait Named { fn name(self: &Self) -> i32 { 1 } }
+impl Named for Token { }
+trait Here {
+    fn here() -> Self {
+        comptime for v in Self.variants { return v() }
+        panic("it has one")
+    }
+}
+impl Here for Token { }
+impl Here for Own { }
+@derive(Made)
+struct OwnMade { }
+
+// To hold one, to give it on and to end it is for all.
+fn passes(t: Token) -> (a: Token, b: i32) { (a: t.move(), b: 1) }
+fn main() {
+    passes(token()).drop()
+    close(ticket())
+    let a: Token = Made.made()
+    ticket().end()
+}

@@ -110,7 +110,8 @@ pub enum MarkedPlace {
 /// What a marker is written on.
 @derive(Copy, Eq)
 pub enum Marked {
-    Struct,
+    /// With whether a field, or what makes some, is written in it.
+    Struct(visibility: Visibility, has_fields: bool),
     Enum(visibility: Visibility),
     Fn(has_body: bool, stage: Stage, linkage: Linkage, of: MarkedPlace),
     /// A function of a library, with no body here.
@@ -138,10 +139,10 @@ impl Marked {
     /// Whether a marker of `kind` says something of it.
     fn takes(self: Self, kind: MarkerKind) -> bool {
         match kind {
-            .Derive => self is .Struct | .Enum(..),
+            .Derive => self is .Struct(..) | .Enum(..),
             // The item it names is of one kind, which is asked where it is read.
             .Lang => self is
-                .Struct |
+                .Struct(..) |
                     .Enum(..) |
                     .Fn(of: .Module, ..) |
                     .ExternFn |
@@ -152,16 +153,16 @@ impl Marked {
                     .TraitImpl,
             // The package and who sees it are asked where the item is declared.
             .Prelude => self is
-                .Struct |
+                .Struct(..) |
                     .Enum(..) |
                     .Fn(of: .Module, ..) |
                     .ExternFn |
                     .Trait(..) |
                     .Effect |
                     .Binding(.Module),
-            .Layout => self == .Struct,
+            .Layout => self is .Struct(..),
             .Deprecated => self is
-                .Struct |
+                .Struct(..) |
                     .Enum(..) |
                     .Fn(of: .Module | .Own | .Trait, ..) |
                     .ExternFn |
@@ -170,9 +171,11 @@ impl Marked {
                     .Binding(..) |
                     .Member,
             .Cases => self == .Test(.Test),
-            .MustClose => self is .Struct | .Enum(..) | .Trait(..) | .AdtParam | .Param,
-            .MustRead => self is .Struct | .Enum(..),
-            .Sealed => self == .Trait(.Exported),
+            .MustClose => self is .Struct(..) | .Enum(..) | .Trait(..) | .AdtParam | .Param,
+            .MustRead => self is .Struct(..) | .Enum(..),
+            // What a struct holds says by its own visibility who makes one.
+            .Sealed =>
+                self is .Trait(.Exported) | .Struct(visibility: .Exported, has_fields: false),
             .NonExhaustive => self == .Enum(.Exported),
             .Unsized => self is .Trait(..) | .AdtParam | .Param | .AssocType,
             .Exact => self == .AdtParam,
@@ -186,7 +189,7 @@ impl Marked {
             .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own | .Trait, ..),
             // That the trait is an effect is asked once the header is read.
             .Default => self == .TraitImpl,
-            .Own => self is .Struct | .Enum(..) | .Fn(..) | .ExternFn | .Member,
+            .Own => self is .Struct(..) | .Enum(..) | .Fn(..) | .ExternFn | .Member,
             .Unknown => false,
         }
     }

@@ -98,6 +98,8 @@ pub enum CheckError {
     MissingField(name: Symbol, at: Location),
     /// `at` is where the field `name` is written again.
     SetTwice(name: Symbol, at: Location),
+    /// A value of the struct `def`, marked `@sealed`, that is made or taken apart in another package than its own.
+    OfSealed(def: DefId, done: SealedUse, at: Location),
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
     /// such a pattern.
     UnlabeledField(at: Location),
@@ -543,6 +545,18 @@ impl CheckError {
                 )?,
                 location: at,
             ),
+            .OfSealed(def:, done:, at:) => {
+                notes = note(program, "declared here", program.def_location(def))?
+                let what = match done {
+                    .Made => "builds one",
+                    .TakenApart => "takes one apart",
+                }
+                let message = String.from(
+                    program.heap,
+                    "`${program.name(def)}` is `@sealed`: its own package alone ${what}",
+                )?
+                (message: message.move(), location: at)
+            },
             .UnlabeledField(at) => (
                 message: String.from(
                     program.heap,
@@ -822,6 +836,10 @@ pub enum AwaitWhy {
     /// It is deferred.
     Defer,
 }
+
+/// What is done with a value of a struct.
+@derive(Copy, Eq)
+pub enum SealedUse { Made, TakenApart }
 
 /// A part of a substitution's format.
 @derive(Copy, Eq)

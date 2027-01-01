@@ -45,9 +45,10 @@ static const MarkerSpec specs[MARK_COUNT] = {
     [MARK_MUST_READ] = {.name = "must_read",
                         .bare = true,
                         .place = "`@must_read` stands on a struct or an enum"},
-    [MARK_SEALED] = {.name = "sealed",
-                     .bare = true,
-                     .place = "`@sealed` stands on an `export trait`, which other packages name"},
+    [MARK_SEALED] =
+        {.name = "sealed",
+         .bare = true,
+         .place = "`@sealed` stands on an `export trait`, or on an `export struct` with no field"},
     [MARK_NON_EXHAUSTIVE] =
         {.name = "non_exhaustive",
          .bare = true,
@@ -161,7 +162,9 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     case MARK_MUST_CLOSE:
         return adt || n->kind == N_TRAIT || n->kind == N_TYPE_PARAM;
     case MARK_SEALED:
-        return n->kind == N_TRAIT && tag_of(n, R_VISIBILITY) == V_EXPORTED;
+        // What a struct holds says by its own visibility who makes one.
+        return (n->kind == N_TRAIT || (n->kind == N_STRUCT && !child(n, R_MEMBERS))) &&
+               tag_of(n, R_VISIBILITY) == V_EXPORTED;
     case MARK_NON_EXHAUSTIVE:
         return n->kind == N_ENUM && tag_of(n, R_VISIBILITY) == V_EXPORTED;
     case MARK_UNSIZED:

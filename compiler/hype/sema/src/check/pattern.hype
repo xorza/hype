@@ -5,7 +5,7 @@ use check.before_dot.owner_named
 use check.captures.push_move
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_form, fields_len, fields_read,
-    has_fields, is_one, positional_arg, positional_field, struct_fields,
+    has_fields, is_one, may_use, positional_arg, positional_field, struct_fields,
 }
 use check.expect.{FieldName, FieldsOf, Reach, StatedArgs, WrittenArgs}
 use check.fallible.{PRESENT, fallible}
@@ -742,7 +742,8 @@ fn fields_pattern(
     let count = fields_len(checker, of)?
     let slots = checker.walk.pat_slots.len()
     checker.walk.pat_slots.resize(slots + (count else 0), None)?
-    mut is_whole = count is Some(_)
+    let may_use = may_use(checker, of, .TakenApart, node)?
+    mut is_whole = count is Some(_) && may_use
     // Whether every pattern says which field it is, so the fields left out are known.
     mut is_labeled = true
     mut rest: Option<NodeId> = None
@@ -794,7 +795,7 @@ fn fields_pattern(
         is_whole = false
     }
     let foreign = match of {
-        .Struct(def:, ..) if rest is None && is_foreign(checker, def) => Some(def),
+        .Struct(def:, ..) if rest is None && may_use && is_foreign(checker, def) => Some(def),
         _ => None,
     }
     if foreign is Some(def) {
@@ -896,7 +897,7 @@ fn payload_pattern(
         return wrong_pat(checker, node)?
     }
     let count = fields_len(checker, fields)? else { return wrong_pat(checker, node)? }
-    mut is_whole = true
+    mut is_whole = may_use(checker, fields, .TakenApart, node)?
     let first = BindingId.new(checker.body.hir.bindings.len())
     let mark = checker.walk.pat_stack.len()
     for nth in 0..count {

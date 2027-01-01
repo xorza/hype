@@ -1,0 +1,153 @@
+src/main.hype:4:23: error: `Token` is `@sealed`: its own package alone builds one
+fn makes() -> Token { Token() }
+                      ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:5:27: error: `Of` is `@sealed`: its own package alone builds one
+fn makes_of() -> Of<u8> { Of() }
+                          ^^^^
+shut/src/token.hype:7:15: note: declared here
+export struct Of<T> { }
+              ^^
+src/main.hype:6:32: error: `Of` is `@sealed`: its own package alone builds one
+fn makes_of_stated() { let a = Of<u8>() }
+                               ^^^^^^^^
+shut/src/token.hype:7:15: note: declared here
+export struct Of<T> { }
+              ^^
+src/main.hype:7:29: error: `Token` is `@sealed`: its own package alone builds one
+fn makes_wrong() -> Token { Token(a: 1) }
+                            ^^^^^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:7:35: error: `Token` has no field `a`
+fn makes_wrong() -> Token { Token(a: 1) }
+                                  ^
+src/main.hype:8:18: error: `Token` is `@sealed`: its own package alone builds one
+comptime TOKEN = Token()
+                 ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:9:39: error: `Token` is `@sealed`: its own package alone builds one
+fn held() -> (token: Token) { (token: Token()) }
+                                      ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:11:26: error: `Token` is `@sealed`: its own package alone takes one apart
+fn takes(t: Token) { let Token() = t }
+                         ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:12:31: error: `Token` is `@sealed`: its own package alone takes one apart
+fn takes_rest(t: Token) { let Token(..) = t }
+                              ^^^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:13:30: error: `Of` is `@sealed`: its own package alone takes one apart
+fn takes_of(t: Of<u8>) { let Of(..) = t }
+                             ^^^^^^
+shut/src/token.hype:7:15: note: declared here
+export struct Of<T> { }
+              ^^
+src/main.hype:14:26: error: `Ticket` is `@sealed`: its own package alone takes one apart
+fn ends(t: Ticket) { let Ticket(..) = t }
+                         ^^^^^^^^^^
+shut/src/token.hype:5:15: note: declared here
+export struct Ticket { }
+              ^^^^^^
+src/main.hype:15:42: error: `Token` is `@sealed`: its own package alone takes one apart
+fn matched(t: &Token) -> i32 { match t { Token(..) => 1 } }
+                                         ^^^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:16:49: error: `Token` is `@sealed`: its own package alone takes one apart
+fn nested(t: Option<Token>) -> bool { t is Some(Token(..)) }
+                                                ^^^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:20:43: error: `Token` is `@sealed`: its own package alone builds one
+    comptime for v in T.variants { return v() }
+                                          ^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:35:20: note: found in the instance `any<Token>`
+    let b: Token = any()
+                   ^^^^^
+src/main.hype:23:76: error: `Ticket` is `@sealed`: its own package alone takes one apart
+fn end_any<@must_close T>(t: T) { match t { comptime for v in T.variants { v(a) => { } } } }
+                                                                           ^^^^
+shut/src/token.hype:5:15: note: declared here
+export struct Ticket { }
+              ^^^^^^
+src/main.hype:36:5: note: found in the instance `end_any<Ticket>`
+    end_any(ticket())
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:26:16: error: `Token` is `@sealed`: its own package alone builds one
+    let f = || Token()
+               ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:29:2: error: `Token` is `@sealed`: its own package alone builds one
+@Token()
+ ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:30:29: error: `Token` is `@sealed`: its own package alone builds one
+struct Marked { at: Token = Token() }
+                            ^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:31:30: error: `Token` is `@sealed`: its own package alone takes one apart
+fn each(all: &[Token]) { for Token(..) in all { } }
+                             ^^^^^^^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:45:50: error: `Token` is `@sealed`: its own package alone builds one
+        comptime for v in Self.variants { return v() }
+                                                 ^^^
+shut/src/token.hype:2:15: note: declared here
+export struct Token { }
+              ^^^^^
+src/main.hype:49:6: note: found in the instance `Here.here<Token>`
+impl Here for Token { }
+     ^^^^
+shut/src/token.hype:10:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:12:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:14:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:16:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:18:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:20:1: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
+@sealed
+^^^^^^^
+shut/src/token.hype:23:1: error: `@sealed` is written twice
+@sealed
+^^^^^^^
+shut/src/token.hype:22:1: note: the first is here
+@sealed
+^^^^^^^
+shut/src/token.hype:25:1: error: the compiler has no marker `@sealed(1)`, and one of the program's own is a struct, named with a capital
+@sealed(1)
+^^^^^^^^^^

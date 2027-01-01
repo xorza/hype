@@ -320,7 +320,7 @@ struct Record {
     bool holds_destructor, holds_ref, holds_open;
     // Whether what a field of it holds is not known, which is told of.
     bool in_doubt;
-    bool needs_drop, has_destructor, must_close, must_read, non_exhaustive, c_layout;
+    bool needs_drop, has_destructor, must_close, must_read, non_exhaustive, sealed, c_layout;
     DerivedFields *derived;
     bool recursive, incomplete, invalid_fields, invariant, hides;
     enum { NO_SIZE_REPORT, AT_DECLARATION, IN_FIELD } size_report;

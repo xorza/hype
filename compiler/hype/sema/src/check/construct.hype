@@ -25,8 +25,10 @@ use program.audience.{audience, sees}
 use program.def.DefId
 use program.deprecated.note_use
 use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.SealedUse
 use program.member_key.MemberKey
 use program.missing.{FieldGiven, MissingField}
+use program.module.ModuleId
 use program.reflected.FieldsIn
 use program.reported.{Reported, Stopped, or_reported}
 use program.ty.{ArgsId, InferVar, NO_MARKS, TupleField, TyId}
@@ -518,11 +520,46 @@ fn is_field_seen(
     args: ArgsId,
     visibility: Visibility,
 ) -> Result<bool, OutOfMemory> {
+    let from = module_seeing(checker, owner, args)?
+    let program = &*checker.names.program
+    return sees(program, from, program.defs[owner].module, visibility)
+}
+
+/// The module whose sight the body being checked has of the struct `owner` with the arguments `args`.
+fn module_seeing(
+    checker: &mut Checker,
+    owner: DefId,
+    args: ArgsId,
+) -> Result<ModuleId, OutOfMemory> {
     let of = checker.names.intern(.Adt(def: owner, args:))?
     let of = resolved(checker, of)?
     let program = &*checker.names.program
-    let from = seeing_module(checker, |ty| ty == of || is_shape_of(program, owner, ty))?
-    return sees(program, from, program.defs[owner].module, visibility)
+    return seeing_module(checker, |ty| ty == of || is_shape_of(program, owner, ty))?
+}
+
+/// Whether what is checked may put `of`, written at `node`, to what `done` says: not where it is a struct marked `@sealed` of another
+/// package, which is reported.
+local fn may_use(
+    checker: &mut Checker,
+    of: FieldsOf,
+    done: SealedUse,
+    node: NodeId,
+) -> Result<bool, OutOfMemory> {
+    let .Struct(def:, args:) = of else { return true }
+    // Its markers are read with its fields.
+    or_reported(adts.struct_fields(&mut checker.names, def))?.drop()
+    if !checker.names.program.adts.sealed.contains(&def) {
+        return true
+    }
+    let from = module_seeing(checker, def, args)?
+    let program = &*checker.names.program
+    let modules = &program.sources.modules
+    if modules[from].package == modules[program.defs[def].module].package {
+        return true
+    }
+    let at = checker.names.at(node)
+    checker.names.error(.Check(.OfSealed(def:, done:, at:)))?.drop()
+    return false
 }
 
 /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
@@ -681,6 +718,7 @@ fn named_inits(
     args: NodeList,
     node: NodeId,
 ) -> Result<(inits: Run, is_known: bool), OutOfMemory> {
+    may_use(checker, of, .Made, node)?.drop()
     let field_count = fields_len(checker, of)?
     let set_mark = checker.walk.set_fields.len()
     checker.walk.set_fields.resize(set_mark + (field_count else 0), false)?

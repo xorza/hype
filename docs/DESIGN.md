@@ -885,6 +885,10 @@ mut counter = 0_i32                // error outside a function
 
 - **An item, a field, a method, an operation of an effect and a `comptime` binding take the same words.** A variant is seen as its enum is, and a struct is built only where each of its fields is seen. A forgotten `export` is an error at the first use, where a forgotten `pub(package)` would be told to nobody.
   - Refused: `pub(package)` beside a `pub` for everyone, as Rust, whose own [RFC](https://rust-lang.github.io/rfcs/2126-path-clarity.html) says that people leave the longer word out; the package as the default and a word for private, as [Swift](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/accesscontrol/), by which nothing in a file says what others use; a word for the members of a workspace alone, as Swift's [`package`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0386-package-access-modifier.md): they are packages so that each has an edge.
+- **`@sealed` on a struct says that its own package alone builds one, and takes it apart**: `@sealed export struct Mesh<V> { }`. One with no field hides none, so without the marker anyone builds it. It is for what stands for something the value does not hold, as the `Heap` does, and a `Mesh`, which is what a draw gives.
+  - It stands on an `export struct` that writes no field: a private one says the same of a module, and with none but exported ones whoever holds the value sets them. What needs the stricter border of a module has its private field.
+  - A pattern is held to it, `let Token() = t` and `let Token(..) = t`, as a program could else end a value that [must be closed](#destructors) with no call. So is what [`T.variants`](#reflection) builds, by the sight that the body has of private fields.
+  - Refused: no struct without fields is built outside its module unless a marker says so, as [in Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/AccessControl.md), which more structs need than are kept so; `@non_exhaustive`, which says that something may be added; a struct with no body, `export struct Mesh<V>`, which says nothing of why.
 - **`local` in a module at the top of `src/` is an error**, as there it would be `pub`.
   - Refused: `pub(parent)`, which this was, long for what stands before some 1,700 items; `pub` in its place, by which a whole package sees what is meant for one folder, 408 `unsafe fn` among it.
 - **`local` is a word before a declaration alone**, on the line where that starts, as `type` is, and a name anywhere else: `local: LocalId` is a field of that name, and `local seed: u64` a field `seed`.
@@ -2313,6 +2317,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@must_read` | a struct, an enum | a name of a value that nothing reads is [a warning](#syntax) |
 | `@non_exhaustive` | an `export enum` | it may gain [variants](#enums) |
 | `@sealed` | an `export trait` | its own package alone [gives it to types](#traits) |
+| `@sealed` | an `export struct` with no field | its own package alone [builds one](#modules), and takes it apart |
 | `@default` | the implementation of an effect | [`main` starts with it](#side-effects) |
 | `@unsized` | a type parameter, a trait, an associated type | [a type of no size of its own](#destructors) is taken |
 | `@exact` | a type parameter of a struct or an enum | its [lifetimes](#lifetimes) are exact |

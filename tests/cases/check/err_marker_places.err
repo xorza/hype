@@ -91,7 +91,7 @@ src/main.hype:18:28: error: `@non_exhaustive` stands on an `export enum`, whose 
 src/main.hype:18:44: error: `@inline` hints how fast a function should be, and stands on one with a body
 @layout(c) @layout(packed) @non_exhaustive @inline @sealed
                                            ^^^^^^^
-src/main.hype:18:52: error: `@sealed` stands on an `export trait`, which other packages name
+src/main.hype:18:52: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
 @layout(c) @layout(packed) @non_exhaustive @inline @sealed
                                                    ^^^^^^^
 src/main.hype:20:17: error: `@non_exhaustive` is written twice
@@ -181,7 +181,7 @@ src/main.hype:33:39: error: no such marker stands here: a program's own is of a 
 src/main.hype:33:45: error: `@inline` hints how fast a function should be, and stands on one with a body
 @exact @layout(c) @default @must_read @Skip @inline @sealed
                                             ^^^^^^^
-src/main.hype:33:53: error: `@sealed` stands on an `export trait`, which other packages name
+src/main.hype:33:53: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
 @exact @layout(c) @default @must_read @Skip @inline @sealed
                                                     ^^^^^^^
 src/main.hype:35:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
@@ -223,7 +223,7 @@ src/main.hype:38:31: error: no such marker stands here: a program's own is of a 
 src/main.hype:38:37: error: `@derive` stands on a struct or an enum
 @must_close @unsized @default @Skip @derive(Same) @sealed
                                     ^^^^^^^^^^^^^
-src/main.hype:38:51: error: `@sealed` stands on an `export trait`, which other packages name
+src/main.hype:38:51: error: `@sealed` stands on an `export trait`, or on an `export struct` with no field
 @must_close @unsized @default @Skip @derive(Same) @sealed
                                                   ^^^^^^^
 src/main.hype:39:16: error: `@cold` hints how fast a function should be, and stands on one with a body

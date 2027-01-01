@@ -561,6 +561,7 @@ void fill(Record *record) {
     record->variant_count = master->variant_count;
     record->variants = master->variants;
     record->non_exhaustive = master->non_exhaustive;
+    record->sealed = master->sealed;
     record->c_layout = master->c_layout;
     record->invalid_fields = !known_fields_of(master);
     record->derived = master->derived;

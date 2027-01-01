@@ -455,7 +455,7 @@ impl Collector {
                 .Fn(..) if kind == .ExternFn => Marked.ExternFn,
                 .Fn(body:, stage:, linkage:, ..) =>
                     .Fn(has_body: body is Some(_), stage:, linkage:, of:),
-                .Struct(..) => .Struct,
+                .Struct(members:, ..) => .Struct(visibility:, has_fields: !members.is_empty()),
                 .Enum(..) => .Enum(visibility),
                 .Trait(..) => .Trait(visibility),
                 .Effect(..) => .Effect,

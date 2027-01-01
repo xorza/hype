@@ -16,6 +16,12 @@ typedef struct {
     bool is_seen;
 } FoundMember;
 
+// What is done with a value of a struct.
+typedef enum { MAKES_ONE, TAKES_APART } SealedUse;
+
+// Whether what is checked may put the struct `type` to `use` at `n`: not where it is marked
+// `@sealed` and of another package, which is told.
+bool may_use(Checker *c, Type type, SealedUse use, const Node *n);
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access);
 const char *declared_name(Type type);
