@@ -11,22 +11,23 @@ What to try so that the programs `hype` builds run faster, in the order it is re
    - How do others do it, by their source and not by their documentation alone: LLVM, GCC, Go, .NET, Cranelift, and the papers they follow? What does each technique promise, and does Hype need that?
    - What is different on x86-64 and AArch64, and on Linux, macOS and Windows?
    - How much can it bring at most, measured today on the compiler, the benches of the library and the kernels? What does it cost in build time and size of code?
+   - How could it make a program quietly wrong, and which test would show it? The form can be [run by a test](../compiler/hype/ir/src/run.hype), and the [harness](../tests/harness/AGENTS.md) holds the compilers to each other on programs made at random. What neither would catch gets a test that does, which lands with the change.
 2. **Judge its size by what was found.**
-   - One piece of work gets a proposal in `proposals/`, then a prototype.
+   - One piece of work gets a prototype, to be thrown away, that shows whether the gain is there. Only then does it get a proposal in `proposals/`, and the change is written by that.
    - Several that land and are measured each by itself get a roadmap of their own, `codegen/<item>.md`, in the form of this page: its items in order, what speaks for each, and what is not recommended. The item here then links to it.
    - One that is not worth it goes to [Not recommended](#not-recommended), with the number that says so.
-3. **Each item of such a roadmap starts at step 1 again**, with research of its own, however much its roadmap says of it. What landed before it has changed the code and the numbers.
+3. **Each item of such a roadmap starts at step 1 again**, with research of its own, however much its roadmap says of it. What landed before it has changed the code and the numbers, so those are always looked at anew. What others do is looked up only where the research above it left that out.
 
 **An experiment ends in one of three ways**, by the [rule for a step](../compiler/hype/ir/AGENTS.md#doing-less):
 
-- **It helps and hurts nothing**: it is finished and stays.
+- **It helps and hurts nothing**: it is finished and stays. A gain or a loss counts only where it is larger than what the measurement moves by itself: 3% for the mean of the kernels and 0.3% for a check of the compiler, until [item 1](#1-a-measurement-that-placement-does-not-move) has better ones.
 - **It does not help**: it goes to [Not recommended](#not-recommended), or to what is refused in the `AGENTS.md` it belongs to, with its number.
-- **It helps one thing and hurts another**, and no rule here says which counts more: that is the user's decision, and it waits without holding up the work. The code leaves the tree and is kept in a folder of its own, `codegen/undecided/<experiment>/`:
-  - `change.patch`, all of the change with its tests, which applies to the commit that the text names and passes the gate there.
+- **It helps one thing and hurts another**, and no rule here says which counts more: that is the user's decision where the gain is at least 1% of the time of the compiler, the library's benches or the kernels. With less it is refused, with its number. The decision waits without holding up the work. The code leaves the tree and is kept in a folder of its own, `codegen/undecided/<experiment>/`:
+  - `change.patch`, all of the change with its tests, which applies to the commit that the text names and passes the gate there. It is written by `git diff --binary --full-index`, so that `git apply -3` can merge it into later code.
   - `README.md`, which can be read weeks later by itself: the question, what is gained and what is lost in numbers, on which processors and systems that was measured and where it was not, the options with the one recommended, and the commit.
   - The research of the experiment, which lies here and not in `research/` until it is decided.
 
-  The item links to the folder, and the next one is begun. A later item that changes what the experiment was measured on says so in its `README.md`.
+  The item links to the folder, and the next one is begun. A later item that changes what the experiment was measured on says so in its `README.md`. At most five wait at a time, as each makes the next harder to judge: with five there, no item is begun that may add one until the user has decided.
 
 Once the user has decided, the change is made on the code of that day and measured again, or the refusal is written down with its number. Research that a decision cites moves to `research/`, and the folder is deleted.
 
@@ -61,7 +62,7 @@ Small items that help every program come first. 4 comes before 5, 8 and 9, which
 Builds with the functions in several random orders, timed together, so that a result is a mean over placements. Beside them programs of three kinds, since each item helps another: the compiler, the benches of the library and the ten kernels.
 
 - **First, as every item changes where code lies.** RSA and `fib` have moved by 8 to 20% with changes that do not touch them, which is more than most items here can bring.
-- **It needs times on AArch64, and on Windows and macOS.** So far AArch64 was counted and the other two were not looked at.
+- **It needs times on AArch64, and on Windows and macOS.** So far AArch64 was counted and the other two were not looked at. Which machines may be used for it is asked of the user when the item is begun.
 
 ### 2. Fewer moves
 
@@ -84,7 +85,7 @@ Each block is rare or not, and blocks are chained so that the likely way falls t
 
 A function that returns early saves nothing before it does. Half of the compiler's calls end without a call of their own, and 58% of what those save they did not need to.
 
-- **Clang gains nothing from it in the C compiler**, so a prototype comes before a proposal.
+- **Clang gains nothing from it in the C compiler**, so the prototype may well end it.
 - **A caller that knows which registers a callee changes** is a second step, if enough is left. GCC does it [by default](https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html#index-fipa-ra), and clang's form of it changed nothing here.
 - **Windows** needs to be told of a register saved later, by [chained unwind info](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64) in the executable. Linux and macOS have it in the debug file alone.
 
@@ -133,4 +134,4 @@ A check may move only where the panic stays the same, so most of them need two v
 
 - **Fewer instructions come before a better order of code.** They help every program measured, and order helps those too large for the instruction cache. Front-end waits alone would put order first, but they were seen in one program.
 - **Whether a block is rare is one fact, kept with the block in `ir`.** Items 4, 5, 8 and 9 read it, so none of them finds it again by its own rule.
-- **What clang gains is a guide and no proof.** Its code is another program's, so it can lower an item or ask for a prototype first, and does not strike one off.
+- **What clang gains is a guide and no proof.** Its code is another program's, so it can lower an item and does not strike one off.
