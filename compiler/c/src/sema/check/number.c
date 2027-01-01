@@ -113,33 +113,9 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     }
     return builtin_expr(c, n, op, to, value);
 }
-Builtin builtin_method(Text name) {
-    static const char *const methods[BUILTIN_COUNT] = {[EXACT] = "from",
-                                                       [FITS] = "checked_from",
-                                                       [WRAPPING] = "wrapping_from",
-                                                       [WRAP_ADD] = "wrapping_add",
-                                                       [WRAP_SUB] = "wrapping_sub",
-                                                       [WRAP_MUL] = "wrapping_mul",
-                                                       [COUNT_ONES] = "count_ones",
-                                                       [LEADING_ZEROS] = "leading_zeros",
-                                                       [TRAILING_ZEROS] = "trailing_zeros",
-                                                       [SQUARE_ROOT] = "sqrt",
-                                                       [FLOOR] = "floor",
-                                                       [CEIL] = "ceil",
-                                                       [TRUNC] = "trunc",
-                                                       [MUL_ADD] = "mul_add"};
-    for (size_t i = 0; i < BUILTIN_COUNT; ++i) {
-        if (equals(name, methods[i])) {
-            return (Builtin)i;
-        }
-    }
-    return BUILTIN_COUNT;
-}
-bool number_method(Builtin op, Type type) {
-    if (op >= SQUARE_ROOT && op <= MUL_ADD) {
-        return type.kind == FLOAT || type.kind == UNBOUND_FLOAT;
-    }
-    const bool is_bits = op >= COUNT_ONES && op <= TRAILING_ZEROS;
-    const bool wraps = op >= WRAP_ADD && op <= WRAP_MUL;
-    return (is_bits || wraps) && (integer(type) || type.kind == UNBOUND_INT);
+Builtin conversion_named(Text name) {
+    return equals(name, "from")            ? EXACT
+           : equals(name, "checked_from")  ? FITS
+           : equals(name, "wrapping_from") ? WRAPPING
+                                           : BUILTIN_COUNT;
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 #define RANDOM_BITS UINT64_C(0x243f6a8885a308d3)
 enum { START_WORDS = 12 };
@@ -28,6 +29,17 @@ typedef enum {
     FROM_PARTS,
     FROM_PARTS_MUT,
     FROM_ADDRESS,
+    ADD_WRAPPING,
+    SUB_WRAPPING,
+    MUL_WRAPPING,
+    ONES_OF,
+    ZEROS_BEFORE,
+    ZEROS_AFTER,
+    ROOT_OF,
+    FLOOR_OF,
+    CEIL_OF,
+    TRUNC_OF,
+    FUSED_MUL_ADD,
     SYSCALL,
     ATOMIC_LOAD,
     ATOMIC_STORE,
@@ -66,3 +78,7 @@ typedef enum {
     PANIC_END,
     INTRINSIC_COUNT
 } Intrinsic;
+// Whether it computes a number of numbers, as an operator does.
+static inline bool is_operator(Intrinsic i) {
+    return i >= ADD_WRAPPING && i <= FUSED_MUL_ADD;
+}

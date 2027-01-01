@@ -25,9 +25,6 @@ src/main.hype:25:5: error: this value is not used: `.drop()` discards it
 src/main.hype:26:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     5.abs()
     ^
-src/main.hype:26:7: error: an integer has no method `abs`
-    5.abs()
-      ^^^
 src/main.hype:29:10: error: a variant of one field is written without its name, as `Some(x)`
     Some(value: n).drop()
          ^^^^^

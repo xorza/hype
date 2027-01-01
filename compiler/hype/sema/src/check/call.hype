@@ -17,7 +17,7 @@ use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
 use check.name.{module_before_dot, named_before_dot}
 use check.named_effects.hold_to_named
-use check.number.{conversion, value_call, value_function}
+use check.number.conversion
 use check.offered.after_dot
 use check.place.{
     box_get, boxed, changeable, fn_field, has_field, place, reach, taken_in_guard,
@@ -485,13 +485,6 @@ fn method_call(
         let ty = checker.ty(receiver)?
         let ty = behind_references(checker, ty)
         let ty = known_or_assoc(checker, ty, base)?
-        if value_function(checker, ty, checker.names.token_text(name)) is Some(function) {
-            if takes_none(checker, method, args, node)? is Some(error) {
-                return error
-            }
-            let value = through_references(checker, receiver)?
-            return value_call(checker, function, value, ty, args, node)?
-        }
         if ty == checker.error {
             break
         }

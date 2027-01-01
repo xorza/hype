@@ -7,6 +7,7 @@
 #include "scopes.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/regions.h"
@@ -156,7 +157,8 @@ Operand place_operand(Lowering *l, const Expr *e) {
     return named;
 }
 bool inert(const Expr *e) {
-    if (e->kind == UNARY || e->kind == SEQUENCE_LENGTH || e->kind == BUILTIN) {
+    if (e->kind == UNARY || e->kind == SEQUENCE_LENGTH || e->kind == BUILTIN ||
+        (e->kind == CALL && is_operator(e->value.callee->intrinsic))) {
         for (const Expr *arg = e->first; arg; arg = arg->next) {
             if (!inert(arg)) {
                 return false;

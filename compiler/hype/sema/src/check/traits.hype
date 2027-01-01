@@ -14,7 +14,7 @@ use program.def.DefId
 use program.error.FieldsOwner
 use program.error.check_error.CheckError
 use program.goal.{StatedPair, Unmet, UnmetWhy, or_unmet, self_arg}
-use program.impl_block.ImplId
+use program.impl_block.{ImplId, Owner}
 use program.lang.LangItem
 use program.module.ModuleId
 use program.reported.{Reported, Stopped, or_reported}
@@ -24,6 +24,7 @@ use program.types.NO_ITEMS
 use program.used_effect.{is_effect, written_generic_count}
 use resolve.traits.conformance
 use syntax.node.NodeId
+use syntax.number_type.FloatType
 use syntax.token.TokenId
 use types.bounds.{assoc_bounds, with_supertraits}
 use types.impls.{header_of, is_given}
@@ -204,14 +205,31 @@ fn all_traits(program: &Program) -> Result<Vec<DefId>, OutOfMemory> {
     return found.move()
 }
 
-/// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
-/// its arguments not known yet is: `false` where every one is known.
+/// Whether the type `ty` may have a method `symbol`, by a trait in the module's scope or as a number of a type nothing
+/// states yet, once each of its arguments not known yet is: `false` where every one is known.
 local fn may_have_method(
     checker: &mut Checker,
     ty: TyId,
     symbol: Symbol,
 ) -> Result<bool, OutOfMemory> {
-    return !fitting_impls(checker, ty, symbol)?.is_empty()
+    return has_some_number(checker, ty, symbol)? || !fitting_impls(checker, ty, symbol)?.is_empty()
+}
+
+/// Whether `ty` is that of a number literal, and the numbers of its kind have a method `symbol` of their own.
+fn has_some_number(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Result<bool, OutOfMemory> {
+    let .Infer(var) = checker.kind(ty) else { return false }
+    let program = &mut *checker.names.program
+    match var.kind {
+        .Any => { },
+        .Int => return program.members.method(&program.defs, .Integer, symbol) is Some(_),
+        .Float => for float in &[FloatType.F16, .F32, .F64] {
+            let owner = Owner.Builtin(program.types.intern(.Float(*float))?)
+            if program.members.method(&program.defs, owner, symbol) is Some(_) {
+                return true
+            }
+        },
+    }
+    return false
 }
 
 /// As [`trait_method`], of a type named at `base` before the dot, which may leave arguments out: the impls

@@ -1,10 +1,47 @@
 //- package.hon
 Package(name: "hype.core")
 //- src/main.hype
-// The numbers' own functions: each conversion, the `Option` of a checked one, and the
-// operators that wrap.
+// The conversions of numbers, the `Option` of a checked one, and the functions that the compiler supplies to the
+// blocks of numbers.
+@lang(copy)
+trait Copy { }
+
 @lang(option)
 enum Option<@must_close T> { Some(value: T), None }
+
+@lang(integer)
+impl<T: Copy> T {
+    @intrinsic
+    fn wrapping_add(self: Self, other: T) -> T
+    @intrinsic
+    fn wrapping_sub(self: Self, other: T) -> T
+    @intrinsic
+    fn wrapping_mul(self: Self, other: T) -> T
+    @intrinsic
+    fn count_ones(self: Self) -> u32
+    @intrinsic
+    fn leading_zeros(self: Self) -> u32
+    @intrinsic
+    fn trailing_zeros(self: Self) -> u32
+}
+
+@lang
+impl f32 {
+    @intrinsic
+    fn sqrt(self: Self) -> f32
+    @intrinsic
+    fn floor(self: Self) -> f32
+}
+
+@lang
+impl f64 {
+    @intrinsic
+    fn ceil(self: Self) -> f64
+    @intrinsic
+    fn trunc(self: Self) -> f64
+    @intrinsic
+    fn mul_add(self: Self, by: f64, plus: f64) -> f64
+}
 
 fn conversions(n: i32, x: f64, big: u64) {
     let byte = u8.from(n)
@@ -23,7 +60,7 @@ fn counts(a: u7, b: i32, r: &usize) -> u32 {
 
 fn floats(x: f64, r: &f32) -> f64 {
     let root = r.sqrt().floor()
-    x.mul_add(x.ceil(), 1.5.trunc())
+    x.mul_add(x.ceil(), 1.5_f64.trunc())
 }
 
 fn wrapping(a: u8, r: &i32) -> i32 {

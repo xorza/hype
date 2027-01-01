@@ -46,6 +46,9 @@ src/main.hype:18:11: error: `missing_5` is not declared
 src/main.hype:19:5: error: expected 0 arguments, found 1
     1_i32.count_ones(missing_6)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:5: error: this value is not used: `.drop()` discards it
+    1_i32.count_ones(missing_6)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:19:22: error: `missing_6` is not declared
     1_i32.count_ones(missing_6)
                      ^^^^^^^^^

@@ -4,7 +4,7 @@ use program.fn_shape.{IntrinsicPlace, OwnParam, SAFE, SAFE_ASYNC, UNSAFE, UNSAFE
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang_shapes.LangTy
 use program.lang_shapes.builder.{KnownTys, ShapeBuilder, stated}
-use syntax.number_type.U64
+use syntax.number_type.{U32, U64}
 
 /// Adds a row for each intrinsic, in the order declared.
 local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory> {
@@ -78,6 +78,23 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     let address = [stated("address", size)]
     let found = LangTy.OptionTy(shapes.push_ty(of_mut_value)?)
     shapes.supplied(.FromAddress, module, "from_address", SAFE, Some(.Ty("T")), &address, found)?
+
+    let integers = IntrinsicPlace.Integers
+    let pair = [by_self, stated("other", value)]
+    shapes.supplied(.WrappingAdd, integers, "wrapping_add", SAFE, None, &pair, value)?
+    shapes.supplied(.WrappingSub, integers, "wrapping_sub", SAFE, None, &pair, value)?
+    shapes.supplied(.WrappingMul, integers, "wrapping_mul", SAFE, None, &pair, value)?
+    let count = LangTy.Int(U32)
+    shapes.supplied(.CountOnes, integers, "count_ones", SAFE, None, &[by_self], count)?
+    shapes.supplied(.LeadingZeros, integers, "leading_zeros", SAFE, None, &[by_self], count)?
+    shapes.supplied(.TrailingZeros, integers, "trailing_zeros", SAFE, None, &[by_self], count)?
+    let floats = IntrinsicPlace.Floats
+    shapes.supplied(.Sqrt, floats, "sqrt", SAFE, None, &[by_self], .SelfTy)?
+    shapes.supplied(.Floor, floats, "floor", SAFE, None, &[by_self], .SelfTy)?
+    shapes.supplied(.Ceil, floats, "ceil", SAFE, None, &[by_self], .SelfTy)?
+    shapes.supplied(.Trunc, floats, "trunc", SAFE, None, &[by_self], .SelfTy)?
+    let factors = [by_self, stated("by", .SelfTy), stated("plus", .SelfTy)]
+    shapes.supplied(.MulAdd, floats, "mul_add", SAFE, None, &factors, .SelfTy)?
 
     let result = LangTy.Int(.Isize)
     shapes.supplied(.Syscall, module, "syscall", UNSAFE, None, &system_words, result)?

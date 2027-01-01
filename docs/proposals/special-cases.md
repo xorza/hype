@@ -4,10 +4,8 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## To mend
 
-1. **The functions of numbers that no library declares.** `x.sqrt()`, `floor`, `ceil`, `trunc`, `mul_add`, `count_ones`, `leading_zeros`, `trailing_zeros`, `wrapping_add`, `wrapping_sub` and `wrapping_mul` are a list of names in `check/number.hype`, while `abs`, `round` and `pow` beside them are Hype in `core`. *Pick:* `@intrinsic` methods in those same blocks of `core`, with a signature and a doc comment, as the pointers' `add` and `read` are.
-  - Cost: an `@intrinsic` of a block for every integer is new.
 2. **`T.from`, `T.wrapping_from`, `T.checked_from`** are known by name too, as is that a number has `Show` and `Parse`, and an integer `Hash`, with no impl. What is missing is a way to say "any number" in a signature. *Pick:* traits `Number`, `Integer` and `Float` of `core` that number types alone have; the conversions are then declared by them, and `Show`, `Parse` and `Hash` are impls written in Hype. A package writes `fn mean<T: Float>(xs: &[T]) -> T` by the same traits.
-  - Cost: a piece of design of its own, after item 1.
+  - Cost: a piece of design of its own.
 3. **An iterator is an `IntoIterator` by itself**, by the solver, as `impl<I: Iterator> IntoIterator for I` would overlap the impl of `Vec`: two impls overlap here where their types fit, whatever the bounds ask. A package that wants the same for a trait of its own gets that error. *Pick:* bounds count where they are known not to hold, as in [Rust](https://rust-lang.github.io/chalk/book/clauses/coherence.html), and the impl is written in `core`.
   - Cost: a type of another package that gains a trait later can then make two impls overlap, so which absence may be counted on has to be researched first.
 4. **A `Result` that is given a name and never read is a warning, and no other type's value is.** One that is given no name is an error, of whatever type. *Pick:* a marker on a type, which `Result` has and an enum of a package may have, as Rust's [`#[must_use]`](https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-must_use-attribute) is. A warning for each unread name of any type is refused in `DESIGN.md` already.
@@ -41,4 +39,8 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## Order
 
-By the [roadmap](../roadmap.md), all after what breaks the programs there are: items 1 and 7 are small, 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
+By the [roadmap](../roadmap.md), all after what breaks the programs there are: item 7 is small, 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
+
+## Decisions
+
+- **A number literal that a method is called on states its type**, `2.0_f64.sqrt()`, where `sqrt` and the other functions of the compiler once took it from the place of the result, and `abs` and `pow` beside them did not. One rule holds for every method, as in Rust.

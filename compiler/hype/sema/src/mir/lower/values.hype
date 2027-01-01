@@ -109,14 +109,6 @@ local fn lower_operation(
             Rvalue.Len(of)
         },
         .Unary(op:, operand:) => .Unary(op:, operand: lower_operand(lowerer, heap, operand)?),
-        .MulAdd(floats) => {
-            let mark = lowerer.operand_stack.len()
-            push_operands(lowerer, heap, 3, |nth| floats[nth])?
-            let taken = &lowerer.operand_stack[mark..]
-            let floats = [taken[0], taken[1], taken[2]]
-            lowerer.operand_stack.truncate(mark)
-            Rvalue.MulAdd(floats)
-        },
         .Convert(conversion:, value:, to:) =>
             .Convert(conversion:, operand: lower_operand(lowerer, heap, value)?, to:),
         .Binary(op:, lhs:, rhs:) => {

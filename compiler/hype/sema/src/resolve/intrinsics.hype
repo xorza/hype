@@ -31,9 +31,10 @@ local fn intrinsic(
     let at = resolver.program.def_location(def)
     let name = resolver.program.name(def)
     let shapes = &resolver.program.lang_shapes
+    let types = &resolver.program.types
     let found = match self_of {
-        None => shapes.find_intrinsic(None, name),
-        Some(.Ty(target)) => shapes.find_intrinsic(Some(target.owner), name),
+        None => shapes.find_intrinsic(types, None, name),
+        Some(.Ty(target)) => shapes.find_intrinsic(types, Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
     }
     let package = resolver.program.sources.modules[resolver.scope.module].package

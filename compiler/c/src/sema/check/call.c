@@ -620,8 +620,8 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
     }
     f = method_named(c->checked, owner, token_text(c->syntax, at));
     if (!f && (numeric(owner) || owner.kind == CHARACTER)) {
-        const Builtin op = builtin_method(spelling(c->syntax, at));
-        if (op == EXACT || op == FITS || (op == WRAPPING && owner.kind != CHARACTER)) {
+        const Builtin op = conversion_named(spelling(c->syntax, at));
+        if (op != BUILTIN_COUNT && (op != WRAPPING || owner.kind != CHARACTER)) {
             if (refuse_arguments(c, n)) {
                 return failed_call(c, n);
             }
@@ -729,38 +729,10 @@ static Expr *effect_call(Checker *c, const Node *n, const Item *of, const Token 
     }
     return invoke(c, n, operation_fn, (CallSite){.receiver = object, .expect = expect});
 }
-// The call `n` of what the numbers of `type` are built in with, on `value`.
-static Expr *number_call(Checker *c, const Node *n, Builtin op, Type type, Expr *value) {
-    if (refuse_arguments(c, n)) {
-        return failed_call(c, n);
-    }
-    if (!arguments(c, n, method_arity(op))) {
-        return failed_call(c, n);
-    }
-    if (op >= COUNT_ONES && op <= TRAILING_ZEROS) {
-        if (unbound_number(type)) {
-            // Nothing states the number's type here, which its statement's end tells.
-            return failed_call(c, n);
-        }
-        if (type.kind == SIGNED) {
-            type = primitive(COMBINE(c->arena, "u", type.name + 1));
-            value = builtin_expr(c, n, WRAPPING, type, value);
-        }
-        Expr *result = builtin_expr(c, n, op, type, value);
-        return type.bits == 32 ? result : builtin_expr(c, n, WRAPPING, primitive("u32"), result);
-    }
-    Expr *tail = value;
-    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
-        tail->next = check_argument(c, arg, expects(type, GIVEN));
-        tail = tail->next;
-    }
-    return builtin_expr(c, n, op, type, value);
-}
 static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
     const Text name = spelling(c->syntax, at);
-    const Builtin op = builtin_method(name);
     Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
     Type type = receiver_type(value->type);
     if (type.kind == INFER_TYPE) {
@@ -778,9 +750,7 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
     // A type nests `TYPE_DEPTH_MAX` deep at most, so its boxes end.
     for (;;) {
         const size_t before = c->syntax->problems.error_count;
-        Function *fn = number_method(op, type)
-                           ? method_named(c->checked, type, token_text(c->syntax, at))
-                           : receiver_method(c, type, at);
+        Function *fn = receiver_method(c, type, at);
         if (before != c->syntax->problems.error_count) {
             return failed_call(c, n);
         }
@@ -808,12 +778,9 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
         return failed_call(c, n);
     }
     value = auto_deref(c, value);
-    if (!number_method(op, type)) {
-        Expr *failed = no_method(c, n, type, at);
-        value->next = failed->first;
-        return wrong_expr(c, n, value);
-    }
-    return number_call(c, n, op, type, value);
+    Expr *failed = no_method(c, n, type, at);
+    value->next = failed->first;
+    return wrong_expr(c, n, value);
 }
 // The call `n` of what stands after the dot of `callee`, or NULL where that is an item of a module.
 static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect expect) {

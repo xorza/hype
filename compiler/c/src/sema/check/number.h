@@ -11,6 +11,5 @@
 void finish_number(Checker *c, Expr *expr);
 Expr *number_literal(Checker *c, const Node *n, Expect expect, Sign sign);
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op);
-Builtin builtin_method(Text name);
-// Whether `op` is a method that every number of the kind of `type` has.
-bool number_method(Builtin op, Type type);
+// The conversion `T.name(x)` of a number type `T`, or `BUILTIN_COUNT` where that is none.
+Builtin conversion_named(Text name);

@@ -253,8 +253,6 @@ pub enum Expr {
     /// the pointer.
     Pointer(value: ExprId),
     Unary(op: UnOp, operand: ExprId),
-    /// `a.mul_add(b, c)` of floats: `a * b + c`, rounded once.
-    MulAdd(floats: Array<ExprId, 3>),
     /// A number of one type as one of the type `to`, or whether it fits it.
     Convert(conversion: Conversion, value: ExprId, to: ConvertTy),
     Binary(op: BinOp, lhs: ExprId, rhs: ExprId),

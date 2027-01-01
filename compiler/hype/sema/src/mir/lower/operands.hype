@@ -97,7 +97,6 @@ local fn is_written_once(lowerer: &Lowerer, expr: ExprId) -> bool {
         .Implementation(..) |
         .Pointer(..) |
         .Unary(..) |
-        .MulAdd(..) |
         .Convert(..) |
         .Binary(..) |
         .Ref(..) |
@@ -184,6 +183,13 @@ local fn operand_in_temp(
     return read(lowerer, value, ty)?
 }
 
+/// Whether `expr`, a call, computes a number as an operator does, in the statement that writes it.
+fn is_operator(lowerer: &Lowerer, expr: ExprId) -> bool {
+    lowerer.hir.tables.exprs[expr] is .Call(callee:, ..) &&
+        lowerer.program.intrinsics.get(callee) is Some(Ok(intrinsic)) &&
+        intrinsic.is_operator()
+}
+
 /// Whether evaluating the expression writes to no place: a literal, a binding, a part of
 /// one or what a reference in one refers to, one of these moved, or an operator on such. A
 /// part of what is moved is none: the move goes to a local of its own first.
@@ -193,7 +199,8 @@ local fn is_inert(lowerer: &Lowerer, expr: ExprId) -> bool {
         .Unary(operand: value, ..) | .Convert(value:, ..) | .Len(value) =>
             return is_inert(lowerer, value),
         .Binary(lhs:, rhs:, ..) => return is_inert(lowerer, lhs) && is_inert(lowerer, rhs),
-        .MulAdd(floats) => return floats.iter().all(|float| is_inert(lowerer, *float)),
+        .Call(args:, ..) if is_operator(lowerer, expr) =>
+            return lowerer.hir.tables.lists.get(args).iter().all(|arg| is_inert(lowerer, *arg)),
         _ => expr,
     }
     loop {
@@ -247,7 +254,6 @@ local fn reads_loan(lowerer: &Lowerer, expr: ExprId) -> Result<bool, OutOfMemory
         .Implementation(value) |
         .Pointer(value) => is_behind_loan(lowerer, value),
         .Binary(lhs:, rhs:, ..) => is_behind_loan(lowerer, lhs) || is_behind_loan(lowerer, rhs),
-        .MulAdd(floats) => floats.iter().any(|float| is_behind_loan(lowerer, *float)),
         // What it refers to is not read, only the reference that leads there.
         .Ref(place:, ..) => {
             mut place = place

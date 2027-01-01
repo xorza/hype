@@ -239,8 +239,8 @@ fn main{Out}() {
     let x = 251_u8
     let p = 3.0_f32
     let q = 1.0_f32
-    let wrapped = 5.wrapping_add(x)
-    let sum = 2.0.mul_add(p, q)
+    let wrapped = 5_u8.wrapping_add(x)
+    let sum = 2.0_f32.mul_add(p, q)
     Out.print("${wrapped} ${sum}")
     Out.print("${shadowed(true)} ${shadowed(false)} ${scaled(true, s)} ${scaled(false, s)}")
     beside_literals()

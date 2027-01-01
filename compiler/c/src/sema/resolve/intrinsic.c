@@ -22,7 +22,9 @@ typedef enum {
     // Of `[T]` and of `Str`.
     OF_SEQUENCE,
     OF_STR,
-    OF_SLICE
+    OF_SLICE,
+    OF_INTEGER,
+    OF_FLOAT
 } Place;
 // How the library declares it, by `shape.h`. A `*T` of `OF_POINTER` is a pointer of the block's
 // kind.
@@ -57,6 +59,17 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
     [FROM_PARTS_MUT] = {OF_MODULE,
                         "unsafe fn from_parts_mut<T>(pointer: *mut T, len: usize) -> &mut [T]"},
     [FROM_ADDRESS] = {OF_MODULE, "fn from_address<T>(address: usize) -> Option<*mut T>"},
+    [ADD_WRAPPING] = {OF_INTEGER, "fn wrapping_add(self: Self, other: T) -> T"},
+    [SUB_WRAPPING] = {OF_INTEGER, "fn wrapping_sub(self: Self, other: T) -> T"},
+    [MUL_WRAPPING] = {OF_INTEGER, "fn wrapping_mul(self: Self, other: T) -> T"},
+    [ONES_OF] = {OF_INTEGER, "fn count_ones(self: Self) -> u32"},
+    [ZEROS_BEFORE] = {OF_INTEGER, "fn leading_zeros(self: Self) -> u32"},
+    [ZEROS_AFTER] = {OF_INTEGER, "fn trailing_zeros(self: Self) -> u32"},
+    [ROOT_OF] = {OF_FLOAT, "fn sqrt(self: Self) -> Self"},
+    [FLOOR_OF] = {OF_FLOAT, "fn floor(self: Self) -> Self"},
+    [CEIL_OF] = {OF_FLOAT, "fn ceil(self: Self) -> Self"},
+    [TRUNC_OF] = {OF_FLOAT, "fn trunc(self: Self) -> Self"},
+    [FUSED_MUL_ADD] = {OF_FLOAT, "fn mul_add(self: Self, by: Self, plus: Self) -> Self"},
     [SYSCALL] = {OF_MODULE, "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: "
                             "usize, e: usize, f: usize) -> isize"},
     [ATOMIC_LOAD] = {OF_MODULE, "unsafe fn atomic_load(from: *mut u64) -> u64"},
@@ -121,6 +134,10 @@ static bool stands_in(Place place, Type owner) {
         return owner.kind == STR_TYPE;
     case OF_SLICE:
         return owner.kind == SLICE_TYPE;
+    case OF_INTEGER:
+        return owner.kind == TYPE_PARAM;
+    case OF_FLOAT:
+        return owner.kind == FLOAT;
     }
     return false;
 }

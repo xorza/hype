@@ -21,6 +21,26 @@ export fn f16_of(bits: u16) -> f16 {
 /// `f32`: a sum of ones in `f16` ends at 2,048.
 @lang
 impl f16 {
+    /// Its square root, rounded once. It is no number of one below zero.
+    @intrinsic
+    export fn sqrt(self: Self) -> f16
+
+    /// The greatest whole number that is not above it.
+    @intrinsic
+    export fn floor(self: Self) -> f16
+
+    /// The least whole number that is not below it.
+    @intrinsic
+    export fn ceil(self: Self) -> f16
+
+    /// It without what is behind its point.
+    @intrinsic
+    export fn trunc(self: Self) -> f16
+
+    /// `self * by + plus`, rounded once, where the two operators round twice.
+    @intrinsic
+    export fn mul_add(self: Self, by: f16, plus: f16) -> f16
+
     /// It without its sign.
     export fn abs(self: Self) -> f16 {
         f16_of(f16_bits(self) & 0x7fff)

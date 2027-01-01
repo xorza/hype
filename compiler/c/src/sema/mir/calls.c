@@ -128,22 +128,12 @@ void call_item(Lowering *l, const Expr *call, Function *callee, Operand *args, s
     }
 }
 void lower_builtin(Lowering *l, const Expr *expr, size_t dest) {
-    const Expr *arg = expr->first;
-    Operand inputs[3] = {{.slot = SIZE_MAX}, {.slot = SIZE_MAX}, {.slot = SIZE_MAX}};
-    Instruction op = {
-        .kind = INTRINSIC,
-        .at = expr,
-        .type = expr->type,
-        .dest = dest,
-        .args = inputs,
-        .data.builtin = {.op = expr->value.operation.op, .target = expr->value.operation.target}};
-    Evaluation plan = evaluation(arg);
-    inputs[0] = capture(l, arg, &plan);
-    if (arg->next) {
-        inputs[1] = capture(l, arg->next, &plan);
-        if (arg->next->next) {
-            inputs[2] = operand(l, arg->next->next);
-        }
-    }
-    emit_value(l, op);
+    Operand value = operand(l, expr->first);
+    emit_value(l, (Instruction){.kind = INTRINSIC,
+                                .at = expr,
+                                .type = expr->type,
+                                .dest = dest,
+                                .args = &value,
+                                .data.builtin = {.op = expr->value.operation.op,
+                                                 .target = expr->value.operation.target}});
 }

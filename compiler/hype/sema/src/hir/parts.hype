@@ -67,9 +67,6 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutO
             push(out, value, .Once)?
             push(out, otherwise, .Maybe)?
         },
-        .MulAdd(floats) => for float in &floats {
-            push(out, *float, .Once)?
-        },
         .Binary(lhs:, rhs:, ..) => {
             push(out, lhs, .Once)?
             push(out, rhs, .Once)?

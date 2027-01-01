@@ -15,9 +15,11 @@ use program.comptime_value.AssetId
 use program.intrinsic.Intrinsic
 use program.ty.{Arg, ArgsId, TyId}
 use syntax.node.NodeId
+use syntax.number_type.{IntType, U32}
 use target.platform.Target
 use types.ownership.is_unsized
 use value.Value
+use value.un_op.UnOp
 
 /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
 fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Result<Place, OutOfMemory> {
@@ -98,6 +100,9 @@ local fn lower_intrinsic(
         let of = behind_first(lowerer, mark, call)?
         return .Len(of)
     }
+    if intrinsic is .CountOnes | .LeadingZeros | .TrailingZeros {
+        return bit_count(lowerer, intrinsic, generics, mark, lowerer.hir.tables.nodes[call])?
+    }
     let args = &lowerer.operand_stack[mark..]
     return match intrinsic {
         .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
@@ -132,12 +137,23 @@ local fn lower_intrinsic(
         .Address => .Address(args[0]),
         .FromAddress => .FromAddress(args[0]),
         .Filled => .Repeat(ty: lowerer.ty(call), value: args[0]),
+        .WrappingAdd => .Binary(op: .AddWrapping, lhs: args[0], rhs: args[1]),
+        .WrappingSub => .Binary(op: .SubWrapping, lhs: args[0], rhs: args[1]),
+        .WrappingMul => .Binary(op: .MulWrapping, lhs: args[0], rhs: args[1]),
+        .Sqrt => .Unary(op: .Sqrt, operand: args[0]),
+        .Floor => .Unary(op: .Floor, operand: args[0]),
+        .Ceil => .Unary(op: .Ceil, operand: args[0]),
+        .Trunc => .Unary(op: .Trunc, operand: args[0]),
+        .MulAdd => .MulAdd([args[0], args[1], args[2]]),
         .TargetOs |
         .TargetArch |
         .Read |
         .Write |
         .Forget |
         .Len |
+        .CountOnes |
+        .LeadingZeros |
+        .TrailingZeros |
         .LibraryFiles |
         .EmbedBytes |
         .EmbedText => unreachable(),
@@ -170,6 +186,55 @@ local fn lower_intrinsic(
         .StartData |
         .PanicText => panic("a call stays one"),
     }
+}
+
+/// A count of the bits of the integer on the stack at `mark`, of the type `generics` hold, as a `u32`: of its bits as a
+/// number with no sign, in whose type each count is, as a type of `n` bits holds `n`.
+fn bit_count(
+    lowerer: &mut Lowerer,
+    counted: Intrinsic,
+    generics: ArgsId,
+    mark: usize,
+    node: NodeId,
+) -> Result<Rvalue, OutOfMemory> {
+    let op = match counted {
+        .CountOnes => UnOp.CountOnes,
+        .LeadingZeros => .LeadingZeros,
+        _ => .TrailingZeros,
+    }
+    let ty = ty_arg(lowerer.program.types.args[generics][0])
+    let .Int(int) = lowerer.program.types[ty] else { panic("an integer has the function") }
+    let unsigned = int.unsigned()
+    let bits = lowerer.operand_stack[mark]
+    let bits = if int == unsigned {
+        bits
+    } else {
+        computed(
+            lowerer,
+            .Convert(conversion: .Wrapping, operand: bits, to: .Number(.Int(unsigned))),
+            unsigned,
+            node,
+        )?
+    }
+    let count = Rvalue.Unary(op:, operand: bits)
+    if unsigned == U32 {
+        return count
+    }
+    let count = computed(lowerer, count, unsigned, node)?
+    return .Convert(conversion: .Wrapping, operand: count, to: .Number(.Int(U32)))
+}
+
+/// `value`, an integer of the type `int`, in a local of its own.
+fn computed(
+    lowerer: &mut Lowerer,
+    value: Rvalue,
+    int: IntType,
+    node: NodeId,
+) -> Result<Operand, OutOfMemory> {
+    let ty = lowerer.program.types.intern(.Int(int))?
+    let place = temp(lowerer, ty, node)?
+    lowerer.builder.push(place, value, node)?
+    return .Copy(place)
 }
 
 /// A reference to what the file holds that `intrinsic` embeds by the path of `generics`, one that the check found. A file

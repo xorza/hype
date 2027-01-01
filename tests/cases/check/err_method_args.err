@@ -61,7 +61,7 @@ fn of_l(t: T) -> T { t.move<i32>() }
 src/main.hype:54:25: error: this takes no generic arguments
 fn of_m(x: u8) -> i32 { i32.from<u8>(x) }
                         ^^^^^^^^^^^^
-src/main.hype:55:26: error: this takes no generic arguments
+src/main.hype:55:26: error: `T.wrapping_add` takes 0 generic arguments, and 1 is written
 fn of_n(x: u32) -> u32 { x.wrapping_add<u32>(1) }
                          ^^^^^^^^^^^^^^^^^^^
 src/main.hype:56:18: error: this takes no generic arguments
@@ -73,7 +73,7 @@ fn of_p(t: &T) -> i32 { t.nope<i32>(1) }
 src/main.hype:58:48: error: expected `I`, found `()`
 fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.move().map<u8>(|n| 3_u8).drop() }
                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:59:26: error: this takes no generic arguments
+src/main.hype:59:26: error: `f64.sqrt` takes 0 generic arguments, and 1 is written
 fn of_r(x: f64) -> f64 { x.sqrt<f64>() }
                          ^^^^^^^^^^^
 src/main.hype:60:32: error: `[T].len` takes 0 generic arguments, and 1 is written

@@ -160,3 +160,21 @@ src/main.hype:169:13: error: `*mut` writes a type: `&mut x` is taken where a `*m
 src/main.hype:170:5: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
     *mut x = 5
     ^^^^^^
+src/main.hype:177:8: error: the compiler supplies `wrapping_add` as `fn wrapping_add(self: Self, other: T) -> T`
+    fn wrapping_add(self: Self, other: u8) -> T
+       ^^^^^^^^^^^^
+src/main.hype:180:8: error: the compiler supplies `count_ones` as `fn count_ones(self: Self) -> u32`
+    fn count_ones(self: Self)
+       ^^^^^^^^^^
+src/main.hype:183:8: error: the compiler supplies no function `sqrt` here: `@intrinsic` marks one it does
+    fn sqrt(self: Self) -> T
+       ^^^^
+src/main.hype:189:8: error: the compiler supplies `sqrt` as `fn sqrt(self: Self) -> Self`
+    fn sqrt(self: Self) -> f64
+       ^^^^
+src/main.hype:192:8: error: the compiler supplies no function `count_ones` here: `@intrinsic` marks one it does
+    fn count_ones(self: Self) -> u32
+       ^^^^^^^^^^
+src/main.hype:198:8: error: the compiler supplies no function `floor` here: `@intrinsic` marks one it does
+    fn floor(self: Self) -> bool
+       ^^^^^

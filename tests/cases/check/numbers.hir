@@ -37,46 +37,43 @@ main.counts(a: u7, b: i32, r: &usize) -> u32
     value: Add: u32
       Add: u32
         Add: u32
-          Convert Wrapping to u32: u32
-            CountOnes: u7
-              Binding a: u7
-          LeadingZeros: u32
-            Convert Wrapping to u32: u32
-              Binding b: i32
-        Convert Wrapping to u32: u32
-          TrailingZeros: usize
-            Deref: usize
-              Binding r: &usize
-      CountOnes: u32
+          Call T.count_ones<u7>: u32
+            Binding a: u7
+          Call T.leading_zeros<i32>: u32
+            Binding b: i32
+        Call T.trailing_zeros<usize>: u32
+          Deref: usize
+            Binding r: &usize
+      Call T.count_ones<u32>: u32
         Literal 1: u32
 main.floats(x: f64, r: &f32) -> f64
   Block: f64
     Let root: f32
-      Floor: f32
-        Sqrt: f32
+      Call f32.floor: f32
+        Call f32.sqrt: f32
           Deref: f32
             Binding r: &f32
-    value: MulAdd: f64
+    value: Call f64.mul_add: f64
       Binding x: f64
-      Ceil: f64
+      Call f64.ceil: f64
         Binding x: f64
-      Trunc: f64
+      Call f64.trunc: f64
         Literal 1.5: f64
 main.wrapping(a: u8, r: &i32) -> i32
   Block: i32
     Let sum: u8
-      MulWrapping: u8
-        AddWrapping: u8
+      Call T.wrapping_mul<u8>: u8
+        Call T.wrapping_add<u8>: u8
           Binding a: u8
           Literal 1: u8
         Binding a: u8
     Let product: i32
-      SubWrapping: i32
+      Call T.wrapping_sub<i32>: i32
         Deref: i32
           Binding r: &i32
         Literal 2: i32
     Let literal: i32
-      AddWrapping: i32
+      Call T.wrapping_add<i32>: i32
         Literal 5: i32
         Deref: i32
           Binding r: &i32

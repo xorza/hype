@@ -1539,12 +1539,12 @@ let d = i32.checked_from(2.9)   // Some(2)
 
 **Literals**
 
-- **A number literal has no default type.** It takes the type its place states: an annotation, a parameter, a field, the return type, or the operand, branch or element beside it. Elsewhere it carries a suffix, always after an underscore: `5_i32`, never `5i32`. It is settled inside its own statement, [as every type is](#bindings).
+- **A number literal has no default type.** It takes the type its place states: an annotation, a parameter, a field, the return type, or the operand, branch or element beside it. Elsewhere it carries a suffix, as where a method is called on it, `2.0_f64.sqrt()`, always after an underscore: `5_i32`, never `5i32`. It is settled inside its own statement, [as every type is](#bindings).
   - Refused: Rust's fallback to `i32`; Go's untyped constants, a literal that takes a type per use.
 - **Beside a value of a type of the program it is what the `impl` of the operator takes**, and where there are several, what the one does that takes what the operand could be: `v * 2.0` is of the `Mul<f32>` of a vector that has a `Mul<Vec3>` too, `m * Vec3(x: 1.0, y: 0.0, z: 0.0)` of a matrix' `Mul<Vec3<f32>>`, as in Rust, and with a `Mul<f64>` beside it an error that asks for a suffix.
 - **Numbers are written as in Rust**: decimal, `0x`, `0o`, `0b`, with `_` between digits. A float has a digit on both sides of the point, so `5.drop()` is a method call. A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error. A decimal number starts with no `0` before its digits, `007`, which C reads in base 8, and an exponent is `1e5` or `1e-5`, with no `E` and no `+`.
-- **A `-` written before a number is part of the literal**, so `-128_i8` fits its type. Where a method, a call or an index follows the number, `-2.5.floor()` is an error, and parentheses say which is meant, `(-2.5).floor()` or `-(2.5.floor())`, as JavaScript asks for them in [`-2 ** 2`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation).
-  - Refused: Rust's rule, by which `-2.5.floor()` is `-2.0` and nothing tells of it.
+- **A `-` written before a number is part of the literal**, so `-128_i8` fits its type. Where a method, a call or an index follows the number, `-2.5_f64.floor()` is an error, and parentheses say which is meant, `(-2.5_f64).floor()` or `-(2.5_f64.floor())`, as JavaScript asks for them in [`-2 ** 2`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation).
+  - Refused: Rust's rule, by which `-2.5_f64.floor()` is `-2.0` and nothing tells of it.
 
 **Operators**
 

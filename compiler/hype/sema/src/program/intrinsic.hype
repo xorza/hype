@@ -52,6 +52,22 @@ export enum Intrinsic {
     FromPartsMut,
     /// The pointer a system gave as a number, which reaches nothing in the interpreter.
     FromAddress,
+    /// The sum of two integers as the lowest bits of its type hold it, and of the two after it the difference and the
+    /// product.
+    WrappingAdd,
+    WrappingSub,
+    WrappingMul,
+    /// How many bits of an integer are ones, and how many zeros it starts and ends with.
+    CountOnes,
+    LeadingZeros,
+    TrailingZeros,
+    /// The square root of a float, and the whole number below it, above it and towards zero.
+    Sqrt,
+    Floor,
+    Ceil,
+    Trunc,
+    /// `self * by + plus` of floats, rounded once.
+    MulAdd,
     /// Linux's system call `number`.
     Syscall,
     /// The number there, read at once. It and the three after it run in one order for every thread, C++'s
@@ -188,6 +204,22 @@ impl Intrinsic {
             .Read | .Write | .Len | .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => is_moved,
             _ => false,
         }
+    }
+
+    /// Whether it computes a number of numbers, as an operator does.
+    pub fn is_operator(self: Self) -> bool {
+        self is
+            .WrappingAdd |
+                .WrappingSub |
+                .WrappingMul |
+                .CountOnes |
+                .LeadingZeros |
+                .TrailingZeros |
+                .Sqrt |
+                .Floor |
+                .Ceil |
+                .Trunc |
+                .MulAdd
     }
 
     /// Whether a call of it stays a call, one the interpreter and the backend each answer in their

@@ -180,5 +180,8 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(f64_bits(SUM) == f64_bits(4.930380657631324e-32))
     assert(f32_bits(LESS) == f32_bits(-0.0))
     assert(DIGEST == digest(run(200)))
+    // Each is a function of its type as any other is.
+    assert(u8.wrapping_add(run(250), 7) == 1)
+    assert(f64.mul_add(run(2.0), 3.0, 4.0) == 10.0)
     Out.print("${DIGEST}")
 }

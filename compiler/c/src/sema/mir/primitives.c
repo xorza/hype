@@ -18,6 +18,7 @@
 #include "sema/types/layout.h"
 #include "sema/types/solve.h"
 #include "sema/types/type.h"
+#include "sema/value/builtin.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "target/platform.h"
@@ -227,12 +228,69 @@ static Operand embedded(Lowering *l, const Expr *call) {
                      .kind = TEXT_OPERAND,
                      .source.text = &asset->bytes};
 }
+// `value`, an integer, with the lowest bits that `type` holds.
+static Instruction wrapped(const Expr *at, Type type, Operand *value) {
+    return (Instruction){
+        .kind = INTRINSIC, .at = at, .type = type, .args = value, .data.builtin = {.op = WRAPPING}};
+}
+// A count of the bits of `value`, as a `u32`: of its bits as a number with no sign, in whose type
+// each count is, as a type of `n` bits holds `n`.
+static Instruction bit_count(Lowering *l, const Expr *at, Builtin op, Operand *value) {
+    Type type = value->type;
+    if (type.kind == SIGNED) {
+        type = primitive(COMBINE(l->b.storage, "u", type.name + 1));
+        Instruction bits = wrapped(at, type, NEW(l->b.storage, Operand, 1));
+        bits.args[0] = *value;
+        *value = (Operand){.type = type, .slot = local(l, type, NULL)};
+        bits.dest = value->slot;
+        emit(&l->b, bits);
+    }
+    Instruction count = {
+        .kind = INTRINSIC, .at = at, .type = type, .args = value, .data.builtin = {.op = op}};
+    if (type.bits == 32) {
+        return count;
+    }
+    Operand *counted = NEW(l->b.storage, Operand, 1);
+    *counted = (Operand){.type = type, .slot = local(l, type, NULL)};
+    count.dest = counted->slot;
+    emit(&l->b, count);
+    return wrapped(at, at->type, counted);
+}
 bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
     const Intrinsic op = f->intrinsic;
     Operand computed_value = {.slot = SIZE_MAX};
     Instruction i = {.at = expr, .dest = dest, .args = args};
+    static const Builtin operators[INTRINSIC_COUNT] = {[ADD_WRAPPING] = WRAP_ADD,
+                                                       [SUB_WRAPPING] = WRAP_SUB,
+                                                       [MUL_WRAPPING] = WRAP_MUL,
+                                                       [ONES_OF] = COUNT_ONES,
+                                                       [ZEROS_BEFORE] = LEADING_ZEROS,
+                                                       [ZEROS_AFTER] = TRAILING_ZEROS,
+                                                       [ROOT_OF] = SQUARE_ROOT,
+                                                       [FLOOR_OF] = FLOOR,
+                                                       [CEIL_OF] = CEIL,
+                                                       [TRUNC_OF] = TRUNC,
+                                                       [FUSED_MUL_ADD] = MUL_ADD};
     switch (op) {
+    case ONES_OF:
+    case ZEROS_BEFORE:
+    case ZEROS_AFTER:
+        i = bit_count(l, expr, operators[op], args);
+        i.dest = dest;
+        break;
+    case ADD_WRAPPING:
+    case SUB_WRAPPING:
+    case MUL_WRAPPING:
+    case ROOT_OF:
+    case FLOOR_OF:
+    case CEIL_OF:
+    case TRUNC_OF:
+    case FUSED_MUL_ADD:
+        i.kind = INTRINSIC;
+        i.type = expr->type;
+        i.data.builtin.op = operators[op];
+        break;
     case LIBRARY_FILES:
         i.kind = COPY;
         computed_value = library_files(l, expr);

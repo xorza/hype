@@ -7,7 +7,7 @@ use program.intrinsic.Intrinsic
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lang_shapes.text.write_ty
 use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId}
-use program.types.NO_ARGS
+use program.types.{NO_ARGS, Types}
 use syntax.node.{Asyncness, Safety}
 use value.symbol.Symbol
 
@@ -99,11 +99,15 @@ pub enum IntrinsicPlace {
     /// In the block of `[T]` and in that of `Str`.
     SliceAndText,
     ArrayTy,
+    /// In a block of every integer.
+    Integers,
+    /// In that of each float.
+    Floats,
 }
 
 impl IntrinsicPlace {
     /// Whether the block of `owner`, or a module where it is `None`, is there.
-    local fn holds(self: Self, owner: Option<Owner>) -> bool {
+    local fn holds(self: Self, types: &Types, owner: Option<Owner>) -> bool {
         match self, owner {
             .Module, None => true,
             .Pointers, Some(.Ptr(_)) => true,
@@ -112,6 +116,8 @@ impl IntrinsicPlace {
             .Slice | .SliceAndText, Some(.Slice) => true,
             .Text | .SliceAndText, Some(.StrTy) => true,
             .ArrayTy, Some(.ArrayTy) => true,
+            .Integers, Some(.Integer) => true,
+            .Floats, Some(.Builtin(ty)) => types[ty] is .Float(_),
             _, _ => false,
         }
     }
@@ -119,8 +125,8 @@ impl IntrinsicPlace {
     /// The names of the block's parameters.
     local fn names(self: Self) -> &[&Str] from static {
         match self {
-            .Module | .Text => &[],
-            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText => &["T"],
+            .Module | .Text | .Floats => &[],
+            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText | .Integers => &["T"],
             .ArrayTy => &["T", "N"],
         }
     }

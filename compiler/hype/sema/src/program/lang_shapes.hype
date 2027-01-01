@@ -11,6 +11,7 @@ use program.intrinsic.Intrinsic
 use program.intrinsic_shapes.declare_intrinsics
 use program.lang.LangItem
 use program.lang_shapes.builder.ShapeBuilder
+use program.types.Types
 use syntax.node.Mutability
 use syntax.number_type.{FloatType, IntType}
 use value.symbol.Symbol
@@ -184,10 +185,15 @@ impl LangShapes {
     }
 
     /// The function the compiler supplies as `name` in the block of `owner`, or in a module where it is `None`.
-    pub fn find_intrinsic(self: &Self, owner: Option<Owner>, name: &Str) -> Option<Intrinsic> {
+    pub fn find_intrinsic(
+        self: &Self,
+        types: &Types,
+        owner: Option<Owner>,
+        name: &Str,
+    ) -> Option<Intrinsic> {
         let name = self.names.find(name)?
         let found = self.intrinsics.iter().find(|row| {
-            row.shape.name == name && row.place.holds(owner)
+            row.shape.name == name && row.place.holds(types, owner)
         })
         return Some(found?.intrinsic)
     }

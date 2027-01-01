@@ -85,6 +85,30 @@ impl<T: Copy + Neg + Ord> T {
 
 @lang(integer)
 impl<T: Copy> T {
+    /// Its sum with `other`, of which a number that does not fit keeps the lowest bits of its type.
+    @intrinsic
+    export fn wrapping_add(self: Self, other: T) -> T
+
+    /// What is left of it less `other`, as `wrapping_add` keeps it.
+    @intrinsic
+    export fn wrapping_sub(self: Self, other: T) -> T
+
+    /// Its product with `other`, as `wrapping_add` keeps it.
+    @intrinsic
+    export fn wrapping_mul(self: Self, other: T) -> T
+
+    /// How many of the bits of its type are ones.
+    @intrinsic
+    export fn count_ones(self: Self) -> u32
+
+    /// How many zeros the bits of its type start with, the highest first: of 0, all of them.
+    @intrinsic
+    export fn leading_zeros(self: Self) -> u32
+
+    /// How many zeros they end with: of 0, all of them.
+    @intrinsic
+    export fn trailing_zeros(self: Self) -> u32
+
     /// The product of two `u64`, which has up to 128 bits: `high` is how often 2^64 goes into it, and `low`
     /// what remains. It takes the same time for all numbers.
     export fn mul_wide(self: Self, by: T) -> (high: u64, low: u64) {

@@ -281,7 +281,6 @@ impl Lowerer {
             .Pointer(..) |
             .Len(..) |
             .Unary(..) |
-            .MulAdd(..) |
             .Convert(..) |
             .Binary(..) => lower_operation(self, heap, expr, dest)?,
             .Is(..) => lower_condition(self, heap, expr, dest)?,

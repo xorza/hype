@@ -175,3 +175,31 @@ fn main() {
     let y = *mut x
     *mut x = 5
 }
+
+// Of another number, with no result, and of a number that has none.
+@lang(integer)
+impl<T> T {
+    @intrinsic
+    fn wrapping_add(self: Self, other: u8) -> T
+
+    @intrinsic
+    fn count_ones(self: Self)
+
+    @intrinsic
+    fn sqrt(self: Self) -> T
+}
+
+@lang
+impl f32 {
+    @intrinsic
+    fn sqrt(self: Self) -> f64
+
+    @intrinsic
+    fn count_ones(self: Self) -> u32
+}
+
+@lang
+impl bool {
+    @intrinsic
+    fn floor(self: Self) -> bool
+}

@@ -173,9 +173,19 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
     }
     return fits;
 }
+// Whether `type` is that of a number literal, and the numbers of its kind have a method `name` of
+// their own.
+static bool some_number_has(const Checker *c, Type type, const char *name) {
+    return type.kind == UNBOUND_INT
+               ? method_named(c->checked, primitive("i32"), name) != NULL
+               : type.kind == UNBOUND_FLOAT && (method_named(c->checked, primitive("f16"), name) ||
+                                                method_named(c->checked, primitive("f32"), name) ||
+                                                method_named(c->checked, primitive("f64"), name));
+}
 bool possible_method(Checker *c, Type owner, const Token *at) {
-    return owner.open &&
-           (owner.kind == TYPE_PARAM || fitting_impls(c, owner, at).first.kind != UNKNOWN);
+    return some_number_has(c, owner, token_text(c->syntax, at)) ||
+           (owner.open &&
+            (owner.kind == TYPE_PARAM || fitting_impls(c, owner, at).first.kind != UNKNOWN));
 }
 Function *bound_method(Checker *c, Type owner, const Token *at) {
     const Bound *bounds = bounds_of(c, owner);
