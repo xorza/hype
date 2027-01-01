@@ -1,0 +1,76 @@
+# Fills, failing blocks, comparisons and joined loads, 2027-01-01
+
+Facts for [the proposal on faster code](../proposals/faster-code.md). Each change was a prototype on a copy of `855ecb747`, measured beside the same without it, on one performance core of a high-end x86-64 laptop. None was measured on AArch64 but for the size of code. Nothing here is a decision.
+
+## Small loops
+
+The least of two runs of each bench.
+
+| | Today | Changed |
+|---|---:|---:|
+| `Array.filled(0)` over 16 bytes | 6.95 ns | 2.08 ns |
+| over 64 bytes | 12.5 ns | 2.66 ns |
+| over 256 bytes | 18.4 ns | 3.12 ns |
+| over 1,024 bytes | 35.2 ns | 10.2 ns |
+| over 16,384 bytes | 343 ns | 165 ns |
+| 64 words of a number not known | 12.2 ns | 3.33 ns |
+| 64 bytes filled, two written, read as 8 words | 18.5 ns | 9.06 ns |
+| 4,096 bytes read as words by `b[at] \| b[at + 1] << 8 \| …` | 1.16 us | 0.76 us |
+| `<=` of 4,096 `u8`, by 32 at once | 157 ns | 146 ns |
+| `<=` of 4,096 `i32`, by 8 at once | 541 ns | 534 ns |
+| one `assert` in a loop of 4,096 turns, its failing block after the function | 2.87 us | 2.87 us |
+| four of them | 4.25 us | 4.07 us |
+
+- **The new fills of 256 bytes vary most**: 3.12 and 3.76 ns in the two runs, each with outliers.
+- **Four asserts take 3.99 us with changes that do not touch them as well**, so their 4% is where the code lies.
+- **The comparisons were written as `a.min(b).eq_each(a)` in the program**, which are the two instructions that the change would write.
+
+## The compiler
+
+A check of `compiler/hype/driver` with nothing kept, the medians of five runs in turns, and of four for the fills and for all together. Each compiler is built by itself. Today's was 18.54 to 18.65 G from one set of runs to the next.
+
+| | Cycles | Misses of the instruction cache | Stores that a load waited for |
+|---|---:|---:|---:|
+| Today | 18.64 G | 562 M | 77.2 M |
+| Fills | 18.71 G | 560 M | 74.4 M |
+| Failing blocks after all others | 18.38 G | 513 M | |
+| Failing blocks after what they branch from, still in an outer loop | 18.46 G | 533 M | |
+| Both, and joined loads | 18.35 G | 518 M | 74.9 M |
+
+- **A build takes the same cycles with each**, 53.1 to 54.2 G. With the failing blocks last it takes 1.2% more instructions, as each function that has one is written once more.
+- **Of the compiler's 6,113 blocks that end in a panic, 2,882 stood in the span of a loop.** With them last none does.
+- **The tests of `core`, `crypto`, `compress`, `image` and the kernels pass** with the three together. The shared cases were not run.
+
+## The size of code
+
+Bytes of instructions, x86-64 but where it is said.
+
+| | The compiler | `tour` | `tests/kernels` | The compiler on AArch64 |
+|---|---:|---:|---:|---:|
+| Today | 8,048,448 | 30,736 | 38,048 | 7,181,552 |
+| Fills, each counted by the inliner as 1 instruction | 8,045,056 | 31,632 | 38,944 | |
+| Fills, each counted as 20 | 8,039,136 | 30,000 | 37,312 | |
+| Failing blocks last | 8,062,048 | 30,720 | 38,032 | 7,180,624 |
+| Loads joined at an unknown index | 8,048,448 | 30,736 | 38,048 | 7,181,552 |
+| The same by a rule for every sum | 8,049,856 | 30,720 | 38,064 | 7,189,792 |
+
+Counted as 1, a function with a filled buffer goes into its callers: `show_integer` into `show_piece`, which grows by 1,184 bytes.
+
+## The library
+
+`hype bench`, the least of two runs, the change in percent.
+
+| | Today | Fills | Failing blocks last |
+|---|---:|---:|---:|
+| ML-KEM-768 makes a key | 48.9 us | -5.5 | -0.8 |
+| encapsulates | 40.5 us | -4.0 | 0.0 |
+| decapsulates | 60.2 us | -2.8 | +1.0 |
+| ECDSA signs by P-256 | 71.8 us | -4.0 | -0.1 |
+| ChaCha20-Poly1305 seals 16 KiB | 22.7 us | -4.0 | -1.3 |
+| `deflate` unpacks 300 bytes | 7.09 us | -4.4 | +0.3 |
+| `zstd` packs 300 bytes | 13.8 us | -3.6 | +1.4 |
+| `deflate` packs 1 MB of a log, the best | 81.2 ms | +2.0 | +2.1 |
+
+- **With a fill counted as 20 ML-KEM keeps its gain**: 46.4, 39.1 and 58.9 us beside 49.6, 41.1 and 61.4 in the same turn. The others were not run so.
+- **RSA moves by 8% and says nothing.** It was 8% faster with fills counted as 1, as fast as today with 20, and 4% slower with changes that do not touch it. It has moved by [where its code lies](2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) before.
+- **`fib` was 20% slower in one comparison with the same instructions at the same address**, so a kernel's single number here is no evidence. The other nine moved by less than 1%, but Fannkuch, 9% faster with a change that does not touch it.
