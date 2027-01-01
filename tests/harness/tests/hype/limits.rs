@@ -2,12 +2,15 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
+
+use harness::metrics::told::Told;
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::compiler::{COMPILER, hype};
-use crate::host::{HOST, TARGETS};
+use crate::host::{HOST, TARGETS, debug_file};
 use crate::program::Program;
 use crate::run::{End, Run, ended, fed, printed, transcript};
 use crate::texts::{Text, deepest, trees};
@@ -371,17 +374,32 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
     }
 }
 
-/// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
-/// in 133 MB, of which the library takes 103 and 13 are left for it to grow, and 4,000 more take 38 more. Only Linux holds a process to such a limit.
+/// The bytes that all stages of a compiler asked of the heap, for `args` from `folder`. It never had more at once, and how much that
+/// was hangs on how its threads met.
+fn bytes_asked(compiler: &Path, args: &[&str], folder: &Path) -> u64 {
+    let run = ended(Command::new(compiler).args(args).arg("--metrics"), folder);
+    let mut said = run.stderr.into_bytes();
+    let told = Told::take_from(&mut said);
+    assert_eq!(String::from_utf8(said).unwrap(), "");
+    assert_eq!(run.end, End::Status(0));
+    let stages = told.iter().filter(|told| told.stage().is_some());
+    stages.map(|told| told.number("bytes").unwrap()).sum()
+}
+
+/// Holds what something takes to its length, by what it takes at one, two and four times one: the second step adds twice what the
+/// first does, and four times by its square. What the library takes is in each, and so in no step.
+fn assert_by_length([one, two, four]: [u64; 3]) {
+    let (first, second) = (two - one, four - two);
+    assert!(2 * second < 5 * first, "{one}, {two} and {four} bytes");
+}
+
+/// A long function takes memory by its length, not by its square.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_check_of_a_long_function_takes_memory_by_its_length() {
-    if !HOST.ends_with("-linux") {
-        return;
-    }
-    for (write_count, limit_mb) in [(4000, 133), (8000, 171)] {
+    let writes = |count: usize| {
         let mut text = String::from("fn write(out: &mut Writer) {\n");
-        for nth in 0..write_count {
+        for nth in 0..count {
             writeln!(
                 text,
                 "    let a{nth} = 1_i64\n    out.write(\"${{a{nth}}}\")"
@@ -389,19 +407,18 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
             .unwrap();
         }
         text.push_str("}\n\nfn main() { }\n");
-        let program = Program::new("self/long", &format!("writes_{write_count}"), &text);
-        for compiler in Compiler::BOTH {
-            let limited = format!(
-                "ulimit -c 0 && ulimit -d {} && exec \"$@\"",
-                limit_mb * 1024
-            );
-            let mut command = Command::new("sh");
-            command
-                .args(["-c", &limited, "sh"])
-                .arg(compiler.path())
-                .args(["check", "."]);
-            assert_eq!(ended(&mut command, &program.folder()), printed(""));
-        }
+        Program::new("self/long", &format!("writes_{count}"), &text).folder()
+    };
+    let none = writes(0);
+    let lengths = [2000, 4000, 8000].map(writes);
+    for compiler in Compiler::BOTH {
+        // The first is asked to check the library too.
+        bytes_asked(compiler.path(), &["check", "."], &none);
+        assert_by_length(
+            lengths
+                .each_ref()
+                .map(|folder| bytes_asked(compiler.path(), &["check", "."], folder)),
+        );
     }
 }
 
@@ -440,29 +457,42 @@ fn a_function_is_longer_than_a_conditional_branch_reaches() {
     assert_eq!(ended(&mut program.native(), &program.above), printed(""));
 }
 
-/// A body that awaits 2,000 calls is built in 140 MB, of which the library takes 80 and 14 are left for it to grow, with 150 bytes a call for a
-/// debugger, and goes on after each where it left off: every
-/// third gives its value at once, so a place is come to from the call before it too. On one processor,
-/// as each more has a thread and memory of its own. Only Linux holds a process to that.
+/// A body that awaits many calls is built in memory by their number, with 150 bytes a call for a debugger, and goes on after each where
+/// it left off: every third gives its value at once, so a place is come to from the call before it too.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
-    const LIMIT_MB: usize = 140;
+    let build = |calls: u32| {
+        let program = awaits(calls);
+        let bytes = bytes_asked(&COMPILER, &["build", "."], &program.folder());
+        let debug = debug_file(&program.executable(*HOST), *HOST).len();
+        assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+        (bytes, debug)
+    };
+    // The first is asked to check the library too.
+    build(0);
+    let taken = [1000, 2000, 4000].map(build);
+    assert_by_length(taken.map(|(bytes, _)| bytes));
+    let debug = taken[2].1 - taken[1].1;
+    assert!(debug < 2000 * 150, "{debug}");
+}
 
-    if !HOST.ends_with("-linux") {
-        return;
-    }
-    let mut text = String::from(
-        "//- package.hon\nPackage(name: \"corpus.long\", has_unsafe: true)\n\
-         //- src/main.hype\n@intrinsic\n\
+/// A program whose `long` awaits `calls` calls, and is run to its end.
+fn awaits(calls: u32) -> Program {
+    let name = format!("awaits_{calls}");
+    let mut text = format!("//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true)\n");
+    text.push_str(
+        "//- src/main.hype\n@intrinsic\n\
          unsafe fn start_run(job: &mut async fn())\n\n@intrinsic\n\
          unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n@intrinsic\n\
          async unsafe fn end_turn()\n\n\
          async fn given(n: u32) -> u32 {\n    if n % 3 != 0 {\n        unsafe { end_turn().await() }\n    }\n    n\n\
          }\n\nasync fn long(sum: &mut u32) {\n",
     );
+    // The first one, and one after each call that waits.
+    let turns = 1 + calls - calls.div_ceil(3);
     let mut sum = 0_u32;
-    for nth in 0..2_000_u32 {
+    for nth in 0..calls {
         sum = sum.wrapping_mul(31).wrapping_add(nth);
         writeln!(
             text,
@@ -479,24 +509,11 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
          while !unsafe {{ resume(job, &mut task) }} {{\n        count += 1\n    }}\n    \
          count\n}}\n\n\
          fn main() {{\n    mut sum = 0_u32\n    \
-         assert(turns(async || long(&mut sum).await()) == 1334)\n    \
+         assert(turns(async || long(&mut sum).await()) == {turns})\n    \
          assert(sum == {sum})\n}}\n"
     )
     .unwrap();
-    let program = Program::of_case("self/waits", "long", &text);
-    let limited = format!(
-        "ulimit -c 0 && ulimit -d {} && exec taskset -c 0 \"$@\"",
-        LIMIT_MB * 1024
-    );
-    let mut build = Command::new("sh");
-    build
-        .args(["-c", &limited, "sh"])
-        .arg(&*COMPILER)
-        .args(["build", "."]);
-    assert_eq!(ended(&mut build, &program.folder()), printed(""));
-    let debug = fs::metadata(program.executable(*HOST).with_extension("debug")).unwrap();
-    assert!(debug.len() < 2_000 * 150, "{}", debug.len());
-    assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+    Program::of_case("self/waits", &name, &text)
 }
 
 /// What ends a value is written out for each part that is short, and once for a type whose parts are many: 40
