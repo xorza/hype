@@ -325,6 +325,19 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
          fn held<T: Held>(a: T, of: T.Of, b: T) {{ }}\n\nfn main() {{\n{}}}\n",
         "    held(1, 2_u64, 3_i32)\n".repeat(24_000),
     );
+    // Each value is of use in few blocks of a long function: where all of them were gone through for each, it took the
+    // bootstrap 50 seconds.
+    let owned_loops = format!(
+        "fn main() {{\n{}}}\n",
+        "    for i in [1, 2_i32].iter().map(|x| *x) {\n        i.drop()\n    }\n".repeat(4000),
+    );
+    // Each `?` ends all that is held, one block after another: where each value went through those one by one, it took the
+    // bootstrap 68 seconds.
+    let mut ended_by_each = String::from("fn at(heap: Heap) -> Result<(), OutOfMemory> {\n");
+    for nth in 0..1000 {
+        writeln!(ended_by_each, "    let a{nth} = Box.new(heap, 1_i64)?").unwrap();
+    }
+    ended_by_each.push_str("}\n\nfn main() { }\n");
     for (name, text, told) in [
         (
             "moved_far",
@@ -335,6 +348,8 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
         ("lent_long", &lent, None),
         ("wide_pattern", &wide, None),
         ("asked_of_many", &asked_of, None),
+        ("owned_loops", &owned_loops, None),
+        ("ended_by_each", &ended_by_each, None),
         ("deep_calls", &deep, Some("`nope` is not declared")),
     ] {
         let program = Program::new("self/long", name, text);

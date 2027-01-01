@@ -31,7 +31,7 @@ typedef struct {
 } Move;
 // Only reads and drops before the first write or move depend on how a block was reached.
 struct Effect {
-    const BasicBlock *block;
+    size_t chain;
     Read first;
     const Asked *asked;
     Holding final;
@@ -49,17 +49,30 @@ typedef struct {
     Flow *flow;
     Syntax *syntax;
     const BasicBlock *block;
-    size_t order, first_block;
+    size_t order, chain;
     MovedUse *missing;
 } Scan;
+// A call or a drop ends a block. Blocks of a chain follow one another with one way in and out, so
+// only the first read and the last change of a path in it reach another.
 typedef struct {
-    const BasicBlock *block;
+    size_t count;
+    // The chain of each block, and the block that ends each chain.
+    const size_t *of;
+    const BasicBlock **ends;
+} Chains;
+typedef struct {
+    size_t chain;
     Move moved;
 } Edge;
 typedef struct {
     const Effect *effect;
-    size_t visited;
-} BlockState;
+    // The last pass that came to it, and the last path of which something asks what it held here.
+    size_t visited, asking;
+} ChainState;
+// Which chains lead to each: those of one are in one run, which ends where the next one's starts.
+typedef struct {
+    const size_t *starts, *chains;
+} Predecessors;
 
 static const Expr *place_of(const Expr *use) {
     return use->kind == TAKE ? use->first : use;
@@ -98,11 +111,11 @@ static void report_move(Syntax *syntax, const MovedUse *found) {
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;
-    if (old && old->block->id >= scan->first_block) {
+    if (old && old->chain == scan->chain) {
         return old;
     }
     Effect *current = NEW(scan->flow->scratch, Effect, 1);
-    *current = (Effect){.block = scan->block, .previous = old};
+    *current = (Effect){.chain = scan->chain, .previous = old};
     path->effects = current;
     return current;
 }
@@ -163,7 +176,6 @@ static void use_operand(Scan *scan, Operand arg) {
         }
         if (arg.moving) {
             assert(found.exact);
-            state->block = scan->block;
             state->final = EMPTY;
             state->moved = (Move){.at = arg.source.use, .order = scan->order++};
         }
@@ -203,15 +215,12 @@ static void write_place(Scan *scan, const Instruction *i) {
         if (states) {
             ask(scan, state, &states[j - p->index]);
         }
-        state->block = scan->block;
         state->final = states || i->kind < COPY ? EMPTY : FULL;
         const Expr *at = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
         state->moved = (Move){.at = at, .order = scan->order++};
     }
 }
-// A call or a drop ends a MIR block. Along a chain with one way in and out,
-// only the first read and the last change of each path reach another block.
-static const bool *chain_starts(Arena *scratch, const Mir *mir) {
+static Chains chains_of(Arena *scratch, const Mir *mir) {
     bool *starts = NEW(scratch, bool, mir->block_count);
     memset(starts, 0, mir->block_count * sizeof(bool));
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
@@ -226,7 +235,18 @@ static const bool *chain_starts(Arena *scratch, const Mir *mir) {
             starts[successor(end, j)->id] = true;
         }
     }
-    return starts;
+    size_t *of = NEW(scratch, size_t, mir->block_count);
+    const BasicBlock **ends =
+        (const BasicBlock **)NEW(scratch, const BasicBlock *, mir->block_count);
+    size_t count = 0;
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        if (b == mir->blocks || starts[b->id]) {
+            ++count;
+        }
+        of[b->id] = count - 1;
+        ends[count - 1] = b;
+    }
+    return (Chains){.count = count, .of = of, .ends = ends};
 }
 static void scan_block(Scan *scan) {
     for (const Instruction *i = scan->block->first; i; i = i->next) {
@@ -238,31 +258,82 @@ static void scan_block(Scan *scan) {
         }
     }
 }
+static Predecessors predecessors_of(Arena *scratch, const Chains *chains) {
+    size_t *starts = NEW(scratch, size_t, chains->count + 1);
+    memset(starts, 0, (chains->count + 1) * sizeof(size_t));
+    for (size_t chain = 0; chain < chains->count; ++chain) {
+        const Instruction *end = chains->ends[chain]->last;
+        for (size_t j = 0; j < successor_count(end); ++j) {
+            ++starts[chains->of[successor(end, j)->id]];
+        }
+    }
+    // Each is the end of its run, which goes down to the start as the run is filled.
+    size_t count = 0;
+    for (size_t chain = 0; chain <= chains->count; ++chain) {
+        count += starts[chain];
+        starts[chain] = count;
+    }
+    size_t *before = NEW(scratch, size_t, count);
+    for (size_t chain = 0; chain < chains->count; ++chain) {
+        const Instruction *end = chains->ends[chain]->last;
+        for (size_t j = 0; j < successor_count(end); ++j) {
+            before[--starts[chains->of[successor(end, j)->id]]] = chain;
+        }
+    }
+    return (Predecessors){.starts = starts, .chains = before};
+}
 typedef struct {
+    const Chains *chains;
     Edge *queue;
-    size_t count, stamp;
-    BlockState *entries;
+    size_t count, stamp, path;
+    ChainState *entries;
 } Work;
 static void enqueue_edge(Work *work, Edge edge) {
-    BlockState *entry = &work->entries[edge.block->id];
-    if (entry->visited != work->stamp) {
+    ChainState *entry = &work->entries[edge.chain];
+    if (entry->asking == work->path && entry->visited != work->stamp) {
         entry->visited = work->stamp;
         work->queue[work->count++] = edge;
     }
 }
 static void successors(Work *work, Edge edge) {
-    const Instruction *end = edge.block->last;
+    const Instruction *end = work->chains->ends[edge.chain]->last;
     for (size_t j = 0; j < successor_count(end); ++j) {
-        enqueue_edge(work, (Edge){.block = successor(end, j), .moved = edge.moved});
+        const size_t chain = work->chains->of[successor(end, j)->id];
+        enqueue_edge(work, (Edge){.chain = chain, .moved = edge.moved});
     }
 }
-// The two possible states of a path each reach a block at most once.
-static void propagate(Scan *scan) {
+// Finds the chains where it matters what the path of `effects` held before: from each that reads or
+// drops it, back to the nearest that say what it holds. A value is of use in few of a long
+// function.
+static void find_asking(Work *work, const Predecessors *before, const Effect *effects) {
+    ++work->path;
+    work->count = 0;
+    for (const Effect *s = effects; s; s = s->previous) {
+        if (s->first.use || s->asked) {
+            work->entries[s->chain].asking = work->path;
+            work->queue[work->count++].chain = s->chain;
+        }
+    }
+    while (work->count) {
+        const size_t of = work->queue[--work->count].chain;
+        for (size_t at = before->starts[of]; at < before->starts[of + 1]; ++at) {
+            const size_t chain = before->chains[at];
+            ChainState *entry = &work->entries[chain];
+            if (entry->asking != work->path && !(entry->effect && entry->effect->final)) {
+                entry->asking = work->path;
+                work->queue[work->count++].chain = chain;
+            }
+        }
+    }
+}
+// The two possible states of a path each reach a chain at most once.
+static void propagate(Scan *scan, const Chains *chains) {
     Flow *flow = scan->flow;
-    const Mir *mir = flow->function->mir;
-    Work work = {.entries = NEW(flow->scratch, BlockState, mir->block_count),
-                 .queue = NEW(flow->scratch, Edge, mir->block_count)};
-    memset(work.entries, 0, mir->block_count * sizeof(BlockState));
+    Work work = {.chains = chains,
+                 .entries = NEW(flow->scratch, ChainState, chains->count),
+                 .queue = NEW(flow->scratch, Edge, chains->count)};
+    memset(work.entries, 0, chains->count * sizeof(ChainState));
+    const Predecessors before = predecessors_of(flow->scratch, chains);
     for (size_t index = 0; index < flow->count; ++index) {
         const size_t slot = flow->paths[index]->local->slot;
         if (!slot) {
@@ -284,25 +355,26 @@ static void propagate(Scan *scan) {
             continue;
         }
         for (const Effect *s = effects; s; s = s->previous) {
-            work.entries[s->block->id].effect = s;
+            work.entries[s->chain].effect = s;
         }
+        find_asking(&work, &before, effects);
         const Holding initial = slot <= flow->function->arity ? FULL : EMPTY;
         for (unsigned pass = 0; pass < 2; pass++) {
             const Holding state = pass ? FULL : EMPTY;
             work.count = 0;
             work.stamp++;
             if (initial == state) {
-                enqueue_edge(&work, (Edge){.block = mir->blocks});
+                enqueue_edge(&work, (Edge){.chain = 0});
             }
             for (const Effect *s = effects; s; s = s->previous) {
                 if (s->final == state) {
-                    successors(&work, (Edge){.block = s->block, .moved = s->moved});
+                    successors(&work, (Edge){.chain = s->chain, .moved = s->moved});
                 }
             }
             for (size_t j = 0; j < work.count; j++) {
-                assert(work.count <= mir->block_count);
+                assert(work.count <= chains->count);
                 const Edge edge = work.queue[j];
-                const Effect *s = work.entries[edge.block->id].effect;
+                const Effect *s = work.entries[edge.chain].effect;
                 if (s) {
                     apply(scan, &s->first, edge.moved);
                     for (const Asked *asked = s->asked; asked; asked = asked->next) {
@@ -316,7 +388,7 @@ static void propagate(Scan *scan) {
             }
         }
         for (const Effect *s = effects; s; s = s->previous) {
-            work.entries[s->block->id].effect = NULL;
+            work.entries[s->chain].effect = NULL;
         }
     }
 }
@@ -388,15 +460,13 @@ void check_moves(Flow *flow, FlowStage stage) {
         report_destroyed(f);
     }
     collect_paths(flow);
-    const bool *starts = chain_starts(flow->scratch, mir);
+    const Chains chains = chains_of(flow->scratch, mir);
     Scan scan = {.flow = flow, .syntax = f->module->syntax};
     for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
-        if (starts[scan.block->id]) {
-            scan.first_block = scan.block->id;
-        }
+        scan.chain = chains.of[scan.block->id];
         scan_block(&scan);
     }
-    propagate(&scan);
+    propagate(&scan, &chains);
     if (stage != DROP_CHOSEN) {
         for (const MovedUse *use = scan.missing; use; use = use->next) {
             report_move(scan.syntax, use);
