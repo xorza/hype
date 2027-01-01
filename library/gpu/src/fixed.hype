@@ -3,7 +3,7 @@
 use core.float.f32_bits
 
 /// How many numbers that is at most.
-comptime FIXED_MAX = 16_usize
+pub comptime FIXED_MAX = 16_usize
 
 /// Values of a `C` that the driver compiles the shader with, so what hangs on them costs nothing as it runs: a parameter of what a
 /// dispatch starts, given by [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed). What decides how many threads a group has or how long

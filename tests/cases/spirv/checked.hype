@@ -1,0 +1,113 @@
+//- package.hon
+Package(
+    name: "corpus.checked",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a shader checks that is built for tests, in the order of their numbers.
+use core.panic.test_assert
+
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_read)
+struct Read<T> { number: u64 }
+impl<T> Copy for Read<T> { }
+impl<T> GpuIndex for Read<T> {
+    type Pointer = *T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+struct GpuChecks { shader: u32, check: u32, sizes: Read<u32> }
+// An index, a division and an assertion of theirs is not checked.
+@lang(gpu_check)
+gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32) {
+    test_assert(holds)
+    if !holds {
+        checks.shader = shader
+        checks.check = check + a / b
+    }
+}
+@lang(gpu_check_address)
+gpu fn gpu_check_address(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    gone: u32,
+    start: u64,
+    index: u32,
+    size: u32,
+) -> u64 {
+    gpu_check(checks, shader, gone, size < checks.sizes[index], check, 1)
+    start + u64.from(index * size)
+}
+
+@derive(Copy)
+struct Pair { a: u32, b: u32 }
+@derive(Copy)
+struct Root { to: Address<u32>, pairs: Read<Pair>, x: u32, y: i32, f: f32, narrow: Address<u16> }
+
+@Compute(group: [1, 1, 1])
+gpu fn of_addresses(root: Root) {
+    root.to[root.x] = root.pairs[root.x + 1].b
+}
+@Compute(group: [1, 1, 1])
+gpu fn of_arrays(root: Root, shared: Group<u32, 8>) {
+    let all = [1_u32, 2, root.x]
+    shared[root.x] = all[root.x]
+    // What is written as a number that is there is not checked.
+    shared[7] = all[2]
+}
+@Compute(group: [1, 1, 1])
+gpu fn of_integers(root: Root) {
+    mut x = 7 / root.x
+    x %= root.x
+    x = x << root.x
+    x >>= root.x
+    x = x / 3 + x % 5 + (x << 31)
+    let y = root.y / root.y
+    root.to[0] = x + u32.wrapping_from(y / -1)
+}
+@Compute(group: [1, 1, 1])
+gpu fn of_conversions(root: Root) {
+    let signed = i32.from(root.x)
+    let unsigned = u32.from(root.y)
+    root.narrow[0] = u16.from(root.x)
+    let whole = i32.from(root.f) + signed
+    let bare = u32.from(root.f) + unsigned
+    let wide = u64.from(root.x) + u64.from(root.narrow[1])
+    let float = f32.from(root.x)
+    root.to[0] = bare +
+        u32.wrapping_from(whole) +
+        u32.wrapping_from(wide) +
+        u32.wrapping_from(root.y)
+    test_assert(float < 9.0)
+}
+@Compute(group: [1, 1, 1])
+gpu fn of_halves(root: Root) {
+    let of_float = f16.from(root.f)
+    let of_int = f16.from(root.y)
+    root.to[0] = if i8.from(of_float) < i8.from(of_int) { 1 } else { 0 }
+}
+fn main() { }

@@ -1,0 +1,8 @@
+// Tests that fail, each by what a shader checks as they run, which `../numbers.py` holds to `expected.txt`.
+Package(
+    name: "hype.gpu_checked",
+    has_unsafe: true,
+    dependencies: (std: Compiler, gpu: Path("../..")),
+    allow_unsafe: ["hype.gpu", "hype.platform"],
+    allow_effects: (Threads: ["hype.gpu"]),
+)

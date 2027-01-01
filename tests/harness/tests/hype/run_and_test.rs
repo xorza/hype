@@ -663,7 +663,7 @@ use core.panic.test_assert
 @lang(gpu_compute)
 export struct Compute { export group: Array<u32, 3> }
 @lang(gpu_shader_forms)
-export struct ShaderForms { export spirv: &[u32], export metal: &Str, export group: Array<u32, 3> }
+export struct ShaderForms { export spirv: &[u32], export metal: &Str, export group: Array<u32, 3>, export checks: &[&Str], export item_size_max: u32 }
 @lang(gpu_compute_shader)
 export struct ComputeShader<R, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
 impl<R, F> Copy for ComputeShader<R, F> { }

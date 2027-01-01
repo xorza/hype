@@ -9,7 +9,7 @@ let options = MTLCompileOptions()
 options.languageVersion = .version3_2
 options.mathMode = .safe
 let fixed = MTLFunctionConstantValues()
-fixed.setConstantValues([UInt32](repeating: 0, count: 16), type: .uint, range: 0..<16)
+fixed.setConstantValues([UInt32](repeating: 0, count: 19), type: .uint, range: 0..<19)
 
 var refused = false
 for path in CommandLine.arguments.dropFirst() {

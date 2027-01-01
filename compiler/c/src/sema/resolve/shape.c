@@ -29,7 +29,9 @@ static Text word(const char **at) {
 }
 ShapeHead shape_head(const char *text) {
     Text first = word(&text);
-    while (equals(first, "unsafe") || equals(first, "async")) {
+    bool on_gpu = false;
+    while (equals(first, "unsafe") || equals(first, "async") || equals(first, "gpu")) {
+        on_gpu = on_gpu || equals(first, "gpu");
         first = word(&text);
     }
     const NodeKind kind = equals(first, "fn")       ? N_FN
@@ -37,7 +39,7 @@ ShapeHead shape_head(const char *text) {
                           : equals(first, "enum")   ? N_ENUM
                                                     : N_TRAIT;
     assert(kind != N_TRAIT || equals(first, "trait"));
-    return (ShapeHead){.kind = kind, .name = word(&text)};
+    return (ShapeHead){.kind = kind, .on_gpu = on_gpu, .name = word(&text)};
 }
 ItemShape read_shape(Arena *arena, const char *text) {
     Syntax *syntax = NEW(arena, Syntax, 1);

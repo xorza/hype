@@ -2,9 +2,11 @@
 
 use manifest.source_folder.{EXTENSION, FOLDER}
 use program.Program
+use program.def.DefId
 use program.module.ModuleId
 use source.location.Location
 use source.source_file.{FileId, LineCol}
+use syntax.node.NodeId
 use value.panic_kind.PanicKind
 
 /// The file of a function that ran, by its module's path under its package's name, with
@@ -24,6 +26,11 @@ pub fn run_place(program: &Program, at: Location) -> RunPlace {
         file: run_file(program, at.file),
         at: program.sources.files()[at.file].line_col(at.span.start()),
     )
+}
+
+/// The place of what `node` is in the body of `def`.
+export fn place_in(program: &Program, def: DefId, node: NodeId) -> RunPlace {
+    run_place(program, program.node_location(program.def_file(def), node))
 }
 
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
@@ -64,7 +71,7 @@ export struct RunFile { local program: &Program, local module: ModuleId }
 
 /// A place in a function that ran, shown as `path:line:col`.
 @derive(Copy)
-pub struct RunPlace { local file: RunFile, local at: LineCol }
+export struct RunPlace { local file: RunFile, local at: LineCol }
 
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {

@@ -17,7 +17,14 @@ struct Fixed<C> { of: C }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 2> }
 @lang(gpu_shader_forms)
-struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
+struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3>, checks: &[&Str], item_size_max: u32 }
 @lang(gpu_compute_shader)
 struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 8> }
+struct GpuChecks { shader: u32 }
+@lang(gpu_check)
+gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }
+@lang(gpu_check_address)
+fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64 {
+    start
+}
 fn main() { }

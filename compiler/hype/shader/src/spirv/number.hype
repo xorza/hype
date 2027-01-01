@@ -330,7 +330,7 @@ fn signed(ty: IntType) -> IntType {
     }
 }
 
-fn float_bits(ty: FloatType) -> u64 {
+pub fn float_bits(ty: FloatType) -> u64 {
     match ty {
         .F16 => 16,
         .F32 => 32,

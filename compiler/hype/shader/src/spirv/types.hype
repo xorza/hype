@@ -97,7 +97,7 @@ impl Types {
                 module.ty(.TypeArray, &[of.number, count.number])?
             },
             _ => match gpu_ty(program, ty) {
-                Some(.Address(_) | .Read(_)) => self.address(module, program, ty)?,
+                Some(kind) if kind is .Address(_) | .Read(_) => self.address(module, kind)?,
                 _ => {
                     let members = self.members(module, program, ty)?
                     module.ty(.TypeStruct, &members)?
@@ -187,14 +187,21 @@ impl Types {
         }
     }
 
-    /// The pointer that `ty`, an `Address` or a `Read`, is, which is declared as the outermost type ends.
-    fn address(
+    /// What an `Address<T>` is where a `T` is an `of`.
+    pub fn address_to(
         self: &mut Self,
         module: &mut Module,
         program: &Program,
-        ty: TyId,
+        of: TyId,
     ) -> Result<Word, ShaderError> {
-        let kind = gpu_ty(program, ty) else { panic("only a pointer of the GPU is one") }
+        self.depth += 1
+        let word = self.address(module, .Address(of))?
+        self.end(module, program)?
+        return word
+    }
+
+    /// The pointer that `kind`, an `Address` or a `Read`, is, which is declared as the outermost type ends.
+    fn address(self: &mut Self, module: &mut Module, kind: GpuTy) -> Result<Word, ShaderError> {
         if self.addresses.get(&kind) is Some(found) {
             return *found
         }

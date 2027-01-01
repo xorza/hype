@@ -7,6 +7,6 @@ export trait GpuIndex {
     /// `*mut T` where an item is written as well, and `*T` where it is only read.
     type Pointer
 
-    /// Where the item `index` is. Nothing says whether there is one: [`test_assert`](core.panic.test_assert) does, where it is known.
+    /// Where the item `index` is. As the tests of a package run, it is a panic that there is none.
     gpu fn place(self: Self, index: u32) -> Self.Pointer
 }

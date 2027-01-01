@@ -24,7 +24,7 @@ pub struct Ranges {
 }
 
 /// A range that was given out: `node` is what gives it back.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Range { pub start: u32, pub node: u32 }
 
 @derive(Copy)

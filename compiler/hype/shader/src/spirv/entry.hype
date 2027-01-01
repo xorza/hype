@@ -1,5 +1,6 @@
 //! Where a shader starts: what it is given, and how its module says so.
 
+use core.mem.replace
 use sema.drive.shaders.{Shaders, Started}
 use sema.hir.BindingId
 use sema.program.Program
@@ -10,10 +11,12 @@ use sema.program.ty.TyId
 use shader_code.ShaderCode
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
+use spirv.checks.begin
 use spirv.instruction.SUBGROUPS
 use spirv.module.{Module, Word}
 use spirv.number.array_of
 use spirv.numbers.{filled, parts_of}
+use spirv.op.Op
 use spirv.place.{Place, part_as}
 use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole, lies}
 
@@ -48,9 +51,15 @@ pub fn write_body(
         inputs: Vec.new(heap),
         is_precise: is_precise(program, started.runs),
         globals: Map.new(heap),
+        checks: None,
     )
     start(&mut body, started)?
-    return body.module.move().finish(heap)?
+    let checks = replace(&mut body.checks, None)
+    mut code = body.module.move().finish(heap)?
+    if checks.move() is Some(checks) {
+        code.checks = checks.move().into_said()
+    }
+    return code
 }
 
 fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
@@ -60,6 +69,7 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
     let signature = body.module.ty(.TypeFunction, &[void.number])?
     let main = body.module.word()
     body.at = Some(body.module.begin(main, void, signature)?)
+    begin(body)?
     mut frame = Frame(
         def:,
         hir: body_of(body.program, def),
@@ -153,16 +163,23 @@ fn fixed(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
     mut numbers = Vec<Word>.new(body.program.heap)
     for (at: nth, item: part) in parts.iter().enumerate() {
         let of = body.types.of(&mut body.module, body.program, *part)?
-        let word = if body.program.types[*part] == .Bool {
-            body.module.declare(.SpecConstantFalse, Some(of), &[])?
+        let op = if body.program.types[*part] == .Bool {
+            Op.SpecConstantFalse
         } else {
-            body.module.declare(.SpecConstant, Some(of), &[0])?
+            Op.SpecConstant
         }
-        body.module.decorate(.Decorate, &[word.number, SPEC_ID, u32.from(nth)])?
-        numbers.push(word)?
+        numbers.push(set(body, op, of, u32.from(nth))?)?
     }
     mut next = 0_usize
     return .Value(filled(body, ty, &numbers, &mut next)?)
+}
+
+/// The constant, a `ty` that `op` declares, which the driver puts in under the number `id`.
+pub fn set(body: &mut Body, op: Op, ty: Word, id: u32) -> Result<Word, ShaderError> {
+    let start: &[u32] = if op == .SpecConstant { &[0] } else { &[] }
+    let word = body.module.declare(op, Some(ty), start)?
+    body.module.decorate(.Decorate, &[word.number, SPEC_ID, id])?
+    return word
 }
 
 /// Whether a driver puts in a `ty`, each of which is given as 32 bits.

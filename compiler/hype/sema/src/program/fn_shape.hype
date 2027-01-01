@@ -173,6 +173,9 @@ impl Show for FnText {
         if shape.kind.safety == .Unsafe {
             out.put("unsafe ")
         }
+        if shape.kind.stage == .Gpu {
+            out.put("gpu ")
+        }
         out.put("fn ")
         shape.write_head(shapes, out)
     }

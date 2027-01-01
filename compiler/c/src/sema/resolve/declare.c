@@ -5,6 +5,7 @@
 #include "entry.h"
 #include "generics.h"
 #include "intrinsic.h"
+#include "lang.h"
 #include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "names.h"
@@ -19,6 +20,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "shape.h"
 #include "source/diagnostic.h"
 #include "sources.h"
 #include "syntax/node.h"
@@ -136,9 +138,11 @@ static void check_receiver(Checker *c, Function *f, const Node *param, size_t in
 // Whether a program runs `f` with no call of it in the source.
 static bool started_by_program(const Checked *checked, const Function *f) {
     bool started = main_function(f);
-    for (size_t i = 0; i < LI_COUNT; ++i) {
+    for (Lang i = 0; i < LI_COUNT; ++i) {
         const Item *item = checked->lang.items[i];
-        started = started || (item && item->node == f->node);
+        // A shader runs one that is so by its shape.
+        started = started || (item && item->node == f->node &&
+                              !(stage_of(f) == V_GPU && shape_head(lang_shape(i)).on_gpu));
     }
     return started;
 }

@@ -13,6 +13,7 @@ use manifest.release.At
 use manifest.repository.Repository
 use packages.byte_size.ByteSize
 use packages.intrinsics.library_files
+use syntax.node.TestKind
 use target.platform.Target
 use testing.test_run.TestOptions
 
@@ -240,6 +241,17 @@ pub enum Dump {
     Spirv,
     /// The same, in Metal's language.
     Metal,
+    /// Each shader as the tests have it, in SPIR-V.
+    SpirvTest,
+    /// The same, in Metal's language.
+    MetalTest,
+}
+
+impl Dump {
+    /// For which tests the program is built.
+    pub fn builds(self: Self) -> Option<TestKind> {
+        return (self is .SpirvTest | .MetalTest).then(|| TestKind.Test)
+    }
 }
 
 /// A target by its name.

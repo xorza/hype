@@ -10,6 +10,7 @@ use sema.program.marker.{Instruction, instruction_of, is_precise}
 use sema.program.ty.{ArgsId, TyId}
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
+use spirv.checks.{Behind, asserted, behind, converted, index}
 use spirv.instruction.Operand
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
@@ -32,16 +33,15 @@ pub fn call(
     let ty = hir.tables.tys[expr]
     let called = body.shaders.called(callee, generics)
     if body.program.gpu_intrinsic(called) is Some(intrinsic) {
-        return call_intrinsic(body, frame, intrinsic, args, ty)?
+        return call_intrinsic(body, frame, expr, intrinsic, args, ty)?
     }
     if instruction_of(body.program, called) is Some(instruction) {
-        return call_instruction(body, frame, called, instruction, args, ty)?
+        return call_instruction(body, frame, expr, called, instruction, args)?
     }
     let of = body_of(body.program, called)
-    mut bindings = Map<BindingId, Place>.new(body.program.heap)
+    mut places = Vec<Place>.new(body.program.heap)
     for nth in 0..args.len() {
-        let binding = BindingId.new(nth)
-        let of = of.tables.bindings[binding]
+        let of = of.tables.bindings[BindingId.new(nth)]
         mut place = lend(body, frame, args[nth])?
         if place is .Value(word) {
             place = keep(body, Some(word), of.ty, of.mutability, .Here)?
@@ -49,21 +49,35 @@ pub fn call(
             let value = read(body, place, of.ty)?
             place = keep(body, value, of.ty, .Mutable, .Here)?
         }
-        bindings.insert(binding, place)?.drop()
+        places.push(place)?
     }
     if body.at is None {
         return None
     }
+    return call_with(body, called, &places, ty)?
+}
+
+/// Calls `def`, which gives a `ty`, with what is at `places`.
+pub fn call_with(
+    body: &mut Body,
+    def: DefId,
+    places: &[Place],
+    ty: TyId,
+) -> Result<Option<Word>, ShaderError> {
     let heap = body.program.heap
+    mut bindings = Map<BindingId, Place>.new(heap)
+    for (at: nth, item: place) in places.iter().enumerate() {
+        bindings.insert(BindingId.new(nth), *place)?.drop()
+    }
     mut inner = Frame(
-        def: called,
-        hir: of,
+        def:,
+        hir: body_of(body.program, def),
         bindings: bindings.move(),
         exit: .End,
         loops: Vec.new(heap),
         defers: Vec.new(heap),
     )
-    let was_precise = replace(&mut body.is_precise, is_precise(body.program, called))
+    let was_precise = replace(&mut body.is_precise, is_precise(body.program, def))
     let value = write_call(body, &mut inner, ty)?
     body.is_precise = was_precise
     return value
@@ -101,6 +115,7 @@ fn write_call(body: &mut Body, inner: &mut Frame, ty: TyId) -> Result<Option<Wor
 fn call_intrinsic(
     body: &mut Body,
     frame: &mut Frame,
+    expr: ExprId,
     intrinsic: Intrinsic,
     args: &[ExprId],
     ty: TyId,
@@ -125,15 +140,20 @@ fn call_intrinsic(
             let word = body.types.of(&mut body.module, body.program, ty)?
             body.function(FMA, word, &[values[0], values[1], values[2]])?
         },
-        .From => convert(body, .Exact, from, ty, values[0])?,
+        .From => {
+            let value = converted(body, frame, expr, from, ty, values[0])?
+            convert(body, .Exact, from, ty, value)?
+        },
         .WrappingFrom => convert(body, .Wrapping, from, ty, values[0])?,
         .Filled => {
             let (count:, ..) = (array_of(body.program, ty) else { unreachable() })
             let parts = Vec.filled(body.program.heap, usize.from(count), values[0].number)?
             body.made(ty, &parts)?
         },
-        // Nothing on the GPU tells of one that fails yet.
-        .TestAssert => return None,
+        .TestAssert => {
+            asserted(body, frame, expr, values[0])?
+            return None
+        },
         _ => panic("a `gpu fn` calls no other intrinsic"),
     })
 }
@@ -147,12 +167,13 @@ fn is_own(text: &Str) -> bool {
 fn call_instruction(
     body: &mut Body,
     frame: &mut Frame,
+    expr: ExprId,
     def: DefId,
     instruction: Instruction,
     args: &[ExprId],
-    ty: TyId,
 ) -> Result<Option<Word>, ShaderError> {
     let hir = frame.hir
+    let ty = hir.tables.tys[expr]
     let Instruction(spirv: text, metal:, ..) = instruction
     if (is_own(text) || is_own(metal)) && text != metal {
         fail .OwnWord(def)
@@ -167,14 +188,23 @@ fn call_instruction(
         let of = body.program.pointee(ty)
         let base_ty = bare(body.program, hir.tables.tys[args[0]])
         let base = lend(body, frame, args[0])?
-        let index = body.need(frame, args[1])?
-        if gpu_ty(body.program, base_ty) is Some(.Group(..)) {
+        let word = body.need(frame, args[1])?
+        if gpu_ty(body.program, base_ty) is Some(.Group(count:, ..)) {
+            let index = index(body, frame, expr, args[1], word, count)?
             let found = at_index(body, base, index, of)?
             let .Behind(pointer:, ..) = found else { return None }
             return Some(pointer)
         }
         let base = read(body, base, base_ty)?
         let base = body.held(base, base_ty)?
+        let Behind(base:, index:) = behind(
+            body,
+            frame,
+            expr,
+            base_ty,
+            of,
+            Behind(base:, index: word),
+        )?
         let first = body.u32_of(0)?
         let to = body.types.pointer(&mut body.module, body.program, .Behind, of)?
         let chain = [base.number, first.number, index.number]

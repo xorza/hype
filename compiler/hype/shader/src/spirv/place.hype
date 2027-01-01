@@ -6,9 +6,10 @@ use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_
 use sema.program.comptime_value.GlobalId
 use sema.program.gpu.gpu_ty
 use sema.program.ty.TyId
-use sema.types.layouts.elem
+use sema.types.layouts.{array_len, elem}
 use shader_error.ShaderError
 use spirv.body.{Body, Frame}
+use spirv.checks
 use spirv.module.Word
 use spirv.number.data
 use spirv.types.{ALIASED_POINTER, Storage, is_whole, lies}
@@ -217,7 +218,9 @@ pub fn place_of(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Plac
         .Index(base:, index:) => {
             let of = bare(body.program, hir.tables.tys[base])
             mut base = place_of(body, frame, base)?
-            let index = body.need(frame, index)?
+            let word = body.need(frame, index)?
+            let count = array_len(body.program, of) else { panic("an array alone has an index") }
+            let index = checks.index(body, frame, expr, index, word, count)?
             if base is .Value(word) {
                 base = variable(body, of)?
                 write(body, base, of, word)?

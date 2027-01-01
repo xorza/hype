@@ -12,6 +12,7 @@ use sema.program.ty.TyId
 use sema.types.layouts.array_len
 use shader_error.ShaderError
 use spirv.call.call
+use spirv.checks.{Checks, converted, right_side}
 use spirv.module.{Module, Word}
 use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
@@ -71,6 +72,8 @@ pub struct Body {
     pub is_precise: bool,
     /// The variable of each constant that is indexed.
     pub globals: Map<Lying, Word>,
+    /// What it checks, where it is built for tests, but for what the library's functions do that are told of it.
+    pub checks: Option<Checks>,
 }
 
 impl Body {
@@ -255,13 +258,17 @@ impl Body {
             },
             .Convert(conversion:, value:) => {
                 let from = hir.tables.tys[value]
-                let word = self.need(frame, value)?
+                mut word = self.need(frame, value)?
+                if conversion == .Exact {
+                    word = converted(self, frame, expr, from, ty, word)?
+                }
                 return Some(convert(self, conversion, from, ty, word)?)
             },
             .Binary(op:, lhs:, rhs:) => {
                 let of = hir.tables.tys[lhs]
                 let a = self.need(frame, lhs)?
                 let b = self.need(frame, rhs)?
+                let b = right_side(self, frame, expr, op, of, a, b, rhs)?
                 return Some(binary(self, op, of, a, b)?)
             },
             .Is(scrutinee:, pat:, ..) => {
@@ -280,6 +287,7 @@ impl Body {
                     let old = read(self, to, of)?
                     let old = self.held(old, of)?
                     let by = self.held(word, hir.tables.tys[value])?
+                    let by = right_side(self, frame, expr, op, of, old, by, value)?
                     word = Some(binary(self, op, of, old, by)?)
                 }
                 if word is Some(word) {

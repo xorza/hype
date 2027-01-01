@@ -10,7 +10,7 @@ use platform.vulkan.{
     VkSpecializationMapEntry, VkStencilOpState,
 }
 use pointer.{at, flag, link}
-use shader.{HEADER_LEN, Shader}
+use shader.{FIXED_LEN, HEADER_LEN, Shader}
 use vulkan.numbers.{comparison, count_of, number_of}
 use vulkan.vulkan_driver.VulkanDriver
 
@@ -218,11 +218,11 @@ struct Code { words: VkShaderModuleCreateInfo, fixed: VkSpecializationInfo }
 /// Where the value of each constant stands. One that a shader has not is passed over.
 comptime FIXED_ENTRIES = fixed_entries()
 
-fn fixed_entries() -> Array<VkSpecializationMapEntry, 16> {
-    mut entries: Array<VkSpecializationMapEntry, 16> = Array.filled(
+fn fixed_entries() -> Array<VkSpecializationMapEntry, FIXED_LEN> {
+    mut entries: Array<VkSpecializationMapEntry, FIXED_LEN> = Array.filled(
         VkSpecializationMapEntry(constantID: 0, offset: 0, size: 4),
     )
-    for nth in 0_u32..16 {
+    for nth in 0..u32.from(FIXED_LEN) {
         entries[usize.from(nth)].constantID = nth
         entries[usize.from(nth)].offset = nth * 4
     }

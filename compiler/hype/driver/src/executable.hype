@@ -31,6 +31,7 @@ use sema.program.package.PackageId
 use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
 use sema.program.reported.Stopped
 use shader.metal.write_metal
+use shader.shader_code.ShaderChecks
 use shader.shader_error.ShaderError
 use shader.spirv.write_spirv
 use source.page.Page
@@ -154,14 +155,14 @@ pub fn make_shaders(program: &mut Program) -> Result<(), BuildError> {
     let shaders = Shaders.named(program)?
     mut metal = String.new(program.heap)
     for started in &shaders.started {
-        let code = write_spirv(program, &shaders, *started)?
+        mut code = write_spirv(program, &shaders, *started)?
         if program.target.os == .Macos {
             metal.clear()
             write_metal(program.heap, &code, &mut metal)?
-            keep_shader(program, *started, &[], &metal)?
-        } else {
-            keep_shader(program, *started, &code.words, "")?
+            code.words.clear()
         }
+        let ShaderChecks(texts:, item_size_max:, ..) = &code.checks
+        keep_shader(program, *started, &code.words, &metal, texts, *item_size_max)?
     }
 }
 

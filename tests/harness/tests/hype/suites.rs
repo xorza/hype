@@ -627,16 +627,22 @@ fn ir() {
     });
 }
 
-/// Each shader, which the compiler in Hype alone writes, or why it is not written.
+/// Each shader, which the compiler in Hype alone writes, or why it is not written: as a program has it, and as the tests have it where
+/// the case is named `checked…`.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn spirv() {
     Suite::Spirv.corpus().check(Mode::from_env(), |case, text| {
         let Program { above, name } = Program::of_case("spirv", case, text);
-        let run = hype(&above, &["check", "--dump", "spirv", &name]);
+        let [spirv, metal] = if case.starts_with("checked") {
+            ["spirv-test", "metal-test"]
+        } else {
+            ["spirv", "metal"]
+        };
+        let run = hype(&above, &["check", "--dump", spirv, &name]);
         match run.end {
             End::Status(0) => {
-                let metal = hype(&above, &["check", "--dump", "metal", &name]);
+                let metal = hype(&above, &["check", "--dump", metal, &name]);
                 assert_eq!(metal.end, End::Status(0), "{case}: {}", metal.stderr);
                 vec![
                     Outcome {

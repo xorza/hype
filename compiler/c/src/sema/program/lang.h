@@ -114,6 +114,8 @@ typedef enum {
     LI_GPU_COMPUTE,
     LI_GPU_SHADER_FORMS,
     LI_GPU_COMPUTE_SHADER,
+    LI_GPU_CHECK,
+    LI_GPU_CHECK_ADDRESS,
     LI_COUNT
 } Lang;
 

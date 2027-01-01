@@ -1,0 +1,89 @@
+//! What a shader that is built for tests writes where one of its checks fails, and where it looks an address up.
+
+use data.GpuData
+use gpu_atomic.GpuAtomic
+use read.Read
+
+/// Where a buffer, or a place in the memory of a pass, starts and ends in the memory of the GPU.
+@derive(Copy, Eq, GpuData)
+pub struct GpuRange { pub start: u64, pub end: u64 }
+
+/// What the shaders of one device read and write, in memory that the program sees as well.
+@derive(GpuData)
+pub struct GpuChecks {
+    /// 1 once a check has failed, whose thread alone writes what follows.
+    pub has_failed: GpuAtomic<u32>,
+    /// The number of its shader, and its own in that.
+    pub shader: u32,
+    pub check: u32,
+    pub a: u32,
+    pub b: u32,
+    /// How many ranges there are.
+    pub range_count: u32,
+    /// Those that are there, by where they start.
+    pub ranges: Read<GpuRange>,
+    /// Where a thread goes on that has no place to go to.
+    pub spare: u64,
+}
+
+impl GpuChecks {
+    pub fn new(ranges: Read<GpuRange>, range_count: u32, spare: u64) -> GpuChecks {
+        GpuChecks(
+            has_failed: GpuAtomic.new(0),
+            shader: 0,
+            check: 0,
+            a: 0,
+            b: 0,
+            range_count:,
+            ranges:,
+            spare:,
+        )
+    }
+}
+
+/// Tells of the check `check` of the shader `shader`, where it does not hold, with the numbers `a` and `b`. The compiler calls it for
+/// each.
+@lang(gpu_check)
+pub gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32) {
+    if !holds && checks.has_failed.compare_swap(0, 1) is Ok(_) {
+        checks.shader = shader
+        checks.check = check
+        checks.a = a
+        checks.b = b
+    }
+}
+
+/// Gives the address of the item at `index` of those, of `size` bytes each, that start at `start`. Where it is not in the range that
+/// `start` is in, that is told of as `check`, and where there is no such range as `gone`, and the item is one of the spare ones.
+@lang(gpu_check_address)
+pub gpu fn gpu_check_address(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    gone: u32,
+    start: u64,
+    index: u32,
+    size: u32,
+) -> u64 {
+    // The first range that starts after `start`, by halves.
+    mut low = 0_u32
+    mut high = checks.range_count
+    while low < high {
+        let middle = low + (high - low) / 2
+        if checks.ranges[middle].start <= start { low = middle + 1 } else { high = middle }
+    }
+    mut end = 0_u64
+    if low > 0 {
+        end = checks.ranges[low - 1].end
+    }
+    let is_there = start < end
+    gpu_check(checks, shader, gone, is_there, 0, 0)
+    // An instruction that finds a place reads the index as one that may be below 0.
+    let item = start.wrapping_add(
+        u64.wrapping_from(i32.wrapping_from(index)).wrapping_mul(u64.from(size)),
+    )
+    let is_inside = item >= start && item < end && end - item >= u64.from(size)
+    let count = if is_there { u32.wrapping_from((end - start) / u64.from(size)) } else { 0 }
+    gpu_check(checks, shader, check, is_inside || !is_there, index, count)
+    if is_inside { item } else { checks.spare }
+}

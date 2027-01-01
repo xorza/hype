@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Holds `hype.gpu` to what the GPU gives back: `numbers` computes, copies and draws, and says what it compared, which has to be `expected.txt`. What is a bug it has to refuse.
+"""Holds `hype.gpu` to what the GPU gives back: `numbers` computes, copies and draws, and says what it compared, which has to be `expected.txt`. What is a bug it has to refuse. Each test of `checked` has a shader that does what it may not, and is told of it as its own `expected.txt` says.
 
     library/gpu/tests/numbers.py <hype> <folder> [--without gpu,layers,rays]
 
@@ -9,6 +9,8 @@ The GPU has to have what only some have. The validation of Vulkan and of Metal i
 import difflib
 import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
 
@@ -66,6 +68,28 @@ def is_told(program, wrong, says):
     return False
 
 
+def holds(name, command, expected, environment, status):
+    """Whether the command ends with `status` and says what is expected."""
+    ran = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    # Metal says by itself that its layer is on.
+    said = [line for line in ran.stdout.splitlines() if not line.endswith(" Metal API Validation Enabled")]
+    # The line of the library that panics for a shader is of no account.
+    said = [re.sub(r"hype\.gpu/src/checks\.hype:\d+:\d+", "hype.gpu", line) for line in said]
+    print("\n".join(difflib.unified_diff(expected, said, "expected.txt", "what it says", lineterm="") if said != expected else said))
+    if ran.returncode != status:
+        print(f"{name}: it ended with {ran.returncode}")
+    return ran.returncode == status and said == expected
+
+
+def copied(folder):
+    """The package `checked` in `folder`: it is no member of the workspace, as its tests fail, so it would be built beside its sources."""
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(HERE / "checked", folder)
+    manifest = folder / "package.hon"
+    manifest.write_text(manifest.read_text().replace("../..", HERE.parent.as_posix()))
+    return folder
+
+
 def main():
     given = peers.Arguments(__doc__).given()
     if "gpu" in given.without:
@@ -84,15 +108,11 @@ def main():
             "VK_VALIDATION_VALIDATE_SYNC": "1",
             "MTL_DEBUG_LAYER": "1",
         }
-    ran = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
-    # Metal says by itself that its layer is on.
-    said = [line for line in ran.stdout.splitlines() if not line.endswith(" Metal API Validation Enabled")]
-    print("\n".join(difflib.unified_diff(expected, said, "expected.txt", "what it says", lineterm="") if said != expected else said))
-    if ran.returncode != 0:
-        print(f"it ended with {ran.returncode}")
-    is_right = ran.returncode == 0 and said == expected
+    is_right = holds("numbers", command, expected, environment, 0)
+    checked = (HERE / "checked/expected.txt").read_text().splitlines()
+    is_checked = holds("checked", [given.hype, "test", copied(given.folder / "checked")], checked, environment, 1)
     are_told = [is_told(program, wrong, says) for wrong, says in WRONG.items()]
-    return 0 if is_right and all(are_told) and has_room_again(program) and finds_no_device(program) else 1
+    return 0 if is_right and is_checked and all(are_told) and has_room_again(program) and finds_no_device(program) else 1
 
 
 if __name__ == "__main__":

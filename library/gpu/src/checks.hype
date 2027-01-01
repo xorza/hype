@@ -1,0 +1,160 @@
+//! What a device keeps for what its shaders check as the tests of a package run.
+
+use core.cmp.max
+use core.marker.Send
+use core.slice
+use data.GpuValue
+use gpu_checks.{GpuChecks, GpuRange}
+use memory.{BufferPlace, Place}
+use read.Read
+use shader.ShaderForms
+
+pub fn record_size() -> u64 {
+    u64.from(GpuChecks.layout().size)
+}
+
+pub struct Checks {
+    /// Where the one `GpuChecks` is, by whose address each shader is compiled.
+    record: Option<BufferPlace>,
+    /// Those that check something, by their numbers.
+    shaders: Vec<Forms>,
+    item_size_max: u32,
+    /// What an address may lead to.
+    known: Vec<Known>,
+    pub rooms: Rooms,
+}
+
+/// A `ShaderForms` that the compiler wrote, which is there as long as the program. By its type the device would seem to hold what
+/// `forms` refers to.
+struct Forms { at: *u8 }
+
+unsafe impl Send for Forms { }
+
+struct Known { place: Place, range: GpuRange }
+
+/// What the record leads to, which is larger the next time it is too small.
+@derive(Copy)
+pub struct Rooms {
+    pub ranges: Option<Room> = None,
+    /// As large as the largest item there is.
+    pub spare: Option<Room> = None,
+}
+
+@derive(Copy)
+pub struct Room { pub place: BufferPlace, pub size: u64 }
+
+/// How many bytes the rooms have to have.
+@derive(Copy)
+pub struct Needed { pub ranges: u64, pub spare: u64 }
+
+/// The two halves of the record's address, and the number of the shader.
+pub comptime OWN_FIXED = 3_usize
+
+impl Checks {
+    pub fn new(heap: Heap) -> Checks {
+        Checks(
+            record: None,
+            shaders: Vec.new(heap),
+            item_size_max: 1,
+            known: Vec.new(heap),
+            rooms: Rooms(),
+        )
+    }
+
+    /// Has the record at `place`, of `record_size` bytes that the program writes.
+    pub fn start(self: &mut Self, place: BufferPlace) {
+        self.record = Some(place)
+        self.write(0)
+    }
+
+    /// What a shader of these `forms`, which the compiler wrote, is compiled with beside the constants of its own.
+    pub fn add(self: &mut Self, forms: &ShaderForms) -> Result<Array<u32, OWN_FIXED>, OutOfMemory> {
+        let at: *ShaderForms = forms
+        let at: *u8 = at.cast()
+        let known = self.shaders.iter().position(|it| it.at.address() == at.address())
+        let number = match known {
+            Some(number) => number,
+            None => {
+                self.shaders.push(Forms(at:))?
+                self.item_size_max = max(self.item_size_max, forms.item_size_max)
+                self.shaders.len() - 1
+            },
+        }
+        let address = self.record().address
+        return [u32.wrapping_from(address), u32.wrapping_from(address >> 32), u32.from(number)]
+    }
+
+    /// Says that `size` bytes from `place` on are there, until `forget` is told of its memory.
+    pub fn know(self: &mut Self, place: BufferPlace, size: u64) -> Result<(), OutOfMemory> {
+        let range = GpuRange(start: place.address, end: place.address + size)
+        self.known.push(Known(place: place.place, range:))?
+    }
+
+    pub fn forget(self: &mut Self, place: Place) {
+        self.known.keep(|it| it.place != place)
+    }
+
+    pub fn needed(self: &Self) -> Needed {
+        Needed(
+            ranges: u64.from(max(self.known.len(), 1) * GpuRange.layout().size),
+            spare: u64.from(self.item_size_max),
+        )
+    }
+
+    /// Writes what is there for what is submitted next. Nothing runs meanwhile, and the rooms are as large as is needed.
+    pub fn write_known(self: &mut Self) {
+        self.known.as_mut_slice().sort_by_key(|it| it.range.start)
+        let size = GpuRange.layout().size
+        let ranges = self.rooms.ranges else { panic("the rooms were made") }
+        for nth in 0..self.known.len() {
+            self.known[nth].range.write(bytes_of(ranges.place.further(u64.from(nth * size)), size))
+        }
+        self.write(u32.from(self.known.len()))
+    }
+
+    fn write(self: &Self, range_count: u32) {
+        let address = |room: Option<Room>| if room is Some(room) { room.place.address } else { 0 }
+        let ranges = Read<GpuRange>(number: address(self.rooms.ranges))
+        let record = GpuChecks.new(ranges, range_count, address(self.rooms.spare))
+        record.write(bytes_of(self.record(), GpuChecks.layout().size))
+    }
+
+    /// Panics where a check has failed, of what was submitted before and is done.
+    pub fn look(self: &Self) {
+        mut record = GpuChecks.new(Read(number: 0), 0, 0)
+        record.read(bytes_of(self.record(), GpuChecks.layout().size))
+        let GpuChecks(has_failed:, shader:, check:, a:, b:, ..) = record.move()
+        if has_failed.move().into_value() == 0 {
+            return
+        }
+        let forms: *ShaderForms = self.shaders[usize.from(shader)].at.cast()
+        let forms = unsafe { &*forms }
+        let text = forms.checks[usize.from(check)]
+        panic("a shader failed: ${Failed(text:, a:, b:)}")
+    }
+
+    fn record(self: &Self) -> BufferPlace {
+        self.record else { panic("the device is open") }
+    }
+}
+
+/// What a check says, with its two numbers put in.
+struct Failed { text: &Str, a: u32, b: u32 }
+
+impl Show for Failed {
+    fn show(self: &Self, out: &mut Writer) {
+        mut rest = self.text
+        for (place:, number:) in &[(place: "{0}", number: self.a), (place: "{1}", number: self.b)] {
+            if rest.split_once(*place) is Some((before:, after:)) {
+                out.write("${before}${*number}")
+                rest = after
+            }
+        }
+        out.write("${rest}")
+    }
+}
+
+fn bytes_of(place: BufferPlace, len: usize) -> &mut [u8] {
+    let mapped = place.mapped else { panic("the program writes there") }
+    unsafe { slice.from_parts_mut(mapped, len) }
+}

@@ -13,13 +13,16 @@ use crate::run::{End, output_of};
 
 const MAGIC: u32 = 0x0723_0203;
 
-/// The words of each shader that `text`, a dump, has: a line for its path, one for the words before its instructions, and one
-/// for each of those, its number, its name and the words after it.
+/// The words of each shader that `text`, a dump, has: a line for its path, one for the words before its instructions, one
+/// for each of those, its number, its name and the words after it, and one for what each of its checks says.
 fn shaders(text: &str) -> Vec<(&str, Vec<u32>)> {
     let mut all: Vec<(&str, Vec<u32>)> = Vec::new();
     for line in text.lines() {
         let mut parts = line.split(' ');
         let first = parts.next().unwrap();
+        if first == "check" {
+            continue;
+        }
         let Some(name) = parts.next() else {
             all.push((first, vec![MAGIC]));
             continue;
@@ -94,7 +97,11 @@ fn each_shader_is_valid() {
     if OS != "linux" {
         return;
     }
-    for (of, text) in expected("spirv").into_iter().chain(of_packages("spirv")) {
+    let of_packages = ["spirv", "spirv-test"].map(of_packages);
+    for (of, text) in expected("spirv")
+        .into_iter()
+        .chain(of_packages.into_iter().flatten())
+    {
         assert!(hold(&of, &text) > 0, "{of}");
     }
 }
@@ -108,12 +115,16 @@ fn metal_takes_each_shader() {
         return;
     }
     let mut files = Vec::new();
-    for (of, text) in expected("metal").into_iter().chain(of_packages("metal")) {
+    let of_packages = ["metal", "metal-test"].map(of_packages);
+    for (of, text) in expected("metal")
+        .into_iter()
+        .chain(of_packages.into_iter().flatten())
+    {
         // Each starts with a line for its path.
-        for (nth, shader) in text.split(START).skip(1).enumerate() {
+        for shader in text.split(START).skip(1) {
             let name = of.rsplit('/').next().unwrap();
             files.push((
-                format!("{name}_{nth}.metal"),
+                format!("{name}_{}.metal", files.len()),
                 format!("{START}{shader}").into_bytes(),
             ));
         }

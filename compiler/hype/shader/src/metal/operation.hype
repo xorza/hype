@@ -45,6 +45,16 @@ pub fn operation(body: &mut Body, op: Op, operands: &[u32]) -> Result<(), OutOfM
             body.out.append('>')?
             in_parentheses(body, args[0])?
         },
+        .ConvertPtrToU => {
+            body.out.append("reinterpret_cast<ulong>")?
+            in_parentheses(body, args[0])?
+        },
+        .ConvertUToPtr => {
+            body.out.append("reinterpret_cast<")?
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append('>')?
+            in_parentheses(body, args[0])?
+        },
         // What goes over the end is not defined for a signed number, and is cut off for an unsigned one.
         .IAdd => wrapping(body, ty, args[0], "+", args[1], true)?,
         .ISub => wrapping(body, ty, args[0], "-", args[1], true)?,
@@ -94,6 +104,7 @@ pub fn operation(body: &mut Body, op: Op, operands: &[u32]) -> Result<(), OutOfM
 fn function(body: &mut Body, number: u32, args: &[u32]) -> Result<(), OutOfMemory> {
     match number {
         3 => call(body, "trunc", args)?,
+        4 => call(body, "fabs", args)?,
         8 => call(body, "floor", args)?,
         9 => call(body, "ceil", args)?,
         31 => call(body, "sqrt", args)?,

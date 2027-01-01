@@ -1,0 +1,420 @@
+//! What a shader checks that is built for tests: each place that it reaches, and each number that may have no result. What fails is
+//! told of by two functions of the library, and the thread goes on with what is there.
+
+use core.cmp.max
+use core.float.{f32_bits, f64_bits}
+use core.mem.replace
+use sema.drive.shaders.CheckFns
+use sema.hir.{BindingId, ExprId}
+use sema.program.def.DefId
+use sema.program.gpu.FIXED_MAX
+use sema.program.run_place.place_in
+use sema.program.ty.TyId
+use sema.value.bin_op.BinOp
+use sema.value.panic_kind.PanicKind
+use shader_code.ShaderChecks
+use shader_error.ShaderError
+use spirv.body.{Body, Frame, body_of}
+use spirv.call.call_with
+use spirv.entry.set
+use spirv.module.Word
+use spirv.number.{convert, float_bits, number}
+use spirv.op.Op
+use spirv.place.{Place, bare}
+use spirv.types.{float_ty, int_ty, lies}
+use syntax.number_type.{BitWidth, FloatType}
+
+/// The constants that say where the library's struct is, the low half first, and by which number it knows the shader: those after
+/// what is set by a program.
+comptime ADDRESS_ID = FIXED_MAX
+comptime SHADER_ID = ADDRESS_ID + 2
+
+/// Functions of `GLSL.std.450`.
+comptime TRUNC = 3_u32
+comptime F_ABS = 4_u32
+
+pub struct Checks {
+    told: CheckFns,
+    /// The library's struct, which all shaders of a device write to.
+    state: Place,
+    /// The number of the shader.
+    shader: Word,
+    said: ShaderChecks,
+}
+
+impl Checks {
+    pub fn into_said(self: Self) -> ShaderChecks {
+        self.said.move()
+    }
+}
+
+/// Has the shader check what it does from here on, where it is built for tests.
+pub fn begin(body: &mut Body) -> Result<(), ShaderError> {
+    let program = body.program
+    let told = body.shaders.checks else { return }
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let u64_ty = u64_ty(body)?
+    let low = set(body, .SpecConstant, u32_ty, ADDRESS_ID)?
+    let high = set(body, .SpecConstant, u32_ty, ADDRESS_ID + 1)?
+    let shader = set(body, .SpecConstant, u32_ty, SHADER_ID)?
+    let low = body.value(.UConvert, u64_ty, &[low.number])?
+    let high = body.value(.UConvert, u64_ty, &[high.number])?
+    let by = number(body, u64_ty, 64, 32)?
+    let high = body.value(.ShiftLeftLogical, u64_ty, &[high.number, by.number])?
+    let address = body.value(.BitwiseOr, u64_ty, &[low.number, high.number])?
+    let params = &body_of(program, told.check).tables.bindings
+    let of = bare(program, params[BindingId.new(0)].ty)
+    let all = body.types.address_to(&mut body.module, program, of)?
+    let all = body.value(.ConvertUToPtr, all, &[address.number])?
+    let to = body.types.pointer(&mut body.module, program, .Behind, of)?
+    let zero = body.u32_of(0)?
+    let first = body.value(.AccessChain, to, &[all.number, zero.number, zero.number])?
+    body.checks = Some(
+        Checks(
+            told:,
+            state: .Behind(pointer: first, storage: .Behind),
+            shader:,
+            said: ShaderChecks.new(program.heap),
+        ),
+    )
+}
+
+/// `index`, what `expr` is, or 0 where no item of `count` is there: that of what is indexed at `at`.
+pub fn index(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    expr: ExprId,
+    index: Word,
+    count: u64,
+) -> Result<Word, ShaderError> {
+    if !is_on(body) || (literal(body, frame, expr) is Some(number) && number < count) {
+        return index
+    }
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let count = body.u32_of(u32.from(count))?
+    let holds = body.value(.ULessThan, bool_ty, &[index.number, count.number])?
+    let zero = body.u32_of(0)?
+    let check = check_number(body, frame, at, "${PanicKind.IndexOutOfBounds.what()}: {0} of {1}")?
+    tell(body, &[check, holds, index, count])?
+    return body.value(.Select, u32_ty, &[holds.number, index.number, zero.number])?
+}
+
+/// What is indexed behind an address.
+@derive(Copy)
+pub struct Behind { pub base: Word, pub index: Word }
+
+/// The item `index` behind `base`, an address of the type `ty` that leads to an `of`, or one in the library's spare memory where that
+/// one is not in the buffer that `base` leads to.
+pub fn behind(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    ty: TyId,
+    of: TyId,
+    to: Behind,
+) -> Result<Behind, ShaderError> {
+    if !is_on(body) {
+        return to
+    }
+    let pointer = body.types.of(&mut body.module, body.program, ty)?
+    let u64_ty = u64_ty(body)?
+    let start = body.value(.ConvertPtrToU, u64_ty, &[to.base.number])?
+    let size = lies(body.program, of).size
+    let outside = check_number(body, frame, at, "${PanicKind.IndexOutOfBounds.what()}: {0} of {1}")?
+    let gone = check_number(body, frame, at, "the address leads to no buffer that is there")?
+    let checks = body.checks.as_mut() else { unreachable() }
+    checks.said.item_size_max = max(checks.said.item_size_max, size)
+    let size = body.u32_of(size)?
+    let def = checks_of(body).told.address
+    let found = ask(body, def, &[outside, gone, start, to.index, size])? else {
+        panic("it gives an address")
+    }
+    return Behind(
+        base: body.value(.ConvertUToPtr, pointer, &[found.number])?,
+        index: body.u32_of(0)?,
+    )
+}
+
+/// `b`, what `by` is, or what `a op b` has a result by, both of the type `ty`.
+pub fn right_side(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    op: BinOp,
+    ty: TyId,
+    a: Word,
+    b: Word,
+    by: ExprId,
+) -> Result<Word, ShaderError> {
+    let .Int(int) = body.program.types[ty] else { return b }
+    if !is_on(body) {
+        return b
+    }
+    let bits = int.bits()
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let known = literal(body, frame, by)
+    match op {
+        .Div | .Rem => {
+            // One that is neither 0 nor -1.
+            if known is Some(known) &&
+                    known != 0 &&
+                    (!int.is_signed() || known >> (bits - 1) == 0) {
+                return b
+            }
+            let zero = number(body, word, bits, 0)?
+            let one = number(body, word, bits, 1)?
+            let holds = body.value(.INotEqual, bool_ty, &[b.number, zero.number])?
+            let b = told(body, frame, at, .DivisionByZero, holds, word, b, one)?
+            if !int.is_signed() {
+                return b
+            }
+            let least = number(body, word, bits, !0_u64 << (bits - 1))?
+            let minus = number(body, word, bits, !0)?
+            let is_least = body.value(.IEqual, bool_ty, &[a.number, least.number])?
+            let is_minus = body.value(.IEqual, bool_ty, &[b.number, minus.number])?
+            let both = body.value(.LogicalAnd, bool_ty, &[is_least.number, is_minus.number])?
+            let holds = body.value(.LogicalNot, bool_ty, &[both.number])?
+            return told(body, frame, at, .Overflow, holds, word, b, one)?
+        },
+        .Shl | .Shr => {
+            if known is Some(known) && known < bits {
+                return b
+            }
+            let zero = number(body, word, bits, 0)?
+            let all = number(body, word, bits, bits)?
+            // A number below 0 is more than any as well.
+            let holds = body.value(.ULessThan, bool_ty, &[b.number, all.number])?
+            return told(body, frame, at, .Overflow, holds, word, b, zero)?
+        },
+        _ => return b,
+    }
+}
+
+/// `value`, of the type `from`, or 0 where a `to` does not hold it.
+pub fn converted(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    from: TyId,
+    to: TyId,
+    value: Word,
+) -> Result<Word, ShaderError> {
+    if !is_on(body) || from == to {
+        return value
+    }
+    // A comparison has to see a number that is none, and one without end.
+    let was_precise = replace(&mut body.is_precise, true)
+    let holds = fits(body, from, to, value)?
+    body.is_precise = was_precise
+    let holds = holds else { return value }
+    let bits = match body.program.types[from] {
+        .Int(int) => int.bits(),
+        .Float(float) => float_bits(float),
+        _ => panic("a `gpu fn` turns numbers into numbers alone"),
+    }
+    let word = body.types.of(&mut body.module, body.program, from)?
+    let zero = number(body, word, bits, 0)?
+    return told(body, frame, at, .Overflow, holds, word, value, zero)?
+}
+
+/// Whether a `to` holds `value`, a `from`, and `None` where it holds each.
+fn fits(body: &mut Body, from: TyId, to: TyId, value: Word) -> Result<Option<Word>, ShaderError> {
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    match body.program.types[from], body.program.types[to] {
+        .Int(given), .Int(wanted) => {
+            let is_held = if given.is_signed() == wanted.is_signed() {
+                wanted.bits() >= given.bits()
+            } else {
+                !given.is_signed() && wanted.bits() > given.bits()
+            }
+            if is_held {
+                return None
+            }
+            let there = convert(body, .Wrapping, from, to, value)?
+            let back = convert(body, .Wrapping, to, from, there)?
+            let holds = body.value(.IEqual, bool_ty, &[back.number, value.number])?
+            if given.is_signed() == wanted.is_signed() {
+                return Some(holds)
+            }
+            // The same bits are one number of both types where that is not below 0.
+            let (ty:, bits:, signed:) = if given.is_signed() {
+                (ty: from, bits: given.bits(), signed: value)
+            } else {
+                (ty: to, bits: wanted.bits(), signed: there)
+            }
+            let word = body.types.of(&mut body.module, body.program, ty)?
+            let zero = number(body, word, bits, 0)?
+            let is_same = body.value(.SGreaterThanEqual, bool_ty, &[signed.number, zero.number])?
+            return Some(body.value(.LogicalAnd, bool_ty, &[holds.number, is_same.number])?)
+        },
+        .Float(given), .Int(wanted) => {
+            let (value:, float:) = widened(body, given, value)?
+            let word = float_ty(&mut body.module, float)?
+            let size = float_bits(float)
+            let value = body.function(TRUNC, word, &[value])?
+            let (least:, end:) = if wanted.is_signed() {
+                let last = power(float, wanted.bits() - 1)
+                (least: last | 1_u64 << (size - 1), end: last)
+            } else {
+                (least: 0_u64, end: power(float, wanted.bits()))
+            }
+            let least = number(body, word, size, least)?
+            let end = number(body, word, size, end)?
+            let is_least = body.value(
+                .FOrdGreaterThanEqual,
+                bool_ty,
+                &[value.number, least.number],
+            )?
+            let is_before = body.value(.FOrdLessThan, bool_ty, &[value.number, end.number])?
+            return Some(body.value(.LogicalAnd, bool_ty, &[is_least.number, is_before.number])?)
+        },
+        .Float(given), .Float(wanted) => {
+            if float_bits(wanted) > float_bits(given) {
+                return None
+            }
+            return Some(is_rounded(body, given, wanted, value)?)
+        },
+        .Int(given), .Float(.F16) => {
+            let word = float_ty(&mut body.module, .F32)?
+            let op = if given.is_signed() { Op.ConvertSToF } else { Op.ConvertUToF }
+            let value = body.value(op, word, &[value.number])?
+            return Some(is_rounded(body, .F32, .F16, value)?)
+        },
+        _, _ => return None,
+    }
+}
+
+/// `value` as a float whose least and largest numbers are beyond those of each integer.
+fn widened(
+    body: &mut Body,
+    ty: FloatType,
+    value: Word,
+) -> Result<(value: Word, float: FloatType), ShaderError> {
+    if ty != .F16 {
+        return (value:, float: ty)
+    }
+    let word = float_ty(&mut body.module, .F32)?
+    return (value: body.value(.FConvert, word, &[value.number])?, float: FloatType.F32)
+}
+
+/// Whether `value`, a `from`, does not round to what is infinite in the narrower type `to`, or is so already.
+fn is_rounded(
+    body: &mut Body,
+    from: FloatType,
+    to: FloatType,
+    value: Word,
+) -> Result<Word, ShaderError> {
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let word = float_ty(&mut body.module, from)?
+    let bits = float_bits(from)
+    // From halfway between the largest number and the power of 2 after it.
+    let limit = match to {
+        .F16 => if from == .F64 { f64_bits(65_520.0) } else { u64.from(f32_bits(65_520.0)) },
+        _ => 0x47ef_ffff_f000_0000_u64,
+    }
+    let limit = number(body, word, bits, limit)?
+    let infinite = number(body, word, bits, power(from, if from == .F64 { 1024 } else { 128 }))?
+    let size = body.function(F_ABS, word, &[value])?
+    let is_past = body.value(.FOrdGreaterThanEqual, bool_ty, &[size.number, limit.number])?
+    let has_end = body.value(.FOrdLessThan, bool_ty, &[size.number, infinite.number])?
+    let both = body.value(.LogicalAnd, bool_ty, &[is_past.number, has_end.number])?
+    return body.value(.LogicalNot, bool_ty, &[both.number])?
+}
+
+/// The bits of 2 to the power `of` as an `f32` or an `f64`, and those of what is infinite one after the last of them.
+fn power(ty: FloatType, of: u64) -> u64 {
+    match ty {
+        .F64 => (1023 + of) << 52,
+        _ => (127 + of) << 23,
+    }
+}
+
+/// Has the shader tell where `holds`, what a `test_assert` is given, does not hold.
+pub fn asserted(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    holds: Word,
+) -> Result<(), ShaderError> {
+    if !is_on(body) {
+        return
+    }
+    let check = check_number(body, frame, at, PanicKind.Assertion.what())?
+    let zero = body.u32_of(0)?
+    tell(body, &[check, holds, zero, zero])?
+}
+
+/// `value` where `holds`, and otherwise `instead`, both of the type `ty`, after what failed at `at` is told.
+fn told(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    kind: PanicKind,
+    holds: Word,
+    ty: Word,
+    value: Word,
+    instead: Word,
+) -> Result<Word, ShaderError> {
+    let check = check_number(body, frame, at, kind.what())?
+    let zero = body.u32_of(0)?
+    tell(body, &[check, holds, zero, zero])?
+    return body.value(.Select, ty, &[holds.number, value.number, instead.number])?
+}
+
+/// Whether what is written now is checked.
+fn is_on(body: &Body) -> bool {
+    body.checks is Some(_) && body.at is Some(_)
+}
+
+fn checks_of(body: &Body) -> &Checks {
+    if &body.checks is Some(checks) { checks } else { panic("something is checked") }
+}
+
+/// The number that `expr` is written as, its low bits alone.
+fn literal(body: &Body, frame: &Frame, expr: ExprId) -> Option<u64> {
+    let .Literal(value) = frame.hir.tables.exprs[expr] else { return None }
+    let .Int(bits:, ty:) = body.program.types.values[value] else { return None }
+    return Some(if ty.bits() == 64 { bits } else { bits & (1 << ty.bits()) - 1 })
+}
+
+/// The number of the check at `at`, which says `what` where it fails.
+fn check_number<T: Show>(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    what: T,
+) -> Result<Word, ShaderError> {
+    let program = body.program
+    let place = place_in(program, frame.def, frame.hir.tables.nodes[at])
+    let text = String.from(program.heap, "${place}: ${what}")?
+    let checks = body.checks.as_mut() else { panic("something is checked") }
+    let nth = checks.said.texts.intern(text.as_str())?.index()
+    return body.u32_of(u32.from(nth))?
+}
+
+/// Calls the library's function that is given a check's number, whether it holds and two numbers to show.
+fn tell(body: &mut Body, args: &[Word]) -> Result<(), ShaderError> {
+    let def = checks_of(body).told.check
+    ask(body, def, args)?.drop()
+}
+
+/// Calls `def`, one of the library's two functions, in which nothing is checked.
+fn ask(body: &mut Body, def: DefId, args: &[Word]) -> Result<Option<Word>, ShaderError> {
+    let checks = replace(&mut body.checks, None) else { panic("something is checked") }
+    mut places = Vec.from(body.program.heap, [checks.state, Place.Value(checks.shader)])?
+    for arg in args {
+        places.push(.Value(*arg))?
+    }
+    let of = body_of(body.program, def)
+    let value = call_with(body, def, &places, of.tables.tys[of.root])?
+    body.checks = Some(checks.move())
+    return value
+}
+
+fn u64_ty(body: &mut Body) -> Result<Word, OutOfMemory> {
+    let width = BitWidth.new(64) else { unreachable() }
+    return int_ty(&mut body.module, .Bits(signedness: .Unsigned, width:))?
+}

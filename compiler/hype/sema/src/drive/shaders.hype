@@ -3,6 +3,7 @@
 use check.definition.check_body
 use check.started.{ComputeMark, compute_mark}
 use check.uniformity.hold_uniform
+use collections.interner.StrInterner
 use drive.instantiate.{check_own, declare_own, instantiate, signature_with}
 use hir.Hir
 use program.Program
@@ -29,8 +30,19 @@ export struct Started {
     export group: Array<u32, 3>,
 }
 
+/// The functions of the library that a shader which is built for tests calls where it checks something.
+@derive(Copy)
+export struct CheckFns {
+    /// Of anything but an address.
+    export check: DefId,
+    /// Of an item behind an address, which it gives the place of.
+    export address: DefId,
+}
+
 export struct Shaders {
     export started: Vec<Started>,
+    /// Those that are called, where the shaders are built for tests and the library has them.
+    export checks: Option<CheckFns>,
     /// What each call that one of `started` leads to runs, by what is written: the impl's function for a trait's, and for one
     /// with parameters the function whose body is checked for its arguments.
     called: Map<Instance, DefId>,
@@ -75,8 +87,18 @@ impl Shaders {
         // A set has them in no order that the next run keeps.
         started.as_mut_slice().sort_by_key(|of| of.args.index())
         started.as_mut_slice().sort_by_key(|of| of.def.index())
-        mut shaders = Shaders(started: Vec.new(program.heap), called: Map.new(program.heap))
+        let checks = check_fns(program)
+        mut shaders = Shaders(
+            started: Vec.new(program.heap),
+            checks:,
+            called: Map.new(program.heap),
+        )
         mut open = Vec<DefId>.new(program.heap)
+        if checks is Some(CheckFns(check:, address:)) && !started.is_empty() {
+            for def in &[check, address] {
+                open.push(runs_of(program, Instance(def: *def, args: NO_ARGS))?)?
+            }
+        }
         for of in &started {
             let mark = compute_mark(program, of.def)?
             let ComputeMark(group:, ..) = (mark else { panic("one that is named is marked") })
@@ -131,6 +153,15 @@ impl Shaders {
     }
 }
 
+fn check_fns(program: &Program) -> Option<CheckFns> {
+    if program.builds != Some(.Test) {
+        return None
+    }
+    return Some(
+        CheckFns(check: program.lang.get(.GpuCheck)?, address: program.lang.get(.GpuCheckAddress)?),
+    )
+}
+
 /// The function whose body `of` runs.
 fn runs_of(program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
     // One of a package that is known to be right is not checked before something asks.
@@ -155,12 +186,15 @@ fn runs_of(program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
     return own
 }
 
-/// Keeps what the shader `started` is, which the program refers to: `words` for Vulkan, or the text `metal` for a Mac.
+/// Keeps what the shader `started` is, which the program refers to: `words` for Vulkan, or the text `metal` for a Mac, what each of
+/// its checks says and how many bytes the largest item has that it looks for behind an address.
 export fn keep_shader(
     program: &mut Program,
     started: Started,
     words: &[u32],
     metal: &Str,
+    checks: &StrInterner,
+    item_size_max: u32,
 ) -> Result<(), Stopped> {
     let def = program.lang.get(.GpuShaderForms) else {
         panic("the value of a shader is of the library that has its forms")
@@ -179,6 +213,16 @@ export fn keep_shader(
     for nth in 0_usize..3 {
         forms.put(sides + u64.from(nth) * 4, 4, u64.from(started.group[nth]))
     }
+    let texts = program.data.push_interned(
+        program.heap,
+        &mut program.types,
+        &mut program.symbols,
+        checks,
+    )?
+    let at = field_slot(program, ty, 3).offset
+    forms.reference(at, .Global(texts))?
+    forms.len(at, u64.from(checks.len()))
+    forms.put(field_slot(program, ty, 4).offset, 4, u64.from(item_size_max))
     program.data.push_shader(started.of, ty, &forms)?
 }
 

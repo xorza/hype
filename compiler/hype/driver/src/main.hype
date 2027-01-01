@@ -5,6 +5,7 @@ use add_run.add
 use args.args.Args
 use cache_run.cache
 use checked_packages.{CheckedPackages, ReadPackages}
+use collections.id.Id
 use collections.table.Table
 use command
 use command.{Command, Dump, text}
@@ -211,7 +212,8 @@ fn check{Loading, Metrics, Terminal, Threads}(
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move())?,
     }
-    let packages = ReadPackages.read(heap, &mut graph, target, None, made) catch error {
+    let builds = if dump is Some(dump) { dump.builds() } else { None }
+    let packages = ReadPackages.read(heap, &mut graph, target, builds, made) catch error {
         return not_read(heap, error.move())?
     }
     if made.is_right(&packages.keys)? {
@@ -232,8 +234,9 @@ fn check{Loading, Metrics, Terminal, Threads}(
         made.keep_right(&packages.keys)?
     }
     mut CheckedPackages(session:, roots:, ..) = packages.move()
-    if dump is Some(.Spirv | .Metal) {
-        if dump_shaders(&mut session.program, dump == Some(.Metal), &mut form) is Err(error) {
+    if dump is Some(.Spirv | .Metal | .SpirvTest | .MetalTest) {
+        let for_metal = dump is Some(.Metal | .MetalTest)
+        if dump_shaders(&mut session.program, for_metal, &mut form) is Err(error) {
             mut told = String.new(heap)
             error.render(heap, &session.program, page{Terminal}(), &mut told)?
             tell{Out}(&told)
@@ -287,7 +290,15 @@ fn dump_shaders(
         let before = if for_metal { "// " } else { "" }
         let path = def_path(program, started.of.def)
         form.append("${before}${path}${args_text(program, started.of.args)}\n")?
-        if for_metal { write_metal(program.heap, &code, form)? } else { dump(&code.words, form)? }
+        if for_metal {
+            write_metal(program.heap, &code, form)?
+        } else {
+            dump(&code.words, form)?
+        }
+        let texts = &code.checks.texts
+        for nth in 0..texts.len() {
+            form.append("${before}check ${nth}: ${&texts[Id.new(nth)]}\n")?
+        }
     }
 }
 

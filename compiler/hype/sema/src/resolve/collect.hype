@@ -413,10 +413,13 @@ impl Collector {
                     self.program.report(error)?.drop()
                     return
                 }
+                // A shader runs one that is so by its shape.
+                let shapes = &self.program.lang_shapes
+                let for_gpu = kind == .Fn && shapes.function(lang).kind.stage == .Gpu
                 match self.program.sources.ast(file).node(item) {
                     .Fn(stage: .Comptime, ..) =>
                         self.program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop(),
-                    .Fn(stage: .Gpu, ..) =>
+                    .Fn(stage: .Gpu, ..) if !for_gpu =>
                         self.program.report(.Gpu(.FnForm(why: .Started, at:)))?.drop(),
                     _ => { },
                 }

@@ -201,6 +201,11 @@ impl StrInterner {
         StrInterner(text: String.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
     }
 
+    /// How many texts there are.
+    export fn len(self: &Self) -> usize {
+        self.runs.len()
+    }
+
     /// The id of `text`, where it is interned.
     export fn find(self: &Self, text: &Str) -> Option<Id<Str>> {
         return self.find_hashed(hash_of(text), text)

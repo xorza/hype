@@ -6,7 +6,7 @@ use data.{Address, GpuValue}
 use device.{Device, ROOT_SIZE_MAX}
 use driver.{CommandsHandle, RecorderHandles}
 use gpu_error.GpuError
-use memory.{BUFFER_SIZE_MAX, BufferPlace}
+use memory.{BUFFER_SIZE_MAX, BufferPlace, Place}
 
 /// How much memory a recorder has at first, and keeps.
 comptime ROOM = 262_144_u64
@@ -52,6 +52,11 @@ impl Recorder {
         return Some(room.place)
     }
 
+    /// Of what is not given back.
+    pub fn kept_room(self: &Self) -> Option<Place> {
+        return self.rooms.first().map(|room| room.place.place)
+    }
+
     /// Memory for `size` bytes from a multiple of `align` on that the program writes, there until the commands are done.
     fn room(
         self: &mut Self,
@@ -67,8 +72,10 @@ impl Recorder {
             self.add_room(device, max(size, ROOM))?
             start = 0
         }
+        let place = self.rooms[self.rooms.len() - 1].place.further(start)
+        device.know(place, size)?
         self.used = start + size
-        return self.rooms[self.rooms.len() - 1].place.further(start)
+        return place
     }
 
     fn add_room(self: &mut Self, device: &Device, size: u64) -> Result<(), GpuError> {

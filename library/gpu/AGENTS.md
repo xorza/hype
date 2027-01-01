@@ -44,10 +44,25 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
 - **A `GpuAtomic` has the operations of `core`'s `Atomic` under their names**, each relaxed, which is all that Metal has, and `add` wraps.
 - **A shader that takes what the device lacks is a panic as its pipeline is made**, by the capabilities that its SPIR-V starts with, as a driver need not tell of it.
-- **What is set of a shader goes into its pipeline as 16 words**, given to each, as a driver passes over a number that the shader does not have. It costs [what a number in the code does](../../docs/research/2027-01-01-gpu-fn-measured.md#what-is-set-as-the-pipeline-is-made).
+- **What is set of a shader goes into its pipeline as 16 words**, with 3 after them for [its checks](#checks), all given to each, as a driver passes over a number that the shader does not have. It costs [what a number in the code does](../../docs/research/2027-01-01-gpu-fn-measured.md#what-is-set-as-the-pipeline-is-made).
 - **A device answers all that a `Subgroup` asks, or it is not opened**, though Vulkan promises none of it: [the profile of 2022](https://docs.vulkan.org/spec/latest/appendices/roadmap.html) has them all, and a feature to ask for would be one that nobody lacks.
 - **y goes up in what a vertex shader gives**, as in Metal and WebGPU, by a viewport from the bottom up.
-- **`tests/numbers.py` holds it to what the GPU gives back**, with the validation of each system: `numbers` is a program with no window that computes, copies and draws, and compares numbers and pixels. The GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer. On ARM CI runs it without rays: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64. No machine of CI has Metal 4, so on a Mac it is run by hand.
+- **`tests/numbers.py` holds it to what the GPU gives back**, with the validation of each system: `numbers` is a program with no window that computes, copies and draws, and compares numbers and pixels, and each test of `checked` has a shader that does what it may not. The GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer. On ARM CI runs it without rays: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64. No machine of CI has Metal 4, so on a Mac it is run by hand.
+
+## Checks
+
+What a shader checks [as tests run](../../docs/DESIGN.md#functions-for-the-gpu) is written by the compiler, which calls the two `gpu fn`s of `gpu_checks.hype` for each.
+
+- **An address is held to the buffer that it leads to**: `checks.hype` knows where each `Buffer` and each `give` lies, and the item has to be in the same one as the address it is counted from. So a buffer that is gone is found, and one that lies next to it in a block of 64 MiB, which no driver's tool tells apart.
+  - Cost: an address that leads into the middle of a buffer is held to all of it.
+- **The first check that fails is told of**, by one record that the first thread to swap its first word writes. The program looks at it in `Gpu.wait`, in the next `Gpu.submit` and as the device closes.
+- **The thread goes on in a place that is there**: in spare memory behind an address, at the first item of an array or a `Group`, and with a number that has a result. One that ended would leave its group waiting at a barrier, which is not defined.
+  - Refused: a read that gives 0 and a write that is left out, as each use of a place would stand in a branch of its own.
+  - Cost: a loop may then never end, and the driver ends the device. The record is looked at then too, though Vulkan does not promise what it holds.
+- **Where the record lies is a constant of the pipeline**, and no part of the root, which a program may fill to its last byte.
+- **Each submission of a test waits for the one before.** So what is known changes while nothing reads it, and a buffer that was let go of is gone for what is submitted after it each time, and not by luck.
+  - Cost: what goes wrong only where two submissions overlap shows in no test.
+- **A program that shows its bug only as it runs has the driver's tools**: `gpuav_enable` and `gpuav_buffer_address_oob` of Khronos' [validation layer](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/gpu_validation.md), and Metal's [Shader Validation](https://developer.apple.com/documentation/xcode/validating-your-apps-metal-shader-usage).
 
 ## Swapchain
 

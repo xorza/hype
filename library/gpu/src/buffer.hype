@@ -44,6 +44,10 @@ impl<T: GpuValue> Buffer<T> {
             device.forget()
             fail error
         }
+        device.know(place, u64.from(len * item)) catch error {
+            device.retire(.Buffer(place.place))
+            fail GpuError.from(error)
+        }
         return Buffer(device:, place:, memory:, label:, len:)
     }
 

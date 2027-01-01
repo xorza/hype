@@ -1,5 +1,6 @@
 //! A device of the machine, and what all that is made of it shares.
 
+use checks.{Checks, OWN_FIXED, Room, record_size}
 use core.marker.{Send, Sync}
 use core.mem
 use core.sync.{Atomic, Mutex}
@@ -13,6 +14,7 @@ use gpu_feature.GpuFeature
 use memory.{BlockSize, BufferPlace, Kind, Memory, Place, Pools, size_aligned}
 use recorder.Recorder
 use sampler.SamplerOptions
+use shader.ShaderForms
 use system
 use table.{Places, TEXTURES_MAX}
 use texture.{Texture, TextureParts}
@@ -31,6 +33,8 @@ export struct Device {
     // Where one is taken while another is held, it is in this order.
     queue: Mutex<Queue>,
     prelude: Mutex<Option<Prelude>>,
+    /// Of use as tests run, and empty elsewhere.
+    checks: Mutex<Checks>,
     tickets: Mutex<Tickets<Garbage>>,
     /// Those that no commands use, empty.
     recorders: Mutex<Vec<Recorder>>,
@@ -92,23 +96,84 @@ impl Device {
     }
 
     pub fn open(heap: Heap) -> Result<Device, GpuError> {
-        return Device(
+        let device = Device(
             heap:,
             driver: system.open(heap)?,
             queue: Mutex.new(Queue(submitted: 0, failure: None)),
             prelude: Mutex.new(None),
+            checks: Mutex.new(Checks.new(heap)),
             tickets: Mutex.new(Tickets.new(heap)),
             recorders: Mutex.new(Vec.new(heap)),
             places: Mutex.new(Places.new(heap)),
             memory: Mutex.new(Pools.new(heap)),
             frames: Atomic.new(0),
         )
+        comptime if test {
+            let place = device.take_buffer(record_size(), .Upload) catch error {
+                device.move().end()
+                fail error
+            }
+            device.checks.lock(|checks| checks.start(place))
+        }
+        return device.move()
+    }
+
+    /// The constants that a shader of these `forms` is compiled with for what it checks.
+    pub fn fixed_of_checks(
+        self: &Self,
+        forms: &ShaderForms,
+    ) -> Result<Array<u32, OWN_FIXED>, OutOfMemory> {
+        comptime if test {
+            if !forms.checks.is_empty() {
+                return self.checks.lock(|checks| checks.add(forms))?
+            }
+        }
+        return Array.filled(0)
+    }
+
+    /// Has the shaders of tests take the `size` bytes from `place` on for there, until its memory is given back.
+    pub fn know(self: &Self, place: BufferPlace, size: u64) -> Result<(), OutOfMemory> {
+        comptime if test {
+            self.checks.lock(|checks| checks.know(place, size))?
+        }
+    }
+
+    /// Looks at what the shaders that are done found wrong, and has those that are submitted next know what is there now. Nobody
+    /// submits meanwhile.
+    fn check_before(self: &Self, submitted: u64) -> Result<(), GpuError> {
+        let waited = if submitted > 0 { self.driver.wait(submitted) } else { Ok(()) }
+        self.checks.lock(|checks| checks.look())
+        waited?
+        self.collect()?
+        let (needed:, rooms:) = self.checks.lock(
+            |checks| (needed: checks.needed(), rooms: checks.rooms),
+        )
+        let ranges = self.grown(rooms.ranges, needed.ranges)?
+        self.checks.lock(move |checks| checks.rooms.ranges = Some(ranges))
+        let spare = self.grown(rooms.spare, needed.spare)?
+        self.checks.lock(move |checks| {
+            checks.rooms.spare = Some(spare)
+            checks.write_known()
+        })
+    }
+
+    /// As `room`, or a larger one in its place.
+    fn grown(self: &Self, room: Option<Room>, size: u64) -> Result<Room, GpuError> {
+        if room is Some(room) && room.size >= size {
+            return room
+        }
+        let size = size * 2
+        let (place:, block:) = self.try_memory(.Buffers(.Upload), size)?
+        if room is Some(room) {
+            unsafe { self.free_memory(room.place.place) }
+        }
+        return Room(place: BufferPlace.of(place, &block), size:)
     }
 
     /// Ends it, once the GPU is done with all it was asked.
     pub fn end(self: Self) {
         // A device that was lost is done with everything.
-        self.driver.wait_idle().drop()
+        self.wait_idle().drop()
         let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
         unsafe {
             if prelude.move() is Some(Prelude(recorder:, ticket:)) {
@@ -185,8 +250,7 @@ impl Device {
     /// Memory for a buffer of `size` bytes.
     pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result<BufferPlace, GpuError> {
         let (place:, block:) = self.take_memory(.Buffers(memory), size)?
-        let BlockHandles(buffer:, address:, mapped:, ..) = block
-        return BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset())
+        return BufferPlace.of(place, &block)
     }
 
     /// Finds a place for `image`, which is there from then on.
@@ -281,6 +345,9 @@ impl Device {
     }
 
     unsafe fn free_memory(self: &Self, place: Place) {
+        comptime if test {
+            self.checks.lock(|checks| checks.forget(place))
+        }
         if self.memory.lock(|pools| pools.give_back(place)) is Some(block) {
             unsafe { self.driver.end_block(&block) }
         }
@@ -339,7 +406,13 @@ impl Device {
 
     pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
         // Nobody may submit meanwhile.
-        self.queue.lock(|_queue| self.driver.wait_idle())?
+        self.queue.lock(|_queue| {
+            let waited = self.driver.wait_idle()
+            comptime if test {
+                self.checks.lock(|checks| checks.look())
+            }
+            waited?
+        })?
     }
 
     /// Has `commands` run, by their ticket, after what has to run before them, and gives the number that this has.
@@ -357,6 +430,9 @@ impl Device {
         return self.queue.lock(|queue| {
             if queue.failure is Some(error) {
                 fail error
+            }
+            comptime if test {
+                self.check_before(queue.submitted)?
             }
             // What was made until now is ready before what may use it.
             let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
@@ -457,6 +533,11 @@ impl Device {
             }
             while recorder.take_room(false) is Some(room) {
                 self.free_memory(room.place)
+            }
+            comptime if test {
+                if recorder.kept_room() is Some(place) {
+                    self.checks.lock(|checks| checks.forget(place))
+                }
             }
         }
         let left = self.recorders.lock(move |recorders| {

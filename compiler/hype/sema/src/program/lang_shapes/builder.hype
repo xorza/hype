@@ -203,6 +203,21 @@ impl ShapeBuilder {
         self.begin_generic(item, name, &[], "", params, ret)?
     }
 
+    /// The same that a GPU runs.
+    fn begin_gpu_fn(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        params: &[StatedParam],
+        ret: LangTy,
+    ) -> Result<(), OutOfMemory> {
+        self.begin(item, .Fn, name, name)?
+        let own = self.push_names(&[])?
+        let params = self.push_params(params)?
+        let shape = self.push_fn(name, ON_GPU, own, 0, "", params, ret)?
+        self.last().function = Some(shape)
+    }
+
     /// One with the generic parameters `names`, declared as `generics`.
     fn begin_generic(
         self: &mut Self,
@@ -758,10 +773,14 @@ impl ShapeBuilder {
         // What a pipeline is made of, which the compiler fills.
         let words = self.reference(.Shared, .Slice(side))?
         let text = self.reference(.Shared, .StrTy)?
+        let texts = LangTy.Slice(self.shapes.tys.push(text)?)
+        let texts = self.reference(.Shared, texts)?
         let forms = [
             self.field("spirv", words)?,
             self.field("metal", text)?,
             self.field("group", sides)?,
+            self.field("checks", texts)?,
+            self.field("item_size_max", .Int(U32))?,
         ]
         self.structure(.GpuShaderForms, "gpu_shader_forms", "ShaderForms", &[], &forms)?
         let forms = self.reference(.Shared, .Item(.GpuShaderForms))?
@@ -773,6 +792,40 @@ impl ShapeBuilder {
             "ComputeShader",
             &["R", "F"],
             &shader,
+        )?
+        // What a shader calls that is built for tests: where `holds` is not so, and for an address.
+        let checks = LangTy.Named(self.shapes.names.intern("GpuChecks")?)
+        let checks = stated("checks", self.reference(.Mutable, checks)?)
+        let (shader:, check:) = (
+            shader: stated("shader", .Int(U32)),
+            check: stated("check", .Int(U32)),
+        )
+        self.begin_gpu_fn(
+            .GpuCheck,
+            "gpu_check",
+            &[
+                checks,
+                shader,
+                check,
+                stated("holds", .Bool),
+                stated("a", .Int(U32)),
+                stated("b", .Int(U32)),
+            ],
+            .Unit,
+        )?
+        self.begin_gpu_fn(
+            .GpuCheckAddress,
+            "gpu_check_address",
+            &[
+                checks,
+                shader,
+                check,
+                stated("gone", .Int(U32)),
+                stated("start", .Int(U64)),
+                stated("index", .Int(U32)),
+                stated("size", .Int(U32)),
+            ],
+            .Int(U64),
         )?
     }
 }

@@ -22,3 +22,12 @@ struct Compute { group: Array<u32, 2> }
 src/main.hype:19:8: error: `@lang(gpu_compute_shader)` marks an item of another shape: `ComputeShader<R, F>` is a struct with the fields `forms: &ShaderForms` and `fixed: Array<u32, 16>`
 struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 8> }
        ^^^^^^^^^^^^^
+src/main.hype:22:8: error: `@lang(gpu_check)` marks an item of another shape: `gpu_check` is the function `gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32)`
+gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }
+       ^^^^^^^^^
+src/main.hype:22:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }
+       ^^^^^^^^^
+src/main.hype:24:4: error: `@lang(gpu_check_address)` marks an item of another shape: `gpu_check_address` is the function `gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64`
+fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64 {
+   ^^^^^^^^^^^^^^^^^

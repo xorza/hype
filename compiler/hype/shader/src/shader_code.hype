@@ -1,5 +1,7 @@
 //! What a shader is written as.
 
+use collections.interner.StrInterner
+
 /// A shader in SPIR-V, and what Metal has for each `@instruction` in it.
 export struct ShaderCode {
     export words: Vec<u32>,
@@ -9,6 +11,21 @@ export struct ShaderCode {
     said: Map<usize, Said>,
     texts: String,
     args: Vec<u32>,
+    export checks: ShaderChecks,
+}
+
+/// What a shader checks that is built for tests.
+export struct ShaderChecks {
+    /// What each check says that fails, by its number: with its place, and `{0}` and `{1}` for two numbers that it gives.
+    export texts: StrInterner,
+    /// How many bytes the largest item has that is looked for behind an address.
+    export item_size_max: u32,
+}
+
+impl ShaderChecks {
+    pub fn new(heap: Heap) -> ShaderChecks {
+        ShaderChecks(texts: StrInterner.new(heap), item_size_max: 0)
+    }
 }
 
 /// Which of the texts Metal has for an instruction, and of the values which it is given.
@@ -23,6 +40,7 @@ impl ShaderCode {
             said: Map.new(heap),
             texts: String.new(heap),
             args: Vec.new(heap),
+            checks: ShaderChecks.new(heap),
         )
     }
 

@@ -5,6 +5,7 @@
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include <stdbool.h>
 
 // The shape of an item that the library declares for the compiler, a lang item or an intrinsic, is
 // the item written in Hype, which the parser reads. Two names in it are looked at anew: a field
@@ -12,6 +13,8 @@
 // struct of its own with no parameters.
 typedef struct {
     NodeKind kind;
+    // Whether it is a `gpu fn`.
+    bool on_gpu;
     Text name;
 } ShapeHead;
 // What `text` declares, by its first words alone.

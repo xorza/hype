@@ -1,0 +1,307 @@
+//! What a shader that is built for tests checks, on a GPU.
+
+use core.panic.test_assert
+use gpu.buffer.{Buffer, BufferOptions}
+use gpu.commands.Commands
+use gpu.compute_pipeline.ComputePipeline
+use gpu.compute_shader.{Compute, ComputeShader}
+use gpu.data.{Address, GpuData}
+use gpu.device.Device
+use gpu.fixed.{Fixed, GpuFixed}
+use gpu.gpu.Gpu
+use gpu.gpu_atomic.GpuAtomic
+use gpu.gpu_error.GpuError
+use gpu.group.Group
+use gpu.read.Read
+use gpu.thread.Thread
+
+@derive(Copy, GpuData)
+struct Root {
+    from: Read<u32>,
+    to: Address<u32>,
+    at: u32,
+    by: u32,
+    signed: i32,
+    float: f32,
+    counts: Address<GpuAtomic<u32>>,
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn copies(root: Root) {
+    root.to[root.by] = root.from[root.at]
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn in_array(root: Root) {
+    let all = [5_u32, 6, 7]
+    root.to[0] = all[root.at]
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn in_group(root: Root, shared: Group<u32, 4>) {
+    shared[root.at] = 9
+    root.to[0] = shared[root.at]
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn divides(root: Root) {
+    root.to[0] = root.at / root.by
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn divides_signed(root: Root) {
+    root.to[0] = u32.wrapping_from(root.signed % -i32.from(root.by))
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn shifts(root: Root) {
+    root.to[0] = 1 << root.at
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn converts(root: Root) {
+    root.to[0] = u32.from(root.signed)
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn converts_float(root: Root) {
+    root.to[0] = u32.from(root.float)
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn asserts(root: Root) {
+    test_assert(root.at < 3)
+    root.to[0] = root.at
+}
+
+/// Each thread of a group comes to the barrier, also the one that is told of.
+@Compute(group: [5, 1, 1])
+gpu fn waits(root: Root, thread: Thread, shared: Group<u32, 5>) {
+    shared[thread.nth_in_group] = root.from[root.at + thread.nth_in_group]
+    thread.wait()
+    root.to[thread.nth_in_group] = shared[4 - thread.nth_in_group]
+}
+
+/// All of them at once, of which one is told of.
+@Compute(group: [64, 1, 1])
+gpu fn crowd(root: Root, thread: Thread) {
+    root.counts[root.at].add(root.from[0] + thread.nth_in_group).drop()
+}
+
+@derive(Copy, GpuFixed)
+struct By { number: u32, is_less: bool }
+
+@Compute(group: [1, 1, 1])
+gpu fn fixed(root: Root, by: Fixed<By>) {
+    let by = by.value
+    root.to[0] = if by.is_less { by.number - root.from[root.at] } else { by.number }
+}
+
+/// Runs `shader` once, with four numbers to read and four to write, and gives those.
+fn run{Gpu}(
+    heap: Heap,
+    shader: ComputeShader<Root>,
+    change: fn(&mut Root),
+) -> Result<Array<u32, 4>, GpuError> {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    return run_on(&device, shader, change.move())?
+}
+
+fn run_on{Gpu}(
+    device: &Device,
+    shader: ComputeShader<Root>,
+    change: fn(&mut Root),
+) -> Result<Array<u32, 4>, GpuError> {
+    let pipeline = ComputePipeline.new(device, shader)?
+    mut from = Buffer<u32>.new(device, BufferOptions(label: "from", len: 4, memory: .Upload))?
+    from.write(0, &[10, 11, 12, 13])
+    // What is beside them is there as well, and not theirs.
+    mut beside = Buffer<u32>.new(device, BufferOptions(label: "beside", len: 64, memory: .Upload))?
+    beside.write(0, &[77])
+    let to = Buffer<u32>.new(device, BufferOptions(label: "to", len: 4, memory: .Readback))?
+    mut root = Root(
+        from: from.address().read_only(),
+        to: to.address(),
+        at: 0,
+        by: 0,
+        signed: 0,
+        float: 0.0,
+        counts: Address(number: to.address().number),
+    )
+    change(&mut root)
+    mut commands = Commands.new(device)?
+    commands.dispatch(&pipeline, &root, [1, 1, 1])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+    mut all = Array<u32, 4>.filled(0)
+    to.read(0, &mut all)
+    return all
+}
+
+test "what is inside is no fault" fn{Gpu}(heap: Heap) {
+    let all = run(heap, copies, |root| { root.at = 3 })?
+    assert(all[0] == 13)
+}
+
+test "an index past the end of a buffer" fn{Gpu}(heap: Heap) {
+    run(heap, copies, |root| { root.at = 4 })?.drop()
+}
+
+test "an index far past it" fn{Gpu}(heap: Heap) {
+    run(heap, copies, |root| { root.at = 0xffff_ffff })?.drop()
+}
+
+test "an index past the end of what is written" fn{Gpu}(heap: Heap) {
+    run(heap, copies, |root| { root.by = 4 })?.drop()
+}
+
+test "an address of nothing" fn{Gpu}(heap: Heap) {
+    run(heap, copies, |root| { root.from = Read(number: 0) })?.drop()
+}
+
+test "an index past the end of an array" fn{Gpu}(heap: Heap) {
+    run(heap, in_array, |root| { root.at = 3 })?.drop()
+}
+
+test "an index past the end of a group" fn{Gpu}(heap: Heap) {
+    run(heap, in_group, |root| { root.at = 4 })?.drop()
+}
+
+test "a division by zero" fn{Gpu}(heap: Heap) {
+    run(heap, divides, |root| { root.at = 1 })?.drop()
+}
+
+test "a remainder of the least number by -1" fn{Gpu}(heap: Heap) {
+    run(heap, divides_signed, |root| {
+        root.signed = -2147483648
+        root.by = 1
+    })?.drop()
+}
+
+test "a shift by all bits" fn{Gpu}(heap: Heap) {
+    run(heap, shifts, |root| { root.at = 32 })?.drop()
+}
+
+test "a number below 0 for a `u32`" fn{Gpu}(heap: Heap) {
+    run(heap, converts, |root| { root.signed = -1 })?.drop()
+}
+
+test "a float too large for a `u32`" fn{Gpu}(heap: Heap) {
+    run(heap, converts_float, |root| { root.float = 4294967296.0 })?.drop()
+}
+
+test "a float that fits, without its fraction" fn{Gpu}(heap: Heap) {
+    let all = run(heap, converts_float, |root| { root.float = 3.9 })?
+    assert(all[0] == 3)
+}
+
+test "what a shader counts on" fn{Gpu}(heap: Heap) {
+    run(heap, asserts, |root| { root.at = 3 })?.drop()
+}
+
+test "one thread of five past the end, and all come to the barrier" fn{Gpu}(heap: Heap) {
+    run(heap, waits, |root| { root.at = 0 })?.drop()
+}
+
+fn let_go{Gpu}(device: &Device) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(device, copies)?
+    let to = Buffer<u32>.new(device, BufferOptions(label: "to", len: 4))?
+    let gone = Buffer<u32>.new(device, BufferOptions(label: "gone", len: 4))?
+    let from = gone.address().read_only()
+    gone.drop()
+    mut commands = Commands.new(device)?
+    let root = Root(
+        from:,
+        to: to.address(),
+        at: 0,
+        by: 0,
+        signed: 0,
+        float: 0.0,
+        counts: Address(number: to.address().number),
+    )
+    commands.dispatch(&pipeline, &root, [1, 1, 1])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+}
+
+test "64 threads that are wrong at once" fn{Gpu}(heap: Heap) {
+    run(heap, crowd, |root| { root.at = 5 })?.drop()
+}
+
+test "a buffer that was let go of" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    let_go(&device)?
+}
+
+fn give{Gpu}(device: &Device) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(device, copies)?
+    let to = Buffer<u32>.new(device, BufferOptions(label: "to", len: 4, memory: .Readback))?
+    for at in 0_u32..3 {
+        mut commands = Commands.new(device)?
+        let from = commands.give(&[20_u32, 21, 22]).read_only()
+        let root = Root(
+            from:,
+            to: to.address(),
+            at:,
+            by: at,
+            signed: 0,
+            float: 0.0,
+            counts: Address(number: to.address().number),
+        )
+        commands.dispatch(&pipeline, &root, [1, 1, 1])
+        Gpu.submit(commands.move())?
+        if at == 2 {
+            Gpu.wait(device)?
+            mut all = Array<u32, 3>.filled(0)
+            to.read(0, &mut all)
+            assert(all == [20, 21, 22])
+        }
+    }
+    Gpu.wait(device)?
+}
+
+test "what is given to the commands is there for them, as long as it is" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    give(&device)?
+}
+
+/// Two shaders on one device, and nobody waits for the second, which is told of as the device closes.
+fn two{Gpu}(device: &Device) -> Result<(), GpuError> {
+    let first = ComputePipeline.new(device, asserts)?
+    let again = ComputePipeline.new(device, asserts)?
+    let second = ComputePipeline.new(device, fixed.fixed(By(number: 100, is_less: true)))?
+    mut from = Buffer<u32>.new(device, BufferOptions(label: "from", len: 1, memory: .Upload))?
+    from.write(0, &[58])
+    let to = Buffer<u32>.new(device, BufferOptions(label: "to", len: 1, memory: .Readback))?
+    mut root = Root(
+        from: from.address().read_only(),
+        to: to.address(),
+        at: 0,
+        by: 0,
+        signed: 0,
+        float: 0.0,
+        counts: Address(number: to.address().number),
+    )
+    mut commands = Commands.new(device)?
+    commands.dispatch(&first, &root, [1, 1, 1])
+    commands.dispatch(&again, &root, [1, 1, 1])
+    commands.dispatch(&second, &root, [1, 1, 1])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+    mut all = [0_u32]
+    to.read(0, &mut all)
+    assert(all == [42])
+    root.at = 1
+    mut commands = Commands.new(device)?
+    commands.dispatch(&second, &root, [1, 1, 1])
+    Gpu.submit(commands.move())?
+}
+
+test "the second shader, as the device closes" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    two(&device)?
+}

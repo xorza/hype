@@ -205,10 +205,17 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_FIXED] = {"gpu_fixed", "struct Fixed<C> { value: C }"},
     [LI_GPU_COMPUTE] = {"gpu_compute", "struct Compute { group: Array<u32, 3> }"},
     [LI_GPU_SHADER_FORMS] = {"gpu_shader_forms", "struct ShaderForms { spirv: &[u32], metal: &Str, "
-                                                 "group: Array<u32, 3> }"},
+                                                 "group: Array<u32, 3>, checks: &[&Str], "
+                                                 "item_size_max: u32 }"},
     [LI_GPU_COMPUTE_SHADER] =
         {"gpu_compute_shader",
          "struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 16> }"},
+    [LI_GPU_CHECK] = {"gpu_check", "gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: "
+                                   "u32, holds: bool, a: u32, b: u32)"},
+    [LI_GPU_CHECK_ADDRESS] =
+        {"gpu_check_address",
+         "gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, "
+         "start: u64, index: u32, size: u32) -> u64"},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;

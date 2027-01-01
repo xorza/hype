@@ -1,5 +1,10 @@
 //! What the GPU runs for a pipeline.
 
+use checks.OWN_FIXED
+use fixed.FIXED_MAX
+
+pub comptime FIXED_LEN = FIXED_MAX + OWN_FIXED
+
 comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
 pub comptime HEADER_LEN = 5_usize
@@ -16,14 +21,20 @@ export struct ShaderForms {
     export metal: &Str = "",
     /// How many threads a group of a compute, a mesh or a task shader has along x, y and z, which Metal's compiler does not tell.
     export group: Array<u32, 3> = [1, 1, 1],
+    /// What each check says that fails as the tests run, by its number, with its place, and `{0}` and `{1}` for two numbers that
+    /// the shader gives. One that is built for another program has none.
+    export checks: &[&Str] = &[],
+    /// How many bytes the largest item has that such a shader looks for behind an address.
+    export item_size_max: u32 = 0,
 }
 
 /// A program of the GPU.
 @derive(Copy)
 export struct Shader {
     pub forms: &ShaderForms,
-    /// What the driver puts in for the constants that it is compiled with, by their numbers.
-    pub fixed: Array<u32, 16>,
+    /// What the driver puts in for the constants that it is compiled with, by their numbers: those of a `Fixed`, and then those of
+    /// its checks.
+    pub fixed: Array<u32, FIXED_LEN>,
 }
 
 impl Shader {
@@ -31,6 +42,18 @@ impl Shader {
     /// stage it is used for, and that it takes no more than its draw or dispatch gives it.
     export unsafe fn new(forms: &ShaderForms) -> Shader {
         Shader(forms:, fixed: Array.filled(0))
+    }
+
+    /// One that the compiler wrote, with `fixed` for its `Fixed` and `own` for its checks.
+    pub fn compiled(
+        forms: &ShaderForms,
+        fixed: Array<u32, FIXED_MAX>,
+        own: Array<u32, OWN_FIXED>,
+    ) -> Shader {
+        mut all = Array<u32, FIXED_LEN>.filled(0)
+        all[..FIXED_MAX].copy_from(&fixed)
+        all[FIXED_MAX..].copy_from(&own)
+        Shader(forms:, fixed: all)
     }
 
     pub fn spirv(self: Self) -> &[u32] {
