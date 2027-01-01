@@ -1,0 +1,114 @@
+use program.Program
+use program.def.DefId
+use program.error.told
+use program.gpu.Lacking
+use program.names.{item_name, ty_phrase}
+use program.ty.TyId
+use source.diagnostic.{Diagnostic, Note}
+use source.location.Location
+
+/// What is wrong with a `gpu fn`.
+@derive(Copy, Eq)
+pub enum GpuError {
+    /// One, named at `at`, that is also what none can be.
+    FnForm(why: GpuFnWhy, at: Location),
+    /// `def`, a `gpu fn`, called or named at `at` in what no GPU runs.
+    FnElsewhere(def: DefId, at: Location),
+    /// `def`, which is no `gpu fn`, called at `at` in one.
+    CallsOther(def: DefId, at: Location),
+    /// `def`, which ends the program, called at `at` in one.
+    EndsProgram(def: DefId, at: Location),
+    /// `def`, called at `at` in `caller`, which it leads back to.
+    CallsItself(caller: DefId, def: DefId, at: Location),
+    /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
+    NoTy(ty: TyId, held: TyId, lacking: Lacking, at: Location),
+}
+
+/// What a `gpu fn` cannot be.
+@derive(Copy, Eq)
+pub enum GpuFnWhy {
+    Async,
+    Unsafe,
+    Extern,
+    HasEffects,
+    /// Of an effect.
+    OfEffect,
+    /// `main`, or one under `@lang`.
+    Started,
+}
+
+impl GpuError {
+    local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
+        let (message:, location:) = match *self {
+            .FnForm(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .Async => "a `gpu fn` is no `async` one, as a thread of a GPU runs to its end",
+                    .Unsafe =>
+                        "a `gpu fn` is no `unsafe` one: what it counts on it says by `test_assert`",
+                    .Extern => "a `gpu fn` is no `extern` one, as no other language calls it",
+                    .HasEffects =>
+                        "a `gpu fn` uses no effect, as a GPU reaches nothing but its memory",
+                    .OfEffect =>
+                        "an operation of an effect is no `gpu fn`, as a program carries it out",
+                    .Started => "a program runs this function, so it is no `gpu fn`",
+                })?,
+                location: at,
+            ),
+            .FnElsewhere(def:, at:) => {
+                let name = item_name(program, def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it",
+                    )?,
+                    location: at,
+                )
+            },
+            .CallsOther(def:, at:) => {
+                let name = item_name(program, def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is no `gpu fn`, and a `gpu fn` calls nothing else",
+                    )?,
+                    location: at,
+                )
+            },
+            .EndsProgram(def:, at:) => {
+                let name = item_name(program, def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` ends a program, which no GPU does: `test_assert` says what a `gpu fn` counts on, and the tests hold it to that",
+                    )?,
+                    location: at,
+                )
+            },
+            .CallsItself(caller:, def:, at:) => {
+                mut message = String.from(
+                    program.heap,
+                    "`${item_name(program, caller)}` calls itself",
+                )?
+                if def != caller {
+                    message.append(" by `${item_name(program, def)}`")?
+                }
+                message.append(", and a GPU has no stack for that: a loop does the same")?
+                (message: message.move(), location: at)
+            },
+            .NoTy(ty:, held:, lacking:, at:) => {
+                let of = ty_phrase(program, ty)?
+                mut message = String.from(program.heap, "no `gpu fn` has ${of}")?
+                if ty != held {
+                    message.append(", as it holds ${ty_phrase(program, held)?}")?
+                }
+                message.append(match lacking {
+                    .Destroyed => ", which has to be destroyed",
+                    .Size if ty == held => ": it counts by `u32`",
+                    .Size | .Missing => "",
+                })?
+                (message: message.move(), location: at)
+            },
+        }
+        return told(message.move(), location, Vec<Note>.new(program.heap))
+    }
+}

@@ -1,0 +1,43 @@
+// Each word that stands before it, or that it stands before and may not.
+comptime gpu fn a() { }
+async gpu fn b() { }
+unsafe gpu fn c() { }
+extern gpu fn d() { }
+extern "libc.so.6" gpu fn e() { }
+gpu comptime fn f() { }
+gpu pub fn g() { }
+gpu export fn h() { }
+gpu local fn i() { }
+gpu gpu fn j() { }
+gpu unsafe async fn k() { }
+async gpu unsafe fn l() { }
+
+// It is of a function alone.
+gpu struct Point { x: i32 }
+gpu enum Kind { A }
+gpu trait Shaded { }
+gpu impl Point { }
+gpu effect Log { }
+gpu test "a test is none" fn() { }
+gpu comptime SIZE = 1
+gpu unsafe impl Send for Point { }
+gpu extern let errno: i32
+test "nor is its body" gpu fn() { }
+
+// It has a name, and stands on the line of its `fn`.
+gpu fn() { }
+gpu fn <T>() { }
+gpu
+fn below() { }
+gpu
+gpu fn after_one() { }
+
+// Nor does a type or a closure say it.
+struct Held { f: gpu fn(i32), g: &gpu fn() }
+fn body() {
+    gpu fn inner() { }
+    let f = gpu |x| x
+    let g = gpu fn(x: i32) { }
+}
+Gpu fn upper() { }
+gpu	fn with_a_tab() { }

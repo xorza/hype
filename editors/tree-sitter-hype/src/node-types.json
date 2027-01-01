@@ -7208,6 +7208,10 @@
           {
             "type": "comptime",
             "named": false
+          },
+          {
+            "type": "gpu",
+            "named": false
           }
         ]
       },
@@ -14419,6 +14423,10 @@
   },
   {
     "type": "from",
+    "named": false
+  },
+  {
+    "type": "gpu",
     "named": false
   },
   {

@@ -6,6 +6,7 @@ use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.read_deprecated
 use program.error.SemaError
 use program.error.comptime_error.ComptimeFnWhy
+use program.error.gpu_error.GpuFnWhy
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
@@ -296,6 +297,7 @@ impl Collector {
                 visibility:,
                 stage:,
                 asyncness:,
+                safety:,
                 linkage:,
                 library:,
                 name:,
@@ -315,7 +317,22 @@ impl Collector {
                     .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
                     _ => false,
                 }
-                let refused = if stage == .Any {
+                let gpu_refused = if stage != .Gpu {
+                    None
+                } else if parent is .Trait(of) && self.program.defs[of].kind == .Effect {
+                    Some(GpuFnWhy.OfEffect)
+                } else if linkage == .Extern {
+                    Some(.Extern)
+                } else if asyncness == .Async {
+                    Some(.Async)
+                } else if safety == .Unsafe {
+                    Some(.Unsafe)
+                } else if !used_effects.is_empty() {
+                    Some(.HasEffects)
+                } else {
+                    None
+                }
+                let refused = if stage != .Comptime {
                     None
                 } else if is_of_trait {
                     Some(ComptimeFnWhy.OfTrait)
@@ -330,6 +347,8 @@ impl Collector {
                 }
                 if refused is Some(why) {
                     self.program.report(.Comptime(.ComptimeFnForm(why:, at:)))?.drop()
+                } else if gpu_refused is Some(why) {
+                    self.program.report(.Gpu(.FnForm(why:, at:)))?.drop()
                 } else if asyncness == .Async && linkage == .Extern {
                     self.program.report(.Resolve(.ExternAsync(at)))?.drop()
                 }
@@ -394,8 +413,12 @@ impl Collector {
                     self.program.report(error)?.drop()
                     return
                 }
-                if self.program.sources.ast(file).node(item) is .Fn(stage: .Comptime, ..) {
-                    self.program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop()
+                match self.program.sources.ast(file).node(item) {
+                    .Fn(stage: .Comptime, ..) =>
+                        self.program.report(.Comptime(.ComptimeFnForm(why: .Started, at:)))?.drop(),
+                    .Fn(stage: .Gpu, ..) =>
+                        self.program.report(.Gpu(.FnForm(why: .Started, at:)))?.drop(),
+                    _ => { },
                 }
             },
             _ => { },

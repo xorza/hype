@@ -726,7 +726,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 - **They are not overloaded**: a module, an `impl` or a trait declares one function of a name, so a search for the name finds what a call runs, and the name alone is a value, as in `items.each(check)`.
   - Refused: a function for each number of arguments, as Swift and Java have, by which a reader counts them to know which one runs, and an import, an error and a value of a `fn` type each speak of a set.
-- The words before `fn` stand in one order, `pub comptime async unsafe extern fn`, and a closure's as `async move ||`. No function has all of them: [a `comptime fn`](#comptime) is neither `async` nor `extern`.
+- The words before `fn` stand in one order, `pub comptime async unsafe extern fn`, and a closure's as `async move ||`. No function has all of them: [a `comptime fn`](#comptime) is neither `async` nor `extern`, and [a `gpu fn`](#functions-for-the-gpu) has only its visibility beside `gpu`.
 
 ### Formatting
 
@@ -1749,6 +1749,24 @@ fn press{Out}(b: &Button) {
 - **A `fn` type with no effects holds a closure whatever effects it uses**, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them.
   - Refused: a `fn` type that is pure beside a longer one that takes effects, as Scala's `->` and `=>`, the longer written by nearly every function that takes a closure.
 
+### Functions for the GPU
+
+```
+pub gpu fn lit(normal: f32, sun: f32) -> f32 {
+    test_assert(normal <= 1.0)
+    return normal * sun
+}
+```
+
+- **A `gpu fn` is run by a GPU, and holds to its rules and not to those of the processor.** It calls a `gpu fn`, and no other function calls or names one. Structs, enums, traits and `comptime` values are for both.
+  - Refused: ordinary functions compiled for the GPU by a marker. Either they are as slow there as the processor's rules are, [up to 4.8 times](research/2026-12-26-gpu-rules-measured.md) in a loop of integers, or one text means two things.
+  - Cost: a helper that both sides need is written twice.
+- **It is a function of a module, a type or a trait.** A trait says for each of its functions which kind it is, and its impl says the same. A call through a `dyn` of a trait that has one is an error.
+- **`gpu` is a word of the language right before `fn` alone**, on one line with it, and a name everywhere else. Beside it stands a visibility and no other word: an `async`, `unsafe`, `comptime` or `extern` one is an error, as is an operation of an effect.
+- **What a GPU cannot do is an error at its line**: a function that leads back to itself, an effect, a closure, a `dyn`, a `Str`, a slice, a pointer, an `f64`, a value that has to be destroyed or a type that holds any of these, and `panic` and `assert`, which end a program. What it counts on it says by [`test_assert`](#tests-and-benches).
+- **It counts by `u32`**, so a `usize` is an error.
+- **A package that has one states `has_unsafe: true`**, as [unsafe code](#unsafe-code) has it. Nothing in the program that ships checks an index in one, and what is written past the end of a buffer may be anything that the GPU reaches.
+
 ## Errors
 
 ```
@@ -2226,7 +2244,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@prelude` | an `export` item of `core` | every file [sees it](#modules) with no `use` |
 | `@intrinsic` | a function with no body | the compiler supplies it |
 | `@inline`, `@cold` | a function with a body | hints of speed, that change nothing it does |
-| `@panics_at_caller` | a function with a body or of a trait | a panic in it names [its caller's line](#panics) |
+| `@panics_at_caller` | a function with a body or of a trait, no `gpu fn` | a panic in it names [its caller's line](#panics) |
 | `@cases(100)` | a test | [how often it runs](#tests-and-benches) |
 | `@deprecated("use `push`")` | what has a name of its own | a program should leave it |
 

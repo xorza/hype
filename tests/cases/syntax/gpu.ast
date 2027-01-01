@@ -1,0 +1,333 @@
+File
+  items:
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=near
+      body: Block
+    Fn visibility=Exported stage=Gpu asyncness=Plain safety=Safe linkage=Own name=all
+      generics:
+        TypeParam name=T
+          bound: Name Copy
+      params:
+        Param mutability=Shared name=value
+          ty: Name T
+      ret: Name T
+      body: Block
+        statements:
+          Name value
+    Fn visibility=Parent stage=Gpu asyncness=Plain safety=Safe linkage=Own name=below
+      body: Block
+    Fn visibility=Package stage=Gpu asyncness=Plain safety=Safe linkage=Own name=start
+      attributes:
+        Attribute
+          value: Call
+            callee: Name compute
+            args:
+              Labeled name=group
+                value: Array
+                  items:
+                    Int 8
+                    Int 8
+                    Int 1
+      params:
+        Param mutability=Shared name=root
+          ty: Name Root
+      body: Block
+    Trait visibility=Private safety=Safe name=Shaded
+      items:
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=shade
+          params:
+            Param mutability=Shared name=self
+              ty: Name Self
+          ret: Name f32
+    Impl safety=Safe
+      implemented: Name Shaded
+      ty: Name gpu
+      items:
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=shade
+          params:
+            Param mutability=Shared name=self
+              ty: Name Self
+          ret: Name f32
+          body: Block
+            statements:
+              Float 1.0
+    Fn visibility=Private stage=Gpu asyncness=Async safety=Safe linkage=Own name=waits
+      body: Block
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Unsafe linkage=Own name=unsure
+      body: Block
+    Fn visibility=Private stage=Gpu asyncness=Async safety=Unsafe linkage=Own name=both
+      body: Block
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Extern name=called_by_c
+      body: Block
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Extern library=libc.so.6 name=of_c
+    Fn visibility=Package stage=Gpu asyncness=Async safety=Unsafe linkage=Extern library=libm.so.6 name=all_of_them variadic=...
+      params:
+        Param mutability=Shared name=x
+          ty: Name f64
+      ret: Name f64
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=marked
+      docs:
+        Doc /// Documented, marked and under a condition.
+      attributes:
+        Attribute
+          value: Name inline
+      when: When
+        condition: Name test
+      generics:
+        ValueParam name=N
+          ty: Name u32
+        TypeParam name=T
+          bound: Name Shaded
+      params:
+        Param mutability=Mutable name=a
+          ty: Unary op=RefMut
+            operand: Name T
+        Param mutability=Shared name=b
+          ty: Unary op=Ref
+            operand: Generic
+              base: Name Array
+              args:
+                Name f32
+                Name N
+      ret: Unary op=Ref
+        operand: Name T
+      from:
+        Name a
+      effects:
+        UsedEffect form=Plain
+          effect: Name Log
+      body: Block
+        statements:
+          Name a
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=on_one_line
+      attributes:
+        Attribute
+          value: Name inline
+      body: Block
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=spaced
+      body: Block
+    Trait visibility=Private safety=Safe name=Many
+      items:
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=declared
+          docs:
+            Doc /// With no body, and with one.
+          generics:
+            TypeParam name=T
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=RefMut
+                operand: Name Self
+            Param mutability=Shared name=by
+              ty: Name T
+          ret: Generic
+            base: Name Result
+            args:
+              Unit
+              Name T
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=given
+          attributes:
+            Attribute
+              value: Name inline
+          params:
+            Param mutability=Shared name=self
+              ty: Name Self
+          body: Block
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=plain
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+    Impl safety=Safe
+      generics:
+        TypeParam name=T
+      implemented: Name Many
+      ty: Name Seen
+      items:
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=given
+          params:
+            Param mutability=Shared name=self
+              ty: Name Self
+          body: Block
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=plain
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          body: Block
+    Effect visibility=Private name=Ran
+      items:
+        Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=run
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+    Struct visibility=Private name=Seen
+      members:
+        FieldDecl visibility=Private
+          name: Name gpu
+          ty: Name i32
+        FieldDecl visibility=Parent
+          attributes:
+            Attribute
+              value: Name gpu
+          name: Name gpu
+          ty: Name u8
+    Enum visibility=Private name=Kind
+      variants:
+        Variant name=Gpu
+          fields:
+            FieldDecl visibility=Private
+              name: Name gpu
+              ty: Name i32
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=gpu
+      params:
+        Param mutability=Shared name=gpu
+          ty: Name gpu
+      ret: Name gpu
+      from:
+        Name gpu
+      body: Block
+        statements:
+          Let
+            pattern: MutBind name=gpu
+            value: Field name=gpu
+              base: Name gpu
+          Binary op=AddAssign
+            lhs: Name gpu
+            rhs: Int 1
+          For
+            pattern: Name gpu
+            iterable: Name gpu
+            body: Block
+          Name gpu
+          Call
+            callee: Name gpu
+            args:
+              Labeled name=gpu
+                value: Name gpu
+    Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=gpu
+      body: Block
+    ComptimeLet visibility=Private name=gpu
+      value: Int 1
+    Use
+      path: Field name=gpu
+        base: Field name=device
+          base: Name gpu
+    Use
+      path: Name gpu
+    Struct visibility=Private name=gpu
+    Trait visibility=Private safety=Safe name=gpu
+      items:
+        AssocType name=gpu
+    ExternLet visibility=Private safety=Safe mutability=Shared name=gpu
+      ty: Name i32
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=names
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Field name=Device
+              base: Name gpu
+        Param mutability=Shared name=b
+          ty: FnType asyncness=Plain
+            params:
+              Name gpu
+            ret: Name gpu
+        Param mutability=Shared name=c
+          ty: Unary op=RefMut
+            operand: Dyn
+              ty: Name gpu
+      body: Block
+        statements:
+          Let
+            pattern: Name gpu
+            value: Call
+              callee: Field name=new
+                base: Name Gpu
+              args:
+                Name gpu
+                Labeled name=gpu
+                  value: Name gpu
+                Labeled name=gpu
+                  value: Name gpu
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=gpu
+                  value: Name gpu
+                Labeled name=at
+                  value: Name gpu
+            value: Call
+              callee: Field name=gpu
+                base: Name gpu
+          Let
+            pattern: Name f
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name gpu
+              body: Binary op=Add
+                lhs: Name gpu
+                rhs: Name gpu
+          Let
+            pattern: Name g
+            value: Name gpu
+          Binary op=Assign
+            lhs: Index
+              base: Name gpu
+              index: Name gpu
+            rhs: Unary op=Neg
+              operand: Name gpu
+          If
+            condition: Binary op=And
+              lhs: Is
+                value: Name gpu
+                pattern: Call
+                  callee: VariantName name=Some
+                  args:
+                    Name gpu
+              rhs: Name gpu
+            then: Block
+              statements:
+                Return
+                  value: Name gpu
+          While
+            condition: Name gpu
+            body: Block
+              statements:
+                Call
+                  callee: Field name=gpu
+                    base: Name gpu
+          Match
+            scrutinees:
+              Name gpu
+            arms:
+              Arm
+                patterns:
+                  Name gpu
+                value: Name gpu
+              Arm
+                patterns:
+                  Name gpu
+                guard: Name gpu
+                value: Block
+          Unsafe
+            body: Block
+              statements:
+                Name gpu
+          Name gpu
+          Unsafe
+            body: Block
+              statements:
+                Call
+                  callee: Name gpu
+          Name gpu
+          Comptime
+            inner: If
+              condition: Name gpu
+              then: Block
+          Defer
+            value: Call
+              callee: Name gpu
+          Str
+            pieces:
+              Subst
+                value: Name gpu

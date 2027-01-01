@@ -219,7 +219,9 @@ impl Offers {
         let Missing(at:, message:, what:, ..) = missing.move()
         // What a program says of itself may be made at a place where nothing of the kind is written.
         let is_written = match &what {
-            .Functions(_) => impl_at(program, self.file, at) is Some(_),
+            // What stands for a body that is still to be written ends the program, which no `gpu fn` does.
+            .Functions(functions) => impl_at(program, self.file, at) is Some(_) &&
+                !functions.iter().any(|one| program.stage(*one) == .Gpu),
             .Fields(_) => value_at(program, self.file, at) is Some(_),
             _ => true,
         }

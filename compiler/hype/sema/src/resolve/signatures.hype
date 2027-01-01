@@ -57,6 +57,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopp
 fn hold_head(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
     let Def(kind:, node:, ..) = resolver.program.defs[def]
     let Function(safety:, linkage:, name:, variadic:, ..) = resolver.function(node)
+    let is_gpu = resolver.program.stage(def) == .Gpu
     if kind == .ExternFn && safety == .Safe {
         let at = resolver.at_token(resolver.token_of(node, .KwExtern))
         resolver.error(.Resolve(.SafeExtern(at)))?.drop()
@@ -70,7 +71,7 @@ fn hold_head(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
         let at = resolver.at(resolver.program.defs.generic_params[generics.start()].node)
         resolver.error(.Resolve(.ExternGeneric(at)))?.drop()
     }
-    if (kind == .ExternFn || safety == .Unsafe) &&
+    if (kind == .ExternFn || safety == .Unsafe || is_gpu) &&
             resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.at_token(name)
         resolver.error(.Resolve(.UnsafeRefused(at)))?.drop()
@@ -175,12 +176,13 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
             .Intrinsic => is_intrinsic = function.kind == .Fn && linkage == .Own,
             .Own => own_marker(resolver, def, function.node, marker)?,
             // One of an impl that has it itself is told where the block is read.
-            .PanicsAtCaller if of_trait is None && linkage == .Own => if asyncness != .Plain {
-                let at = resolver.at(marker)
-                resolver.error(.Marker(.Misplaced(kind: .PanicsAtCaller, at:)))?.drop()
-            } else {
-                panics_at = .Caller
-            },
+            .PanicsAtCaller if of_trait is None && linkage == .Own =>
+                if asyncness != .Plain || resolver.program.stage(def) == .Gpu {
+                    let at = resolver.at(marker)
+                    resolver.error(.Marker(.Misplaced(kind: .PanicsAtCaller, at:)))?.drop()
+                } else {
+                    panics_at = .Caller
+                },
             // What it takes and gives is not known under a marker that is not.
             .Unknown => unsupported = Err(resolver.assert_reported()),
             _ => { },

@@ -5,6 +5,7 @@ use program.error.borrow_error.BorrowError
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
 use program.error.effect_error.EffectError
+use program.error.gpu_error.GpuError
 use program.error.instance_error.InstanceError
 use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
@@ -33,6 +34,7 @@ pub enum SemaError {
     Place(error: PlaceError),
     Borrow(error: BorrowError),
     Comptime(error: ComptimeError),
+    Gpu(error: GpuError),
     Instance(error: InstanceError),
 }
 
@@ -79,6 +81,7 @@ impl SemaError {
             .Place(error) => error.diagnostic(program)?,
             .Borrow(error) => error.diagnostic(program)?,
             .Comptime(error) => error.diagnostic(program)?,
+            .Gpu(error) => error.diagnostic(program)?,
             .Instance(error) => error.diagnostic(program)?,
         }
     }

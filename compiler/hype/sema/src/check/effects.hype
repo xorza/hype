@@ -368,7 +368,12 @@ local fn with_(
     node: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
+    let effect_node = effect_def
     let effect_def = or_reported(effect_named(&mut checker.names, effect_def, .Module))?
+    if checker.body.function is Some(function) && checker.names.program.stage(function) == .Gpu {
+        let at = checker.names.at(effect_node)
+        checker.names.error(.Gpu(.FnForm(why: .HasEffects, at:)))?.drop()
+    }
     let value_node = value
     let value = checker.expr(value, .Anything)?
     let ty = known_or_assoc(checker, checker.body.hir.tys[value], value_node)?

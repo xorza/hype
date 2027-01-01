@@ -31,6 +31,11 @@ impl Tokens {
         self.kinds.contains(&kind)
     }
 
+    /// Whether one of them is the word `gpu` of a function, in `text`, the text they were lexed from.
+    export fn has_gpu(self: &Self, text: &Str) -> bool {
+        self.ids().any(|id| is_gpu(self, text, id))
+    }
+
     pub fn push(self: &mut Self, kind: TokenKind, start: usize) -> Result<(), OutOfMemory> {
         self.kinds.push(kind)?
         self.starts.push(u32.from(start))?
@@ -110,6 +115,15 @@ pub fn is_local(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
     tokens.kind_at(id.index()) == .Ident &&
         tokens.kind_at(id.index() + 1).starts_declaration() &&
         token_text(tokens, text, id) == "local"
+}
+
+/// Whether the token `id` of `tokens` is the word `gpu`. It is one among the words before the `fn` of a function
+/// alone, and elsewhere a name.
+pub fn is_gpu(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
+    tokens.kind_at(id.index()) == .Ident &&
+        tokens.kind_at(id.index() + 1) is
+            .KwFn | .KwComptime | .KwAsync | .KwUnsafe | .KwExtern | .KwPub | .KwExport &&
+        token_text(tokens, text, id) == "gpu"
 }
 
 test "a token is found by any offset in it" fn(heap: Heap) {

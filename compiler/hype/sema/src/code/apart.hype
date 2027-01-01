@@ -274,7 +274,8 @@ impl Cut {
         for binding in hir.tables.bindings.ids() {
             uses_of.push((binding:, inside: Vec.new(heap), outside: Vec.new(heap)))?
         }
-        mut stage = Stage.Any
+        // A `gpu fn` calls no other, whatever the part holds.
+        mut stage = if program.stage(self.code.def) == .Gpu { Stage.Gpu } else { Stage.Any }
         for expr in hir.tables.exprs.ids() {
             match hir.tables.exprs[expr] {
                 .Binding(binding) => {

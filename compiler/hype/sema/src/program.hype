@@ -23,6 +23,7 @@ use program.error.SemaError
 use program.field.Field
 use program.found_names.FoundNames
 use program.frames.Frames
+use program.gpu.GpuCall
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
 use program.instances.Instances
@@ -102,6 +103,8 @@ export struct Program {
     pub named_values: NamedValues,
     pub limits: Limits,
     pub told: Told,
+    /// What the bodies checked so far call of a `gpu fn`, those of one together.
+    pub gpu_calls: Vec<GpuCall>,
     export markers: Markers,
     /// Where each thing is there.
     pub conditions: Conditions,
@@ -144,6 +147,7 @@ impl Program {
             named_values: NamedValues.new(heap),
             limits: RUN,
             told: Told.new(heap),
+            gpu_calls: Vec.new(heap),
             markers: Markers.new(heap),
             conditions: Conditions.new(heap)?,
             found: FoundNames.new(heap),
@@ -875,7 +879,7 @@ impl Program {
     }
 
     /// Where the body of `def` runs: that of what is no function or test is a `comptime` value.
-    pub fn stage(self: &Self, def: DefId) -> Stage {
+    export fn stage(self: &Self, def: DefId) -> Stage {
         match self.sources.ast(self.def_file(def)).node(self.defs[def].node) {
             .Fn(stage:, ..) => stage,
             .Test(..) => .Any,

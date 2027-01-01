@@ -607,8 +607,17 @@
               "type": "FIELD",
               "name": "stage",
               "content": {
-                "type": "STRING",
-                "value": "comptime"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "comptime"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "gpu"
+                  }
+                ]
               }
             },
             {
@@ -8147,6 +8156,10 @@
         {
           "type": "STRING",
           "value": "bench"
+        },
+        {
+          "type": "STRING",
+          "value": "gpu"
         },
         {
           "type": "PREC",

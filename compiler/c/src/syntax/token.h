@@ -137,3 +137,4 @@ const char *symbol(Kind kind);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);
 bool is_local(const Syntax *s, const Token *at);
+bool is_gpu(const Syntax *s, const Token *at);

@@ -88,6 +88,7 @@ add_library(compiler OBJECT
     src/sema/check/match.c
     src/sema/check/methods.c
     src/sema/check/number.c
+    src/sema/check/on_gpu.c
     src/sema/check/operator.c
     src/sema/check/overload.c
     src/sema/check/pattern.c

@@ -277,22 +277,30 @@ static bool read_written(Checker *c, const Node *callee, const Function *f, Gene
 bool held_to_none(const Function *f) {
     return !f->result.name || f->unread_signature || wrong_value_type(f->generics);
 }
-void refuse_comptime_fn(Checker *c, const Node *n, const Function *f) {
+Tag stage_here(const Checker *c) {
     const Function *body = c->function;
     while (body->enclosing) {
         body = body->enclosing;
     }
-    if (comptime_fn(f) && !body->constant && !comptime_fn(body)) {
-        check_error(c, n,
-                    COMBINE(c->arena, "`", f->name,
-                            "` is a `comptime fn`, which only a `comptime` value and another "
-                            "`comptime fn` use: one that a program runs too has no `comptime`"));
+    return stage_of(body);
+}
+void refuse_elsewhere(Checker *c, const Node *n, const Function *f) {
+    const Tag stage = stage_of(f);
+    if (stage != V_ANY && stage != stage_here(c)) {
+        check_error(
+            c, n,
+            COMBINE(c->arena, "`", f->name,
+                    stage == V_GPU
+                        ? "` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it"
+                        : "` is a `comptime fn`, which only a `comptime` value and another "
+                          "`comptime fn` use: one that a program runs too has no "
+                          "`comptime`"));
     }
 }
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     const size_t error_count = c->syntax->problems.error_count;
     signature(c->checked, f);
-    refuse_comptime_fn(c, n, f);
+    refuse_elsewhere(c, n, f);
     if (f->trait && f->trait->lang == LI_DESTROY) {
         check_error(c, n,
                     "a destructor is not called by its name: it runs where the value ends, as at "

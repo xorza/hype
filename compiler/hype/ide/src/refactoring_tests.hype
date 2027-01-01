@@ -456,6 +456,12 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             written:
                 "comptime fn one() -> u8 { 1 }\ncomptime fn f(a: u8) -> u8 {\n    one() + taken_out(a)\n}\n\nfn taken_out(a: u8) -> u8 {\n    (a + 1)\n}\n",
         ),
+        // What a GPU runs, though any function may hold the part.
+        (
+            text: "gpu fn f(a: u8) -> u8 { ‹a + 1› }\n",
+            written:
+                "gpu fn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\ngpu fn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
+        ),
         // Beside a test.
         (
             text:

@@ -385,35 +385,50 @@ static void read_prelude(LangItems *lang, const Package *package, const Item *it
         return;
     }
 }
-// Tells of a `comptime fn` that is something beside it which none is, as it is written.
-static void check_comptime_fn(Syntax *s, const Node *n, bool of_trait) {
-    if (n->kind != N_FN || tag_of(n, R_STAGE) == V_ANY) {
+static const char *wrong_comptime_fn(const Node *n, bool of_trait) {
+    return of_trait
+               ? "a function of a trait or an effect is no `comptime fn`, as a call does not say "
+                 "which one runs"
+           : tag_of(n, R_LINKAGE) == V_EXTERN
+               ? "a `comptime fn` is no `extern` one, as another language is met only in a program"
+           : tag_of(n, R_ASYNCNESS) == V_ASYNC
+               ? "a `comptime fn` is no `async` one, as nothing waits while a program is compiled"
+           : child(n, R_EFFECTS)
+               ? "a `comptime fn` uses no effect, as what runs while a program is "
+                 "compiled has none"
+               : NULL;
+}
+static const char *wrong_gpu_fn(const Node *n, bool of_effect) {
+    return of_effect ? "an operation of an effect is no `gpu fn`, as a program carries it out"
+           : tag_of(n, R_LINKAGE) == V_EXTERN
+               ? "a `gpu fn` is no `extern` one, as no other language calls it"
+           : tag_of(n, R_ASYNCNESS) == V_ASYNC
+               ? "a `gpu fn` is no `async` one, as a thread of a GPU runs to its end"
+           : tag_of(n, R_SAFETY) == V_UNSAFE
+               ? "a `gpu fn` is no `unsafe` one: what it counts on it says by `test_assert`"
+           : child(n, R_EFFECTS) ? NO_GPU_EFFECT
+                                 : NULL;
+}
+// Tells of a `comptime fn` or a `gpu fn` that is something beside it which none is, as it is
+// written in `parent`, where that is not `NULL`.
+static void check_stage(Syntax *s, const Node *n, const Node *parent) {
+    const Tag stage = n->kind == N_FN ? tag_of(n, R_STAGE) : V_ANY;
+    if (stage == V_ANY) {
         return;
     }
-    const char *message = NULL;
-    if (of_trait) {
-        message = "a function of a trait or an effect is no `comptime fn`, as a call does not say "
-                  "which one runs";
-    } else if (tag_of(n, R_LINKAGE) == V_EXTERN) {
-        message = "a `comptime fn` is no `extern` one, as another language is met only in a "
-                  "program";
-    } else if (tag_of(n, R_ASYNCNESS) == V_ASYNC) {
-        message = "a `comptime fn` is no `async` one, as nothing waits while a program is compiled";
-    } else if (child(n, R_EFFECTS)) {
-        message = "a `comptime fn` uses no effect, as what runs while a program is compiled has "
-                  "none";
-    }
+    const bool of_trait = parent && (parent->kind != N_IMPL || child(parent, R_IMPLEMENTED));
+    const char *message = stage == V_GPU ? wrong_gpu_fn(n, parent && parent->kind == N_EFFECT)
+                                         : wrong_comptime_fn(n, of_trait);
     if (message) {
         diagnose(s, (Problem){.span = token_of(n, R_NAME)->span, .text = message});
     }
 }
 // The same of each that is written in an `impl`, a trait or an effect. An `extern` one is none
 // there.
-static void check_comptime_members(Syntax *s, const Node *parent) {
-    const bool of_trait = parent->kind != N_IMPL || child(parent, R_IMPLEMENTED);
+static void check_member_stages(Syntax *s, const Node *parent) {
     for (const Node *n = child(parent, R_ITEMS); n; n = n->next) {
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) != V_EXTERN) {
-            check_comptime_fn(s, n, of_trait);
+            check_stage(s, n, parent);
         }
     }
 }
@@ -439,7 +454,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     for (const Node *n = nodes; n; n = n->next) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             if (n->kind == N_IMPL) {
-                check_comptime_members(s, n);
+                check_member_stages(s, n);
             }
             if (package->role != ROLE_EMBEDDED) {
                 check_markers(m, m->root, n);
@@ -465,7 +480,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             check_unsafe(m, token_of(n, R_NAME)->span);
         }
         const Token *at = token_of(n, R_NAME);
-        check_comptime_fn(s, n, false);
+        check_stage(s, n, NULL);
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN &&
             tag_of(n, R_ASYNCNESS) == V_ASYNC && tag_of(n, R_STAGE) == V_ANY) {
             diagnose(s, (Problem){.span = at->span,
@@ -491,7 +506,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         }
         item->node = n;
         if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
-            check_comptime_members(s, n);
+            check_member_stages(s, n);
         }
         if (kind != LI_NONE) {
             lang->items[kind] = item;

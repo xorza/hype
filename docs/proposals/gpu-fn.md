@@ -68,24 +68,20 @@ Two are the user's: `gpu fn` with rules of its own, and speed before convenience
 
 ### The function
 
-- **`gpu fn` stands where `async fn` does**, on a function, a method and a method of a trait, with none of `comptime`, `async`, `unsafe` and `extern` beside it. `gpu` is a word of the language there alone, so the package `gpu` keeps its name.
-  - Refused: ordinary Hype by a marker, the earlier plan, by which either the rules are the processor's or one text means two things; [Slang](https://shader-slang.org) in files of its own, a large compiler in C++ beside this one, whose structs the checker does not see.
+Who calls one, what it may hold and what stands beside it is [in the design](../DESIGN.md#functions-for-the-gpu).
+
 - **It ends as any function does**, by its last expression, or [by a `return` or a `fail`](../DESIGN.md#errors) where it returns an `Option` or a `Result`. One that a pipeline starts returns no `Result`, as nobody is there to take the error.
-- **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits and `comptime` values are for both, so what the compiler can compute is written once, in Hype, and read in both.
-  - Cost: a helper that both sides need is written twice.
 - **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are `comptime` and may name its value parameters. No `gpu fn` calls one of these.
   - They join the compiler's own markers in `DESIGN.md`, in lower case as those are. `@Flat` and `@NoPerspective` are structs of the library, which the compiler finds as `@lang` items.
 - **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as of any function. So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend makes, so it is none that `comptime` code can look into.
 - **Its first parameter is the root, by value, and each after it is told by its type**: `Thread`, `Subgroup`, `Group<T, N>`, `Fixed<C>`, `Vertex`, `Pixel`. One that is not used is left out. A field of the root is read where the code names it, straight from the push constants.
-- **What a GPU cannot do is an error of the check**, at the line: a function that calls itself, a `dyn`, a closure, `async`, an effect, a `Str`, a value that has to be destroyed, `panic` and `assert`. The last two name `test_assert`.
-- **A package with a `gpu fn` states `has_unsafe: true`**, as an index in one is checked by nothing in the program that ships, and what is written past a buffer's end may be anything of the process that the GPU reaches. So a dependency that has one is seen in `allow_unsafe`.
 
 ### Numbers
 
 - **`+`, `-` and `*` of integers wrap in a `gpu fn`**, as in GLSL, Metal and WGSL.
 - **Floats may be fused and put in another order, and nothing is promised of a NaN, an infinity or the sign of 0.** That is what Vulkan has where nothing is said and Metal's own default, `fast`, so the library no longer asks Metal for `safe`.
   - Cost: a sum's last bits differ from GPU to GPU, and between two shaders that hold the same line.
-- **`precise { }` around code has each operation in it done as written**, rounded once and not fused, by a [mark on each](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_shader_float_controls2.html) that each Vulkan 1.4 takes, and by two pragmas on Metal. Two passes that have to give the same depth compute it so. A call in it is not reached: the function called says for itself.
+- **`@precise` on a `gpu fn` has each operation in its body done as written**, rounded once and not fused, by a [mark on each](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_shader_float_controls2.html) that each Vulkan 1.4 takes, and by two pragmas on Metal. Two passes that have to give the same depth compute it so. A call in it is not reached: the function called says for itself.
   - Refused: a mark on a variable, as GLSL's `precise`, which works back through all that made the value.
 - **`f16`, `i8` to `i64`, `u8` to `u64` and `f32` are there, and `f64` and `usize` are errors.** A device of Vulkan now has to have `shaderFloat16`, which 1.4 leaves open and both of the measured GPUs have. No width turns into another unasked, here as everywhere in Hype, so each conversion, which [can cost what `f16` gains](https://gpuopen.com/learn/first-steps-implementing-fp16/), is seen.
 - **An index and a length are `u32`**, those of an [array of several dimensions](../DESIGN.md#syntax) too, `weights[(row, column)]`. A `Grid` is the processor's alone, as its memory is a `Vec`.
@@ -154,14 +150,17 @@ Two are the user's: `gpu fn` with rules of its own, and speed before convenience
 
 Decided as batch 1 began:
 
-- **Where a function runs is one word with three values**, `Stage { Any, Comptime, Gpu }` of the syntax tree, so a `comptime gpu fn` cannot be held, and the one place that refuses a call of a `comptime fn` refuses these too.
 - **The body of a generic `gpu fn` is checked once for what is wrong with it, and again for each instance that a shader names**, by the way that a function that [reflects](../DESIGN.md#reflection) has. So the writer meets no parameter, no trait and no associated type.
   - Refused: types put in as the writer reads. It would have to pick the impl of each call of a trait's method, which only the check does.
   - Cost: such a body is checked twice. Shaders are few and short.
-- **A number has functions of its own in a `gpu fn`**, those of the blocks `@lang(gpu_number)`, `@lang(gpu_integer)` and `@lang(gpu_float) impl<T: …> T`, which `hype.gpu` holds as `core` holds the others. `x.sin()` is one name with two meanings, as `+` is: `core` has each result exact, which takes a loop of integers, and a GPU has an instruction.
-  - Refused: `core`'s functions called from a `gpu fn`, which no `gpu fn` may do, and which would need a list of those that a GPU has.
+- **What a number has on a GPU alone is given by a trait of `hype.gpu`**, `impl<T: Float> GpuFloat for T { gpu fn sin(self: Self) -> T … }`, brought in by a `use`, as [rust-gpu](https://rust-gpu.github.io/rust-gpu/book/writing-shader-crates.html) has its `Float`. `core` has `sin` too, with each result exact, which takes a loop of integers. So a method is the one that may be called where it stands: in a `gpu fn` a trait's `gpu fn` goes before the type's own `fn`, and elsewhere the type's own does.
+  - Refused: blocks of a built-in type's own functions outside `core`. They need a rule for who finds them and one for two packages that have the same, and a trait has both.
+- **What the compiler supplies to `core` and a GPU has is called from both sides**: `T.from`, `wrapping_from`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add`, the sums that wrap and the counts of bits.
+- **What only a GPU has is declared with the instruction that it is**, `@instruction(spirv: …, metal: …)` on a `gpu fn` with no body, as the library of [Slang](https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/a1-04-interop.html) has it. So neither compiler lists some 40 functions, and another package may add one. It comes with the writer that reads it.
+- **`@precise` marks a `gpu fn`, and no block of code**: each operation in its body is done as written. A block would take a word of its own in the grammar, and what it holds is a function as easily. It comes with the writer too.
 - **The operators of `Lanes` and `Matrix` are the language's, as those of a number are**, so no trait's plain `fn` has to be called from a `gpu fn`.
-- **`for` in a `gpu fn` counts**: it takes a range of integers or an array, and is a loop with a step in the `Hir`. An `Iterator`'s `next` is no `gpu fn`.
+- **`for` in a `gpu fn` counts**: it takes a range of integers, or an array, whose items it copies, as no `let` holds a reference there. An `Iterator`'s `next` is no `gpu fn`. Where the writer is the faster for it, the loop's step gets a place of its own in the `Hir`.
+- **An operator of a number that is a parameter's is the GPU's own**, though it is a call of `Add.add` there, as each instance has a number.
 - **What a `gpu fn` needs of the library is looked up where the first one is met**, and a program with no such items says so there, as it does of a `Heap` without `std`.
 
 ## The library
@@ -213,13 +212,12 @@ export gpu fn uniform<T>(value: T) -> T
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
 1. **`gpu fn` as far as the check**, each error with a case in `tests/cases/check`, and each part with its rules in `DESIGN.md`:
-   1. **The function**: `gpu` in the grammar, the formatter, the editors and the language server; who calls one; what none may hold; `has_unsafe`.
-   2. **Numbers**: the three blocks, `u32` for an index and a length, integers that wrap, `for` that counts, `precise { }`.
-   3. **Vectors**: `Lanes`, `Matrix`, `v.xyz`, `GpuForm`.
-   4. **Memory**: `Address`, `Read`, `Group` and `GpuAtomic` indexed, `&` and `&mut` as parameters alone.
-   5. **What starts**: the markers of a stage, what each may take, a shader as a value, `Fixed`.
-   6. **What is the same for all threads**, over the function that starts and all it calls.
-2. **Compute to SPIR-V**: the package `shader`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
+   1. **Numbers**: which of two methods is meant, `u32` for an index and a length, `for` that counts, operators of a parameter.
+   2. **Vectors**: `Lanes`, `Matrix`, `v.xyz`, `GpuForm`.
+   3. **Memory**: `Address`, `Read`, `Group` and `GpuAtomic` indexed, `&` and `&mut` as parameters alone.
+   4. **What starts**: the markers of a stage, what each may take, a shader as a value, `Fixed`.
+   5. **What is the same for all threads**, over the function that starts and all it calls.
+2. **Compute to SPIR-V**: the package `shader`, `@instruction`, `@precise`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.

@@ -37,6 +37,7 @@ from pathlib import Path
 # A file of code and one of a value.
 ENDINGS = [".hype", ".hon"]
 VISIBILITY = {"export": "Exported", "local": "Parent", "pub": "Package", None: "Private"}
+STAGES = {"comptime": "Comptime", "gpu": "Gpu", None: "Any"}
 UNARY = {
     ("-",): "Neg",
     ("!",): "Not",
@@ -167,7 +168,7 @@ class Dumper:
             elif ty == "TestKind":
                 line += f" {name}={tokens[0].capitalize()}"
             elif ty == "Stage":
-                line += f" {name}={'Comptime' if 'comptime' in tokens else 'Any'}"
+                line += f" {name}={STAGES[next((word for word in tokens if word in STAGES), None)]}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
             elif ty == "EffectForm":
@@ -502,6 +503,7 @@ EXPECTATIONS = r"""
 (inner "inner" @p08.keyword.other)
 (static) @p08.keyword.other
 (_ visibility: "local" @p08.storage.modifier)
+(fn stage: "gpu" @p08.storage.modifier)
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)

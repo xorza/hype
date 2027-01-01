@@ -191,6 +191,8 @@ export enum Stage {
     Any,
     /// `comptime fn`: only as a program is compiled.
     Comptime,
+    /// `gpu fn`: on a GPU alone, by rules of its own.
+    Gpu,
 }
 
 /// What runs a `test "…"` or a `bench "…"`, and is built for that alone.

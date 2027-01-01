@@ -249,7 +249,7 @@ module.exports = grammar({
     _fn_start: ($) =>
       seq(
         visibility(),
-        optional(field("stage", "comptime")),
+        optional(field("stage", choice("comptime", "gpu"))),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
         optional(seq(field("linkage", "extern"), optional($._library))),
@@ -1007,7 +1007,7 @@ module.exports = grammar({
     wildcard: (_) => "_",
 
     // Those are names too where the lexer looks for what each starts. `local (` is no word and a name.
-    name: ($) => choice($._word, "test", "bench", prec(1, "local")),
+    name: ($) => choice($._word, "test", "bench", "gpu", prec(1, "local")),
 
     _word: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 

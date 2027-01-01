@@ -4,6 +4,7 @@ use borrowck.Borrowck
 use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use check.Checker
+use check.on_gpu.hold_to_gpu
 use check.unread.warn_unread
 use core.mem.replace
 use hir.{ExprId, Hir, HirTables}
@@ -85,6 +86,9 @@ pub fn lower_body(
         if &mut program.told.hir_dump is Some(bodies) {
             bodies.push(text.move())?
         }
+    }
+    if checker.names.program.stage(def) == .Gpu && hold_to_gpu(checker, def, &hir, signature)? {
+        return None
     }
     warn_unread(checker, def, &hir)?
     // A closure before the body it is written in, which answers for it.

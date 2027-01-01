@@ -28,6 +28,9 @@ static const char *unavailable(const Module *module, const Node *method) {
     if (has_self && !lends_self(first)) {
         return NULL;
     }
+    if (tag_of(method, R_STAGE) == V_GPU) {
+        return "` is a `gpu fn`, which no program calls";
+    }
     if (tag_of(method, R_ASYNCNESS) == V_ASYNC) {
         return "` is `async`, and each implementation needs room of its own size to run";
     }

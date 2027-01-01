@@ -70,7 +70,7 @@ src/main.hype:14:44: error: `@exact` stands on a type parameter of a struct or a
 src/main.hype:14:51: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
 @inline @cold @intrinsic @default @unsized @exact @non_exhaustive
                                                   ^^^^^^^^^^^^^^^
-src/main.hype:15:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:15:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @panics_at_caller
 ^^^^^^^^^^^^^^^^^
 src/main.hype:17:32: error: expected `bool`, found `i32`
@@ -289,7 +289,7 @@ src/main.hype:53:13: error: `@derive` stands on a struct or an enum
 src/main.hype:53:27: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
 @Skip @cold @derive(Same) @unknown @panics_at_caller
                           ^^^^^^^^
-src/main.hype:53:36: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:53:36: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @Skip @cold @derive(Same) @unknown @panics_at_caller
                                    ^^^^^^^^^^^^^^^^^
 src/main.hype:57:1: error: the compiler has no marker `@must_close(1)`, and one of the program's own is a struct, named with a capital

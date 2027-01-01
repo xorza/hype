@@ -188,10 +188,14 @@ static size_t declare(Checker *c, Function *f) {
                                        : "an external function is written `unsafe extern fn`, "
                                          "and one that C calls has a body"});
     }
-    if (comptime_fn(f) && started_by_program(c->checked, f)) {
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = "a program runs this function, so it is no `comptime fn`"});
+    const Tag stage = stage_of(f);
+    if (stage != V_ANY && started_by_program(c->checked, f)) {
+        diagnose(
+            c->syntax,
+            (Problem){.span = at->span,
+                      .text = stage == V_GPU
+                                  ? "a program runs this function, so it is no `gpu fn`"
+                                  : "a program runs this function, so it is no `comptime fn`"});
     }
     if (variable) {
         check_unsafe(f->module, at->span);
@@ -224,6 +228,8 @@ static size_t declare(Checker *c, Function *f) {
                                                   "the program that C calls names no library"});
         }
     }
+    // No other passes the line of its caller on.
+    const bool passes_caller = !f->waits && stage != V_GPU;
     bool intrinsic = false, known = true;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(c->syntax, a);
@@ -231,8 +237,8 @@ static size_t declare(Checker *c, Function *f) {
             intrinsic = true;
         } else if (kind == MARK_PANICS_AT_CALLER && takes_marker(kind, n, n) &&
                    !f->implementation) {
-            f->panics_at_caller = !f->waits;
-            if (f->waits) {
+            f->panics_at_caller = passes_caller;
+            if (!passes_caller) {
                 misplaced_marker(c->syntax, a);
             }
         } else if (kind == MARK_UNKNOWN && !test) {
@@ -240,8 +246,8 @@ static size_t declare(Checker *c, Function *f) {
             known = false;
         }
     }
-    f->panics_at_caller = f->panics_at_caller || (!f->waits && trait_marks(f));
-    if (unsafe_fn || (external && !callback)) {
+    f->panics_at_caller = f->panics_at_caller || (passes_caller && trait_marks(f));
+    if (unsafe_fn || stage == V_GPU || (external && !callback)) {
         check_unsafe(f->module, at->span);
     }
     if (is_main && child(n, R_GENERICS)) {

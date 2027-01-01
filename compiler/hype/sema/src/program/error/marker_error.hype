@@ -131,7 +131,7 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
         .Inline => "`@inline` hints how fast a function should be, and stands on one with a body",
         .Cold => "`@cold` hints how fast a function should be, and stands on one with a body",
         .PanicsAtCaller =>
-            "`@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait",
+            "`@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait",
         .Default => "`@default` stands on the `impl` of an effect",
         .Own =>
             "no such marker stands here: a program's own is of a field, a variant, a type or a function",

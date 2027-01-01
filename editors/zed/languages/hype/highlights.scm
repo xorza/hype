@@ -237,6 +237,9 @@
 (_
   visibility: "local" @keyword)
 
+(fn
+  stage: "gpu" @keyword)
+
 [
   "await"
   "catch"

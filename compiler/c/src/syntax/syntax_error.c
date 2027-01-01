@@ -71,8 +71,8 @@ const char *syntax_error(const Syntax *s, SyntaxError error, size_t at) {
         [ERR_WHEN_TWICE] = "one condition stands before an item: `@when(test && options.audio)`",
         [ERR_WHEN_PLACE] = "a condition stands before an item that has a name, or an `impl`",
         [ERR_VARIADIC_NOT_LAST] = "`...` is the last parameter",
-        [ERR_WORD_ORDER] =
-            "the words before `fn` stand in one order: `pub comptime async unsafe extern fn`",
+        [ERR_WORD_ORDER] = ("the words before `fn` stand in one order: `pub comptime async unsafe "
+                            "extern fn`, or `pub gpu fn`"),
         [ERR_PUB_OF_OTHER] = ("`pub` takes nothing: `local` is seen in the module above and all "
                               "under it, `pub` in its package, and `export` in every one"),
         [ERR_TEST_NAME] = ("a test is named by a text of one line, which is not empty and has no "

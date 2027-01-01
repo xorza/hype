@@ -92,6 +92,9 @@ static Node *attributes_only(Parser *p) {
 static bool at_local(const Parser *p, size_t n) {
     return nth(p, n) == T_IDENT && nth(p, n + 1) != T_EOF && is_local(p->s, p->at + n);
 }
+static bool at_gpu(const Parser *p, size_t n) {
+    return nth(p, n) == T_IDENT && nth(p, n + 1) != T_EOF && is_gpu(p->s, p->at + n);
+}
 static Tag visibility(Parser *p) {
     if (eat(p, T_EXPORT)) {
         return V_EXPORTED;
@@ -126,7 +129,7 @@ static bool at_function(const Parser *p) {
         } else if (k == T_EXTERN) {
             return true;
         } else if (k != T_COMPTIME && k != T_ASYNC && k != T_PUB && k != T_EXPORT &&
-                   !at_local(p, n)) {
+                   !at_local(p, n) && !at_gpu(p, n)) {
             break;
         }
     }
@@ -161,7 +164,7 @@ bool at_item(const Parser *p) {
     case T_AT:
         return true;
     default:
-        return at_alias(p) || at_test(p) || at_local(p, 0);
+        return at_alias(p) || at_test(p) || at_local(p, 0) || (at_gpu(p, 0) && at_function(p));
     }
 }
 bool at_constant(const Parser *p) {
@@ -407,7 +410,11 @@ static Words words(Parser *p, Tag visible) {
             w.linkage = V_EXTERN;
             break;
         default:
-            if (!at_local(p, 0)) {
+            if (at_gpu(p, 0)) {
+                // No function is this and `comptime`, so the two have one place.
+                order = 1;
+                w.stage = V_GPU;
+            } else if (!at_local(p, 0)) {
                 return w;
             }
         }

@@ -1,0 +1,217 @@
+main.<Point as Shaded>.shade(self: &Point, at: f32) -> f32
+  Block: f32
+    value: Add: f32
+      Mul: f32
+        Field x: f32
+          Deref: Point
+            Binding self: &Point
+        Binding at: f32
+      Literal 2.0: f32
+main.HALF() -> f32
+  Call half: f32
+    Literal 1.0: f32
+main.Point.BRIGHT() -> f32
+  Literal 2.0: f32
+main.Point.made(x: f32) -> Point
+  Block: Point
+    value: Struct: Point
+      x: Binding x: f32
+      y: Literal 0.5: f32
+      kind: Variant Flat: Kind
+main.Point.turn(self: &mut Point, by: f32) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field y: f32
+        Deref: Point
+          Binding self: &mut Point
+      Binding by: f32
+main.Shaded.twice(self: &Self, at: f32) -> f32
+  Block: f32
+    value: Mul: f32
+      Call Shaded.shade<Self>: f32
+        Binding self: &Self
+        Binding at: f32
+      Literal 2.0: f32
+main.checked(x: f32) -> Result<f32, Kind>
+  Block: Never
+    If: ()
+      cond: Lt: bool
+        Binding x: f32
+        Literal 0.0: f32
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result<f32, Kind>
+            error: Variant Round: Kind
+              by: Binding x: f32
+    Let given: Option<f32>
+      If: Option<f32>
+        cond: Eq: bool
+          Binding x: f32
+          Literal 1.0: f32
+        then: Block: Option<f32>
+          value: Variant Some: Option<f32>
+            value: Binding x: f32
+        else: Block: Option<f32>
+          value: Variant None: Option<f32>
+    Let given#1: f32
+      Match: f32
+        Arm: f32
+          Variant Some: Option<f32>
+            value: Binding else: f32
+          Binding else: f32
+        Arm: Never
+          Variant None: Option<f32>
+          Block: Never
+            value: Return: Never
+              Variant Ok: Result<f32, Kind>
+                value: Binding x: f32
+        Binding given: Option<f32>
+    value: Return: Never
+      Variant Ok: Result<f32, Kind>
+        value: Add: f32
+          Binding given#1: f32
+          Match: f32
+            Arm: f32
+              Variant Ok: Result<f32, Kind>
+                value: Binding ?: f32
+              Binding ?: f32
+            Arm: Never
+              Variant Err: Result<f32, Kind>
+                error: Binding ?#1: Kind
+              Return: Never
+                Variant Err: Result<f32, Kind>
+                  error: Binding ?#1: Kind
+            Call checked_again: Result<f32, Kind>
+              Binding x: f32
+main.checked_again(x: f32) -> Result<f32, Kind>
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<f32, Kind>
+        value: Binding x: f32
+main.gpu(gpu: i32) -> i32
+  Block: i32
+    value: Binding gpu: i32
+main.half(x: f32) -> f32
+  Block: f32
+    value: Mul: f32
+      Binding x: f32
+      Literal 0.5: f32
+main.lit(shaded: S, by: Array<f32, N>) -> f32
+  Block: f32
+    value: Add: f32
+      Call Shaded.twice<S>: f32
+        Ref: &S
+          Binding shaded: S
+        Literal 1.0: f32
+      Call Shaded.shade<S>: f32
+        Ref: &S
+          Binding shaded: S
+        Literal 0.5: f32
+main.main() -> ()
+  Block: ()
+    value: Call assert: ()
+      Eq: bool
+        Call gpu: i32
+          Literal 1: i32
+        Literal 1: i32
+main.paint(at: u32, x: f32) -> f32
+  Block: f32
+    Let mut point: Point
+      Call Point.made: Point
+        Binding x: f32
+    Call Point.turn: ()
+      Ref mut: &mut Point
+        Binding point: Point
+      Literal 0.5: f32
+    Chosen 1: ()
+      Call test_assert: ()
+        And: bool
+          Lt: bool
+            Binding at: u32
+            Literal 3: u32
+          Eq: bool
+            Field x: f32
+              Binding point: Point
+            Binding x: f32
+      Literal (): ()
+    Let moved: Moved
+      Struct: Moved
+        at: Binding point: Point
+    Let by: Array<f32, 2>
+      Array: Array<f32, 2>
+        Literal 1.0: f32
+        Binding x: f32
+    Let mut sum: f32
+      Call lit<Point, 2>: f32
+        Field at: Point
+          Binding moved: Moved
+        Binding by: Array<f32, 2>
+    Let mut left: u32
+      Binding at: u32
+    While: ()
+      cond: Gt: bool
+        Binding left: u32
+        Literal 0: u32
+      body: Block: ()
+        Assign Sub: ()
+          Binding left: u32
+          Literal 1: u32
+        If: ()
+          cond: Eq: bool
+            Binding left: u32
+            Literal 7: u32
+          then: Block: Never
+            value: Continue: Never
+        value: Assign Add: ()
+          Binding sum: f32
+          Match: f32
+            Arm: f32
+              Variant Flat: Kind
+              Literal 0.0: f32
+            Arm: f32
+              Variant Round: Kind
+                by: Binding by#1: f32
+              guard: Gt: bool
+                Binding by#1: f32
+                Literal 1.0: f32
+              Binding by#1: f32
+            Arm: f32
+              Or: Kind
+                Variant Round: Kind
+                  by: Wild: f32
+                Variant Both: Kind
+                  a: Wild: (left: i8, right: u64)
+                  b: Wild: Array<f16, 2>
+              Literal 1.0: f32
+            Field kind: Kind
+              Binding point: Point
+    Loop: ()
+      Block: ()
+        If: ()
+          cond: And: bool
+            Is: bool
+              Variant Some: Option<f32>
+                value: Binding found: f32
+              Call rooted: Option<f32>
+                Binding sum: f32
+            Lt: bool
+              Binding found: f32
+              Literal 2.0: f32
+          then: Block: Never
+            value: Break: Never
+        value: Assign Sub: ()
+          Binding sum: f32
+          Literal 1.0: f32
+    value: Binding sum: f32
+main.rooted(x: f32) -> Option<f32>
+  Block: Never
+    If: ()
+      cond: Lt: bool
+        Binding x: f32
+        Literal 0.0: f32
+      then: Block: Never
+        value: Return: Never
+          Variant None: Option<f32>
+    value: Return: Never
+      Variant Some: Option<f32>
+        value: Binding x: f32

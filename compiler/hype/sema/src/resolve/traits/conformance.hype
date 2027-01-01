@@ -324,6 +324,15 @@ fn is_fn_of_trait(
         resolver.error(.Trait(.ImplSafety(declared: expected.safety, at:, declared_at:)))?.drop()
         return false
     }
+    let (stage:, asked:) = (
+        stage: resolver.program.stage(def),
+        asked: resolver.program.stage(declared),
+    )
+    // A `comptime fn` is told of as one that no trait has.
+    if stage != asked && stage != .Comptime && asked != .Comptime {
+        resolver.error(.Trait(.ImplStage(declared: asked, at:, declared_at:)))?.drop()
+        return false
+    }
     if signature.asyncness != expected.asyncness {
         let declared = expected.asyncness
         resolver.error(.Trait(.ImplAsyncness(declared:, at:, declared_at:)))?.drop()

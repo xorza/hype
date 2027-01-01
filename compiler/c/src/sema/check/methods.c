@@ -287,7 +287,7 @@ static void impl_items(Checker *c, const Node *block) {
                 read_bounds(c, args, c->generics.count);
                 Function f = {.node = item, .module = c->module};
                 read_effects(c, &f);
-                if (tag_of(item, R_SAFETY) == V_UNSAFE) {
+                if (tag_of(item, R_SAFETY) == V_UNSAFE || tag_of(item, R_STAGE) == V_GPU) {
                     check_unsafe(c->module, token_of(item, R_NAME)->span);
                 }
                 if (!child(item, R_BODY) && !is_intrinsic(c->syntax, item)) {

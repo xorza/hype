@@ -11,6 +11,7 @@ use mir.dump.append_bodies
 use program.Program
 use program.def.DefId
 use program.diagnostics.diagnostics
+use program.gpu.tell_recursion
 use program.grants.hold_to_grants
 use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
@@ -191,6 +192,7 @@ fn check_part(
             checking.step = .Bodies(next)
             return false
         }
+        tell_recursion(program)?
         checking.step = .Defaults(0)
     }
     if checking.step is .Defaults(next) {

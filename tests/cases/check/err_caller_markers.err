@@ -1,19 +1,19 @@
-src/main.hype:2:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:2:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @panics_at_caller
 ^^^^^^^^^^^^^^^^^
-src/main.hype:5:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:5:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @panics_at_caller
 ^^^^^^^^^^^^^^^^^
-src/main.hype:9:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:9:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
     @panics_at_caller
     ^^^^^^^^^^^^^^^^^
 src/main.hype:14:35: error: `caller` is not declared
     fn name(self: &Self) -> i32 { caller.len() }
                                   ^^^^^^
-src/main.hype:17:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:17:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
     @panics_at_caller
     ^^^^^^^^^^^^^^^^^
-src/main.hype:21:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:21:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @panics_at_caller
 ^^^^^^^^^^^^^^^^^
 src/main.hype:24:1: error: the compiler has no marker `@panics_at_caller(1)`, and one of the program's own is a struct, named with a capital
@@ -37,6 +37,6 @@ src/main.hype:34:11: error: expected `i32`, found `&Str`
 src/main.hype:36:36: error: expected `fn(i32, &Str) -> i32`, found `fn(i32) -> i32`
     let g: &fn(i32, &Str) -> i32 = known
                                    ^^^^^
-src/main.hype:42:4: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+src/main.hype:42:4: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 fn main() { }
    ^^^^

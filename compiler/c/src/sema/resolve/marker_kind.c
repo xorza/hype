@@ -77,8 +77,8 @@ static const MarkerSpec specs[MARK_COUNT] = {
     [MARK_PANICS_AT_CALLER] =
         {.name = "panics_at_caller",
          .bare = true,
-         .place = "`@panics_at_caller` stands on a function with a body or of a trait, on neither "
-                  "an `async fn` nor `main`, and that of an impl has it by its trait"},
+         .place = "`@panics_at_caller` stands on a function with a body or of a trait, on none of "
+                  "an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait"},
     [MARK_DEFAULT] = {.name = "default",
                       .bare = true,
                       .place = "`@default` stands on the `impl` of an effect"},

@@ -254,3 +254,22 @@ bool is_local(const Syntax *s, const Token *at) {
         return false;
     }
 }
+
+// Whether `at` is the word `gpu`. It is one among the words before the `fn` of a function only.
+bool is_gpu(const Syntax *s, const Token *at) {
+    if (at->kind != T_IDENT || !equals(spelling(s, at), "gpu")) {
+        return false;
+    }
+    switch (at[1].kind) {
+    case T_FN:
+    case T_COMPTIME:
+    case T_ASYNC:
+    case T_UNSAFE:
+    case T_EXTERN:
+    case T_PUB:
+    case T_EXPORT:
+        return true;
+    default:
+        return false;
+    }
+}

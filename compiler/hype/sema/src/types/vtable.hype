@@ -231,6 +231,8 @@ pub fn dyn_why(
     let written = written_generic_count(program, item)
     if takes_value(program, signature) {
         return None
+    } else if program.stage(item) == .Gpu {
+        return Some(.Gpu)
     } else if written != program.defs.generics[owner].len() {
         return Some(.Generic)
     } else if written != program.defs.generics[item].len() {

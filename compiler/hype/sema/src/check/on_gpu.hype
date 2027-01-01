@@ -1,0 +1,204 @@
+//! The body of a `gpu fn`, held to what a GPU has.
+
+use check.Checker
+use hir.{BindingId, ExprId, Hir}
+use hir.parts.{Part, parts_of}
+use program.Program
+use program.def.DefId
+use program.error.gpu_error.GpuError
+use program.gpu.{GpuCall, Lacking}
+use program.signature.Signature
+use program.ty.TyId
+use source.location.Location
+use types.fill.{fill, is_broken}
+use types.ownership.has_destructor
+
+/// Reports what the body of `def`, a `gpu fn` of `signature` with nothing else wrong, holds and calls that no GPU has,
+/// and notes each `gpu fn` that it calls. Gives whether there was any.
+local fn hold_to_gpu(
+    checker: &mut Checker,
+    def: DefId,
+    hir: &Hir,
+    signature: Signature,
+) -> Result<bool, OutOfMemory> {
+    let heap = checker.heap
+    mut held = OnGpu(def:, hir:, lacks: Map.new(heap), parts: Vec.new(heap), has_told: false)
+    for nth in 0..hir.param_count {
+        let binding = BindingId.new(nth)
+        if held.lack(checker, hir.tables.bindings[binding].ty)? is Some(lack) {
+            let at = checker.names.at_token(hir.tables.binding_tokens[nth])
+            held.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
+        }
+    }
+    let node = checker.names.program.defs[def].node
+    if checker.names.node(node) is .Fn(ret: Some(ret), ..) &&
+            held.lack(checker, signature.ret)? is Some(lack) {
+        let at = checker.names.at(ret)
+        held.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
+    }
+    held.expr(checker, hir.root)?.drop()
+    return held.has_told
+}
+
+struct OnGpu {
+    def: DefId,
+    hir: &Hir,
+    /// What each type asked of lacks, and holds by it.
+    lacks: Map<TyId, Option<Lack>>,
+    /// The parts of the expressions that the walk is in, those of one after another's.
+    parts: Vec<Part>,
+    has_told: bool,
+}
+
+/// A type that a `gpu fn` has no value of: for the type `held`, itself or one that it holds.
+@derive(Copy)
+struct Lack { ty: TyId, held: TyId, lacking: Lacking }
+
+impl OnGpu {
+    fn tell(self: &mut Self, checker: &mut Checker, error: GpuError) -> Result<(), OutOfMemory> {
+        checker.names.error(.Gpu(error))?.drop()
+        self.has_told = true
+    }
+
+    /// Goes through `expr`. Gives whether something in it is told of, or is of a binding that is: what it is made of says it
+    /// where the value of a type comes from, and nothing around that says it again.
+    fn expr(self: &mut Self, checker: &mut Checker, expr: ExprId) -> Result<bool, OutOfMemory> {
+        let ty = self.hir.tables.tys[expr]
+        let at = checker.names.at(self.hir.tables.nodes[expr])
+        match self.hir.tables.exprs[expr] {
+            .Binding(_) => return self.lack(checker, ty)? is Some(_),
+            .Call(callee:, ..) => if self.refuse_call(checker, callee, at)? { return true },
+            _ => { },
+        }
+        let start = self.parts.len()
+        parts_of(&self.hir.tables, expr, &mut self.parts)?
+        mut is_told = false
+        for nth in start..self.parts.len() {
+            if self.expr(checker, self.parts[nth].part)? {
+                is_told = true
+            }
+        }
+        self.parts.truncate(start)
+        if is_told {
+            return true
+        }
+        let lack = self.lack(checker, ty)? else { return false }
+        self.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
+        return true
+    }
+
+    /// Notes a call of `callee`, or refuses it. Gives whether it is refused.
+    fn refuse_call(
+        self: &mut Self,
+        checker: &mut Checker,
+        callee: DefId,
+        at: Location,
+    ) -> Result<bool, OutOfMemory> {
+        let program = &mut *checker.names.program
+        if program.stage(callee) == .Gpu {
+            program.gpu_calls.push(GpuCall(caller: self.def, callee:, at:))?
+            return false
+        }
+        match program.intrinsics.get(callee) {
+            Some(Ok(.TestAssert)) => return false,
+            Some(Ok(.Assert | .Panic | .NotImplemented)) =>
+                self.tell(checker, .EndsProgram(def: callee, at:))?,
+            _ => self.tell(checker, .CallsOther(def: callee, at:))?,
+        }
+        return true
+    }
+
+    /// What a value of `ty`, or what a reference `ty` is to, lacks.
+    fn lack(self: &mut Self, checker: &mut Checker, ty: TyId) -> Result<Option<Lack>, OutOfMemory> {
+        mut ty = ty
+        while checker.names.program.types[ty] is .Ref(pointee:, ..) {
+            ty = pointee
+        }
+        return self.held_lack(checker, ty)?
+    }
+
+    /// What a value of `ty` lacks. Each type is asked of once, as one may hold another any number of times.
+    fn held_lack(
+        self: &mut Self,
+        checker: &mut Checker,
+        ty: TyId,
+    ) -> Result<Option<Lack>, OutOfMemory> {
+        if self.lacks.get(&ty) is Some(found) {
+            return *found
+        }
+        let lacking = own_lack(checker.names.program, ty)
+        let found = if lacking is Some(lacking) {
+            Some(Lack(ty:, held: ty, lacking:))
+        } else {
+            self.lack_within(checker, ty)?
+        }
+        self.lacks.insert(ty, found)?.drop()
+        return found
+    }
+
+    /// What the first of what `ty` holds by value that lacks something does.
+    fn lack_within(
+        self: &mut Self,
+        checker: &mut Checker,
+        ty: TyId,
+    ) -> Result<Option<Lack>, OutOfMemory> {
+        let program = &mut *checker.names.program
+        let env = checker.names.scope.env
+        match program.types[ty] {
+            .ArrayTy(elem:, ..) => {
+                let lack = self.held_lack(checker, elem)? else { return None }
+                return Some(Lack(ty:, held: lack.held, lacking: lack.lacking))
+            },
+            .Adt(..) | .Tuple(_) => { },
+            _ => return None,
+        }
+        fill(program, ty, &env)?
+        // Behind a reference: what a body holds itself is right by now.
+        if is_broken(program, ty, &env) {
+            return None
+        }
+        let .Held(fields:, ..) = program.layouts.get_in(&program.types, ty, &env) else {
+            return None
+        }
+        for nth in fields.start()..fields.end() {
+            let field = checker.names.program.layouts.field_ty(nth)
+            if self.held_lack(checker, field)? is Some(lack) {
+                return Some(Lack(ty:, held: lack.held, lacking: lack.lacking))
+            }
+        }
+        return None
+    }
+}
+
+/// What a value of `ty` lacks by itself, whatever it holds. A reference is a parameter of a `gpu fn` and is held by nothing.
+fn own_lack(program: &Program, ty: TyId) -> Option<Lacking> {
+    return match program.types[ty] {
+        .Int(.Isize | .Usize) => Some(.Size),
+        .Int(int) => match int.bits() {
+            8 | 16 | 32 | 64 => None,
+            _ => Some(.Missing),
+        },
+        .Float(.F64) |
+        .Char |
+        .StrTy |
+        .Slice(..) |
+        .Ref(..) |
+        .Ptr(..) |
+        .Dyn(..) |
+        .Fn(..) |
+        .ExternFn(..) |
+        .Closure(..) => Some(.Missing),
+        .Adt(def:, ..) => has_destructor(program, def).then(|| Lacking.Destroyed),
+        .Bool |
+        .Float(_) |
+        .Unit |
+        .NeverTy |
+        .Tuple(_) |
+        .ArrayTy(..) |
+        // What one stands for is asked where that is known.
+        .Param(_) |
+        .Assoc(_) |
+        .Infer(_) |
+        .Error => None,
+    }
+}

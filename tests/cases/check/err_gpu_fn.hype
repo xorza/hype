@@ -1,0 +1,137 @@
+//- package.hon
+Package(name: "corpus.err_gpu_fn", dependencies: (std: Compiler), has_unsafe: true)
+//- src/main.hype
+use core.io_error.IoError
+use core.ops.{Add, Destroy}
+use core.panic.{not_implemented, test_assert}
+use std.out.Out
+
+// A `gpu fn` is called in another one alone.
+gpu fn near(x: f32) -> f32 { x + 1.0 }
+gpu fn twice(x: f32) -> f32 { near(near(x)) }
+fn plain(x: f32) -> f32 { near(x) }
+fn named() {
+    let f: &fn(f32) -> f32 = &near
+    f(1.0).drop()
+}
+fn closed() {
+    let f = |x: f32| near(x)
+    f(1.0).drop()
+}
+comptime ONE = near(1.0)
+comptime fn early() -> f32 { near(1.0) }
+test "a test is run by a program" fn() { assert(near(1.0) == 2.0) }
+
+// It calls nothing else.
+comptime fn known() -> f32 { 1.0 }
+gpu fn calls() -> f32 {
+    plain(1.0).drop()
+    let a = plain(plain(2.0))
+    a
+}
+gpu fn computes() -> f32 {
+    comptime HERE = known()
+    HERE + known()
+}
+gpu fn ends(x: u32) {
+    assert(x < 3)
+    if x == 1 {
+        panic("no ${x}")
+    }
+    test_assert(x < 3)
+    test_assert(plain(1.0) < 3.0)
+    not_implemented()
+}
+@derive(Copy, Eq)
+struct Point { x: f32, y: f32 }
+impl Add<Point> for Point {
+    type Output = Point
+    fn add(self: Self, other: Self) -> Point { Point(x: self.x + other.x, y: self.y) }
+}
+impl Point {
+    gpu fn sum(self: &Self) -> f32 { self.x + self.y }
+    fn plain_sum(self: &Self) -> f32 { self.x + self.y }
+}
+gpu fn adds(a: Point, b: Point) -> Point {
+    if a == b {
+        return a
+    }
+    a.sum().drop()
+    a.plain_sum().drop()
+    a + b
+}
+fn sums(a: Point) -> f32 { a.sum() + a.plain_sum() }
+
+// What it may not be.
+gpu async fn waits() { }
+gpu unsafe fn unsure() { }
+gpu async unsafe fn both() { }
+gpu extern fn given_to_c() { }
+gpu extern "libc.so.6" fn of_c()
+gpu fn logs{Log}() { }
+struct Silent { }
+impl Out for Silent {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> { }
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> { }
+}
+effect Log { gpu fn note(self: &Self) }
+@default
+impl Log for Point { gpu fn note(self: &Self) { } }
+gpu fn prints() {
+    with Out = Silent() { }
+}
+impl Destroy for Kept { gpu fn destroy(self: &mut Self) { } }
+@panics_at_caller
+gpu fn told() { }
+gpu fn main() { }
+
+// Of a trait, each impl has it as the trait does, and no table holds it.
+trait Shaded {
+    gpu fn shade(self: Self, at: f32) -> f32
+    gpu fn twice(self: &Self, at: f32) -> f32 { near(at) + plain(at) }
+    fn name(self: &Self) -> i32
+}
+impl Shaded for Point {
+    fn shade(self: Self, at: f32) -> f32 { self.x * at }
+    gpu fn name(self: &Self) -> i32 { 1 }
+}
+trait Lit { gpu fn light(self: &Self) -> f32 }
+fn table(lit: &dyn Lit) { }
+
+// What it holds.
+trait Named { fn name(self: &Self) -> i32 }
+struct Kept { text: String }
+struct Deep { at: (x: f32, y: f64), count: usize }
+struct Lent { point: &Point }
+enum Kind { Nothing, One(x: i32), Two(deep: Deep) }
+gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
+gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
+fn told_of(a: &dyn Shaded) { }
+gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
+gpu fn gives(a: f32) -> f64 { 1.0 }
+gpu fn gives_back(a: f64) -> f64 { a }
+gpu fn makes(x: f32) -> f32 {
+    let a = 1.0_f64 + 2.0
+    let b = a + a
+    let c = "text"
+    let d = |y: f32| y + plain(y)
+    let e = [1_u8, 2].len()
+    let f = (x:, y: 'c')
+    if f.y == 'd' {
+        return 1.0
+    }
+    x
+}
+
+// It calls itself by no way.
+gpu fn down(x: u32) -> u32 { if x == 0 { 0 } else { down(x - 1) } }
+gpu fn first(x: u32) -> u32 { down(x) + second(x) + third(x) }
+gpu fn second(x: u32) -> u32 { third(x) }
+gpu fn third(x: u32) -> u32 { first(x) }
+gpu fn beside(x: u32) -> u32 { first(x) }
+
+// One whose type is in error, or that has another, is told of that alone.
+struct Wrong { at: Missing, count: usize }
+gpu fn wrong(a: Wrong, b: usize) { }
+gpu fn wrong_within(a: u32, b: f64) { missing(a) }
+gpu fn behind(a: &Wrong, b: usize) { }

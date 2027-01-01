@@ -1,0 +1,69 @@
+gpu fn near() { }
+export gpu fn all<T: Copy>(value: T) -> T { value }
+local gpu fn below() { }
+@compute(group: [8, 8, 1])
+pub gpu fn start(root: Root) { }
+trait Shaded { gpu fn shade(self: Self) -> f32 }
+impl Shaded for gpu { gpu fn shade(self: Self) -> f32 { 1.0 } }
+
+// Before each of the words that the check refuses beside it, alone and together.
+gpu async fn waits() { }
+gpu unsafe fn unsure() { }
+gpu async unsafe fn both() { }
+gpu extern fn called_by_c() { }
+gpu extern "libc.so.6" fn of_c()
+pub gpu async unsafe extern "libm.so.6" fn all_of_them(x: f64, ...) -> f64
+
+/// Documented, marked and under a condition.
+@when(test)
+@inline
+gpu fn marked<N: u32, T: Shaded>{Log}(mut a: &mut T, b: &Array<f32, N>) -> &T from a { a }
+@inline gpu fn on_one_line() { }
+gpu   fn   spaced  ( ) { } // a comment after
+trait Many {
+    /// With no body, and with one.
+    gpu fn declared<T>(self: &mut Self, by: T) -> Result<(), T>
+    @inline
+    gpu fn given(self: Self) { }
+    fn plain(self: &Self)
+}
+impl<T> Many for Seen {
+    gpu fn given(self: Self) { }
+    fn plain(self: &Self) { }
+}
+effect Ran { gpu fn run(self: &Self) }
+
+// Elsewhere it is a name.
+struct Seen { gpu: i32, @gpu local gpu: u8 }
+enum Kind { Gpu(gpu: i32) }
+fn gpu(gpu: gpu) -> gpu from gpu {
+    mut gpu = gpu.gpu
+    gpu += 1
+    for gpu in gpu { }
+    gpu
+    gpu(gpu: gpu)
+}
+gpu fn gpu() { }
+comptime gpu = 1
+use gpu.device.gpu
+use gpu
+struct gpu { }
+trait gpu { type gpu }
+extern let gpu: i32
+fn names(a: &gpu.Device, b: fn(gpu) -> gpu, c: &mut dyn gpu) {
+    let gpu = Gpu.new(gpu, gpu:, gpu: gpu)
+    let (gpu:, at: gpu) = gpu.gpu()
+    let f = |gpu| gpu + gpu
+    let g = gpu
+    gpu[gpu] = -gpu
+    if gpu is .Some(gpu) && gpu { return gpu }
+    while gpu { gpu.gpu() }
+    match gpu { gpu => gpu, gpu if gpu => { } }
+    unsafe { gpu }
+    gpu
+    unsafe { gpu() }
+    gpu
+    comptime if gpu { }
+    defer gpu()
+    "${gpu}"
+}

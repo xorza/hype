@@ -13,7 +13,7 @@ use program.types.{DEPTH_MAX, NODES_MAX}
 use program.used_effect.{is_effect, operation_of}
 use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
-use syntax.node.{Asyncness, Safety}
+use syntax.node.{Asyncness, Safety, Stage}
 use value.symbol.Symbol
 
 /// How many of the steps to what is not met are told: a type inside a type may take any number.
@@ -159,6 +159,9 @@ pub enum TraitError {
     /// A function of an impl of a trait written `fn` where the trait's is an `async fn`, or the
     /// other way. `at` is its name.
     ImplAsyncness(declared: Asyncness, at: Location, declared_at: Location),
+    /// A function of an impl of a trait written `fn` where the trait's is a `gpu fn`, or the
+    /// other way. `at` is its name.
+    ImplStage(declared: Stage, at: Location, declared_at: Location),
 }
 
 impl TraitError {
@@ -636,6 +639,7 @@ impl TraitError {
                             .Effect => "uses an effect with no `dyn`, compiled for each",
                             .Async =>
                                 "is `async`, and each implementation needs room of its own size to run",
+                            .Gpu => "is a `gpu fn`, which no program calls",
                         }
                         let function = def_path(program, def)
                         (
@@ -708,6 +712,15 @@ impl TraitError {
                 }
                 (message: String.from(program.heap, message)?, location: at)
             },
+            .ImplStage(declared:, at:, declared_at:) => {
+                notes = note(program, "declared here", declared_at)?
+                let message = match declared {
+                    .Gpu => "the trait declares this a `gpu fn`, and the impl writes it `fn`",
+                    .Any | .Comptime =>
+                        "the trait declares this a `fn`, and the impl writes it `gpu fn`",
+                }
+                (message: String.from(program.heap, message)?, location: at)
+            },
         }
         return told(message.move(), location, notes.move())
     }
@@ -740,6 +753,8 @@ pub enum DynWhy {
     Effect,
     /// It may wait, and the room of its run is of a size that every implementation adds to.
     Async,
+    /// It is a `gpu fn`.
+    Gpu,
 }
 
 /// What a message calls the trait or the effect `def`.

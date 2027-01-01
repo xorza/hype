@@ -257,7 +257,7 @@ impl Show for Message {
             .WhenPlace => "a condition stands before an item that has a name, or an `impl`",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder =>
-                "the words before `fn` stand in one order: `pub comptime async unsafe extern fn`",
+                "the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`",
             .PubOfOther =>
                 "`pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one",
             .Unclosed => "nothing closes this `{`",

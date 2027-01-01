@@ -19,16 +19,16 @@ unsafe struct U {}
 err_items.hype:8:19: error: expected `fn`, found `struct`
 pub unsafe extern struct T {}
                   ^^^^^^
-err_items.hype:9:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:9:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 unsafe async fn a() { }
        ^^^^^
-err_items.hype:10:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:10:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 extern unsafe fn b()
        ^^^^^^
-err_items.hype:11:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:11:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 async pub fn c() { }
       ^^^
-err_items.hype:12:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:12:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 async async fn d() { }
       ^^^^^
 err_items.hype:13:1: error: expected an item, found `async`
@@ -97,7 +97,7 @@ unsafe extern "a\n" fn escaped()
 err_items.hype:45:12: error: expected `fn`, found `struct`
 extern "a" struct Q { }
            ^^^^^^
-err_items.hype:47:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:47:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 extern unsafe "a" fn misplaced()
        ^^^^^^
 err_items.hype:47:15: error: expected `fn`, found a string
@@ -139,10 +139,10 @@ fn known(comptime n: usize, comptime mut m: i32) { }
 err_items.hype:64:29: error: a parameter for compile time stands in `< >`, as in `fn f<N: usize>()`
 fn known(comptime n: usize, comptime mut m: i32) { }
                             ^^^^^^^^
-err_items.hype:66:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:66:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 async comptime fn computed() { }
       ^^^^^^^^
-err_items.hype:69:14: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_items.hype:69:14: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
     comptime comptime fn computed() { }
              ^^^^^^^^
 err_items.hype:73:14: error: expected a name, found `fn`

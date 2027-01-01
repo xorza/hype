@@ -28,19 +28,19 @@ struct E { pub(package) a: i32, export pub b: i32 }
 err_visibility.hype:6:8: error: expected an item, found `pub`
 export pub struct F { }
        ^^^
-err_visibility.hype:7:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:7:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 unsafe pub(parent) fn g() { }
        ^^^
 err_visibility.hype:7:11: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 unsafe pub(parent) fn g() { }
           ^
-err_visibility.hype:8:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:8:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 async export fn h() { }
       ^^^^^^
 err_visibility.hype:9:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 pub(parent) export fn i() { }
    ^
-err_visibility.hype:9:13: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:9:13: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 pub(parent) export fn i() { }
             ^^^^^^
 err_visibility.hype:10:8: error: an attribute, `local`, `pub` or `export` cannot stand before this
@@ -67,13 +67,13 @@ local type B = u8
 err_visibility.hype:16:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
 local test "a" fn() { }
       ^^^^
-err_visibility.hype:17:5: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:17:5: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 pub local fn j() { }
     ^^^^^
-err_visibility.hype:18:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:18:8: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 unsafe local fn k() { }
        ^^^^^
-err_visibility.hype:19:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`
+err_visibility.hype:19:7: error: the words before `fn` stand in one order: `pub comptime async unsafe extern fn`, or `pub gpu fn`
 local pub fn l() { }
       ^^^
 err_visibility.hype:21:5: error: an item cannot stand inside a body

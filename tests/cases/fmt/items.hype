@@ -201,3 +201,11 @@ impl A {
 // And the very last.
 
 
+
+pub   gpu   fn  lit< N:u32 >( x:f32 )->f32{ x }
+  gpu async   unsafe fn  waits( ){ }
+@inline   gpu fn on_one_line(){}
+gpu fn of_a_head_that_is_too_long_for_one_line(first: Array<f32, 128>, second: Array<f32, 64>) -> f32 { 1.0 }
+trait Shaded { gpu   fn  shade( self:&Self )->f32
+   gpu fn twice(self: &Self) -> f32 { self.shade()*2.0 } }
+fn  gpu( gpu:i32 )->i32{ gpu*gpu }

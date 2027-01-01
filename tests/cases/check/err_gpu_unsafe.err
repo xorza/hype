@@ -1,0 +1,27 @@
+src/main.hype:2:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+gpu fn near(x: f32) -> f32 { x + 1.0 }
+       ^^^^
+src/main.hype:4:25: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+impl Point { pub gpu fn made(x: f32) -> Point { Point(x:) } }
+                        ^^^^
+src/main.hype:5:23: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+trait Shaded { gpu fn shade(self: &Self) -> f32 }
+                      ^^^^^
+src/main.hype:6:32: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+impl Shaded for Point { gpu fn shade(self: &Self) -> f32 { self.x } }
+                               ^^^^^
+src/main.hype:8:6: error: `Missing` is not declared
+impl Missing for Point {
+     ^^^^^^^
+src/main.hype:9:12: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    gpu fn of_none(self: &Self) { }
+           ^^^^^^^
+src/main.hype:10:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn nor_this(self: &Self) { }
+              ^^^^^^^^
+src/main.hype:12:6: error: `Missing` is not declared
+impl Missing { gpu fn of_no_type() { } }
+     ^^^^^^^
+src/main.hype:12:23: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+impl Missing { gpu fn of_no_type() { } }
+                      ^^^^^^^^^^

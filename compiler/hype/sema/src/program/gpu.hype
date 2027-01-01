@@ -1,0 +1,72 @@
+//! Which `gpu fn` calls which, by what each body was found to call.
+
+use collections.id.{Run, items_of}
+use core.mem.replace
+use program.Program
+use program.def.DefId
+use source.location.Location
+
+/// Why a `gpu fn` holds no value of a type.
+@derive(Copy, Eq)
+pub enum Lacking {
+    /// No GPU has the type.
+    Missing,
+    /// It is the processor's word.
+    Size,
+    /// A value of it has to be destroyed.
+    Destroyed,
+}
+
+/// A call of `callee` in `caller`, both a `gpu fn`.
+@derive(Copy)
+pub struct GpuCall { pub caller: DefId, pub callee: DefId, pub at: Location }
+
+/// Reports each `gpu fn` that leads back to itself, at the first of its calls that does. All of them are checked by now, and none is
+/// asked of again. None leads back by another package, as no two depend on each other, so each part of the check asks of its own.
+pub fn tell_recursion(program: &mut Program) -> Result<(), OutOfMemory> {
+    let calls = replace(&mut program.gpu_calls, Vec.new(program.heap))
+    // Those of one body stand together.
+    mut runs = Map<DefId, Run>.new(program.heap)
+    mut start = 0_usize
+    for end in 1..=calls.len() {
+        if end == calls.len() || calls[end].caller != calls[start].caller {
+            runs.insert(calls[start].caller, Run.new(start, end))?.drop()
+            start = end
+        }
+    }
+    for entry in &runs {
+        mut first: Option<GpuCall> = None
+        for call in items_of(&calls, *entry.value) {
+            let is_before = !(first is Some(found) && found.at.span.start() < call.at.span.start())
+            if is_before && leads_to(program, &calls, &runs, call.callee, call.caller)? {
+                first = Some(*call)
+            }
+        }
+        if first is Some(GpuCall(caller:, callee: def, at:)) {
+            program.report(.Gpu(.CallsItself(caller:, def:, at:)))?.drop()
+        }
+    }
+}
+
+/// Whether `from` is `to`, or calls lead from it there.
+fn leads_to(
+    program: &Program,
+    calls: &[GpuCall],
+    runs: &Map<DefId, Run>,
+    from: DefId,
+    to: DefId,
+) -> Result<bool, OutOfMemory> {
+    mut seen = Set<DefId>.new(program.heap)
+    mut open = Vec.from(program.heap, [from])?
+    while open.pop() is Some(def) {
+        if def == to {
+            return true
+        }
+        if seen.insert(def)? && runs.get(&def) is Some(run) {
+            for call in items_of(calls, *run) {
+                open.push(call.callee)?
+            }
+        }
+    }
+    return false
+}

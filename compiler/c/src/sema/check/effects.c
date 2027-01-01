@@ -1,5 +1,6 @@
 #include "effects.h"
 #include "base/arena.h"
+#include "call.h"
 #include "expect.h"
 #include "expr.h"
 #include "fallible.h"
@@ -13,6 +14,7 @@
 #include "sema/resolve/on_demand.h"
 #include "sema/resolve/packages.h"
 #include "sema/resolve/requirements.h"
+#include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/resolve/warnings.h"
 #include "sema/types/effect_holds.h"
@@ -344,6 +346,9 @@ Expr *with_effect(Checker *c, const Node *n, Expect expect) {
     const Node *name = required(n, R_EFFECT);
     const Node *source = required(n, R_VALUE);
     Trait *effect = read_bound(c, unknown_type(), name, EFFECT_ONLY).trait;
+    if (stage_here(c) == V_GPU) {
+        check_error(c, name, NO_GPU_EFFECT);
+    }
     Expr *value = check_expr(c, source, unknown_type());
     if (!effect || value->type.kind == UNKNOWN) {
         return wrong_expr(c, n, NULL);

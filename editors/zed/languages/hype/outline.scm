@@ -4,7 +4,7 @@
 
 (fn
   ["export" "pub"]? @context
-  "comptime"? @context
+  ["comptime" "gpu"]? @context
   "async"? @context
   "unsafe"? @context
   "extern"? @context

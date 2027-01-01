@@ -164,6 +164,7 @@ static const char *const tags[] = {
     [V_BENCH] = "Bench",
     [V_ANY] = "Any",
     [V_COMPTIME] = "Comptime",
+    [V_GPU] = "Gpu",
     [V_PLAIN] = "Plain",
     [V_ASYNC] = "Async",
     [V_SAFE] = "Safe",

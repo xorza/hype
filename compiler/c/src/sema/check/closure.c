@@ -850,7 +850,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
         signature(c->checked, named);
-        refuse_comptime_fn(c, n, named);
+        refuse_elsewhere(c, n, named);
         if (named->intrinsic == TEST_ASSERT) {
             check_error(c, n,
                         "`test_assert` is no value: what it is given is evaluated in the tests "

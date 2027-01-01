@@ -1,0 +1,92 @@
+//- package.hon
+Package(name: "corpus.gpu_fn", dependencies: (std: Compiler), has_unsafe: true)
+//- src/main.hype
+use core.panic.test_assert
+
+@derive(Copy)
+struct Point { x: f32, y: f32, kind: Kind }
+
+@derive(Copy)
+enum Kind { Flat, Round(by: f32), Both(a: (left: i8, right: u64), b: Array<f16, 2>) }
+
+/// A type of its own on both sides.
+struct Moved { at: Point }
+
+comptime HALF = half(1.0)
+
+/// What the compiler computes is read on both sides.
+fn half(x: f32) -> f32 { x * 0.5 }
+
+trait Shaded {
+    gpu fn shade(self: &Self, at: f32) -> f32
+
+    gpu fn twice(self: &Self, at: f32) -> f32 { self.shade(at) * 2.0 }
+}
+
+impl Shaded for Point {
+    gpu fn shade(self: &Self, at: f32) -> f32 { self.x * at + Point.BRIGHT }
+}
+
+impl Point {
+    comptime BRIGHT: f32 = 2.0
+
+    pub gpu fn made(x: f32) -> Point { Point(x:, y: HALF, kind: .Flat) }
+
+    gpu fn turn(self: &mut Self, by: f32) { self.y += by }
+}
+
+gpu fn lit<S: Shaded + Copy, N: usize>(shaded: S, by: Array<f32, N>) -> f32 {
+    shaded.twice(1.0) + shaded.shade(HALF)
+}
+
+@inline
+gpu fn rooted(x: f32) -> Option<f32> {
+    if x < 0.0 {
+        return None
+    }
+    return Some(x)
+}
+
+gpu fn checked(x: f32) -> Result<f32, Kind> {
+    if x < 0.0 {
+        fail .Round(x)
+    }
+    let given = if x == 1.0 { Some(x) } else { None }
+    let given = given else { return x }
+    return given + checked_again(x)?
+}
+
+gpu fn checked_again(x: f32) -> Result<f32, Kind> { return x }
+
+export gpu fn paint(at: u32, x: f32) -> f32 {
+    mut point = Point.made(x)
+    point.turn(0.5)
+    test_assert(at < 3 && point.x == x)
+    let moved = Moved(at: point)
+    let by: Array<f32, 2> = [1.0, x]
+    mut sum = lit(moved.at, by)
+    mut left = at
+    while left > 0 {
+        left -= 1
+        if left == 7 {
+            continue
+        }
+        sum += match point.kind {
+            .Flat => 0.0,
+            .Round(by) if by > 1.0 => by,
+            .Round(..) | .Both(..) => 1.0,
+        }
+    }
+    loop {
+        if rooted(sum) is Some(found) && found < 2.0 {
+            break
+        }
+        sum -= 1.0
+    }
+    sum
+}
+
+// The word is a name everywhere else.
+fn gpu(gpu: i32) -> i32 { gpu }
+
+fn main() { assert(gpu(1) == 1) }

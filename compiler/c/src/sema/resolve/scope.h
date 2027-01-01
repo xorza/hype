@@ -14,6 +14,7 @@ bool file_declares(const Module *module, const char *name);
 // Reports that `base`, which stands before a dot, names no module.
 void no_module(Syntax *s, const Node *base);
 void check_unsafe(Module *module, Span at);
+#define NO_GPU_EFFECT "a `gpu fn` uses no effect, as a GPU reaches nothing but its memory"
 bool reserved_name(const char *name);
 bool check_name(Syntax *s, const Token *at, const char *name);
 // Whether a block or a trait declares no such member, which `check_member` tells.

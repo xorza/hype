@@ -519,10 +519,16 @@ static void check_method(Checker *c, Function *f) {
         return;
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
+    const Tag stage = stage_of(f), declared = stage_of(decl);
     const char *message = NULL;
     if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
+    } else if (stage != declared && stage != V_COMPTIME && declared != V_COMPTIME) {
+        // A `comptime fn` is told of as one that no trait has.
+        message = stage == V_GPU
+                      ? "the trait declares this a `fn`, and the impl writes it `gpu fn`"
+                      : "the trait declares this a `gpu fn`, and the impl writes it `fn`";
     } else if (f->waits != decl->waits) {
         message = f->waits ? "the trait declares this a `fn`, and the impl writes it `async fn`"
                            : "the trait declares this an `async fn`, and the impl writes it `fn`";

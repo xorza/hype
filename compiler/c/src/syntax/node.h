@@ -161,6 +161,7 @@ typedef enum {
     V_BENCH,
     V_ANY,
     V_COMPTIME,
+    V_GPU,
     V_PLAIN,
     V_ASYNC,
     V_SAFE,

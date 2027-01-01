@@ -299,6 +299,18 @@ typedef struct {
     Member *members;
     const size_t *offsets, *positions;
 } DerivedFields;
+// What a value of a type lacks for a `gpu fn` to have one.
+typedef enum {
+    GPU_UNASKED,
+    GPU_HAS,
+    // No GPU has the type.
+    GPU_MISSING,
+    // It is the processor's word.
+    GPU_SIZE,
+    GPU_DESTROYED,
+    // What it holds is not known, for an error in its fields.
+    GPU_IN_ERROR
+} GpuLack;
 struct Record {
     size_t count, expanding;
     Layout layout;
@@ -339,6 +351,9 @@ struct Record {
     // As the walk of what holds what by value has it.
     enum { UNSEEN_NEST, OPEN_NEST, NESTED } nesting;
     bool unfilled;
+    // What a value of it lacks for a `gpu fn`, and the type in it that it does for.
+    GpuLack gpu;
+    Type gpu_held;
     // The last question of what a type holds that read its fields, as what an argument holds or
     // not.
     size_t read_by[2];

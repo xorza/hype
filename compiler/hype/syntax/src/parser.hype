@@ -15,7 +15,7 @@ use parser.unclosed.Unclosed
 use power.Power
 use source.span.Span
 use token.{TokenId, TokenKind}
-use tokens.{is_local, token_text}
+use tokens.{is_gpu, is_local, token_text}
 
 /// One run over a text's tokens, which fills the tree it is given. Recursive descent, with a
 /// Pratt loop for operators. It never fails: where no tree fits, it reports, leaves an `Error`
@@ -835,7 +835,10 @@ impl Parser {
             .KwFn | .KwComptime | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
-            _ => self.at_type_item() || self.at_test() is Some(_) || self.at_local(0),
+            _ => self.at_type_item() ||
+                self.at_test() is Some(_) ||
+                self.at_local(0) ||
+                self.at_gpu(0) && self.at_function(),
         }
     }
 
@@ -864,6 +867,11 @@ impl Parser {
         self.nth(n + 1) != .Eof && is_local(self.ast.tokens(), self.text, TokenId.new(self.pos + n))
     }
 
+    /// Whether the token `n` after the next one is the word `gpu`.
+    fn at_gpu(self: &Self, n: usize) -> bool {
+        self.nth(n + 1) != .Eof && is_gpu(self.ast.tokens(), self.text, TokenId.new(self.pos + n))
+    }
+
     pub fn word(self: &Self, token: usize) -> &Str {
         token_text(self.ast.tokens(), self.text, TokenId.new(token))
     }
@@ -883,7 +891,7 @@ impl Parser {
                 .KwComptime | .KwAsync | .KwPub | .KwExport => { },
                 .KwUnsafe => is_unsafe = true,
                 .KwExtern => return true,
-                _ if self.at_local(n) => { },
+                _ if self.at_local(n) || self.at_gpu(n) => { },
                 _ => break,
             }
             n += 1
@@ -906,6 +914,7 @@ impl Parser {
             return words
         }
         // The place of the word before in `pub comptime async unsafe extern`, the one for who sees it the first.
+        // `gpu` stands where `comptime` does, as no function is both.
         mut place_before = 0_usize
         loop {
             let place = match self.kind() {
@@ -927,6 +936,10 @@ impl Parser {
                     4
                 },
                 _ if self.at_local(0) => 0,
+                _ if self.at_gpu(0) => {
+                    words.stage = .Gpu
+                    1
+                },
                 _ => return words,
             }
             if place <= place_before {

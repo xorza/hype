@@ -376,6 +376,11 @@
           "name": "storage.modifier.hype"
         },
         {
+          "comment": "`gpu` is no keyword: it is one before the `fn` of a function.",
+          "match": "(?<![A-Za-z0-9_.])gpu(?=\\s+(?:fn|comptime|async|unsafe|extern|pub|export)\\b)",
+          "name": "storage.modifier.hype"
+        },
+        {
           "comment": "`from` is no keyword: it is one between the type of a result and a name.",
           "match": "(?<=[A-Za-z0-9_\\])>] )from(?=\\s+(?!(?:in|is|else|catch)\\b)[a-z_(])",
           "name": "keyword.other.hype"

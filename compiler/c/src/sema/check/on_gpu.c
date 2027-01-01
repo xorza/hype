@@ -1,0 +1,240 @@
+#include "on_gpu.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "source/diagnostic.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include <stddef.h>
+#include <string.h>
+
+#define NO_GPU_STACK ", and a GPU has no stack for that: a loop does the same"
+
+// What a value of `type` lacks by itself, whatever it holds. A reference is a parameter of a
+// `gpu fn`, and nothing holds one.
+static GpuLack own_lack(Type type) {
+    switch ((TypeKind)type.kind) {
+    case SIGNED:
+    case UNSIGNED:
+        if (address_sized(type) || (type.kind == SIGNED && !strcmp(type.name, "isize"))) {
+            return GPU_SIZE;
+        }
+        return type.bits == 8 || type.bits == 16 || type.bits == 32 || type.bits == 64
+                   ? GPU_HAS
+                   : GPU_MISSING;
+    case FLOAT:
+        return type.bits == 64 ? GPU_MISSING : GPU_HAS;
+    case CHARACTER:
+    case STR_TYPE:
+    case DYN_TYPE:
+    case FUNCTION_TYPE:
+    case EXTERN_FUNCTION:
+    case SLICE_TYPE:
+    case SHARED_REF:
+    case MUT_REF:
+    case RAW_PTR:
+    case MUT_PTR:
+        return GPU_MISSING;
+    case STRUCT_TYPE:
+    case ENUM_TYPE:
+        return is_closure(type) ? GPU_MISSING : has_destructor(type) ? GPU_DESTROYED : GPU_HAS;
+    case UNKNOWN:
+    case UNIT:
+    case NEVER:
+    case BOOLEAN:
+    case TYPE_PARAM:
+    case TUPLE_TYPE:
+    case ARRAY_TYPE:
+    case UNBOUND_INT:
+    case INFER_TYPE:
+    case UNBOUND_FLOAT:
+        break;
+    }
+    return GPU_HAS;
+}
+
+// What a value of `type` lacks, for the type `held`, itself or the first that it holds by value.
+// Each record is asked of once, as one may hold another any number of times.
+static GpuLack lack_of(Type type, Type *held) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    Record *r = whole_record(type);
+    if (!r) {
+        *held = type;
+        return type.kind == UNKNOWN ? GPU_IN_ERROR : own_lack(type);
+    }
+    if (r->gpu == GPU_UNASKED) {
+        r->gpu = r->invalid_fields ? GPU_IN_ERROR : own_lack(type);
+        r->gpu_held = type;
+        for (size_t i = 0; i < r->count && r->gpu != GPU_IN_ERROR; ++i) {
+            Type inner;
+            const GpuLack lack = lack_of(r->members[i].type, &inner);
+            if (lack == GPU_IN_ERROR || r->gpu == GPU_HAS) {
+                r->gpu = lack;
+                r->gpu_held = inner;
+            }
+        }
+    }
+    *held = r->gpu_held;
+    return r->gpu;
+}
+
+// Whether a type in `e` has an error in its fields, so that nothing is known of what it holds.
+static bool in_error(const Expr *e) {
+    Type type = e->type, held;
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+        type = *element_of(type);
+    }
+    bool found = lack_of(type, &held) == GPU_IN_ERROR ||
+                 (e->kind == ARM && e->value.arm->guard && in_error(e->value.arm->guard));
+    for (const Expr *part = e->first; part && !found; part = part->next) {
+        found = in_error(part);
+    }
+    return found;
+}
+
+// Tells of what a value of `type` at `at` lacks, or what one that it refers to does. Gives whether
+// it lacks anything.
+static bool tell_type(Checker *c, Type type, Span at, bool telling) {
+    while (reference(type)) {
+        type = *element_of(type);
+    }
+    Type held;
+    const GpuLack lack = lack_of(type, &held);
+    if (lack == GPU_HAS || lack == GPU_IN_ERROR) {
+        return false;
+    }
+    if (telling) {
+        const bool own = same_type(type, held);
+        const char *text =
+            COMBINE(c->arena, "no `gpu fn` has ", type_phrase(c->arena, type),
+                    own ? "" : ", as it holds ", own ? "" : type_phrase(c->arena, held),
+                    lack == GPU_DESTROYED     ? ", which has to be destroyed"
+                    : own && lack == GPU_SIZE ? ": it counts by `u32`"
+                                              : "");
+        diagnose(c->syntax, (Problem){.span = at, .text = text});
+    }
+    return true;
+}
+
+// Notes a call of `f` at `n`, or tells that no `gpu fn` makes it. Gives whether it is told.
+static bool refuse_call(Checker *c, const Node *n, Function *f) {
+    if (stage_of(f) == V_GPU) {
+        GpuCall *call = NEW(c->arena, GpuCall, 1);
+        *call =
+            (GpuCall){.callee = f->origin ? f->origin : f, .at = n, .next = c->function->gpu_calls};
+        c->function->gpu_calls = call;
+        return false;
+    }
+    if (f->intrinsic == TEST_ASSERT) {
+        return false;
+    }
+    const bool ends =
+        f->intrinsic == ASSERT_TRUE || f->intrinsic == PANIC || f->intrinsic == NOT_IMPLEMENTED;
+    check_error(c, n,
+                COMBINE(c->arena, "`", (f->origin ? f->origin : f)->name,
+                        ends ? "` ends a program, which no GPU does: `test_assert` says what a "
+                               "`gpu fn` counts on, and the tests hold it to that"
+                             : "` is no `gpu fn`, and a `gpu fn` calls nothing else"));
+    return true;
+}
+
+// Goes through `e`. Gives whether something in it is told of, or is of a binding that is: what it
+// is made of says it where the value of a type comes from, and nothing around that says it again.
+static bool walk(Checker *c, const Expr *e) {
+    if (e->kind == BINDING) {
+        return tell_type(c, e->type, (Span){0}, false);
+    }
+    if (e->kind == CALL && refuse_call(c, e->node, e->value.callee)) {
+        return true;
+    }
+    const Expr *part = e->first;
+    // What a pattern binds is of what it matches.
+    if (e->kind == IS || e->kind == UNPACK) {
+        part = part->next;
+    } else if (e->kind == ARM) {
+        while (part->next) {
+            part = part->next;
+        }
+    }
+    bool told = e->kind == ARM && e->value.arm->guard && walk(c, e->value.arm->guard);
+    for (; part; part = part->next) {
+        told = walk(c, part) || told;
+    }
+    return told ||
+           (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true));
+}
+
+bool hold_to_gpu(Checker *c) {
+    const Function *f = c->function;
+    const size_t before = c->syntax->problems.error_count;
+    const size_t written = written_arity(f);
+    Type held;
+    bool wrong = lack_of(f->result, &held) == GPU_IN_ERROR || in_error(f->body);
+    for (size_t i = 0; i < written; ++i) {
+        wrong = wrong || lack_of(f->params[i].type, &held) == GPU_IN_ERROR;
+    }
+    if (wrong) {
+        return true;
+    }
+    for (size_t i = 0; i < written; ++i) {
+        (void)tell_type(c, f->params[i].type, f->params[i].at->span, true);
+    }
+    const Node *ret = child_if_any(f->node, R_RET);
+    if (ret) {
+        (void)tell_type(c, f->result, span_of(ret), true);
+    }
+    (void)walk(c, f->body);
+    return c->syntax->problems.error_count == before;
+}
+
+// Whether `from` is `to`, or calls lead from it there. `walk` is of no earlier question.
+static bool leads_to(Function *from, const Function *to, size_t asked) {
+    Function *open = from;
+    from->gpu_asked = asked;
+    from->next_gpu = NULL;
+    while (open) {
+        const Function *f = open;
+        open = open->next_gpu;
+        if (f == to) {
+            return true;
+        }
+        for (const GpuCall *call = f->gpu_calls; call; call = call->next) {
+            if (call->callee->gpu_asked != asked) {
+                call->callee->gpu_asked = asked;
+                call->callee->next_gpu = open;
+                open = call->callee;
+            }
+        }
+    }
+    return false;
+}
+
+void tell_gpu_recursion(Checked *checked) {
+    size_t asked = 0;
+    for (const Function *f = checked->functions; f; f = f->next) {
+        const GpuCall *first = NULL;
+        for (const GpuCall *call = f->gpu_calls; call; call = call->next) {
+            if ((!first || call->at->first < first->at->first) &&
+                leads_to(call->callee, f, ++asked)) {
+                first = call;
+            }
+        }
+        if (first) {
+            Syntax *s = f->module->syntax;
+            const char *by =
+                first->callee == f ? "" : COMBINE(s->arena, " by `", first->callee->name, "`");
+            diagnose(s, (Problem){.span = span_of(first->at),
+                                  .text = COMBINE(s->arena, "`", f->name, "` calls itself", by,
+                                                  NO_GPU_STACK)});
+        }
+    }
+}

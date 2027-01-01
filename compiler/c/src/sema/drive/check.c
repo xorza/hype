@@ -12,6 +12,7 @@
 #include "sema/check/fallible.h"
 #include "sema/check/inference.h"
 #include "sema/check/methods.h"
+#include "sema/check/on_gpu.h"
 #include "sema/check/reflection.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/lower.h"
@@ -278,6 +279,7 @@ static void check_program(Checked *checked) {
     Checker *c = &state;
     check_associated_regions(checked);
     check_bodies(checked, checked->functions);
+    tell_gpu_recursion(checked);
     validate_markers(c);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
         Function *method = taken->method;
@@ -392,9 +394,9 @@ void check_body(Checked *checked, Function *f) {
             (void)check_threads(c, inner->node, without_reference(env), inner->callable.threads);
         }
     }
-    if (!is_whole || before != c->syntax->problems.error_count || f->calls_misread) {
-        f->invalid = true;
-    } else if (!f->invalid && f->package->role == ROLE_BUILT) {
+    f->invalid = f->invalid || !is_whole || before != c->syntax->problems.error_count ||
+                 f->calls_misread || (stage_of(f) == V_GPU && !hold_to_gpu(c));
+    if (!f->invalid && f->package->role == ROLE_BUILT) {
         warn_unread(c);
     }
     f->checking = false;

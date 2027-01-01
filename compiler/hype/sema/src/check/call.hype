@@ -650,20 +650,24 @@ fn number_function(
     return Some(or_reported(own_method(checker, owner, of, args, method, node))?)
 }
 
-/// Refuses `def` at `node`, called or as a value, where it is a `comptime fn` and a program runs the body being
-/// checked.
-local fn refuse_comptime_fn(
+/// Refuses `def` at `node`, called or as a value, where the body being checked runs elsewhere than it: a `comptime fn`
+/// where a program runs the body, and a `gpu fn` where no GPU does.
+local fn refuse_elsewhere(
     checker: &mut Checker,
     def: DefId,
     node: NodeId,
 ) -> Result<(), OutOfMemory> {
     let program = &*checker.names.program
-    let is_refused = program.stage(def) == .Comptime &&
-        checker.body.function is Some(function) &&
-        program.stage(function) == .Any
-    if is_refused {
-        let at = checker.names.at(node)
-        checker.names.error(.Comptime(.ComptimeFnInProgram(def:, at:)))?.drop()
+    let here = match checker.body.function {
+        Some(function) => program.stage(function),
+        None => .Comptime,
+    }
+    let at = checker.names.at(node)
+    match program.stage(def) {
+        .Comptime if here != .Comptime =>
+            checker.names.error(.Comptime(.ComptimeFnInProgram(def:, at:)))?.drop(),
+        .Gpu if here != .Gpu => checker.names.error(.Gpu(.FnElsewhere(def:, at:)))?.drop(),
+        .Any | .Comptime | .Gpu => { },
     }
 }
 
@@ -681,7 +685,7 @@ local fn call_function(
 ) -> Result<ExprId, OutOfMemory> {
     let before = Before.now(checker)
     let signature = or_reported(signature(&mut checker.names, def))?
-    refuse_comptime_fn(checker, def, node)?
+    refuse_elsewhere(checker, def, node)?
     if is_destructor(checker.names.program, def) {
         let at = checker.names.at(node)
         checker.names.error(.Check(.DestroyCalled(at)))?.drop()

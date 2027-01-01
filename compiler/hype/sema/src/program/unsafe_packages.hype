@@ -4,8 +4,8 @@ use program.Program
 use program.error.SemaError
 use source.location.Location
 
-/// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, so
-/// this holds for every target. Of a package that is known to be right nothing is asked.
+/// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, and
+/// a `gpu fn` is some, so this holds for every target. Of a package that is known to be right nothing is asked.
 pub fn hold_to_own_words(program: &mut Program) -> Result<(), OutOfMemory> {
     mut errors = Vec<SemaError>.new(program.heap)
     for package in program.sources.packages.ids() {
@@ -19,8 +19,11 @@ pub fn hold_to_own_words(program: &mut Program) -> Result<(), OutOfMemory> {
         }
         // What cannot be read of a file may be such code.
         let may_have = program.sources.packages[package].modules.iter().any(|entry| {
-            let ast = program.sources.ast(program.sources.modules[*entry.value].file())
-            !ast.errors().is_empty() || ast.tokens().has(.KwUnsafe)
+            let file = program.sources.modules[*entry.value].file()
+            let ast = program.sources.ast(file)
+            !ast.errors().is_empty() ||
+                ast.tokens().has(.KwUnsafe) ||
+                ast.tokens().has_gpu(program.sources.files()[file].text())
         })
         if !may_have {
             let at = Location(file: program.sources.packages[package].manifest_file, span: at)

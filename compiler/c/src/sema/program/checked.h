@@ -81,6 +81,13 @@ struct DestroyedMove {
     Type owner;
     const DestroyedMove *next;
 };
+// A call of a `gpu fn` in another one.
+typedef struct GpuCall GpuCall;
+struct GpuCall {
+    Function *callee;
+    const Node *at;
+    const GpuCall *next;
+};
 struct Function {
     const char *name, *qualified;
     Package *package;
@@ -154,6 +161,11 @@ struct Function {
     // In a check of several packages, for a walk of what one of them reaches.
     ReachedBy *reaches, **reaches_tail;
     const struct Package *walked_for;
+    // Of a `gpu fn`, those that it calls, and of a walk through such calls the last that came by
+    // it.
+    const GpuCall *gpu_calls;
+    size_t gpu_asked;
+    Function *next_gpu;
     // Whether a ring of frames that it is in is told.
     bool ring_told;
     Function *next, *next_method, *next_body, *next_reached, *next_walked;
@@ -169,8 +181,11 @@ static inline bool run_job(Type type) {
 static inline bool c_function(const Function *f) {
     return f->node && f->node->kind == N_FN && tag_of(f->node, R_LINKAGE) == V_EXTERN;
 }
-static inline bool comptime_fn(const Function *f) {
-    return f->node && f->node->kind == N_FN && tag_of(f->node, R_STAGE) == V_COMPTIME;
+// Where the body of `f` runs.
+static inline Tag stage_of(const Function *f) {
+    return f->constant                        ? V_COMPTIME
+           : f->node && f->node->kind == N_FN ? tag_of(f->node, R_STAGE)
+                                              : V_ANY;
 }
 // Whether it is a test or a bench: its body gives a status, which no source writes, and the library
 // tells of an error that leaves it.

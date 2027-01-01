@@ -35,7 +35,13 @@ fn selected(heap: Heap, marked: &Str) -> Result<(text: String, at: Span), OutOfM
 }
 
 fn unread(heap: Heap, main: &Str, shapes: &Str) -> Result<Program, OutOfMemory> {
-    mut program = TestProgram(main:, shapes:, has_other: true).read(heap)?
+    // One that has no such code and states it is in error, and so is one that leaves it out.
+    let manifest = if main.contains("gpu fn ") || shapes.contains("gpu fn ") {
+        "Package(name: \"a.b\", has_unsafe: true)"
+    } else {
+        "Package(name: \"a.b\")"
+    }
+    mut program = TestProgram(main:, shapes:, manifest:, has_other: true).read(heap)?
     add_core(&mut program)?
     return program.move()
 }
@@ -273,6 +279,7 @@ test "what else is missing is written" fn(heap: Heap) {
         pub effect Both = {Out, Far}
         pub trait Sent { fn sent{Both}(self: &Self) }
         pub async fn waited() -> u8 { 1 }
+        pub trait Lit { gpu fn light(self: &Self) -> f32 }
     "
     let cases = [
         // A trait that is not brought in: of a value, through a reference, and of a type.
@@ -474,6 +481,8 @@ test "what else is missing is written" fn(heap: Heap) {
         "fn f(o: &Option<u8>) { if o is Some(n) { ‹n = &2 } }\n",
         "struct P { x: u8, y: u8 }\nfn f(p: &P) { let P(x:, y:) = p\n    ‹x = y }\n",
         "fn f(o: Result<u8, u8>) -> u8 { o catch e { ‹e = 2\n    e } }\n",
+        // No body stands for one that a GPU is to run.
+        "use shapes.Lit\nstruct S { }\nimpl ‹Lit for S { }\n",
         // A type alone.
         "struct S { }\ntrait T { type Of }\nimpl ‹T for S { }\n",
         // The file has another thing by the name of the trait.
