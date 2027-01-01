@@ -1,8 +1,10 @@
 #include "on_gpu.h"
 #include "base/arena.h"
+#include "dispatch.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
@@ -125,6 +127,21 @@ static bool tell_type(Checker *c, Type type, Span at, bool telling) {
     return true;
 }
 
+// Whether `f` is the operator of a number, one that a parameter stands for too: each instance has
+// the language's own.
+static bool calls_operator(Checker *c, const Function *f) {
+    if (!f->trait || !f->generics.count) {
+        return false;
+    }
+    const Lang lang = f->trait->lang;
+    const bool is_operator = (lang >= LI_ADD && lang <= LI_ORD) &&
+                             !equals(spelling(f->module->syntax, token_of(f->node, R_NAME)), "cmp");
+    const Type self = f->generics.args[0].type;
+    return is_operator && (self.kind == SIGNED || self.kind == UNSIGNED || self.kind == FLOAT ||
+                           self.kind == BOOLEAN || numbers_bounding(c, self) != LI_NONE ||
+                           (self.kind == TYPE_PARAM && type_parameter(self)->unread_bound));
+}
+
 // Notes a call of `f` at `n`, or tells that no `gpu fn` makes it. Gives whether it is told.
 static bool refuse_call(Checker *c, const Node *n, Function *f) {
     if (stage_of(f) == V_GPU) {
@@ -134,7 +151,7 @@ static bool refuse_call(Checker *c, const Node *n, Function *f) {
         c->function->gpu_calls = call;
         return false;
     }
-    if (f->intrinsic == TEST_ASSERT) {
+    if (f->intrinsic == TEST_ASSERT || is_on_gpu(f->intrinsic) || calls_operator(c, f)) {
         return false;
     }
     const bool ends =

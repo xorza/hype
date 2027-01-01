@@ -546,7 +546,7 @@ local fn index(
     let base = through_references(checker, base)?
     let node_of_base = checker.node(base)
     let ty = known_for(checker, checker.body.hir.tys[base], Some(.Index), node_of_base)?
-    let usize_ty = checker.usize_ty
+    let index_ty = checker.index_ty()?
     if ty == checker.error {
         return checker.error_expr(node)?
     }
@@ -571,11 +571,11 @@ local fn index(
     match checker.names.node(arg) {
         .Range(start:, end:, limits:) => {
             let start = match start {
-                Some(start) => Some(checker.expr(start, .Ty(usize_ty))?),
+                Some(start) => Some(checker.expr(start, .Ty(index_ty))?),
                 None => None,
             }
             let end = match end {
-                Some(end) => Some(checker.expr(end, .Ty(usize_ty))?),
+                Some(end) => Some(checker.expr(end, .Ty(index_ty))?),
                 None => None,
             }
             let slice = if elem == ty { ty } else { checker.names.intern(.Slice(elem))? }
@@ -584,14 +584,14 @@ local fn index(
         _ => { },
     }
     let indices = indices_of(checker, arg)? else {
-        let index = checker.expr(arg, .Ty(usize_ty))?
+        let index = checker.expr(arg, .Ty(index_ty))?
         return checker.push(.Index(base:, index:), elem, node)?
     }
     // `a[(y, x)]` is `a[y][x]`.
     mut value = base
     mut row = Some(elem)
     for nth in 0..indices.len() {
-        let index = checker.expr(checker.names.nth(indices, nth), .Ty(usize_ty))?
+        let index = checker.expr(checker.names.nth(indices, nth), .Ty(index_ty))?
         let of = row else { continue }
         value = checker.push(.Index(base: value, index:), of, node)?
         if nth + 1 == indices.len() {

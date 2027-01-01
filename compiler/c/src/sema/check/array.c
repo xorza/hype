@@ -1,5 +1,6 @@
 #include "array.h"
 #include "base/arena.h"
+#include "call.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -79,7 +80,7 @@ static Expr *listed_index(Checker *c, const Node *n, Expr *base, const Node *fir
     bool is_right = true;
     size_t taken = 0;
     for (const Node *at = first; at; at = at->next) {
-        Expr *position = check_expr(c, at, primitive("usize"));
+        Expr *position = check_expr(c, at, index_type(c));
         if (!is_right) {
             continue;
         }
@@ -123,7 +124,7 @@ Expr *index_expr(Checker *c, const Node *n) {
             c, n, COMBINE(c->arena, subject, " is no array or slice, and has no values to index"));
         return make_expr(c, n, INDEX, unknown_type(), base);
     }
-    const Type position = primitive("usize");
+    const Type position = index_type(c);
     const Node *indices = indices_of(c, arg);
     if (indices) {
         return listed_index(c, n, base, indices);

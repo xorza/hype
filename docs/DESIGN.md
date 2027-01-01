@@ -1764,7 +1764,11 @@ pub gpu fn lit(normal: f32, sun: f32) -> f32 {
 - **It is a function of a module, a type or a trait.** A trait says for each of its functions which kind it is, and its impl says the same. A call through a `dyn` of a trait that has one is an error.
 - **`gpu` is a word of the language right before `fn` alone**, on one line with it, and a name everywhere else. Beside it stands a visibility and no other word: an `async`, `unsafe`, `comptime` or `extern` one is an error, as is an operation of an effect.
 - **What a GPU cannot do is an error at its line**: a function that leads back to itself, an effect, a closure, a `dyn`, a `Str`, a slice, a pointer, an `f64`, a value that has to be destroyed or a type that holds any of these, and `panic` and `assert`, which end a program. What it counts on it says by [`test_assert`](#tests-and-benches).
-- **It counts by `u32`**, so a `usize` is an error.
+- **It counts by `u32`**: the index and the length of an array are one there, and a `usize` is an error.
+- **A `for` in one goes through a range of integers or an array, and copies each item.** No reference to an item is held there, and the `next` of an `Iterator` is no `gpu fn`.
+- **It calls what the compiler supplies to `core` where a GPU has it too**: `T.from`, `wrapping_from`, `Array.filled`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add`, the sums that wrap and the counts of bits. The operators of numbers are the GPU's own, in a function over `T: Float` too.
+- **Of two methods of one name, the one that runs where the call stands is meant.** So a library's trait with `gpu fn sin` gives a number the instruction of the GPU, beside the `sin` of `core`, whose results are exact and slower. Where both run there, the type's own goes first or the call is an error, as anywhere.
+  - Refused: functions of their own for built-in types in other packages than `core`, which would need a rule for two packages that have the same one. A trait has it.
 - **A package that has one states `has_unsafe: true`**, as [unsafe code](#unsafe-code) has it. Nothing in the program that ships checks an index in one, and what is written past the end of a buffer may be anything that the GPU reaches.
 
 ## Errors

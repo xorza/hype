@@ -16,6 +16,10 @@ bool held_to_none(const Function *f);
 void refuse_elsewhere(Checker *c, const Node *n, const Function *f);
 // Where the body being checked runs, a closure's as the function that it is in.
 Tag stage_here(const Checker *c);
+// Whether `f` runs where the body being checked does, on the processor or on a GPU.
+bool suits(const Checker *c, const Function *f);
+// The type of an index and a length where the body being checked runs.
+Type index_type(const Checker *c);
 Expr *check_argument(Checker *c, const Node *n, Expect expect);
 Expr *failed_call(Checker *c, const Node *n);
 Expr *check_call(Checker *c, const Node *n, Expect expect);

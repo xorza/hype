@@ -1,0 +1,102 @@
+//- package.hon
+Package(name: "corpus.gpu_numbers", has_unsafe: true)
+//- src/main.hype
+use core.number.{Float, Integer}
+
+/// What a number has on a GPU alone, by names that `core` has too.
+trait GpuFloat {
+    gpu fn sin(self: Self) -> Self
+
+    gpu fn max(self: Self, other: Self) -> Self
+}
+
+impl<T: Float> GpuFloat for T {
+    gpu fn sin(self: Self) -> T { self * T.from(0.5_f32) }
+
+    gpu fn max(self: Self, other: T) -> T { if self < other { other } else { self } }
+}
+
+trait GpuArray {
+    gpu fn len(self: &Self) -> u32
+}
+
+impl<T, N: usize> GpuArray for Array<T, N> {
+    gpu fn len(self: &Self) -> u32 {
+        comptime LEN = u32.from(N)
+        LEN
+    }
+}
+
+@derive(Copy)
+struct Own { x: f32 }
+
+impl Own {
+    fn max(self: Self, other: f32) -> f32 { self.x + other }
+}
+
+impl GpuFloat for Own {
+    gpu fn sin(self: Self) -> Own { self }
+
+    gpu fn max(self: Self, other: Own) -> Own { other }
+}
+
+gpu fn of_a_number(x: f32, half: f16) -> f32 {
+    let same = f32.sin(x) + x.sin().max(1.0)
+    same + f32.from(half.sin()) + x.sqrt().floor().ceil().trunc().mul_add(2.0, 1.0)
+}
+
+gpu fn of_a_parameter<T: Float>(x: T, y: T) -> T {
+    mut sum = x.sin() + T.sin(y) * x - y / x
+    sum += -x
+    sum *= y
+    if x == y || x != sum || x < y {
+        sum -= x.sqrt()
+    }
+    sum
+}
+
+gpu fn of_an_integer<T: Integer>(x: T, y: T) -> T {
+    mut bits = (x & y | x ^ y) << y >> x
+    bits <<= y
+    bits |= !x
+    bits.wrapping_add(x).wrapping_mul(y)
+}
+
+gpu fn of_a_struct(own: Own) -> f32 { own.max(own.sin()).x + Own.max(own, own).x }
+
+gpu fn bits(x: u32, y: i64) -> u32 {
+    x.count_ones() + y.leading_zeros() + x.trailing_zeros() + u32.wrapping_from(y) + u32.from(y)
+}
+
+gpu fn indexed(at: u32, by: Array<Array<f32, 3>, 2>) -> f32 {
+    mut sums: Array<f32, 2> = Array.filled(0.0)
+    for row in 0..by.len() {
+        for column in 0..=2_u32 {
+            sums[row] += by[(row, column)] * by[at][column]
+        }
+    }
+    sums[1] = 2.0
+    for sum in sums {
+        sums[0] += sum
+    }
+    for row in &by {
+        for x in &row {
+            if x == 0.0 {
+                continue
+            }
+            sums[0] += x
+        }
+    }
+    sums[0]
+}
+
+// A program has what it has had.
+fn main() {
+    assert(0.0_f64.sin() == 0.0)
+    assert(f32.max(1.0, 2.0) == 2.0)
+    assert(Own(x: 1.0).max(2.0) == 3.0)
+    assert(greatest(1.0_f32, 3.0) == 3.0)
+    assert([1_i32, 2].len() == 2)
+}
+
+fn greatest<T: Float>(x: T, y: T) -> T { x.max(y) }

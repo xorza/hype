@@ -1,4 +1,5 @@
 #include "dispatch.h"
+#include "call.h"
 #include "inference.h"
 #include "methods.h"
 #include "sema/program/checked.h"
@@ -140,13 +141,19 @@ static Function *given_by_impl(Checker *c, Type owner, const Token *at) {
     }
     const char *name = token_text(c->syntax, at);
     const Scope *scope = c->module->scope;
-    // The first two of all that give one, and of those that hold of the type.
+    // The first two of all that give one, and of those that hold of the type. One that runs
+    // elsewhere than the body counts where no other is.
     Function *all[2] = {NULL, NULL}, *kept[2] = {NULL, NULL};
+    bool suited = false;
     for (size_t i = 0; i < scope->trait_count; ++i) {
         Trait *trait = scope->traits[i];
         Function *f = method_of(trait, name);
-        if (!f || !candidate(c, trait, owner)) {
+        if (!f || (suited && !suits(c, f)) || !candidate(c, trait, owner)) {
             continue;
+        }
+        if (!suited && suits(c, f)) {
+            suited = true;
+            all[0] = all[1] = kept[0] = kept[1] = NULL;
         }
         note_giver(all, f);
         if (held(c, trait, owner)) {
@@ -273,6 +280,13 @@ Function *number_method(Checker *c, Type owner, const Token *at) {
     Function *f = number_item(c->checked, numbers, token_text(c->syntax, at));
     return f && !f->constant && (f->numbers == numbers || f->numbers == LI_NUMBER) ? f : NULL;
 }
+bool trait_suits_better(Checker *c, Type owner, const Token *at, const Function *own) {
+    if (suits(c, own)) {
+        return false;
+    }
+    const Function *given = given_by_impl(c, owner, at);
+    return given && suits(c, given) && held(c, given->trait, owner);
+}
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = token_text(c->syntax, at);
     if (owner.kind == DYN_TYPE) {
@@ -284,7 +298,9 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     method = given_by_impl(c, owner, at);
     if (owner.kind == TYPE_PARAM) {
-        return method ? method : number_method(c, owner, at);
+        Function *of_number = number_method(c, owner, at);
+        return !method || (of_number && !suits(c, method) && suits(c, of_number)) ? of_number
+                                                                                  : method;
     }
     Function *own = method_named(c->checked, owner, name);
     if (!method || (own && !held(c, method->trait, owner))) {
@@ -292,6 +308,9 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     if (!own || !visible_from(c->module, own->module, own->node)) {
         return method;
+    }
+    if (suits(c, own) != suits(c, method)) {
+        return suits(c, own) ? own : method;
     }
     const Item *trait = method->trait->item;
     const char *id = record_if_any(owner) ? named_record(owner)->item->name : owner.name;

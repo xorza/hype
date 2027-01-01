@@ -11,7 +11,7 @@ use hir.{Expr, ExprId}
 use program.ty.{TyId, VarKind}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
-use syntax.number_type.{NumberType, U8}
+use syntax.number_type.{IntType, NumberType, U32, U8}
 use value.{Value, float_value, int_value}
 
 local fn constant(
@@ -32,6 +32,17 @@ local fn usize_constant(
 ) -> Result<ExprId, OutOfMemory> {
     let value = Value.Int(ty: .Usize, bits: u64.from(count))
     return constant(checker, value, checker.usize_ty, node)?
+}
+
+/// `count` as an index where the body being checked runs, a constant written at `node`.
+local fn index_constant(
+    checker: &mut Checker,
+    count: u8,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.index_ty()?
+    let int = if checker.is_on_gpu() { U32 } else { IntType.Usize }
+    return constant(checker, .Int(ty: int, bits: u64.from(count)), ty, node)?
 }
 
 /// The status that a run gives, a `u8` written at `node`.

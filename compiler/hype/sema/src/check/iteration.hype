@@ -8,8 +8,8 @@
 use check.Checker
 use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
-use check.fit.{is_open_assoc, known_or_assoc, not_known}
-use check.literal.{constant, usize_constant}
+use check.fit.{given, is_open_assoc, known_or_assoc, not_known}
+use check.literal.{constant, index_constant, usize_constant}
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.statement.{arm_of, held, let_apart, loop_body, match_of}
@@ -32,9 +32,9 @@ use value.int_value
 enum LoopOver {
     /// A range of integers of the type: by counting.
     Range(ty: IntType, limits: RangeLimits),
-    /// A reference to an array or a slice of `elem`, of the mutability `borrow` lends each
-    /// value with: by position.
-    Items(elem: TyId, borrow: Borrow),
+    /// A reference to an array or a slice of `elem`, by position: each value lent as `borrow` says, or, in a
+    /// `gpu fn`, which has no such reference, copied, of an array that is no reference too.
+    Items(elem: TyId, borrow: Option<Borrow>),
     /// A value whose type implements `Iterator`: by calling `next`.
     Iterator,
     /// A value whose type implements `IntoIterator`: by calling `next` of what `into_iter`
@@ -196,10 +196,13 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver
             }
         },
         .Ref(mutability:, pointee:) => match checker.kind(pointee) {
-            .ArrayTy(elem:, ..) | .Slice(elem) =>
-                return .Items(elem:, borrow: Borrow.of(mutability)),
+            .ArrayTy(elem:, ..) | .Slice(elem) => return .Items(
+                elem:,
+                borrow: if checker.is_on_gpu() { None } else { Some(Borrow.of(mutability)) },
+            ),
             _ => { },
         },
+        .ArrayTy(elem:, ..) if checker.is_on_gpu() => return .Items(elem:, borrow: None),
         _ => { },
     }
     if implements(checker, ty, .Iterator)? {
@@ -346,43 +349,43 @@ impl Counted {
 
 /// The values of the array or the slice that `value` refers to, each lent as `borrow`
 /// says: `match value { a => { let mut i = 0; while i < len(*a) { let pattern =
-/// &(*a)[i]; i += 1; body } } }`, which steps before the body, so a `continue` steps too.
+/// &(*a)[i]; i += 1; body } } }`, which steps before the body, so a `continue` steps too. Where nothing is
+/// lent, an item is the value there, and `value` may be the array itself.
 fn positions(
     checker: &mut Checker,
     value: ExprId,
     elem: TyId,
-    borrow: Borrow,
+    borrow: Option<Borrow>,
     pattern: NodeId,
     body: NodeId,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
-    let reference_ty = checker.ty(value)?
-    let usize_ty = checker.usize_ty
+    let index_ty = checker.index_ty()?
     let items = loop_binding(checker, value, .Shared, node)?
-    let zero = usize_constant(checker, 0, node)?
+    let zero = index_constant(checker, 0, node)?
     let position = loop_binding(checker, zero, .Mutable, node)?
-    let pat = push_pat(checker, .Binding(position), usize_ty, node)?
+    let pat = push_pat(checker, .Binding(position), index_ty, node)?
     let start = checker.push(.Let(pat:, value: zero), checker.unit, node)?
-    let .Ref(pointee:, ..) = checker.kind(reference_ty) else {
-        panic("a `for` takes a reference to an array or a slice by position")
-    }
-    let at = checker.push(.Binding(position), usize_ty, node)?
-    let of = checker.push(.Binding(items), reference_ty, node)?
-    let of = checker.push(.Deref(of), pointee, node)?
-    let len = checker.push(.Len(of), usize_ty, node)?
+    let at = checker.push(.Binding(position), index_ty, node)?
+    let of = items_in(checker, items, value, node)?
+    let len = checker.push(.Len(of), index_ty, node)?
     let cond = Expr.Binary(op: .Lt, lhs: at, rhs: len)
     let cond = checker.push(cond, checker.bool_ty, node)?
     let scope = checker.names.scope.locals_mark()
-    let base = checker.push(.Binding(items), reference_ty, node)?
-    let base = checker.push(.Deref(base), pointee, node)?
-    let index = checker.push(.Binding(position), usize_ty, node)?
+    let base = items_in(checker, items, value, node)?
+    let index = checker.push(.Binding(position), index_ty, node)?
     let place = checker.push(.Index(base:, index:), elem, node)?
-    let item_ty = checker.names.intern(.Ref(mutability: borrow.mutability(), pointee: elem))?
-    let item = checker.push(.Ref(borrow:, place:), item_ty, node)?
+    let item = match borrow {
+        Some(borrow) => {
+            let ty = checker.names.intern(.Ref(mutability: borrow.mutability(), pointee: elem))?
+            checker.push(.Ref(borrow:, place:), ty, node)?
+        },
+        None => given(checker, place, .Anything, .TwoPhase)?,
+    }
     let item_ty = checker.ty(item)?
     let item = let_apart(checker, pattern, item, item_ty, node)?
-    let place = checker.push(.Binding(position), usize_ty, node)?
-    let one = usize_constant(checker, 1, node)?
+    let place = checker.push(.Binding(position), index_ty, node)?
+    let one = index_constant(checker, 1, node)?
     let step = Expr.Assign(op: Some(.Add), place:, value: one)
     let step = checker.push(step, checker.unit, node)?
     let (expr: body, ..) = loop_body(checker, body)?
@@ -391,6 +394,21 @@ fn positions(
     let each = checker.push(.While(cond:, body:), checker.unit, node)?
     let each = statements(checker, &[start, each], node)?
     return held(checker, value, items, each, node)?
+}
+
+/// The array or the slice that `binding`, a loop's, which starts as `value`, is or refers to.
+fn items_in(
+    checker: &mut Checker,
+    binding: BindingId,
+    value: ExprId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.ty(value)?
+    let held = checker.push(.Binding(binding), ty, node)?
+    return match checker.kind(ty) {
+        .Ref(pointee:, ..) => checker.push(.Deref(held), pointee, node)?,
+        _ => held,
+    }
 }
 
 /// A loop whose value it goes through no way, which is reported: its pattern and its

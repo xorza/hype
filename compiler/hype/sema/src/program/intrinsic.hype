@@ -202,6 +202,25 @@ impl Intrinsic {
         }
     }
 
+    /// Whether a GPU has it too, so that a `gpu fn` calls it.
+    pub fn is_on_gpu(self: Self) -> bool {
+        self is
+            .WrappingAdd |
+                .WrappingSub |
+                .WrappingMul |
+                .CountOnes |
+                .LeadingZeros |
+                .TrailingZeros |
+                .Sqrt |
+                .Floor |
+                .Ceil |
+                .Trunc |
+                .MulAdd |
+                .From |
+                .WrappingFrom |
+                .Filled
+    }
+
     /// Whether its first argument, which `is_moved` where it is written `.move()`, is evaluated to a
     /// local of its own, as what the call is lowered to does not tell what becomes of it.
     pub fn holds_first(self: Self, is_moved: bool) -> bool {

@@ -38,7 +38,7 @@ use resolve.stated_types.stated_elsewhere
 use resolve.types.reference
 use source.source_file.file_of
 use syntax.node.{Mutability, NodeId}
-use syntax.number_type.U8
+use syntax.number_type.{U32, U8}
 use syntax.token.TokenId
 use value.symbol.Symbol
 
@@ -69,6 +69,19 @@ pub struct Checker {
 }
 
 impl Checker {
+    /// Whether the body being checked is a `gpu fn`'s.
+    pub fn is_on_gpu(self: &Self) -> bool {
+        match self.body.function {
+            Some(function) => self.names.program.stage(function) == .Gpu,
+            None => false,
+        }
+    }
+
+    /// The type of an index and a length where the body being checked runs.
+    pub fn index_ty(self: &mut Self) -> Result<TyId, OutOfMemory> {
+        return if self.is_on_gpu() { self.names.intern(.Int(U32))? } else { self.usize_ty }
+    }
+
     pub fn new(program: &mut Program, module: ModuleId) -> Result<Self, OutOfMemory> {
         let heap = program.heap
         mut names = Resolver.new(program, module)

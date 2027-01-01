@@ -2,6 +2,7 @@
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
 use check.Checker
+use check.before_dot.may_call
 use check.expect.{Inference, MethodName, WrittenArgs}
 use check.fit.{could_be, is_same, unify}
 use check.generic_args.{forget_args, push_args, take_args}
@@ -238,7 +239,59 @@ fn traits_of(
             }
         }
     }
+    if sought is .Method(name) {
+        keep_suited(checker, ty, name, &mut found)?
+    }
     return found.move()
+}
+
+/// Leaves out of `found`, which give `ty` a method `symbol`, those whose function the body being checked may not call
+/// where another may be: the processor and a GPU each have their own `sin`.
+fn keep_suited(
+    checker: &mut Checker,
+    ty: TyId,
+    symbol: Symbol,
+    found: &mut Vec<Candidate>,
+) -> Result<(), OutOfMemory> {
+    mut suited = 0_usize
+    for each in &*found {
+        if trait_suits(checker, each.def, symbol) {
+            suited += 1
+        }
+    }
+    if suited == found.len() {
+        return
+    }
+    let own = OwnerRef.of(ty, &mut checker.names.program.types)?
+    let own = if own is Some(_) { own } else { number_owner(checker, ty)? }
+    let own = match own {
+        Some(own) => {
+            let program = &*checker.names.program
+            program.members.method(&program.defs, own.owner, symbol)
+        },
+        None => None,
+    }
+    if suited > 0 || own is Some(own) && may_call(checker, own) && suits(checker, own) {
+        found.keep(|each| trait_suits(checker, each.def, symbol))
+    }
+}
+
+/// Whether the body being checked may call what the trait `def` has by the name `symbol`.
+fn trait_suits(checker: &Checker, def: DefId, symbol: Symbol) -> bool {
+    match checker.names.program.members.item(def, symbol) {
+        Some(item) => suits(checker, item),
+        None => true,
+    }
+}
+
+/// Whether `def` runs where the body being checked does, on the processor or on a GPU.
+local fn suits(checker: &Checker, def: DefId) -> bool {
+    let program = &*checker.names.program
+    let is_of_gpu = program.stage(def) == .Gpu
+    if !checker.is_on_gpu() {
+        return !is_of_gpu
+    }
+    return is_of_gpu || program.intrinsics.get(def) is Some(Ok(intrinsic)) && intrinsic.is_on_gpu()
 }
 
 fn all_traits(program: &Program) -> Result<Vec<DefId>, OutOfMemory> {

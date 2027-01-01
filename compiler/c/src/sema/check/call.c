@@ -284,6 +284,13 @@ Tag stage_here(const Checker *c) {
     }
     return stage_of(body);
 }
+bool suits(const Checker *c, const Function *f) {
+    const bool of_gpu = stage_of(f) == V_GPU;
+    return stage_here(c) == V_GPU ? of_gpu || is_on_gpu(f->intrinsic) : !of_gpu;
+}
+Type index_type(const Checker *c) {
+    return primitive(stage_here(c) == V_GPU ? "u32" : "usize");
+}
 void refuse_elsewhere(Checker *c, const Node *n, const Function *f) {
     const Tag stage = stage_of(f);
     if (stage != V_ANY && stage != stage_here(c)) {
@@ -627,13 +634,14 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
         return call_method(c, n, f, at, (CallSite){.owner = owner, .expect = expect});
     }
     f = method_named(c->checked, owner, token_text(c->syntax, at));
-    if (!f || !visible_from(c->module, f->module, f->node)) {
+    if (!f || !visible_from(c->module, f->module, f->node) || trait_suits_better(c, owner, at, f)) {
         const Node *callee = required(n, R_CALLEE);
         const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
         const size_t before = c->syntax->problems.error_count;
         Function *method = trait_method_of_type(c, &owner, required(id, R_BASE), at);
-        if (!method) {
-            method = number_method(c, owner, at);
+        Function *of_number = number_method(c, owner, at);
+        if (!method || (of_number && !suits(c, method) && suits(c, of_number))) {
+            method = of_number;
         }
         if (method) {
             f = method;

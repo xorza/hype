@@ -1,6 +1,7 @@
 //! The body of a `gpu fn`, held to what a GPU has.
 
 use check.Checker
+use check.traits.number_owner
 use hir.{BindingId, ExprId, Hir}
 use hir.parts.{Part, parts_of}
 use program.Program
@@ -8,10 +9,11 @@ use program.def.DefId
 use program.error.gpu_error.GpuError
 use program.gpu.{GpuCall, Lacking}
 use program.signature.Signature
-use program.ty.TyId
+use program.ty.{ArgsId, TyId}
 use source.location.Location
 use types.fill.{fill, is_broken}
 use types.ownership.has_destructor
+use types.solve.operator_of
 
 /// Reports what the body of `def`, a `gpu fn` of `signature` with nothing else wrong, holds and calls that no GPU has,
 /// and notes each `gpu fn` that it calls. Gives whether there was any.
@@ -67,7 +69,10 @@ impl OnGpu {
         let at = checker.names.at(self.hir.tables.nodes[expr])
         match self.hir.tables.exprs[expr] {
             .Binding(_) => return self.lack(checker, ty)? is Some(_),
-            .Call(callee:, ..) => if self.refuse_call(checker, callee, at)? { return true },
+            .Call(callee:, generics:, ..) => if !calls_operator(checker, callee, generics)? &&
+                    self.refuse_call(checker, callee, at)? {
+                return true
+            },
             _ => { },
         }
         let start = self.parts.len()
@@ -101,6 +106,7 @@ impl OnGpu {
         }
         match program.intrinsics.get(callee) {
             Some(Ok(.TestAssert)) => return false,
+            Some(Ok(intrinsic)) if intrinsic.is_on_gpu() => return false,
             Some(Ok(.Assert | .Panic | .NotImplemented)) =>
                 self.tell(checker, .EndsProgram(def: callee, at:))?,
             _ => self.tell(checker, .CallsOther(def: callee, at:))?,
@@ -168,6 +174,24 @@ impl OnGpu {
         }
         return None
     }
+}
+
+/// Whether `callee` with the arguments `generics` is the operator of a number, one that a parameter stands for too: each
+/// instance has the language's own.
+fn calls_operator(
+    checker: &mut Checker,
+    callee: DefId,
+    generics: ArgsId,
+) -> Result<bool, OutOfMemory> {
+    let program = &*checker.names.program
+    let operator = operator_of(program, callee) else { return false }
+    if operator == .Cmp {
+        return false
+    }
+    let .Ty(ty) = program.types.args[generics][0] else {
+        panic("a trait's first argument is its type")
+    }
+    return program.types[ty] is .Bool || number_owner(checker, ty)? is Some(_)
 }
 
 /// What a value of `ty` lacks by itself, whatever it holds. A reference is a parameter of a `gpu fn` and is held by nothing.

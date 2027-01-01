@@ -7,7 +7,7 @@ use check.expect.{BeforeDot, MethodName, StatedArgs}
 use check.generic_args.{forget_args, item_args, method_args}
 use check.name.named_before_dot
 use check.pending.Inferred
-use check.traits.{no_method, trait_candidates, trait_method_of_type}
+use check.traits.{no_method, suits, trait_candidates, trait_method_of_type}
 use hir.ExprId
 use program.audience.sees
 use program.def.DefId
@@ -221,7 +221,7 @@ local fn function_of_effect(
 }
 
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
-/// one private to another module stands behind a trait's.
+/// one private to another module, or that runs elsewhere than the body, stands behind a trait's.
 local fn has_own_method(
     checker: &mut Checker,
     owner: Owner,
@@ -233,7 +233,13 @@ local fn has_own_method(
         owner,
         symbol,
     ) else { return false }
-    return may_call(checker, own) || trait_candidates(checker, ty, symbol)?.is_empty()
+    if may_call(checker, own) && suits(checker, own) {
+        return true
+    }
+    let given = trait_candidates(checker, ty, symbol)?
+    let first = given.first() else { return true }
+    let item = checker.names.program.members.item(first.def, symbol)
+    return may_call(checker, own) && !(item is Some(item) && suits(checker, item))
 }
 
 /// Whether the module being checked may name the function `def`.

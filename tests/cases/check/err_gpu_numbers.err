@@ -1,0 +1,66 @@
+src/main.hype:40:37: error: `T.tan` is no `gpu fn`, and a `gpu fn` calls nothing else
+gpu fn of_a_number(x: f32) -> f32 { x.tan() + f32.tan(x) }
+                                    ^^^^^^^
+src/main.hype:40:47: error: `T.tan` is no `gpu fn`, and a `gpu fn` calls nothing else
+gpu fn of_a_number(x: f32) -> f32 { x.tan() + f32.tan(x) }
+                                              ^^^^^^^^^^
+src/main.hype:42:41: error: two traits give `cos`: name the one called, `Trait.cos(value)`
+gpu fn of_two_traits(x: f32) -> f32 { x.cos() }
+                                        ^^^
+src/main.hype:23:7: note: one trait that gives it
+trait GpuOther {
+      ^^^^^^^^
+src/main.hype:27:7: note: another
+trait GpuMore {
+      ^^^^^^^
+src/main.hype:44:46: error: `T.tan` is no `gpu fn`, and a `gpu fn` calls nothing else
+gpu fn of_a_parameter<T: Float>(x: T) -> T { x.tan() }
+                                             ^^^^^^^
+src/main.hype:49:17: error: expected `u32`, found `i32`
+    by[at] + by[place] + by[1_usize] + by[(at, at)]
+                ^^^^^
+src/main.hype:49:29: error: expected `u32`, found `usize`
+    by[at] + by[place] + by[1_usize] + by[(at, at)]
+                            ^^^^^^^
+src/main.hype:49:40: error: `Array<f32, 4>` takes 1 index at most, and 2 are written
+    by[at] + by[place] + by[1_usize] + by[(at, at)]
+                                       ^^^^^^^^^^^^
+src/main.hype:52:44: error: expected `u32`, found `usize`
+gpu fn counted(by: Array<f32, 4>) -> u32 { by.len() }
+                                           ^^^^^^^^
+src/main.hype:63:5: error: `Iterator.next` is no `gpu fn`, and a `gpu fn` calls nothing else
+    for step in steps.move() { }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:64:5: error: no `gpu fn` has `usize`: it counts by `u32`
+    for step in 0_usize..4 { }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:64:17: error: no `gpu fn` has `usize`: it counts by `u32`
+    for step in 0_usize..4 { }
+                ^^^^^^^
+src/main.hype:64:26: error: no `gpu fn` has `usize`: it counts by `u32`
+    for step in 0_usize..4 { }
+                         ^
+src/main.hype:68:17: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `u32`
+    for step in x { }
+                ^
+src/main.hype:75:5: error: this is a value of an array, and what is not copyable is not moved out of one
+    for each in &wide { }
+    ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:78:42: error: `Ord.cmp` is no `gpu fn`, and a `gpu fn` calls nothing else
+gpu fn ordered(x: i32, y: i32) -> bool { x.cmp(&y) is .Less }
+                                         ^^^^^^^^^
+src/main.hype:83:5: error: `GpuFloat.halved` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+    x.halved().drop()
+    ^^^^^^^^^^
+src/main.hype:84:7: error: `f32` has its own `sin`, and `Turned` gives it one: name the one called, `f32.sin(value)` or `Turned.sin(value)`
+    x.sin().drop()
+      ^^^
+hype.core/src/float_functions.hype:LL:COL: note: the type's own
+    export fn sin(self: Self) -> T {
+              ^^^
+src/main.hype:15:7: note: the trait that gives another
+trait Turned {
+      ^^^^^^
+src/main.hype:86:5: error: `GpuFloat.halved` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+    f64.halved(1.0).drop()
+    ^^^^^^^^^^^^^^^

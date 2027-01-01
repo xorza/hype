@@ -1,4 +1,5 @@
 #include "iteration.h"
+#include "call.h"
 #include "coverage.h"
 #include "expect.h"
 #include "expr.h"
@@ -151,16 +152,25 @@ static Expr *count_range(Checker *c, const Node *n, Binding *range) {
     init->next = body(c, n, item, update, name(c, n, more));
     return statements(c, n, init);
 }
+// The array or the slice that `binding`, a loop's, is or refers to.
+static Expr *items_in(Checker *c, const Node *n, Binding *binding) {
+    Expr *held = name(c, n, binding);
+    return reference(binding->type) ? deref(c, n, held) : held;
+}
+// The values of the array or the slice that `array` refers to, each lent, or, in a `gpu fn`, which
+// has no such reference, copied, of one that is the array itself too.
 static Expr *positions(Checker *c, const Node *n, Binding *array) {
-    const Type index_type = primitive("usize");
-    Expr *init = counter(c, n, make_expr(c, n, LITERAL, index_type, NULL));
+    const Type position = index_type(c);
+    const bool copies = stage_here(c) == V_GPU;
+    Expr *init = counter(c, n, make_expr(c, n, LITERAL, position, NULL));
     Binding *index = init->value.binding;
-    Expr *length = make_expr(c, n, SEQUENCE_LENGTH, index_type, deref(c, n, name(c, n, array)));
+    Expr *length = make_expr(c, n, SEQUENCE_LENGTH, position, items_in(c, n, array));
     Expr *cond = operator_expr(c, n, V_LT, name(c, n, index), length);
-    Expr *seq = deref(c, n, name(c, n, array));
+    Expr *seq = items_in(c, n, array);
     seq->next = name(c, n, index);
     Expr *element = make_expr(c, n, INDEX, *element_of(seq->type), seq);
-    Expr *item = borrow(c, n, element, array->type.kind);
+    Expr *item =
+        copies ? given(c, element, unknown_type(), GIVEN) : borrow(c, n, element, array->type.kind);
     Expr *step = increment(c, n, name(c, n, index));
     init->next = body(c, n, item, step, cond);
     return statements(c, n, init);
@@ -271,8 +281,9 @@ Expr *for_loop(Checker *c, const Node *n) {
         each = body(c, n, range ? field(c, n, var, 0) : name(c, n, var), NULL, cond);
     } else if (range && (scalar == SIGNED || scalar == UNSIGNED)) {
         each = count_range(c, n, var);
-    } else if (reference(type) &&
-               (element_of(type)->kind == ARRAY_TYPE || element_of(type)->kind == SLICE_TYPE)) {
+    } else if ((stage_here(c) == V_GPU && type.kind == ARRAY_TYPE) ||
+               (reference(type) &&
+                (element_of(type)->kind == ARRAY_TYPE || element_of(type)->kind == SLICE_TYPE))) {
         each = positions(c, n, var);
     } else if (type.kind != UNKNOWN) {
         Function *next = iterator_call(c, type, LI_ITERATOR, "next");

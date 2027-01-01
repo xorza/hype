@@ -86,3 +86,7 @@ typedef enum {
 static inline bool is_operator(Intrinsic i) {
     return i >= ADD_WRAPPING && i <= WRAPPED;
 }
+// Whether a GPU has it too, so that a `gpu fn` calls it.
+static inline bool is_on_gpu(Intrinsic i) {
+    return (is_operator(i) && i != CONVERTS) || i == ARRAY_FILLED;
+}

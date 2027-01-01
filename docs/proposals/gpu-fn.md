@@ -34,7 +34,7 @@ commands.dispatch(&pipeline, &BlurRoot(from: from.address().read_only(), to: to.
 ```
 
 ```
-struct Seen { normal: f32x3, uv: f32x2, @Flat material: u32 }
+struct Seen { normal: Vec3, uv: Vec2, @Flat material: u32 }
 struct Quality { shadows: u32 }
 
 @vertex
@@ -42,17 +42,17 @@ gpu fn stand(root: SceneRoot, vertex: Vertex) -> Corner<Seen> {
     let point = root.points[vertex.index]
     test_assert(point.material < root.material_count)
     Corner(
-        place: root.clip * f32x4(point.at, 1.0),
+        place: root.clip * point.at.with_w(1.0),
         given: Seen(normal: root.turn * point.normal, uv: point.uv, material: point.material),
     )
 }
 
 @fragment
-gpu fn paint(root: SceneRoot, pixel: Pixel, seen: Seen, quality: Fixed<Quality>) -> f32x4 {
+gpu fn paint(root: SceneRoot, pixel: Pixel, seen: Seen, quality: Fixed<Quality>) -> Vec4 {
     let material = root.materials[seen.material]
-    let base = f16x3.from(material.albedo.sample(root.smooth, seen.uv).xyz)
+    let base = Vec3<f16>.from_each(material.albedo.sample(root.smooth, seen.uv).xyz())
     let light = f16.from(seen.normal.normalized().dot(root.sun).max(0.0))
-    f32x4(f32x3.from(base * light * shadow(root, pixel, quality.shadows)), 1.0)
+    Vec3.from_each(base * (light * shadow(root, pixel, quality.shadows))).with_w(1.0)
 }
 
 let options = DrawPipelineOptions(
@@ -84,15 +84,17 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 - **`@precise` on a `gpu fn` has each operation in its body done as written**, rounded once and not fused, by a [mark on each](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_shader_float_controls2.html) that each Vulkan 1.4 takes, and by two pragmas on Metal. Two passes that have to give the same depth compute it so. A call in it is not reached: the function called says for itself.
   - Refused: a mark on a variable, as GLSL's `precise`, which works back through all that made the value.
 - **`f16`, `i8` to `i64`, `u8` to `u64` and `f32` are there, and `f64` and `usize` are errors.** A device of Vulkan now has to have `shaderFloat16`, which 1.4 leaves open and both of the measured GPUs have. No width turns into another unasked, here as everywhere in Hype, so each conversion, which [can cost what `f16` gains](https://gpuopen.com/learn/first-steps-implementing-fp16/), is seen.
-- **An index and a length are `u32`**, those of an [array of several dimensions](../DESIGN.md#syntax) too, `weights[(row, column)]`. A `Grid` is the processor's alone, as its memory is a `Vec`.
 - **What has no result gives anything**: a division of integers by 0, a shift by the width or more, a float that does not fit the integer it is turned into. `sin`, `sqrt` and their like are as exact as the GPU has them.
 
 ### Vectors
 
-- **A vector is one type of the GPU, `Lanes<T, N>` with `N` of 2, 3 or 4, by short names**: `f32x3`, `f16x4`, `u32x2`, `boolx3`. It has the operators part by part and with one number, the functions of numbers, `dot`, `cross`, `length`, `normalized`, `select`, and is made of what fills it, `f32x4(point, 1.0)`. `Matrix<T, COLUMNS, ROWS>` is the same for matrices.
-  - Refused: `core`'s [`Simd`](../../library/core/AGENTS.md#several-numbers-at-once), which has no 3, panics where a sum does not fit, and promises the same numbers on every machine.
-- **`v.xyz`, `v.zyx` and `v.xx` take parts in any order, by `x y z w` or `r g b a`**, and `v.xy = …` sets them where none is twice. They are of `Lanes` alone and need no field.
-- **`Vec3`, `Mat4` and their like of `hype.linear` are read and written as these**, so a struct for both sides keeps them. The library says so by `impl GpuForm for Vec3<T> { type Form = Lanes<T, 3> }`, and a field, an item or a root of such a type is its form in a `gpu fn`.
+- **A vector is a struct of the program, and those of `hype.linear` are the GPU's too**: `Vec3<f32>`, `Vec4<f16>`, `Vec2<u32>`, `Mat4`. So a value has one type on both sides, and none is turned into another to be computed with.
+  - The GPUs of today compute number by number, and a driver pairs the `f16`s itself where its GPU takes two at once, so a vector in the shader should give no speed. Batch 2 measures that before anything counts on it. Where a driver's form asks for one, as a color that a fragment shader gives does, the writer takes a struct of two to four equal numbers for it.
+  - Refused: a type of the GPU alone, `Lanes<T, N>`, into which each `Vec3` that is read turns. It needs operators, a constructor and fields of its own in both compilers, and a rule for where it turns.
+- **An operator on a struct calls the GPU's trait of it**, `GpuAdd`, `GpuSub`, `GpuMul`, `GpuDiv` and `GpuNeg`, and those that assign, `@lang` items of `hype.gpu`, which has the impls for the types of `hype.linear`. Any package gives them to a type of its own. A number, and a parameter that a bound holds to one, keeps the GPU's own operator.
+  - Refused: the traits in `core`, which every program reads, and the impls in `hype.linear`, which would then state `has_unsafe` for programs with no shader.
+  - Refused: an `impl Add` that is of the GPU alone. Each question of whether a type has a trait would then have to say who asks.
+- **Parts are taken by name or by a function**: `v.x`, `v.xy()`, `v.with_w(1.0)`, as on the processor. Refused for now: `v.zyx` in any order, which every language for shaders has. It is one more form of the language, and can be added for both sides once shaders are written that miss it.
 
 ### Memory
 
@@ -153,26 +155,21 @@ Decided as batch 1 began:
 - **The body of a generic `gpu fn` is checked once for what is wrong with it, and again for each instance that a shader names**, by the way that a function that [reflects](../DESIGN.md#reflection) has. So the writer meets no parameter, no trait and no associated type.
   - Refused: types put in as the writer reads. It would have to pick the impl of each call of a trait's method, which only the check does.
   - Cost: such a body is checked twice. Shaders are few and short.
-- **What a number has on a GPU alone is given by a trait of `hype.gpu`**, `impl<T: Float> GpuFloat for T { gpu fn sin(self: Self) -> T … }`, brought in by a `use`, as [rust-gpu](https://rust-gpu.github.io/rust-gpu/book/writing-shader-crates.html) has its `Float`. `core` has `sin` too, with each result exact, which takes a loop of integers. So a method is the one that may be called where it stands: in a `gpu fn` a trait's `gpu fn` goes before the type's own `fn`, and elsewhere the type's own does.
-  - Refused: blocks of a built-in type's own functions outside `core`. They need a rule for who finds them and one for two packages that have the same, and a trait has both.
-- **What the compiler supplies to `core` and a GPU has is called from both sides**: `T.from`, `wrapping_from`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add`, the sums that wrap and the counts of bits.
+- **The functions of numbers that only a GPU has are a trait of `hype.gpu`**, `impl<T: Float> GpuFloat for T`, as [rust-gpu](https://github.com/Rust-GPU/rust-gpu/blob/main/examples/shaders/sky-shader/src/lib.rs) has its `Float`, and the length of an array is one too. By [the rule for two methods of one name](../DESIGN.md#functions-for-the-gpu) they stand beside those of `core`. They come with the writer that reads them.
 - **What only a GPU has is declared with the instruction that it is**, `@instruction(spirv: …, metal: …)` on a `gpu fn` with no body, as the library of [Slang](https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/a1-04-interop.html) has it. So neither compiler lists some 40 functions, and another package may add one. It comes with the writer that reads it.
 - **`@precise` marks a `gpu fn`, and no block of code**: each operation in its body is done as written. A block would take a word of its own in the grammar, and what it holds is a function as easily. It comes with the writer too.
-- **The operators of `Lanes` and `Matrix` are the language's, as those of a number are**, so no trait's plain `fn` has to be called from a `gpu fn`.
-- **`for` in a `gpu fn` counts**: it takes a range of integers, or an array, whose items it copies, as no `let` holds a reference there. An `Iterator`'s `next` is no `gpu fn`. Where the writer is the faster for it, the loop's step gets a place of its own in the `Hir`.
-- **An operator of a number that is a parameter's is the GPU's own**, though it is a call of `Add.add` there, as each instance has a number.
 - **What a `gpu fn` needs of the library is looked up where the first one is met**, and a program with no such items says so there, as it does of a `Heap` without `std`.
 
 ## The library
 
-What `hype.gpu` declares beside what it has. By [`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way", what can be written in Hype is: `length`, `normalized`, `cross`, `select` and the other functions of `Lanes`, `Matrix` and `Subgroup` are a `gpu fn` with a body there, or one marked `@intrinsic`, with a signature and no body, where the GPU has an instruction. The types whose values only a GPU has, or whose memory is its own, are `@lang` items, as no Hype says what they are; and so another package can stand in for `hype.gpu`. The parts of a vector, `v.xyz`, are the one form that no other type can have: every language for shaders has it, and 340 methods in its place would be read by nobody.
+What `hype.gpu` declares beside what it has. By [`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way", what can be written in Hype is: `length`, `normalized`, `cross`, `select` and the other functions of vectors, matrices and `Subgroup` are a `gpu fn` with a body there, of a trait where the type is `hype.linear`'s, or one marked `@instruction`, with a signature and no body, where the GPU has an instruction. The types whose values only a GPU has, or whose memory is its own, are `@lang` items, as no Hype says what they are; and so another package can stand in for `hype.gpu`.
 
 ```
 export struct ComputeShader<R, F = ()> { … }            // gpu fn(R, …)
 export struct VertexShader<R, V, F = ()> { … }          // gpu fn(R, …) -> Corner<V>
 export struct FragmentShader<R, V, C, F = ()> { … }     // gpu fn(R, V, …) -> C or Option<C>
 export struct MeshShader<R, P, V, F = ()> { … }         // gpu fn(R, P, Mesh<V>, …)
-export struct TaskShader<R, P, F = ()> { … }            // gpu fn(R, &mut P, …) -> u32x3, how many groups of meshes it starts
+export struct TaskShader<R, P, F = ()> { … }            // gpu fn(R, &mut P, …) -> Vec3<u32>, how many groups of meshes it starts
 impl<R, F> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }   // and the others alike
 
 impl<R> ComputePipeline<R> {
@@ -183,15 +180,12 @@ export struct Read<T> { … }                             // 8 bytes, from Addre
 export struct Group<T, N: u32> { … }
 export struct GpuAtomic<T> { … }
 export struct Fixed<C> { … }                            // its fields are those of C
-export struct Lanes<T, N: u32> { … }
-export struct Matrix<T, COLUMNS: u32, ROWS: u32> { … }
-export trait GpuForm { type Form }
 
-export struct Thread { export at: u32x3, export group: u32x3, export in_group: u32x3, export nth_in_group: u32 }
+export struct Thread { export at: Vec3<u32>, export group: Vec3<u32>, export in_group: Vec3<u32>, export nth_in_group: u32 }
 export struct Subgroup { export size: u32, export nth: u32 }
 export struct Vertex { export index: u32, export instance: u32, export draw: u32 }
-export struct Corner<V> { export place: f32x4, export given: V }
-export struct Pixel { export place: f32x4, export is_front: bool }
+export struct Corner<V> { export place: Vec4, export given: V }
+export struct Pixel { export place: Vec4, export is_front: bool }
 export struct Mesh<V> { … }                             // set_counts, set_corner, set_triangle
 export enum Barrier { Group, All }
 export struct Flat { }
@@ -212,12 +206,11 @@ export gpu fn uniform<T>(value: T) -> T
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
 1. **`gpu fn` as far as the check**, each error with a case in `tests/cases/check`, and each part with its rules in `DESIGN.md`:
-   1. **Numbers**: which of two methods is meant, `u32` for an index and a length, `for` that counts, operators of a parameter.
-   2. **Vectors**: `Lanes`, `Matrix`, `v.xyz`, `GpuForm`.
-   3. **Memory**: `Address`, `Read`, `Group` and `GpuAtomic` indexed, `&` and `&mut` as parameters alone.
-   4. **What starts**: the markers of a stage, what each may take, a shader as a value, `Fixed`.
-   5. **What is the same for all threads**, over the function that starts and all it calls.
-2. **Compute to SPIR-V**: the package `shader`, `@instruction`, `@precise`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
+   1. **Operators on a struct**: `GpuAdd` and the eight beside it.
+   2. **Memory**: `Address`, `Read`, `Group` and `GpuAtomic` indexed, `&` and `&mut` as parameters alone.
+   3. **What starts**: the markers of a stage, what each may take, a shader as a value, `Fixed`.
+   4. **What is the same for all threads**, over the function that starts and all it calls.
+2. **Compute to SPIR-V**: the package `shader`, the matrices of `hype.linear`, whose columns are the processor's `Simd` and private today, `@instruction`, `@precise`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.

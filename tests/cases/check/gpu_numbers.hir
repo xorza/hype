@@ -1,0 +1,370 @@
+main.<Array<T, N> as GpuArray>.LEN() -> u32
+  Call T.from<u32, usize>: u32
+    Literal 2: usize
+main.<Array<T, N> as GpuArray>.len<Array<f32, 3>, 2>(self: &Array<f32, (2, 3)>) -> u32
+  Block: u32
+    Literal (): ()
+    value: Literal 2: u32
+main.<Own as GpuFloat>.max(self: Own, other: Own) -> Own
+  Block: Own
+    value: Binding other: Own
+main.<Own as GpuFloat>.sin(self: Own) -> Own
+  Block: Own
+    value: Binding self: Own
+main.<T as GpuFloat>.max(self: T, other: T) -> T
+  Block: T
+    value: If: T
+      cond: Lt: bool
+        Binding self: T
+        Binding other: T
+      then: Block: T
+        value: Binding other: T
+      else: Block: T
+        value: Binding self: T
+main.<T as GpuFloat>.sin(self: T) -> T
+  Block: T
+    value: Call Mul.mul<T, T>: T
+      Binding self: T
+      Call T.from<T, f32>: T
+        Literal 0.5: f32
+main.Own.max(self: Own, other: f32) -> f32
+  Block: f32
+    value: Add: f32
+      Field x: f32
+        Binding self: Own
+      Binding other: f32
+main.bits(x: u32, y: i64) -> u32
+  Block: u32
+    value: Add: u32
+      Add: u32
+        Add: u32
+          Add: u32
+            Call T.count_ones<u32>: u32
+              Binding x: u32
+            Call T.leading_zeros<i64>: u32
+              Binding y: i64
+          Call T.trailing_zeros<u32>: u32
+            Binding x: u32
+        Call T.wrapping_from<u32, i64>: u32
+          Binding y: i64
+      Call T.from<u32, i64>: u32
+        Binding y: i64
+main.greatest(x: T, y: T) -> T
+  Block: T
+    value: Call T.max<T>: T
+      Binding x: T
+      Binding y: T
+main.indexed(at: u32, by: Array<f32, (2, 3)>) -> f32
+  Block: f32
+    Let mut sums: Array<f32, 2>
+      Call Array.filled<f32, 2>: Array<f32, 2>
+        Literal 0.0: f32
+    Match: ()
+      Arm: ()
+        Binding mut for: Range<u32>
+        While: ()
+          cond: Lt: bool
+            Field start: u32
+              Binding for: Range<u32>
+            Field end: u32
+              Binding for: Range<u32>
+          body: Block: ()
+            Let row: u32
+              Field start: u32
+                Binding for: Range<u32>
+            Assign Add: ()
+              Field start: u32
+                Binding for: Range<u32>
+              Literal 1: u32
+            Block: ()
+              value: Match: ()
+                Arm: ()
+                  Binding mut for#1: RangeInclusive<u32>
+                  Block: ()
+                    Let mut for#2: bool
+                      Le: bool
+                        Field start: u32
+                          Binding for#1: RangeInclusive<u32>
+                        Field end: u32
+                          Binding for#1: RangeInclusive<u32>
+                    While: ()
+                      cond: Binding for#2: bool
+                      body: Block: ()
+                        Let column: u32
+                          Field start: u32
+                            Binding for#1: RangeInclusive<u32>
+                        Assign: ()
+                          Binding for#2: bool
+                          Lt: bool
+                            Field start: u32
+                              Binding for#1: RangeInclusive<u32>
+                            Field end: u32
+                              Binding for#1: RangeInclusive<u32>
+                        If: ()
+                          cond: Binding for#2: bool
+                          then: Block: ()
+                            Assign Add: ()
+                              Field start: u32
+                                Binding for#1: RangeInclusive<u32>
+                              Literal 1: u32
+                        Block: ()
+                          value: Assign Add: ()
+                            Index: f32
+                              Binding sums: Array<f32, 2>
+                              index: Binding row: u32
+                            Mul: f32
+                              Index: f32
+                                Index: Array<f32, 3>
+                                  Binding by: Array<f32, (2, 3)>
+                                  index: Binding row: u32
+                                index: Binding column: u32
+                              Index: f32
+                                Index: Array<f32, 3>
+                                  Binding by: Array<f32, (2, 3)>
+                                  index: Binding at: u32
+                                index: Binding column: u32
+                Struct: RangeInclusive<u32>
+                  start: Literal 0: u32
+                  end: Literal 2: u32
+      Struct: Range<u32>
+        start: Literal 0: u32
+        end: Call GpuArray.len<Array<f32, (2, 3)>>: u32
+          Ref: &Array<f32, (2, 3)>
+            Binding by: Array<f32, (2, 3)>
+    Assign: ()
+      Index: f32
+        Binding sums: Array<f32, 2>
+        index: Literal 1: u32
+      Literal 2.0: f32
+    Match: ()
+      Arm: ()
+        Binding for#3: Array<f32, 2>
+        Block: ()
+          Let mut for#4: u32
+            Literal 0: u32
+          While: ()
+            cond: Lt: bool
+              Binding for#4: u32
+              Len: u32
+                Binding for#3: Array<f32, 2>
+            body: Block: ()
+              Let sum: f32
+                Index: f32
+                  Binding for#3: Array<f32, 2>
+                  index: Binding for#4: u32
+              Assign Add: ()
+                Binding for#4: u32
+                Literal 1: u32
+              Block: ()
+                value: Assign Add: ()
+                  Index: f32
+                    Binding sums: Array<f32, 2>
+                    index: Literal 0: u32
+                  Binding sum: f32
+      Binding sums: Array<f32, 2>
+    Match: ()
+      Arm: ()
+        Binding for#5: &Array<f32, (2, 3)>
+        Block: ()
+          Let mut for#6: u32
+            Literal 0: u32
+          While: ()
+            cond: Lt: bool
+              Binding for#6: u32
+              Len: u32
+                Deref: Array<f32, (2, 3)>
+                  Binding for#5: &Array<f32, (2, 3)>
+            body: Block: ()
+              Let row#1: Array<f32, 3>
+                Index: Array<f32, 3>
+                  Deref: Array<f32, (2, 3)>
+                    Binding for#5: &Array<f32, (2, 3)>
+                  index: Binding for#6: u32
+              Assign Add: ()
+                Binding for#6: u32
+                Literal 1: u32
+              Block: ()
+                value: Match: ()
+                  Arm: ()
+                    Binding for#7: &Array<f32, 3>
+                    Block: ()
+                      Let mut for#8: u32
+                        Literal 0: u32
+                      While: ()
+                        cond: Lt: bool
+                          Binding for#8: u32
+                          Len: u32
+                            Deref: Array<f32, 3>
+                              Binding for#7: &Array<f32, 3>
+                        body: Block: ()
+                          Let x: f32
+                            Index: f32
+                              Deref: Array<f32, 3>
+                                Binding for#7: &Array<f32, 3>
+                              index: Binding for#8: u32
+                          Assign Add: ()
+                            Binding for#8: u32
+                            Literal 1: u32
+                          Block: ()
+                            If: ()
+                              cond: Eq: bool
+                                Binding x: f32
+                                Literal 0.0: f32
+                              then: Block: Never
+                                value: Continue: Never
+                            value: Assign Add: ()
+                              Index: f32
+                                Binding sums: Array<f32, 2>
+                                index: Literal 0: u32
+                              Binding x: f32
+                  Ref: &Array<f32, 3>
+                    Binding row#1: Array<f32, 3>
+      Ref: &Array<f32, (2, 3)>
+        Binding by: Array<f32, (2, 3)>
+    value: Index: f32
+      Binding sums: Array<f32, 2>
+      index: Literal 0: u32
+main.main() -> ()
+  Block: ()
+    Call assert: ()
+      Eq: bool
+        Call T.sin<f64>: f64
+          Literal 0.0: f64
+        Literal 0.0: f64
+    Call assert: ()
+      Eq: bool
+        Call T.max<f32>: f32
+          Literal 1.0: f32
+          Literal 2.0: f32
+        Literal 2.0: f32
+    Call assert: ()
+      Eq: bool
+        Call Own.max: f32
+          Struct: Own
+            x: Literal 1.0: f32
+          Literal 2.0: f32
+        Literal 3.0: f32
+    Call assert: ()
+      Eq: bool
+        Call greatest<f32>: f32
+          Literal 1.0: f32
+          Literal 3.0: f32
+        Literal 3.0: f32
+    value: Call assert: ()
+      Eq: bool
+        Call Array.len<i32, 2>: usize
+          Ref: &Array<i32, 2>
+            Array: Array<i32, 2>
+              Literal 1: i32
+              Literal 2: i32
+        Literal 2: usize
+main.of_a_number(x: f32, half: f16) -> f32
+  Block: f32
+    Let same: f32
+      Add: f32
+        Call GpuFloat.sin<f32>: f32
+          Binding x: f32
+        Call GpuFloat.max<f32>: f32
+          Call GpuFloat.sin<f32>: f32
+            Binding x: f32
+          Literal 1.0: f32
+    value: Add: f32
+      Add: f32
+        Binding same: f32
+        Call T.from<f32, f16>: f32
+          Call GpuFloat.sin<f16>: f16
+            Binding half: f16
+      Call T.mul_add<f32>: f32
+        Call T.trunc<f32>: f32
+          Call T.ceil<f32>: f32
+            Call T.floor<f32>: f32
+              Call T.sqrt<f32>: f32
+                Binding x: f32
+        Literal 2.0: f32
+        Literal 1.0: f32
+main.of_a_parameter(x: T, y: T) -> T
+  Block: T
+    Let mut sum: T
+      Call Sub.sub<T, T>: T
+        Call Add.add<T, T>: T
+          Call GpuFloat.sin<T>: T
+            Binding x: T
+          Call Mul.mul<T, T>: T
+            Call GpuFloat.sin<T>: T
+              Binding y: T
+            Binding x: T
+        Call Div.div<T, T>: T
+          Binding y: T
+          Binding x: T
+    Call AddAssign.add_assign<T, T>: ()
+      Ref mut: &mut T
+        Binding sum: T
+      Call Neg.neg<T>: T
+        Binding x: T
+    Call MulAssign.mul_assign<T, T>: ()
+      Ref mut: &mut T
+        Binding sum: T
+      Binding y: T
+    If: ()
+      cond: Or: bool
+        Or: bool
+          Call Eq.eq<T>: bool
+            Ref: &T
+              Binding x: T
+            Ref: &T
+              Binding y: T
+          Call Eq.ne<T>: bool
+            Ref: &T
+              Binding x: T
+            Ref: &T
+              Binding sum: T
+        Lt: bool
+          Binding x: T
+          Binding y: T
+      then: Block: ()
+        value: Call SubAssign.sub_assign<T, T>: ()
+          Ref mut: &mut T
+            Binding sum: T
+          Call T.sqrt<T>: T
+            Binding x: T
+    value: Binding sum: T
+main.of_a_struct(own: Own) -> f32
+  Block: f32
+    value: Add: f32
+      Field x: f32
+        Call GpuFloat.max<Own>: Own
+          Binding own: Own
+          Call GpuFloat.sin<Own>: Own
+            Binding own: Own
+      Field x: f32
+        Call GpuFloat.max<Own>: Own
+          Binding own: Own
+          Binding own: Own
+main.of_an_integer(x: T, y: T) -> T
+  Block: T
+    Let mut bits: T
+      Call Shr.shr<T, T>: T
+        Call Shl.shl<T, T>: T
+          Call BitOr.bit_or<T, T>: T
+            Call BitAnd.bit_and<T, T>: T
+              Binding x: T
+              Binding y: T
+            Call BitXor.bit_xor<T, T>: T
+              Binding x: T
+              Binding y: T
+          Binding y: T
+        Binding x: T
+    Call ShlAssign.shl_assign<T, T>: ()
+      Ref mut: &mut T
+        Binding bits: T
+      Binding y: T
+    Call BitOrAssign.bit_or_assign<T, T>: ()
+      Ref mut: &mut T
+        Binding bits: T
+      Call Not.not<T>: T
+        Binding x: T
+    value: Call T.wrapping_mul<T>: T
+      Call T.wrapping_add<T>: T
+        Binding bits: T
+        Binding x: T
+      Binding y: T
