@@ -6,7 +6,7 @@ use commands.Targets
 use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
-use core.sync.{Atomic, Mutex}
+use core.sync.Mutex
 use core.target
 use device.Device
 use draw_pass.{Draw, IndexedDraw}
@@ -69,7 +69,6 @@ pub struct MetalDriver {
     /// It is there until `close_all`.
     watch: *CommitWatch,
     handler: CommitHandler,
-    submitted: Atomic<u64>,
     /// What the GPU has at hand.
     pub residency: Mutex<Id>,
     pub table: Table,
@@ -143,7 +142,6 @@ pub unsafe fn open(heap: Heap) -> Result<MetalDriver, GpuError> {
             event: (asked.newSharedEvent.call)(device, asked.newSharedEvent.name),
             watch:,
             handler: watch.handler(),
-            submitted: Atomic.new(0),
             residency: Mutex.new((new_set.call)(device, new_set.name, set_info, &mut ignored)),
             table: Table(textures: SharedBuffer.none(), samplers: SharedBuffer.none()),
             builder: BuildQueue.new(&methods, device),
@@ -326,10 +324,9 @@ impl MetalDriver {
     }
 
     /// Has the event stand at `number` once all that was committed is done.
-    pub unsafe fn signal(self: &Self, number: u64) {
+    unsafe fn signal(self: &Self, number: u64) {
         let signal = self.methods.queue.signalEvent_value_
         unsafe { (signal.call)(self.queue, signal.name, self.event, number) }
-        self.submitted.store(number)
     }
 }
 
@@ -372,8 +369,8 @@ impl Driver for MetalDriver {
         self.done()?.drop()
     }
 
-    fn wait_idle(self: &Self) -> Result<(), GpuError> {
-        self.wait(self.submitted.load())?
+    fn wait_idle(self: &Self, submitted: u64) -> Result<(), GpuError> {
+        self.wait(submitted)?
     }
 
     unsafe fn submit(

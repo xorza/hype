@@ -421,8 +421,8 @@ impl Device {
 
     pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
         // Nobody may submit meanwhile.
-        self.queue.lock(|_queue| {
-            let waited = self.driver.wait_idle()
+        self.queue.lock(|queue| {
+            let waited = self.driver.wait_idle(queue.submitted)
             comptime if test {
                 self.checks.lock(|checks| checks.look())
             }

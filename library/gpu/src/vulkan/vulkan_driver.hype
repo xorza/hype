@@ -66,6 +66,18 @@ pub struct VulkanDriver {
     pub table: DescriptorTable,
 }
 
+/// Where the timeline stands once Windows has reset the GPU, as its fences
+/// [have it](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12fence-getcompletedvalue).
+comptime COUNTER_OF_LOST = 0xffff_ffff_ffff_ffff_u64
+
+/// Up to which submission all are done where the timeline stands at `now`.
+fn done_at(now: u64) -> Result<u64, GpuError> {
+    if now == COUNTER_OF_LOST {
+        fail .Lost
+    }
+    return now
+}
+
 impl Driver for VulkanDriver {
     unsafe fn close(self: &Self) {
         let commands = &self.commands
@@ -93,7 +105,7 @@ impl Driver for VulkanDriver {
         check(unsafe {
             (self.commands.vkGetSemaphoreCounterValue)(self.handle, self.timeline, &mut now)
         })?
-        return now
+        return done_at(now)?
     }
 
     fn wait(self: &Self, submitted: u64) -> Result<(), GpuError> {
@@ -103,9 +115,13 @@ impl Driver for VulkanDriver {
             pValues: &submitted,
         )
         check(unsafe { (self.commands.vkWaitSemaphores)(self.handle, &info, FOREVER_NS) })?
+        // That may end well on a device that is lost.
+        self.done()?.drop()
     }
 
-    fn wait_idle(self: &Self) -> Result<(), GpuError> {
+    fn wait_idle(self: &Self, submitted: u64) -> Result<(), GpuError> {
+        // A driver was seen to call a device idle that was lost, and one whose timeline was not there yet.
+        self.wait(submitted)?
         check(unsafe { (self.commands.vkDeviceWaitIdle)(self.handle) })?
     }
 
@@ -733,4 +749,11 @@ fn at_all_commands(semaphore: VkSemaphore, value: u64) -> VkSemaphoreSubmitInfo 
         stageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
         deviceIndex: 0,
     )
+}
+
+test "a timeline at its end says that the device is lost" fn() {
+    assert(done_at(0)? == 0)
+    assert(done_at(7)? == 7)
+    assert(done_at(0xffff_ffff_ffff_fffe)? == 0xffff_ffff_ffff_fffe)
+    assert(done_at(0xffff_ffff_ffff_ffff) is Err(.Lost))
 }

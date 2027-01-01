@@ -120,8 +120,8 @@ pub trait Driver {
     /// Waits until the submission of this number is done.
     fn wait(self: &Self, submitted: u64) -> Result<(), GpuError>
 
-    /// Waits for all of them, while nobody submits.
-    fn wait_idle(self: &Self) -> Result<(), GpuError>
+    /// Waits for all of them, of which `submitted` is the last, and for what the system does after them, while nobody submits.
+    fn wait_idle(self: &Self, submitted: u64) -> Result<(), GpuError>
 
     /// Has all of `commands` run one after another, after all before them, by which `done` comes to `number`. Those of `sync` are among
     /// them. One thread at a time submits.
