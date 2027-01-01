@@ -2,18 +2,29 @@
 
 use core.panic.test_assert
 use gpu.buffer.{Buffer, BufferOptions}
-use gpu.commands.Commands
+use gpu.commands.{ColorTarget, Commands, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
 use gpu.compute_shader.{Compute, ComputeShader}
 use gpu.data.{Address, GpuData}
 use gpu.device.Device
+use gpu.draw_pass.Draw
 use gpu.fixed.{Fixed, GpuFixed}
+use gpu.format.Format
+use gpu.fragment_shader.FragmentStage
 use gpu.gpu.Gpu
 use gpu.gpu_atomic.GpuAtomic
 use gpu.gpu_error.GpuError
+use gpu.gpu_texture.{Image2d, Texture2d}
 use gpu.group.Group
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.read.Read
+use gpu.sampler.{SamplerIndex, SamplerOptions}
+use gpu.texture.{Texture, TextureOptions}
 use gpu.thread.Thread
+use gpu.vertex_shader.{Corner, Vertex, VertexStage}
+use linear.vec2.Vec2
+use linear.vec4.Vec4
+use platform.surface.Pixels
 
 @derive(Copy, GpuData)
 struct Root {
@@ -304,4 +315,168 @@ test "the second shader, as the device closes" fn{Gpu}(heap: Heap) {
     let device = Gpu.open(heap)?
     defer device.move().close{Gpu}()
     two(&device)?
+}
+
+@derive(Copy, GpuData)
+struct PictureRoot { from: Texture2d, to: Image2d, sampler: SamplerIndex, seen: Address<f32> }
+
+/// What is not there gives zeros, and is not written.
+@Compute(group: [1, 1, 1])
+gpu fn looks(root: PictureRoot) {
+    root.seen[0] = root.from.sample_level(root.sampler, Vec2(x: 0.5, y: 0.5), 0.0).x + 1.0
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn paints(root: PictureRoot) {
+    root.to.write(Vec2(x: 0, y: 0), Vec4(x: 1.0, y: 0.0, z: 0.0, w: 1.0))
+    root.seen[0] = 1.0
+}
+
+/// Runs `shader` with textures that are gone, or as `change` has it, which is given one that is there with a pixel of 0.5. Gives what
+/// it saw.
+fn with_pictures{Gpu}(
+    heap: Heap,
+    shader: ComputeShader<PictureRoot>,
+    change: fn(&mut PictureRoot, &Texture),
+) -> Result<f32, GpuError> {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    return picture_on(&device, shader, change.move())?
+}
+
+fn picture_on{Gpu}(
+    device: &Device,
+    shader: ComputeShader<PictureRoot>,
+    change: fn(&mut PictureRoot, &Texture),
+) -> Result<f32, GpuError> {
+    let options = TextureOptions(
+        label: "seen",
+        format: .R32Float,
+        size: Pixels(width: 1, height: 1),
+        is_written: true,
+    )
+    let pipeline = ComputePipeline.new(device, shader)?
+    let there = Texture.new(device, options)?
+    let gone = Texture.new(device, options)?
+    let seen = Buffer<f32>.new(device, BufferOptions(label: "seen", len: 1, memory: .Readback))?
+    mut root = PictureRoot(
+        from: gone.as_2d(),
+        to: gone.as_image(),
+        sampler: SamplerIndex.new(device, SamplerOptions(filter: .Nearest))?,
+        seen: seen.address(),
+    )
+    change(&mut root, &there)
+    gone.drop()
+    // What is let go of ends with what is submitted after it.
+    mut commands = Commands.new(device)?
+    commands.write_texture(&there, &Region(), &[0.5_f32])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+    mut commands = Commands.new(device)?
+    commands.dispatch(&pipeline, &root, [1, 1, 1])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+    mut all = [0.0_f32]
+    seen.read(0, &mut all)
+    return all[0]
+}
+
+test "a texture and a sampler that are there" fn{Gpu}(heap: Heap) {
+    let seen = with_pictures(heap, looks, |root, there| { root.from = there.as_2d() })?
+    assert(seen == 1.5)
+}
+
+test "a texture that is gone" fn{Gpu}(heap: Heap) {
+    with_pictures(heap, looks, |_, _| { })?.drop()
+}
+
+test "a sampler that was never made" fn{Gpu}(heap: Heap) {
+    with_pictures(heap, looks, |root, there| {
+        root.from = there.as_2d()
+        root.sampler.number = 7
+    })?.drop()
+}
+
+test "an image that is gone" fn{Gpu}(heap: Heap) {
+    with_pictures(heap, paints, |_, _| { })?.drop()
+}
+
+@derive(Copy, GpuData)
+struct DrawRoot { corners: Read<Vec4>, colors: Read<Vec4>, corner: u32, color: u32 }
+
+@VertexStage
+gpu fn stand(root: DrawRoot, vertex: Vertex) -> Corner<()> {
+    Corner(place: root.corners[root.corner + vertex.index], given: ())
+}
+
+@FragmentStage
+gpu fn tint(root: DrawRoot, _given: ()) -> Vec4 {
+    root.colors[root.color]
+}
+
+/// Draws a triangle that covers a pixel, from the corner `corner` on and in the color `color` of one.
+fn draw_one{Gpu}(device: &Device, corner: u32, color: u32) -> Result<u32, GpuError> {
+    let colors = [Format.Rgba8]
+    let options = DrawPipelineOptions(
+        label: "drawn",
+        geometry: .Vertices(shader: stand, topology: .Triangles),
+        fragment: tint,
+        colors: &colors,
+    )
+    let pipeline = DrawPipeline.new(device, options)?
+    let canvas = Texture.new(
+        device,
+        TextureOptions(
+            label: "canvas",
+            format: .Rgba8,
+            size: Pixels(width: 1, height: 1),
+            is_drawn_to: true,
+        ),
+    )?
+    let all: Array<Vec4, 3> = [
+        Vec4(x: -1.0, y: -1.0, z: 0.0, w: 1.0),
+        Vec4(x: 3.0, y: -1.0, z: 0.0, w: 1.0),
+        Vec4(x: -1.0, y: 3.0, z: 0.0, w: 1.0),
+    ]
+    mut places = Buffer<Vec4>.new(device, BufferOptions(label: "corners", len: 3, memory: .Upload))?
+    places.write(0, &all)
+    mut one = Buffer<Vec4>.new(device, BufferOptions(label: "colors", len: 1, memory: .Upload))?
+    one.write(0, &[Vec4(x: 1.0, y: 0.0, z: 0.0, w: 1.0)])
+    let root = DrawRoot(
+        corners: places.address().read_only(),
+        colors: one.address().read_only(),
+        corner:,
+        color:,
+    )
+    let copy = Buffer<u32>.new(device, BufferOptions(label: "copy", len: 1, memory: .Readback))?
+    mut commands = Commands.new(device)?
+    let target = ColorTarget(picture: canvas.picture(0, 0), load: .Clear([0.0, 0.0, 0.0, 1.0]))
+    commands.draw_pass(
+        &Targets(colors: &[target]),
+        |pass| pass.draw(&pipeline, &root, Draw(vertices: 3)),
+    )
+    commands.read_texture(&canvas, &Region(), &copy)
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+    mut drawn = [0_u32]
+    copy.read(0, &mut drawn)
+    return drawn[0]
+}
+
+test "a draw of what is there" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    assert(draw_one(&device, 0, 0)? == 0xff00_00ff)
+}
+
+test "a corner past the end of a buffer" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    draw_one(&device, 1, 0)?.drop()
+}
+
+test "a pixel's color past the end of a buffer" fn{Gpu}(heap: Heap) {
+    let device = Gpu.open(heap)?
+    defer device.move().close{Gpu}()
+    draw_one(&device, 0, 5)?.drop()
 }

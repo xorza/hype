@@ -22,10 +22,20 @@ comptime SHADER_NON_UNIFORM = 5301_u32
 comptime SAMPLED_NON_UNIFORM = 5307_u32
 comptime STORAGE_NON_UNIFORM = 5309_u32
 
-/// Where a library finds each table, all in the set 0.
-comptime SAMPLED_TABLE = 0_u32
-comptime STORAGE_TABLE = 1_u32
-comptime SAMPLER_TABLE = 2_u32
+/// The tables of a library, all in the set 0.
+@derive(Copy, Eq)
+pub enum Table { Read, Written, Samplers }
+
+impl Table {
+    /// Where it is bound.
+    pub fn binding(self: Self) -> u32 {
+        match self {
+            .Read => 0,
+            .Written => 1,
+            .Samplers => 2,
+        }
+    }
+}
 
 /// What the number of a texture stands for, by the name that the text of an `@instruction` gives it.
 @derive(Copy, Eq)
@@ -80,39 +90,75 @@ pub struct Numbered { pub ty: TyId, pub value: Word }
 @derive(Copy)
 pub struct Picked { pub texture: Word, pub sampler: Option<Word>, pub taken: Word }
 
-/// What `texture` and `sampler` stand for, or none where they are no structs of one `u32`.
-pub fn pick(
-    body: &mut Body,
+/// Which texture is read, and by which sampler: the numbers of both, and what the texture holds.
+@derive(Copy)
+pub struct Wanted {
     shape: ImageShape,
-    texture: Numbered,
-    sampler: Option<Numbered>,
-) -> Result<Option<Picked>, ShaderError> {
-    let number = (number_in(body, texture)? else { return None })
-    let number_ty = (number_ty(body, texture.ty)? else { return None })
+    texture: Word,
+    sampler: Option<Word>,
+    /// The type of its numbers.
+    number_ty: Word,
+}
+
+/// A number in a table.
+@derive(Copy)
+pub struct Entry { pub table: Table, pub number: Word }
+
+impl Wanted {
+    /// What `texture` and `sampler` name, or none where they are no structs of one `u32`.
+    pub fn of(
+        body: &mut Body,
+        shape: ImageShape,
+        texture: Numbered,
+        sampler: Option<Numbered>,
+    ) -> Result<Option<Wanted>, ShaderError> {
+        let number = (number_in(body, texture)? else { return None })
+        let number_ty = (number_ty(body, texture.ty)? else { return None })
+        let sampler = match sampler {
+            Some(sampler) => Some((number_in(body, sampler)? else { return None })),
+            None => None,
+        }
+        return Some(Wanted(shape:, texture: number, sampler:, number_ty:))
+    }
+
+    pub fn texture(self: &Self) -> Entry {
+        Entry(table: self.table(), number: self.texture)
+    }
+
+    pub fn sampler(self: &Self) -> Option<Entry> {
+        let number = self.sampler else { return None }
+        return Some(Entry(table: .Samplers, number:))
+    }
+
+    fn table(self: &Self) -> Table {
+        if self.shape == .Written { Table.Written } else { Table.Read }
+    }
+}
+
+pub fn pick(body: &mut Body, wanted: &Wanted) -> Result<Picked, ShaderError> {
+    let Wanted(shape:, texture: number, sampler:, number_ty:) = *wanted
     let operands = shape.operands()
     mut made: Array<u32, 7> = [number_ty.number, 0, 0, 0, 0, 0, 0]
     for nth in 0..operands.len() {
         made[nth + 1] = operands[nth]
     }
     let image_ty = body.module.ty(.TypeImage, &made)?
-    let table = if shape == .Written { STORAGE_TABLE } else { SAMPLED_TABLE }
-    let image = element(body, image_ty, table, number)?
-    let sampler = (sampler else {
-        return Some(Picked(texture: image, sampler: None, taken: image))
+    let image = element(body, image_ty, wanted.table(), number)?
+    let sampler_number = (sampler else {
+        return Picked(texture: image, sampler: None, taken: image)
     })
-    let sampler_number = (number_in(body, sampler)? else { return None })
     let sampler_ty = body.module.ty(.TypeSampler, &[])?
-    let sampler = element(body, sampler_ty, SAMPLER_TABLE, sampler_number)?
+    let sampler = element(body, sampler_ty, .Samplers, sampler_number)?
     let both_ty = body.module.ty(.TypeSampledImage, &[image_ty.number])?
     let both = body.value(.SampledImage, both_ty, &[image.number, sampler.number])?
     if !body.module.is_same(number) || !body.module.is_same(sampler_number) {
         body.module.decorate(.Decorate, &[both.number, NON_UNIFORM])?
     }
-    return Some(Picked(texture: image, sampler: Some(sampler), taken: both))
+    return Picked(texture: image, sampler: Some(sampler), taken: both)
 }
 
-/// What stands at `number` in the table of each `ty` at `binding`.
-fn element(body: &mut Body, ty: Word, binding: u32, number: Word) -> Result<Word, ShaderError> {
+/// What stands at `number` among each `ty` in the table `of`.
+fn element(body: &mut Body, ty: Word, of: Table, number: Word) -> Result<Word, ShaderError> {
     let storage = Storage.Table.code()
     let table = if body.tables.get(&ty) is Some(found) {
         *found
@@ -122,12 +168,12 @@ fn element(body: &mut Body, ty: Word, binding: u32, number: Word) -> Result<Word
         let pointer = body.module.ty(.TypePointer, &[storage, all.number])?
         let made = body.module.declare(.Variable, Some(pointer), &[storage])?
         body.module.decorate(.Decorate, &[made.number, DESCRIPTOR_SET, 0])?
-        body.module.decorate(.Decorate, &[made.number, BINDING, binding])?
+        body.module.decorate(.Decorate, &[made.number, BINDING, of.binding()])?
         body.inputs.push(made)?
         body.tables.insert(ty, made)?
         made
     }
-    let is_storage = binding == STORAGE_TABLE
+    let is_storage = of == .Written
     body.module.need(if is_storage { STORAGE_DYNAMIC } else { SAMPLED_DYNAMIC })?
     let to = body.module.ty(.TypePointer, &[storage, ty.number])?
     let place = body.value(.AccessChain, to, &[table.number, number.number])?

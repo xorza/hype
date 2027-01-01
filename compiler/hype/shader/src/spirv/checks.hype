@@ -1,5 +1,5 @@
 //! What a shader checks that is built for tests: each place that it reaches, and each number that may have no result. What fails is
-//! told of by two functions of the library, and the thread goes on with what is there.
+//! told of by functions of the library, and the thread goes on with what is there.
 
 use core.cmp.max
 use core.float.{f32_bits, f64_bits}
@@ -17,6 +17,7 @@ use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
 use spirv.call.call_with
 use spirv.entry.set
+use spirv.image.{Entry, Wanted}
 use spirv.module.Word
 use spirv.number.{convert, float_bits, number, u64_ty}
 use spirv.op.Op
@@ -332,6 +333,36 @@ fn power(ty: FloatType, of: u64) -> u64 {
     }
 }
 
+/// Whether the texture and the sampler are there that the instruction at `at` names. None where that is not checked.
+pub fn is_there(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    wanted: &Wanted,
+) -> Result<Option<Word>, ShaderError> {
+    if !is_on(body) {
+        return None
+    }
+    let texture = has(body, frame, at, wanted.texture())?
+    let sampler = wanted.sampler() else { return Some(texture) }
+    let sampler = has(body, frame, at, sampler)?
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    return Some(body.value(.LogicalAnd, bool_ty, &[texture.number, sampler.number])?)
+}
+
+fn has(body: &mut Body, frame: &Frame, at: ExprId, entry: Entry) -> Result<Word, ShaderError> {
+    let what = match entry.table {
+        .Read => "there is no texture at {0}",
+        .Written => "there is no texture to write to at {0}",
+        .Samplers => "there is no sampler at {0}",
+    }
+    let check = check_number(body, frame, at, what)?
+    let table = body.u32_of(entry.table.binding())?
+    let def = checks_of(body).told.texture
+    let found = ask(body, def, &[check, table, entry.number])? else { panic("it gives a `bool`") }
+    return found
+}
+
 /// Has the shader tell where `holds`, what a `test_assert` is given, does not hold.
 pub fn asserted(
     body: &mut Body,
@@ -401,7 +432,7 @@ fn tell(body: &mut Body, args: &[Word]) -> Result<(), ShaderError> {
     ask(body, def, args)?.drop()
 }
 
-/// Calls `def`, one of the library's two functions, in which nothing is checked.
+/// Calls `def`, one of the library's functions, in which nothing is checked.
 fn ask(body: &mut Body, def: DefId, args: &[Word]) -> Result<Option<Word>, ShaderError> {
     let checks = replace(&mut body.checks, None) else { panic("something is checked") }
     mut places = Vec.from(body.program.heap, [checks.state, Place.Value(checks.shader)])?

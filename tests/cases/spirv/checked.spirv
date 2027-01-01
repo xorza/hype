@@ -162,10 +162,10 @@ main.of_addresses
 62 Store 75 104 2 4
 253 Return
 56 FunctionEnd
-check 0: src/main.hype:67:5: index out of bounds: {0} of {1}
-check 1: src/main.hype:67:5: the address leads to no buffer that is there
-check 2: src/main.hype:67:23: index out of bounds: {0} of {1}
-check 3: src/main.hype:67:23: the address leads to no buffer that is there
+check 0: src/main.hype:92:5: index out of bounds: {0} of {1}
+check 1: src/main.hype:92:5: the address leads to no buffer that is there
+check 2: src/main.hype:92:23: index out of bounds: {0} of {1}
+check 3: src/main.hype:92:23: the address leads to no buffer that is there
 main.of_arrays
 0 Head 67072 0 93 0
 17 Capability 1
@@ -320,8 +320,8 @@ main.of_arrays
 62 Store 90 92
 253 Return
 56 FunctionEnd
-check 0: src/main.hype:72:5: index out of bounds: {0} of {1}
-check 1: src/main.hype:72:22: index out of bounds: {0} of {1}
+check 0: src/main.hype:97:5: index out of bounds: {0} of {1}
+check 1: src/main.hype:97:22: index out of bounds: {0} of {1}
 main.of_integers
 0 Head 67072 0 199 0
 17 Capability 1
@@ -620,16 +620,16 @@ main.of_integers
 62 Store 171 198 2 4
 253 Return
 56 FunctionEnd
-check 0: src/main.hype:78:13: division by zero
-check 1: src/main.hype:79:5: division by zero
-check 2: src/main.hype:80:9: integer overflow
-check 3: src/main.hype:81:5: integer overflow
-check 4: src/main.hype:83:13: division by zero
-check 5: src/main.hype:83:13: integer overflow
-check 6: src/main.hype:84:5: index out of bounds: {0} of {1}
-check 7: src/main.hype:84:5: the address leads to no buffer that is there
-check 8: src/main.hype:84:40: division by zero
-check 9: src/main.hype:84:40: integer overflow
+check 0: src/main.hype:103:13: division by zero
+check 1: src/main.hype:104:5: division by zero
+check 2: src/main.hype:105:9: integer overflow
+check 3: src/main.hype:106:5: integer overflow
+check 4: src/main.hype:108:13: division by zero
+check 5: src/main.hype:108:13: integer overflow
+check 6: src/main.hype:109:5: index out of bounds: {0} of {1}
+check 7: src/main.hype:109:5: the address leads to no buffer that is there
+check 8: src/main.hype:109:40: division by zero
+check 9: src/main.hype:109:40: integer overflow
 main.of_conversions
 0 Head 67072 0 235 0
 17 Capability 1
@@ -968,18 +968,18 @@ main.of_conversions
 248 Label 229
 253 Return
 56 FunctionEnd
-check 0: src/main.hype:88:18: integer overflow
-check 1: src/main.hype:89:20: integer overflow
-check 2: src/main.hype:90:5: index out of bounds: {0} of {1}
-check 3: src/main.hype:90:5: the address leads to no buffer that is there
-check 4: src/main.hype:90:22: integer overflow
-check 5: src/main.hype:91:17: integer overflow
-check 6: src/main.hype:92:16: integer overflow
-check 7: src/main.hype:93:44: index out of bounds: {0} of {1}
-check 8: src/main.hype:93:44: the address leads to no buffer that is there
-check 9: src/main.hype:95:5: index out of bounds: {0} of {1}
-check 10: src/main.hype:95:5: the address leads to no buffer that is there
-check 11: src/main.hype:99:5: assertion failed
+check 0: src/main.hype:113:18: integer overflow
+check 1: src/main.hype:114:20: integer overflow
+check 2: src/main.hype:115:5: index out of bounds: {0} of {1}
+check 3: src/main.hype:115:5: the address leads to no buffer that is there
+check 4: src/main.hype:115:22: integer overflow
+check 5: src/main.hype:116:17: integer overflow
+check 6: src/main.hype:117:16: integer overflow
+check 7: src/main.hype:118:44: index out of bounds: {0} of {1}
+check 8: src/main.hype:118:44: the address leads to no buffer that is there
+check 9: src/main.hype:120:5: index out of bounds: {0} of {1}
+check 10: src/main.hype:120:5: the address leads to no buffer that is there
+check 11: src/main.hype:124:5: assertion failed
 main.of_halves
 0 Head 67072 0 152 0
 17 Capability 1
@@ -1226,9 +1226,575 @@ main.of_halves
 62 Store 113 151 2 4
 253 Return
 56 FunctionEnd
-check 0: src/main.hype:103:20: integer overflow
-check 1: src/main.hype:104:18: integer overflow
-check 2: src/main.hype:105:5: index out of bounds: {0} of {1}
-check 3: src/main.hype:105:5: the address leads to no buffer that is there
-check 4: src/main.hype:105:21: integer overflow
-check 5: src/main.hype:105:41: integer overflow
+check 0: src/main.hype:128:20: integer overflow
+check 1: src/main.hype:129:18: integer overflow
+check 2: src/main.hype:130:5: index out of bounds: {0} of {1}
+check 3: src/main.hype:130:5: the address leads to no buffer that is there
+check 4: src/main.hype:130:21: integer overflow
+check 5: src/main.hype:130:41: integer overflow
+main.of_textures
+0 Head 67072 0 179 0
+17 Capability 1
+17 Capability 5347
+17 Capability 11
+17 Capability 5302
+17 Capability 29
+17 Capability 56
+17 Capability 31
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 37 92 99 140
+16 ExecutionMode 4 17 1 1 1
+71 Decorate 8 1 16
+71 Decorate 9 1 17
+71 Decorate 10 1 18
+72 MemberDecorate 18 0 35 0
+72 MemberDecorate 18 1 35 4
+72 MemberDecorate 18 2 35 8
+71 Decorate 19 6 16
+71 Decorate 20 2
+72 MemberDecorate 20 0 35 0
+71 Decorate 21 6 4
+71 Decorate 22 2
+72 MemberDecorate 22 0 35 0
+72 MemberDecorate 22 0 24
+72 MemberDecorate 27 0 35 0
+72 MemberDecorate 28 0 35 0
+72 MemberDecorate 30 0 35 0
+72 MemberDecorate 30 1 35 4
+72 MemberDecorate 30 2 35 8
+72 MemberDecorate 30 3 35 16
+72 MemberDecorate 32 0 35 0
+72 MemberDecorate 32 1 35 4
+72 MemberDecorate 32 2 35 8
+72 MemberDecorate 32 3 35 12
+71 Decorate 33 6 16
+71 Decorate 34 2
+72 MemberDecorate 34 0 35 0
+71 Decorate 35 2
+72 MemberDecorate 35 0 35 0
+71 Decorate 92 34 0
+71 Decorate 92 33 0
+71 Decorate 99 34 0
+71 Decorate 99 33 2
+71 Decorate 140 34 0
+71 Decorate 140 33 1
+19 TypeVoid 2
+33 TypeFunction 3 2
+21 TypeInt 6 32 0
+21 TypeInt 7 64 0
+50 SpecConstant 6 8 0
+50 SpecConstant 6 9 0
+50 SpecConstant 6 10 0
+43 Constant 7 13 32 0
+39 TypeForwardPointer 16 5349
+39 TypeForwardPointer 17 5349
+30 TypeStruct 18 6 6 17
+29 TypeRuntimeArray 19 18
+30 TypeStruct 20 19
+32 TypePointer 16 5349 20
+29 TypeRuntimeArray 21 6
+30 TypeStruct 22 21
+32 TypePointer 17 5349 22
+32 TypePointer 24 5349 18
+43 Constant 6 25 0
+30 TypeStruct 27 6
+30 TypeStruct 28 6
+39 TypeForwardPointer 29 5349
+30 TypeStruct 30 27 27 28 29
+22 TypeFloat 31 32
+30 TypeStruct 32 31 31 31 31
+29 TypeRuntimeArray 33 32
+30 TypeStruct 34 33
+32 TypePointer 29 5349 34
+30 TypeStruct 35 30
+32 TypePointer 36 9 35
+59 Variable 36 37 9
+32 TypePointer 38 9 30
+32 TypePointer 40 9 27
+30 TypeStruct 42 6
+43 Constant 6 45 2
+32 TypePointer 46 9 28
+43 Constant 31 50 1056964608
+30 TypeStruct 51 31 31
+43 Constant 31 53 0
+32 TypePointer 56 5349 17
+32 TypePointer 59 5349 6
+20 TypeBool 62
+43 Constant 6 64 1
+30 TypeStruct 85 31 31 31 31
+25 TypeImage 89 31 1 0 0 0 1 0
+29 TypeRuntimeArray 90 89
+32 TypePointer 91 0 90
+59 Variable 91 92 0
+32 TypePointer 93 0 89
+26 TypeSampler 96
+29 TypeRuntimeArray 97 96
+32 TypePointer 98 0 97
+59 Variable 98 99 0
+32 TypePointer 100 0 96
+27 TypeSampledImage 103 89
+23 TypeVector 105 31 2
+23 TypeVector 109 31 4
+30 TypeStruct 120 6 6
+25 TypeImage 137 31 1 0 0 0 2 0
+29 TypeRuntimeArray 138 137
+32 TypePointer 139 0 138
+59 Variable 139 140 0
+32 TypePointer 141 0 137
+23 TypeVector 144 6 2
+43 Constant 6 153 3
+32 TypePointer 154 9 29
+43 Constant 6 158 4
+43 Constant 6 159 16
+32 TypePointer 176 5349 32
+54 Function 2 4 0 3
+248 Label 5
+113 UConvert 7 11 8
+113 UConvert 7 12 9
+196 ShiftLeftLogical 7 14 12 13
+197 BitwiseOr 7 15 11 14
+120 ConvertUToPtr 16 23 15
+65 AccessChain 24 26 23 25 25
+65 AccessChain 38 39 37 25
+65 AccessChain 40 41 39 25
+61 Load 27 43 41
+400 CopyLogical 42 44 43
+65 AccessChain 46 47 39 45
+61 Load 28 48 47
+400 CopyLogical 42 49 48
+80 CompositeConstruct 51 52 50 50
+81 CompositeExtract 6 54 44 0
+81 CompositeExtract 6 55 49 0
+65 AccessChain 56 57 26 45
+61 Load 17 58 57 2 8
+65 AccessChain 59 60 58 25 25
+61 Load 6 61 60 2 4
+176 ULessThan 62 63 54 61
+168 LogicalNot 62 65 63
+247 SelectionMerge 66 0
+250 BranchConditional 65 67 66
+248 Label 67
+65 AccessChain 59 68 26 25
+62 Store 68 10 2 4
+65 AccessChain 59 69 26 64
+134 UDiv 6 70 54 64
+128 IAdd 6 71 25 70
+62 Store 69 71 2 4
+249 Branch 66
+248 Label 66
+65 AccessChain 56 72 26 45
+61 Load 17 73 72 2 8
+65 AccessChain 59 74 73 25 45
+61 Load 6 75 74 2 4
+176 ULessThan 62 76 55 75
+168 LogicalNot 62 77 76
+247 SelectionMerge 78 0
+250 BranchConditional 77 79 78
+248 Label 79
+65 AccessChain 59 80 26 25
+62 Store 80 10 2 4
+65 AccessChain 59 81 26 64
+134 UDiv 6 82 55 64
+128 IAdd 6 83 64 82
+62 Store 81 83 2 4
+249 Branch 78
+248 Label 78
+167 LogicalAnd 62 84 63 76
+80 CompositeConstruct 85 86 53 53 53 53
+247 SelectionMerge 87 0
+250 BranchConditional 84 88 87
+248 Label 88
+65 AccessChain 93 94 92 54
+61 Load 89 95 94
+65 AccessChain 100 101 99 55
+61 Load 96 102 101
+86 SampledImage 103 104 95 102
+81 CompositeExtract 31 106 52 0
+81 CompositeExtract 31 107 52 1
+80 CompositeConstruct 105 108 106 107
+88 ImageSampleExplicitLod 109 110 104 108 2 53
+81 CompositeExtract 31 111 110 0
+81 CompositeExtract 31 112 110 1
+81 CompositeExtract 31 113 110 2
+81 CompositeExtract 31 114 110 3
+80 CompositeConstruct 85 115 111 112 113 114
+249 Branch 87
+248 Label 87
+245 Phi 85 116 86 78 115 88
+65 AccessChain 40 117 39 64
+61 Load 27 118 117
+400 CopyLogical 42 119 118
+80 CompositeConstruct 120 121 64 45
+81 CompositeExtract 6 122 119 0
+65 AccessChain 56 123 26 45
+61 Load 17 124 123 2 8
+65 AccessChain 59 125 124 25 64
+61 Load 6 126 125 2 4
+176 ULessThan 62 127 122 126
+168 LogicalNot 62 128 127
+247 SelectionMerge 129 0
+250 BranchConditional 128 130 129
+248 Label 130
+65 AccessChain 59 131 26 25
+62 Store 131 10 2 4
+65 AccessChain 59 132 26 64
+134 UDiv 6 133 122 64
+128 IAdd 6 134 45 133
+62 Store 132 134 2 4
+249 Branch 129
+248 Label 129
+247 SelectionMerge 135 0
+250 BranchConditional 127 136 135
+248 Label 136
+65 AccessChain 141 142 140 122
+61 Load 137 143 142
+81 CompositeExtract 6 145 121 0
+81 CompositeExtract 6 146 121 1
+80 CompositeConstruct 144 147 145 146
+81 CompositeExtract 31 148 116 0
+81 CompositeExtract 31 149 116 1
+81 CompositeExtract 31 150 116 2
+81 CompositeExtract 31 151 116 3
+80 CompositeConstruct 109 152 148 149 150 151
+99 ImageWrite 143 147 152
+249 Branch 135
+248 Label 135
+65 AccessChain 154 155 39 153
+61 Load 29 156 155
+117 ConvertPtrToU 7 157 156
+65 AccessChain 56 160 26 45
+61 Load 17 161 160 2 8
+65 AccessChain 59 162 161 25 25
+61 Load 6 163 162 2 4
+176 ULessThan 62 164 159 163
+168 LogicalNot 62 165 164
+247 SelectionMerge 166 0
+250 BranchConditional 165 167 166
+248 Label 167
+65 AccessChain 59 168 26 25
+62 Store 168 10 2 4
+65 AccessChain 59 169 26 64
+134 UDiv 6 170 153 64
+128 IAdd 6 171 158 170
+62 Store 169 171 2 4
+249 Branch 166
+248 Label 166
+132 IMul 6 172 25 159
+113 UConvert 7 173 172
+128 IAdd 7 174 157 173
+120 ConvertUToPtr 29 175 174
+65 AccessChain 176 177 175 25 25
+400 CopyLogical 32 178 116
+62 Store 177 178 2 4
+253 Return
+56 FunctionEnd
+check 0: src/main.hype:154:17: there is no texture at {0}
+check 1: src/main.hype:154:17: there is no sampler at {0}
+check 2: src/main.hype:155:5: there is no texture to write to at {0}
+check 3: src/main.hype:156:5: index out of bounds: {0} of {1}
+check 4: src/main.hype:156:5: the address leads to no buffer that is there
+main.of_corners
+0 Head 67072 0 97 0
+17 Capability 1
+17 Capability 5347
+17 Capability 11
+17 Capability 4427
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 0 4 1852399981 0 30 32 40 44 46 48
+71 Decorate 8 1 16
+71 Decorate 9 1 17
+71 Decorate 10 1 18
+72 MemberDecorate 18 0 35 0
+72 MemberDecorate 18 1 35 4
+72 MemberDecorate 18 2 35 8
+71 Decorate 19 6 16
+71 Decorate 20 2
+72 MemberDecorate 20 0 35 0
+71 Decorate 21 6 4
+71 Decorate 22 2
+72 MemberDecorate 22 0 35 0
+72 MemberDecorate 22 0 24
+71 Decorate 30 11 0
+71 Decorate 32 30 0
+72 MemberDecorate 34 0 35 0
+72 MemberDecorate 34 1 35 8
+72 MemberDecorate 35 0 35 0
+72 MemberDecorate 35 1 35 4
+72 MemberDecorate 35 2 35 8
+72 MemberDecorate 35 3 35 12
+71 Decorate 36 6 16
+71 Decorate 37 2
+72 MemberDecorate 37 0 35 0
+72 MemberDecorate 37 0 24
+71 Decorate 38 2
+72 MemberDecorate 38 0 35 0
+71 Decorate 44 11 42
+71 Decorate 46 11 43
+71 Decorate 48 11 4426
+19 TypeVoid 2
+33 TypeFunction 3 2
+21 TypeInt 6 32 0
+21 TypeInt 7 64 0
+50 SpecConstant 6 8 0
+50 SpecConstant 6 9 0
+50 SpecConstant 6 10 0
+43 Constant 7 13 32 0
+39 TypeForwardPointer 16 5349
+39 TypeForwardPointer 17 5349
+30 TypeStruct 18 6 6 17
+29 TypeRuntimeArray 19 18
+30 TypeStruct 20 19
+32 TypePointer 16 5349 20
+29 TypeRuntimeArray 21 6
+30 TypeStruct 22 21
+32 TypePointer 17 5349 22
+32 TypePointer 24 5349 18
+43 Constant 6 25 0
+22 TypeFloat 27 32
+23 TypeVector 28 27 4
+32 TypePointer 29 3 28
+59 Variable 29 30 3
+32 TypePointer 31 3 27
+59 Variable 31 32 3
+39 TypeForwardPointer 33 5349
+30 TypeStruct 34 33 33
+30 TypeStruct 35 27 27 27 27
+29 TypeRuntimeArray 36 35
+30 TypeStruct 37 36
+32 TypePointer 33 5349 37
+30 TypeStruct 38 34
+32 TypePointer 39 9 38
+59 Variable 39 40 9
+32 TypePointer 41 9 34
+32 TypePointer 43 1 6
+59 Variable 43 44 1
+59 Variable 43 46 1
+59 Variable 43 48 1
+30 TypeStruct 50 6 6 6
+32 TypePointer 52 9 33
+43 Constant 6 57 1
+43 Constant 6 58 16
+43 Constant 6 59 2
+32 TypePointer 60 5349 17
+32 TypePointer 63 5349 6
+20 TypeBool 66
+32 TypePointer 79 5349 35
+30 TypeStruct 81 27 27 27 27
+43 Constant 27 84 1065353216
+30 TypeStruct 85 27
+30 TypeStruct 87 81 85
+54 Function 2 4 0 3
+248 Label 5
+113 UConvert 7 11 8
+113 UConvert 7 12 9
+196 ShiftLeftLogical 7 14 12 13
+197 BitwiseOr 7 15 11 14
+120 ConvertUToPtr 16 23 15
+65 AccessChain 24 26 23 25 25
+65 AccessChain 41 42 40 25
+61 Load 6 45 44
+61 Load 6 47 46
+61 Load 6 49 48
+80 CompositeConstruct 50 51 45 47 49
+65 AccessChain 52 53 42 25
+81 CompositeExtract 6 54 51 0
+61 Load 33 55 53
+117 ConvertPtrToU 7 56 55
+65 AccessChain 60 61 26 59
+61 Load 17 62 61 2 8
+65 AccessChain 63 64 62 25 54
+61 Load 6 65 64 2 4
+176 ULessThan 66 67 58 65
+168 LogicalNot 66 68 67
+247 SelectionMerge 69 0
+250 BranchConditional 68 70 69
+248 Label 70
+65 AccessChain 63 71 26 25
+62 Store 71 10 2 4
+65 AccessChain 63 72 26 57
+134 UDiv 6 73 25 57
+128 IAdd 6 74 57 73
+62 Store 72 74 2 4
+249 Branch 69
+248 Label 69
+132 IMul 6 75 54 58
+113 UConvert 7 76 75
+128 IAdd 7 77 56 76
+120 ConvertUToPtr 33 78 77
+65 AccessChain 79 80 78 25 25
+61 Load 35 82 80 2 4
+400 CopyLogical 81 83 82
+80 CompositeConstruct 85 86 84
+80 CompositeConstruct 87 88 83 86
+81 CompositeExtract 81 89 88 0
+81 CompositeExtract 27 90 89 0
+81 CompositeExtract 27 91 89 1
+81 CompositeExtract 27 92 89 2
+81 CompositeExtract 27 93 89 3
+81 CompositeExtract 85 94 88 1
+81 CompositeExtract 27 95 94 0
+80 CompositeConstruct 28 96 90 91 92 93
+62 Store 30 96
+62 Store 32 95
+253 Return
+56 FunctionEnd
+check 0: src/main.hype:164:19: index out of bounds: {0} of {1}
+check 1: src/main.hype:164:19: the address leads to no buffer that is there
+main.of_pixels
+0 Head 67072 0 98 0
+17 Capability 1
+17 Capability 5347
+17 Capability 11
+17 Capability 6029
+10 Extension 1599492179 1599227979 1634692198 1868783476 1869771886 3306348
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 4 4 1852399981 0 30 38 42
+16 ExecutionMode 4 7
+71 Decorate 8 1 16
+71 Decorate 9 1 17
+71 Decorate 10 1 18
+72 MemberDecorate 18 0 35 0
+72 MemberDecorate 18 1 35 4
+72 MemberDecorate 18 2 35 8
+71 Decorate 19 6 16
+71 Decorate 20 2
+72 MemberDecorate 20 0 35 0
+71 Decorate 21 6 4
+71 Decorate 22 2
+72 MemberDecorate 22 0 35 0
+72 MemberDecorate 22 0 24
+71 Decorate 30 30 0
+72 MemberDecorate 32 0 35 0
+72 MemberDecorate 32 1 35 8
+72 MemberDecorate 33 0 35 0
+72 MemberDecorate 33 1 35 4
+72 MemberDecorate 33 2 35 8
+72 MemberDecorate 33 3 35 12
+71 Decorate 34 6 16
+71 Decorate 35 2
+72 MemberDecorate 35 0 35 0
+72 MemberDecorate 35 0 24
+71 Decorate 36 2
+72 MemberDecorate 36 0 35 0
+71 Decorate 42 30 0
+71 Decorate 51 40 0
+71 Decorate 54 40 0
+71 Decorate 55 40 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+21 TypeInt 6 32 0
+21 TypeInt 7 64 0
+50 SpecConstant 6 8 0
+50 SpecConstant 6 9 0
+50 SpecConstant 6 10 0
+43 Constant 7 13 32 0
+39 TypeForwardPointer 16 5349
+39 TypeForwardPointer 17 5349
+30 TypeStruct 18 6 6 17
+29 TypeRuntimeArray 19 18
+30 TypeStruct 20 19
+32 TypePointer 16 5349 20
+29 TypeRuntimeArray 21 6
+30 TypeStruct 22 21
+32 TypePointer 17 5349 22
+32 TypePointer 24 5349 18
+43 Constant 6 25 0
+22 TypeFloat 27 32
+23 TypeVector 28 27 4
+32 TypePointer 29 3 28
+59 Variable 29 30 3
+39 TypeForwardPointer 31 5349
+30 TypeStruct 32 31 31
+30 TypeStruct 33 27 27 27 27
+29 TypeRuntimeArray 34 33
+30 TypeStruct 35 34
+32 TypePointer 31 5349 35
+30 TypeStruct 36 32
+32 TypePointer 37 9 36
+59 Variable 37 38 9
+32 TypePointer 39 9 32
+32 TypePointer 41 1 27
+59 Variable 41 42 1
+30 TypeStruct 44 27
+43 Constant 6 46 1
+32 TypePointer 47 9 31
+20 TypeBool 50
+43 Constant 27 52 0
+43 Constant 27 53 1333788672
+32 TypePointer 60 5349 6
+43 Constant 6 69 2
+43 Constant 6 70 16
+32 TypePointer 71 5349 17
+32 TypePointer 88 5349 33
+30 TypeStruct 90 27 27 27 27
+54 Function 2 4 0 3
+248 Label 5
+113 UConvert 7 11 8
+113 UConvert 7 12 9
+196 ShiftLeftLogical 7 14 12 13
+197 BitwiseOr 7 15 11 14
+120 ConvertUToPtr 16 23 15
+65 AccessChain 24 26 23 25 25
+65 AccessChain 39 40 38 25
+61 Load 27 43 42
+80 CompositeConstruct 44 45 43
+65 AccessChain 47 48 40 46
+81 CompositeExtract 27 49 45 0
+12 ExtInst 27 51 1 3 49
+190 FOrdGreaterThanEqual 50 54 51 52
+184 FOrdLessThan 50 55 51 53
+167 LogicalAnd 50 56 54 55
+168 LogicalNot 50 57 56
+247 SelectionMerge 58 0
+250 BranchConditional 57 59 58
+248 Label 59
+65 AccessChain 60 61 26 25
+62 Store 61 10 2 4
+65 AccessChain 60 62 26 46
+134 UDiv 6 63 25 25
+128 IAdd 6 64 25 63
+62 Store 62 64 2 4
+249 Branch 58
+248 Label 58
+169 Select 27 65 56 49 52
+109 ConvertFToU 6 66 65
+61 Load 31 67 48
+117 ConvertPtrToU 7 68 67
+65 AccessChain 71 72 26 69
+61 Load 17 73 72 2 8
+65 AccessChain 60 74 73 25 66
+61 Load 6 75 74 2 4
+176 ULessThan 50 76 70 75
+168 LogicalNot 50 77 76
+247 SelectionMerge 78 0
+250 BranchConditional 77 79 78
+248 Label 79
+65 AccessChain 60 80 26 25
+62 Store 80 10 2 4
+65 AccessChain 60 81 26 46
+134 UDiv 6 82 46 46
+128 IAdd 6 83 69 82
+62 Store 81 83 2 4
+249 Branch 78
+248 Label 78
+132 IMul 6 84 66 70
+113 UConvert 7 85 84
+128 IAdd 7 86 68 85
+120 ConvertUToPtr 31 87 86
+65 AccessChain 88 89 87 25 25
+61 Load 33 91 89 2 4
+400 CopyLogical 90 92 91
+81 CompositeExtract 27 93 92 0
+81 CompositeExtract 27 94 92 1
+81 CompositeExtract 27 95 92 2
+81 CompositeExtract 27 96 92 3
+80 CompositeConstruct 28 97 93 94 95 96
+62 Store 30 97
+253 Return
+56 FunctionEnd
+check 0: src/main.hype:168:17: integer overflow
+check 1: src/main.hype:168:5: index out of bounds: {0} of {1}
+check 2: src/main.hype:168:5: the address leads to no buffer that is there

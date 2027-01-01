@@ -18,16 +18,38 @@ pub struct GpuChecks {
     pub check: u32,
     pub a: u32,
     pub b: u32,
-    /// How many ranges there are.
+    /// How many ranges there are, how many places of the table of textures were ever taken, and how many samplers there are.
     pub range_count: u32,
+    pub texture_count: u32,
+    pub sampler_count: u32,
     /// Those that are there, by where they start.
     pub ranges: Read<GpuRange>,
+    /// What is at each place of the table of textures: `NOTHING`, `READ` or `WRITTEN`.
+    pub textures: Read<u32>,
     /// Where a thread goes on that has no place to go to.
     pub spare: u64,
 }
 
+/// A texture that shaders read, and one that they write as well.
+pub comptime NOTHING = 0_u32
+pub comptime READ = 1_u32
+pub comptime WRITTEN = 2_u32
+
+/// What is there for the shaders of a submission.
+@derive(Copy)
+pub struct GpuKnown {
+    pub ranges: Read<GpuRange>,
+    pub range_count: u32,
+    pub textures: Read<u32>,
+    pub texture_count: u32,
+    pub sampler_count: u32,
+    pub spare: u64,
+}
+
 impl GpuChecks {
-    pub fn new(ranges: Read<GpuRange>, range_count: u32, spare: u64) -> GpuChecks {
+    pub fn new(known: GpuKnown) -> GpuChecks {
+        let GpuKnown(ranges:, range_count:, textures:, texture_count:, sampler_count:, spare:) =
+            known
         GpuChecks(
             has_failed: GpuAtomic.new(0),
             shader: 0,
@@ -35,7 +57,10 @@ impl GpuChecks {
             a: 0,
             b: 0,
             range_count:,
+            texture_count:,
+            sampler_count:,
             ranges:,
+            textures:,
             spare:,
         )
     }
@@ -86,4 +111,26 @@ pub gpu fn gpu_check_address(
     let count = if is_there { u32.wrapping_from((end - start) / u64.from(size)) } else { 0 }
     gpu_check(checks, shader, check, is_inside || !is_there, index, count)
     if is_inside { item } else { checks.spare }
+}
+
+/// The tables of a shader, by the number that SPIR-V binds each at.
+comptime READ_TABLE = 0_u32
+comptime WRITTEN_TABLE = 1_u32
+
+/// Whether there is something at `number` of `table`. Where there is nothing, that is told of as `check`.
+@lang(gpu_check_texture)
+pub gpu fn gpu_check_texture(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    table: u32,
+    number: u32,
+) -> bool {
+    mut is_there = number < checks.sampler_count
+    if table == READ_TABLE || table == WRITTEN_TABLE {
+        let least = if table == READ_TABLE { READ } else { WRITTEN }
+        is_there = number < checks.texture_count && checks.textures[number] >= least
+    }
+    gpu_check(checks, shader, check, is_there, number, 0)
+    is_there
 }

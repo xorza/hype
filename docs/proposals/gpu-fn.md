@@ -113,13 +113,6 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 - **What decides the shape of the code is a value parameter**, `blur<33>`: how many, which kind, a type with its trait, as `shade<M: Material>`.
 - **What a player sets is `Fixed<C>`**, a struct of numbers and `bool`s that is given as the pipeline is made: `paint.fixed(Quality(shadows: 4))`. The driver compiles with it, by specialization constants and Metal's function constants. A pipeline takes no shader whose `Fixed` was not given, as its type says. Values known so made a loop 3.7 times as fast on one GPU and 2.0 on the other, against the same values in the root.
 
-### Checks in tests
-
-What a compute shader checks [is there](../../library/gpu/AGENTS.md#checks). Of the others:
-
-- **The shaders of a vertex and a fragment write the record too**, for which a device has to have `vertexPipelineStoresAndAtomics` as tests run, and only then.
-- **The index of a texture is checked** against the places of the table that hold one.
-
 ### The compiler
 
 - **SPIR-V is written from the typed tree of a body, its `Hir`**, where loops and branches stand as they were written, and which is kept for each `gpu fn` until then. Its `Mir` is made for the borrow check alone. Metal's text is written [from the SPIR-V](../../compiler/hype/shader/AGENTS.md).
@@ -176,21 +169,12 @@ export struct Mesh<V> { … }                             // set_counts, set_cor
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-5. **Textures, and the checks of what a draw starts.** [Its inside](#the-inside-of-batch-5) is below.
 6. **Meshes, tasks and rays.**
 7. **The shaders by hand go**: no file of GLSL or of Metal's language is left in the repository. Those of `library/gpu/tests/numbers/shaders/` become `gpu fn`s with the batch that brings their stage, and this one deletes the last, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
-## The inside of batch 5
+## Found
 
-What is left is what tests check of textures and of what a draw starts.
-
-### The checks
-
-- **The checks of a texture's number** are functions of `gpu_checks.hype` that the compiler calls where a text names a texture, as it does for an address.
-
-### Who owns what
-
-`DrawPipeline<R>` owns its handle and borrows its device, as now. A `VertexShader` and a `FragmentShader` are `Copy` and borrow their `ShaderForms`, which lie in the executable. `DrawPipelineOptions<R, P, V, C>` is taken apart in `DrawPipeline.new`, and the drivers read a `Shader` of each stage, which knows none of the four types.
+- **A shader of corners may write memory**, which Vulkan allows only on a device whose `vertexPipelineStoresAndAtomics` was asked for, and nobody asks. `root.seen[vertex.index] = …` in a `@VertexStage` function is accepted.
 
 ## Decisions
 
@@ -200,6 +184,11 @@ Taken as the work went on, and there in the code.
 - **`as_2d` and its like are functions of `Texture`**, and there is no `TextureIndex` any more: 4 bytes say nothing of a shape, so it had nothing to hold a wrong one to.
 - **A `Texel` is an `f32` or a `u32`**, without the `i32` that was planned, as no `Format` holds one.
 - **`DepthTexture2d` has `load` too**, which was not planned: nothing else reads a depth, as it is given as no `Texture2d`.
+- **An instruction at a texture that is not there is passed over in a test**, and gives zeros.
+  - Refused: a texture that stands in, as the table would need one for each shape and kind of number, and one to write to.
+- **Tests ask for `vertexPipelineStoresAndAtomics`**, and no other program, so what is wrong in a shader of corners is told of as well.
+  - Refused: to leave those unchecked where a device lacks it, which would be found out by nobody.
+  - Metal's specification has a vertex function that writes give nothing, and [wgpu](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/metal/adapter.rs) offers it on each Mac all the same. CI's Mac compiles one.
 - **A number that is not made of constants and the root alone is marked as one that may differ**, by the writer, which has the whole shader as one function. A mark where nothing differs is right, and a lack of one where something does reads another texture, so what is not known is marked.
   - Refused: the spreads that the check of uniformity finds, which say nothing of what only an instance knows.
 

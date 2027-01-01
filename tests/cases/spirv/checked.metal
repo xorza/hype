@@ -91,10 +91,10 @@ kernel void main0(
     *v75 = v104;
     return;
 }
-// check 0: src/main.hype:67:5: index out of bounds: {0} of {1}
-// check 1: src/main.hype:67:5: the address leads to no buffer that is there
-// check 2: src/main.hype:67:23: index out of bounds: {0} of {1}
-// check 3: src/main.hype:67:23: the address leads to no buffer that is there
+// check 0: src/main.hype:92:5: index out of bounds: {0} of {1}
+// check 1: src/main.hype:92:5: the address leads to no buffer that is there
+// check 2: src/main.hype:92:23: index out of bounds: {0} of {1}
+// check 3: src/main.hype:92:23: the address leads to no buffer that is there
 // main.of_arrays
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
@@ -184,8 +184,8 @@ kernel void main0(
     *v90 = v92;
     return;
 }
-// check 0: src/main.hype:72:5: index out of bounds: {0} of {1}
-// check 1: src/main.hype:72:22: index out of bounds: {0} of {1}
+// check 0: src/main.hype:97:5: index out of bounds: {0} of {1}
+// check 1: src/main.hype:97:22: index out of bounds: {0} of {1}
 // main.of_integers
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
@@ -382,16 +382,16 @@ kernel void main0(
     *v171 = v198;
     return;
 }
-// check 0: src/main.hype:78:13: division by zero
-// check 1: src/main.hype:79:5: division by zero
-// check 2: src/main.hype:80:9: integer overflow
-// check 3: src/main.hype:81:5: integer overflow
-// check 4: src/main.hype:83:13: division by zero
-// check 5: src/main.hype:83:13: integer overflow
-// check 6: src/main.hype:84:5: index out of bounds: {0} of {1}
-// check 7: src/main.hype:84:5: the address leads to no buffer that is there
-// check 8: src/main.hype:84:40: division by zero
-// check 9: src/main.hype:84:40: integer overflow
+// check 0: src/main.hype:103:13: division by zero
+// check 1: src/main.hype:104:5: division by zero
+// check 2: src/main.hype:105:9: integer overflow
+// check 3: src/main.hype:106:5: integer overflow
+// check 4: src/main.hype:108:13: division by zero
+// check 5: src/main.hype:108:13: integer overflow
+// check 6: src/main.hype:109:5: index out of bounds: {0} of {1}
+// check 7: src/main.hype:109:5: the address leads to no buffer that is there
+// check 8: src/main.hype:109:40: division by zero
+// check 9: src/main.hype:109:40: integer overflow
 // main.of_conversions
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
@@ -646,18 +646,18 @@ kernel void main0(
     }
     return;
 }
-// check 0: src/main.hype:88:18: integer overflow
-// check 1: src/main.hype:89:20: integer overflow
-// check 2: src/main.hype:90:5: index out of bounds: {0} of {1}
-// check 3: src/main.hype:90:5: the address leads to no buffer that is there
-// check 4: src/main.hype:90:22: integer overflow
-// check 5: src/main.hype:91:17: integer overflow
-// check 6: src/main.hype:92:16: integer overflow
-// check 7: src/main.hype:93:44: index out of bounds: {0} of {1}
-// check 8: src/main.hype:93:44: the address leads to no buffer that is there
-// check 9: src/main.hype:95:5: index out of bounds: {0} of {1}
-// check 10: src/main.hype:95:5: the address leads to no buffer that is there
-// check 11: src/main.hype:99:5: assertion failed
+// check 0: src/main.hype:113:18: integer overflow
+// check 1: src/main.hype:114:20: integer overflow
+// check 2: src/main.hype:115:5: index out of bounds: {0} of {1}
+// check 3: src/main.hype:115:5: the address leads to no buffer that is there
+// check 4: src/main.hype:115:22: integer overflow
+// check 5: src/main.hype:116:17: integer overflow
+// check 6: src/main.hype:117:16: integer overflow
+// check 7: src/main.hype:118:44: index out of bounds: {0} of {1}
+// check 8: src/main.hype:118:44: the address leads to no buffer that is there
+// check 9: src/main.hype:120:5: index out of bounds: {0} of {1}
+// check 10: src/main.hype:120:5: the address leads to no buffer that is there
+// check 11: src/main.hype:124:5: assertion failed
 // main.of_halves
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
@@ -858,9 +858,404 @@ kernel void main0(
     *v113 = v151;
     return;
 }
-// check 0: src/main.hype:103:20: integer overflow
-// check 1: src/main.hype:104:18: integer overflow
-// check 2: src/main.hype:105:5: index out of bounds: {0} of {1}
-// check 3: src/main.hype:105:5: the address leads to no buffer that is there
-// check 4: src/main.hype:105:21: integer overflow
-// check 5: src/main.hype:105:41: integer overflow
+// check 0: src/main.hype:128:20: integer overflow
+// check 1: src/main.hype:129:18: integer overflow
+// check 2: src/main.hype:130:5: index out of bounds: {0} of {1}
+// check 3: src/main.hype:130:5: the address leads to no buffer that is there
+// check 4: src/main.hype:130:21: integer overflow
+// check 5: src/main.hype:130:41: integer overflow
+// main.of_textures
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S18;
+struct S27;
+struct S30;
+struct S32;
+struct S51;
+struct S120;
+struct S18 {
+    uint m0;
+    uint m1;
+    const device uint* m2;
+};
+struct S27 {
+    uint m0;
+};
+struct S30 {
+    S27 m0;
+    S27 m1;
+    S27 m2;
+    device S32* m3;
+};
+struct S32 {
+    float m0;
+    float m1;
+    float m2;
+    float m3;
+};
+struct S51 {
+    float m0;
+    float m1;
+};
+struct S120 {
+    uint m0;
+    uint m1;
+};
+static_assert(sizeof(S18) == 16, "it lies as the program has it");
+static_assert(sizeof(S32) == 16, "it lies as the program has it");
+struct T89 { texture2d<float> it; };
+struct T96 { sampler it; };
+struct T137 { texture2d<float, access::write> it; };
+constant uint f16 [[function_constant(16)]];
+constant uint f17 [[function_constant(17)]];
+constant uint f18 [[function_constant(18)]];
+kernel void main0(
+    constant S30& v37 [[buffer(0)]],
+    constant ulong* textures [[buffer(1)]],
+    constant ulong* samplers [[buffer(2)]]
+) {
+    ulong v11 = ulong(uint(f16));
+    ulong v12 = ulong(uint(f17));
+    ulong v14 = v12 << ulong(32ul);
+    ulong v15 = v11 | v14;
+    device S18* v23 = reinterpret_cast<device S18*>(v15);
+    device S18* v26 = &v23[0u];
+    constant S30* v39 = &v37;
+    constant S27* v41 = &v39->m0;
+    S27 v43 = *v41;
+    S27 v44 = v43;
+    constant S27* v47 = &v39->m2;
+    S27 v48 = *v47;
+    S27 v49 = v48;
+    S51 v52 = S51{0.5f, 0.5f};
+    uint v54 = v44.m0;
+    uint v55 = v49.m0;
+    const device uint* device* v57 = &v26->m2;
+    const device uint* v58 = *v57;
+    const device uint* v60 = &v58[0u];
+    uint v61 = *v60;
+    bool v63 = v54 < v61;
+    bool v65 = !(v63);
+    if (v65) {
+        device uint* v68 = &v26->m0;
+        *v68 = uint(f18);
+        device uint* v69 = &v26->m1;
+        uint v70 = v54 / 1u;
+        uint v71 = 0u + v70;
+        *v69 = v71;
+    }
+    const device uint* device* v72 = &v26->m2;
+    const device uint* v73 = *v72;
+    const device uint* v74 = &v73[2u];
+    uint v75 = *v74;
+    bool v76 = v55 < v75;
+    bool v77 = !(v76);
+    if (v77) {
+        device uint* v80 = &v26->m0;
+        *v80 = uint(f18);
+        device uint* v81 = &v26->m1;
+        uint v82 = v55 / 1u;
+        uint v83 = 1u + v82;
+        *v81 = v83;
+    }
+    bool v84 = v63 && v76;
+    S32 v86 = S32{0.0f, 0.0f, 0.0f, 0.0f};
+    S32 v116;
+    if (v84) {
+        float v106 = v52.m0;
+        float v107 = v52.m1;
+        float2 v108 = float2(v106, v107);
+        float4 v110 = reinterpret_cast<constant T89*>(textures)[v54].it.sample(reinterpret_cast<constant T96*>(samplers)[v55].it, v108, level(0.0f));
+        float v111 = v110[0];
+        float v112 = v110[1];
+        float v113 = v110[2];
+        float v114 = v110[3];
+        S32 v115 = S32{v111, v112, v113, v114};
+        v116 = v115;
+    } else {
+        v116 = v86;
+    }
+    constant S27* v117 = &v39->m1;
+    S27 v118 = *v117;
+    S27 v119 = v118;
+    S120 v121 = S120{1u, 2u};
+    uint v122 = v119.m0;
+    const device uint* device* v123 = &v26->m2;
+    const device uint* v124 = *v123;
+    const device uint* v125 = &v124[1u];
+    uint v126 = *v125;
+    bool v127 = v122 < v126;
+    bool v128 = !(v127);
+    if (v128) {
+        device uint* v131 = &v26->m0;
+        *v131 = uint(f18);
+        device uint* v132 = &v26->m1;
+        uint v133 = v122 / 1u;
+        uint v134 = 2u + v133;
+        *v132 = v134;
+    }
+    if (v127) {
+        uint v145 = v121.m0;
+        uint v146 = v121.m1;
+        uint2 v147 = uint2(v145, v146);
+        float v148 = v116.m0;
+        float v149 = v116.m1;
+        float v150 = v116.m2;
+        float v151 = v116.m3;
+        float4 v152 = float4(v148, v149, v150, v151);
+        reinterpret_cast<constant T137*>(textures)[v122].it.write(v152, v147);
+    }
+    device S32* constant* v155 = &v39->m3;
+    device S32* v156 = *v155;
+    ulong v157 = reinterpret_cast<ulong>(v156);
+    const device uint* device* v160 = &v26->m2;
+    const device uint* v161 = *v160;
+    const device uint* v162 = &v161[0u];
+    uint v163 = *v162;
+    bool v164 = 16u < v163;
+    bool v165 = !(v164);
+    if (v165) {
+        device uint* v168 = &v26->m0;
+        *v168 = uint(f18);
+        device uint* v169 = &v26->m1;
+        uint v170 = 3u / 1u;
+        uint v171 = 4u + v170;
+        *v169 = v171;
+    }
+    uint v172 = 0u * 16u;
+    ulong v173 = ulong(v172);
+    ulong v174 = v157 + v173;
+    device S32* v175 = reinterpret_cast<device S32*>(v174);
+    device S32* v177 = &v175[0u];
+    S32 v178 = v116;
+    *v177 = v178;
+    return;
+}
+// check 0: src/main.hype:154:17: there is no texture at {0}
+// check 1: src/main.hype:154:17: there is no sampler at {0}
+// check 2: src/main.hype:155:5: there is no texture to write to at {0}
+// check 3: src/main.hype:156:5: index out of bounds: {0} of {1}
+// check 4: src/main.hype:156:5: the address leads to no buffer that is there
+// main.of_corners
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S18;
+struct S34;
+struct S35;
+struct S50;
+struct S85;
+struct S87;
+struct S18 {
+    uint m0;
+    uint m1;
+    const device uint* m2;
+};
+struct S34 {
+    const device S35* m0;
+    const device S35* m1;
+};
+struct S35 {
+    float m0;
+    float m1;
+    float m2;
+    float m3;
+};
+struct S50 {
+    uint m0;
+    uint m1;
+    uint m2;
+};
+struct S85 {
+    float m0;
+};
+struct S87 {
+    S35 m0;
+    S85 m1;
+};
+static_assert(sizeof(S18) == 16, "it lies as the program has it");
+static_assert(sizeof(S35) == 16, "it lies as the program has it");
+constant uint f16 [[function_constant(16)]];
+constant uint f17 [[function_constant(17)]];
+constant uint f18 [[function_constant(18)]];
+struct Out {
+    float4 v30 [[position]];
+    float v32 [[user(locn0)]];
+};
+vertex Out main0(
+    constant S34& v40 [[buffer(0)]],
+    uint v44 [[vertex_id]],
+    uint v46 [[instance_id]],
+    constant uint& v48 [[buffer(3)]]
+) {
+    Out out;
+    ulong v11 = ulong(uint(f16));
+    ulong v12 = ulong(uint(f17));
+    ulong v14 = v12 << ulong(32ul);
+    ulong v15 = v11 | v14;
+    device S18* v23 = reinterpret_cast<device S18*>(v15);
+    device S18* v26 = &v23[0u];
+    constant S34* v42 = &v40;
+    uint v45 = v44;
+    uint v47 = v46;
+    uint v49 = v48;
+    S50 v51 = S50{v45, v47, v49};
+    const device S35* constant* v53 = &v42->m0;
+    uint v54 = v51.m0;
+    const device S35* v55 = *v53;
+    ulong v56 = reinterpret_cast<ulong>(v55);
+    const device uint* device* v61 = &v26->m2;
+    const device uint* v62 = *v61;
+    const device uint* v64 = &v62[v54];
+    uint v65 = *v64;
+    bool v67 = 16u < v65;
+    bool v68 = !(v67);
+    if (v68) {
+        device uint* v71 = &v26->m0;
+        *v71 = uint(f18);
+        device uint* v72 = &v26->m1;
+        uint v73 = 0u / 1u;
+        uint v74 = 1u + v73;
+        *v72 = v74;
+    }
+    uint v75 = v54 * 16u;
+    ulong v76 = ulong(v75);
+    ulong v77 = v56 + v76;
+    const device S35* v78 = reinterpret_cast<const device S35*>(v77);
+    const device S35* v80 = &v78[0u];
+    S35 v82 = *v80;
+    S35 v83 = v82;
+    S85 v86 = S85{1.0f};
+    S87 v88 = S87{v83, v86};
+    S35 v89 = v88.m0;
+    float v90 = v89.m0;
+    float v91 = v89.m1;
+    float v92 = v89.m2;
+    float v93 = v89.m3;
+    S85 v94 = v88.m1;
+    float v95 = v94.m0;
+    float4 v96 = float4(v90, v91, v92, v93);
+    out.v30 = v96;
+    out.v32 = v95;
+    return out;
+}
+// check 0: src/main.hype:164:19: index out of bounds: {0} of {1}
+// check 1: src/main.hype:164:19: the address leads to no buffer that is there
+// main.of_pixels
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S18;
+struct S32;
+struct S33;
+struct S44;
+struct S18 {
+    uint m0;
+    uint m1;
+    const device uint* m2;
+};
+struct S32 {
+    const device S33* m0;
+    const device S33* m1;
+};
+struct S33 {
+    float m0;
+    float m1;
+    float m2;
+    float m3;
+};
+struct S44 {
+    float m0;
+};
+static_assert(sizeof(S18) == 16, "it lies as the program has it");
+static_assert(sizeof(S33) == 16, "it lies as the program has it");
+constant uint f16 [[function_constant(16)]];
+constant uint f17 [[function_constant(17)]];
+constant uint f18 [[function_constant(18)]];
+struct Given {
+    float v42 [[user(locn0)]];
+};
+struct Out {
+    float4 v30 [[color(0)]];
+};
+fragment Out main0(
+    Given given [[stage_in]],
+    constant S32& v38 [[buffer(0)]]
+) {
+    Out out;
+    ulong v11 = ulong(uint(f16));
+    ulong v12 = ulong(uint(f17));
+    ulong v14 = v12 << ulong(32ul);
+    ulong v15 = v11 | v14;
+    device S18* v23 = reinterpret_cast<device S18*>(v15);
+    device S18* v26 = &v23[0u];
+    constant S32* v40 = &v38;
+    float v43 = given.v42;
+    S44 v45 = S44{v43};
+    const device S33* constant* v48 = &v40->m1;
+    float v49 = v45.m0;
+    float v51;
+    {
+        #pragma METAL fp math_mode(safe)
+        #pragma METAL fp contract(off)
+        v51 = trunc(v49);
+    }
+    bool v54;
+    {
+        #pragma METAL fp math_mode(safe)
+        #pragma METAL fp contract(off)
+        v54 = v51 >= 0.0f;
+    }
+    bool v55;
+    {
+        #pragma METAL fp math_mode(safe)
+        #pragma METAL fp contract(off)
+        v55 = v51 < 4294967300.0f;
+    }
+    bool v56 = v54 && v55;
+    bool v57 = !(v56);
+    if (v57) {
+        device uint* v61 = &v26->m0;
+        *v61 = uint(f18);
+        device uint* v62 = &v26->m1;
+        uint v63 = 0u / 0u;
+        uint v64 = 0u + v63;
+        *v62 = v64;
+    }
+    float v65 = v56 ? v49 : 0.0f;
+    uint v66 = uint(v65);
+    const device S33* v67 = *v48;
+    ulong v68 = reinterpret_cast<ulong>(v67);
+    const device uint* device* v72 = &v26->m2;
+    const device uint* v73 = *v72;
+    const device uint* v74 = &v73[v66];
+    uint v75 = *v74;
+    bool v76 = 16u < v75;
+    bool v77 = !(v76);
+    if (v77) {
+        device uint* v80 = &v26->m0;
+        *v80 = uint(f18);
+        device uint* v81 = &v26->m1;
+        uint v82 = 1u / 1u;
+        uint v83 = 2u + v82;
+        *v81 = v83;
+    }
+    uint v84 = v66 * 16u;
+    ulong v85 = ulong(v84);
+    ulong v86 = v68 + v85;
+    const device S33* v87 = reinterpret_cast<const device S33*>(v86);
+    const device S33* v89 = &v87[0u];
+    S33 v91 = *v89;
+    S33 v92 = v91;
+    float v93 = v92.m0;
+    float v94 = v92.m1;
+    float v95 = v92.m2;
+    float v96 = v92.m3;
+    float4 v97 = float4(v93, v94, v95, v96);
+    out.v30 = v97;
+    return out;
+}
+// check 0: src/main.hype:168:17: integer overflow
+// check 1: src/main.hype:168:5: index out of bounds: {0} of {1}
+// check 2: src/main.hype:168:5: the address leads to no buffer that is there

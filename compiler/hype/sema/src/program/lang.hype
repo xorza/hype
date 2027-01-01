@@ -135,6 +135,7 @@ export enum LangItem {
     GpuFragmentShader,
     GpuCheck,
     GpuCheckAddress,
+    GpuCheckTexture,
 }
 
 /// What a backend calls though no body does: as a program starts, as one panics, where a check fails whose line

@@ -2,7 +2,12 @@
 Package(
     name: "hype.gpu_checked",
     has_unsafe: true,
-    dependencies: (std: Compiler, gpu: Path("../..")),
+    dependencies: (
+        std: Compiler,
+        gpu: Path("../.."),
+        linear: Path("../../../linear"),
+        platform: Path("../../../platform"),
+    ),
     allow_unsafe: ["hype.gpu", "hype.platform"],
     allow_effects: (Threads: ["hype.gpu"]),
 )

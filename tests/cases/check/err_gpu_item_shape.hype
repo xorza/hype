@@ -47,4 +47,8 @@ gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a
 fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64 {
     start
 }
+@lang(gpu_check_texture)
+gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
+    true
+}
 fn main() { }

@@ -93,7 +93,8 @@ def copied(folder):
     shutil.rmtree(folder, ignore_errors=True)
     shutil.copytree(HERE / "checked", folder)
     manifest = folder / "package.hon"
-    manifest.write_text(manifest.read_text().replace("../..", HERE.parent.as_posix()))
+    whole = lambda path: f'"{(HERE / "checked" / path[1]).resolve().as_posix()}"'
+    manifest.write_text(re.sub(r'"(\.\./[^"]*)"', whole, manifest.read_text()))
     return folder
 
 

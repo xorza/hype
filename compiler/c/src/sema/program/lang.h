@@ -125,6 +125,7 @@ typedef enum {
     LI_GPU_FRAGMENT_SHADER,
     LI_GPU_CHECK,
     LI_GPU_CHECK_ADDRESS,
+    LI_GPU_CHECK_TEXTURE,
     LI_COUNT
 } Lang;
 

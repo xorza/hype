@@ -38,6 +38,18 @@ impl<T, N: usize> GpuIndex for Group<T, N> {
 }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
 
 struct GpuChecks { shader: u32, check: u32, sizes: Read<u32> }
 // An index, a division and an assertion of theirs is not checked.
@@ -61,6 +73,19 @@ gpu fn gpu_check_address(
 ) -> u64 {
     gpu_check(checks, shader, gone, size < checks.sizes[index], check, 1)
     start + u64.from(index * size)
+}
+// Of a texture or a sampler: the table and the number in it.
+@lang(gpu_check_texture)
+gpu fn gpu_check_texture(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    table: u32,
+    number: u32,
+) -> bool {
+    let is_there = number < checks.sizes[table]
+    gpu_check(checks, shader, check, is_there, number, 1)
+    is_there
 }
 
 @derive(Copy)
@@ -109,5 +134,43 @@ gpu fn of_halves(root: Root) {
     let of_float = f16.from(root.f)
     let of_int = f16.from(root.y)
     root.to[0] = if i8.from(of_float) < i8.from(of_int) { 1 } else { 0 }
+}
+@derive(Copy)
+struct Vec2 { x: f32, y: f32 }
+@derive(Copy)
+struct At { x: u32, y: u32 }
+@derive(Copy)
+struct Texture { number: u32 }
+@derive(Copy)
+struct Sampler { number: u32 }
+impl Texture {
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {2d:0:1} {2} #2 {3}",
+        metal: "{0}.sample({1}, {2}, level({3}))",
+    )
+    gpu fn sample(self: Self, sampler: Sampler, at: Vec2, level: f32) -> Vec4
+    @instruction(spirv: "OpImageWrite {image2d:0} {1} {2}", metal: "{0}.write({2}, {1})")
+    gpu fn write(self: Self, at: At, color: Vec4)
+}
+@derive(Copy)
+struct Pictures { from: Texture, to: Texture, sampler: Sampler, seen: Address<Vec4> }
+// What is not there gives zeros, and is not written.
+@Compute(group: [1, 1, 1])
+gpu fn of_textures(root: Pictures) {
+    let color = root.from.sample(root.sampler, Vec2(x: 0.5, y: 0.5), 0.0)
+    root.to.write(At(x: 1, y: 2), color)
+    root.seen[0] = color
+}
+@derive(Copy)
+struct Drawn { corners: Read<Vec4>, colors: Read<Vec4> }
+@derive(Copy)
+struct Given { level: f32 }
+@VertexStage
+gpu fn of_corners(root: Drawn, vertex: Vertex) -> Corner<Given> {
+    Corner(place: root.corners[vertex.index], given: Given(level: 1.0))
+}
+@FragmentStage
+gpu fn of_pixels(root: Drawn, given: Given) -> Vec4 {
+    root.colors[u32.from(given.level)]
 }
 fn main() { }

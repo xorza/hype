@@ -65,7 +65,7 @@ struct S71 {
 static_assert(sizeof(S22) == 16, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
-struct T84 { texture2d<float> it; };
+struct T85 { texture2d<float> it; };
 struct T92 { sampler it; };
 constant uint f0 [[function_constant(0)]];
 kernel void main0(
@@ -107,11 +107,11 @@ kernel void main0(
     S7 v80 = *v79;
     S7 v81 = v80;
     uint v83 = v76.m0;
-    uint v91 = v81.m0;
+    uint v84 = v81.m0;
     float v102 = v72.m0;
     float v103 = v72.m1;
     float2 v104 = float2(v102, v103);
-    float4 v106 = reinterpret_cast<constant T84*>(textures)[v83].it.sample(reinterpret_cast<constant T92*>(samplers)[v91].it, v104, level(0.0f));
+    float4 v106 = reinterpret_cast<constant T85*>(textures)[v83].it.sample(reinterpret_cast<constant T92*>(samplers)[v84].it, v104, level(0.0f));
     float v107 = v106[0];
     float v108 = v106[1];
     float v109 = v106[2];
@@ -128,11 +128,11 @@ kernel void main0(
     S7 v124 = *v123;
     S7 v125 = v124;
     uint v126 = v122.m0;
-    uint v129 = v125.m0;
+    uint v127 = v125.m0;
     float v133 = v72.m0;
     float v134 = v72.m1;
     float2 v135 = float2(v133, v134);
-    float4 v136 = reinterpret_cast<constant T84*>(textures)[v126].it.sample(reinterpret_cast<constant T92*>(samplers)[v129].it, v135, level(0.0f));
+    float4 v136 = reinterpret_cast<constant T85*>(textures)[v126].it.sample(reinterpret_cast<constant T92*>(samplers)[v127].it, v135, level(0.0f));
     float v137 = v136[0];
     float v138 = v136[1];
     float v139 = v136[2];
@@ -148,11 +148,11 @@ kernel void main0(
     S7 v148 = S7{v147};
     S7 v149 = S7{3u};
     uint v150 = v148.m0;
-    uint v153 = v149.m0;
+    uint v151 = v149.m0;
     float v157 = v72.m0;
     float v158 = v72.m1;
     float2 v159 = float2(v157, v158);
-    float4 v160 = reinterpret_cast<constant T84*>(textures)[v150].it.sample(reinterpret_cast<constant T92*>(samplers)[v153].it, v159, level(0.0f));
+    float4 v160 = reinterpret_cast<constant T85*>(textures)[v150].it.sample(reinterpret_cast<constant T92*>(samplers)[v151].it, v159, level(0.0f));
     float v161 = v160[0];
     float v162 = v160[1];
     float v163 = v160[2];
@@ -173,7 +173,7 @@ kernel void main0(
     S7 v182 = v179.m0;
     S7 v183 = v179.m1;
     uint v184 = v182.m0;
-    uint v187 = v183.m0;
+    uint v185 = v183.m0;
     float v191 = v72.m0;
     float v192 = v72.m1;
     float2 v193 = float2(v191, v192);
@@ -183,7 +183,7 @@ kernel void main0(
     float v197 = v72.m0;
     float v198 = v72.m1;
     float2 v199 = float2(v197, v198);
-    float4 v200 = reinterpret_cast<constant T84*>(textures)[v184].it.sample(reinterpret_cast<constant T92*>(samplers)[v187].it, v193, gradient2d(v196, v199));
+    float4 v200 = reinterpret_cast<constant T85*>(textures)[v184].it.sample(reinterpret_cast<constant T92*>(samplers)[v185].it, v193, gradient2d(v196, v199));
     float v201 = v200[0];
     float v202 = v200[1];
     float v203 = v200[2];
@@ -273,7 +273,7 @@ struct S227 {
 static_assert(sizeof(S22) == 16, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
-struct T89 { texture2d<float> it; };
+struct T90 { texture2d<float> it; };
 struct T97 { sampler it; };
 struct T231 { texture2d<float, access::write> it; };
 kernel void main0(
@@ -323,11 +323,11 @@ kernel void main0(
     S7 v86 = v85;
     float v87 = v74.m3;
     uint v88 = v81.m0;
-    uint v96 = v86.m0;
+    uint v89 = v86.m0;
     float v107 = v80.m0;
     float v108 = v80.m1;
     float2 v109 = float2(v107, v108);
-    float4 v111 = reinterpret_cast<constant T89*>(textures)[v88].it.sample(reinterpret_cast<constant T97*>(samplers)[v96].it, v109, level(v87));
+    float4 v111 = reinterpret_cast<constant T90*>(textures)[v88].it.sample(reinterpret_cast<constant T97*>(samplers)[v89].it, v109, level(v87));
     float v112 = v111[0];
     float v113 = v111[1];
     float v114 = v111[2];
@@ -341,11 +341,11 @@ kernel void main0(
     S7 v126 = v74.m1;
     float v127 = v74.m3;
     uint v128 = v125.m0;
-    uint v131 = v126.m0;
+    uint v129 = v126.m0;
     float v135 = v80.m0;
     float v136 = v80.m1;
     float2 v137 = float2(v135, v136);
-    float4 v138 = reinterpret_cast<constant T89*>(textures)[v128].it.sample(reinterpret_cast<constant T97*>(samplers)[v131].it, v137, level(v127));
+    float4 v138 = reinterpret_cast<constant T90*>(textures)[v128].it.sample(reinterpret_cast<constant T97*>(samplers)[v129].it, v137, level(v127));
     float v139 = v138[0];
     float v140 = v138[1];
     float v141 = v138[2];
@@ -371,11 +371,11 @@ kernel void main0(
     S7 v164 = v163;
     float v165 = v74.m3;
     uint v166 = v161.m0;
-    uint v169 = v164.m0;
+    uint v167 = v164.m0;
     float v173 = v80.m0;
     float v174 = v80.m1;
     float2 v175 = float2(v173, v174);
-    float4 v176 = reinterpret_cast<constant T89*>(textures)[v166].it.sample(reinterpret_cast<constant T97*>(samplers)[v169].it, v175, level(v165));
+    float4 v176 = reinterpret_cast<constant T90*>(textures)[v166].it.sample(reinterpret_cast<constant T97*>(samplers)[v167].it, v175, level(v165));
     float v177 = v176[0];
     float v178 = v176[1];
     float v179 = v176[2];
@@ -399,11 +399,11 @@ kernel void main0(
         S7 v198 = *v197;
         S7 v199 = v198;
         uint v201 = v196.m0;
-        uint v204 = v199.m0;
+        uint v202 = v199.m0;
         float v208 = v80.m0;
         float v209 = v80.m1;
         float2 v210 = float2(v208, v209);
-        float4 v211 = reinterpret_cast<constant T89*>(textures)[v201].it.sample(reinterpret_cast<constant T97*>(samplers)[v204].it, v210, level(0.0f));
+        float4 v211 = reinterpret_cast<constant T90*>(textures)[v201].it.sample(reinterpret_cast<constant T97*>(samplers)[v202].it, v210, level(0.0f));
         float v212 = v211[0];
         float v213 = v211[1];
         float v214 = v211[2];
@@ -499,11 +499,11 @@ struct S207 {
 static_assert(sizeof(S22) == 16, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
 static_assert(sizeof(S26) == 24, "it lies as the program has it");
-struct T106 { texture2d_array<float> it; };
+struct T107 { texture2d_array<float> it; };
 struct T114 { sampler it; };
-struct T148 { texturecube<float> it; };
-struct T182 { texture3d<float> it; };
-struct T223 { depth2d<float> it; };
+struct T149 { texturecube<float> it; };
+struct T183 { texture3d<float> it; };
+struct T224 { depth2d<float> it; };
 kernel void main0(
     constant S20& v33 [[buffer(0)]],
     uint3 v39 [[thread_position_in_grid]],
@@ -560,12 +560,12 @@ kernel void main0(
     S7 v103 = v80.m1;
     float v104 = v80.m3;
     uint v105 = v102.m0;
-    uint v113 = v103.m0;
+    uint v106 = v103.m0;
     float v123 = v91.m0;
     float v124 = v91.m1;
     float v125 = v91.m2;
     float3 v126 = float3(v123, v124, v125);
-    float4 v128 = reinterpret_cast<constant T106*>(textures)[v105].it.sample(reinterpret_cast<constant T114*>(samplers)[v113].it, v126.xy, uint(rint(v126.z)), level(v104));
+    float4 v128 = reinterpret_cast<constant T107*>(textures)[v105].it.sample(reinterpret_cast<constant T114*>(samplers)[v106].it, v126.xy, uint(rint(v126.z)), level(v104));
     float v129 = v128[0];
     float v130 = v128[1];
     float v131 = v128[2];
@@ -582,12 +582,12 @@ kernel void main0(
     S7 v145 = v80.m1;
     float v146 = v80.m3;
     uint v147 = v144.m0;
-    uint v155 = v145.m0;
+    uint v148 = v145.m0;
     float v160 = v91.m0;
     float v161 = v91.m1;
     float v162 = v91.m2;
     float3 v163 = float3(v160, v161, v162);
-    float4 v164 = reinterpret_cast<constant T148*>(textures)[v147].it.sample(reinterpret_cast<constant T114*>(samplers)[v155].it, v163, level(v146));
+    float4 v164 = reinterpret_cast<constant T149*>(textures)[v147].it.sample(reinterpret_cast<constant T114*>(samplers)[v148].it, v163, level(v146));
     float v165 = v164[0];
     float v166 = v164[1];
     float v167 = v164[2];
@@ -604,12 +604,12 @@ kernel void main0(
     S7 v179 = v80.m1;
     float v180 = v80.m3;
     uint v181 = v178.m0;
-    uint v189 = v179.m0;
+    uint v182 = v179.m0;
     float v194 = v91.m0;
     float v195 = v91.m1;
     float v196 = v91.m2;
     float3 v197 = float3(v194, v195, v196);
-    float4 v198 = reinterpret_cast<constant T182*>(textures)[v181].it.sample(reinterpret_cast<constant T114*>(samplers)[v189].it, v197, level(v180));
+    float4 v198 = reinterpret_cast<constant T183*>(textures)[v181].it.sample(reinterpret_cast<constant T114*>(samplers)[v182].it, v197, level(v180));
     float v199 = v198[0];
     float v200 = v198[1];
     float v201 = v198[2];
@@ -631,11 +631,11 @@ kernel void main0(
     float v220 = v91.m2;
     float v221 = v80.m3;
     uint v222 = v218.m0;
-    uint v230 = v219.m0;
+    uint v223 = v219.m0;
     float v236 = v208.m0;
     float v237 = v208.m1;
     float2 v238 = float2(v236, v237);
-    float v239 = reinterpret_cast<constant T223*>(textures)[v222].it.sample_compare(reinterpret_cast<constant T114*>(samplers)[v230].it, v238, v220, level(v221));
+    float v239 = reinterpret_cast<constant T224*>(textures)[v222].it.sample_compare(reinterpret_cast<constant T114*>(samplers)[v223].it, v238, v220, level(v221));
     *v213 = v239;
     return;
 }
@@ -1015,7 +1015,7 @@ struct S51 {
 static_assert(sizeof(S25) == 16, "it lies as the program has it");
 static_assert(sizeof(S29) == 24, "it lies as the program has it");
 static_assert(sizeof(S29) == 24, "it lies as the program has it");
-struct T70 { texture2d<float> it; };
+struct T71 { texture2d<float> it; };
 struct T78 { sampler it; };
 struct Given {
     float2 v42 [[user(locn0)]];
@@ -1049,11 +1049,11 @@ fragment Out main0(
         S11 v67 = v66;
         S49 v68 = v52.m0;
         uint v69 = v62.m0;
-        uint v77 = v67.m0;
+        uint v70 = v67.m0;
         float v87 = v68.m0;
         float v88 = v68.m1;
         float2 v89 = float2(v87, v88);
-        float4 v90 = reinterpret_cast<constant T70*>(textures)[v69].it.sample(reinterpret_cast<constant T78*>(samplers)[v77].it, v89);
+        float4 v90 = reinterpret_cast<constant T71*>(textures)[v69].it.sample(reinterpret_cast<constant T78*>(samplers)[v70].it, v89);
         float v91 = v90[0];
         float v92 = v90[1];
         float v93 = v90[2];
@@ -1074,11 +1074,11 @@ fragment Out main0(
     S11 v106 = v105;
     S49 v107 = v52.m0;
     uint v108 = v103.m0;
-    uint v111 = v106.m0;
+    uint v109 = v106.m0;
     float v115 = v107.m0;
     float v116 = v107.m1;
     float2 v117 = float2(v115, v116);
-    float4 v118 = reinterpret_cast<constant T70*>(textures)[v108].it.sample(reinterpret_cast<constant T78*>(samplers)[v111].it, v117);
+    float4 v118 = reinterpret_cast<constant T71*>(textures)[v108].it.sample(reinterpret_cast<constant T78*>(samplers)[v109].it, v117);
     float v119 = v118[0];
     float v120 = v118[1];
     float v121 = v118[2];

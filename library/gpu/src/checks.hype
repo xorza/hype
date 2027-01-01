@@ -4,7 +4,7 @@ use core.cmp.max
 use core.marker.Send
 use core.slice
 use data.GpuValue
-use gpu_checks.{GpuChecks, GpuRange}
+use gpu_checks.{GpuChecks, GpuKnown, GpuRange, NOTHING, READ, WRITTEN}
 use memory.{BufferPlace, Place}
 use read.Read
 use shader.ShaderForms
@@ -21,6 +21,9 @@ pub struct Checks {
     item_size_max: u32,
     /// What an address may lead to.
     known: Vec<Known>,
+    /// What is at each place of the table of textures, as [`GpuChecks.textures`](gpu_checks.GpuChecks.textures) has it.
+    textures: Vec<u32>,
+    sampler_count: u32,
     pub rooms: Rooms,
 }
 
@@ -36,6 +39,7 @@ struct Known { place: Place, range: GpuRange }
 @derive(Copy)
 pub struct Rooms {
     pub ranges: Option<Room> = None,
+    pub textures: Option<Room> = None,
     /// As large as the largest item there is.
     pub spare: Option<Room> = None,
 }
@@ -45,7 +49,7 @@ pub struct Room { pub place: BufferPlace, pub size: u64 }
 
 /// How many bytes the rooms have to have.
 @derive(Copy)
-pub struct Needed { pub ranges: u64, pub spare: u64 }
+pub struct Needed { pub ranges: u64, pub textures: u64, pub spare: u64 }
 
 /// The two halves of the record's address, and the number of the shader.
 pub comptime OWN_FIXED = 3_usize
@@ -57,6 +61,8 @@ impl Checks {
             shaders: Vec.new(heap),
             item_size_max: 1,
             known: Vec.new(heap),
+            textures: Vec.new(heap),
+            sampler_count: 0,
             rooms: Rooms(),
         )
     }
@@ -94,9 +100,28 @@ impl Checks {
         self.known.keep(|it| it.place != place)
     }
 
+    /// Says that a texture is at `place` of their table, until `forget_texture` is told of it.
+    pub fn know_texture(self: &mut Self, place: u32, is_written: bool) -> Result<(), OutOfMemory> {
+        let place = usize.from(place)
+        while self.textures.len() <= place {
+            self.textures.push(NOTHING)?
+        }
+        self.textures[place] = if is_written { WRITTEN } else { READ }
+    }
+
+    pub fn forget_texture(self: &mut Self, place: u32) {
+        self.textures[usize.from(place)] = NOTHING
+    }
+
+    /// Says that a sampler is at `place` of theirs, as it is at each before.
+    pub fn know_sampler(self: &mut Self, place: u32) {
+        self.sampler_count = max(self.sampler_count, place + 1)
+    }
+
     pub fn needed(self: &Self) -> Needed {
         Needed(
             ranges: u64.from(max(self.known.len(), 1) * GpuRange.layout().size),
+            textures: u64.from(max(self.textures.len(), 1) * 4),
             spare: u64.from(self.item_size_max),
         )
     }
@@ -109,19 +134,39 @@ impl Checks {
         for nth in 0..self.known.len() {
             self.known[nth].range.write(bytes_of(ranges.place.further(u64.from(nth * size)), size))
         }
+        let textures = self.rooms.textures else { panic("the rooms were made") }
+        if !self.textures.is_empty() {
+            u32.write_all(&self.textures, bytes_of(textures.place, self.textures.len() * 4))
+        }
         self.write(u32.from(self.known.len()))
     }
 
     fn write(self: &Self, range_count: u32) {
         let address = |room: Option<Room>| if room is Some(room) { room.place.address } else { 0 }
-        let ranges = Read<GpuRange>(number: address(self.rooms.ranges))
-        let record = GpuChecks.new(ranges, range_count, address(self.rooms.spare))
+        let record = GpuChecks.new(
+            GpuKnown(
+                ranges: Read(number: address(self.rooms.ranges)),
+                range_count:,
+                textures: Read(number: address(self.rooms.textures)),
+                texture_count: u32.from(self.textures.len()),
+                sampler_count: self.sampler_count,
+                spare: address(self.rooms.spare),
+            ),
+        )
         record.write(bytes_of(self.record(), GpuChecks.layout().size))
     }
 
     /// Panics where a check has failed, of what was submitted before and is done.
     pub fn look(self: &Self) {
-        mut record = GpuChecks.new(Read(number: 0), 0, 0)
+        let nothing = GpuKnown(
+            ranges: Read(number: 0),
+            range_count: 0,
+            textures: Read(number: 0),
+            texture_count: 0,
+            sampler_count: 0,
+            spare: 0,
+        )
+        mut record = GpuChecks.new(nothing)
         record.read(bytes_of(self.record(), GpuChecks.layout().size))
         let GpuChecks(has_failed:, shader:, check:, a:, b:, ..) = record.move()
         if has_failed.move().into_value() == 0 {

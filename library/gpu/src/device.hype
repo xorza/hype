@@ -150,6 +150,8 @@ impl Device {
         )
         let ranges = self.grown(rooms.ranges, needed.ranges)?
         self.checks.lock(move |checks| checks.rooms.ranges = Some(ranges))
+        let textures = self.grown(rooms.textures, needed.textures)?
+        self.checks.lock(move |checks| checks.rooms.textures = Some(textures))
         let spare = self.grown(rooms.spare, needed.spare)?
         self.checks.lock(move |checks| {
             checks.rooms.spare = Some(spare)
@@ -236,6 +238,9 @@ impl Device {
                 .Texture(parts) => {
                     if parts.index is Some(index) {
                         self.places.lock(|places| places.give_back(index))
+                        comptime if test {
+                            self.checks.lock(|checks| checks.forget_texture(index))
+                        }
                     }
                     self.driver.end_view(parts.view)
                     self.driver.end_image(parts.image)
@@ -364,6 +369,12 @@ impl Device {
         for wait in &[Some(Wait.No), Some(.ForAll), None] {
             let place = self.places.lock(|places| unsafe { places.add(driver, view, is_written) })?
             if place is Some(place) {
+                comptime if test {
+                    self.checks.lock(|checks| checks.know_texture(place, is_written)) catch error {
+                        self.places.lock(|places| places.give_back(place))
+                        fail GpuError.from(error)
+                    }
+                }
                 return place
             }
             if *wait is Some(wait) {
@@ -375,7 +386,11 @@ impl Device {
 
     pub fn sampler(self: &Self, options: SamplerOptions) -> Result<u32, GpuError> {
         let driver = self.driver
-        return self.places.lock(|places| unsafe { places.sampler(driver, options) })?
+        let place = self.places.lock(|places| unsafe { places.sampler(driver, options) })?
+        comptime if test {
+            self.checks.lock(|checks| checks.know_sampler(place))
+        }
+        return place
     }
 
     /// Has the new image of `texture` be ready for use before anything that is submitted from now on.

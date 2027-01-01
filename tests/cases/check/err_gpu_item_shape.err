@@ -58,3 +58,9 @@ gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a
 src/main.hype:44:4: error: `@lang(gpu_check_address)` marks an item of another shape: `gpu_check_address` is the function `gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64`
 fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64 {
    ^^^^^^^^^^^^^^^^^
+src/main.hype:48:8: error: `@lang(gpu_check_texture)` marks an item of another shape: `gpu_check_texture` is the function `gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, table: u32, number: u32) -> bool`
+gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
+       ^^^^^^^^^^^^^^^^^
+src/main.hype:48:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
+       ^^^^^^^^^^^^^^^^^

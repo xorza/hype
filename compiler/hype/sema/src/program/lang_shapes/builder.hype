@@ -822,7 +822,7 @@ impl ShapeBuilder {
             &["R", "V", "C", "F"],
             &shader,
         )?
-        // What a shader calls that is built for tests: where `holds` is not so, and for an address.
+        // What a shader calls that is built for tests: where `holds` is not so, for an address, and for a texture or a sampler.
         let checks = LangTy.Named(self.shapes.names.intern("GpuChecks")?)
         let checks = stated("checks", self.reference(.Mutable, checks)?)
         let (shader:, check:) = (
@@ -855,6 +855,12 @@ impl ShapeBuilder {
                 stated("size", .Int(U32)),
             ],
             .Int(U64),
+        )?
+        self.begin_gpu_fn(
+            .GpuCheckTexture,
+            "gpu_check_texture",
+            &[checks, shader, check, stated("table", .Int(U32)), stated("number", .Int(U32))],
+            .Bool,
         )?
     }
 }

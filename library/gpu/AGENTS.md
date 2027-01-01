@@ -60,10 +60,13 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 
 ## Checks
 
-What a shader checks [as tests run](../../docs/DESIGN.md#functions-for-the-gpu) is written by the compiler, which calls the two `gpu fn`s of `gpu_checks.hype` for each.
+What a shader checks [as tests run](../../docs/DESIGN.md#functions-for-the-gpu) is written by the compiler, which calls the `gpu fn`s of `gpu_checks.hype` for each.
 
 - **An address is held to the buffer that it leads to**: `checks.hype` knows where each `Buffer` and each `give` lies, and the item has to be in the same one as the address it is counted from. So a buffer that is gone is found, and one that lies next to it in a block of 64 MiB, which no driver's tool tells apart.
   - Cost: an address that leads into the middle of a buffer is held to all of it.
+- **The number of a texture or a sampler is held to the table**: `checks.hype` knows which places of it hold a texture, and which of them one that is written. An instruction at a wrong one is passed over and gives zeros, as the table has nothing that could stand in for each shape.
+  - A texture of another shape at a place that is taken again is not found.
+- **A device that runs tests lets the shaders of corners write**, `vertexPipelineStoresAndAtomics`, as they write the record too. No other program asks for it, and one that lacks it opens no device in a test.
 - **The first check that fails is told of**, by one record that the first thread to swap its first word writes. The program looks at it in `Gpu.wait`, in the next `Gpu.submit` and as the device closes.
 - **The thread goes on in a place that is there**: in spare memory behind an address, at the first item of an array or a `Group`, and with a number that has a result. One that ended would leave its group waiting at a barrier, which is not defined.
   - Refused: a read that gives 0 and a write that is left out, as each use of a place would stand in a branch of its own.

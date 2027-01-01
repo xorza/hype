@@ -10,13 +10,14 @@ use sema.program.marker.{Instruction, instruction_of, is_precise}
 use sema.program.ty.{ArgsId, TyId}
 use shader_error.ShaderError
 use spirv.between.{vector, vector_of}
-use spirv.body.{Body, Frame, body_of}
-use spirv.checks.{Behind, asserted, behind, converted, index}
-use spirv.image.{ImageOperand, Numbered, Picked, pick}
+use spirv.body.{Body, Frame, Way, body_of}
+use spirv.checks.{Behind, asserted, behind, converted, index, is_there}
+use spirv.image.{ImageOperand, Numbered, Picked, Wanted, pick}
 use spirv.instruction.Operand
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
-use spirv.numbers.{filled, parts_of, taken_apart}
+use spirv.numbers.{filled, parts_of, taken_apart, zeros}
+use spirv.op.Op
 use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write}
 use spirv.types.Storage
 
@@ -241,18 +242,24 @@ fn call_instruction(
             body.module.need(*one)?
         }
     }
-    mut picture: Option<(named: ImageOperand, picked: Picked)> = None
+    mut wanted: Option<(named: ImageOperand, of: Wanted)> = None
     for operand in &operands {
         let .Image(named) = *operand else { continue }
         let ImageOperand(shape:, texture:, sampler:) = named
-        if picture is Some(_) ||
+        if wanted is Some(_) ||
                 texture >= given.len() ||
                 sampler is Some(nth) && nth >= given.len() {
             fail .Instruction(def)
         }
-        let found = pick(body, shape, given[texture], sampler.map(|nth| given[nth]))?
-        let picked = found else { fail .Instruction(def) }
-        picture = Some((named:, picked:))
+        let found = Wanted.of(body, shape, given[texture], sampler.map(|nth| given[nth]))?
+        let of = found else { fail .Instruction(def) }
+        wanted = Some((named:, of:))
+    }
+    mut guard: Option<Guard> = None
+    mut picture: Option<(named: ImageOperand, picked: Picked)> = None
+    if wanted is Some((named:, of:)) {
+        guard = Guard.begin(body, frame, expr, &of)?
+        picture = Some((named:, picked: pick(body, &of)?))
     }
     // As the two texts name them.
     mut values = Vec<u32>.new(body.program.heap)
@@ -285,22 +292,70 @@ fn call_instruction(
         }
     }
     body.module.say(metal, &values)?
+    let value = given_by(body, op, &words, ty)?
+    let guard = guard else { return value }
+    return guard.end(body, ty, value)?
+}
+
+/// Writes `op` with `words`, and gives its value, a `ty`, of which a vector is a struct again.
+fn given_by(body: &mut Body, op: Op, words: &[u32], ty: TyId) -> Result<Option<Word>, ShaderError> {
     if body.is_empty(ty) {
-        body.emit(op, &words)?
+        body.emit(op, words)?
         return None
     }
-    if vector_of(body, ty) is Some((number:, count:)) {
-        let number = body.types.of(&mut body.module, body.program, number)?
-        let whole = vector(body, number, count)?
-        let found = body.value(op, whole, &words)?
-        mut parts = Vec<u32>.new(body.program.heap)
-        for nth in 0..count {
-            parts.push(body.value(.CompositeExtract, number, &[found.number, nth])?.number)?
-        }
-        return Some(body.made(ty, &parts)?)
+    let (number:, count:) = (vector_of(body, ty) else {
+        let word = body.types.of(&mut body.module, body.program, ty)?
+        return Some(body.value(op, word, words)?)
+    })
+    let number = body.types.of(&mut body.module, body.program, number)?
+    let whole = vector(body, number, count)?
+    let found = body.value(op, whole, words)?
+    mut parts = Vec<u32>.new(body.program.heap)
+    for nth in 0..count {
+        parts.push(body.value(.CompositeExtract, number, &[found.number, nth])?.number)?
     }
-    let word = body.types.of(&mut body.module, body.program, ty)?
-    return Some(body.value(op, word, &words)?)
+    return Some(body.made(ty, &parts)?)
+}
+
+/// A branch that is there where a texture and its sampler are, as tests have it.
+@derive(Copy)
+struct Guard { merge: Word, before: Option<Word>, zeros: Option<Word> }
+
+impl Guard {
+    /// Goes on where what is `wanted` is there, for an instruction at `expr`. None where nothing is checked.
+    fn begin(
+        body: &mut Body,
+        frame: &Frame,
+        expr: ExprId,
+        wanted: &Wanted,
+    ) -> Result<Option<Guard>, ShaderError> {
+        let ty = frame.hir.tables.tys[expr]
+        let holds = (is_there(body, frame, expr, wanted)? else { return None })
+        let zeros = if body.is_empty(ty) { None } else { Some(zeros(body, ty)?) }
+        let merge = body.module.word()
+        let inside = body.module.word()
+        let before = body.at
+        body.split(holds, merge, inside, merge)?
+        body.begin(inside)?
+        return Some(Guard(merge:, before:, zeros:))
+    }
+
+    /// Goes on for all, with `value` of those that were there and zeros of the others.
+    fn end(
+        self: Self,
+        body: &mut Body,
+        ty: TyId,
+        value: Option<Word>,
+    ) -> Result<Option<Word>, ShaderError> {
+        let end = body.at
+        body.go(self.merge)?
+        return body.join(
+            self.merge,
+            ty,
+            Way(value: self.zeros, end: self.before),
+            Way(value:, end:),
+        )?
+    }
 }
 
 /// What an instruction takes for `of`: a struct of two to four like numbers as a vector, and any other value as it is.

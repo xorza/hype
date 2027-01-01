@@ -229,6 +229,10 @@ static const Spec specs[LI_COUNT] = {
         {"gpu_check_address",
          "gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, "
          "start: u64, index: u32, size: u32) -> u64"},
+    [LI_GPU_CHECK_TEXTURE] =
+        {"gpu_check_texture",
+         "gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, table: u32, "
+         "number: u32) -> bool"},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;

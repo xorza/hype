@@ -57,6 +57,8 @@ impl Features {
                     drawIndirectFirstInstance: 1,
                     samplerAnisotropy: 1,
                     textureCompressionBC: 1,
+                    // The shaders of tests write what they find wrong.
+                    vertexPipelineStoresAndAtomics: comptime if test { 1 } else { 0 },
                     fragmentStoresAndAtomics: 1,
                     shaderStorageImageExtendedFormats: 1,
                     shaderStorageImageWriteWithoutFormat: 1,

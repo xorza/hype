@@ -1,37 +1,49 @@
 test main: what is inside is no fault ... ok
 test main: an index past the end of a buffer ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:31:24: index out of bounds: 4 of 4
+    hype.gpu: panic: a shader failed: src/main.hype:42:24: index out of bounds: 4 of 4
 test main: an index far past it ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:31:24: index out of bounds: 4294967295 of 4
+    hype.gpu: panic: a shader failed: src/main.hype:42:24: index out of bounds: 4294967295 of 4
 test main: an index past the end of what is written ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:31:5: index out of bounds: 4 of 4
-test main: an address of nothing ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:31:24: the address leads to no buffer that is there
-test main: an index past the end of an array ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:37:18: index out of bounds: 3 of 3
-test main: an index past the end of a group ... failed
     hype.gpu: panic: a shader failed: src/main.hype:42:5: index out of bounds: 4 of 4
+test main: an address of nothing ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:42:24: the address leads to no buffer that is there
+test main: an index past the end of an array ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:48:18: index out of bounds: 3 of 3
+test main: an index past the end of a group ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:53:5: index out of bounds: 4 of 4
 test main: a division by zero ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:48:18: division by zero
+    hype.gpu: panic: a shader failed: src/main.hype:59:18: division by zero
 test main: a remainder of the least number by -1 ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:53:36: integer overflow
+    hype.gpu: panic: a shader failed: src/main.hype:64:36: integer overflow
 test main: a shift by all bits ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:58:18: integer overflow
+    hype.gpu: panic: a shader failed: src/main.hype:69:18: integer overflow
 test main: a number below 0 for a `u32` ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:63:18: integer overflow
+    hype.gpu: panic: a shader failed: src/main.hype:74:18: integer overflow
 test main: a float too large for a `u32` ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:68:18: integer overflow
+    hype.gpu: panic: a shader failed: src/main.hype:79:18: integer overflow
 test main: a float that fits, without its fraction ... ok
 test main: what a shader counts on ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:73:5: assertion failed
+    hype.gpu: panic: a shader failed: src/main.hype:84:5: assertion failed
 test main: one thread of five past the end, and all come to the barrier ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:80:35: index out of bounds: 4 of 4
+    hype.gpu: panic: a shader failed: src/main.hype:91:35: index out of bounds: 4 of 4
 test main: 64 threads that are wrong at once ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:88:5: index out of bounds: 5 of 4
+    hype.gpu: panic: a shader failed: src/main.hype:99:5: index out of bounds: 5 of 4
 test main: a buffer that was let go of ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:31:24: the address leads to no buffer that is there
+    hype.gpu: panic: a shader failed: src/main.hype:42:24: the address leads to no buffer that is there
 test main: what is given to the commands is there for them, as long as it is ... ok
 test main: the second shader, as the device closes ... failed
-    hype.gpu: panic: a shader failed: src/main.hype:97:46: index out of bounds: 1 of 1
+    hype.gpu: panic: a shader failed: src/main.hype:108:46: index out of bounds: 1 of 1
+test main: a texture and a sampler that are there ... ok
+test main: a texture that is gone ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:326:20: there is no texture at 1
+test main: a sampler that was never made ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:326:20: there is no sampler at 7
+test main: an image that is gone ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:331:5: there is no texture to write to at 1
+test main: a draw of what is there ... ok
+test main: a corner past the end of a buffer ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:409:19: index out of bounds: 3 of 3
+test main: a pixel's color past the end of a buffer ... failed
+    hype.gpu: panic: a shader failed: src/main.hype:414:5: index out of bounds: 5 of 1
 
-16 of 19 tests failed
+21 of 26 tests failed

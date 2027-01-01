@@ -44,6 +44,8 @@ export struct CheckFns {
     export check: DefId,
     /// Of an item behind an address, which it gives the place of.
     export address: DefId,
+    /// Of a texture or a sampler, of which it says whether it is there.
+    export texture: DefId,
 }
 
 export struct Shaders {
@@ -104,8 +106,8 @@ impl Shaders {
             called: Map.new(program.heap),
         )
         mut open = Vec<DefId>.new(program.heap)
-        if checks is Some(CheckFns(check:, address:)) && !started.is_empty() {
-            for def in &[check, address] {
+        if checks is Some(CheckFns(check:, address:, texture:)) && !started.is_empty() {
+            for def in &[check, address, texture] {
                 open.push(runs_of(program, Instance(def: *def, args: NO_ARGS))?)?
             }
         }
@@ -179,7 +181,11 @@ fn check_fns(program: &Program) -> Option<CheckFns> {
         return None
     }
     return Some(
-        CheckFns(check: program.lang.get(.GpuCheck)?, address: program.lang.get(.GpuCheckAddress)?),
+        CheckFns(
+            check: program.lang.get(.GpuCheck)?,
+            address: program.lang.get(.GpuCheckAddress)?,
+            texture: program.lang.get(.GpuCheckTexture)?,
+        ),
     )
 }
 

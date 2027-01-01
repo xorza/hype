@@ -6,7 +6,7 @@ use sema.program.ty.TyId
 use shader_error.ShaderError
 use spirv.body.Body
 use spirv.module.Word
-use spirv.number.array_of
+use spirv.number.{array_of, data}
 use spirv.types.is_whole
 
 /// What the types of the parts of `ty` are.
@@ -84,4 +84,17 @@ pub fn filled(
         }
     }
     return body.made(ty, &parts)?
+}
+
+/// A value of `ty` whose numbers are all 0.
+pub fn zeros(body: &mut Body, ty: TyId) -> Result<Word, ShaderError> {
+    mut parts = Vec<TyId>.new(body.program.heap)
+    parts_of(body.program, ty, &mut parts)?
+    mut words = Vec<Word>.new(body.program.heap)
+    let nothing = [0_u8, 0, 0, 0, 0, 0, 0, 0]
+    for part in &parts {
+        words.push(data(body, *part, &nothing, 0)?)?
+    }
+    mut next = 0_usize
+    return filled(body, ty, &words, &mut next)?
 }
