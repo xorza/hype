@@ -2,6 +2,7 @@
 Package(
     name: "tests.http_server",
     dependencies: (
+        std: Compiler,
         args: Workspace,
         compress: Workspace,
         support: Workspace,

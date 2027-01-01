@@ -2,6 +2,7 @@
 Package(
     name: "corpus.closure_values",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A closure that a `let` holds: called by its name, lent as a `&fn` and a `&mut fn`, given as a `fn`

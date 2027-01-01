@@ -1,5 +1,5 @@
 //- package.hon
-Package(name: "corpus.err_closure_results")
+Package(name: "corpus.err_closure_results", dependencies: (std: Compiler))
 //- src/main.hype
 // What a closure states of its result and does not keep, or its place states otherwise. Each is told once.
 

@@ -3,4 +3,5 @@ Package(
 
     // One of its children is to end by a signal.
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )

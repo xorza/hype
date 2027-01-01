@@ -2,5 +2,5 @@
 Package(
     name: "hype.http",
     version: "0.1.0",
-    dependencies: (compress: Workspace, tls: Workspace),
+    dependencies: (std: Compiler, compress: Workspace, tls: Workspace),
 )

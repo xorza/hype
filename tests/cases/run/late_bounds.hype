@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.late_bounds",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A bound of what a name holds is asked by a `with` and by what is taken as a `dyn`.

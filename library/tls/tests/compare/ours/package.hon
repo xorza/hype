@@ -1,5 +1,5 @@
 // Does with `hype.tls` what each line of its input asks, for `library/tls/tests/compare.py`.
 Package(
     name: "tests.tls",
-    dependencies: (tls: Workspace),
+    dependencies: (std: Compiler, tls: Workspace),
 )

@@ -1,4 +1,4 @@
 Package(
     name: "examples.echo",
-    dependencies: (args: Workspace),
+    dependencies: (std: Compiler, args: Workspace),
 )

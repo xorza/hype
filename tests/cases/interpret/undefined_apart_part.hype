@@ -2,6 +2,7 @@
 Package(
     name: "corpus.undefined_apart_part",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // The distance of pointers into one value that are no whole number of its values apart.

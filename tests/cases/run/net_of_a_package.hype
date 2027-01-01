@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.net_of_a_package",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A network that a package makes, by what the library exports alone.

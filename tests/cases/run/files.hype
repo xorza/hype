@@ -2,6 +2,7 @@
 Package(
     name: "corpus.files",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // The library's `Fs` and `File` over the system, from the folder above the package: what is

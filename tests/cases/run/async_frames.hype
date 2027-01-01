@@ -2,6 +2,7 @@
 Package(
     name: "corpus.async_frames",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // What a function that waits keeps while it does, run a turn at a time.

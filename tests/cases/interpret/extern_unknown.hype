@@ -2,6 +2,7 @@
 Package(
     name: "corpus.extern_unknown",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 use std.out.Out

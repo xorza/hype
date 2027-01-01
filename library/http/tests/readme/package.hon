@@ -9,5 +9,5 @@ Package(
         Tasks: ["hype.http", "hype.tls"],
         Random: ["hype.crypto", "hype.http", "hype.tls"],
     ),
-    dependencies: (tls: Path("../../../tls"), http: Path("../..")),
+    dependencies: (std: Compiler, tls: Path("../../../tls"), http: Path("../..")),
 )

@@ -1,3 +1,4 @@
 Package(
     name: "corpus.properties",
+    dependencies: (std: Compiler),
 )

@@ -1,5 +1,5 @@
 // Asks for windows where nobody has them, for `library/window/tests`.
 Package(
     name: "tests.window_elsewhere",
-    dependencies: (window: Workspace),
+    dependencies: (std: Compiler, window: Workspace),
 )

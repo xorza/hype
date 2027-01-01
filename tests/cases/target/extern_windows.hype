@@ -2,6 +2,7 @@
 Package(
     name: "corpus.extern_windows",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // An external function reached on Windows is one of `kernel32.dll`, called by its rule: more

@@ -2,6 +2,7 @@
 Package(
     name: "corpus.fn_ends",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // What a closure owns ends once: after the call of a `fn` held by value, or with the `fn` where

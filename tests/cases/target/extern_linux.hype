@@ -2,6 +2,7 @@
 Package(
     name: "corpus.extern_linux",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // An external function reached on Linux that names no library: reached though it never runs. On macOS its

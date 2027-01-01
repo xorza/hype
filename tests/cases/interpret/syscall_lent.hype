@@ -2,6 +2,7 @@
 Package(
     name: "corpus.syscall_lent",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A system call the interpreter answers, given a file that is not open, then one that lends it

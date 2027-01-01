@@ -2,6 +2,7 @@
 Package(
     name: "corpus.dead_waits",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Code that is never come to, with a function in it that waits in a loop: the loop is gone on with from

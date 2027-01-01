@@ -1,5 +1,5 @@
 //- package.hon
-Package(name: "corpus.closure_results")
+Package(name: "corpus.closure_results", dependencies: (std: Compiler))
 //- src/main.hype
 // A closure that states what it returns: where a `let` holds it, where the function it is given to leaves its result or
 // the error of it open, where that states the same, and where it holds what the closure is lent or captured.

@@ -1,4 +1,4 @@
 Package(
     name: "hype.manifest",
-    dependencies: (collections: Workspace, source: Workspace, syntax: Workspace),
+    dependencies: (std: Compiler, collections: Workspace, source: Workspace, syntax: Workspace),
 )

@@ -2,6 +2,7 @@
 Package(
     name: "corpus.main_results",
     dependencies: (
+        std: Compiler,
         kept: Path("kept"),
         number: Path("number"),
         result: Path("result"),
@@ -16,6 +17,7 @@ fn main() -> Result<(), Silent> { Ok(()) }
 //- kept/package.hon
 Package(
     name: "corpus.kept",
+    dependencies: (std: Compiler),
 )
 //- kept/src/main.hype
 @must_close

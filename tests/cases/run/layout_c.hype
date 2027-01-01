@@ -2,6 +2,7 @@
 Package(
     name: "corpus.layout_c",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A struct under `@layout(c)` lies as C lays it out: each field at the next multiple of its

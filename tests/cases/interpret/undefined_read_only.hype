@@ -2,6 +2,7 @@
 Package(
     name: "corpus.undefined_read_only",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 use std.out.Out

@@ -2,5 +2,5 @@
 Package(
     name: "tests.timing",
     has_unsafe: true,
-    dependencies: (crypto: Workspace),
+    dependencies: (std: Compiler, crypto: Workspace),
 )

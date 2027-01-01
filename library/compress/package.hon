@@ -2,4 +2,5 @@
 Package(
     name: "hype.compress",
     version: "0.1.0",
+    dependencies: (std: Compiler),
 )

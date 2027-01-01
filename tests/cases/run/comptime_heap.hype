@@ -2,6 +2,7 @@
 Package(
     name: "corpus.comptime_heap",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,

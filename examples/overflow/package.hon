@@ -1,3 +1,4 @@
 Package(
     name: "examples.overflow",
+    dependencies: (std: Compiler),
 )

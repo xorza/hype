@@ -1,4 +1,4 @@
 Package(
     name: "hype.syntax",
-    dependencies: (collections: Workspace, source: Workspace),
+    dependencies: (std: Compiler, collections: Workspace, source: Workspace),
 )

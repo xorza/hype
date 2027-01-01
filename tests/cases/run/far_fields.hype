@@ -2,6 +2,7 @@
 Package(
     name: "corpus.far_fields",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // What lies past what one instruction reaches from an address: far behind it, and before it.

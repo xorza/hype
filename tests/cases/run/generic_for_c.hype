@@ -2,6 +2,7 @@
 Package(
     name: "corpus.generic_for_c",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A function that C may call, given through a generic one: its type is known once it is.

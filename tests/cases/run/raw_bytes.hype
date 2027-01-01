@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.raw_bytes",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A byte 0, and a line end of two bytes, come out as they are written.

@@ -2,6 +2,7 @@
 Package(
     name: "corpus.let_else",
     version: "0.1.0",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 use std.out.Out

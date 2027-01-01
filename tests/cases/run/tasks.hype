@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.tasks",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Tasks that run at once, stop each other and are stopped by a time. A time is long where it is not to

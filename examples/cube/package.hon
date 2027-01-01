@@ -3,5 +3,11 @@ Package(
 
     // The driver takes the shaders on this program's word.
     has_unsafe: true,
-    dependencies: (platform: Workspace, window: Workspace, gpu: Workspace, linear: Workspace),
+    dependencies: (
+        std: Compiler,
+        platform: Workspace,
+        window: Workspace,
+        gpu: Workspace,
+        linear: Workspace,
+    ),
 )

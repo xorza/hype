@@ -2,5 +2,5 @@ Package(
     name: "tests.inside",
     has_unsafe: true,
     allow_effects: (Random: ["hype.crypto"]),
-    dependencies: (crypto: Path("{repo}/library/crypto")),
+    dependencies: (std: Compiler, crypto: Path("{repo}/library/crypto")),
 )

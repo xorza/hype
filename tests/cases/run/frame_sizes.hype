@@ -2,6 +2,7 @@
 Package(
     name: "corpus.frame_sizes",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // How many bytes a run takes, by what it holds while it waits. A `Large` is lent: its address is given to the run,

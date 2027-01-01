@@ -2,7 +2,7 @@
 Package(
     name: "corpus.err_options",
     options: (audio: false, tracks: 8, bool: true, level: 300_u8),
-    dependencies: (json: Path("json"), again: Path("json"), plain: Path("plain"), wrong: Path("wrong")),
+    dependencies: (std: Compiler, json: Path("json"), again: Path("json"), plain: Path("plain"), wrong: Path("wrong")),
     set_options: (
         json: (comments: 1, coments: true, depth_max: 300, strict: true),
         again: (strict: false),
@@ -28,7 +28,7 @@ fn main() {
 Package(
     name: "corpus.json",
     options: (comments: false, depth_max: 16_u8, strict: false),
-    dependencies: (plain: Path("../plain")),
+    dependencies: (std: Compiler, plain: Path("../plain")),
     set_options: (plain: (any: true), std: (counts_heap: true)),
 )
 //- json/src/lib.hype

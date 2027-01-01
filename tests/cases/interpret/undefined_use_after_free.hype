@@ -2,6 +2,7 @@
 Package(
     name: "corpus.undefined_use_after_free",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A block of the heap read after it is freed, though a block of its size is given again.

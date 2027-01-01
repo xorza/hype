@@ -3,6 +3,7 @@ Package(
     name: "hype.compiler",
     executable: "hype",
     dependencies: (
+        std: Compiler,
         args: Workspace,
         collections: Workspace,
         source: Workspace,

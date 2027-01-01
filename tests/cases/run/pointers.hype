@@ -2,6 +2,7 @@
 Package(
     name: "corpus.pointers",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Pointers run: made of references, moved by values, read and written through, cast to the

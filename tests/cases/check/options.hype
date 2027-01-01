@@ -2,7 +2,7 @@
 Package(
     name: "corpus.options",
     options: (audio: false, rows_max: 8_usize, low: -5_i8, ratio: 0.5_f32),
-    dependencies: (json: Path("json")),
+    dependencies: (std: Compiler, json: Path("json")),
     set_options: (std: (counts_heap: true), json: (comments: true, depth_max: 64)),
 )
 //- src/main.hype

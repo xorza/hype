@@ -1,6 +1,7 @@
 Package(
     name: "hype.sema",
     dependencies: (
+        std: Compiler,
         collections: Workspace,
         source: Workspace,
         target: Workspace,

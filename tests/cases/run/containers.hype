@@ -2,6 +2,7 @@
 Package(
     name: "corpus.containers",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // The library's containers: a `Vec` grows past its room, gives its values back, lends them

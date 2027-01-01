@@ -8,5 +8,5 @@ Package(
 
     // The first with Metal 4.
     macos: 26,
-    dependencies: (platform: Workspace, linear: Workspace),
+    dependencies: (std: Compiler, platform: Workspace, linear: Workspace),
 )

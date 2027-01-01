@@ -2,6 +2,7 @@
 Package(
     name: "corpus.large_to_c",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A struct of 256 KiB that a function of C is given by value, in 32768 parts where the system has it on the

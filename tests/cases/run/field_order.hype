@@ -2,6 +2,7 @@
 Package(
     name: "corpus.field_order",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Fields lie from the largest alignment to the smallest, those of one alignment in the order written,

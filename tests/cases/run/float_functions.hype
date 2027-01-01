@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.float_functions",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Each function of a float gives the exact result rounded once, so one number on every system,

@@ -1,5 +1,11 @@
 // Tests and benches run, and what is told of them.
 Package(
     name: "hype.testing",
-    dependencies: (collections: Workspace, source: Workspace, sema: Workspace, packages: Workspace),
+    dependencies: (
+        std: Compiler,
+        collections: Workspace,
+        source: Workspace,
+        sema: Workspace,
+        packages: Workspace,
+    ),
 )

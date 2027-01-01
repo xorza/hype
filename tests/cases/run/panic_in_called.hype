@@ -2,6 +2,7 @@
 Package(
     name: "corpus.panic_in_called",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A panic in a function that C calls ends the program there, so nothing goes back through C.

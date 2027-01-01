@@ -1,5 +1,5 @@
 // Two windows whose frames are drawn at once, for `library/window/tests`.
 Package(
     name: "tests.gpu_frames",
-    dependencies: (window: Workspace, gpu: Workspace, args: Workspace),
+    dependencies: (std: Compiler, window: Workspace, gpu: Workspace, args: Workspace),
 )

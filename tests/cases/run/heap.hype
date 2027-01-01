@@ -2,6 +2,7 @@
 Package(
     name: "corpus.heap",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 use core.alloc.Alloc

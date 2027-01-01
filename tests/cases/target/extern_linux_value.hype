@@ -2,6 +2,7 @@
 Package(
     name: "corpus.extern_linux_value",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // An external function named as a value on Linux that names no library, as a call of one is told.

@@ -2,6 +2,7 @@
 Package(
     name: "corpus.box",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // The library's `Box`: of a value, and of one whose type a `dyn`, a `fn` or a slice hides.

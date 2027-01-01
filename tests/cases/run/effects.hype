@@ -2,6 +2,7 @@
 Package(
     name: "corpus.effects",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`

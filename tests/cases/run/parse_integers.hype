@@ -1,6 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.parse_integers",
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // An integer read from its text: both ends of a type and one past each, and what is no integer.

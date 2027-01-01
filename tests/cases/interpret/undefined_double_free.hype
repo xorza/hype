@@ -2,6 +2,7 @@
 Package(
     name: "corpus.undefined_double_free",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A block of the heap freed twice.

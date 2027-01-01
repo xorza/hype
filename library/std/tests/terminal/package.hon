@@ -1,5 +1,5 @@
 // Tells what a terminal tells, for `library/std/tests/terminal.py`.
 Package(
     name: "tests.terminal",
-    dependencies: (args: Workspace),
+    dependencies: (std: Compiler, args: Workspace),
 )

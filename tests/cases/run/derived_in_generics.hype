@@ -2,6 +2,7 @@
 Package(
     name: "corpus.derived_in_generics",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A function with a type parameter holds, moves, gives and drops a struct whose fields come from it.

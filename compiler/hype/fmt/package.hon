@@ -1,4 +1,4 @@
 Package(
     name: "hype.fmt",
-    dependencies: (source: Workspace, syntax: Workspace),
+    dependencies: (std: Compiler, source: Workspace, syntax: Workspace),
 )

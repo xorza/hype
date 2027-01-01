@@ -2,6 +2,7 @@
 Package(
     name: "corpus.hidden_tags",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // A tag that lies in a value the payload cannot take: the size of each kind, and each written,

@@ -2,6 +2,7 @@
 Package(
     name: "corpus.stop_requests",
     has_unsafe: true,
+    dependencies: (std: Compiler),
 )
 //- src/main.hype
 // Requests to stop, each made of a child: this program itself, by the name of what it is to do.
