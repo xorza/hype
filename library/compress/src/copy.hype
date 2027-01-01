@@ -20,13 +20,13 @@ pub fn put(to: &mut [u8], at: usize, bytes: &[u8], from: usize, len: usize) {
 }
 
 /// The first bytes over and over, by how many there are of them.
-comptime TURNS: Array<Array<u8, 16>, 16> = turns()
+comptime TURNS: Array<u8, (16, 16)> = turns()
 
-fn turns() -> Array<Array<u8, 16>, 16> {
-    mut turns = Array<Array<u8, 16>, 16>.filled(Array.filled(0))
+fn turns() -> Array<u8, (16, 16)> {
+    mut turns = Array<u8, (16, 16)>.filled(Array.filled(0))
     for distance in 1..16_usize {
         for at in 0..16_usize {
-            turns[distance][at] = u8.wrapping_from(at % distance)
+            turns[(distance, at)] = u8.wrapping_from(at % distance)
         }
     }
     turns

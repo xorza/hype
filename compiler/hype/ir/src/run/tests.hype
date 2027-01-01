@@ -493,7 +493,7 @@ comptime SLOTS: usize = 3
 comptime SLOT_SIZE: usize = 24
 
 /// Which bytes of the slots hold something that may be read.
-comptime Written = Array<Array<bool, SLOT_SIZE>, SLOTS>
+comptime Written = Array<bool, (SLOTS, SLOT_SIZE)>
 
 /// Adds a slot of `size` bytes, and a local that it holds.
 fn add_local(function: &mut Function, size: u64) -> Result<(), OutOfMemory> {
@@ -520,7 +520,7 @@ fn random_memory(heap: Heap, seed: u64) -> Result<Function, OutOfMemory> {
         add_local(&mut builder.function, u64.from(SLOT_SIZE))?
     }
     mut values = Vec.from(heap, [first, ValueId.new(1)])?
-    mut written = Array<Array<bool, 24>, 3>.filled(Array.filled(false))
+    mut written = Written.filled(Array.filled(false))
     random_writes(&mut builder, &mut random, &mut values, &mut written)?
     let before = values.len()
     let test = builder.test(.Below, first, 4)?
@@ -535,14 +535,14 @@ fn random_memory(heap: Heap, seed: u64) -> Result<Function, OutOfMemory> {
     values.truncate(before)
     for slot in 0..SLOTS {
         for at in 0..SLOT_SIZE {
-            written[slot][at] = written[slot][at] && on_way[slot][at]
+            written[(slot, at)] = written[(slot, at)] && on_way[(slot, at)]
         }
     }
     random_writes(&mut builder, &mut random, &mut values, &mut written)?
     for slot in 0..SLOTS {
         let base = builder.word(.Slot(Id.new(slot)))?
         for at in 0..SLOT_SIZE {
-            if written[slot][at] {
+            if written[(slot, at)] {
                 let from = Address(base:, index: None, offset: i32.from(at))
                 let byte = builder.word(.Load(access: .U8, from:))?
                 builder.call(2, &[byte])?.drop()
@@ -579,7 +579,7 @@ fn random_writes(
                 let value = values[random.below(values.len())]
                 builder.push(.Store(access:, to: place, value:), .Nothing)?.drop()
                 for nth in at..at + size {
-                    written[slot][nth] = true
+                    written[(slot, nth)] = true
                 }
             } else if written[slot][at..at + size].iter().all(|is_written| *is_written) {
                 values.push(builder.word(.Load(access:, from: place))?)?
@@ -594,7 +594,7 @@ fn random_writes(
         if kind == 5 {
             builder.push(.Fresh(at: to, size: u64.from(size)), .Nothing)?.drop()
             for nth in at..at + size {
-                written[slot][nth] = false
+                written[(slot, nth)] = false
             }
             continue
         }
@@ -617,12 +617,12 @@ fn random_writes(
                 let copy = Op.Copy(to: target, from: past, size: u64.from(size - 4))
                 builder.push(copy, .Nothing)?.drop()
                 for nth in 4..size {
-                    written[other][nth - 4] = written[from_slot][from_at + nth]
+                    written[(other, nth - 4)] = written[(from_slot, from_at + nth)]
                 }
             }
         }
         for nth in 0..size {
-            written[slot][at + nth] = written[from_slot][from_at + nth]
+            written[(slot, at + nth)] = written[(from_slot, from_at + nth)]
         }
     }
 }

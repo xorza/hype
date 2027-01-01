@@ -81,7 +81,6 @@ The structs, the views of rows, columns and layers, `part` and `fill` were tried
 
 ## The plan
 
-1. **The tables of the repository are written so** where they are tables, a commit of its own.
-2. **`std.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches, in `std/src/bench/`, hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
+1. **`std.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches, in `std/src/bench/`, hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
    - `Image` stays as it is: how many numbers a pixel has and how wide they are is known only as it is read. `Rows` of the compiler too, which hands out whole rows alone.
-3. **The grid's reasons go to the notes of `std`**, and this file is deleted.
+2. **The grid's reasons go to the notes of `std`**, and this file is deleted.

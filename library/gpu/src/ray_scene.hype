@@ -31,7 +31,7 @@ export struct RayInstance {
     /// It was built before the scene is, and has to be there for as long as the scene is used.
     export mesh: &RayMesh,
     /// Three rows, by which a place in the mesh is one in the scene: each row times x, y, z and 1 is one number of it.
-    export transform: Array<Array<f32, 4>, 3> = [
+    export transform: Array<f32, (3, 4)> = [
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],

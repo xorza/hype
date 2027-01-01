@@ -27,7 +27,7 @@ comptime ALIGN = 256_u64
 /// A `VkAccelerationStructureInstanceKHR`, two fields of which are parts of a number.
 @derive(Copy, GpuData)
 struct InstanceBytes {
-    transform: Array<Array<f32, 4>, 3>,
+    transform: Array<f32, (3, 4)>,
     /// Its id in the lower 24 bits, and its mask above.
     id_and_mask: u32,
     /// How it is met, of which nothing is changed.

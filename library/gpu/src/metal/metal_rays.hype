@@ -21,7 +21,7 @@ use ray_scene.RayInstance
 @derive(Copy, GpuData)
 struct InstanceBytes {
     /// By columns. Rows are for the M3 and later.
-    transform: Array<Array<f32, 3>, 4>,
+    transform: Array<f32, (4, 3)>,
     options: u32 = 0,
     mask: u32,
     functions: u32 = 0,
@@ -37,10 +37,10 @@ pub fn scene_size(count: usize) -> usize {
 pub fn write_scene(instances: &[RayInstance], to: &mut [u8]) {
     let size = InstanceBytes.layout().size
     for (at:, item: instance) in instances.iter().enumerate() {
-        mut transform = Array<Array<f32, 3>, 4>.filled(Array.filled(0.0))
+        mut transform = Array<f32, (4, 3)>.filled(Array.filled(0.0))
         for column in 0..4_usize {
             for row in 0..3_usize {
-                transform[column][row] = instance.transform[row][column]
+                transform[(column, row)] = instance.transform[(row, column)]
             }
         }
         let bytes = InstanceBytes(

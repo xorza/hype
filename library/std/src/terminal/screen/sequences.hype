@@ -333,12 +333,12 @@ fn sequence(bytes: &[u8], is_all: bool) -> Step {
 }
 
 /// The numbers of a sequence, `1;5` or `97:65;2`: at most three with a `;` between them, each of at most three with a `:` between.
-struct Numbers { all: Array<Array<Option<u32>, 3>, 3> }
+struct Numbers { all: Array<Option<u32>, (3, 3)> }
 
 impl Numbers {
     /// `None` where there is anything else, as in the answer to a question that was not asked.
     fn read(bytes: &[u8]) -> Option<Numbers> {
-        mut all = Array<Array<Option<u32>, 3>, 3>.filled(Array.filled(None))
+        mut all = Array<Option<u32>, (3, 3)>.filled(Array.filled(None))
         mut nth = 0_usize
         mut part = 0_usize
         for byte in bytes {
@@ -349,12 +349,12 @@ impl Numbers {
                 },
                 0x3a => part += 1,
                 digit if digit >= 0x30 && digit <= 0x39 => if nth < 3 && part < 3 {
-                    let before = match all[nth][part] {
+                    let before = match all[(nth, part)] {
                         Some(number) => number,
                         None => 0,
                     }
                     // More digits than a number of any key has.
-                    all[nth][part] = Some(min(before, 0xff_ffff) * 10 + u32.from(digit - 0x30))
+                    all[(nth, part)] = Some(min(before, 0xff_ffff) * 10 + u32.from(digit - 0x30))
                 },
                 _ => return None,
             }
@@ -363,7 +363,7 @@ impl Numbers {
     }
 
     fn get(self: &Self, nth: usize, part: usize) -> Option<u32> {
-        return self.all[nth][part]
+        return self.all[(nth, part)]
     }
 
     /// What is held, the second number: 1 and a bit for each.
