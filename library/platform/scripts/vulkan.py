@@ -436,12 +436,12 @@ def main():
     (PACKAGE / "src/vulkan.hype").write_text(text)
 
     names = [*sorted(writer.handles), *sorted(writer.structs)]
-    listed = "".join(f"    print_layout<vulkan.{name}>(heap)\n" for name in names)
+    listed = "".join(f"    print_layout<vulkan.{name}>(heap)?\n" for name in names)
     TESTED.parent.mkdir(parents=True, exist_ok=True)
     TESTED.write_text(
         "//! Written by `library/platform/scripts/vulkan.py`: not to be changed by hand.\n\n"
         "use layout.print_layout\nuse platform.vulkan\nuse std.out.Out\n\n"
-        f"pub fn print_structs{{Out}}(heap: Heap) {{\n{listed}}}\n"
+        f"pub fn print_structs{{Out}}(heap: Heap) -> Result<(), OutOfMemory> {{\n{listed}}}\n"
     )
 
 
