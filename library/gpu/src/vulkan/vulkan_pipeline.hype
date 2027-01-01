@@ -212,7 +212,7 @@ comptime OF_FEATURES: Array<(capability: u32, feature: GpuFeature), 2> = [
 
 fn code_of(device: &VulkanDriver, shader: Shader) -> VkShaderModuleCreateInfo {
     let words = shader.spirv()
-    if missing(words, &|feature| device.has(feature)) is Some(feature) {
+    if missing(words, |feature| device.has(feature)) is Some(feature) {
         panic("the shader takes ${feature}, and the device has none")
     }
     VkShaderModuleCreateInfo(codeSize: words.len() * 4, pCode: words.as_ptr())
@@ -256,8 +256,8 @@ test "a shader takes what its first instructions say" fn() {
         9,
         1,
     ]
-    assert(missing(&words, &|_| true) == None)
-    assert(missing(&words, &|_| false) == Some(.HalfFloats))
-    assert(missing(&words, &|it| it == .HalfFloats) == Some(.RayQueries))
-    assert(missing(&words[..7], &|_| false) == None)
+    assert(missing(&words, |_| true) == None)
+    assert(missing(&words, |_| false) == Some(.HalfFloats))
+    assert(missing(&words, |it| it == .HalfFloats) == Some(.RayQueries))
+    assert(missing(&words[..7], |_| false) == None)
 }
