@@ -7,7 +7,6 @@ use sema.drive.shaders.Shaders
 use sema.hir.{Arm, BindingId, ExprId, Hir, Init, LogicOp, PatId}
 use sema.program.Program
 use sema.program.adt.{field_count, variant_field_ty, variant_fields, variants_of}
-use sema.program.comptime_value.GlobalId
 use sema.program.def.DefId
 use sema.program.ty.TyId
 use sema.types.layouts.array_len
@@ -17,7 +16,7 @@ use spirv.module.{Module, Word}
 use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
 use spirv.pattern.{bind, is_sure, matches}
-use spirv.place.{Place, bare, first_of, is_named, lend, place_of, read, refer, write}
+use spirv.place.{Lying, Place, bare, first_of, is_named, lend, place_of, read, refer, write}
 use spirv.types.Types
 
 /// [`FloatControls2`](https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_float_controls2.html) and `FPFastMathMode`, which
@@ -71,7 +70,7 @@ pub struct Body {
     /// Whether the function that is written has `@precise`.
     pub is_precise: bool,
     /// The variable of each constant that is indexed.
-    pub globals: Map<GlobalId, Word>,
+    pub globals: Map<Lying, Word>,
 }
 
 impl Body {

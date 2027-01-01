@@ -129,4 +129,21 @@ gpu fn turned(root: TurnedRoot) {
     root.four[0] = columns[1]
     root.wide[1] = with_numbers_of(columns)
 }
+@derive(Copy)
+struct Kept { low: u32, none: (), all: Array<u32, 3> }
+comptime KEPT = Kept(low: 1, none: (), all: [7, 8, 9])
+comptime LOW: &u32 = &KEPT.low
+comptime LOWER: &&u32 = &LOW
+comptime NONE: &() = &KEPT.none
+comptime ALL: &Array<u32, 3> = &KEPT.all
+comptime WHOLE: &Kept = &KEPT
+// What a constant refers to is known as well, wherever in another one it lies.
+@Compute(group: [1, 1, 1])
+gpu fn constants(root: Root) {
+    let n = root.to[0]
+    let low = LOW
+    let none = *NONE
+    root.to[1] = *low + **LOWER
+    root.to[2] = ALL[n % 3] + ALL[0] + WHOLE.all[1] + WHOLE.low
+}
 fn main() { }

@@ -205,8 +205,10 @@ pub fn place_of(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Plac
         },
         .Move(value) | .Unmark(value) => return place_of(body, frame, value)?,
         // One that is indexed lies somewhere, once in the function.
-        .Global(global) if has_array(body.program, ty) =>
-            return .Behind(pointer: global_variable(body, global, ty)?, storage: .Function),
+        .Global(global) if has_array(body.program, ty) => return .Behind(
+            pointer: data_variable(body, Lying(global:, at: 0, ty:))?,
+            storage: .Function,
+        ),
         .Field(base:, field:) => {
             let of = bare(body.program, hir.tables.tys[base])
             let base = place_of(body, frame, base)?
@@ -293,6 +295,17 @@ pub fn refer(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, 
             return found
         },
         .Unmark(value) | .Move(value) => return refer(body, frame, value)?,
+        // What is referred to is known as the program is compiled.
+        .Global(global) => {
+            let lying = lying_behind(body.program, global, hir.tables.tys[expr])
+            if has_array(body.program, lying.ty) {
+                return .Behind(pointer: data_variable(body, lying)?, storage: .Function)
+            }
+            if body.is_empty(lying.ty) {
+                return .Nothing
+            }
+            return .Value(data_of(body, lying)?)
+        },
         _ => return place_of(body, frame, expr)?,
     }
 }
@@ -353,16 +366,38 @@ pub fn has_array(program: &Program, ty: TyId) -> bool {
     false
 }
 
-/// The variable that holds the data of `global`, which nothing writes to.
-fn global_variable(body: &mut Body, global: GlobalId, ty: TyId) -> Result<Word, ShaderError> {
-    if body.globals.get(&global) is Some(found) {
+/// A value of `ty` that is known as the program is compiled, `at` bytes into the data of `global`.
+@derive(Copy, Eq, Hash)
+pub struct Lying { global: GlobalId, at: usize, ty: TyId }
+
+/// What a reference that is the value of `global`, of the type `ty`, leads to.
+fn lying_behind(program: &Program, global: GlobalId, ty: TyId) -> Lying {
+    mut found = Lying(global:, at: 0, ty:)
+    while program.types[found.ty] is .Ref(pointee:, ..) {
+        let links = program.data.get(found.global).links
+        let link = (links.iter().find(|link| usize.from(link.at) == found.at) else {
+            panic("a reference in data leads somewhere")
+        })
+        let .Global(global) = link.target else { panic("no `gpu fn` has a text") }
+        found = Lying(global:, at: usize.from(link.offset), ty: pointee)
+    }
+    found
+}
+
+fn data_of(body: &mut Body, lying: Lying) -> Result<Word, ShaderError> {
+    let program = body.program
+    return data(body, lying.ty, program.data.get(lying.global).bytes, lying.at)?
+}
+
+/// The variable that holds what lies there, which nothing writes to.
+fn data_variable(body: &mut Body, lying: Lying) -> Result<Word, ShaderError> {
+    if body.globals.get(&lying) is Some(found) {
         return *found
     }
-    let program = body.program
-    let value = data(body, ty, program.data.get(global).bytes, 0)?
-    let pointer = body.types.pointer(&mut body.module, program, .Function, ty)?
+    let value = data_of(body, lying)?
+    let pointer = body.types.pointer(&mut body.module, body.program, .Function, lying.ty)?
     let word = body.module.local_variable(pointer, Some(value))?
-    body.globals.insert(global, word)?.drop()
+    body.globals.insert(lying, word)?.drop()
     return word
 }
 
