@@ -25,6 +25,8 @@ pub struct Adts {
     /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
     /// they may gain.
     pub non_exhaustive: Set<DefId>,
+    /// The structs and enums marked `@must_read`: a name of a value of one that nothing reads is told of.
+    pub must_read: Set<DefId>,
     /// The structs and enums marked `@must_close`, noted as each is read.
     pub marked_must_close: Set<DefId>,
     /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
@@ -61,6 +63,7 @@ impl Adts {
             field_indices: Map.new(heap),
             variant_indices: Map.new(heap),
             non_exhaustive: Set.new(heap),
+            must_read: Set.new(heap),
             marked_must_close: Set.new(heap),
             derived: Set.new(heap),
             shapes: Map.new(heap),

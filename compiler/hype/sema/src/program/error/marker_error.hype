@@ -120,6 +120,7 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
             "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant",
         .Cases => "`@cases` stands on a test",
         .MustClose => "`@must_close` stands on a struct, an enum, a trait or a type parameter",
+        .MustRead => "`@must_read` stands on a struct or an enum",
         .NonExhaustive =>
             "`@non_exhaustive` stands on an `export enum`, whose variants other packages match",
         .Unsized => "`@unsized` stands on a trait, an associated type of one or a type parameter",

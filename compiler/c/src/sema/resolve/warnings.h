@@ -4,7 +4,7 @@
 #include "syntax/node.h"
 #include "syntax/token.h"
 
-void warn_unread_results(Checker *c);
+void warn_unread(Checker *c);
 void check_markers(Module *m, const Node *parent, const Node *n);
 void deprecated_blocks(Module *m);
 // Warns at `at` where what `owner` declares at `declared`, called `name`, is deprecated. A field

@@ -19,8 +19,8 @@ pub enum WarningKind {
     Deprecated(name: Symbol, text: Symbol),
     /// A call of the library's `not_implemented`.
     NotImplemented,
-    /// A name of a `Result` that nothing reads.
-    UnreadResult(name: Symbol),
+    /// A name that nothing reads of a value of the type `of`, which is marked `@must_read`.
+    UnreadValue(name: Symbol, of: DefId),
     /// A name that a `use` brings in and that nothing in its file reads.
     UnreadImport(name: Symbol),
     /// A package that a list has for the effects of a name, none of which it uses.
@@ -41,9 +41,9 @@ fn message(program: &Program, kind: WarningKind) -> Result<String, OutOfMemory> 
         )?,
         .NotImplemented =>
             String.from(program.heap, "`not_implemented` is called: a run that comes here ends")?,
-        .UnreadResult(name) => String.from(
+        .UnreadValue(name:, of:) => String.from(
             program.heap,
-            "nothing reads the `Result` in `${program.symbols[name]}`, so an error in it is lost: `_` in its place loses it on purpose",
+            "nothing reads the `${program.name(of)}` in `${program.symbols[name]}`, so what it says is lost: `_` in its place loses it on purpose",
         )?,
         .UnreadImport(name) =>
             String.from(program.heap, "nothing in this file reads `${program.symbols[name]}`")?,

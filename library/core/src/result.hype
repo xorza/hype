@@ -2,6 +2,7 @@
 
 /// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close.
 @lang(result)
+@must_read
 export enum Result<@must_close T, @must_close E> { Ok(value: T), Err(error: E) }
 
 /// `Ok(3)` or `Err(why)`, as a derived `Show` writes an enum.

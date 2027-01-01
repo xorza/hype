@@ -659,8 +659,8 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 - **The last expression of a block is its value.** A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`, and [a function that returns a `Result` or an `Option`](#errors), whose value stands after `return`.
 - **A value cannot be lost silently: an unused result is an error.** It is discarded only explicitly, with `.drop()` or `let _ =`. A `&mut` that a call gives may be left, as it is lent and nothing is lost with it. So a builder that changes itself, `fn size(self: &mut Self, …) -> &mut Self`, is written `if wide { b.size(800, 600) }`, as Rust's [guidelines](https://rust-lang.github.io/api-guidelines/type-safety.html) prefer them.
-- **A name of a `Result` that nothing reads is a warning**, as an error in it is lost with no word: that of a `let` or a `mut`, which a later one of its name may hide, of a pattern or a loop. To be assigned to is not to be read. `let _ = save()`, `save().drop()` and `catch _` lose it on purpose. A parameter is no such name, as the caller chose what it holds.
-  - Refused: an error, as what is half written has many.
+- **A name that nothing reads is a warning where its type is marked `@must_read`**, as `Result` is and an enum of a package may be: what such a value says, as an error, is lost with no word. Told of is that of a `let` or a `mut`, which a later one of its name may hide, of a pattern or a loop. To be assigned to is not to be read. `let _ = save()`, `save().drop()` and `catch _` lose it on purpose. A parameter is no such name, as the caller chose what it holds.
+  - Refused: an error, as what is half written has many; the same for a name of any type, which such code has more of still.
 - **What is written first runs first**: the operands of an operator, the arguments of a call and the fields of a struct value are evaluated left to right. `a += b` reads `a` before `b` runs, as `a = a + b` does. An index is checked against what stands there once all of the place is evaluated: in `xs[0][{ xs = &short 2 }]` the position 0 is checked again in the new `xs`.
   - Refused: Rust's order of an assignment, the right side before the place, a second order for one operator.
 - **An assignment gives no value**: it is a statement, or all that an arm, a closure or a `defer` does. `a = b = c`, `if a = b { }` and `f(a = b)` are errors.
@@ -2190,6 +2190,7 @@ struct Tower { level: u8, pos: Vec2 }
 | Marker | On | What it says |
 |---|---|---|
 | `@must_close` | a type, a type parameter, a trait | [a value is closed by a call](#destructors) |
+| `@must_read` | a struct, an enum | a name of a value that nothing reads is [a warning](#syntax) |
 | `@non_exhaustive` | an `export enum` | it may gain [variants](#enums) |
 | `@default` | the implementation of an effect | [`main` starts with it](#side-effects) |
 | `@unsized` | a type parameter, a trait, an associated type | [a type of no size of its own](#destructors) is taken |

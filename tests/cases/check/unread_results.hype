@@ -1,8 +1,8 @@
 //- package.hon
 Package(name: "corpus.unread_results")
 //- src/main.hype
-// A name of a `Result` that nothing reads is told of, once however many instances its body has, whatever
-// binds it.
+// A name that nothing reads is told of where its type is marked `@must_read`, as `Result` is, once however many
+// instances its body has, whatever binds it.
 struct Failed { }
 
 fn save(n: i32) -> Result<i32, Failed> { return if n > 0 { n } else { fail Failed() } }
@@ -81,7 +81,29 @@ fn found() -> i32 {
     comptime if KEPT is Some(kept) { 1 } else { 0 }
 }
 
+@must_read
+enum Outcome<T> { Done(value: T), Late }
+@must_read
+struct Report { count: i32 }
+struct Plain { count: i32 }
+@must_read
+struct Words { first: &Str }
+
+// A type of the package's own is told of as `Result` is, and one with no marker is not.
+fn of_the_package(given: Outcome<i32>) {
+    let outcome = Outcome<i32>.Done(1)
+    let late: Outcome<bool> = .Late
+    let report = Report(count: 1)
+    let plain = Plain(count: 1)
+    let read = Report(count: 2)
+    (read.count + 1).drop()
+    let lent = &read
+    let _ = Report(count: 3)
+    let words = Words(first: "a")
+}
+
 fn main() {
+    of_the_package(.Late)
     each<Two>()
     picked()
     found().drop()

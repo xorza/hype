@@ -4,7 +4,7 @@ use borrowck.Borrowck
 use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use check.Checker
-use check.unread.warn_unread_results
+use check.unread.warn_unread
 use core.mem.replace
 use hir.{ExprId, Hir, HirTables}
 use hir.dump.dump
@@ -86,7 +86,7 @@ pub fn lower_body(
             bodies.push(text.move())?
         }
     }
-    warn_unread_results(checker, def, &hir)?
+    warn_unread(checker, def, &hir)?
     // A closure before the body it is written in, which answers for it.
     mut closures = Map<DefId, ClosureFacts>.new(checker.heap)
     mut is_closure_wrong = false

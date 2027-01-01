@@ -10,6 +10,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -219,9 +220,15 @@ static void mark_reads(const Expr *expr) {
         mark_reads(expr->value.arm->guard);
     }
 }
-void warn_unread_results(Checker *c) {
+// The type of a value that is to be read, where nothing was found to read its name.
+static const Item *lost(const Binding *b) {
+    const Record *r = record_if_any(b->type);
+    return b->usage == UNREAD_NAME && r && r->item && r->item->value.record->must_read ? r->item
+                                                                                       : NULL;
+}
+void warn_unread(Checker *c) {
     const Binding *first = c->history;
-    while (first && (first->usage != UNREAD_NAME || !is_lang(first->type, LI_RESULT))) {
+    while (first && !lost(first)) {
         first = first->previous;
     }
     if (!first) {
@@ -234,11 +241,11 @@ void warn_unread_results(Checker *c) {
         }
     }
     for (const Binding *b = first; b; b = b->previous) {
-        if (b->usage == UNREAD_NAME && is_lang(b->type, LI_RESULT) &&
-            equals(spelling(c->syntax, b->at), b->name)) {
+        const Item *of = lost(b);
+        if (of && equals(spelling(c->syntax, b->at), b->name)) {
             const char *text =
-                COMBINE(c->arena, "nothing reads the `Result` in `", b->name,
-                        "`, so an error in it is lost: `_` in its place loses it on purpose");
+                COMBINE(c->arena, "nothing reads the `", of->name, "` in `", b->name,
+                        "`, so what it says is lost: `_` in its place loses it on purpose");
             warn(c->module, b->at->span, (Text){.data = text, .length = strlen(text)});
         }
     }

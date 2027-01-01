@@ -69,6 +69,8 @@ main.kept() -> Result<i32, Failed>
       Block: ()
 main.main() -> ()
   Block: ()
+    Call of_the_package: ()
+      Variant Late: Outcome<i32>
     Call each<Two>: ()
     Call picked: ()
     Drop: ()
@@ -83,6 +85,37 @@ main.main() -> ()
       Call read: Result<i32, Failed>
         Variant Ok: Result<i32, Failed>
           value: Literal 1: i32
+main.of_the_package(given: Outcome<i32>) -> ()
+  Block: ()
+    Let outcome: Outcome<i32>
+      Variant Done: Outcome<i32>
+        value: Literal 1: i32
+    Let late: Outcome<bool>
+      Variant Late: Outcome<bool>
+    Let report: Report
+      Struct: Report
+        count: Literal 1: i32
+    Let plain: Plain
+      Struct: Plain
+        count: Literal 1: i32
+    Let read: Report
+      Struct: Report
+        count: Literal 2: i32
+    Drop: ()
+      Add: i32
+        Field count: i32
+          Binding read: Report
+        Literal 1: i32
+    Let lent: &Report
+      Ref: &Report
+        Binding read: Report
+    Let: Report
+      Wild: Report
+      Struct: Report
+        count: Literal 3: i32
+    Let words: Words
+      Struct: Words
+        first: Literal "a": &Str
 main.pair() -> (left: Result<i32, Failed>, right: Result<i32, Failed>)
   Block: (left: Result<i32, Failed>, right: Result<i32, Failed>)
     value: Tuple: (left: Result<i32, Failed>, right: Result<i32, Failed>)

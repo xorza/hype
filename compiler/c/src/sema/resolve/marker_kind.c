@@ -42,6 +42,9 @@ static const MarkerSpec specs[MARK_COUNT] = {
         {.name = "must_close",
          .bare = true,
          .place = "`@must_close` stands on a struct, an enum, a trait or a type parameter"},
+    [MARK_MUST_READ] = {.name = "must_read",
+                        .bare = true,
+                        .place = "`@must_read` stands on a struct or an enum"},
     [MARK_NON_EXHAUSTIVE] =
         {.name = "non_exhaustive",
          .bare = true,
@@ -120,6 +123,7 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
         parent->kind == N_IMPL || parent->kind == N_TRAIT || parent->kind == N_EFFECT;
     switch (kind) {
     case MARK_DERIVE:
+    case MARK_MUST_READ:
         return adt;
     case MARK_LANG:
         // The item it names is of one kind, which is asked where it is read.

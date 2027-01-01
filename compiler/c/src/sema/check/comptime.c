@@ -192,7 +192,7 @@ void check_value(Checker *c) {
     constant->type = f->result;
     if (!constant->finds) {
         // The condition's own body tells of the same.
-        warn_unread_results(c);
+        warn_unread(c);
     }
 }
 

@@ -1,33 +1,45 @@
-src/main.hype:12:9: warning: nothing reads the `Result` in `ignored`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:12:9: warning: nothing reads the `Result` in `ignored`, so what it says is lost: `_` in its place loses it on purpose
     let ignored = save(1)
         ^^^^^^^
-src/main.hype:14:9: warning: nothing reads the `Result` in `twice`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:14:9: warning: nothing reads the `Result` in `twice`, so what it says is lost: `_` in its place loses it on purpose
     let twice = save(1)
         ^^^^^
-src/main.hype:18:9: warning: nothing reads the `Result` in `last`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:18:9: warning: nothing reads the `Result` in `last`, so what it says is lost: `_` in its place loses it on purpose
     mut last: Result<i32, Failed> = Ok(1)
         ^^^^
-src/main.hype:20:24: warning: nothing reads the `Result` in `other`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:20:24: warning: nothing reads the `Result` in `other`, so what it says is lost: `_` in its place loses it on purpose
     let (left:, right: other) = pair()
                        ^^^^^
-src/main.hype:23:9: warning: nothing reads the `Result` in `whole`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:23:9: warning: nothing reads the `Result` in `whole`, so what it says is lost: `_` in its place loses it on purpose
         whole => { },
         ^^^^^
-src/main.hype:25:24: warning: nothing reads the `Result` in `inside`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:25:24: warning: nothing reads the `Result` in `inside`, so what it says is lost: `_` in its place loses it on purpose
     let run = || { let inside = save(5) }
                        ^^^^^^
-src/main.hype:51:9: warning: nothing reads the `Result` in `field`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:51:9: warning: nothing reads the `Result` in `field`, so what it says is lost: `_` in its place loses it on purpose
     let field = save(6)
         ^^^^^
-src/main.hype:56:13: warning: nothing reads the `Result` in `own`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:56:13: warning: nothing reads the `Result` in `own`, so what it says is lost: `_` in its place loses it on purpose
         let own = save(7)
             ^^^
-src/main.hype:63:17: warning: nothing reads the `Result` in `turn`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:63:17: warning: nothing reads the `Result` in `turn`, so what it says is lost: `_` in its place loses it on purpose
             let turn = save(8)
                 ^^^^
-src/main.hype:66:13: warning: nothing reads the `Result` in `here`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:66:13: warning: nothing reads the `Result` in `here`, so what it says is lost: `_` in its place loses it on purpose
         let here = save(TURN)
             ^^^^
-src/main.hype:71:13: warning: nothing reads the `Result` in `test`, so an error in it is lost: `_` in its place loses it on purpose
+src/main.hype:71:13: warning: nothing reads the `Result` in `test`, so what it says is lost: `_` in its place loses it on purpose
         let test = save(9)
             ^^^^
+src/main.hype:91:9: warning: nothing reads the `Outcome` in `outcome`, so what it says is lost: `_` in its place loses it on purpose
+    let outcome = Outcome<i32>.Done(1)
+        ^^^^^^^
+src/main.hype:92:9: warning: nothing reads the `Outcome` in `late`, so what it says is lost: `_` in its place loses it on purpose
+    let late: Outcome<bool> = .Late
+        ^^^^
+src/main.hype:93:9: warning: nothing reads the `Report` in `report`, so what it says is lost: `_` in its place loses it on purpose
+    let report = Report(count: 1)
+        ^^^^^^
+src/main.hype:99:9: warning: nothing reads the `Words` in `words`, so what it says is lost: `_` in its place loses it on purpose
+    let words = Words(first: "a")
+        ^^^^^
