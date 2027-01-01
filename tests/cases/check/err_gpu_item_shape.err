@@ -13,6 +13,12 @@ struct Thread { at: Array<u32, 3>, in_group: Array<u32, 3>, group: Array<u32, 3>
 src/main.hype:11:8: error: `@lang(gpu_subgroup)` marks an item of another shape: `Subgroup` is a struct with the fields `size: u32` and `nth: u32`
 struct Subgroup { nth: u32, size: u32 }
        ^^^^^^^^
-src/main.hype:13:8: error: `@lang(gpu_compute)` marks an item of another shape: `Compute` is a struct with the fields `group: Array<u32, 3>`
+src/main.hype:13:8: error: `@lang(gpu_fixed)` marks an item of another shape: `Fixed<C>` is a struct with the fields `value: C`
+struct Fixed<C> { of: C }
+       ^^^^^
+src/main.hype:15:8: error: `@lang(gpu_compute)` marks an item of another shape: `Compute` is a struct with the fields `group: Array<u32, 3>`
 struct Compute { group: Array<u32, 2> }
        ^^^^^^^
+src/main.hype:19:8: error: `@lang(gpu_compute_shader)` marks an item of another shape: `ComputeShader<R, F>` is a struct with the fields `forms: &ShaderForms` and `fixed: Array<u32, 16>`
+struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 8> }
+       ^^^^^^^^^^^^^

@@ -1,54 +1,60 @@
-src/main.hype:28:17: error: expected `ComputeShader<Other>`, found `ComputeShader<Root>`
+src/main.hype:33:17: error: expected `ComputeShader<Other, ()>`, found `ComputeShader<Root, ()>`
     take<Other>(plain)
                 ^^^^^
-src/main.hype:29:41: error: expected `ComputeShader<Of<u32>>`, found `ComputeShader<Of<f32>>`
+src/main.hype:34:41: error: expected `ComputeShader<Of<u32>, ()>`, found `ComputeShader<Of<f32>, ()>`
     let other: ComputeShader<Of<u32>> = sized<f32, 1>
                                         ^^^^^^^^^^^^^
-src/main.hype:30:29: error: expected `&fn(Root)`, found `ComputeShader<Root>`
+src/main.hype:35:29: error: expected `&fn(Root)`, found `ComputeShader<Root, ()>`
     let called: &fn(Root) = plain
                             ^^^^^
-src/main.hype:33:10: error: nothing here states the argument of `N`: a call states it in `< >`
+src/main.hype:38:10: error: expected `ComputeShader<Root, ()>`, found `ComputeShader<Root, Other>`
+    take(set)
+         ^^^
+src/main.hype:39:46: error: expected `ComputeShader<Root, Root>`, found `ComputeShader<Root, Other>`
+    let of_root: ComputeShader<Root, Root> = set
+                                             ^^^
+src/main.hype:42:10: error: nothing here states the argument of `N`: a call states it in `< >`
     take(sized)
          ^^^^^
-src/main.hype:33:10: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:42:10: error: nothing here states the argument of `T`: a call states it in `< >`
     take(sized)
          ^^^^^
-src/main.hype:34:10: error: nothing here states the argument of `N`: a call states it in `< >`
+src/main.hype:43:10: error: nothing here states the argument of `N`: a call states it in `< >`
     take(sized<f32>)
          ^^^^^^^^^^
-src/main.hype:35:10: error: `Kept` does not implement `Copy`
+src/main.hype:44:10: error: `Kept` does not implement `Copy`
     take(sized<Kept, 1>)
          ^^^^^^^^^^^^^^
-src/main.hype:21:17: note: required by this bound
+src/main.hype:24:17: note: required by this bound
 gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
                 ^^^^
-src/main.hype:36:10: error: `plain` takes 0 generic arguments, and 1 is written
+src/main.hype:45:10: error: `plain` takes 0 generic arguments, and 1 is written
     take(plain<u32>)
          ^^^^^^^^^^
-src/main.hype:39:5: error: a dispatch starts `plain`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:48:5: error: a dispatch starts `plain`, and nothing calls it: its name is the value that a pipeline is made of
     plain(Root(count: 1))
     ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:40:16: error: `helper` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+src/main.hype:49:16: error: `helper` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
     let none = helper
                ^^^^^^
-src/main.hype:41:5: error: `helper` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+src/main.hype:50:5: error: `helper` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
     helper(Root(count: 1))
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:45:19: error: a comptime value reaches this shader, which is made once the whole program is checked
+src/main.hype:54:19: error: a comptime value reaches this shader, which is made once the whole program is checked
 comptime SHADER = plain
                   ^^^^^
-src/main.hype:46:27: error: a comptime value reaches this shader, which is made once the whole program is checked
+src/main.hype:55:27: error: a comptime value reaches this shader, which is made once the whole program is checked
 comptime COUNT = count_of(plain)
                           ^^^^^
-src/main.hype:50:10: error: a comptime value reaches this shader, which is made once the whole program is checked
+src/main.hype:59:10: error: a comptime value reaches this shader, which is made once the whole program is checked
     take(plain)
          ^^^^^
-src/main.hype:56:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:65:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn rootless() { }
        ^^^^^^^^
-src/main.hype:57:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
+src/main.hype:66:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 @Compute(group: [1, 1])
                 ^^^^^^
-src/main.hype:60:22: error: `Missing` is not declared
+src/main.hype:69:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing) { }
                      ^^^^^^^

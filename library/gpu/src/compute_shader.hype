@@ -1,23 +1,36 @@
 //! What a dispatch starts.
 
+use fixed.GpuFixed
 use shader.ShaderForms
 
 /// Marks the `gpu fn` that a dispatch starts, and says how many threads a group of it has along x, y and z: `@Compute(group: [64, 1, 1])`.
-/// Its first parameter is the root that the dispatch gives, and after it a [`Thread`](thread.Thread) and each
-/// [`Group`](group.Group) that it asks for.
+/// Its first parameter is the root that the dispatch gives, and after it a [`Thread`](thread.Thread), a
+/// [`Subgroup`](subgroup.Subgroup), each [`Group`](group.Group) and the [`Fixed`](fixed.Fixed) that it asks for.
 @lang(gpu_compute)
 export struct Compute { export group: Array<u32, 3> }
 
-/// The name of such a function is a value of this type, with the type of its root.
+/// The name of such a function is a value of this type, with the type of its root and, where it takes a [`Fixed`](fixed.Fixed), of what is
+/// to be set. A pipeline takes one of which nothing is.
 @lang(gpu_compute_shader)
-export struct ComputeShader<R> { pub forms: &ShaderForms }
+export struct ComputeShader<R, F = ()> {
+    pub forms: &ShaderForms,
+    /// What is set, as `GpuFixed.words` has it.
+    pub fixed: Array<u32, 16>,
+}
 
-impl<R> Copy for ComputeShader<R> { }
+impl<R, F> Copy for ComputeShader<R, F> { }
+
+impl<R, F: GpuFixed> ComputeShader<R, F> {
+    /// The same with `values` for the [`Fixed`](fixed.Fixed) that it takes. Each that a program makes a pipeline of is compiled by itself.
+    export fn fixed(self: Self, values: F) -> ComputeShader<R> {
+        ComputeShader(forms: self.forms, fixed: values.words())
+    }
+}
 
 impl<R> ComputeShader<R> {
     /// One that was written by hand. The driver checks none of it, as of [`Shader.new`](shader.Shader.new), and reads a root of the
     /// type `R`.
     export unsafe fn by_hand(forms: &ShaderForms) -> ComputeShader<R> {
-        ComputeShader(forms:)
+        ComputeShader(forms:, fixed: Array.filled(0))
     }
 }

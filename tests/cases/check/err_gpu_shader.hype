@@ -7,8 +7,11 @@ struct Compute { group: Array<u32, 3> }
 @lang(gpu_shader_forms)
 struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
 @lang(gpu_compute_shader)
-struct ComputeShader<R> { forms: &ShaderForms }
-impl<R> Copy for ComputeShader<R> { }
+struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
+impl<R, F> Copy for ComputeShader<R, F> { }
+
+@lang(gpu_fixed)
+struct Fixed<C> { value: C }
 
 @derive(Copy)
 struct Root { count: u32 }
@@ -22,6 +25,8 @@ struct Kept { count: u32 }
 gpu fn plain(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
+@Compute(group: [1, 1, 1])
+gpu fn set(root: Root, quality: Fixed<Other>) { }
 gpu fn helper(root: Root) { }
 
 fn take<R>(shader: ComputeShader<R>) { }
@@ -31,6 +36,10 @@ fn main() {
     take<Other>(plain)
     let other: ComputeShader<Of<u32>> = sized<f32, 1>
     let called: &fn(Root) = plain
+
+    // So is what is to be set.
+    take(set)
+    let of_root: ComputeShader<Root, Root> = set
 
     // Each argument is stated, and held to its bounds.
     take(sized)

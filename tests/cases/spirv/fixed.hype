@@ -1,0 +1,45 @@
+//- package.hon
+Package(
+    name: "corpus.fixed",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Each number that is set as a pipeline is made is a constant of the shader, by its place among them.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+
+@derive(Copy)
+struct Root { to: Address<u32> }
+@derive(Copy)
+struct Quality { count: u32, by: i32, scale: f32, is_on: bool, more: Array<u32, 12> }
+@Compute(group: [1, 1, 1])
+gpu fn set(root: Root, quality: Fixed<Quality>) {
+    let values = quality.value
+    if values.is_on {
+        for nth in 0..values.count {
+            root.to[nth] = values.more[1]
+        }
+    }
+    root.to[20] = scaled(values)
+}
+gpu fn scaled(quality: Quality) -> u32 {
+    if quality.by < 0 && quality.scale > 1.0 { 1 } else { 0 }
+}
+fn main() { }

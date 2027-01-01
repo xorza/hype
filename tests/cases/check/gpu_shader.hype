@@ -13,8 +13,11 @@ export struct Compute { export group: Array<u32, 3> }
 @lang(gpu_shader_forms)
 export struct ShaderForms { export spirv: &[u32], export metal: &Str, export group: Array<u32, 3> }
 @lang(gpu_compute_shader)
-export struct ComputeShader<R> { export forms: &ShaderForms }
-impl<R> Copy for ComputeShader<R> { }
+export struct ComputeShader<R, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
+impl<R, F> Copy for ComputeShader<R, F> { }
+
+@lang(gpu_fixed)
+export struct Fixed<C> { export value: C }
 
 @derive(Copy)
 export struct Root { export count: u32 }
@@ -24,7 +27,7 @@ export struct Root { export count: u32 }
 export gpu fn offered<N: u32>(root: Root) { }
 //- src/main.hype
 // The name of what a dispatch starts is the value that a pipeline is made of, of the type of its root.
-use lib.gpu.{Compute, ComputeShader, Root, offered}
+use lib.gpu.{Compute, ComputeShader, Fixed, Root, offered}
 
 @derive(Copy)
 struct Of<T> { value: T }
@@ -33,6 +36,9 @@ struct Of<T> { value: T }
 gpu fn plain(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
+/// What is set of one is a part of its type too.
+@Compute(group: [1, 1, 1])
+gpu fn set<T: Copy>(root: Root, quality: Fixed<Of<T>>) { let now = quality.value.value }
 
 fn take<R>(shader: ComputeShader<R>) { }
 fn made<T: Copy>() -> ComputeShader<Of<T>> { sized<T, 4> }
@@ -46,5 +52,8 @@ fn main() {
     let stated: ComputeShader<Of<u32>> = sized<u32, 2>
     take(stated)
     take(offered<5>)
+    let unset: ComputeShader<Root, Of<bool>> = set
+    let of_u32: ComputeShader<Root, Of<u32>> = set<u32>
+    take<Root>(ComputeShader(forms: of_u32.forms, fixed: of_u32.fixed))
     let forms = sized<u32, 3>.forms
 }

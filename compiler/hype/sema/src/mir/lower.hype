@@ -17,10 +17,12 @@ use mir.lower.values.{
 }
 use mir.lowered.{Given, Implementation, Lowered, Root}
 use program.Program
+use program.gpu.FIXED_MAX
 use program.signature.PanicsAt
 use program.ty.TyId
 use source.source_file.FileId
 use syntax.node.{Mutability, NodeId}
+use syntax.number_type.U32
 
 /// Which branches of a `comptime if` and a `comptime match` are lowered.
 @derive(Copy, Eq)
@@ -281,6 +283,14 @@ impl Lowerer {
                 let dest = self.place_of(dest, expr)?
                 let forms = self.builder.part(dest, .Field(0))?
                 self.builder.push(forms, .Shader(def:, args: generics), node)?
+                let fixed = self.builder.part(dest, .Field(1))?
+                // Nothing is set of it yet.
+                let types = &mut self.program.types
+                let none = types.values.intern(.Int(ty: U32, bits: 0))?
+                let len = types.values.intern(.Int(ty: .Usize, bits: u64.from(FIXED_MAX)))?
+                let elem = types.intern(.Int(U32))?
+                let ty = types.intern(.ArrayTy(elem:, len:))?
+                self.builder.push(fixed, .Repeat(ty:, value: .Const(none)), node)?
             },
             .Struct(inits) | .Variant(inits:, ..) =>
                 lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest)?,

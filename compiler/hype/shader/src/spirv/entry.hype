@@ -4,7 +4,7 @@ use sema.drive.shaders.{Shaders, Started}
 use sema.hir.BindingId
 use sema.program.Program
 use sema.program.adt.{field_count, field_ty}
-use sema.program.gpu.gpu_ty
+use sema.program.gpu.{FIXED_MAX, gpu_ty}
 use sema.program.marker.is_precise
 use sema.program.ty.TyId
 use shader_error.ShaderError
@@ -12,7 +12,7 @@ use spirv.body.{Body, Frame, body_of}
 use spirv.instruction.SUBGROUPS
 use spirv.module.{Module, Word}
 use spirv.number.array_of
-use spirv.numbers.filled
+use spirv.numbers.{filled, parts_of}
 use spirv.place.{Place, part_as}
 use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole, lies}
 
@@ -23,6 +23,7 @@ comptime GLSL_450 = 1_u32
 comptime COMPUTE = 5_u32
 comptime LOCAL_SIZE = 17_u32
 comptime BUILT_IN = 11_u32
+comptime SPEC_ID = 1_u32
 
 /// Writes the shader that `started` starts.
 pub fn write_body(
@@ -77,6 +78,7 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
                 built_in(body, ty, &OF_SUBGROUP)?
             },
             Some(.Group(of:, count:)) => group(body, of, count)?,
+            Some(.Fixed(_)) => fixed(body, ty)?,
             _ => root(body, ty)?,
         }
         frame.bindings.insert(binding, place)?.drop()
@@ -138,6 +140,38 @@ fn group(body: &mut Body, of: TyId, count: u64) -> Result<Place, ShaderError> {
     let word = body.module.declare(.Variable, Some(pointer), &[storage.code()])?
     body.inputs.push(word)?
     return .Behind(pointer: word, storage:)
+}
+
+/// What is set as the pipeline is made, a `ty`: each of its numbers is a constant that the driver puts in, under the number of its
+/// place among them.
+fn fixed(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    mut parts = Vec<TyId>.new(body.program.heap)
+    parts_of(body.program, ty, &mut parts)?
+    if parts.len() > usize.from(FIXED_MAX) || !parts.iter().all(|it| is_set(body.program, *it)) {
+        fail .InFixed(ty:, started: body.types.started)
+    }
+    mut numbers = Vec<Word>.new(body.program.heap)
+    for (at: nth, item: part) in parts.iter().enumerate() {
+        let of = body.types.of(&mut body.module, body.program, *part)?
+        let word = if body.program.types[*part] == .Bool {
+            body.module.declare(.SpecConstantFalse, Some(of), &[])?
+        } else {
+            body.module.declare(.SpecConstant, Some(of), &[0])?
+        }
+        body.module.decorate(.Decorate, &[word.number, SPEC_ID, u32.from(nth)])?
+        numbers.push(word)?
+    }
+    mut next = 0_usize
+    return .Value(filled(body, ty, &numbers, &mut next)?)
+}
+
+/// Whether a driver puts in a `ty`, each of which is given as 32 bits.
+fn is_set(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Bool | .Float(.F32) => true,
+        .Int(ty) => ty is .Bits(..) && ty.bits() == 32,
+        _ => false,
+    }
 }
 
 /// What the GPU gives by itself: a number, or one along each side.

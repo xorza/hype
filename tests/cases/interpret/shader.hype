@@ -13,7 +13,7 @@ struct Compute { group: Array<u32, 3> }
 struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
 
 @lang(gpu_compute_shader)
-struct ComputeShader<R> { forms: &ShaderForms }
+struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
 
 struct Root { }
 

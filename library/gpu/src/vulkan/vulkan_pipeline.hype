@@ -6,7 +6,8 @@ use gpu_feature.GpuFeature
 use pipeline.{COLORS_MAX, Depth, DrawPipelineOptions, Formats}
 use platform.vulkan
 use platform.vulkan.{
-    VkPipeline, VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo, VkStencilOpState,
+    VkPipeline, VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo, VkSpecializationInfo,
+    VkSpecializationMapEntry, VkStencilOpState,
 }
 use pointer.{at, flag, link}
 use shader.{HEADER_LEN, Shader}
@@ -26,9 +27,10 @@ pub unsafe fn new_draw_pipeline(
         .Meshes(shader:, task:) =>
             (shader:, kind: vulkan.VK_SHADER_STAGE_MESH_BIT_EXT, topology: .Triangles, task:),
     }
-    let geometry_code = code_of(device, shader)
-    let fragment_code = code_of(device, options.fragment)
-    let task_code = code_of(device, task else shader)
+    let geometry_code = code_of(device, &shader)
+    let fragment_code = code_of(device, &options.fragment)
+    let task_shader = task else shader
+    let task_code = code_of(device, &task_shader)
     let stages = [
         stage(kind, &geometry_code),
         stage(vulkan.VK_SHADER_STAGE_FRAGMENT_BIT, &fragment_code),
@@ -155,7 +157,7 @@ pub unsafe fn new_compute_pipeline(
     device: &VulkanDriver,
     shader: Shader,
 ) -> Result<VkPipeline, GpuError> {
-    let code = code_of(device, shader)
+    let code = code_of(device, &shader)
     let info = vulkan.VkComputePipelineCreateInfo(
         stage: stage(vulkan.VK_SHADER_STAGE_COMPUTE_BIT, &code),
         layout: device.layout,
@@ -210,12 +212,37 @@ comptime OF_FEATURES: Array<(capability: u32, feature: GpuFeature), 2> = [
     (capability: 4472, feature: .RayQueries),
 ]
 
-fn code_of(device: &VulkanDriver, shader: Shader) -> VkShaderModuleCreateInfo {
+/// A shader as the driver reads it, which holds pointers into the `Shader`.
+struct Code { words: VkShaderModuleCreateInfo, fixed: VkSpecializationInfo }
+
+/// Where the value of each constant stands. One that a shader has not is passed over.
+comptime FIXED_ENTRIES = fixed_entries()
+
+fn fixed_entries() -> Array<VkSpecializationMapEntry, 16> {
+    mut entries: Array<VkSpecializationMapEntry, 16> = Array.filled(
+        VkSpecializationMapEntry(constantID: 0, offset: 0, size: 4),
+    )
+    for nth in 0_u32..16 {
+        entries[usize.from(nth)].constantID = nth
+        entries[usize.from(nth)].offset = nth * 4
+    }
+    entries
+}
+
+fn code_of(device: &VulkanDriver, shader: &Shader) -> Code {
     let words = shader.spirv()
     if missing(words, |feature| device.has(feature)) is Some(feature) {
         panic("the shader takes ${feature}, and the device has none")
     }
-    VkShaderModuleCreateInfo(codeSize: words.len() * 4, pCode: words.as_ptr())
+    Code(
+        words: VkShaderModuleCreateInfo(codeSize: words.len() * 4, pCode: words.as_ptr()),
+        fixed: VkSpecializationInfo(
+            mapEntryCount: u32.from(FIXED_ENTRIES.len()),
+            pMapEntries: Some(FIXED_ENTRIES.as_slice().as_ptr()),
+            dataSize: shader.fixed.len() * 4,
+            pData: Some(shader.fixed.as_slice().as_ptr().cast()),
+        ),
+    )
 }
 
 /// The first feature that the shader `words` takes and a device that `has` others lacks.
@@ -234,8 +261,13 @@ fn missing(words: &[u32], has: &fn(GpuFeature) -> bool) -> Option<GpuFeature> {
 }
 
 /// Vulkan 1.4 takes the code where a module of it was asked for before.
-fn stage(stage: u32, code: &VkShaderModuleCreateInfo) -> VkPipelineShaderStageCreateInfo {
-    VkPipelineShaderStageCreateInfo(pNext: link(code), stage:, pName: "main\0".as_bytes().as_ptr())
+fn stage(stage: u32, code: &Code) -> VkPipelineShaderStageCreateInfo {
+    VkPipelineShaderStageCreateInfo(
+        pNext: link(&code.words),
+        stage:,
+        pName: "main\0".as_bytes().as_ptr(),
+        pSpecializationInfo: at(&code.fixed),
+    )
 }
 
 test "a shader takes what its first instructions say" fn() {

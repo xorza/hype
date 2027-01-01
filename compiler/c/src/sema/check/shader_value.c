@@ -23,6 +23,12 @@ Type shader_type(Checker *c, const Function *f) {
     Record *shader = c->checked->lang.items[LI_GPU_COMPUTE_SHADER]->value.record;
     const Generics g = fresh_arguments(c->arena, shader->generics);
     g.args[0].type = f->params[0].type;
+    g.args[1].type = unit_type();
+    for (size_t i = 1; i < written_arity(f); ++i) {
+        if (is_lang(f->params[i].type, LI_GPU_FIXED)) {
+            g.args[1].type = named_record(f->params[i].type)->generics.args[0].type;
+        }
+    }
     return record_instance(c->arena, shader, g);
 }
 Expr *shader_value(Checker *c, const Node *n, Function *f) {

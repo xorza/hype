@@ -8,6 +8,7 @@ use program.def.DefKind
 use program.fn_shape.{
     FnKind, FnShape, IntrinsicPlace, IntrinsicShape, ON_GPU, OwnKind, OwnParam, SAFE,
 }
+use program.gpu.FIXED_MAX
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.{LangField, LangShapes, LangSpec, LangTraitItem, LangTy, LangVariant}
@@ -750,6 +751,8 @@ impl ShapeBuilder {
         self.structure(.GpuThread, "gpu_thread", "Thread", &[], &thread)?
         let subgroup = [self.field("size", .Int(U32))?, self.field("nth", .Int(U32))?]
         self.structure(.GpuSubgroup, "gpu_subgroup", "Subgroup", &[], &subgroup)?
+        let fixed = [self.field("value", .Param(0))?]
+        self.structure(.GpuFixed, "gpu_fixed", "Fixed", &["C"], &fixed)?
         let group = [self.field("group", .ArrayOf(elem: side, len: .Count(3)))?]
         self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
         // What a pipeline is made of, which the compiler fills.
@@ -762,8 +765,15 @@ impl ShapeBuilder {
         ]
         self.structure(.GpuShaderForms, "gpu_shader_forms", "ShaderForms", &[], &forms)?
         let forms = self.reference(.Shared, .Item(.GpuShaderForms))?
-        let shader = [self.field("forms", forms)?]
-        self.structure(.GpuComputeShader, "gpu_compute_shader", "ComputeShader", &["R"], &shader)?
+        let words = LangTy.ArrayOf(elem: side, len: .Count(u64.from(FIXED_MAX)))
+        let shader = [self.field("forms", forms)?, self.field("fixed", words)?]
+        self.structure(
+            .GpuComputeShader,
+            "gpu_compute_shader",
+            "ComputeShader",
+            &["R", "F"],
+            &shader,
+        )?
     }
 }
 

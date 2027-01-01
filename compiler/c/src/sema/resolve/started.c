@@ -22,7 +22,7 @@ const char *calls_started(Arena *arena, const Function *f) {
 }
 static bool is_given(Type type) {
     return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP) ||
-           is_lang(type, LI_GPU_GROUP);
+           is_lang(type, LI_GPU_GROUP) || is_lang(type, LI_GPU_FIXED);
 }
 void hold_started(Checker *c, Function *f, const Constant *marker) {
     const Span at = marker->item->at->span;
@@ -54,15 +54,25 @@ void hold_started(Checker *c, Function *f, const Constant *marker) {
     if (!written_arity(f)) {
         tell_start(c, token_of(f->node, R_NAME)->span, root);
     }
+    bool has_fixed = false;
     for (size_t i = 0; i < written_arity(f); ++i) {
         const Type type = f->params[i].type;
+        if (i && is_lang(type, LI_GPU_FIXED)) {
+            if (has_fixed) {
+                tell_start(c, f->params[i].at->span,
+                           "one `Fixed` holds all that is set as the pipeline is made, and this is "
+                           "the second");
+            }
+            has_fixed = true;
+            continue;
+        }
         if (type.kind == UNKNOWN ||
             (i ? is_given(type) : type.kind == STRUCT_TYPE && !is_given(type))) {
             continue;
         }
         tell_start(c, f->params[i].at->span,
                    i ? "nothing gives this parameter: after the root, what a dispatch starts takes "
-                       "a `Thread`, a `Subgroup` or a `Group`"
+                       "a `Thread`, a `Subgroup`, a `Group` or one `Fixed`"
                      : root);
     }
 }

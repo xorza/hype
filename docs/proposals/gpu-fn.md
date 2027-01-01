@@ -218,28 +218,17 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 The inside of batch 1. It leaves with the batch.
 
 - **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
-- **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
+- **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. They are `library/gpu`'s benches now.
 - **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
-- **What is left is the rest of the library**: `Fixed`, with the rows as its benches.
 
-What is left, in this order, each a commit:
-
-1. **`Fixed`**, and how fast it is.
-2. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
-3. **The rows as benches.**
-
-```
-@lang(gpu_fixed)
-export struct Fixed<C> { export value: C }
-export struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: FixedWords }
-impl<R, F: GpuValue> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }
-```
+What is left is a `Group` held in the check as a reference is, so both compilers tell of one that an `if` chooses.
 
 Decided on the way:
 
 - **The traits of the vectors name their number by an associated type**, `type Number`, as the parameter of a trait is not found from its one `impl`.
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
-- **The type of the value is that of its root**, `ComputeShader<BlurRoot>`, whatever is expected of it, so a wrong root is the usual error of two types.
+- **The type of the value is that of its root and of what is to be set**, `ComputeShader<BlurRoot, Quality>`, whatever is expected of it, so a wrong root is the usual error of two types.
+- **What is set is 16 numbers at most**, as words within the value, so it holds no memory of the heap and a pipeline is given one value. Each is a `u32`, an `i32`, an `f32` or a `bool`, which both drivers take.
 - **A dispatch starts a function of a module alone**, as the name of a type's function is no value.
 - **A `comptime` value that comes to a shader is an error**, as its words are not there yet, and zeros in their place would be a quiet wrong answer.
 - **The C compiler checks such a value and builds none**: a build that reaches one says so. What it builds is `hype`, which has none.

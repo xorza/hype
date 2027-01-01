@@ -15,36 +15,58 @@ main.Compute() -> Compute
 main.Compute() -> Compute
   Struct: Compute
     group: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32
+main.Compute() -> Compute
+  Struct: Compute
+    group: Array: Array<u32, 3>
       Literal 8: u32
       Literal 1: u32
       Literal 1: u32
-main.made() -> ComputeShader<Of<T>>
-  Block: ComputeShader<Of<T>>
-    value: Shader sized<T, 4>: ComputeShader<Of<T>>
+main.made() -> ComputeShader<Of<T>, ()>
+  Block: ComputeShader<Of<T>, ()>
+    value: Shader sized<T, 4>: ComputeShader<Of<T>, ()>
 main.main() -> ()
   Block: ()
-    Let bound: ComputeShader<Root>
-      Shader plain: ComputeShader<Root>
+    Let bound: ComputeShader<Root, ()>
+      Shader plain: ComputeShader<Root, ()>
     Call take<Root>: ()
-      Binding bound: ComputeShader<Root>
+      Binding bound: ComputeShader<Root, ()>
     Call take<Root>: ()
-      Shader plain: ComputeShader<Root>
+      Shader plain: ComputeShader<Root, ()>
     Call take<Of<f32>>: ()
-      Shader sized<f32, 33>: ComputeShader<Of<f32>>
+      Shader sized<f32, 33>: ComputeShader<Of<f32>, ()>
     Call take<Of<i32>>: ()
-      Call made<i32>: ComputeShader<Of<i32>>
-    Let stated: ComputeShader<Of<u32>>
-      Shader sized<u32, 2>: ComputeShader<Of<u32>>
+      Call made<i32>: ComputeShader<Of<i32>, ()>
+    Let stated: ComputeShader<Of<u32>, ()>
+      Shader sized<u32, 2>: ComputeShader<Of<u32>, ()>
     Call take<Of<u32>>: ()
-      Binding stated: ComputeShader<Of<u32>>
+      Binding stated: ComputeShader<Of<u32>, ()>
     Call take<Root>: ()
-      Shader offered<5>: ComputeShader<Root>
+      Shader offered<5>: ComputeShader<Root, ()>
+    Let unset: ComputeShader<Root, Of<bool>>
+      Shader set<bool>: ComputeShader<Root, Of<bool>>
+    Let of_u32: ComputeShader<Root, Of<u32>>
+      Shader set<u32>: ComputeShader<Root, Of<u32>>
+    Call take<Root>: ()
+      Struct: ComputeShader<Root, ()>
+        forms: Field forms: &ShaderForms
+          Binding of_u32: ComputeShader<Root, Of<u32>>
+        fixed: Field fixed: Array<u32, 16>
+          Binding of_u32: ComputeShader<Root, Of<u32>>
     Let forms: &ShaderForms
       Field forms: &ShaderForms
-        Shader sized<u32, 3>: ComputeShader<Of<u32>>
+        Shader sized<u32, 3>: ComputeShader<Of<u32>, ()>
 main.plain(root: Root) -> ()
   Block: ()
+main.set(root: Root, quality: Fixed<Of<T>>) -> ()
+  Block: ()
+    Let now: T
+      Field value: T
+        Field value: Of<T>
+          Binding quality: Fixed<Of<T>>
 main.sized(root: Of<T>) -> ()
   Block: ()
-main.take(shader: ComputeShader<R>) -> ()
+main.take(shader: ComputeShader<R, ()>) -> ()
   Block: ()

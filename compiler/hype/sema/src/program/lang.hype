@@ -120,6 +120,7 @@ export enum LangItem {
     GpuGroup,
     GpuThread,
     GpuSubgroup,
+    GpuFixed,
     GpuCompute,
     GpuShaderForms,
     GpuComputeShader,

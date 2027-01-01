@@ -19,7 +19,7 @@ impl<R: GpuValue> ComputePipeline<R> {
     ) -> Result<ComputePipeline<R>, GpuError> from device {
         device.expect()?
         let handle = unsafe {
-            device.driver.new_compute_pipeline(Shader(forms: shader.forms))
+            device.driver.new_compute_pipeline(Shader(forms: shader.forms, fixed: shader.fixed))
         } catch error {
             device.forget()
             fail error

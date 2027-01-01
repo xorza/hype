@@ -177,6 +177,18 @@ void into(Lowering *l, const Expr *expr, size_t dest) {
                                     .dest = dest,
                                     .field = forms.field,
                                     .data.function = expr->value.callee});
+        // What is set of it is so later.
+        const Operand fixed = project(l->b.storage, (Operand){.type = expr->type, .slot = dest},
+                                      &record_of(expr->type)->members[1]);
+        Operand *zero = NEW(l->b.storage, Operand, 1);
+        *zero = number_operand(primitive("u32"), 0);
+        emit_value(l, (Instruction){.kind = REPEAT_VALUE,
+                                    .at = expr,
+                                    .type = fixed.type,
+                                    .dest = dest,
+                                    .field = fixed.field,
+                                    .args = zero,
+                                    .arg_count = 1});
         break;
     }
     case CALL_FN:

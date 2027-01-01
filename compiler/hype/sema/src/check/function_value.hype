@@ -10,7 +10,7 @@ use check.expect.{Expect, StatedArgs}
 use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
-use check.started.compute_mark
+use check.started.{compute_mark, fixed_of}
 use check.traits.oblige
 use collections.id.Run
 use hir.{Expr, ExprId, is_misread}
@@ -174,7 +174,8 @@ local fn function_value(
     return closure_value(checker, node, taken, frame.move(), params, root)?
 }
 
-/// The function `def`, which a dispatch starts, named where a value is: what a pipeline is made of, of the type of its root.
+/// The function `def`, which a dispatch starts, named where a value is: what a pipeline is made of, of the types of its root and
+/// of what it is to have set, `()` where that is nothing.
 fn shader_value(
     checker: &mut Checker,
     def: DefId,
@@ -190,6 +191,7 @@ fn shader_value(
         return checker.error_expr(node)?
     }
     let root = params[0]
+    let fixed = fixed_of(checker.names.program, params)
     let generics = or_reported(item_args(checker, def, written, node))? catch _ {
         return checker.error_expr(node)?
     }
@@ -202,7 +204,11 @@ fn shader_value(
     }
     oblige(checker, def, generics, node)?
     let root = declared(checker, root, generics)?
-    let args = checker.names.program.types.args.intern(&[.Ty(root)])?
+    let fixed = match fixed {
+        Some(fixed) => declared(checker, fixed, generics)?,
+        None => checker.names.intern(.Unit)?,
+    }
+    let args = checker.names.program.types.args.intern(&[.Ty(root), .Ty(fixed)])?
     let ty = checker.names.intern(.Adt(def: shader, args:))?
     return checker.push(.Shader(def:, generics:), ty, node)?
 }

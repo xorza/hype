@@ -1,0 +1,375 @@
+//! What a shader costs, by what the rules of a `gpu fn` and the library were [measured](../../../docs/research/2027-01-01-gpu-fn-measured.md) with.
+
+use buffer.{Buffer, BufferOptions}
+use commands.Commands
+use compute_pipeline.ComputePipeline
+use compute_shader.{Compute, ComputeShader}
+use data.{Address, GpuData}
+use device.Device
+use fixed.{Fixed, GpuFixed}
+use gpu.Gpu
+use gpu_atomic.GpuAtomic
+use gpu_error.GpuError
+use gpu_matrix.GpuMat4
+use gpu_number.{GpuFloat, GpuSigned}
+use gpu_vector.GpuVector
+use group.Group
+use linear.mat4.Mat4
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+use read.Read
+use std.bench.Bench
+use subgroup.Subgroup
+use thread.Thread
+
+/// Threads of a shader that computes, and of one that reads much.
+comptime FEW = 4096_u32
+comptime MANY = 65_535_u32
+/// What each thread of the most reads eight of.
+comptime NUMBERS = 33_554_432_usize
+
+@derive(Copy, GpuFixed)
+struct Curve { kind: u32, a: f32, b: f32, c: f32 }
+
+@derive(Copy, GpuData)
+struct Floats { from: Read<f32>, to: Address<f32>, kind: u32, a: f32, b: f32, c: f32 }
+
+@derive(Copy, GpuData)
+struct Written { from: Address<f32>, to: Address<f32> }
+
+@derive(Copy, GpuData)
+struct Counted { from: Read<u32>, to: Address<GpuAtomic<u32>> }
+
+@derive(Copy, GpuData)
+struct Chain { from: Read<u32>, to: Address<u32> }
+
+@derive(Copy, GpuData)
+struct Thing { at: Vec3, mass: f32, by: Vec3, size: f32, color: Vec4, more: Vec4 }
+
+@derive(Copy, GpuData)
+struct Things { from: Read<Thing>, to: Address<f32>, count: u32, rest: u32 }
+
+@derive(Copy, GpuData)
+struct Filled { ints: Address<u32>, floats: Address<f32> }
+
+/// Numbers that follow no order, and floats from a half to 1.
+@Compute(group: [64, 1, 1])
+gpu fn fill(root: Filled, thread: Thread) {
+    for part in 0_u32..8 {
+        let at = thread.at[0] * 8 + part
+        let mixed = (at * 747_796_405 + 2_891_336_453) ^ at >> 7
+        root.ints[at] = mixed >> 8
+        root.floats[at] = 0.5 + f32.from(mixed >> 9) * 0.000000059604644775390625
+    }
+}
+
+gpu fn turn(root: Floats) -> Mat4 {
+    Mat4.of_columns(
+        [
+            Vec4(x: 0.8, y: 0.5, z: root.b * 0.1, w: 0.0),
+            Vec4(x: -0.5, y: 0.8, z: 0.02, w: 0.0),
+            Vec4(x: 0.03, y: -0.02, z: 0.9, w: 0.0),
+            Vec4(x: root.c, y: 0.02, z: root.a, w: 1.0),
+        ],
+    )
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn matrix(root: Floats, thread: Thread) {
+    let at = thread.at[0]
+    let s = f32.from(at) * 0.001
+    mut v = Vec4(x: s, y: s + 1.0, z: s + 2.0, w: 1.0)
+    let m = turn(root)
+    for _ in 0_u32..1200 {
+        v = m * v
+    }
+    root.to[at] = v.x + v.y + v.z + v.w
+}
+
+gpu fn color(x: f32) -> f32 {
+    x * (x * 2.51 + 0.03) / (x * (x * 2.43 + 0.59) + 0.14)
+}
+
+gpu fn color_half(x: f16) -> f16 {
+    x * (x * 2.51 + 0.03) / (x * (x * 2.43 + 0.59) + 0.14)
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn colors(root: Floats, thread: Thread) {
+    let at = thread.at[0]
+    mut c = Vec3(x: f32.from(at & 255) * 0.004, y: 0.5, z: 0.25)
+    for _ in 0_u32..800 {
+        c = Vec3(x: color(c.x) + 0.01, y: color(c.y) + 0.02, z: color(c.z) + 0.03)
+    }
+    root.to[at] = c.x + c.y + c.z
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn colors_half(root: Floats, thread: Thread) {
+    let at = thread.at[0]
+    mut c = Vec3<f16>(x: f16.from(at & 255) * 0.004, y: 0.5, z: 0.25)
+    for _ in 0_u32..800 {
+        c = Vec3(x: color_half(c.x) + 0.01, y: color_half(c.y) + 0.02, z: color_half(c.z) + 0.03)
+    }
+    root.to[at] = f32.from(c.x + c.y + c.z)
+}
+
+gpu fn curve(x: f32, by: Curve) -> f32 {
+    match by.kind {
+        0 => x * by.a + by.b,
+        1 => (x * by.a).sin() * by.b + by.c,
+        2 => (x * by.a + by.b).abs().sqrt() * by.c,
+        _ => x / (1.0 + (x * by.a).abs()) * by.b + by.c,
+    }
+}
+
+gpu fn curves(root: Floats, thread: Thread, by: Curve) {
+    let at = thread.at[0]
+    mut x = f32.from(at) * 0.001
+    for _ in 0_u32..400 {
+        x = curve(x, by) + curve(x * 0.5, by)
+    }
+    root.to[at] = x
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn curves_of_root(root: Floats, thread: Thread) {
+    curves(root, thread, Curve(kind: root.kind, a: root.a, b: root.b, c: root.c))
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn curves_stated(root: Floats, thread: Thread) {
+    curves(root, thread, Curve(kind: 2, a: 0.5, b: 0.25, c: 1.5))
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn curves_fixed(root: Floats, thread: Thread, by: Fixed<Curve>) {
+    curves(root, thread, by.value)
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn mean_own(root: Floats, thread: Thread) {
+    let at = thread.at[0]
+    mut sum = 0.0_f32
+    for tap in 0_u32..129 {
+        sum += root.from[at + tap]
+    }
+    root.to[at] = sum / 129.0
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn mean_group(root: Floats, thread: Thread, held: Group<f32, 192>) {
+    let at = thread.in_group[0]
+    let start = thread.group[0] * 64
+    for part in 0_u32..3 {
+        held[part * 64 + at] = root.from[start + part * 64 + at]
+    }
+    thread.wait()
+    mut sum = 0.0_f32
+    for tap in 0_u32..129 {
+        sum += held[at + tap]
+    }
+    root.to[start + at] = sum / 129.0
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn sum_each(root: Counted, thread: Thread) {
+    for nth in 0_u32..8 {
+        root.to[0].add(root.from[thread.at[0] * 8 + nth]).drop()
+    }
+}
+
+gpu fn eight(root: Counted, thread: Thread) -> u32 {
+    mut sum = 0_u32
+    for nth in 0_u32..8 {
+        sum += root.from[thread.at[0] * 8 + nth]
+    }
+    sum
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn sum_group(root: Counted, thread: Thread, total: Group<GpuAtomic<u32>, 1>) {
+    if thread.nth_in_group == 0 {
+        total[0].store(0)
+    }
+    thread.wait()
+    total[0].add(eight(root, thread)).drop()
+    thread.wait()
+    if thread.nth_in_group == 0 {
+        root.to[0].add(total[0].load()).drop()
+    }
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn sum_subgroup(root: Counted, thread: Thread, subgroup: Subgroup) {
+    let all = subgroup.sum(eight(root, thread))
+    if subgroup.is_first() {
+        root.to[0].add(all).drop()
+    }
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn reads_written(root: Written, thread: Thread) {
+    let at = thread.at[0]
+    mut x = 1.0_f32
+    for _ in 0_u32..200 {
+        x = x * root.from[at] + root.from[at + 1]
+        root.to[at] = x
+    }
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn reads_alone(root: Floats, thread: Thread) {
+    let at = thread.at[0]
+    mut x = 1.0_f32
+    for _ in 0_u32..200 {
+        x = x * root.from[at] + root.from[at + 1]
+        root.to[at] = x
+    }
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn things(root: Things, thread: Thread) {
+    let at = thread.at[0]
+    mut sum = 0.0_f32
+    for nth in 0_u32..16 {
+        let thing = root.from[(at * 7 + nth * 4099) % root.count]
+        sum += thing.at.dot(thing.by) * thing.mass + thing.size + thing.color.dot(thing.more)
+    }
+    root.to[at] = sum
+}
+
+@Compute(group: [64, 1, 1])
+gpu fn chain(root: Chain, thread: Thread) {
+    mut at = thread.at[0]
+    for nth in 0_u32..600 {
+        at = root.from[(at + nth) & 4095] ^ nth
+    }
+    root.to[thread.at[0]] = at
+}
+
+/// Times `groups` groups of `shader`, from their submission until they are done.
+fn time<R: GpuData + Copy>{Gpu}(
+    heap: Heap,
+    bench: Bench,
+    shader: ComputeShader<R>,
+    groups: u32,
+    root: &fn(Address<u32>, Address<f32>, Address<f32>) -> R,
+) -> Result<(), GpuError> {
+    let device = Gpu.open(heap)?
+    defer device.move().close()
+    time_on(&device, bench.move(), shader, groups, root)?
+}
+
+fn time_on<R: GpuData + Copy>{Gpu}(
+    device: &Device,
+    bench: Bench,
+    shader: ComputeShader<R>,
+    groups: u32,
+    root: &fn(Address<u32>, Address<f32>, Address<f32>) -> R,
+) -> Result<(), GpuError> {
+    let ints: Buffer<u32> = Buffer.new(device, BufferOptions(label: "ints", len: NUMBERS))?
+    let floats: Buffer<f32> = Buffer.new(device, BufferOptions(label: "floats", len: NUMBERS))?
+    let to: Buffer<f32> = Buffer.new(device, BufferOptions(label: "to", len: NUMBERS / 8))?
+    let filling = ComputePipeline.new(device, fill)?
+    let filled = Filled(ints: ints.address(), floats: floats.address())
+    run(device, &filling, &filled, MANY)?
+    let pipeline = ComputePipeline.new(device, shader)?
+    let root = root(ints.address(), floats.address(), to.address())
+    bench.move().run(|| run(device, &pipeline, &root, groups) catch error {
+        panic("the GPU: ${error}")
+    })?
+}
+
+fn run<R: GpuData + Copy>{Gpu}(
+    device: &Device,
+    pipeline: &ComputePipeline<R>,
+    root: &R,
+    groups: u32,
+) -> Result<(), GpuError> {
+    mut commands = Commands.new(device)?
+    commands.dispatch(pipeline, root, [groups, 1, 1])
+    Gpu.submit(commands.move())?
+    Gpu.wait(device)?
+}
+
+fn floats(_ints: Address<u32>, from: Address<f32>, to: Address<f32>) -> Floats {
+    Floats(from: from.read_only(), to:, kind: 2, a: 0.5, b: 0.25, c: 1.5)
+}
+
+fn counted(from: Address<u32>, _floats: Address<f32>, to: Address<f32>) -> Counted {
+    Counted(from: from.read_only(), to: Address(number: to.number))
+}
+
+bench "a matrix times a vector, 1200 rounds" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), matrix, FEW, floats)?
+}
+
+bench "a curve for colors, 800 rounds" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), colors, FEW, floats)?
+}
+
+bench "the same by `f16`" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), colors_half, FEW, floats)?
+}
+
+bench "a curve whose kind the root has, 400 rounds" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), curves_of_root, FEW, floats)?
+}
+
+bench "the same, whose kind stands in the code" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), curves_stated, FEW, floats)?
+}
+
+bench "the same, whose kind is `Fixed`" fn{Gpu}(heap: Heap, bench: Bench) {
+    let by = Curve(kind: 2, a: 0.5, b: 0.25, c: 1.5)
+    time(heap, bench.move(), curves_fixed.fixed(by), FEW, floats)?
+}
+
+bench "a mean of 129 numbers, each reads its own" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), mean_own, MANY, floats)?
+}
+
+bench "the same, a group reads them once" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), mean_group, MANY, floats)?
+}
+
+bench "a sum of all, an atomic each" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), sum_each, MANY, counted)?
+}
+
+bench "the same, by the group" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), sum_group, MANY, counted)?
+}
+
+bench "the same, by the subgroup" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), sum_subgroup, MANY, counted)?
+}
+
+bench "two reads and a write, 200 rounds" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), reads_written, FEW, |_ints, from, to| Written(from:, to:))?
+}
+
+bench "the same, by a `Read`" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(heap, bench.move(), reads_alone, FEW, floats)?
+}
+
+bench "sixteen structs of 64 bytes" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(
+        heap,
+        bench.move(),
+        things,
+        FEW,
+        |_ints, from, to| Things(from: Read(number: from.number), to:, count: 65536, rest: 0),
+    )?
+}
+
+bench "an index from an index, 600 rounds" fn{Gpu}(heap: Heap, bench: Bench) {
+    time(
+        heap,
+        bench.move(),
+        chain,
+        FEW,
+        |from, _floats, to| Chain(from: from.read_only(), to: Address(number: to.number)),
+    )?
+}

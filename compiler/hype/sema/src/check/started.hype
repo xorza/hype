@@ -5,6 +5,7 @@ use check.comptime_value.comptime_of
 use program.Program
 use program.def.DefId
 use program.error.gpu_error.Starting
+use program.gpu.gpu_ty
 use program.lang.LangItem
 use program.member_key.NodeKey
 use program.reported.{Stopped, or_reported}
@@ -85,6 +86,7 @@ pub fn hold_started(
         let at = checker.names.at_token(name)
         checker.names.error(.Gpu(.Starts(why: .Root, at:)))?.drop()
     }
+    mut has_fixed = false
     for nth in 0..params.len() {
         let .Param(name:, ..) = checker.names.node(checker.names.nth(params, nth)) else {
             panic("a tree with no error holds whole parameters")
@@ -95,7 +97,9 @@ pub fn hold_started(
         if ty == checker.error {
             continue
         }
-        let is_given = lang_of(program, ty) is Some(.GpuThread | .GpuSubgroup | .GpuGroup)
+        let is_fixed = lang_of(program, ty) == Some(.GpuFixed)
+        let is_given = is_fixed ||
+            lang_of(program, ty) is Some(.GpuThread | .GpuSubgroup | .GpuGroup)
         let is_struct = program.types[ty] is .Adt(def:, ..) && program.defs[def].kind == .Struct
         let why = if nth == 0 {
             if is_struct && !is_given {
@@ -103,14 +107,29 @@ pub fn hold_started(
             }
             Starting.Root
         } else {
-            if is_given {
-                continue
+            if is_fixed && has_fixed {
+                Starting.Fixed
+            } else {
+                if is_given {
+                    has_fixed = has_fixed || is_fixed
+                    continue
+                }
+                Starting.Given
             }
-            Starting.Given
         }
         let at = checker.names.at_token(name)
         checker.names.error(.Gpu(.Starts(why:, at:)))?.drop()
     }
+}
+
+/// The type `C` of the `Fixed<C>` among the types `params` of what a dispatch starts.
+pub fn fixed_of(program: &Program, params: &[TyId]) -> Option<TyId> {
+    for ty in params {
+        if gpu_ty(program, *ty) is Some(.Fixed(of)) {
+            return Some(of)
+        }
+    }
+    return None
 }
 
 /// Reports each call of a function that a dispatch starts.

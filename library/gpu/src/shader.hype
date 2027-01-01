@@ -20,13 +20,17 @@ export struct ShaderForms {
 
 /// A program of the GPU.
 @derive(Copy)
-export struct Shader { pub forms: &ShaderForms }
+export struct Shader {
+    pub forms: &ShaderForms,
+    /// What the driver puts in for the constants that it is compiled with, by their numbers.
+    pub fixed: Array<u32, 16>,
+}
 
 impl Shader {
     /// The driver checks none of it: the caller answers for that each form is valid, that they do the same, that it is of the
     /// stage it is used for, and that it takes no more than its draw or dispatch gives it.
     export unsafe fn new(forms: &ShaderForms) -> Shader {
-        Shader(forms:)
+        Shader(forms:, fixed: Array.filled(0))
     }
 
     pub fn spirv(self: Self) -> &[u32] {

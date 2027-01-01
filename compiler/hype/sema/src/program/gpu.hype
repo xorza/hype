@@ -18,6 +18,9 @@ pub enum Lacking {
     Destroyed,
 }
 
+/// How many numbers are set as a pipeline is made.
+export comptime FIXED_MAX = 16_u32
+
 /// A type of which a GPU has a form of its own.
 @derive(Copy, Eq, Hash)
 export enum GpuTy {
@@ -31,6 +34,8 @@ export enum GpuTy {
     Thread,
     /// Which threads run as one: how many, and the number of the one that runs.
     Subgroup,
+    /// What is set as the pipeline is made.
+    Fixed(of: TyId),
 }
 
 /// What `ty` is of these, where it is one.
@@ -47,6 +52,7 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
         },
         .GpuThread => .Thread,
         .GpuSubgroup => .Subgroup,
+        .GpuFixed => .Fixed(ty_of(args[0])),
         _ => return None,
     })
 }

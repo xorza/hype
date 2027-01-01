@@ -14,6 +14,9 @@ struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, in_group: Array<u32, 3>
 @lang(gpu_subgroup)
 @derive(Copy)
 struct Subgroup { size: u32, nth: u32 }
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
 
@@ -25,6 +28,8 @@ comptime SIDE = 8_u32
 
 @Compute(group: [SIDE, SIDE * 2, 1])
 gpu fn right(root: Root, thread: Thread, subgroup: Subgroup, held: Group<u32, 64>, more: Group<Root, 2>) { }
+@Compute(group: [1, 1, 1])
+gpu fn set(root: Root, quality: Fixed<Of<bool>>, thread: Thread) { }
 @Compute(group: [1, 1, 1])
 gpu fn alone(root: Of<u32>) { }
 @Compute(group: [1, 1, 1])
@@ -65,6 +70,10 @@ gpu fn by_group(held: Group<u32, 4>) { }
 // After it stands what the GPU gives, and nothing takes a result.
 @Compute(group: [1, 1, 1])
 gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn twice_set(root: Root, one: Fixed<Root>, thread: Thread, two: Fixed<Of<u32>>, three: Fixed<Root>) { }
+@Compute(group: [1, 1, 1])
+gpu fn by_fixed(quality: Fixed<Root>, root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn gives(root: Root) -> u32 { root.count }
 

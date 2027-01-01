@@ -26,4 +26,14 @@ The bits of the results are the same, but in the color curve of `f16` and in the
 
 - **The order of a matrix's sum is worth 12%.** From the first column to the last it took 6.35, in GLSL written out so as well: the last column is the one that is often multiplied by a constant 1, and a driver that starts with it has one operation less. GLSL's `m * v` starts with it.
 - **GLSL's `precise` with `m * v` took 5.80**, as this driver fuses within that one instruction whatever is said of it. Written out, both languages take 7.93.
-- **What was not taken again**: numbers given as the pipeline is made, which the library does not have yet, and the rows that led to no form of the language, as `restrict` and an index of 64 bits.
+- **What was not taken again**: the rows that led to no form of the language, as `restrict` and an index of 64 bits.
+
+## What is set as the pipeline is made
+
+Taken later on the same day, by the benches of `hype.gpu` on the same GPU, which time a submission and its end as the library's user sees them. The three rows differ only in where the kind of the curve and its three numbers stand.
+
+| Where they stand | ms |
+|---|---|
+| In the root | 5.03 |
+| In a `Fixed`, a specialization constant each | 1.49 |
+| In the code | 1.47 |

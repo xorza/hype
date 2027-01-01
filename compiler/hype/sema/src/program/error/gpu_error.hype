@@ -56,6 +56,8 @@ pub enum Starting {
     Root,
     /// Another parameter, which nothing gives.
     Given,
+    /// A second `Fixed`.
+    Fixed,
 }
 
 impl GpuError {
@@ -127,7 +129,9 @@ impl GpuError {
                     .Root =>
                         "the first parameter of what a dispatch starts is the root: a struct, by value",
                     .Given =>
-                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`",
+                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`",
+                    .Fixed =>
+                        "one `Fixed` holds all that is set as the pipeline is made, and this is the second",
                 })?,
                 location: at,
             ),

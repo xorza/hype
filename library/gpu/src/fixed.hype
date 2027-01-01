@@ -1,0 +1,68 @@
+//! What a program sets of a shader as its pipeline is made.
+
+use core.float.f32_bits
+
+/// How many numbers that is at most.
+comptime FIXED_MAX = 16_usize
+
+/// Values of a `C` that the driver compiles the shader with, so what hangs on them costs nothing as it runs: a parameter of what a
+/// dispatch starts, given by [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed). What decides how many threads a group has or how long
+/// an array is, is a value parameter of the function instead.
+@lang(gpu_fixed)
+@derive(Copy)
+export struct Fixed<C: GpuFixed> { export value: C }
+
+/// A struct of up to 16 fields, each a `u32`, an `i32`, an `f32` or a `bool`, which `@derive(Copy, GpuFixed)` gives it.
+export trait GpuFixed: Copy {
+    /// Its fields in order, each as a driver takes it, and 0 after the last.
+    fn words(self: &Self) -> Array<u32, FIXED_MAX> {
+        comptime _ = assert(Self.fields.len() <= FIXED_MAX)
+        mut words: Array<u32, FIXED_MAX> = Array.filled(0)
+        mut at = 0_usize
+        comptime for f in Self.fields {
+            words[at] = self.field<f.name>().word()
+            at += 1
+        }
+        words
+    }
+}
+
+/// A value that a driver puts into a shader.
+@sealed
+export trait FixedValue: Copy {
+    fn word(self: Self) -> u32
+}
+
+impl FixedValue for u32 {
+    fn word(self: Self) -> u32 {
+        self
+    }
+}
+
+impl FixedValue for i32 {
+    fn word(self: Self) -> u32 {
+        u32.wrapping_from(self)
+    }
+}
+
+impl FixedValue for f32 {
+    fn word(self: Self) -> u32 {
+        f32_bits(self)
+    }
+}
+
+impl FixedValue for bool {
+    fn word(self: Self) -> u32 {
+        if self { 1 } else { 0 }
+    }
+}
+
+@when(test)
+@derive(Copy, GpuFixed)
+struct Each { count: u32, by: i32, scale: f32, is_on: bool, is_off: bool }
+
+test "what is set goes to the driver a word a field" fn() {
+    let words = Each(count: 7, by: -2, scale: 1.0, is_on: true, is_off: false).words()
+    let want = [7_u32, 0xffff_fffe, 0x3f80_0000, 1, 0, 0]
+    assert(&words[..6] == want.as_slice())
+}
