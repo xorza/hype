@@ -45,4 +45,3 @@ Later:
 
 drop() like move - once in chain and make drops explicit?
 - linter or build dryrun - authoritative
-export struct Mesh<V> { private: () } - whats that empty private
