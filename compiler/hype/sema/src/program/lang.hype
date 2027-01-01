@@ -105,6 +105,15 @@ export enum LangItem {
     Integer,
     Float,
     Simd,
+    GpuAdd,
+    GpuSub,
+    GpuMul,
+    GpuDiv,
+    GpuNeg,
+    GpuAddAssign,
+    GpuSubAssign,
+    GpuMulAssign,
+    GpuDivAssign,
 }
 
 /// What a backend calls though no body does: as a program starts, as one panics, where a check fails whose line

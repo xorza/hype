@@ -10,7 +10,7 @@ use check.generic_args.{declared, forget_ty}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, indices_of, place}
 use check.resolved.resolved
-use check.traits.oblige
+use check.traits.{number_owner, oblige}
 use hir.{Expr, ExprId}
 use program.def.DefId
 use program.error.lang_error.LangUse
@@ -51,7 +51,7 @@ local fn binary_trait(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let left_ty = checker.ty(left)?
-    let def = or_reported(operator_method(checker, .Binary(op), node))?
+    let def = or_reported(operator_method(checker, .Binary(op), left_ty, node))?
     let def = def catch _ {
         place(checker, rhs, .Anything)?.drop()
         return checker.error_expr(node)?
@@ -89,7 +89,8 @@ local fn mixed_operator(
             !(checker.kind(left) is .Int(..) | .Float(..)) {
         return None
     }
-    let OperatorMethod(item:, name: method) = (operator.method() else { return None })
+    let called = called_on(checker, operator, right)?
+    let OperatorMethod(item:, name: method) = (called else { return None })
     let function = lang_function(checker, item, method) else { return None }
     let program = &mut *checker.names.program
     let def = program.lang.get(item) else { return None }
@@ -131,10 +132,10 @@ local fn unary_trait(
     value: ExprId,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
-    let def = or_reported(operator_method(checker, operator, node))? catch _ {
+    let ty = checker.ty(value)?
+    let def = or_reported(operator_method(checker, operator, ty, node))? catch _ {
         return checker.error_expr(node)?
     }
-    let ty = checker.ty(value)?
     let operand = given(checker, value, .Ty(ty), .TwoPhase)?
     return lang_call(checker, def, &[.Ty(ty)], &[operand], node)?
 }
@@ -150,7 +151,7 @@ local fn assign_trait(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let ty = checker.ty(target)?
-    let def = or_reported(operator_method(checker, .Assign(op), node))?
+    let def = or_reported(operator_method(checker, .Assign(op), ty, node))?
     let def = def catch _ {
         place(checker, rhs, .Anything)?.drop()
         return checker.error_expr(node)?
@@ -425,13 +426,29 @@ local fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option<
     return program.members.item(trait_def, symbol)
 }
 
-/// The function of a lang trait that an operator at `node` calls for `operator`.
+/// What `operator` calls where a type of the program, `ty`, is its operand: in a `gpu fn` the function of the
+/// GPU's trait, but for a parameter that a bound holds to a number, which has the GPU's own operator.
+local fn called_on(
+    checker: &mut Checker,
+    operator: LangOperator,
+    ty: TyId,
+) -> Result<Option<OperatorMethod>, OutOfMemory> from static {
+    if checker.is_on_gpu() &&
+            operator.gpu_method() is Some(method) &&
+            number_owner(checker, ty)? is None {
+        return Some(method)
+    }
+    return operator.method()
+}
+
+/// The function of a lang trait that an operator at `node` calls for `operator` on a value of `ty`.
 fn operator_method(
     checker: &mut Checker,
     operator: LangOperator,
+    ty: TyId,
     node: NodeId,
 ) -> Result<DefId, Stopped> {
-    let OperatorMethod(item:, name: method) = (operator.method() else {
+    let OperatorMethod(item:, name: method) = (called_on(checker, operator, ty)? else {
         panic("each operator that is written has a trait")
     })
     return lang_method(checker, item, method, .Operator, node)?

@@ -1,0 +1,144 @@
+main.<Pair<T> as GpuAdd<Pair<T>>>.add(self: Pair<T>, b: Pair<T>) -> Pair<T>
+  Block: Pair<T>
+    value: Struct: Pair<T>
+      x: Call Add.add<T, T>: T
+        Field x: T
+          Binding self: Pair<T>
+        Field x: T
+          Binding b: Pair<T>
+      y: Call Add.add<T, T>: T
+        Field y: T
+          Binding self: Pair<T>
+        Field y: T
+          Binding b: Pair<T>
+main.<Pair<T> as GpuAddAssign<Pair<T>>>.add_assign(self: &mut Pair<T>, b: Pair<T>) -> ()
+  Block: ()
+    Call AddAssign.add_assign<T, T>: ()
+      Ref mut: &mut T
+        Field x: T
+          Deref: Pair<T>
+            Binding self: &mut Pair<T>
+      Field x: T
+        Binding b: Pair<T>
+    value: Call AddAssign.add_assign<T, T>: ()
+      Ref mut: &mut T
+        Field y: T
+          Deref: Pair<T>
+            Binding self: &mut Pair<T>
+      Field y: T
+        Binding b: Pair<T>
+main.<Pair<T> as GpuMul<Pair<T>>>.mul(self: Pair<T>, b: Pair<T>) -> T
+  Block: T
+    value: Call Add.add<T, T>: T
+      Call Mul.mul<T, T>: T
+        Field x: T
+          Binding self: Pair<T>
+        Field x: T
+          Binding b: Pair<T>
+      Call Mul.mul<T, T>: T
+        Field y: T
+          Binding self: Pair<T>
+        Field y: T
+          Binding b: Pair<T>
+main.<Pair<T> as GpuMul<T>>.mul(self: Pair<T>, by: T) -> Pair<T>
+  Block: Pair<T>
+    value: Struct: Pair<T>
+      x: Call Mul.mul<T, T>: T
+        Field x: T
+          Binding self: Pair<T>
+        Binding by: T
+      y: Call Mul.mul<T, T>: T
+        Field y: T
+          Binding self: Pair<T>
+        Binding by: T
+main.<Pair<T> as GpuNeg>.neg(self: Pair<T>) -> Pair<T>
+  Block: Pair<T>
+    value: Struct: Pair<T>
+      x: Call Neg.neg<T>: T
+        Field x: T
+          Binding self: Pair<T>
+      y: Call Neg.neg<T>: T
+        Field y: T
+          Binding self: Pair<T>
+main.<Pair<f32> as Add<Pair<f32>>>.add(self: Pair<f32>, b: Pair<f32>) -> Pair<f32>
+  Block: Pair<f32>
+    value: Struct: Pair<f32>
+      x: Add: f32
+        Field x: f32
+          Binding self: Pair<f32>
+        Field x: f32
+          Binding b: Pair<f32>
+      y: Add: f32
+        Field y: f32
+          Binding self: Pair<f32>
+        Field y: f32
+          Binding b: Pair<f32>
+main.<f32 as GpuMul<Pair<f32>>>.mul(self: f32, b: Pair<f32>) -> Pair<f32>
+  Block: Pair<f32>
+    value: Call GpuMul.mul<Pair<f32>, f32>: Pair<f32>
+      Binding b: Pair<f32>
+      Binding self: f32
+main.called(a: Pair<f32>) -> Pair<f32>
+  Block: Pair<f32>
+    value: Call GpuAdd.add<Pair<f32>, Pair<f32>>: Pair<f32>
+      Binding a: Pair<f32>
+      Binding a: Pair<f32>
+main.each(a: Pair<f32>, b: Pair<f32>) -> f32
+  Block: f32
+    Let mut sum: Pair<f32>
+      Call GpuAdd.add<Pair<f32>, Pair<f32>>: Pair<f32>
+        Binding a: Pair<f32>
+        Binding b: Pair<f32>
+    Call GpuAddAssign.add_assign<Pair<f32>, Pair<f32>>: ()
+      Ref mut: &mut Pair<f32>
+        Binding sum: Pair<f32>
+      Call GpuNeg.neg<Pair<f32>>: Pair<f32>
+        Binding a: Pair<f32>
+    Let scaled: Pair<f32>
+      Call GpuMul.mul<f32, Pair<f32>>: Pair<f32>
+        Literal 2.0: f32
+        Call GpuMul.mul<Pair<f32>, f32>: Pair<f32>
+          Binding sum: Pair<f32>
+          Literal 0.5: f32
+    value: Call GpuMul.mul<Pair<f32>, Pair<f32>>: f32
+      Binding scaled: Pair<f32>
+      Binding b: Pair<f32>
+main.main() -> ()
+  Block: ()
+    Let sum: Pair<f32>
+      Call Add.add<Pair<f32>, Pair<f32>>: Pair<f32>
+        Struct: Pair<f32>
+          x: Literal 1.0: f32
+          y: Literal 2.0: f32
+        Struct: Pair<f32>
+          x: Literal 3.0: f32
+          y: Literal 4.0: f32
+    Call assert: ()
+      Eq: bool
+        Field x: f32
+          Binding sum: Pair<f32>
+        Literal 4.0: f32
+    value: Call assert: ()
+      Eq: bool
+        Field y: f32
+          Call Add.add<Pair<f32>, Pair<f32>>: Pair<f32>
+            Binding sum: Pair<f32>
+            Binding sum: Pair<f32>
+        Literal 12.0: f32
+main.of_bound(a: T) -> T
+  Block: T
+    value: Call GpuAdd.add<T, T>: T
+      Binding a: T
+      Binding a: T
+main.of_number(a: T, b: T) -> T
+  Block: T
+    Let mut sum: T
+      Call Add.add<T, T>: T
+        Binding a: T
+        Binding b: T
+    Call MulAssign.mul_assign<T, T>: ()
+      Ref mut: &mut T
+        Binding sum: T
+      Binding a: T
+    value: Call Neg.neg<T>: T
+      Binding sum: T

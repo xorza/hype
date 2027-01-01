@@ -36,6 +36,22 @@ Operator operator_of(Tag op) {
     return operators[op];
 }
 
+static const Operator gpu_operators[V_SHR_ASSIGN + 1] = {
+    [V_ADD] = {.lang = LI_GPU_ADD, .name = "add"},
+    [V_SUB] = {.lang = LI_GPU_SUB, .name = "sub"},
+    [V_MUL] = {.lang = LI_GPU_MUL, .name = "mul"},
+    [V_DIV] = {.lang = LI_GPU_DIV, .name = "div"},
+    [V_NEG] = {.lang = LI_GPU_NEG, .name = "neg"},
+    [V_ADD_ASSIGN] = {.lang = LI_GPU_ADD_ASSIGN, .name = "add_assign"},
+    [V_SUB_ASSIGN] = {.lang = LI_GPU_SUB_ASSIGN, .name = "sub_assign"},
+    [V_MUL_ASSIGN] = {.lang = LI_GPU_MUL_ASSIGN, .name = "mul_assign"},
+    [V_DIV_ASSIGN] = {.lang = LI_GPU_DIV_ASSIGN, .name = "div_assign"},
+};
+
+Operator gpu_operator_of(Tag op) {
+    return gpu_operators[op];
+}
+
 const char *os_variant(Os os) {
     static const char *const names[] = {
         [OS_LINUX] = "Linux", [OS_MACOS] = "Macos", [OS_WINDOWS] = "Windows"};

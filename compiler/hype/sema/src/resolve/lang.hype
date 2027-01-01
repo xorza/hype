@@ -158,7 +158,11 @@ local fn is_declared(
     let params = if is_told { &params[..params.len() - 1] } else { params }
     let stated = shapes.fields_at(shape.params)
     let has_receiver = stated.first() is Some(first) && shapes.text(first.name) == "self"
-    let kind = FnKind(safety: signature.safety, asyncness: signature.asyncness)
+    let kind = FnKind(
+        safety: signature.safety,
+        asyncness: signature.asyncness,
+        stage: program.stage(def),
+    )
     kind == shape.kind &&
         signature.has_receiver == has_receiver &&
         params.len() == stated.len() &&

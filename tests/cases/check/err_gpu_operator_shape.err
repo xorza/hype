@@ -1,0 +1,6 @@
+src/main.hype:5:7: error: `@lang(gpu_add)` marks an item of another shape: `GpuAdd<Rhs>` is a trait with the associated type `Output` and the `gpu fn` `add(self: Self, rhs: Rhs) -> Self.Output`
+trait GpuAdd<Rhs> {
+      ^^^^^^
+src/main.hype:13:7: error: `@lang(gpu_neg)` marks an item of another shape: `GpuNeg` is a trait with the associated type `Output` and the `gpu fn` `neg(self: Self) -> Self.Output`
+trait GpuNeg {
+      ^^^^^^

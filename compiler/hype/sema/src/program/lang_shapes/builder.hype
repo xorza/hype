@@ -5,7 +5,9 @@ use collections.interner.StrInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
 use program.def.DefKind
-use program.fn_shape.{FnKind, FnShape, IntrinsicPlace, IntrinsicShape, OwnKind, OwnParam, SAFE}
+use program.fn_shape.{
+    FnKind, FnShape, IntrinsicPlace, IntrinsicShape, ON_GPU, OwnKind, OwnParam, SAFE,
+}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.{LangField, LangShapes, LangSpec, LangTraitItem, LangTy, LangVariant}
@@ -173,9 +175,19 @@ impl ShapeBuilder {
         params: &[LangField],
         ret: LangTy,
     ) -> Result<(), OutOfMemory> {
+        self.method_of(SAFE, name, params, ret)?
+    }
+
+    fn method_of(
+        self: &mut Self,
+        kind: FnKind,
+        name: &Str,
+        params: &[LangField],
+        ret: LangTy,
+    ) -> Result<(), OutOfMemory> {
         let params = self.push_fields(params)?
         let names = self.last().params
-        let shape = self.push_fn(name, SAFE, names, 0, "", params, ret)?
+        let shape = self.push_fn(name, kind, names, 0, "", params, ret)?
         self.push_item(shape.name, Some(shape))?
     }
 
@@ -302,11 +314,15 @@ impl ShapeBuilder {
         trait_name: &Str,
     ) -> Result<(), OutOfMemory> {
         self.begin(item, .Trait, name, trait_name)?
+        self.takes_both(SAFE, name)?
+    }
+
+    fn takes_both(self: &mut Self, kind: FnKind, name: &Str) -> Result<(), OutOfMemory> {
         self.with_params(&["Rhs"])?
         self.assoc("Output")?
         let params = [self.field("self", .SelfTy)?, self.field("rhs", .Param(0))?]
         let output = self.assoc_ty("Output")?
-        self.method(name, &params, output)?
+        self.method_of(kind, name, &params, output)?
     }
 
     /// `-a`, which takes it.
@@ -317,10 +333,14 @@ impl ShapeBuilder {
         trait_name: &Str,
     ) -> Result<(), OutOfMemory> {
         self.begin(item, .Trait, name, trait_name)?
+        self.takes_one(SAFE, name)?
+    }
+
+    fn takes_one(self: &mut Self, kind: FnKind, name: &Str) -> Result<(), OutOfMemory> {
         self.assoc("Output")?
         let params = [self.field("self", .SelfTy)?]
         let output = self.assoc_ty("Output")?
-        self.method(name, &params, output)?
+        self.method_of(kind, name, &params, output)?
     }
 
     /// `a += b`, which takes `b` and changes `a`.
@@ -331,10 +351,14 @@ impl ShapeBuilder {
         trait_name: &Str,
     ) -> Result<(), OutOfMemory> {
         self.begin(item, .Trait, name, trait_name)?
+        self.changes_one(SAFE, name)?
+    }
+
+    fn changes_one(self: &mut Self, kind: FnKind, name: &Str) -> Result<(), OutOfMemory> {
         self.with_params(&["Rhs"])?
         let by_mut = self.reference(.Mutable, .SelfTy)?
         let params = [self.field("self", by_mut)?, self.field("rhs", .Param(0))?]
-        self.method(name, &params, .Unit)?
+        self.method_of(kind, name, &params, .Unit)?
     }
 
     /// `a == b`, which borrows both.
@@ -684,6 +708,25 @@ impl ShapeBuilder {
         let parts = LangTy.ArrayOf(elem: self.shapes.tys.push(.Param(0))?, len: .Param(1))
         let fields = [self.field("parts", parts)?]
         self.structure(.Simd, "simd", "Simd", &["T", "N"], &fields)?
+        // What an operator on a type of the program is in a `gpu fn`.
+        self.begin(.GpuAdd, .Trait, "gpu_add", "GpuAdd")?
+        self.takes_both(ON_GPU, "add")?
+        self.begin(.GpuSub, .Trait, "gpu_sub", "GpuSub")?
+        self.takes_both(ON_GPU, "sub")?
+        self.begin(.GpuMul, .Trait, "gpu_mul", "GpuMul")?
+        self.takes_both(ON_GPU, "mul")?
+        self.begin(.GpuDiv, .Trait, "gpu_div", "GpuDiv")?
+        self.takes_both(ON_GPU, "div")?
+        self.begin(.GpuNeg, .Trait, "gpu_neg", "GpuNeg")?
+        self.takes_one(ON_GPU, "neg")?
+        self.begin(.GpuAddAssign, .Trait, "gpu_add_assign", "GpuAddAssign")?
+        self.changes_one(ON_GPU, "add_assign")?
+        self.begin(.GpuSubAssign, .Trait, "gpu_sub_assign", "GpuSubAssign")?
+        self.changes_one(ON_GPU, "sub_assign")?
+        self.begin(.GpuMulAssign, .Trait, "gpu_mul_assign", "GpuMulAssign")?
+        self.changes_one(ON_GPU, "mul_assign")?
+        self.begin(.GpuDivAssign, .Trait, "gpu_div_assign", "GpuDivAssign")?
+        self.changes_one(ON_GPU, "div_assign")?
     }
 }
 

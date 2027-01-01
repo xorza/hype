@@ -95,6 +95,15 @@ typedef enum {
     LI_INTEGER,
     LI_FLOAT,
     LI_SIMD,
+    LI_GPU_ADD,
+    LI_GPU_SUB,
+    LI_GPU_MUL,
+    LI_GPU_DIV,
+    LI_GPU_NEG,
+    LI_GPU_ADD_ASSIGN,
+    LI_GPU_SUB_ASSIGN,
+    LI_GPU_MUL_ASSIGN,
+    LI_GPU_DIV_ASSIGN,
     LI_COUNT
 } Lang;
 
@@ -114,3 +123,5 @@ typedef struct {
 const char *os_variant(Os os);
 const char *arch_variant(Arch arch);
 Operator operator_of(Tag op);
+// The same in a `gpu fn`, on a type of the program: no name where only a number has it there.
+Operator gpu_operator_of(Tag op);

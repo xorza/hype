@@ -93,7 +93,7 @@ static void describe(Buffer *out, const ItemShape *shape) {
         }
         write_string(out, separator(i, count));
         if (n->kind == N_FN) {
-            write_string(out, "the function `");
+            write_string(out, tag_of(n, R_STAGE) == V_GPU ? "the `gpu fn` `" : "the function `");
             write_shape(out, shape, (Span){name_in(n)->span.start, span_of(n).end});
             write_string(out, "`");
             continue;

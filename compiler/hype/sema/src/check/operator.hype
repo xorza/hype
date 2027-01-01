@@ -4,15 +4,14 @@ use check.fit.{given_to, held_to, is_error_taken, known_for}
 use check.generic_args.forget_ty
 use check.literal.literal
 use check.overload.{
-    assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
-    unary_trait,
+    assign_call, assign_trait, binary_call, binary_trait, called_on, is_builtin_operand,
+    mixed_operator, unary_trait,
 }
 use check.place.{changeable, deref, place, reference}
 use check.resolved.resolved
 use check.statement.condition_alone
 use check.traits.number_owner
 use hir.{Expr, ExprId, LogicOp}
-use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.ty.TyId
 use syntax.node.{BinaryOp, NodeId, UnaryOp}
@@ -92,7 +91,7 @@ local fn unary(
     let expect = of_operand(checker, expect)?
     let value = checker.infer_expr(operand, expect)?
     let operator = if op == .Neg { LangOperator.Neg } else { LangOperator.Not }
-    let ty = known_for(checker, checker.body.hir.tys[value], item_of(operator), operand)?
+    let ty = known_operand(checker, checker.body.hir.tys[value], operator, operand)?
     if !is_builtin_operand(checker, ty) {
         forget_misplaced(checker, ty, expect)?
         return unary_trait(checker, operator, value, node)?
@@ -150,8 +149,7 @@ local fn binary(
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)?
-            let item = item_of(.Binary(op))
-            let left_ty = known_for(checker, checker.body.hir.tys[left], item, lhs)?
+            let left_ty = known_operand(checker, checker.body.hir.tys[left], .Binary(op), lhs)?
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) && !is_ordered_number(checker, op, left_ty)? {
                 forget_misplaced(checker, left_ty, hint)?
@@ -249,7 +247,7 @@ fn assign(
     let place = place(checker, lhs, .Anything)?
     mut ty = checker.ty(place)?
     if op is Some(op) {
-        ty = known_for(checker, ty, item_of(.Assign(op)), lhs)?
+        ty = known_operand(checker, ty, .Assign(op), lhs)?
     }
     if op is Some(op) && !is_builtin_operand(checker, ty) {
         return assign_trait(checker, op, place, rhs, node)?
@@ -291,8 +289,13 @@ fn is_ordered_number(checker: &mut Checker, op: BinOp, ty: TyId) -> Result<bool,
         number_owner(checker, ty)? is Some(_)
 }
 
-/// The trait of `operator`, where it has one.
-fn item_of(operator: LangOperator) -> Option<LangItem> {
-    let method = operator.method()?
-    return Some(method.item)
+/// The type `ty` of what `operator` is called on, written at `node`, as [`known_for`] has it.
+fn known_operand(
+    checker: &mut Checker,
+    ty: TyId,
+    operator: LangOperator,
+    node: NodeId,
+) -> Result<TyId, OutOfMemory> {
+    let called = called_on(checker, operator, ty)?
+    return known_for(checker, ty, called.map(|method| method.item), node)?
 }

@@ -204,6 +204,7 @@ bool function_fits(const Within *within, const Node *form, const Function *f) {
     const bool receiver =
         first && equals(spelling(within->shape.syntax, token_of(first, R_NAME)), "self");
     return has_receiver(f) == receiver && tag_of(f->node, R_SAFETY) == tag_of(form, R_SAFETY) &&
+           tag_of(f->node, R_STAGE) == tag_of(form, R_STAGE) &&
            parameters_fit(within, child(form, R_GENERICS), f->generics, f->impl_count) &&
            signature_fits(within, form, f);
 }

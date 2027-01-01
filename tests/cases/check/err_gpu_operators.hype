@@ -1,0 +1,65 @@
+//- package.hon
+Package(name: "corpus.err_gpu_operators", has_unsafe: true)
+//- src/main.hype
+//! What an operator on a type of the program asks for in a `gpu fn`.
+
+use core.ops.{Add, BitAnd}
+
+/// `a - b`.
+@lang(gpu_sub)
+trait GpuSub<Rhs> {
+    type Output
+
+    gpu fn sub(self: Self, rhs: Rhs) -> Self.Output
+}
+
+@derive(Copy, Eq)
+struct One { x: f32 }
+
+impl Add<One> for One {
+    type Output = Self
+
+    fn add(self: Self, b: Self) -> Self {
+        One(x: self.x + b.x)
+    }
+}
+
+impl BitAnd<One> for One {
+    type Output = Self
+
+    fn bit_and(self: Self, b: Self) -> Self {
+        One(x: self.x + b.x)
+    }
+}
+
+impl GpuSub<One> for One {
+    type Output = Self
+
+    gpu fn sub(self: Self, b: Self) -> Self {
+        One(x: self.x - b.x)
+    }
+}
+
+/// No package has `GpuMul`.
+gpu fn no_trait(a: One) -> One {
+    a * a
+}
+
+/// The processor's `&` and `==` are all there is.
+gpu fn of_the_processor(a: One) -> bool {
+    let both = a & a
+    both == a
+}
+
+gpu fn not_implemented_for(a: One, b: f32) -> One {
+    a - b
+}
+
+/// The GPU's `-` is none of the processor's.
+fn elsewhere(a: One) -> One {
+    a - a
+}
+
+fn main() {
+    elsewhere(One(x: 1.0)).drop()
+}

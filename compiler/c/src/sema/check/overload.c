@@ -1,6 +1,8 @@
 #include "overload.h"
 #include "array.h"
 #include "base/arena.h"
+#include "call.h"
+#include "dispatch.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -38,6 +40,16 @@ bool builtin_operand(Type type) {
     default:
         return false;
     }
+}
+
+// What the operator `tag` calls where a type of the program, `type`, is its operand: in a `gpu fn`
+// the function of the GPU's trait, but for a parameter that a bound holds to a number, which has
+// the GPU's own operator.
+static Operator called_on(Checker *c, Tag tag, Type type) {
+    const Operator on_gpu = gpu_operator_of(tag);
+    return stage_here(c) == V_GPU && on_gpu.name && numbers_bounding(c, type) == LI_NONE
+               ? on_gpu
+               : operator_of(tag);
 }
 
 static Function *operator_decl(Checker *c, const Node *n, Operator op) {
@@ -293,7 +305,7 @@ Expr *viewed(Checker *c, Expr *e, Type want) {
 
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
-    const Operator op = operator_of(tag_of(n, R_OP));
+    const Operator op = called_on(c, tag_of(n, R_OP), type);
     if (!known_for(c, type, op.lang, required(n, R_OPERAND))) {
         return make_expr(c, n, CALL, unknown_type(), arg);
     }
@@ -356,8 +368,8 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     return call;
 }
 Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
-    const Operator op = operator_of(tag_of(n, R_OP));
     const Type type = left->type;
+    const Operator op = called_on(c, tag_of(n, R_OP), type);
     const Node *rhs = required(n, R_RHS);
     if (!known_for(c, type, op.lang, required(n, R_LHS))) {
         return make_expr(c, n, CALL, whatever_operands(tag_of(n, R_OP), unknown_type()), left);
@@ -388,7 +400,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     return operator_call(c, n, decl, left, right, other);
 }
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {
-    Function *decl = operator_decl(c, n, operator_of(tag_of(n, R_OP)));
+    Function *decl = operator_decl(c, n, called_on(c, tag_of(n, R_OP), right->type));
     // It is mixed by an impl of the operator's trait.
     assert(decl);
     return operator_call(c, n, decl, left, right, right->type);
@@ -398,8 +410,7 @@ bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
         builtin_operand(right)) {
         return false;
     }
-    const Operator op = operator_of(tag);
-    const Item *item = c->checked->lang.items[op.lang];
+    const Item *item = c->checked->lang.items[called_on(c, tag, right).lang];
     if (!item || item->value.trait->generics.count != 2) {
         return false;
     }

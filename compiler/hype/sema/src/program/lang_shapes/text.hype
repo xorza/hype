@@ -103,7 +103,7 @@ pub fn write_trait(shapes: &LangShapes, item: LangItem, out: &mut Writer) {
             out.write("the associated type `${shapes.text(declared.name)}`")
             continue
         }
-        out.put("the function `")
+        out.put(if shape.kind.stage == .Gpu { "the `gpu fn` `" } else { "the function `" })
         shape.write_head(shapes, out)
         out.put("`")
     }
@@ -199,6 +199,11 @@ test "a shape is told from its parts" fn(heap: Heap) {
             item: .Add,
             shape:
                 "`Add<Rhs>` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default",
+        ),
+        (
+            item: .GpuNeg,
+            shape:
+                "`GpuNeg` is a trait with the associated type `Output` and the `gpu fn` `neg(self: Self) -> Self.Output`",
         ),
         (item: .Range, shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`"),
         (item: .Simd, shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`"),

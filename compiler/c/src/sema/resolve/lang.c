@@ -15,14 +15,12 @@
 typedef struct {
     const char *marker, *shape;
 } Spec;
-#define BINARY(trait, function)                                                                    \
+#define BINARY(trait, stage, function)                                                             \
     "trait " trait "<Rhs> {\n"                                                                     \
-    "type Output\n"                                                                                \
-    "fn " function "(self: Self, rhs: Rhs) -> Self.Output\n"                                       \
+    "type Output\n" stage "fn " function "(self: Self, rhs: Rhs) -> Self.Output\n"                 \
     "}"
-#define ASSIGNING(trait, function)                                                                 \
-    "trait " trait "<Rhs> {\n"                                                                     \
-    "fn " function "(self: &mut Self, rhs: Rhs)\n"                                                 \
+#define ASSIGNING(trait, stage, function)                                                          \
+    "trait " trait "<Rhs> {\n" stage "fn " function "(self: &mut Self, rhs: Rhs)\n"                \
     "}"
 static const Spec specs[LI_COUNT] = {
     [LI_OPTION] = {"option", "enum Option<T> { Some(any: T), None }"},
@@ -34,34 +32,34 @@ static const Spec specs[LI_COUNT] = {
     [LI_DESTROY] = {"destroy", "trait Destroy {\n"
                                "fn destroy(self: &mut Self)\n"
                                "}"},
-    [LI_ADD] = {"add", BINARY("Add", "add")},
-    [LI_SUB] = {"sub", BINARY("Sub", "sub")},
-    [LI_MUL] = {"mul", BINARY("Mul", "mul")},
-    [LI_DIV] = {"div", BINARY("Div", "div")},
-    [LI_REM] = {"rem", BINARY("Rem", "rem")},
+    [LI_ADD] = {"add", BINARY("Add", "", "add")},
+    [LI_SUB] = {"sub", BINARY("Sub", "", "sub")},
+    [LI_MUL] = {"mul", BINARY("Mul", "", "mul")},
+    [LI_DIV] = {"div", BINARY("Div", "", "div")},
+    [LI_REM] = {"rem", BINARY("Rem", "", "rem")},
     [LI_NEG] = {"neg", "trait Neg {\n"
                        "type Output\n"
                        "fn neg(self: Self) -> Self.Output\n"
                        "}"},
-    [LI_BIT_AND] = {"bit_and", BINARY("BitAnd", "bit_and")},
-    [LI_BIT_OR] = {"bit_or", BINARY("BitOr", "bit_or")},
-    [LI_BIT_XOR] = {"bit_xor", BINARY("BitXor", "bit_xor")},
-    [LI_SHL] = {"shl", BINARY("Shl", "shl")},
-    [LI_SHR] = {"shr", BINARY("Shr", "shr")},
+    [LI_BIT_AND] = {"bit_and", BINARY("BitAnd", "", "bit_and")},
+    [LI_BIT_OR] = {"bit_or", BINARY("BitOr", "", "bit_or")},
+    [LI_BIT_XOR] = {"bit_xor", BINARY("BitXor", "", "bit_xor")},
+    [LI_SHL] = {"shl", BINARY("Shl", "", "shl")},
+    [LI_SHR] = {"shr", BINARY("Shr", "", "shr")},
     [LI_NOT] = {"not", "trait Not {\n"
                        "type Output\n"
                        "fn not(self: Self) -> Self.Output\n"
                        "}"},
-    [LI_ADD_ASSIGN] = {"add_assign", ASSIGNING("AddAssign", "add_assign")},
-    [LI_SUB_ASSIGN] = {"sub_assign", ASSIGNING("SubAssign", "sub_assign")},
-    [LI_MUL_ASSIGN] = {"mul_assign", ASSIGNING("MulAssign", "mul_assign")},
-    [LI_DIV_ASSIGN] = {"div_assign", ASSIGNING("DivAssign", "div_assign")},
-    [LI_REM_ASSIGN] = {"rem_assign", ASSIGNING("RemAssign", "rem_assign")},
-    [LI_BIT_AND_ASSIGN] = {"bit_and_assign", ASSIGNING("BitAndAssign", "bit_and_assign")},
-    [LI_BIT_OR_ASSIGN] = {"bit_or_assign", ASSIGNING("BitOrAssign", "bit_or_assign")},
-    [LI_BIT_XOR_ASSIGN] = {"bit_xor_assign", ASSIGNING("BitXorAssign", "bit_xor_assign")},
-    [LI_SHL_ASSIGN] = {"shl_assign", ASSIGNING("ShlAssign", "shl_assign")},
-    [LI_SHR_ASSIGN] = {"shr_assign", ASSIGNING("ShrAssign", "shr_assign")},
+    [LI_ADD_ASSIGN] = {"add_assign", ASSIGNING("AddAssign", "", "add_assign")},
+    [LI_SUB_ASSIGN] = {"sub_assign", ASSIGNING("SubAssign", "", "sub_assign")},
+    [LI_MUL_ASSIGN] = {"mul_assign", ASSIGNING("MulAssign", "", "mul_assign")},
+    [LI_DIV_ASSIGN] = {"div_assign", ASSIGNING("DivAssign", "", "div_assign")},
+    [LI_REM_ASSIGN] = {"rem_assign", ASSIGNING("RemAssign", "", "rem_assign")},
+    [LI_BIT_AND_ASSIGN] = {"bit_and_assign", ASSIGNING("BitAndAssign", "", "bit_and_assign")},
+    [LI_BIT_OR_ASSIGN] = {"bit_or_assign", ASSIGNING("BitOrAssign", "", "bit_or_assign")},
+    [LI_BIT_XOR_ASSIGN] = {"bit_xor_assign", ASSIGNING("BitXorAssign", "", "bit_xor_assign")},
+    [LI_SHL_ASSIGN] = {"shl_assign", ASSIGNING("ShlAssign", "", "shl_assign")},
+    [LI_SHR_ASSIGN] = {"shr_assign", ASSIGNING("ShrAssign", "", "shr_assign")},
     [LI_EQ] = {"eq", "trait Eq {\n"
                      "fn eq(self: &Self, other: &Self) -> bool\n"
                      "fn ne(self: &Self, other: &Self) -> bool\n"
@@ -182,6 +180,18 @@ static const Spec specs[LI_COUNT] = {
     [LI_INTEGER] = {"integer", "trait Integer { }"},
     [LI_FLOAT] = {"float", "trait Float { }"},
     [LI_SIMD] = {"simd", "struct Simd<T, N: usize> { parts: Array<T, N> }"},
+    [LI_GPU_ADD] = {"gpu_add", BINARY("GpuAdd", "gpu ", "add")},
+    [LI_GPU_SUB] = {"gpu_sub", BINARY("GpuSub", "gpu ", "sub")},
+    [LI_GPU_MUL] = {"gpu_mul", BINARY("GpuMul", "gpu ", "mul")},
+    [LI_GPU_DIV] = {"gpu_div", BINARY("GpuDiv", "gpu ", "div")},
+    [LI_GPU_NEG] = {"gpu_neg", "trait GpuNeg {\n"
+                               "type Output\n"
+                               "gpu fn neg(self: Self) -> Self.Output\n"
+                               "}"},
+    [LI_GPU_ADD_ASSIGN] = {"gpu_add_assign", ASSIGNING("GpuAddAssign", "gpu ", "add_assign")},
+    [LI_GPU_SUB_ASSIGN] = {"gpu_sub_assign", ASSIGNING("GpuSubAssign", "gpu ", "sub_assign")},
+    [LI_GPU_MUL_ASSIGN] = {"gpu_mul_assign", ASSIGNING("GpuMulAssign", "gpu ", "mul_assign")},
+    [LI_GPU_DIV_ASSIGN] = {"gpu_div_assign", ASSIGNING("GpuDivAssign", "gpu ", "div_assign")},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;

@@ -40,195 +40,192 @@ src/main.hype:40:5: error: `not_implemented` ends a program, which no GPU does: 
 src/main.hype:40:5: warning: `not_implemented` is called: a run that comes here ends
     not_implemented()
     ^^^^^^^^^^^^^^^^^
-src/main.hype:53:8: error: `Eq.eq` is no `gpu fn`, and a `gpu fn` calls nothing else
+src/main.hype:49:8: error: `Eq.eq` is no `gpu fn`, and a `gpu fn` calls nothing else
     if a == b {
        ^^^^^^
-src/main.hype:57:5: error: `Point.plain_sum` is no `gpu fn`, and a `gpu fn` calls nothing else
+src/main.hype:53:5: error: `Point.plain_sum` is no `gpu fn`, and a `gpu fn` calls nothing else
     a.plain_sum().drop()
     ^^^^^^^^^^^^^
-src/main.hype:58:5: error: `Add.add` is no `gpu fn`, and a `gpu fn` calls nothing else
-    a + b
-    ^^^^^
-src/main.hype:60:28: error: `Point.sum` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+src/main.hype:56:28: error: `Point.sum` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
 fn sums(a: Point) -> f32 { a.sum() + a.plain_sum() }
                            ^^^^^^^
-src/main.hype:63:14: error: a `gpu fn` is no `async` one, as a thread of a GPU runs to its end
+src/main.hype:59:14: error: a `gpu fn` is no `async` one, as a thread of a GPU runs to its end
 gpu async fn waits() { }
              ^^^^^
-src/main.hype:64:15: error: a `gpu fn` is no `unsafe` one: what it counts on it says by `test_assert`
+src/main.hype:60:15: error: a `gpu fn` is no `unsafe` one: what it counts on it says by `test_assert`
 gpu unsafe fn unsure() { }
               ^^^^^^
-src/main.hype:65:21: error: a `gpu fn` is no `async` one, as a thread of a GPU runs to its end
+src/main.hype:61:21: error: a `gpu fn` is no `async` one, as a thread of a GPU runs to its end
 gpu async unsafe fn both() { }
                     ^^^^
-src/main.hype:66:15: error: a `gpu fn` is no `extern` one, as no other language calls it
+src/main.hype:62:15: error: a `gpu fn` is no `extern` one, as no other language calls it
 gpu extern fn given_to_c() { }
               ^^^^^^^^^^
-src/main.hype:67:5: error: an external function is written `unsafe extern fn`, and one that C calls has a body
+src/main.hype:63:5: error: an external function is written `unsafe extern fn`, and one that C calls has a body
 gpu extern "libc.so.6" fn of_c()
     ^^^^^^
-src/main.hype:67:27: error: a `gpu fn` is no `extern` one, as no other language calls it
+src/main.hype:63:27: error: a `gpu fn` is no `extern` one, as no other language calls it
 gpu extern "libc.so.6" fn of_c()
                           ^^^^
-src/main.hype:68:8: error: a `gpu fn` uses no effect, as a GPU reaches nothing but its memory
+src/main.hype:64:8: error: a `gpu fn` uses no effect, as a GPU reaches nothing but its memory
 gpu fn logs{Log}() { }
        ^^^^
-src/main.hype:74:21: error: an operation of an effect is no `gpu fn`, as a program carries it out
+src/main.hype:70:21: error: an operation of an effect is no `gpu fn`, as a program carries it out
 effect Log { gpu fn note(self: &Self) }
                     ^^^^
-src/main.hype:75:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
+src/main.hype:71:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
 @default
 ^^^^^^^^
-src/main.hype:78:10: error: a `gpu fn` uses no effect, as a GPU reaches nothing but its memory
+src/main.hype:74:10: error: a `gpu fn` uses no effect, as a GPU reaches nothing but its memory
     with Out = Silent() { }
          ^^^
-src/main.hype:80:32: error: the trait declares this a `fn`, and the impl writes it `gpu fn`
+src/main.hype:76:32: error: the trait declares this a `fn`, and the impl writes it `gpu fn`
 impl Destroy for Kept { gpu fn destroy(self: &mut Self) { } }
                                ^^^^^^^
 hype.core/src/ops.hype:LL:COL: note: declared here
     fn destroy(self: &mut Self)
        ^^^^^^^
-src/main.hype:80:40: error: no `gpu fn` has `Kept`, which has to be destroyed
+src/main.hype:76:40: error: no `gpu fn` has `Kept`, which has to be destroyed
 impl Destroy for Kept { gpu fn destroy(self: &mut Self) { } }
                                        ^^^^
-src/main.hype:81:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
+src/main.hype:77:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on none of an `async fn`, a `gpu fn` and `main`, and that of an impl has it by its trait
 @panics_at_caller
 ^^^^^^^^^^^^^^^^^
-src/main.hype:83:8: error: a program runs this function, so it is no `gpu fn`
+src/main.hype:79:8: error: a program runs this function, so it is no `gpu fn`
 gpu fn main() { }
        ^^^^
-src/main.hype:88:60: error: `plain` is no `gpu fn`, and a `gpu fn` calls nothing else
+src/main.hype:84:60: error: `plain` is no `gpu fn`, and a `gpu fn` calls nothing else
     gpu fn twice(self: &Self, at: f32) -> f32 { near(at) + plain(at) }
                                                            ^^^^^^^^^
-src/main.hype:92:8: error: the trait declares this a `gpu fn`, and the impl writes it `fn`
+src/main.hype:88:8: error: the trait declares this a `gpu fn`, and the impl writes it `fn`
     fn shade(self: Self, at: f32) -> f32 { self.x * at }
        ^^^^^
-src/main.hype:87:12: note: declared here
+src/main.hype:83:12: note: declared here
     gpu fn shade(self: Self, at: f32) -> f32
            ^^^^^
-src/main.hype:93:12: error: the trait declares this a `fn`, and the impl writes it `gpu fn`
+src/main.hype:89:12: error: the trait declares this a `fn`, and the impl writes it `gpu fn`
     gpu fn name(self: &Self) -> i32 { 1 }
            ^^^^
-src/main.hype:89:8: note: declared here
+src/main.hype:85:8: note: declared here
     fn name(self: &Self) -> i32
        ^^^^
-src/main.hype:96:16: error: `dyn Lit` calls its trait's functions through a table, and `main.Lit.light` is a `gpu fn`, which no program calls
+src/main.hype:92:16: error: `dyn Lit` calls its trait's functions through a table, and `main.Lit.light` is a `gpu fn`, which no program calls
 fn table(lit: &dyn Lit) { }
                ^^^^^^^
-src/main.hype:95:20: note: declared here
+src/main.hype:91:20: note: declared here
 trait Lit { gpu fn light(self: &Self) -> f32 }
                    ^^^^^
-src/main.hype:104:14: error: no `gpu fn` has `f64`
+src/main.hype:100:14: error: no `gpu fn` has `f64`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
              ^
-src/main.hype:104:22: error: no `gpu fn` has `usize`: it counts by `u32`
+src/main.hype:100:22: error: no `gpu fn` has `usize`: it counts by `u32`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                      ^
-src/main.hype:104:32: error: no `gpu fn` has `Str`
+src/main.hype:100:32: error: no `gpu fn` has `Str`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                                ^
-src/main.hype:104:41: error: no `gpu fn` has `[f32]`
+src/main.hype:100:41: error: no `gpu fn` has `[f32]`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                                         ^
-src/main.hype:104:52: error: no `gpu fn` has `char`
+src/main.hype:100:52: error: no `gpu fn` has `char`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                                                    ^
-src/main.hype:104:61: error: no `gpu fn` has `u3`
+src/main.hype:100:61: error: no `gpu fn` has `u3`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                                                             ^
-src/main.hype:104:68: error: no `gpu fn` has `isize`: it counts by `u32`
+src/main.hype:100:68: error: no `gpu fn` has `isize`: it counts by `u32`
 gpu fn holds(a: f64, b: usize, c: &Str, d: &[f32], e: char, f: u3, g: isize) { }
                                                                    ^
-src/main.hype:105:19: error: no `gpu fn` has `Kept`, which has to be destroyed
+src/main.hype:101:19: error: no `gpu fn` has `Kept`, which has to be destroyed
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                   ^
-src/main.hype:105:28: error: no `gpu fn` has `Deep`, as it holds `f64`
+src/main.hype:101:28: error: no `gpu fn` has `Deep`, as it holds `f64`
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                            ^
-src/main.hype:105:38: error: no `gpu fn` has `Lent`, as it holds `&Point`
+src/main.hype:101:38: error: no `gpu fn` has `Lent`, as it holds `&Point`
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                                      ^
-src/main.hype:105:47: error: no `gpu fn` has `Kind`, as it holds `f64`
+src/main.hype:101:47: error: no `gpu fn` has `Kind`, as it holds `f64`
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                                               ^
-src/main.hype:105:56: error: no `gpu fn` has `Array<Deep, 2>`, as it holds `f64`
+src/main.hype:101:56: error: no `gpu fn` has `Array<Deep, 2>`, as it holds `f64`
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                                                        ^
-src/main.hype:105:75: error: no `gpu fn` has `Option<f64>`, as it holds `f64`
+src/main.hype:101:75: error: no `gpu fn` has `Option<f64>`, as it holds `f64`
 gpu fn holds_more(a: Kept, b: &Deep, c: Lent, d: Kind, e: Array<Deep, 2>, f: Option<f64>) { }
                                                                           ^
-src/main.hype:106:16: error: `dyn Shaded` calls its trait's functions through a table, and `main.Shaded.twice` is a `gpu fn`, which no program calls
+src/main.hype:102:16: error: `dyn Shaded` calls its trait's functions through a table, and `main.Shaded.twice` is a `gpu fn`, which no program calls
 fn told_of(a: &dyn Shaded) { }
                ^^^^^^^^^^
-src/main.hype:88:12: note: declared here
+src/main.hype:84:12: note: declared here
     gpu fn twice(self: &Self, at: f32) -> f32 { near(at) + plain(at) }
            ^^^^^
-src/main.hype:107:15: error: no `gpu fn` has `*f32`
+src/main.hype:103:15: error: no `gpu fn` has `*f32`
 gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
               ^
-src/main.hype:107:24: error: no `gpu fn` has `fn(i32)`
+src/main.hype:103:24: error: no `gpu fn` has `fn(i32)`
 gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
                        ^
-src/main.hype:107:41: error: no `gpu fn` has `fn()`
+src/main.hype:103:41: error: no `gpu fn` has `fn()`
 gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
                                         ^
-src/main.hype:107:50: error: no `gpu fn` has `dyn Named`
+src/main.hype:103:50: error: no `gpu fn` has `dyn Named`
 gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
                                                  ^
-src/main.hype:107:65: error: no `gpu fn` has `extern fn(i32)`
+src/main.hype:103:65: error: no `gpu fn` has `extern fn(i32)`
 gpu fn points(a: *f32, b: &mut fn(i32), c: fn(), d: &dyn Named, e: extern fn(i32)) { }
                                                                 ^
-src/main.hype:108:25: error: no `gpu fn` has `f64`
+src/main.hype:104:25: error: no `gpu fn` has `f64`
 gpu fn gives(a: f32) -> f64 { 1.0 }
                         ^^^
-src/main.hype:108:31: error: no `gpu fn` has `f64`
+src/main.hype:104:31: error: no `gpu fn` has `f64`
 gpu fn gives(a: f32) -> f64 { 1.0 }
                               ^^^
-src/main.hype:109:19: error: no `gpu fn` has `f64`
+src/main.hype:105:19: error: no `gpu fn` has `f64`
 gpu fn gives_back(a: f64) -> f64 { a }
                   ^
-src/main.hype:109:30: error: no `gpu fn` has `f64`
+src/main.hype:105:30: error: no `gpu fn` has `f64`
 gpu fn gives_back(a: f64) -> f64 { a }
                              ^^^
-src/main.hype:111:13: error: no `gpu fn` has `f64`
+src/main.hype:107:13: error: no `gpu fn` has `f64`
     let a = 1.0_f64 + 2.0
             ^^^^^^^
-src/main.hype:111:23: error: no `gpu fn` has `f64`
+src/main.hype:107:23: error: no `gpu fn` has `f64`
     let a = 1.0_f64 + 2.0
                       ^^^
-src/main.hype:113:13: error: no `gpu fn` has `Str`
+src/main.hype:109:13: error: no `gpu fn` has `Str`
     let c = "text"
             ^^^^^^
-src/main.hype:114:13: error: no `gpu fn` has a closure
+src/main.hype:110:13: error: no `gpu fn` has a closure
     let d = |y: f32| y + plain(y)
             ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:115:13: error: `Array.len` is no `gpu fn`, and a `gpu fn` calls nothing else
+src/main.hype:111:13: error: `Array.len` is no `gpu fn`, and a `gpu fn` calls nothing else
     let e = [1_u8, 2].len()
             ^^^^^^^^^^^^^^^
-src/main.hype:116:21: error: no `gpu fn` has `char`
+src/main.hype:112:21: error: no `gpu fn` has `char`
     let f = (x:, y: 'c')
                     ^^^
-src/main.hype:117:15: error: no `gpu fn` has `char`
+src/main.hype:113:15: error: no `gpu fn` has `char`
     if f.y == 'd' {
               ^^^
-src/main.hype:124:53: error: `down` calls itself, and a GPU has no stack for that: a loop does the same
+src/main.hype:120:53: error: `down` calls itself, and a GPU has no stack for that: a loop does the same
 gpu fn down(x: u32) -> u32 { if x == 0 { 0 } else { down(x - 1) } }
                                                     ^^^^^^^^^^^
-src/main.hype:125:41: error: `first` calls itself by `second`, and a GPU has no stack for that: a loop does the same
+src/main.hype:121:41: error: `first` calls itself by `second`, and a GPU has no stack for that: a loop does the same
 gpu fn first(x: u32) -> u32 { down(x) + second(x) + third(x) }
                                         ^^^^^^^^^
-src/main.hype:126:32: error: `second` calls itself by `third`, and a GPU has no stack for that: a loop does the same
+src/main.hype:122:32: error: `second` calls itself by `third`, and a GPU has no stack for that: a loop does the same
 gpu fn second(x: u32) -> u32 { third(x) }
                                ^^^^^^^^
-src/main.hype:127:31: error: `third` calls itself by `first`, and a GPU has no stack for that: a loop does the same
+src/main.hype:123:31: error: `third` calls itself by `first`, and a GPU has no stack for that: a loop does the same
 gpu fn third(x: u32) -> u32 { first(x) }
                               ^^^^^^^^
-src/main.hype:131:20: error: `Missing` is not declared
+src/main.hype:127:20: error: `Missing` is not declared
 struct Wrong { at: Missing, count: usize }
                    ^^^^^^^
-src/main.hype:133:39: error: `missing` is not declared
+src/main.hype:129:39: error: `missing` is not declared
 gpu fn wrong_within(a: u32, b: f64) { missing(a) }
                                       ^^^^^^^
-src/main.hype:134:26: error: no `gpu fn` has `usize`: it counts by `u32`
+src/main.hype:130:26: error: no `gpu fn` has `usize`: it counts by `u32`
 gpu fn behind(a: &Wrong, b: usize) { }
                          ^

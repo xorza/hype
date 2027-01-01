@@ -94,6 +94,22 @@ impl LangOperator {
         })
     }
 
+    /// The same in a `gpu fn`, on a type of the program: those of `+`, `-`, `*` and `/`.
+    pub fn gpu_method(self: Self) -> Option<OperatorMethod> {
+        return Some(match self {
+            .Binary(.Add) => OperatorMethod(item: .GpuAdd, name: "add"),
+            .Binary(.Sub) => OperatorMethod(item: .GpuSub, name: "sub"),
+            .Binary(.Mul) => OperatorMethod(item: .GpuMul, name: "mul"),
+            .Binary(.Div) => OperatorMethod(item: .GpuDiv, name: "div"),
+            .Assign(.Add) => OperatorMethod(item: .GpuAddAssign, name: "add_assign"),
+            .Assign(.Sub) => OperatorMethod(item: .GpuSubAssign, name: "sub_assign"),
+            .Assign(.Mul) => OperatorMethod(item: .GpuMulAssign, name: "mul_assign"),
+            .Assign(.Div) => OperatorMethod(item: .GpuDivAssign, name: "div_assign"),
+            .Neg => OperatorMethod(item: .GpuNeg, name: "neg"),
+            _ => return None,
+        })
+    }
+
     /// The operator whose function is `name` of the trait `item`.
     pub fn find(item: LangItem, name: &Str) -> Option<Self> {
         for operator in &LANG_OPERATORS {
@@ -161,9 +177,23 @@ test "an operator is found by its method" fn(heap: Heap) {
             }
         }
     }
+    mut on_gpu = 0_usize
     for operator in &LANG_OPERATORS {
-        assert(operator.method() is Some(_))
+        let method = operator.method() else { panic("each of them has a trait") }
+        if operator.gpu_method() is Some(gpu) {
+            on_gpu += 1
+            assert(gpu.name == method.name)
+            assert(gpu.item != method.item)
+            assert(!LangOperator.is_trait(gpu.item))
+        }
     }
+    // `+`, `-`, `*` and `/`, those that assign, and the `-` of one.
+    assert(on_gpu == 9)
+    assert(
+        LangOperator.Assign(.Mul).gpu_method() ==
+            Some(OperatorMethod(item: .GpuMulAssign, name: "mul_assign")),
+    )
+    assert(LangOperator.Binary(.Rem).gpu_method() is None)
     assert(LangOperator.find(.Eq, "add") is None)
     assert(LangOperator.find(.OptionTy, "add") is None)
 }

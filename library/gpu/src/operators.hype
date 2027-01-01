@@ -1,0 +1,352 @@
+//! The operators of a type of the program in a `gpu fn`, each a trait, and those of the vectors and the quaternions of
+//! `hype.linear`. A number has the GPU's own.
+
+use core.number.Float
+use core.ops.Neg
+use core.simd.Part
+use linear.quat.Quat
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+/// `a + b`.
+@lang(gpu_add)
+export trait GpuAdd<Rhs> {
+    type Output
+
+    gpu fn add(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a - b`.
+@lang(gpu_sub)
+export trait GpuSub<Rhs> {
+    type Output
+
+    gpu fn sub(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a * b`.
+@lang(gpu_mul)
+export trait GpuMul<Rhs> {
+    type Output
+
+    gpu fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a / b`.
+@lang(gpu_div)
+export trait GpuDiv<Rhs> {
+    type Output
+
+    gpu fn div(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `-a`.
+@lang(gpu_neg)
+export trait GpuNeg {
+    type Output
+
+    gpu fn neg(self: Self) -> Self.Output
+}
+
+/// `a += b`.
+@lang(gpu_add_assign)
+export trait GpuAddAssign<Rhs> {
+    gpu fn add_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a -= b`.
+@lang(gpu_sub_assign)
+export trait GpuSubAssign<Rhs> {
+    gpu fn sub_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a *= b`.
+@lang(gpu_mul_assign)
+export trait GpuMulAssign<Rhs> {
+    gpu fn mul_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a /= b`.
+@lang(gpu_div_assign)
+export trait GpuDivAssign<Rhs> {
+    gpu fn div_assign(self: &mut Self, rhs: Rhs)
+}
+
+impl<T: Part> GpuAdd<Vec2<T>> for Vec2<T> {
+    type Output = Self
+
+    gpu fn add(self: Self, b: Self) -> Self {
+        Vec2(x: self.x + b.x, y: self.y + b.y)
+    }
+}
+
+impl<T: Part> GpuSub<Vec2<T>> for Vec2<T> {
+    type Output = Self
+
+    gpu fn sub(self: Self, b: Self) -> Self {
+        Vec2(x: self.x - b.x, y: self.y - b.y)
+    }
+}
+
+impl<T: Part> GpuMul<Vec2<T>> for Vec2<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, b: Self) -> Self {
+        Vec2(x: self.x * b.x, y: self.y * b.y)
+    }
+}
+
+impl<T: Part> GpuDiv<Vec2<T>> for Vec2<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, b: Self) -> Self {
+        Vec2(x: self.x / b.x, y: self.y / b.y)
+    }
+}
+
+impl<T: Part> GpuMul<T> for Vec2<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, by: T) -> Self {
+        Vec2(x: self.x * by, y: self.y * by)
+    }
+}
+
+impl<T: Part> GpuDiv<T> for Vec2<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, by: T) -> Self {
+        Vec2(x: self.x / by, y: self.y / by)
+    }
+}
+
+impl<T: Part + Neg<Output = T>> GpuNeg for Vec2<T> {
+    type Output = Self
+
+    gpu fn neg(self: Self) -> Self {
+        Vec2(x: -self.x, y: -self.y)
+    }
+}
+
+impl<T: Part> GpuAddAssign<Vec2<T>> for Vec2<T> {
+    gpu fn add_assign(self: &mut Self, b: Self) {
+        self.x += b.x
+        self.y += b.y
+    }
+}
+
+impl<T: Part> GpuSubAssign<Vec2<T>> for Vec2<T> {
+    gpu fn sub_assign(self: &mut Self, b: Self) {
+        self.x -= b.x
+        self.y -= b.y
+    }
+}
+
+impl<T: Part> GpuMulAssign<T> for Vec2<T> {
+    gpu fn mul_assign(self: &mut Self, by: T) {
+        self.x *= by
+        self.y *= by
+    }
+}
+
+impl<T: Part> GpuDivAssign<T> for Vec2<T> {
+    gpu fn div_assign(self: &mut Self, by: T) {
+        self.x /= by
+        self.y /= by
+    }
+}
+
+impl<T: Part> GpuAdd<Vec3<T>> for Vec3<T> {
+    type Output = Self
+
+    gpu fn add(self: Self, b: Self) -> Self {
+        Vec3(x: self.x + b.x, y: self.y + b.y, z: self.z + b.z)
+    }
+}
+
+impl<T: Part> GpuSub<Vec3<T>> for Vec3<T> {
+    type Output = Self
+
+    gpu fn sub(self: Self, b: Self) -> Self {
+        Vec3(x: self.x - b.x, y: self.y - b.y, z: self.z - b.z)
+    }
+}
+
+impl<T: Part> GpuMul<Vec3<T>> for Vec3<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, b: Self) -> Self {
+        Vec3(x: self.x * b.x, y: self.y * b.y, z: self.z * b.z)
+    }
+}
+
+impl<T: Part> GpuDiv<Vec3<T>> for Vec3<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, b: Self) -> Self {
+        Vec3(x: self.x / b.x, y: self.y / b.y, z: self.z / b.z)
+    }
+}
+
+impl<T: Part> GpuMul<T> for Vec3<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, by: T) -> Self {
+        Vec3(x: self.x * by, y: self.y * by, z: self.z * by)
+    }
+}
+
+impl<T: Part> GpuDiv<T> for Vec3<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, by: T) -> Self {
+        Vec3(x: self.x / by, y: self.y / by, z: self.z / by)
+    }
+}
+
+impl<T: Part + Neg<Output = T>> GpuNeg for Vec3<T> {
+    type Output = Self
+
+    gpu fn neg(self: Self) -> Self {
+        Vec3(x: -self.x, y: -self.y, z: -self.z)
+    }
+}
+
+impl<T: Part> GpuAddAssign<Vec3<T>> for Vec3<T> {
+    gpu fn add_assign(self: &mut Self, b: Self) {
+        self.x += b.x
+        self.y += b.y
+        self.z += b.z
+    }
+}
+
+impl<T: Part> GpuSubAssign<Vec3<T>> for Vec3<T> {
+    gpu fn sub_assign(self: &mut Self, b: Self) {
+        self.x -= b.x
+        self.y -= b.y
+        self.z -= b.z
+    }
+}
+
+impl<T: Part> GpuMulAssign<T> for Vec3<T> {
+    gpu fn mul_assign(self: &mut Self, by: T) {
+        self.x *= by
+        self.y *= by
+        self.z *= by
+    }
+}
+
+impl<T: Part> GpuDivAssign<T> for Vec3<T> {
+    gpu fn div_assign(self: &mut Self, by: T) {
+        self.x /= by
+        self.y /= by
+        self.z /= by
+    }
+}
+
+impl<T: Part> GpuAdd<Vec4<T>> for Vec4<T> {
+    type Output = Self
+
+    gpu fn add(self: Self, b: Self) -> Self {
+        Vec4(x: self.x + b.x, y: self.y + b.y, z: self.z + b.z, w: self.w + b.w)
+    }
+}
+
+impl<T: Part> GpuSub<Vec4<T>> for Vec4<T> {
+    type Output = Self
+
+    gpu fn sub(self: Self, b: Self) -> Self {
+        Vec4(x: self.x - b.x, y: self.y - b.y, z: self.z - b.z, w: self.w - b.w)
+    }
+}
+
+impl<T: Part> GpuMul<Vec4<T>> for Vec4<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, b: Self) -> Self {
+        Vec4(x: self.x * b.x, y: self.y * b.y, z: self.z * b.z, w: self.w * b.w)
+    }
+}
+
+impl<T: Part> GpuDiv<Vec4<T>> for Vec4<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, b: Self) -> Self {
+        Vec4(x: self.x / b.x, y: self.y / b.y, z: self.z / b.z, w: self.w / b.w)
+    }
+}
+
+impl<T: Part> GpuMul<T> for Vec4<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, by: T) -> Self {
+        Vec4(x: self.x * by, y: self.y * by, z: self.z * by, w: self.w * by)
+    }
+}
+
+impl<T: Part> GpuDiv<T> for Vec4<T> {
+    type Output = Self
+
+    gpu fn div(self: Self, by: T) -> Self {
+        Vec4(x: self.x / by, y: self.y / by, z: self.z / by, w: self.w / by)
+    }
+}
+
+impl<T: Part + Neg<Output = T>> GpuNeg for Vec4<T> {
+    type Output = Self
+
+    gpu fn neg(self: Self) -> Self {
+        Vec4(x: -self.x, y: -self.y, z: -self.z, w: -self.w)
+    }
+}
+
+impl<T: Part> GpuAddAssign<Vec4<T>> for Vec4<T> {
+    gpu fn add_assign(self: &mut Self, b: Self) {
+        self.x += b.x
+        self.y += b.y
+        self.z += b.z
+        self.w += b.w
+    }
+}
+
+impl<T: Part> GpuSubAssign<Vec4<T>> for Vec4<T> {
+    gpu fn sub_assign(self: &mut Self, b: Self) {
+        self.x -= b.x
+        self.y -= b.y
+        self.z -= b.z
+        self.w -= b.w
+    }
+}
+
+impl<T: Part> GpuMulAssign<T> for Vec4<T> {
+    gpu fn mul_assign(self: &mut Self, by: T) {
+        self.x *= by
+        self.y *= by
+        self.z *= by
+        self.w *= by
+    }
+}
+
+impl<T: Part> GpuDivAssign<T> for Vec4<T> {
+    gpu fn div_assign(self: &mut Self, by: T) {
+        self.x /= by
+        self.y /= by
+        self.z /= by
+        self.w /= by
+    }
+}
+
+/// `a * b` turns by `b` first and by `a` then, as on the processor.
+impl<T: Float> GpuMul<Quat<T>> for Quat<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, b: Self) -> Self {
+        Quat(
+            x: self.w * b.x + self.x * b.w + self.y * b.z - self.z * b.y,
+            y: self.w * b.y - self.x * b.z + self.y * b.w + self.z * b.x,
+            z: self.w * b.z + self.x * b.y - self.y * b.x + self.z * b.w,
+            w: self.w * b.w - self.x * b.x - self.y * b.y - self.z * b.z,
+        )
+    }
+}

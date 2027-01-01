@@ -1,0 +1,156 @@
+//- package.hon
+Package(name: "corpus.gpu_operators", has_unsafe: true)
+//- src/main.hype
+//! An operator on a type of the program is the function of the GPU's trait in a `gpu fn`, and that of the processor's elsewhere.
+
+use core.number.Float
+use core.ops.{Add, Mul}
+
+/// `a + b`.
+@lang(gpu_add)
+pub trait GpuAdd<Rhs> {
+    type Output
+
+    gpu fn add(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a - b`.
+@lang(gpu_sub)
+pub trait GpuSub<Rhs> {
+    type Output
+
+    gpu fn sub(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a * b`.
+@lang(gpu_mul)
+pub trait GpuMul<Rhs> {
+    type Output
+
+    gpu fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a / b`.
+@lang(gpu_div)
+pub trait GpuDiv<Rhs> {
+    type Output
+
+    gpu fn div(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `-a`.
+@lang(gpu_neg)
+pub trait GpuNeg {
+    type Output
+
+    gpu fn neg(self: Self) -> Self.Output
+}
+
+/// `a += b`.
+@lang(gpu_add_assign)
+pub trait GpuAddAssign<Rhs> {
+    gpu fn add_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a -= b`.
+@lang(gpu_sub_assign)
+pub trait GpuSubAssign<Rhs> {
+    gpu fn sub_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a *= b`.
+@lang(gpu_mul_assign)
+pub trait GpuMulAssign<Rhs> {
+    gpu fn mul_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a /= b`.
+@lang(gpu_div_assign)
+pub trait GpuDivAssign<Rhs> {
+    gpu fn div_assign(self: &mut Self, rhs: Rhs)
+}
+
+@derive(Copy)
+pub struct Pair<T> { x: T, y: T }
+
+impl Add<Pair<f32>> for Pair<f32> {
+    type Output = Self
+
+    fn add(self: Self, b: Self) -> Self {
+        Pair(x: self.x + b.x, y: self.y + b.y)
+    }
+}
+
+impl<T: Float> GpuAdd<Pair<T>> for Pair<T> {
+    type Output = Self
+
+    gpu fn add(self: Self, b: Self) -> Self {
+        Pair(x: self.x + b.x, y: self.y + b.y)
+    }
+}
+
+impl<T: Float> GpuMul<Pair<T>> for Pair<T> {
+    type Output = T
+
+    gpu fn mul(self: Self, b: Self) -> T {
+        self.x * b.x + self.y * b.y
+    }
+}
+
+impl<T: Float> GpuMul<T> for Pair<T> {
+    type Output = Self
+
+    gpu fn mul(self: Self, by: T) -> Self {
+        Pair(x: self.x * by, y: self.y * by)
+    }
+}
+
+impl GpuMul<Pair<f32>> for f32 {
+    type Output = Pair<f32>
+
+    gpu fn mul(self: Self, b: Pair<f32>) -> Pair<f32> {
+        b * self
+    }
+}
+
+impl<T: Float> GpuNeg for Pair<T> {
+    type Output = Self
+
+    gpu fn neg(self: Self) -> Self {
+        Pair(x: -self.x, y: -self.y)
+    }
+}
+
+impl<T: Float> GpuAddAssign<Pair<T>> for Pair<T> {
+    gpu fn add_assign(self: &mut Self, b: Self) {
+        self.x += b.x
+        self.y += b.y
+    }
+}
+
+pub gpu fn each(a: Pair<f32>, b: Pair<f32>) -> f32 {
+    mut sum = a + b
+    sum += -a
+    let scaled = 2.0_f32 * (sum * 0.5)
+    scaled * b
+}
+
+pub gpu fn of_number<T: Float>(a: T, b: T) -> T {
+    mut sum = a + b
+    sum *= a
+    -sum
+}
+
+pub gpu fn of_bound<T: GpuAdd<T, Output = T> + Copy>(a: T) -> T {
+    a + a
+}
+
+pub gpu fn called(a: Pair<f32>) -> Pair<f32> {
+    a.add(a)
+}
+
+fn main() {
+    let sum = Pair(x: 1.0_f32, y: 2.0) + Pair(x: 3.0, y: 4.0)
+    assert(sum.x == 4.0)
+    assert(sum.add(sum).y == 12.0)
+}

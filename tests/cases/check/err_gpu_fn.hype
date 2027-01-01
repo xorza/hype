@@ -2,7 +2,7 @@
 Package(name: "corpus.err_gpu_fn", dependencies: (std: Compiler), has_unsafe: true)
 //- src/main.hype
 use core.io_error.IoError
-use core.ops.{Add, Destroy}
+use core.ops.Destroy
 use core.panic.{not_implemented, test_assert}
 use std.out.Out
 
@@ -44,10 +44,6 @@ gpu fn ends(x: u32) {
 }
 @derive(Copy, Eq)
 struct Point { x: f32, y: f32 }
-impl Add<Point> for Point {
-    type Output = Point
-    fn add(self: Self, other: Self) -> Point { Point(x: self.x + other.x, y: self.y) }
-}
 impl Point {
     gpu fn sum(self: &Self) -> f32 { self.x + self.y }
     fn plain_sum(self: &Self) -> f32 { self.x + self.y }
@@ -58,7 +54,7 @@ gpu fn adds(a: Point, b: Point) -> Point {
     }
     a.sum().drop()
     a.plain_sum().drop()
-    a + b
+    a
 }
 fn sums(a: Point) -> f32 { a.sum() + a.plain_sum() }
 

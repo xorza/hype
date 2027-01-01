@@ -1,0 +1,15 @@
+src/main.hype:42:5: error: this operator calls the trait marked `@lang(gpu_mul)`, which no package of the program declares
+    a * a
+    ^^^^^
+src/main.hype:47:16: error: `BitAnd.bit_and` is no `gpu fn`, and a `gpu fn` calls nothing else
+    let both = a & a
+               ^^^^^
+src/main.hype:48:5: error: `Eq.eq` is no `gpu fn`, and a `gpu fn` calls nothing else
+    both == a
+    ^^^^^^^^^
+src/main.hype:52:9: error: expected `One`, found `f32`
+    a - b
+        ^
+src/main.hype:57:5: error: `One` does not implement `Sub<One>`
+    a - a
+    ^^^^^

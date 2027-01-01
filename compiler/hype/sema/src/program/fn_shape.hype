@@ -9,7 +9,7 @@ use program.lang_shapes.text.write_ty
 use program.numbers.Numbers
 use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId}
 use program.types.{NO_ARGS, Types}
-use syntax.node.{Asyncness, Safety}
+use syntax.node.{Asyncness, Safety, Stage}
 use value.symbol.Symbol
 
 /// A declaration, by which a message tells it and which the library's is held to.
@@ -67,17 +67,19 @@ impl FnShape {
     }
 }
 
-/// What a call of a function takes beside its arguments.
+/// What a call of a function takes beside its arguments, and where it runs.
 @derive(Copy, Eq)
-pub struct FnKind { pub safety: Safety, pub asyncness: Asyncness }
+pub struct FnKind { pub safety: Safety, pub asyncness: Asyncness, pub stage: Stage }
 
-local comptime SAFE: FnKind = FnKind(safety: .Safe, asyncness: .Plain)
+local comptime SAFE: FnKind = FnKind(safety: .Safe, asyncness: .Plain, stage: .Any)
 
-local comptime UNSAFE: FnKind = FnKind(safety: .Unsafe, asyncness: .Plain)
+local comptime UNSAFE: FnKind = FnKind(safety: .Unsafe, asyncness: .Plain, stage: .Any)
 
-local comptime SAFE_ASYNC: FnKind = FnKind(safety: .Safe, asyncness: .Async)
+local comptime SAFE_ASYNC: FnKind = FnKind(safety: .Safe, asyncness: .Async, stage: .Any)
 
-local comptime UNSAFE_ASYNC: FnKind = FnKind(safety: .Unsafe, asyncness: .Async)
+local comptime UNSAFE_ASYNC: FnKind = FnKind(safety: .Unsafe, asyncness: .Async, stage: .Any)
+
+local comptime ON_GPU: FnKind = FnKind(safety: .Safe, asyncness: .Plain, stage: .Gpu)
 
 /// A function the compiler supplies, and where the library declares it.
 @derive(Copy)
