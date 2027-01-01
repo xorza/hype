@@ -31,20 +31,9 @@ impl PadDevices {
         watched() is Some(_)
     }
 
-    /// None where the system has none.
-    pub fn new(
-        heap: Heap,
-        pads: &mut Pads,
-        events: &mut EventQueue,
-    ) -> Result<Option<PadDevices>, OutOfMemory> {
-        // It is watched first, so none that comes meanwhile is missed.
-        mut devices = PadDevices(
-            heap:,
-            folder: (watched() else { return None }),
-            open: Vec.new(heap),
-        )
-        devices.find_all(pads, events)?
-        return Some(devices.move())
+    /// None where the system has none. What is there already is found by `find_all`, and what comes from here on is news.
+    pub fn new(heap: Heap) -> Option<PadDevices> {
+        return Some(PadDevices(heap:, folder: watched()?, open: Vec.new(heap)))
     }
 
     pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
@@ -97,7 +86,8 @@ impl PadDevices {
         }
     }
 
-    fn find_all(
+    /// Takes those that are there already, but for the ones that are open.
+    pub fn find_all(
         self: &mut Self,
         pads: &mut Pads,
         events: &mut EventQueue,
@@ -125,6 +115,8 @@ impl PadDevices {
         if self.open.iter().any(|it| it.number == number) {
             return
         }
+        // Room first, so that each gamepad the program is told of is open.
+        self.open.reserve(1)?
         if Device.open(self.heap, number, pads, events)? is Some(device) {
             self.open.push(device.move())?
         }

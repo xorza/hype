@@ -506,7 +506,11 @@ impl Windows for LinuxWindows {
     fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         let State(heap:, inbox:, pad_devices:, ..) = unsafe { &mut *self.state }
         if pad_devices is None {
-            *pad_devices = PadDevices.new(*heap, &mut inbox.pads, &mut inbox.events)?
+            *pad_devices = PadDevices.new(*heap)
+        }
+        // Again too, as the last call may have found no memory for all.
+        if pad_devices is Some(devices) {
+            devices.find_all(&mut inbox.pads, &mut inbox.events)?
         }
     }
 
