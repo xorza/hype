@@ -1,0 +1,26 @@
+//- package.hon
+Package(
+    name: "corpus.shader",
+    has_unsafe: true,
+)
+//- src/main.hype
+//! What a shader is, which the interpreter has none of. It runs until one is named.
+
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@lang(gpu_shader_forms)
+struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
+
+@lang(gpu_compute_shader)
+struct ComputeShader<R> { forms: &ShaderForms }
+
+struct Root { }
+
+@Compute(group: [1, 1, 1])
+gpu fn shade(root: Root) { }
+
+fn main() {
+    let shader = shade
+    assert(shader.forms.group[0] == 1)
+}

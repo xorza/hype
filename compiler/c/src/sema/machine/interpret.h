@@ -15,7 +15,15 @@ enum {
 };
 
 typedef struct {
-    enum { FINISHED, PANICKED, NO_EXTERNAL, INVALID_REFERENCE, OUT_OF_STEPS, CALL_LIMIT } status;
+    enum {
+        FINISHED,
+        PANICKED,
+        NO_EXTERNAL,
+        NO_SHADER,
+        INVALID_REFERENCE,
+        OUT_OF_STEPS,
+        CALL_LIMIT
+    } status;
     const Function *function;
     const Instruction *at;
     Trap trap;

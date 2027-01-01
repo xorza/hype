@@ -1,0 +1,3 @@
+--- stderr
+error: the interpreter has no shader to give, as none is written
+--- status 1

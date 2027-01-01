@@ -453,6 +453,10 @@ static int status_of(const Checked *checked, Execution out) {
             write_string(diagnostics, "` of these types\n");
         }
         break;
+    case NO_SHADER:
+        write_string(diagnostics,
+                     "error: the interpreter has no shader to give, as none is written\n");
+        break;
     case OUT_OF_STEPS:
         write_string(diagnostics, "error: the interpreter ran out of steps\n");
         break;

@@ -65,6 +65,8 @@ static void failed(Checker *c, Execution result) {
     const Instruction *i = result.at;
     switch (result.status) {
     case FINISHED:
+    // One that reaches a shader is told of before it runs.
+    case NO_SHADER:
         assert(false);
         return;
     case NO_EXTERNAL:
