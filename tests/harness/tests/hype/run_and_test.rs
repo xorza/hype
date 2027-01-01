@@ -1,5 +1,6 @@
 //! `run`, `test` and `bench`, which the compiler in Hype alone has.
 
+use std::env::consts::OS;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -637,8 +638,11 @@ fn a_program_holds_the_shaders_that_it_names() {
 use std.out.Out
 
 fn show{Out}(shader: ComputeShader<Root>) {
-    // The first two words of SPIR-V say that it is that, and of which version.
-    Out.print("${shader.forms.spirv[0]} ${shader.forms.spirv[1]} ${shader.forms.group}")
+    let forms = shader.forms
+    // The first word of SPIR-V, and what a text for Metal includes.
+    let is_spirv = !forms.spirv.is_empty() && forms.spirv[0] == 0x0723_0203
+    let is_metal = forms.metal.contains("include <metal_stdlib>")
+    Out.print("${is_spirv} ${is_metal} ${forms.group}")
 }
 
 fn main{Out}() {
@@ -648,7 +652,7 @@ fn main{Out}() {
 }
 
 fn is_same(a: ComputeShader<Root>, b: ComputeShader<Root>) -> bool {
-    a.forms.spirv == b.forms.spirv
+    a.forms.spirv == b.forms.spirv && a.forms.metal == b.forms.metal
 }
 
 test "has its group" fn() { assert(sized<7>.forms.group == [9, 1, 1]) }
@@ -703,7 +707,12 @@ export fn sized_of() -> ComputeShader<Root> { sized<5> }
             ("lib/src/shade.hype", SHADE.as_bytes()),
         ],
     );
-    let shown = "119734787 67072 [7, 2, 1]\n119734787 67072 [9, 1, 1]\ntrue false\n";
+    let form = if OS == "macos" {
+        "false true"
+    } else {
+        "true false"
+    };
+    let shown = &format!("{form} [7, 2, 1]\n{form} [9, 1, 1]\ntrue false\n");
     assert_eq!(hype(&folder, &["run"]), printed(shown));
     let changed = MAIN.replace("sized<1>", "sized<2>");
     fs::write(folder.join("src/main.hype"), changed).unwrap();
@@ -712,6 +721,14 @@ export fn sized_of() -> ComputeShader<Root> { sized<5> }
         tests_of(&folder, &[]),
         printed("test main: has its group ... ok\n\n1 test passed\n")
     );
+    for (target, is_metal) in [("aarch64-macos", true), ("x86_64-linux", false)] {
+        let args = ["build", "--target", target, "--output", target];
+        assert_eq!(hype(&folder, &args), printed(""), "{target}");
+        let built = fs::read(folder.join(target)).unwrap();
+        let text = b"kernel void main0(";
+        let holds = built.windows(text.len()).any(|found| found == text);
+        assert_eq!(holds, is_metal, "{target}");
+    }
 }
 
 /// `test_assert` is `assert` in what `hype test` builds, a dependency and a `comptime` value included, and nothing in any

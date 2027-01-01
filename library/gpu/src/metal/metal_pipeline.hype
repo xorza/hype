@@ -11,7 +11,7 @@ use metal.metal_numbers.{comparison, count_of, number_of, size_of_sides}
 use pipeline.{Depth, DrawPipelineOptions, Formats, Topology}
 use platform.macos.metal
 use platform.macos.metal.MTLSize
-use platform.macos.objective_c.{Id, class, objc_release}
+use platform.macos.objective_c.{Id, NSRange, class, objc_release}
 use shader.Shader
 
 /// What Metal has a pipeline be, and what it has a pass or a dispatch be told beside it.
@@ -199,19 +199,25 @@ pub unsafe fn new_compute_pipeline(
 ) -> Result<PipelineHandle, GpuError> {
     let group = size_of_sides(shader.group())
     unsafe {
-        let state = compute_state(driver, "a compute shader", shader.metal(), group)
+        let state = compute_state(driver, "a compute shader", shader.metal(), &shader.fixed, group)
         return PipelineHandle(
             number: metal_handles.new(driver.heap, MetalPipeline(state:, group:))?,
         )
     }
 }
 
-/// Of the function `main0` of `text`, which runs in groups of `group`.
-pub unsafe fn compute_state(driver: &MetalDriver, label: &Str, text: &Str, group: MTLSize) -> Id {
+/// Of the function `main0` of `text`, which is compiled with `fixed` and runs in groups of `group`.
+pub unsafe fn compute_state(
+    driver: &MetalDriver,
+    label: &Str,
+    text: &Str,
+    fixed: &[u32],
+    group: MTLSize,
+) -> Id {
     let set = &driver.methods.descriptor
     unsafe {
         let info = driver.methods.object.of(class("MTL4ComputePipelineDescriptor\0"))
-        let function = function_of(driver, label, text)
+        let function = function_of(driver, label, text, fixed)
         (set.setComputeFunctionDescriptor_.call)(
             info,
             set.setComputeFunctionDescriptor_.name,
@@ -266,16 +272,16 @@ unsafe fn depth_state(driver: &MetalDriver, depth: Depth) -> Id {
 }
 
 unsafe fn function(driver: &MetalDriver, label: &Str, shader: Shader) -> Id {
-    unsafe { function_of(driver, label, shader.metal()) }
+    unsafe { function_of(driver, label, shader.metal(), &shader.fixed) }
 }
 
-/// Says which function a pipeline runs: `main0` of `text`, which is compiled here.
-unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str) -> Id {
+/// Says which function a pipeline runs: `main0` of `text`, which is compiled here, with `fixed` for the constants that it declares.
+unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str, fixed: &[u32]) -> Id {
     let methods = &driver.methods
     let set = &methods.descriptor
     unsafe {
         let options = methods.object.of(class("MTLCompileOptions\0"))
-        // As it is with Vulkan. By itself Metal's compiler counts on that no number is infinite or none.
+        // For what is written by hand, as it is with Vulkan. What the compiler writes says for itself how its floats are counted.
         (set.setMathMode_.call)(options, set.setMathMode_.name, metal.MTLMathModeSafe)
         // By itself it is that of the SDK which the program says it is of. For 4.0 the compiler of macOS 27 makes mesh shaders that draw
         // nothing, with the math above.
@@ -299,7 +305,24 @@ unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str) -> Id {
         (set.setName_.call)(function, set.setName_.name, name)
         objc_release(name)
         objc_release(library)
-        function
+        // The text says whether it is given any.
+        if !text.contains("[[function_constant(") {
+            return function
+        }
+        let values = methods.object.of(class("MTLFunctionConstantValues\0"))
+        (set.setConstantValues_type_withRange_.call)(
+            values,
+            set.setConstantValues_type_withRange_.name,
+            fixed.as_ptr(),
+            metal.MTLDataTypeUInt,
+            NSRange(location: 0, length: fixed.len()),
+        )
+        let specialized = methods.object.of(class("MTL4SpecializedFunctionDescriptor\0"))
+        (set.setFunctionDescriptor_.call)(specialized, set.setFunctionDescriptor_.name, function)
+        (set.setConstantValues_.call)(specialized, set.setConstantValues_.name, values)
+        objc_release(values)
+        objc_release(function)
+        specialized
     }
 }
 

@@ -89,7 +89,7 @@ trait Summed {
 impl Summed for f32 {
     @precise gpu fn sum(self: Self) -> f32 { self }
 }
-@precise @instruction(spirv: "OpFAdd", metal: "{0} + {1}")
+@precise @instruction(spirv: "OpFAdd", metal: "access")
 gpu fn added(a: f32, b: f32) -> f32
 @precise @precise
 gpu fn twice_precise(a: f32) -> f32 { a }

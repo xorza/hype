@@ -1,0 +1,215 @@
+//! What each type of a shader is in Metal's language.
+//!
+//! SPIR-V has a type of a value apart from the one that says where its bytes are in memory. Metal lays a struct out as C does, which is as the
+//! processor has it, so the two are one here, and any others that are made of the same.
+
+use collections.interner.SliceInterner
+use metal.listing.{Instruction, Listing}
+use spirv.types.Storage
+
+/// The memory that a pointer leads to.
+@derive(Copy, Eq)
+pub enum Space { Thread, Group, Constant, Device, DeviceRead }
+
+impl Space {
+    pub fn text(self: Self) -> &Str {
+        match self {
+            .Thread => "thread",
+            .Group => "threadgroup",
+            .Constant => "constant",
+            .Device => "device",
+            .DeviceRead => "const device",
+        }
+    }
+}
+
+/// What the type of a pointer leads to.
+@derive(Copy, Eq)
+pub struct Lead { pub space: Space, pub to: u32 }
+
+pub struct Types {
+    /// By its number, the first type that is the same in Metal.
+    same: Vec<u32>,
+    /// The structs and the arrays that are so, each after those it is made of.
+    made: Vec<u32>,
+    /// Those that have one value alone: Metal gives even such a struct a byte, so no other holds one.
+    empty: Set<u32>,
+}
+
+impl Types {
+    pub fn read(heap: Heap, listing: &Listing) -> Result<Types, OutOfMemory> {
+        mut types = Types(
+            same: Vec.filled(heap, listing.word_count(), 0)?,
+            made: Vec.new(heap),
+            empty: Set.new(heap),
+        )
+        mut known = SliceInterner<u32>.new(heap)
+        mut firsts = Vec<u32>.new(heap)
+        mut key = Vec<u32>.new(heap)
+        mut start = listing.start()
+        while start < listing.len() {
+            let Instruction(op:, operands:) = listing.at(start)
+            start = listing.after(start)
+            let word = match op {
+                .TypeStruct | .TypeArray => operands[0],
+                _ => continue,
+            }
+            if listing.blocks.contains(&word) {
+                continue
+            }
+            key.clear()
+            key.push(u32.from(op.code()))?
+            let parts = if op == .TypeStruct { &operands[1..] } else { &operands[1..2] }
+            for part in parts {
+                key.push(types.same(*part))?
+            }
+            if op == .TypeArray {
+                key.push(listing.number(operands[2]))?
+            }
+            let nth = known.intern(&key)?.index()
+            if nth == firsts.len() {
+                firsts.push(word)?
+                types.made.push(word)?
+                if parts.iter().all(|it| types.is_empty(*it)) {
+                    types.empty.insert(word)?.drop()
+                }
+            }
+            types.same[usize.from(word)] = firsts[nth]
+        }
+        return types
+    }
+
+    /// The type that stands for `ty`.
+    pub fn same(self: &Self, ty: u32) -> u32 {
+        let same = self.same[usize.from(ty)]
+        if same == 0 { ty } else { same }
+    }
+
+    pub fn is_empty(self: &Self, ty: u32) -> bool {
+        self.empty.contains(&self.same(ty))
+    }
+
+    /// Appends the name of `ty`, which is no pointer of a variable.
+    pub fn push(
+        self: &Self,
+        listing: &Listing,
+        ty: u32,
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
+        let Instruction(op:, operands:) = listing.of(ty)
+        match op {
+            .TypeBool => out.append("bool")?,
+            .TypeInt => {
+                if operands[2] == 0 {
+                    out.append('u')?
+                }
+                out.append(match operands[1] {
+                    8 => "char",
+                    16 => "short",
+                    32 => "int",
+                    _ => "long",
+                })?
+            },
+            .TypeFloat => out.append(if operands[1] == 16 { "half" } else { "float" })?,
+            .TypeVector => {
+                self.push(listing, operands[1], out)?
+                out.append(operands[2])?
+            },
+            .TypeStruct => out.append("S${self.same(ty)}")?,
+            .TypeArray => out.append("A${self.same(ty)}")?,
+            .TypePointer => {
+                let lead = self.lead(listing, ty) else {
+                    panic("a value is a pointer of the GPU's memory alone")
+                }
+                self.push_pointer(listing, lead.space, lead.to, out)?
+            },
+            _ => panic("no value has the type"),
+        }
+    }
+
+    pub fn push_pointer(
+        self: &Self,
+        listing: &Listing,
+        space: Space,
+        to: u32,
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
+        // What stands before the type is said of what the innermost pointer leads to.
+        if listing.of(to).op == .TypePointer {
+            self.push(listing, to, out)?
+            out.append(" ${space.text()}*")?
+            return
+        }
+        out.append("${space.text()} ")?
+        self.push(listing, to, out)?
+        out.append('*')?
+    }
+
+    /// Where a value of `ty` leads, if it is an address: to the first of values one after another.
+    pub fn lead(self: &Self, listing: &Listing, ty: u32) -> Option<Lead> {
+        let Instruction(op: .TypePointer, operands:) = listing.of(ty) else { return None }
+        let block = operands[2]
+        if operands[1] != Storage.Behind.code() || !listing.blocks.contains(&block) {
+            return None
+        }
+        let all = listing.of(listing.of(block).operands[1])
+        return Some(
+            Lead(
+                space: if listing.read_only.contains(&block) {
+                    Space.DeviceRead
+                } else {
+                    Space.Device
+                },
+                to: all.operands[1],
+            ),
+        )
+    }
+
+    /// Appends the declaration of each struct and array.
+    pub fn declare(self: &Self, listing: &Listing, out: &mut String) -> Result<(), OutOfMemory> {
+        // An address may lead to what is declared after it, or to what it is in.
+        for ty in &self.made {
+            out.append("struct ")?
+            self.push(listing, *ty, out)?
+            out.append(";\n")?
+        }
+        for ty in &self.made {
+            let Instruction(op:, operands:) = listing.of(*ty)
+            out.append("struct ")?
+            self.push(listing, *ty, out)?
+            out.append(" {\n")?
+            if op == .TypeArray {
+                out.append("    ")?
+                self.push(listing, operands[1], out)?
+                out.append(" at[${listing.number(operands[2])}];\n")?
+            } else {
+                for (at: nth, item: member) in operands[1..].iter().enumerate() {
+                    if !self.is_empty(*member) {
+                        out.append("    ")?
+                        self.push(listing, *member, out)?
+                        out.append(" m${nth};\n")?
+                    }
+                }
+            }
+            out.append("};\n")?
+        }
+        self.hold_sizes(listing, out)?
+    }
+
+    /// Has Metal's compiler hold each type that an address leads to to the size that the processor has it in.
+    fn hold_sizes(self: &Self, listing: &Listing, out: &mut String) -> Result<(), OutOfMemory> {
+        mut start = listing.start()
+        while start < listing.len() {
+            let Instruction(op:, operands:) = listing.at(start)
+            start = listing.after(start)
+            if op == .TypeRuntimeArray && listing.of(operands[1]).op is .TypeStruct | .TypeArray {
+                let stride = listing.strides.get(&operands[0]) else {
+                    panic("what an address leads to says how far apart it stands")
+                }
+                out.append("static_assert(sizeof(")?
+                self.push(listing, operands[1], out)?
+                out.append(") == ${*stride}, \"it lies as the program has it\");\n")?
+            }
+        }
+    }
+}

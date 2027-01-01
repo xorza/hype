@@ -15,7 +15,7 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_compute)
@@ -25,9 +25,12 @@ struct Compute { group: Array<u32, 3> }
 struct Widths { c: u64, a: u8, e: i8, b: u16, d: f16, last: u16 }
 @derive(Copy)
 struct Root { to: Address<u32>, floats: Address<f32>, widths: Address<Widths>, count: u32 }
-@instruction(spirv: "OpExtInst Sqrt", metal: "sqrt")
+@instruction(spirv: "OpExtInst Sqrt", metal: "sqrt({0})")
 gpu fn root_of(x: f32) -> f32
-@instruction(spirv: "OpAtomicIAdd {0} 1 0 {1}", metal: "atomic")
+@instruction(
+    spirv: "OpAtomicIAdd {0} 1 0 {1}",
+    metal: "atomic_fetch_add_explicit({0}, {1}, memory_order_relaxed)",
+)
 gpu fn atomic_add(value: &u32, by: u32) -> u32
 
 @Compute(group: [1, 1, 1])
@@ -65,9 +68,12 @@ gpu fn floats(root: Root) {
     root.to[0] = u32.from(5.5_f32 * 10.0)
 }
 // A `?` is the letter of the kind of number, and an `I` where one instruction serves both kinds of integer.
-@instruction(spirv: "OpExtInst ?Min", metal: "min")
+@instruction(spirv: "OpExtInst ?Min", metal: "min({0}, {1})")
 gpu fn lesser<T>(a: T, b: T) -> T
-@instruction(spirv: "OpAtomic?Add {0} 1 0 {1}", metal: "atomic")
+@instruction(
+    spirv: "OpAtomic?Add {0} 1 0 {1}",
+    metal: "atomic_fetch_add_explicit({0}, {1}, memory_order_relaxed)",
+)
 gpu fn add_at_once<T>(value: &T, by: T) -> T
 @Compute(group: [1, 1, 1])
 gpu fn kinds(root: Root) {
@@ -79,7 +85,7 @@ gpu fn kinds(root: Root) {
 gpu fn as_fast(a: f32, b: f32) -> f32 {
     a * b + a
 }
-@instruction(spirv: "OpExtInst ?Max", metal: "max")
+@instruction(spirv: "OpExtInst ?Max", metal: "max({0}, {1})")
 gpu fn greater<T>(a: T, b: T) -> T
 // Each operation on floats in it is marked, and none in what it calls, which says so for itself.
 @precise

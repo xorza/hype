@@ -1,0 +1,194 @@
+//! The instructions of a shader by what they give, as they are read for Metal.
+
+use spirv.module.HEAD_LEN
+use spirv.op.Op
+
+@derive(Copy)
+pub struct Instruction {
+    pub op: Op,
+    /// The words after its first.
+    pub operands: &[u32],
+}
+
+/// Where an instruction names what it gives.
+@derive(Copy, Eq)
+enum Gives { Nothing, Word, TypedWord }
+
+comptime SPEC_ID = 1_u32
+comptime BLOCK = 2_u32
+comptime ARRAY_STRIDE = 6_u32
+comptime BUILT_IN = 11_u32
+comptime NON_WRITABLE = 24_u32
+comptime FAST_MATH_MODE = 40_u32
+
+pub struct Listing {
+    words: &[u32],
+    /// By its number, where the instruction that gives a word starts, and 0 for a number that none gives.
+    made: Vec<usize>,
+    /// Those that each operation is done for as it is written.
+    pub precise: Set<u32>,
+    /// Structs that stand for what is in them.
+    pub blocks: Set<u32>,
+    /// Those that nothing is written to.
+    pub read_only: Set<u32>,
+    pub strides: Map<u32, u32>,
+    pub built_ins: Map<u32, u32>,
+    pub spec_ids: Map<u32, u32>,
+    /// What the shader is given, in the order that its start names it in.
+    pub inputs: Vec<u32>,
+    /// The label that its one function starts with.
+    pub first: u32,
+}
+
+impl Listing {
+    pub fn read(heap: Heap, words: &[u32]) -> Result<Listing, OutOfMemory> {
+        mut listing = Listing(
+            words:,
+            made: Vec.filled(heap, usize.from(words[3]), 0)?,
+            precise: Set.new(heap),
+            blocks: Set.new(heap),
+            read_only: Set.new(heap),
+            strides: Map.new(heap),
+            built_ins: Map.new(heap),
+            spec_ids: Map.new(heap),
+            inputs: Vec.new(heap),
+            first: 0,
+        )
+        mut start = HEAD_LEN
+        while start < words.len() {
+            let Instruction(op:, operands:) = instruction(words, start)
+            match gives(op) {
+                .Nothing => { },
+                .Word => listing.made[usize.from(operands[0])] = start,
+                .TypedWord => listing.made[usize.from(operands[1])] = start,
+            }
+            match op {
+                .Decorate => listing.decorate(operands)?,
+                .MemberDecorate if operands[2] == NON_WRITABLE =>
+                    listing.read_only.insert(operands[0])?.drop(),
+                .EntryPoint => {
+                    // Its stage, its function, its name, and then what it is given.
+                    mut next = 2_usize
+                    while operands[next] >> 24 != 0 {
+                        next += 1
+                    }
+                    listing.inputs.push_all(&operands[next + 1..])?
+                },
+                .Label if listing.first == 0 => listing.first = operands[0],
+                _ => { },
+            }
+            start = listing.after(start)
+        }
+        return listing
+    }
+
+    fn decorate(self: &mut Self, operands: &[u32]) -> Result<(), OutOfMemory> {
+        let (word:, kind:) = (word: operands[0], kind: operands[1])
+        if kind == SPEC_ID {
+            self.spec_ids.insert(word, operands[2])?
+        } else if kind == BLOCK {
+            self.blocks.insert(word)?.drop()
+        } else if kind == ARRAY_STRIDE {
+            self.strides.insert(word, operands[2])?
+        } else if kind == BUILT_IN {
+            self.built_ins.insert(word, operands[2])?
+        } else if kind == FAST_MATH_MODE {
+            self.precise.insert(word)?.drop()
+        }
+    }
+
+    pub fn at(self: &Self, start: usize) -> Instruction {
+        instruction(self.words, start)
+    }
+
+    /// Where the instruction after the one at `start` starts.
+    pub fn after(self: &Self, start: usize) -> usize {
+        start + usize.from(self.words[start] >> 16)
+    }
+
+    /// Where the first one starts.
+    pub fn start(self: &Self) -> usize {
+        HEAD_LEN
+    }
+
+    /// One more than the highest number that a word has.
+    pub fn word_count(self: &Self) -> usize {
+        self.made.len()
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.words.len()
+    }
+
+    /// Where the instruction that gives `word` starts.
+    pub fn start_of(self: &Self, word: u32) -> usize {
+        let start = self.made[usize.from(word)]
+        assert(start != 0)
+        start
+    }
+
+    /// The instruction that gives `word`.
+    pub fn of(self: &Self, word: u32) -> Instruction {
+        self.at(self.start_of(word))
+    }
+
+    /// The type of the value `word`.
+    pub fn type_of(self: &Self, word: u32) -> u32 {
+        let Instruction(op:, operands:) = self.of(word)
+        assert(gives(op) == .TypedWord)
+        operands[0]
+    }
+
+    /// The number that the constant `word`, of 32 bits at most, is.
+    pub fn number(self: &Self, word: u32) -> u32 {
+        let Instruction(op:, operands:) = self.of(word)
+        assert(op == .Constant)
+        operands[2]
+    }
+}
+
+fn instruction(words: &[u32], start: usize) -> Instruction {
+    let first = words[start]
+    Instruction(
+        op: Op.of_code(first & 0xffff),
+        operands: &words[start + 1..start + usize.from(first >> 16)],
+    )
+}
+
+fn gives(op: Op) -> Gives {
+    match op {
+        .Extension |
+        .MemoryModel |
+        .EntryPoint |
+        .ExecutionMode |
+        .Capability |
+        .TypeForwardPointer |
+        .FunctionEnd |
+        .Store |
+        .Decorate |
+        .MemberDecorate |
+        .ControlBarrier |
+        .MemoryBarrier |
+        .AtomicStore |
+        .LoopMerge |
+        .SelectionMerge |
+        .Branch |
+        .BranchConditional |
+        .Switch |
+        .Return |
+        .Unreachable => .Nothing,
+        .ExtInstImport |
+        .TypeVoid |
+        .TypeBool |
+        .TypeInt |
+        .TypeFloat |
+        .TypeVector |
+        .TypeArray |
+        .TypeRuntimeArray |
+        .TypeStruct |
+        .TypePointer |
+        .TypeFunction |
+        .Label => .Word,
+        _ => .TypedWord,
+    }
+}

@@ -1,0 +1,76 @@
+//! What the text of an `@instruction` says for Metal: an expression, in which `{1}` is what the function is given second.
+
+use core.number.Parse
+
+/// A part of such a text.
+@derive(Copy, Eq)
+pub enum Piece { Text(said: &Str), Argument(nth: usize) }
+
+/// The pieces of `text`, in order.
+pub struct Pieces { rest: &Str }
+
+impl Pieces {
+    pub fn new(text: &Str) -> Pieces {
+        Pieces(rest: text)
+    }
+}
+
+impl Iterator for Pieces {
+    type Item = Piece
+
+    fn next(self: &mut Self) -> Option<Piece> {
+        let rest = self.rest
+        if rest.is_empty() {
+            return None
+        }
+        if argument(rest) is Some((nth:, len:)) {
+            self.rest = &rest[len..]
+            return Some(.Argument(nth))
+        }
+        // A brace that no number stands in is the text's own.
+        mut end = 1_usize
+        while end < rest.len() &&
+                !(rest[end..].starts_with("{") && argument(&rest[end..]) is Some(_)) {
+            end += 1
+        }
+        self.rest = &rest[end..]
+        return Some(.Text(&rest[..end]))
+    }
+}
+
+/// The argument that `text` starts with, `{0}`, and how long it is there.
+fn argument(text: &Str) -> Option<(nth: usize, len: usize)> {
+    let rest = text.strip_prefix("{")?
+    let end = rest.find("}")?
+    let nth = usize.parse(&rest[..end]) catch _ { return None }
+    return Some((nth:, len: end + 2))
+}
+
+/// Whether `text` names no more than the `count` values that a function is given.
+pub fn is_text_for(text: &Str, count: usize) -> bool {
+    for piece in Pieces.new(text) {
+        if piece is .Argument(nth) && nth >= count {
+            return false
+        }
+    }
+    true
+}
+
+test "a brace with a number in it is an argument, and any other the text's own" fn(heap: Heap) {
+    mut found = Vec<Piece>.new(heap)
+    for piece in Pieces.new("max({1}, {0}) { {x} { } }{12}") {
+        found.push(piece)?
+    }
+    let wanted: Array<Piece, 6> = [
+        .Text("max("),
+        .Argument(1),
+        .Text(", "),
+        .Argument(0),
+        .Text(") { {x} { } }"),
+        .Argument(12),
+    ]
+    assert(found.as_slice() == wanted.as_slice())
+    assert(is_text_for("max({1}, {0})", 2))
+    assert(!is_text_for("max({1}, {0})", 1))
+    assert(is_text_for("simd_is_first()", 0))
+}

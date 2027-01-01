@@ -1,0 +1,105 @@
+//! A shader for a Mac, as text in [Metal's language](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf).
+
+use core.mem.replace
+use metal.body.Body
+use metal.listing.{Instruction, Listing}
+use metal.types.Types
+use metal.value.plain
+use shader_code.ShaderCode
+use spirv.types.Storage
+
+/// Appends the shader `code`, whose function is `main0`.
+export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result<(), OutOfMemory> {
+    let listing = Listing.read(heap, &code.words)?
+    let types = Types.read(heap, &listing)?
+    mut body = Body.write(heap, code, &listing, &types)?
+    // What `@precise` takes back where it is said. The caller's options are for all that the system compiles.
+    out.append(
+        "#include <metal_stdlib>\n#pragma METAL fp math_mode(fast)\nusing namespace metal;\n",
+    )?
+    types.declare(&listing, out)?
+    let text = replace(&mut body.out, String.new(heap))
+    declare(&listing, &types, &mut body)?
+    out.append(body.out.as_str())?
+    out.append("kernel void main0(")?
+    mut is_first = true
+    for input in &listing.inputs {
+        if storage(&listing, *input) == Storage.Workgroup.code() {
+            continue
+        }
+        out.append(if is_first { "\n    " } else { ",\n    " })?
+        is_first = false
+        given(&listing, &types, *input, out)?
+    }
+    out.append("\n) {\n")?
+    for input in &listing.inputs {
+        if storage(&listing, *input) == Storage.Workgroup.code() {
+            out.append("    threadgroup ")?
+            types.push(&listing, held(&listing, *input), out)?
+            out.append(" v${*input};\n")?
+        }
+    }
+    out.append(body.early.as_str())?
+    out.append(text.as_str())?
+    out.append("}\n")?
+}
+
+/// Writes to `body` what is set as the pipeline is made, each as the 32 bits that it is given as, and the constants that it names.
+fn declare(listing: &Listing, types: &Types, body: &mut Body) -> Result<(), OutOfMemory> {
+    mut start = listing.start()
+    while start < listing.len() {
+        let Instruction(op:, operands:) = listing.at(start)
+        start = listing.after(start)
+        match op {
+            .SpecConstant | .SpecConstantFalse => {
+                let nth = listing.spec_ids.get(&operands[1]) else {
+                    panic("what is set as a pipeline is made has a number")
+                }
+                body.out.append("constant uint f${*nth} [[function_constant(${*nth})]];\n")?
+            },
+            .ConstantComposite if body.constants.contains(&operands[1]) => {
+                body.out.append("constant ")?
+                types.push(listing, operands[0], &mut body.out)?
+                body.out.append(" c${operands[1]} = ")?
+                plain(body, operands[1])?
+                body.out.append(";\n")?
+            },
+            _ => { },
+        }
+    }
+}
+
+/// A parameter of the shader.
+fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Result<(), OutOfMemory> {
+    let ty = held(listing, word)
+    if storage(listing, word) == Storage.Root.code() {
+        let root = listing.of(ty).operands[1]
+        out.append("constant ")?
+        types.push(listing, root, out)?
+        out.append("& v${word} [[buffer(0)]]")?
+        return
+    }
+    let built_in = listing.built_ins.get(&word) else {
+        panic("what a shader is given comes with a dispatch or is built in")
+    }
+    let attribute = match *built_in {
+        26 => "threadgroup_position_in_grid",
+        27 => "thread_position_in_threadgroup",
+        28 => "thread_position_in_grid",
+        29 => "thread_index_in_threadgroup",
+        36 => "threads_per_simdgroup",
+        41 => "thread_index_in_simdgroup",
+        _ => panic("no compute shader is given the number ${*built_in}"),
+    }
+    types.push(listing, ty, out)?
+    out.append(" v${word} [[${attribute}]]")?
+}
+
+fn storage(listing: &Listing, variable: u32) -> u32 {
+    listing.of(variable).operands[2]
+}
+
+/// The type of what the variable `word` holds.
+fn held(listing: &Listing, word: u32) -> u32 {
+    listing.of(listing.type_of(word)).operands[2]
+}

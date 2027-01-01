@@ -155,11 +155,12 @@ fn runs_of(program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
     return own
 }
 
-/// Keeps `words` as the forms of the shader `started`, which the program refers to.
+/// Keeps what the shader `started` is, which the program refers to: `words` for Vulkan, or the text `metal` for a Mac.
 export fn keep_shader(
     program: &mut Program,
     started: Started,
     words: &[u32],
+    metal: &Str,
 ) -> Result<(), Stopped> {
     let def = program.lang.get(.GpuShaderForms) else {
         panic("the value of a shader is of the library that has its forms")
@@ -172,8 +173,8 @@ export fn keep_shader(
     let at = field_slot(program, ty, 0).offset
     forms.reference(at, .Global(code))?
     forms.len(at, u64.from(words.len()))
-    let none = program.symbols.intern("")?
-    forms.write_value(program, field_slot(program, ty, 1).offset, .Text(none))?
+    let metal = program.symbols.intern(metal)?
+    forms.write_value(program, field_slot(program, ty, 1).offset, .Text(metal))?
     let sides = field_slot(program, ty, 2).offset
     for nth in 0_usize..3 {
         forms.put(sides + u64.from(nth) * 4, 4, u64.from(started.group[nth]))

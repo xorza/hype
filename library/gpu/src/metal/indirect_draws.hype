@@ -126,7 +126,7 @@ pub struct IndirectDraws {
 struct Open { buffer: Id, encoder: Id }
 
 pub unsafe fn new_state(driver: &MetalDriver) -> Id {
-    unsafe { compute_state(driver, "a list of draws", TEXT, GROUP) }
+    unsafe { compute_state(driver, "a list of draws", TEXT, &[], GROUP) }
 }
 
 impl IndirectDraws {

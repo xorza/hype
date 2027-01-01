@@ -634,17 +634,27 @@ fn spirv() {
     Suite::Spirv.corpus().check(Mode::from_env(), |case, text| {
         let Program { above, name } = Program::of_case("spirv", case, text);
         let run = hype(&above, &["check", "--dump", "spirv", &name]);
-        vec![match run.end {
-            End::Status(0) => Outcome {
-                extension: "spirv",
-                text: run.stdout,
-            },
-            End::Status(1) => Outcome {
+        match run.end {
+            End::Status(0) => {
+                let metal = hype(&above, &["check", "--dump", "metal", &name]);
+                assert_eq!(metal.end, End::Status(0), "{case}: {}", metal.stderr);
+                vec![
+                    Outcome {
+                        extension: "spirv",
+                        text: run.stdout,
+                    },
+                    Outcome {
+                        extension: "metal",
+                        text: metal.stdout,
+                    },
+                ]
+            }
+            End::Status(1) => vec![Outcome {
                 extension: "err",
                 text: run.stderr,
-            },
+            }],
             end => panic!("{case}: {end}\n{}", run.stderr),
-        }]
+        }
     });
 }
 

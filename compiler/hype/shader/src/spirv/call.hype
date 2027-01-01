@@ -1,11 +1,12 @@
 //! Calls: what a function does, written out where it is called, and the instructions of a GPU.
 
 use core.mem.replace
+use metal.instruction_text.is_text_for
 use sema.hir.{BindingId, ExprId, Hir}
 use sema.program.def.DefId
 use sema.program.gpu.gpu_ty
 use sema.program.intrinsic.Intrinsic
-use sema.program.marker.{is_precise, spirv_of}
+use sema.program.marker.{Instruction, instruction_of, is_precise}
 use sema.program.ty.{ArgsId, TyId}
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
@@ -33,8 +34,8 @@ pub fn call(
     if body.program.gpu_intrinsic(called) is Some(intrinsic) {
         return call_intrinsic(body, frame, intrinsic, args, ty)?
     }
-    if spirv_of(body.program, called) is Some(text) {
-        return call_instruction(body, frame, called, text, args, ty)?
+    if instruction_of(body.program, called) is Some(instruction) {
+        return call_instruction(body, frame, called, instruction, args, ty)?
     }
     let of = body_of(body.program, called)
     mut bindings = Map<BindingId, Place>.new(body.program.heap)
@@ -137,16 +138,28 @@ fn call_intrinsic(
     })
 }
 
+/// Whether `text` is a word that only the writer knows.
+fn is_own(text: &Str) -> bool {
+    text == "access" || text == "numbers"
+}
+
 /// What the text of an `@instruction` says.
 fn call_instruction(
     body: &mut Body,
     frame: &mut Frame,
     def: DefId,
-    text: &Str,
+    instruction: Instruction,
     args: &[ExprId],
     ty: TyId,
 ) -> Result<Option<Word>, ShaderError> {
     let hir = frame.hir
+    let Instruction(spirv: text, metal:, ..) = instruction
+    if (is_own(text) || is_own(metal)) && text != metal {
+        fail .OwnWord(def)
+    }
+    if !is_text_for(metal, args.len()) {
+        fail .MetalArgument(def)
+    }
     if text == "access" {
         if args.len() != 2 {
             fail .Instruction(def)
@@ -203,6 +216,9 @@ fn call_instruction(
             .Bare(number) => words.push(number)?,
             .Functions => words.push(body.functions.number)?,
         }
+    }
+    if body.at is Some(_) {
+        body.module.say(metal, &given)?
     }
     if body.is_empty(ty) {
         body.emit(op, &words)?

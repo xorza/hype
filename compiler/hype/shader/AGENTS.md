@@ -1,6 +1,6 @@
 # shader
 
-Decisions of what writes a shader from a [`gpu fn`](../../../docs/DESIGN.md#functions-for-the-gpu).
+Decisions of what writes a shader, in SPIR-V and for Metal, from a [`gpu fn`](../../../docs/DESIGN.md#functions-for-the-gpu).
 
 - **It reads the `Hir` and not the `Mir`.** SPIR-V asks of each branch and loop [where its ways meet](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#StructuredControlFlow), which the blocks of a `Mir` no longer say.
 - **Each call is written out in its caller**, as no `gpu fn` leads back to itself. So a reference is a place that the writer knows, and no shader holds one.
@@ -13,4 +13,10 @@ Decisions of what writes a shader from a [`gpu fn`](../../../docs/DESIGN.md#func
 - **What an address leads to is declared after the type around it**, by a pointer named before, as a type may lead to itself.
 - **What a module declares and what it needs follows from what is written**, so a shader with no `f16` asks no device for one.
 - **Its instructions are named in the text of an `@instruction`, and [a table](src/spirv/op.hype) has those the writer knows.** One that is not in it is an error at the function, and is added there. A `?` in a name is the letter of the kind of number that the function gives, `?Min` for `FMin`, `SMin` and `UMin`, so a trait of `hype.gpu` has one `impl` for every number. Two texts are the writer's own: `access`, the place that an index names, and `numbers`, a value as one of another type with the same numbers in the same order, by which a matrix is read as its columns, private in `hype.linear`.
-- **The cases are in `tests/cases/spirv/`**, each instruction a line, held to SPIR-V's validator by `cargo gate-tools`, as the shaders of the library's own tests are. What a shader computes, only a GPU says.
+- **Metal's text is written from the finished SPIR-V of the shader**, whose blocks say where ways meet, so each is an `if` or a loop again, and from the text for Metal that each `@instruction` states. The tree of the program is walked once, and both forms do the same.
+  - Refused: a second writer that reads the `Hir`, or one writer over what both forms have in common. Each would have every rule above twice, or a layer that only these two use.
+  - Cost: a shader for a Mac is written in both forms, of which one is thrown away.
+- **Each value in it is a line of its own, by the number that it has in SPIR-V**: `v12` of the one is `12` of the other, and a dump of both shows which is which. Metal's compiler makes the same of them as of one long expression.
+- **Two types that are made of the same are one in it**, as Metal lays a struct out as C does. A `static_assert` holds each that an address leads to to the size that the program has it in.
+- **It says for itself how its floats are counted**, `fast` by a pragma at its start and `safe` around each operation of a `@precise` function, so the library's options are for what is written by hand.
+- **The cases are in `tests/cases/spirv/`**, each instruction a line, and the text for Metal beside it. `cargo gate-tools` holds them to SPIR-V's validator on Linux and has Metal compile them on a Mac, as it does the shaders of the library's own tests. What a shader computes, only a GPU says.

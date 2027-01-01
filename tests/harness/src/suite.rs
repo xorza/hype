@@ -75,7 +75,10 @@ impl Suite {
                     extension: "ir",
                     besides: &["x86_64-linux.ir", "x86_64-windows.ir"],
                 },
-                Self::Spirv => alone("spirv"),
+                Self::Spirv => Expected {
+                    extension: "spirv",
+                    besides: &["metal"],
+                },
                 Self::Run | Self::Target | Self::Build | Self::Interpret => alone("out"),
             },
             expected_of_errors: match self {

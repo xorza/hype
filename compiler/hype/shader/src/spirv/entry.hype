@@ -7,6 +7,7 @@ use sema.program.adt.{field_count, field_ty}
 use sema.program.gpu.{FIXED_MAX, gpu_ty}
 use sema.program.marker.is_precise
 use sema.program.ty.TyId
+use shader_code.ShaderCode
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
 use spirv.instruction.SUBGROUPS
@@ -30,8 +31,7 @@ pub fn write_body(
     program: &Program,
     shaders: &Shaders,
     started: Started,
-    out: &mut Vec<u32>,
-) -> Result<(), ShaderError> {
+) -> Result<ShaderCode, ShaderError> {
     let heap = program.heap
     mut module = Module.new(heap)
     module.need(SHADER)?
@@ -50,7 +50,7 @@ pub fn write_body(
         globals: Map.new(heap),
     )
     start(&mut body, started)?
-    body.module.finish(out)?
+    return body.module.move().finish(heap)?
 }
 
 fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {

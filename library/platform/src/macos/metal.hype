@@ -290,6 +290,9 @@ export struct DescriptorMethods {
     export setDepthCompareFunction_: Method<extern fn(Id, Selector, usize)>,
     export setDepthWriteEnabled_: Method<extern fn(Id, Selector, bool)>,
     export setLibrary_: Method<extern fn(Id, Selector, Id)>,
+    export setFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setConstantValues_: Method<extern fn(Id, Selector, Id)>,
+    export setConstantValues_type_withRange_: Method<extern fn(Id, Selector, *u32, usize, NSRange)>,
     export setName_: Method<extern fn(Id, Selector, Id)>,
     export setVertexFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
     export setObjectFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
@@ -472,5 +475,6 @@ export comptime MTL4IndirectCommandBufferSupportStateEnabled = 1_isize
 export comptime MTLIndirectCommandTypeDraw = 1_usize
 export comptime MTLIndirectCommandTypeDrawIndexed = 2_usize
 /// Which keeps to the rules for numbers that are not finite, and does each step as it is written.
+export comptime MTLDataTypeUInt = 33_usize
 export comptime MTLLanguageVersion3_2 = 0x3_0002_usize
 export comptime MTLMathModeSafe = 0_isize

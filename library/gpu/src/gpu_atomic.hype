@@ -153,6 +153,8 @@ gpu fn xor<T>(at: &T, bits: T) -> T
 
 @instruction(
     spirv: "OpAtomicCompareExchange {0} 1 0 0 {2} {1}",
-    metal: "atomic_compare_swap({0}, {1}, {2})",
+    // Metal's own may fail where the number is the expected one. What it is written as is no function of the library's.
+    metal:
+        "[](auto at, auto expected, auto wanted) { auto found = expected; while (!atomic_compare_exchange_weak_explicit(at, &found, wanted, memory_order_relaxed, memory_order_relaxed) && found == expected) { } return found; }({0}, {1}, {2})",
 )
 gpu fn compare_swap<T>(at: &T, expected: T, new: T) -> T

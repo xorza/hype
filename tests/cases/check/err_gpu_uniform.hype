@@ -12,7 +12,7 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_read)
@@ -20,7 +20,7 @@ struct Read<T> { number: u64 }
 impl<T> Copy for Read<T> { }
 impl<T> GpuIndex for Read<T> {
     type Pointer = *T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *T
 }
 @lang(gpu_group)
@@ -28,7 +28,7 @@ struct Group<T, N: usize> { private: () }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_thread)

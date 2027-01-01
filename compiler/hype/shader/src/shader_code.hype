@@ -1,0 +1,66 @@
+//! What a shader is written as.
+
+/// A shader in SPIR-V, and what Metal has for each `@instruction` in it.
+export struct ShaderCode {
+    export words: Vec<u32>,
+    /// Where the words start that `said` counts from.
+    first: usize,
+    /// By where the instruction stands.
+    said: Map<usize, Said>,
+    texts: String,
+    args: Vec<u32>,
+}
+
+/// Which of the texts Metal has for an instruction, and of the values which it is given.
+@derive(Copy)
+struct Said { text: usize, text_len: usize, arg: usize, arg_count: usize }
+
+impl ShaderCode {
+    pub fn new(heap: Heap) -> ShaderCode {
+        ShaderCode(
+            words: Vec.new(heap),
+            first: 0,
+            said: Map.new(heap),
+            texts: String.new(heap),
+            args: Vec.new(heap),
+        )
+    }
+
+    /// Says that Metal has `text` for the instruction that is added next, which is given `args`, by their numbers.
+    pub fn say(self: &mut Self, text: &Str, args: &[u32]) -> Result<(), OutOfMemory> {
+        let said = Said(
+            text: self.texts.len(),
+            text_len: text.len(),
+            arg: self.args.len(),
+            arg_count: args.len(),
+        )
+        self.said.insert(self.words.len(), said)?
+        self.texts.append(text)?
+        self.args.push_all(args)?
+    }
+
+    /// The same with its words after `words`.
+    pub fn after(self: Self, words: Vec<u32>) -> Result<ShaderCode, OutOfMemory> {
+        mut words = words.move()
+        let first = words.len() + self.first
+        words.push_all(&self.words)?
+        mut code = self.move()
+        code.words = words.move()
+        code.first = first
+        return code
+    }
+
+    /// What Metal has for the instruction at `start`, where a library says it, and the values that it is given.
+    pub fn said_at(self: &Self, start: usize) -> Option<(text: &Str, args: &[u32])> {
+        if start < self.first {
+            return None
+        }
+        let Said(text:, text_len:, arg:, arg_count:) = *self.said.get(&(start - self.first))?
+        return Some(
+            (
+                text: &self.texts.as_str()[text..text + text_len],
+                args: &self.args[arg..arg + arg_count],
+            ),
+        )
+    }
+}

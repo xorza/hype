@@ -13,7 +13,7 @@ use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
 use program.limits.INSTANCE_DEPTH_MAX
-use program.marker.spirv_of
+use program.marker.instruction_of
 use program.package.PackageId
 use program.package_proof.package_of_file
 use program.progress.Part
@@ -590,7 +590,7 @@ impl Reach {
         }
         let called = program.instances[instance]
         // A GPU has it as an instruction, with no body here.
-        if program.stage(called.def) == .Gpu && spirv_of(program, called.def) is Some(_) {
+        if program.stage(called.def) == .Gpu && instruction_of(program, called.def) is Some(_) {
             return
         }
         if !is_supplied(program, called)? {

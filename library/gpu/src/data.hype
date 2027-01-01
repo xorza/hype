@@ -156,7 +156,7 @@ impl<T: GpuValue> Address<T> {
 impl<T: GpuValue> GpuIndex for Address<T> {
     type Pointer = *mut T
 
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 

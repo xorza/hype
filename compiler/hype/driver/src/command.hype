@@ -238,6 +238,8 @@ pub enum Dump {
     Ir,
     /// Each shader, in SPIR-V.
     Spirv,
+    /// The same, in Metal's language.
+    Metal,
 }
 
 /// A target by its name.

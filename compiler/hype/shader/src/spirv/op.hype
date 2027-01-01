@@ -142,6 +142,16 @@ impl Op {
         panic("no instruction that is written has the number ${code}")
     }
 
+    /// The one that has the number `code`.
+    pub fn of_code(code: u32) -> Op {
+        comptime for v in Self.variants {
+            if u32.from(v().code()) == code {
+                return v()
+            }
+        }
+        panic("no instruction that is written has the number ${code}")
+    }
+
     pub fn code(self: Self) -> u16 {
         match self {
             .Undef => 1,

@@ -1,0 +1,246 @@
+//! What each operation of a shader is in Metal's language.
+
+use metal.body.Body
+use metal.instruction_text.Pieces
+use metal.listing.Instruction
+use metal.value.{pointer, value}
+use spirv.op.Op
+
+/// Appends what the operation `op` gives, whose `operands` are its type, its word and what it takes.
+pub fn operation(body: &mut Body, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
+    let (ty:, args:) = (ty: operands[0], args: &operands[2..])
+    match op {
+        .Load => body.place(args[0])?,
+        .CopyLogical => value(body, args[0])?,
+        .CompositeConstruct => construct(body, ty, args)?,
+        .CompositeExtract => {
+            value(body, args[0])?
+            let nth = args[1]
+            match body.listing.of(body.listing.type_of(args[0])).op {
+                .TypeStruct => body.out.append(".m${nth}")?,
+                .TypeArray => body.out.append(".at[${nth}]")?,
+                _ => body.out.append("[${nth}]")?,
+            }
+        },
+        .Select => {
+            value(body, args[0])?
+            body.out.append(" ? ")?
+            value(body, args[1])?
+            body.out.append(" : ")?
+            value(body, args[2])?
+        },
+        .FConvert |
+        .ConvertFToU |
+        .ConvertFToS |
+        .ConvertSToF |
+        .ConvertUToF |
+        .UConvert |
+        .SConvert => {
+            body.types.push(body.listing, ty, &mut body.out)?
+            in_parentheses(body, args[0])?
+        },
+        .Bitcast => {
+            body.out.append("as_type<")?
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append('>')?
+            in_parentheses(body, args[0])?
+        },
+        // What goes over the end is not defined for a signed number, and is cut off for an unsigned one.
+        .IAdd => wrapping(body, ty, args[0], "+", args[1], true)?,
+        .ISub => wrapping(body, ty, args[0], "-", args[1], true)?,
+        .IMul => wrapping(body, ty, args[0], "*", args[1], true)?,
+        .ShiftLeftLogical => wrapping(body, ty, args[0], "<<", args[1], false)?,
+        .SNegate => {
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append("(0u - ${unsigned(bits_of(body, ty))}")?
+            in_parentheses(body, args[0])?
+            body.out.append(')')?
+        },
+        .UDiv | .SDiv => narrowed(body, ty, args, "/")?,
+        .UMod | .SRem => narrowed(body, ty, args, "%")?,
+        .ShiftRightLogical | .ShiftRightArithmetic => narrowed(body, ty, args, ">>")?,
+        .BitwiseAnd => narrowed(body, ty, args, "&")?,
+        .BitwiseOr => narrowed(body, ty, args, "|")?,
+        .BitwiseXor => narrowed(body, ty, args, "^")?,
+        .Not => {
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append("(~")?
+            value(body, args[0])?
+            body.out.append(')')?
+        },
+        .FNegate => before(body, "-", args)?,
+        .LogicalNot => before(body, "!", args)?,
+        .FAdd => between(body, args, "+")?,
+        .FSub => between(body, args, "-")?,
+        .FMul => between(body, args, "*")?,
+        .FDiv => between(body, args, "/")?,
+        .FRem => call(body, "fmod", args)?,
+        .LogicalAnd => between(body, args, "&&")?,
+        .LogicalOr => between(body, args, "||")?,
+        .LogicalEqual | .IEqual | .FOrdEqual => between(body, args, "==")?,
+        .LogicalNotEqual | .INotEqual | .FUnordNotEqual => between(body, args, "!=")?,
+        .ULessThan | .SLessThan | .FOrdLessThan => between(body, args, "<")?,
+        .ULessThanEqual | .SLessThanEqual | .FOrdLessThanEqual => between(body, args, "<=")?,
+        .UGreaterThan | .SGreaterThan | .FOrdGreaterThan => between(body, args, ">")?,
+        .UGreaterThanEqual | .SGreaterThanEqual | .FOrdGreaterThanEqual =>
+            between(body, args, ">=")?,
+        .BitCount => call(body, "popcount", args)?,
+        .ExtInst => function(body, args[1], &args[2..])?,
+        _ => panic("the writer makes no `Op${Op.name_of(u32.from(op.code()))}` that has no text"),
+    }
+}
+
+/// The functions of `GLSL.std.450` that the writer itself calls.
+fn function(body: &mut Body, number: u32, args: &[u32]) -> Result<(), OutOfMemory> {
+    match number {
+        3 => call(body, "trunc", args)?,
+        8 => call(body, "floor", args)?,
+        9 => call(body, "ceil", args)?,
+        31 => call(body, "sqrt", args)?,
+        38 => call(body, "min", args)?,
+        50 => call(body, "fma", args)?,
+        // Where no bit is set both give `!0`, and Metal's count them all.
+        73 => {
+            value(body, args[0])?
+            body.out.append(" == 0u ? ${!0_u32}u : ")?
+            call(body, "ctz", args)?
+        },
+        75 => {
+            body.out.append("31u - ")?
+            call(body, "clz", args)?
+        },
+        _ => panic("the writer calls no function ${number} that has no text"),
+    }
+}
+
+/// Appends what `text`, that of an `@instruction` which is the operation `op`, says with `args`.
+pub fn said(body: &mut Body, op: Op, text: &Str, args: &[u32]) -> Result<(), OutOfMemory> {
+    for piece in Pieces.new(text) {
+        match piece {
+            .Text(text) => body.out.append(text)?,
+            .Argument(0) if is_atomic(op) => atomic(body, args[0])?,
+            .Argument(nth) => value(body, args[nth])?,
+        }
+    }
+}
+
+fn is_atomic(op: Op) -> bool {
+    op is
+        .AtomicLoad |
+            .AtomicStore |
+            .AtomicExchange |
+            .AtomicCompareExchange |
+            .AtomicIAdd |
+            .AtomicISub |
+            .AtomicSMin |
+            .AtomicUMin |
+            .AtomicSMax |
+            .AtomicUMax |
+            .AtomicAnd |
+            .AtomicOr |
+            .AtomicXor
+}
+
+/// The pointer `word` to a number that threads change at once, which has a type of its own in Metal.
+fn atomic(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
+    let pointer = pointer(body, word)
+    body.out.append("(${pointer.space.text()} atomic_")?
+    body.types.push(body.listing, pointer.to, &mut body.out)?
+    body.out.append("*)")?
+    value(body, word)?
+}
+
+fn construct(body: &mut Body, ty: u32, args: &[u32]) -> Result<(), OutOfMemory> {
+    let is_array = body.listing.of(ty).op == .TypeArray
+    body.types.push(body.listing, ty, &mut body.out)?
+    body.out.append(if is_array { "{{" } else { "{" })?
+    mut is_first = true
+    for arg in args {
+        // No struct has such a part in Metal.
+        if body.types.is_empty(body.listing.type_of(*arg)) {
+            continue
+        }
+        if !is_first {
+            body.out.append(", ")?
+        }
+        is_first = false
+        value(body, *arg)?
+    }
+    body.out.append(if is_array { "}}" } else { "}" })?
+}
+
+fn call(body: &mut Body, name: &Str, args: &[u32]) -> Result<(), OutOfMemory> {
+    body.out.append("${name}(")?
+    for (at: nth, item: arg) in args.iter().enumerate() {
+        if nth > 0 {
+            body.out.append(", ")?
+        }
+        value(body, *arg)?
+    }
+    body.out.append(')')?
+}
+
+fn in_parentheses(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
+    body.out.append('(')?
+    value(body, word)?
+    body.out.append(')')?
+}
+
+fn before(body: &mut Body, sign: &Str, args: &[u32]) -> Result<(), OutOfMemory> {
+    body.out.append(sign)?
+    in_parentheses(body, args[0])?
+}
+
+fn between(body: &mut Body, args: &[u32], sign: &Str) -> Result<(), OutOfMemory> {
+    value(body, args[0])?
+    body.out.append(" ${sign} ")?
+    value(body, args[1])?
+}
+
+/// As [`between`], of integers: Metal makes an `int` of a shorter one, which is made one of `ty` again.
+fn narrowed(body: &mut Body, ty: u32, args: &[u32], sign: &Str) -> Result<(), OutOfMemory> {
+    if bits_of(body, ty) >= 32 {
+        between(body, args, sign)?
+        return
+    }
+    body.types.push(body.listing, ty, &mut body.out)?
+    body.out.append('(')?
+    between(body, args, sign)?
+    body.out.append(')')?
+}
+
+/// An operation that cuts off what goes over the end, done for unsigned numbers of 32 bits or more: `b` is one of them too, or
+/// says how far `a` is moved.
+fn wrapping(
+    body: &mut Body,
+    ty: u32,
+    a: u32,
+    sign: &Str,
+    b: u32,
+    is_number: bool,
+) -> Result<(), OutOfMemory> {
+    let Instruction(operands: int, ..) = body.listing.of(ty)
+    if int[1] >= 32 && int[2] == 0 {
+        between(body, &[a, b], sign)?
+        return
+    }
+    let unsigned = unsigned(bits_of(body, ty))
+    body.types.push(body.listing, ty, &mut body.out)?
+    body.out.append("(${unsigned}")?
+    in_parentheses(body, a)?
+    body.out.append(" ${sign} ")?
+    if is_number {
+        body.out.append(unsigned)?
+    }
+    in_parentheses(body, b)?
+    body.out.append(')')?
+}
+
+fn bits_of(body: &Body, ty: u32) -> u32 {
+    body.listing.of(ty).operands[1]
+}
+
+/// The unsigned type that an integer of `bits` is counted in.
+fn unsigned(bits: u32) -> &Str {
+    if bits == 64 { "ulong" } else { "uint" }
+}

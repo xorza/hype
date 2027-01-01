@@ -1,0 +1,131 @@
+//! What a word of a shader is where Metal asks for a value.
+
+use core.float.f32_of
+use metal.body.{Body, Pointer}
+use metal.listing.Instruction
+use metal.types.Lead
+
+/// Appends the value `word`: a number, or the name of what gave it.
+pub fn value(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
+    let Instruction(op:, operands:) = body.listing.of(word)
+    let ty = operands[0]
+    if body.types.is_empty(ty) {
+        body.types.push(body.listing, ty, &mut body.out)?
+        body.out.append("{}")?
+        return
+    }
+    match op {
+        .ConstantComposite => {
+            body.constants.insert(word)?.drop()
+            body.name(word)?
+        },
+        .ConstantTrue | .ConstantFalse | .Constant | .Undef => plain(body, word)?,
+        .SpecConstant | .SpecConstantFalse => {
+            let nth = body.listing.spec_ids.get(&word) else {
+                panic("what is set as a pipeline is made has a number")
+            }
+            match body.listing.of(ty) {
+                Instruction(op: .TypeBool, ..) => body.out.append("(f${*nth} != 0u)")?,
+                Instruction(op: .TypeFloat, ..) => body.out.append("as_type<float>(f${*nth})")?,
+                Instruction(operands: int, ..) =>
+                    body.out.append("${if int[2] == 0 { "uint" } else { "int" }}(f${*nth})")?,
+            }
+        },
+        _ => {
+            if body.pointers.get(&word) is Some(pointer) {
+                if pointer.is_place {
+                    body.out.append('&')?
+                }
+                let name = pointer.name
+                body.name(name)?
+                return
+            }
+            body.name(word)?
+        },
+    }
+}
+
+/// Appends the constant `word` as what it is, and not by its name.
+pub fn plain(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
+    let Instruction(op:, operands:) = body.listing.of(word)
+    match op {
+        .ConstantTrue => body.out.append("true")?,
+        .ConstantFalse => body.out.append("false")?,
+        .ConstantComposite => {
+            let Instruction(op: of, ..) = body.listing.of(operands[0])
+            body.out.append(if of == .TypeArray { "{{" } else { "{" })?
+            mut is_first = true
+            for part in &operands[2..] {
+                if body.types.is_empty(body.listing.type_of(*part)) {
+                    continue
+                }
+                if !is_first {
+                    body.out.append(", ")?
+                }
+                is_first = false
+                plain(body, *part)?
+            }
+            body.out.append(if of == .TypeArray { "}}" } else { "}" })?
+        },
+        .Undef => nothing(body, operands[0])?,
+        _ => number(body, operands)?,
+    }
+}
+
+/// Appends a value of `ty` that nobody reads.
+fn nothing(body: &mut Body, ty: u32) -> Result<(), OutOfMemory> {
+    match body.listing.of(ty).op {
+        .TypePointer => body.out.append("nullptr")?,
+        .TypeBool => body.out.append("false")?,
+        .TypeStruct | .TypeArray => {
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append("{}")?
+        },
+        _ => {
+            body.types.push(body.listing, ty, &mut body.out)?
+            body.out.append("(0)")?
+        },
+    }
+}
+
+/// Appends the number that the constant of `operands` is, in the type that it has.
+fn number(body: &mut Body, operands: &[u32]) -> Result<(), OutOfMemory> {
+    let low = operands[2]
+    let Instruction(op:, operands: ty) = body.listing.of(operands[0])
+    if op == .TypeFloat {
+        if ty[1] == 16 {
+            body.out.append("as_type<half>(ushort(${low}))")?
+        } else if low >> 23 & 0xff == 0xff {
+            body.out.append("as_type<float>(${low}u)")?
+        } else {
+            body.out.append("${f32_of(low)}f")?
+        }
+        return
+    }
+    let (bits:, is_signed:) = (bits: ty[1], is_signed: ty[2] != 0)
+    match bits {
+        64 => {
+            let all = u64.from(low) | u64.from(operands[3]) << 32
+            body.out.append("${if is_signed { "long" } else { "ulong" }}(${all}ul)")?
+        },
+        32 if !is_signed => body.out.append("${low}u")?,
+        // A `-` before the least one's digits is an operator on what no `int` holds.
+        32 if low == 0x8000_0000 => body.out.append("int(${low}u)")?,
+        32 => body.out.append(i32.wrapping_from(low))?,
+        _ => {
+            body.types.push(body.listing, operands[0], &mut body.out)?
+            body.out.append("(${i32.wrapping_from(low)})")?
+        },
+    }
+}
+
+/// What the pointer `word` is: one that the shader made, or an address that it was given.
+pub fn pointer(body: &Body, word: u32) -> Pointer {
+    if body.pointers.get(&word) is Some(pointer) {
+        return *pointer
+    }
+    let lead = body.types.lead(body.listing, body.listing.type_of(word))
+    let Lead(space:, ..) = (lead else { panic("a pointer leads somewhere") })
+    let Instruction(operands:, ..) = body.listing.of(body.listing.type_of(word))
+    Pointer(space:, to: operands[2], name: word, is_place: false)
+}

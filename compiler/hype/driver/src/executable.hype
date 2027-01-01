@@ -30,6 +30,7 @@ use sema.program.instance.InstanceId
 use sema.program.package.PackageId
 use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
 use sema.program.reported.Stopped
+use shader.metal.write_metal
 use shader.shader_error.ShaderError
 use shader.spirv.write_spirv
 use source.page.Page
@@ -147,14 +148,20 @@ impl RunError {
     }
 }
 
-/// Makes each shader that the program names, which its code refers to as data. Nothing changes the program after it.
+/// Makes each shader that the program names, in the form that its system takes, which its code refers to as data. Nothing changes the
+/// program after it.
 pub fn make_shaders(program: &mut Program) -> Result<(), BuildError> {
     let shaders = Shaders.named(program)?
-    mut words = Vec<u32>.new(program.heap)
+    mut metal = String.new(program.heap)
     for started in &shaders.started {
-        words.clear()
-        write_spirv(program, &shaders, *started, &mut words)?
-        keep_shader(program, *started, &words)?
+        let code = write_spirv(program, &shaders, *started)?
+        if program.target.os == .Macos {
+            metal.clear()
+            write_metal(program.heap, &code, &mut metal)?
+            keep_shader(program, *started, &[], &metal)?
+        } else {
+            keep_shader(program, *started, &code.words, "")?
+        }
     }
 }
 

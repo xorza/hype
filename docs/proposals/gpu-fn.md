@@ -137,10 +137,10 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 
 ### The compiler
 
-- **SPIR-V and Metal's text are written from the typed tree of a body, its `Hir`**, where loops, branches, vectors and names stand as they were written, and which is kept for each `gpu fn` until then. Its `Mir` is made for the borrow check alone.
+- **SPIR-V is written from the typed tree of a body, its `Hir`**, where loops and branches stand as they were written, and which is kept for each `gpu fn` until then. Its `Mir` is made for the borrow check alone. Metal's text is written [from the SPIR-V](../../compiler/hype/shader/AGENTS.md).
   - Refused: from [`ir`](../../compiler/hype/ir/AGENTS.md), where vectors are taken apart, loops are jumps and every number is of 64 bits, so all of it would have to be found again. rust-gpu's branches show what is lost so.
 - **Calls stay calls, and nothing is optimized**: each driver has its own compiler, which puts calls in place. What only Hype knows is said to it: what is not written, what differs in a subgroup, what is known early. An `&&` of what costs little and cannot go wrong is written as one operation and no branch.
-- **`compiler/hype/shader`, a package after `sema` and beside `ir`**, has a writer for each form. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
+- **`compiler/hype/shader`, a package after `sema` and beside `ir`**, writes both forms. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
 - **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 6.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made.
 - **Both compilers implement `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
@@ -192,13 +192,12 @@ export struct NoPerspective { }
 
 ## What is not known
 
-- **How fast a discrete GPU and a Mac are by these rules.** Batch 3 measures the Mac.
+- **How fast a discrete GPU and a Mac are by these rules.** The machine that the work is done on has neither. On a Mac `hype bench library/gpu` tells.
 
 ## The plan
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
@@ -208,6 +207,7 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 
 Taken as the work went on, and there in the code.
 
+- **Metal's text is written from the finished SPIR-V of the shader**, and not from the `Hir` a second time as was planned. The tree is walked once, so what is refused and what a shader does are one for both.
 - **The traits of the vectors name their number by an associated type**, `type Number`, as the parameter of a trait is not found from its one `impl`.
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
 - **A generic `gpu fn` takes no type argument that no GPU has or that names a place**, so its body, which is checked once, is right for each. What a type argument leads to by an associated type is known for its arguments alone, and is told of as the shader is written.

@@ -301,14 +301,28 @@ pub fn uniform_mark(program: &Program, def: DefId) -> UniformMark {
     return uniform_form(program.sources.ast(file), text, attribute) else none
 }
 
-/// What the `gpu fn` `def` is in SPIR-V, where its `@instruction` says so.
-export fn spirv_of(program: &Program, def: DefId) -> Option<&Str> {
+/// What a GPU has a `gpu fn` as, in the words of each form.
+@derive(Copy)
+export struct Instruction { export spirv: &Str, export metal: &Str }
+
+/// What the `@instruction` of the `gpu fn` `def` says, where it has one.
+export fn instruction_of(program: &Program, def: DefId) -> Option<Instruction> {
     let attribute = marker_of(program, def, .Instruction)?
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
-    let args = ast.marker(text, attribute).args?
-    let .Labeled(value:, ..) = ast.node(ast.list(args)[0]) else { return None }
+    let args = ast.list(ast.marker(text, attribute).args?)
+    return Some(
+        Instruction(
+            spirv: labeled_text(ast, text, args[0])?,
+            metal: labeled_text(ast, text, args[1])?,
+        ),
+    )
+}
+
+/// The text of `arg`, which has a name before it.
+fn labeled_text(ast: &Ast, text: &Str, arg: NodeId) -> Option<&Str> from (ast, text) {
+    let .Labeled(value:, ..) = ast.node(arg) else { return None }
     let .StrLiteral(pieces) = ast.node(value) else { return None }
     return Some(token_text(ast.tokens(), text, ast.first_token(ast.list(pieces)[0])))
 }

@@ -1,0 +1,483 @@
+//! The code of a shader in Metal's language: its blocks as `if`s and loops, and each of its words as a value with a name.
+
+use metal.listing.{Instruction, Listing}
+use metal.operation.{operation, said}
+use metal.types.{Space, Types}
+use metal.value.{pointer, value}
+use shader_code.ShaderCode
+use spirv.types.Storage
+
+/// What a pointer that the shader made leads to, and the name that it has.
+@derive(Copy)
+pub struct Pointer {
+    pub space: Space,
+    /// The type of what it leads to.
+    pub to: u32,
+    /// The word that is named.
+    pub name: u32,
+    /// Whether the name is that of what it leads to, as of a variable.
+    pub is_place: bool,
+}
+
+/// What `break` leaves, and where `continue` goes in it, if it is a loop.
+@derive(Copy)
+struct Around { breaks: u32, continues: Option<u32> }
+
+pub struct Body {
+    pub code: &ShaderCode,
+    pub listing: &Listing,
+    pub types: &Types,
+    pub out: String,
+    pub pointers: Map<u32, Pointer>,
+    /// The constants that are asked for by name.
+    pub constants: Set<u32>,
+    /// The declarations of what `escaping` has.
+    pub early: String,
+    /// What is asked for after the braces that it was given in are closed, which writing the body once finds.
+    escaping: Set<u32>,
+    arounds: Vec<Around>,
+    /// The braces that are open, each with a number of its own.
+    scopes: Vec<u32>,
+    scope_count: u32,
+    /// The braces that each word was given in.
+    given_in: Map<u32, u32>,
+    written: Set<u32>,
+}
+
+impl Body {
+    /// The code of the one function, without its braces.
+    pub fn write(
+        heap: Heap,
+        code: &ShaderCode,
+        listing: &Listing,
+        types: &Types,
+    ) -> Result<Body, OutOfMemory> from (code, listing, types) {
+        mut body = Body(
+            code:,
+            listing:,
+            types:,
+            out: String.new(heap),
+            pointers: Map.new(heap),
+            constants: Set.new(heap),
+            early: String.new(heap),
+            escaping: Set.new(heap),
+            arounds: Vec.new(heap),
+            scopes: Vec.new(heap),
+            scope_count: 0,
+            given_in: Map.new(heap),
+            written: Set.new(heap),
+        )
+        body.once()?
+        if !body.escaping.is_empty() {
+            body.once()?
+        }
+        return body
+    }
+
+    fn once(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.out.clear()
+        self.early.clear()
+        self.pointers.clear()
+        self.constants.clear()
+        self.given_in.clear()
+        self.written.clear()
+        let listing = self.listing
+        for input in &listing.inputs {
+            self.variable(*input)?
+        }
+        self.open()?
+        self.blocks(self.listing.first, None)?
+        self.scopes.clear()
+    }
+
+    /// What `label` starts and all that comes after it, up to `stop`.
+    fn blocks(self: &mut Self, label: u32, stop: Option<u32>) -> Result<(), OutOfMemory> {
+        mut label = label
+        loop {
+            label = (self.block(label, stop)? else { return })
+        }
+    }
+
+    /// The block `label` and the branch that ends it, and gives the block that goes on after that.
+    fn block(self: &mut Self, label: u32, stop: Option<u32>) -> Result<Option<u32>, OutOfMemory> {
+        // Code that ways come to from two sides stands where they meet.
+        assert(self.written.insert(label)?)
+        mut start = self.listing.after(self.listing.start_of(label))
+        mut merge: Option<u32> = None
+        loop {
+            let Instruction(op:, operands:) = self.listing.at(start)
+            match op {
+                .SelectionMerge => {
+                    merge = Some(operands[0])
+                    self.declare_phis(operands[0])?
+                },
+                .LoopMerge => {
+                    let Instruction(operands: inside, ..) = self.listing.at(
+                        self.listing.after(start),
+                    )
+                    self.arounds.push(Around(breaks: operands[0], continues: Some(operands[1])))?
+                    self.line("while (true) {\n")?
+                    self.open()?
+                    self.blocks(inside[0], Some(operands[1]))?
+                    self.close("\n")?
+                    self.arounds.pop().drop()
+                    return Some(operands[0])
+                },
+                .Switch => {
+                    // It has one way, which each `return` of a call in it leaves.
+                    let merge = merge else { panic("where the ways of a switch meet is said") }
+                    self.arounds.push(Around(breaks: merge, continues: None))?
+                    self.line("switch (0) { default: {\n")?
+                    self.open()?
+                    self.blocks(operands[1], None)?
+                    self.close(" }\n")?
+                    self.arounds.pop().drop()
+                    return Some(merge)
+                },
+                .Branch => return self.go(label, operands[0], stop)?,
+                .BranchConditional => {
+                    if merge is Some(merge) {
+                        self.branch(label, merge, operands)?
+                        return Some(merge)
+                    }
+                    self.line("if (!")?
+                    value(self, operands[0])?
+                    self.out.append(") {\n")?
+                    self.open()?
+                    let next = self.go(label, operands[2], None)?
+                    assert(next is None)
+                    self.close("\n")?
+                    return Some(operands[1])
+                },
+                .Return => {
+                    self.line("return;\n")?
+                    return None
+                },
+                .Unreachable => return None,
+                _ => self.instruction(start)?,
+            }
+            start = self.listing.after(start)
+        }
+    }
+
+    fn branch(self: &mut Self, from: u32, merge: u32, operands: &[u32]) -> Result<(), OutOfMemory> {
+        let (cond:, yes:, no:) = (cond: operands[0], yes: operands[1], no: operands[2])
+        if yes == merge && !self.has_phi(merge) {
+            self.line("if (!")?
+            value(self, cond)?
+            self.out.append(") {\n")?
+            self.open()?
+            self.way(from, no, merge)?
+            self.close("\n")?
+            return
+        }
+        self.line("if (")?
+        value(self, cond)?
+        self.out.append(") {\n")?
+        self.open()?
+        self.way(from, yes, merge)?
+        self.close("")?
+        let end = self.out.len()
+        self.out.append(" else {\n")?
+        let start = self.out.len()
+        self.open()?
+        self.way(from, no, merge)?
+        if self.out.len() == start {
+            self.scopes.pop().drop()
+            self.out.truncate(end)
+            self.out.append('\n')?
+        } else {
+            self.close("\n")?
+        }
+    }
+
+    /// The way that goes from the block `from` to `to`, and ends at `merge` if it gets there.
+    fn way(self: &mut Self, from: u32, to: u32, merge: u32) -> Result<(), OutOfMemory> {
+        if self.go(from, to, Some(merge))? is Some(next) {
+            self.blocks(next, Some(merge))?
+        }
+    }
+
+    /// Goes from the block `from` to `to`, and gives it where its code goes on here.
+    fn go(
+        self: &mut Self,
+        from: u32,
+        to: u32,
+        stop: Option<u32>,
+    ) -> Result<Option<u32>, OutOfMemory> {
+        self.give_phis(from, to)?
+        if stop == Some(to) {
+            return None
+        }
+        if self.arounds.last() is Some(around) && around.breaks == to {
+            self.line("break;\n")?
+            return None
+        }
+        for around in &self.arounds {
+            if around.continues == Some(to) {
+                self.line("continue;\n")?
+                return None
+            }
+        }
+        return Some(to)
+    }
+
+    fn has_phi(self: &Self, label: u32) -> bool {
+        self.listing.at(self.listing.after(self.listing.start_of(label))).op == .Phi
+    }
+
+    /// Declares what the ways that meet at `label` give, before they part.
+    fn declare_phis(self: &mut Self, label: u32) -> Result<(), OutOfMemory> {
+        mut start = self.listing.after(self.listing.start_of(label))
+        while self.listing.at(start) is Instruction(op: .Phi, operands:) {
+            if !self.types.is_empty(operands[0]) {
+                self.declare(operands[1])?
+            }
+            start = self.listing.after(start)
+        }
+    }
+
+    fn give_phis(self: &mut Self, from: u32, to: u32) -> Result<(), OutOfMemory> {
+        mut start = self.listing.after(self.listing.start_of(to))
+        while self.listing.at(start) is Instruction(op: .Phi, operands:) {
+            start = self.listing.after(start)
+            if self.types.is_empty(operands[0]) {
+                continue
+            }
+            for nth in 1..operands.len() / 2 {
+                if operands[nth * 2 + 1] == from {
+                    self.line("v${operands[1]} = ")?
+                    value(self, operands[nth * 2])?
+                    self.out.append(";\n")?
+                }
+            }
+        }
+    }
+
+    fn instruction(self: &mut Self, start: usize) -> Result<(), OutOfMemory> {
+        let Instruction(op:, operands:) = self.listing.at(start)
+        let code = self.code
+        let text = code.said_at(start)
+        match op {
+            .Phi => return,
+            .Variable => {
+                self.variable(operands[1])?
+                return
+            },
+            .AccessChain => {
+                self.chain(operands)?
+                return
+            },
+            .Store => {
+                if self.types.is_empty(self.listing.type_of(operands[1])) {
+                    return
+                }
+                self.line("")?
+                self.place(operands[0])?
+                self.out.append(" = ")?
+                value(self, operands[1])?
+                self.out.append(";\n")?
+                return
+            },
+            .ControlBarrier | .MemoryBarrier | .AtomicStore => {
+                let text = text else { panic("Metal has a text for each instruction of a library") }
+                self.line("")?
+                said(self, op, text.text, text.args)?
+                self.out.append(";\n")?
+                return
+            },
+            _ => { },
+        }
+        let word = operands[1]
+        if self.types.is_empty(operands[0]) {
+            return
+        }
+        let is_precise = self.listing.precise.contains(&word)
+        if is_precise {
+            self.declare(word)?
+            self.line("{\n")?
+            self.open()?
+            self.line("#pragma METAL fp math_mode(safe)\n")?
+            self.line("#pragma METAL fp contract(off)\n")?
+            self.line("v${word} = ")?
+        } else {
+            self.give(word)?
+        }
+        match text {
+            Some(text) => said(self, op, text.text, text.args)?,
+            None => operation(self, op, operands)?,
+        }
+        self.out.append(";\n")?
+        if is_precise {
+            self.close("\n")?
+        }
+    }
+
+    /// The variable `word`, which the function has or is given.
+    fn variable(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        let Instruction(operands:, ..) = self.listing.of(word)
+        let Instruction(operands: pointer, ..) = self.listing.of(operands[0])
+        let to = pointer[2]
+        // One that starts with a value is never written to, so what it holds is read where it is.
+        if operands.len() > 3 {
+            let constant = operands[3]
+            self.constants.insert(constant)?.drop()
+            self.pointers.insert(
+                word,
+                Pointer(space: .Constant, to:, name: constant, is_place: true),
+            )?
+            return
+        }
+        let space = if operands[2] == Storage.Root.code() {
+            Space.Constant
+        } else if operands[2] == Storage.Workgroup.code() {
+            Space.Group
+        } else {
+            Space.Thread
+        }
+        self.pointers.insert(word, Pointer(space:, to:, name: word, is_place: true))?
+        if operands[2] == Storage.Function.code() && !self.types.is_empty(to) {
+            self.line("")?
+            self.types.push(self.listing, to, &mut self.out)?
+            self.out.append(" v${word};\n")?
+        }
+    }
+
+    /// The pointer to a part of what another leads to.
+    fn chain(self: &mut Self, operands: &[u32]) -> Result<(), OutOfMemory> {
+        let (word:, base:) = (word: operands[1], base: pointer(self, operands[2]))
+        mut to = base.to
+        for index in &operands[3..] {
+            to = self.part(to, *index)
+        }
+        let found = Pointer(space: base.space, to:, name: word, is_place: false)
+        self.pointers.insert(word, found)?
+        if self.types.is_empty(to) {
+            return
+        }
+        self.give(word)?
+        // What it leads to is written as that, and its address is taken.
+        self.out.append('&')?
+        self.name(base.name)?
+        mut is_place = base.is_place
+        mut of = base.to
+        for index in &operands[3..] {
+            let dot = if is_place { "." } else { "->" }
+            match self.listing.of(of).op {
+                // It stands for what is in it.
+                .TypeStruct if self.listing.blocks.contains(&of) => {
+                    of = self.part(of, *index)
+                    continue
+                },
+                .TypeStruct => self.out.append("${dot}m${self.listing.number(*index)}")?,
+                .TypeRuntimeArray => self.index("[", *index)?,
+                _ => {
+                    self.out.append(dot)?
+                    self.index("at[", *index)?
+                },
+            }
+            is_place = true
+            of = self.part(of, *index)
+        }
+        assert(is_place)
+        self.out.append(";\n")?
+    }
+
+    fn index(self: &mut Self, before: &Str, index: u32) -> Result<(), OutOfMemory> {
+        self.out.append(before)?
+        value(self, index)?
+        self.out.append(']')?
+    }
+
+    /// The type of what the constant or the number `index` names in an `of`.
+    fn part(self: &Self, of: u32, index: u32) -> u32 {
+        let Instruction(op:, operands:) = self.listing.of(of)
+        operands[if op == .TypeStruct { 1 + usize.from(self.listing.number(index)) } else { 1 }]
+    }
+
+    /// What the pointer `word` leads to.
+    pub fn place(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        let pointer = pointer(self, word)
+        if !pointer.is_place {
+            self.out.append('*')?
+        }
+        self.name(pointer.name)?
+    }
+
+    /// The name of `word`, asked for here.
+    pub fn name(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        if self.given_in.get(&word) is Some(scope) && !self.scopes.contains(scope) {
+            self.escaping.insert(word)?.drop()
+        }
+        let letter = if self.constants.contains(&word) { 'c' } else { 'v' }
+        self.out.append("${letter}${word}")?
+    }
+
+    /// Starts the line that gives `word` its value.
+    fn give(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        if self.escaping.contains(&word) {
+            self.declare(word)?
+            self.line("")?
+        } else {
+            self.keep_scope(word)?
+            self.line("")?
+            push_type(self.listing, self.types, &self.pointers, word, &mut self.out)?
+            self.out.append(' ')?
+        }
+        self.out.append("v${word} = ")?
+    }
+
+    /// Declares `word`, which has no value yet.
+    fn declare(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        self.keep_scope(word)?
+        let out = if self.escaping.contains(&word) {
+            self.early.append("    ")?
+            &mut self.early
+        } else {
+            self.line("")?
+            &mut self.out
+        }
+        push_type(self.listing, self.types, &self.pointers, word, out)?
+        out.append(" v${word};\n")?
+    }
+
+    fn keep_scope(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
+        let innermost = self.scopes[self.scopes.len() - 1]
+        self.given_in.insert(word, innermost)?
+    }
+
+    fn open(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.scope_count += 1
+        self.scopes.push(self.scope_count)?
+    }
+
+    /// Closes the innermost braces, after which `rest` stands.
+    fn close(self: &mut Self, rest: &Str) -> Result<(), OutOfMemory> {
+        self.scopes.pop().drop()
+        self.line("}")?
+        self.out.append(rest)?
+    }
+
+    /// Starts a line with `text`.
+    fn line<T: Show>(self: &mut Self, text: T) -> Result<(), OutOfMemory> {
+        for _ in 0..self.scopes.len() {
+            self.out.append("    ")?
+        }
+        self.out.append(text.move())?
+    }
+}
+
+/// Appends the type of `word`, one of `pointers` or a value.
+fn push_type(
+    listing: &Listing,
+    types: &Types,
+    pointers: &Map<u32, Pointer>,
+    word: u32,
+    out: &mut String,
+) -> Result<(), OutOfMemory> {
+    if pointers.get(&word) is Some(pointer) {
+        types.push_pointer(listing, pointer.space, pointer.to, out)?
+        return
+    }
+    types.push(listing, listing.type_of(word), out)?
+}

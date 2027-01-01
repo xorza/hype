@@ -32,6 +32,7 @@ use sema.drive.shaders.Shaders
 use sema.mir.dump.dump_mir
 use sema.program.Program
 use sema.program.names.{args_text, def_path}
+use shader.metal.write_metal
 use shader.spirv.dump.dump
 use shader.spirv.write_spirv
 use source.page.Page
@@ -231,8 +232,8 @@ fn check{Loading, Metrics, Terminal, Threads}(
         made.keep_right(&packages.keys)?
     }
     mut CheckedPackages(session:, roots:, ..) = packages.move()
-    if dump == Some(.Spirv) {
-        if dump_spirv(&mut session.program, &mut form) is Err(error) {
+    if dump is Some(.Spirv | .Metal) {
+        if dump_shaders(&mut session.program, dump == Some(.Metal), &mut form) is Err(error) {
             mut told = String.new(heap)
             error.render(heap, &session.program, page{Terminal}(), &mut told)?
             tell{Out}(&told)
@@ -274,15 +275,19 @@ fn check{Loading, Metrics, Terminal, Threads}(
     return ended(heap, print_all{Out}(heap, &form))?
 }
 
-/// Appends each shader that is checked, after its path.
-fn dump_spirv(program: &mut Program, form: &mut String) -> Result<(), BuildError> {
+/// Appends each shader that is checked after its path, in Metal's language where it is `for_metal`, and else in SPIR-V.
+fn dump_shaders(
+    program: &mut Program,
+    for_metal: bool,
+    form: &mut String,
+) -> Result<(), BuildError> {
     let shaders = Shaders.all(program)?
-    mut words = Vec<u32>.new(program.heap)
     for started in &shaders.started {
-        words.clear()
-        write_spirv(program, &shaders, *started, &mut words)?
-        form.append("${def_path(program, started.of.def)}${args_text(program, started.of.args)}\n")?
-        dump(&words, form)?
+        let code = write_spirv(program, &shaders, *started)?
+        let before = if for_metal { "// " } else { "" }
+        let path = def_path(program, started.of.def)
+        form.append("${before}${path}${args_text(program, started.of.args)}\n")?
+        if for_metal { write_metal(program.heap, &code, form)? } else { dump(&code.words, form)? }
     }
 }
 

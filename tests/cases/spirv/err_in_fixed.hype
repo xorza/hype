@@ -15,7 +15,7 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_compute)

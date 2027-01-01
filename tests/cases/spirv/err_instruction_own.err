@@ -1,0 +1,3 @@
+err_instruction_own/src/main.hype:13:12: error: the SPIR-V and the Metal of `main.<Address<T> as GpuIndex>.place` are not one word, as they have to be where either is `access` or `numbers`
+    gpu fn place(self: Self, index: u32) -> *mut T
+           ^^^^^

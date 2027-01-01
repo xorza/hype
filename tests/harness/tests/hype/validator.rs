@@ -1,5 +1,5 @@
-//! The shaders of the suite `spirv`, held to SPIR-V's own rules by the
-//! [validator](https://github.com/KhronosGroup/SPIRV-Tools) of its makers.
+//! The shaders that the compiler writes, held to SPIR-V's own rules by the
+//! [validator](https://github.com/KhronosGroup/SPIRV-Tools) of its makers, and to Metal's language by a Mac.
 
 use std::env::consts::OS;
 use std::fs;
@@ -35,6 +35,9 @@ fn shaders(text: &str) -> Vec<(&str, Vec<u32>)> {
     all
 }
 
+/// What the text of each shader for Metal starts with.
+const START: &str = "#include <metal_stdlib>";
+
 /// The packages of the repository that have shaders in Hype.
 const PACKAGES: &[&str] = &["library/gpu/tests/numbers"];
 
@@ -59,39 +62,74 @@ fn hold(of: &str, text: &str) -> usize {
     all.len()
 }
 
-/// What is expected of each case, which the compiler is held to, so nothing is compiled here.
+/// The dumps of the cases that end in `extension`, which the compiler is held to, so nothing is compiled for them.
+fn expected(extension: &str) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    for entry in fs::read_dir(cases_folder().join(Suite::Spirv.name())).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|found| found == extension) {
+            let text = fs::read_to_string(&path).unwrap();
+            all.push((path.display().to_string(), text));
+        }
+    }
+    assert!(!all.is_empty());
+    all
+}
+
+/// Those of the repository's packages in the form `dump`: a library's `@instruction` is its own text, which no case has.
+fn of_packages(dump: &str) -> Vec<(String, String)> {
+    PACKAGES
+        .iter()
+        .map(|package| {
+            let run = hype(&repository(), &["check", "--dump", dump, package]);
+            assert_eq!(run.end, End::Status(0), "{package}: {}", run.stderr);
+            ((*package).to_owned(), run.stdout)
+        })
+        .collect()
+}
+
 #[test]
 #[ignore = "runs SPIR-V's validator, which CI has on Linux"]
 fn each_shader_is_valid() {
     if OS != "linux" {
         return;
     }
-    let mut count = 0;
-    for entry in fs::read_dir(cases_folder().join(Suite::Spirv.name())).unwrap() {
-        let path = entry.unwrap().path();
-        if path
-            .extension()
-            .is_some_and(|extension| extension == "spirv")
-        {
-            count += hold(
-                &path.display().to_string(),
-                &fs::read_to_string(&path).unwrap(),
-            );
-        }
+    for (of, text) in expected("spirv").into_iter().chain(of_packages("spirv")) {
+        assert!(hold(&of, &text) > 0, "{of}");
     }
-    assert!(count > 0);
 }
 
-/// A library's `@instruction` is its own text, which no case has.
+/// The system compiles the text of each shader and makes a pipeline of it, as the library has it do. Xcode has the same
+/// compiler as a program only where it was fetched.
 #[test]
-#[ignore = "runs SPIR-V's validator, which CI has on Linux"]
-fn each_shader_of_the_repository_is_valid() {
-    if OS != "linux" {
+#[ignore = "compiles shaders by Metal, which CI has on a Mac"]
+fn metal_takes_each_shader() {
+    if OS != "macos" {
         return;
     }
-    for package in PACKAGES {
-        let run = hype(&repository(), &["check", "--dump", "spirv", package]);
-        assert_eq!(run.end, End::Status(0), "{package}: {}", run.stderr);
-        assert!(hold(package, &run.stdout) > 0);
+    let mut files = Vec::new();
+    for (of, text) in expected("metal").into_iter().chain(of_packages("metal")) {
+        // Each starts with a line for its path.
+        for (nth, shader) in text.split(START).skip(1).enumerate() {
+            let name = of.rsplit('/').next().unwrap();
+            files.push((
+                format!("{name}_{nth}.metal"),
+                format!("{START}{shader}").into_bytes(),
+            ));
+        }
     }
+    assert!(!files.is_empty());
+    let program = "compile.swift";
+    let mut listed: Vec<(&str, &[u8])> = vec![(program, include_bytes!("compile.swift"))];
+    listed.extend(
+        files
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
+    );
+    let folder = SCRATCH.folder("metal", &listed);
+    let mut command = Command::new("swift");
+    command.args(listed.iter().map(|(name, _)| name));
+    let run = output_of(command.current_dir(&folder), b"");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(run.end, End::Status(0), "{said}");
 }

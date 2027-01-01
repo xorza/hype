@@ -10,8 +10,12 @@ use source.diagnostic.Diagnostic
 @derive(Copy, Eq)
 export enum ShaderError {
     OutOfMemory,
-    /// The text of the `@instruction` of `def` is none that the writer knows.
+    /// What the `@instruction` of `def` says for SPIR-V is nothing that the writer knows.
     Instruction(def: DefId),
+    /// What it says for Metal names an argument that `def` does not have.
+    MetalArgument(def: DefId),
+    /// One of its texts is a word of the writer's own, and the other is not.
+    OwnWord(def: DefId),
     /// A value of `ty` in the memory that the program and the shader that `started` starts both reach.
     InMemory(ty: TyId, started: DefId),
     /// A number of `ty`, of 8 or 16 bits, in what a dispatch gives the shader that `started` starts.
@@ -35,6 +39,22 @@ impl ShaderError {
                 heap,
                 .Span(program.def_location(def)),
                 String.from(heap, "the SPIR-V of `${def_path(program, def)}` is no instruction")?,
+            ),
+            .MetalArgument(def) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(def)),
+                String.from(
+                    heap,
+                    "the Metal of `${def_path(program, def)}` names an argument that it does not have: `{0}` is its first",
+                )?,
+            ),
+            .OwnWord(def) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(def)),
+                String.from(
+                    heap,
+                    "the SPIR-V and the Metal of `${def_path(program, def)}` are not one word, as they have to be where either is `access` or `numbers`",
+                )?,
             ),
             .InMemory(ty:, started:) => Diagnostic.error(
                 heap,

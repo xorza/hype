@@ -446,7 +446,7 @@ src/main.hype:83:5: error: `@precise` stands on a `gpu fn` with a body, whose op
     @precise gpu fn sum(self: Self) -> f32
     ^^^^^^^^
 src/main.hype:89:1: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
-@precise @instruction(spirv: "OpFAdd", metal: "{0} + {1}")
+@precise @instruction(spirv: "OpFAdd", metal: "access")
 ^^^^^^^^
 src/main.hype:91:10: error: `@precise` is written twice
 @precise @precise

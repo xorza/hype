@@ -3,6 +3,7 @@
 //! numbers of what is in them.
 
 use collections.interner.SliceInterner
+use shader_code.ShaderCode
 use spirv.op.Op
 
 /// What is of the function alone, as [`Storage`](spirv.types.Storage) has it.
@@ -30,10 +31,10 @@ pub struct Module {
     declared: Vec<u32>,
     /// The types of floats that are declared.
     floats: Vec<Word>,
-    /// The one function: what it starts with, its variables and all else.
+    /// The one function: what it starts with, its variables and all else, whose words are by themselves until the end.
     opening: Vec<u32>,
     locals: Vec<u32>,
-    body: Vec<u32>,
+    body: ShaderCode,
     /// Each type and constant that is declared once: its instruction with no number of its own.
     once: SliceInterner<u32>,
     once_words: Vec<Word>,
@@ -53,7 +54,7 @@ impl Module {
             floats: Vec.new(heap),
             opening: Vec.new(heap),
             locals: Vec.new(heap),
-            body: Vec.new(heap),
+            body: ShaderCode.new(heap),
             once: SliceInterner.new(heap),
             once_words: Vec.new(heap),
             key: Vec.new(heap),
@@ -222,34 +223,39 @@ impl Module {
 
     /// Adds an instruction that gives nothing to the function being written.
     pub fn emit(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
-        push(&mut self.body, op, operands)?
+        push(&mut self.body.words, op, operands)?
     }
 
     /// Adds one that gives a value of `ty`.
     pub fn value(self: &mut Self, op: Op, ty: Word, operands: &[u32]) -> Result<Word, OutOfMemory> {
         let word = self.word()
-        push_made(&mut self.body, op, Some(ty), word, operands)?
+        push_made(&mut self.body.words, op, Some(ty), word, operands)?
         return word
+    }
+
+    /// Says that Metal has `text` for the instruction that is added next, which `args` are given to.
+    pub fn say(self: &mut Self, text: &Str, args: &[u32]) -> Result<(), OutOfMemory> {
+        self.body.say(text, args)?
     }
 
     /// Starts the block that `label` names.
     pub fn label(self: &mut Self, label: Word) -> Result<(), OutOfMemory> {
-        push(&mut self.body, .Label, &[label.number])?
+        push(&mut self.body.words, .Label, &[label.number])?
     }
 
-    /// Writes the whole module after what is in `out`.
-    pub fn finish(self: &Self, out: &mut Vec<u32>) -> Result<(), OutOfMemory> {
-        let head: Array<u32, HEAD_LEN> = [MAGIC, VERSION, 0, self.last + 1, 0]
-        out.push_all(&head)?
-        out.push_all(&self.capabilities)?
-        out.push_all(&self.extensions)?
-        out.push_all(&self.imports)?
-        out.push_all(&self.heads)?
-        out.push_all(&self.decorations)?
-        out.push_all(&self.declared)?
-        out.push_all(&self.opening)?
-        out.push_all(&self.locals)?
-        out.push_all(&self.body)?
+    /// The whole module.
+    pub fn finish(self: Self, heap: Heap) -> Result<ShaderCode, OutOfMemory> {
+        mut words = Vec<u32>.new(heap)
+        words.push_all(&[MAGIC, VERSION, 0, self.last + 1, 0])?
+        words.push_all(&self.capabilities)?
+        words.push_all(&self.extensions)?
+        words.push_all(&self.imports)?
+        words.push_all(&self.heads)?
+        words.push_all(&self.decorations)?
+        words.push_all(&self.declared)?
+        words.push_all(&self.opening)?
+        words.push_all(&self.locals)?
+        return self.body.move().after(words.move())?
     }
 }
 

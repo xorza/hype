@@ -1,0 +1,3 @@
+err_instruction_of_metal/src/main.hype:21:8: error: the Metal of `main.cube` names an argument that it does not have: `{0}` is its first
+gpu fn cube(x: f32) -> f32
+       ^^^^

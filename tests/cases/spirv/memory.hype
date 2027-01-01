@@ -15,7 +15,7 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_read)
@@ -23,7 +23,7 @@ struct Read<T> { number: u64 }
 impl<T> Copy for Read<T> { }
 impl<T> GpuIndex for Read<T> {
     type Pointer = *T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *T
 }
 @lang(gpu_group)
@@ -31,7 +31,7 @@ struct Group<T, N: usize> { private: () }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_thread)
@@ -60,7 +60,10 @@ struct Root {
     pad: u32,
 }
 // A text that says what the instruction takes says all of it, so `nth` is not there.
-@instruction(spirv: "OpControlBarrier 2 2 264", metal: "barrier")
+@instruction(
+    spirv: "OpControlBarrier 2 2 264",
+    metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
+)
 gpu fn wait(nth: u32)
 gpu fn of_group(held: Group<u32, 64>, at: u32) -> u32 {
     let same = held
@@ -145,5 +148,29 @@ gpu fn constants(root: Root) {
     let none = *NONE
     root.to[1] = *low + **LOWER
     root.to[2] = ALL[n % 3] + ALL[0] + WHOLE.all[1] + WHOLE.low
+}
+@derive(Copy)
+struct Nothing { }
+@derive(Copy)
+struct Held { a: u32, none: Nothing, many: Array<Nothing, 3>, b: i32 }
+@derive(Copy)
+struct Small { parts: Array<i16, 2> }
+@derive(Copy)
+struct PartRoot { to: Address<Address<i32>>, small: Address<Small>, n: i32 }
+gpu fn count(held: &mut Held) -> Nothing {
+    held.a += 1
+    held.many[held.a % 3] = held.none
+    held.many[1]
+}
+// What holds nothing is nowhere, also where a thread of the group finds it. An address of addresses, and numbers of 16 bits.
+@Compute(group: [2, 1, 1])
+gpu fn parts(root: PartRoot, thread: Thread, held: Group<Held, 2>) {
+    mut own = Held(a: 1, none: Nothing(), many: Array.filled(Nothing()), b: root.n)
+    own.none = count(&mut own)
+    held[thread.nth_in_group] = own
+    let small = root.small[0]
+    root.to[own.a][1] = i32.from(small.parts[own.a % 2] >> 3) -
+        i32.from(-small.parts[1]) +
+        held[0].b
 }
 fn main() { }

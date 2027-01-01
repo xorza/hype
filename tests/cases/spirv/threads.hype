@@ -15,7 +15,7 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_group)
@@ -23,7 +23,7 @@ struct Group<T, N: usize> { private: () }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_subgroup)
@@ -34,13 +34,26 @@ struct Compute { group: Array<u32, 3> }
 
 // No `Copy`, so nothing reads one but by its own function.
 struct Atomic<T> { value: T }
-@instruction(spirv: "OpAtomicLoad {0} 1 0", metal: "load")
+@instruction(
+    spirv: "OpAtomicLoad {0} 1 0",
+    metal: "atomic_load_explicit({0}, memory_order_relaxed)",
+)
 gpu fn load<T>(at: &T) -> T
-@instruction(spirv: "OpAtomicStore {0} 1 0 {1}", metal: "store")
+@instruction(
+    spirv: "OpAtomicStore {0} 1 0 {1}",
+    metal: "atomic_store_explicit({0}, {1}, memory_order_relaxed)",
+)
 gpu fn store<T>(at: &T, value: T)
-@instruction(spirv: "OpAtomic?Min {0} 1 0 {1}", metal: "min")
+@instruction(
+    spirv: "OpAtomic?Min {0} 1 0 {1}",
+    metal: "atomic_fetch_min_explicit({0}, {1}, memory_order_relaxed)",
+)
 gpu fn least<T>(at: &T, value: T) -> T
-@instruction(spirv: "OpAtomicCompareExchange {0} 1 0 0 {2} {1}", metal: "compare_swap")
+@instruction(
+    spirv: "OpAtomicCompareExchange {0} 1 0 0 {2} {1}",
+    metal:
+        "[](auto at, auto expected, auto wanted) { atomic_compare_exchange_weak_explicit(at, &expected, wanted, memory_order_relaxed, memory_order_relaxed); return expected; }({0}, {1}, {2})",
+)
 gpu fn compare_swap<T>(at: &T, expected: T, new: T) -> T
 impl<T> Atomic<T> {
     gpu fn min(self: &Self, value: T) -> T {
@@ -58,17 +71,17 @@ gpu fn change(root: Root, held: Group<Atomic<u32>, 2>) {
     held[0].min(compare_swap(&to.count.value, 3, 4)).drop()
 }
 
-@instruction(spirv: "OpGroupNonUniform?Add 3 #0 {0}", metal: "sum")
+@instruction(spirv: "OpGroupNonUniform?Add 3 #0 {0}", metal: "simd_sum({0})")
 gpu fn sum<T>(value: T) -> T
-@instruction(spirv: "OpGroupNonUniform?Add 3 #2 {0}", metal: "before")
+@instruction(spirv: "OpGroupNonUniform?Add 3 #2 {0}", metal: "simd_prefix_exclusive_sum({0})")
 gpu fn sum_before<T>(value: T) -> T
-@instruction(spirv: "OpGroupNonUniform?Max 3 #0 {0}", metal: "max")
+@instruction(spirv: "OpGroupNonUniform?Max 3 #0 {0}", metal: "simd_max({0})")
 gpu fn most<T>(value: T) -> T
-@instruction(spirv: "OpGroupNonUniformAny 3 {0}", metal: "any")
+@instruction(spirv: "OpGroupNonUniformAny 3 {0}", metal: "simd_any({0})")
 gpu fn any(is_so: bool) -> bool
-@instruction(spirv: "OpGroupNonUniformBroadcastFirst 3 {0}", metal: "first")
+@instruction(spirv: "OpGroupNonUniformBroadcastFirst 3 {0}", metal: "simd_broadcast_first({0})")
 gpu fn first<T>(value: T) -> T
-@instruction(spirv: "OpGroupNonUniformShuffle 3 {0} {1}", metal: "at")
+@instruction(spirv: "OpGroupNonUniformShuffle 3 {0} {1}", metal: "simd_shuffle({0}, {1})")
 gpu fn at<T>(value: T, nth: u32) -> T
 @derive(Copy)
 struct Told { sum: f32, before: u32, most: i32, any: u32, first: f32, at: u32 }

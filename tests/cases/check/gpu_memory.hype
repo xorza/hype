@@ -11,18 +11,18 @@ struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 impl<T> GpuIndex for Address<T> {
     type Pointer = *mut T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 struct Read<T> { from: Address<T> }
 impl<T> Copy for Read<T> { }
 impl<T> Read<T> {
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn at(self: Self, index: u32) -> *T
 }
 impl<T> GpuIndex for Read<T> {
     type Pointer = *T
-    @instruction(spirv: "access", metal: "{0} + {1}")
+    @instruction(spirv: "access", metal: "access")
     gpu fn place(self: Self, index: u32) -> *T
 }
 @derive(Copy)
