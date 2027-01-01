@@ -130,7 +130,8 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 - **An index of an `Address` is held to the buffer that it starts in.** The library knows where each `Buffer` and each `give` of a pass lies, and a test's shader looks its address up among them: the item has to lie in the same one as the address it is counted from. So a buffer that is gone and one that lies next to it in the same block are found too.
   - Cost: it is slow, and an address that points at the middle of a buffer is held to all of it.
 - **A check that fails writes one record, and the program panics with its text, its line and its numbers when it next learns that the work is done**, in `Gpu.wait` or a later `Gpu.submit`. The first thread to swap the record's first word from 0 writes it.
-- **The thread goes on**: a read that failed gives 0, a write is left out. A thread that ended would leave [its group waiting](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpControlBarrier), which is not defined. The library looks into the record then too, though Vulkan does not promise what it holds.
+- **The thread goes on in a place that is there**: behind an address in spare memory that the library keeps, in an array and a group at the first item, and a number that has no result gives way to one that has. A thread that ended would leave [its group waiting](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpControlBarrier), which is not defined. The library looks into the record then too, though Vulkan does not promise what it holds.
+  - Refused: a read that gives 0 and a write that is left out, as was planned. Each use of a place, an atomic one and a part of a part among them, would stand in a branch of its own.
   - Cost: a loop may then never end, and the driver ends the device.
 - **The shaders of a vertex and a fragment write the record too**, for which a device has to have `vertexPipelineStoresAndAtomics` as tests run, and only then.
 - **A game that only shows its bug as it is played has the driver's tools**, which `library/gpu/AGENTS.md` is to name: the layer's `gpuav_buffer_address_oob` and Metal's Shader Validation. They need no other build, and miss [what stays within a block of 64 MiB](../research/2026-12-26-gpu-rules-measured.md#finding-a-wrong-index-from-outside).
@@ -198,10 +199,41 @@ export struct NoPerspective { }
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
+4. **The checks in tests**, as [below](#the-checks-within): the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
 7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
+
+### The checks, within
+
+What a test's shader does where a check stands is a `gpu fn` of `hype.gpu`, which the compiler calls:
+
+```
+/// What the checks of a device's shaders read and write, in memory that the program sees.
+@derive(GpuData)
+struct GpuChecks { state: GpuAtomic<u32>, shader: u32, check: u32, numbers: Array<u32, 2>, spare: Address<u32>, ranges: Read<GpuRange>, range_count: u32 }
+@derive(GpuData)
+struct GpuRange { start: u64, end: u64 }
+
+@lang(gpu_check) gpu fn check(checks: Address<GpuChecks>, shader: u32, check: u32, holds: bool, a: u32, b: u32)
+@lang(gpu_check_address) gpu fn check_address(checks: Address<GpuChecks>, shader: u32, check: u32, start: u64, item: u64, size: u32, index: u32) -> u64
+
+export struct ShaderForms { …, export checks: ShaderChecks = ShaderChecks() }
+/// What each check of a shader says, by its number, and how large the largest item is that it has behind an address.
+export struct ShaderChecks { texts: &[&Str], item_size_max: u32 }
+```
+
+```
+pipeline made   → Device.checks gives the shader a number, and makes the spare memory as large as it asks
+                → the driver puts in the constants 16 to 18: the address of the one GpuChecks, and that number
+submit          → waits until all before is done → looks → frees → writes the ranges of each buffer and `give` → submits
+wait            → waits → looks: a panic with the text, by the shader's number and the check's
+```
+
+- **The address of the record is a constant of the pipeline**, and no part of the root, which a program may fill to its last byte.
+- **A submission waits for the one before as tests run.** So the ranges change while nothing reads them, and a buffer that was let go of is gone for what is submitted after it, each time and not by luck.
+  - Cost: what goes wrong only where two submissions overlap shows in no test.
+- **The checks are off within the two functions**, which would check themselves.
 
 ## Decisions
 
