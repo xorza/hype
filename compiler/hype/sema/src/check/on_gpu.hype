@@ -134,6 +134,13 @@ impl OnGpu {
         if is_behind {
             return false
         }
+        if self.hir.tables.exprs[expr] is .Struct(_) | .Global(_) | .Constant(..) {
+            let made = referred(checker.names.program, ty)
+            if names_place(checker.names.program, made) {
+                self.tell(checker, .Makes(ty: made, at:))?
+                return true
+            }
+        }
         let is_chosen = match self.hir.tables.exprs[expr] {
             .If(..) | .Match(..) => names_place(checker.names.program, ty),
             // Each function stands where it is called, and gives the query that is made there.
@@ -255,10 +262,7 @@ impl GpuTypes {
 
     /// What a value of `ty`, or what a reference `ty` is to, lacks. A `Group` is a name for memory of its own, whose values are asked.
     fn lack(self: &mut Self, checker: &mut Checker, ty: TyId) -> Result<Option<Lack>, OutOfMemory> {
-        mut ty = ty
-        while checker.names.program.types[ty] is .Ref(pointee:, ..) {
-            ty = pointee
-        }
+        let ty = referred(checker.names.program, ty)
         if is_query(checker.names.program, ty) {
             return None
         }
@@ -342,6 +346,15 @@ fn calls_operator(
         panic("a trait's first argument is its type")
     }
     return program.types[ty] is .Bool || number_owner(checker, ty)? is Some(_)
+}
+
+/// The type that a reference `ty` leads to, and any other itself.
+fn referred(program: &Program, ty: TyId) -> TyId {
+    mut ty = ty
+    while program.types[ty] is .Ref(pointee:, ..) {
+        ty = pointee
+    }
+    ty
 }
 
 /// Whether a `ty` is another name for a place, and no value.

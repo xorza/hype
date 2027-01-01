@@ -29,6 +29,8 @@ pub enum GpuError {
     BlendsNothing(at: Location),
     /// A reference or a `Group`, of the type `ty` at `at`, that is not the one place that its text says.
     PlaceForm(ty: TyId, at: Location),
+    /// A `RayQuery` or a `Group`, the type `ty`, that is made at `at`, or was as the program was compiled.
+    Makes(ty: TyId, at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
     NoTy(ty: TyId, held: TyId, lacking: Lacking, at: Location),
     /// What `def`, called at `at` or with what stands there, needs to be the same for `needed` is so for `found` alone, by what stands
@@ -182,6 +184,17 @@ impl GpuError {
                         "${if program.types[ty] is .Ref(..) { "a reference" } else { "a `Group`" }} in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind",
                     )?
                 },
+                location: at,
+            ),
+            .Makes(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    if gpu_ty(program, ty) == Some(.RayQuery) {
+                        "a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one"
+                    } else {
+                        "a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one"
+                    },
+                )?,
                 location: at,
             ),
             .NoTy(ty:, held:, lacking:, at:) => {

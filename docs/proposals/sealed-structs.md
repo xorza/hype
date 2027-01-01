@@ -59,4 +59,4 @@ error: `@sealed` stands on an `export trait`, or on an `export struct` with no f
 1. **The marker on a struct**, in both compilers, with the errors above. Cases: built and taken apart in another package, in another module of its own, by a generic function, by a default body for an impl in each package, one that is `@must_close`, and the marker on a struct that has a field, on one whose fields a loop makes, on one that is not exported and on an enum.
 2. **The five structs take it.** The shapes that both compilers hold `Heap`, `Group`, `Mesh` and `RayQuery` to lose the field, and so do the cases that declare their own. Those shapes do not ask for the marker, so a case writes `Heap()` in a program and is refused: without it `core` could lose the seal and nothing would tell.
 
-`DESIGN.md` gets the rule beside that on building a struct, and its table of markers the new place. That a shader which makes a `RayQuery` ends `hype` is a [bug of its own](../ISSUES.md), and is fixed first: after step 2 each module of `hype.gpu` can write one.
+`DESIGN.md` gets the rule beside that on building a struct, and its table of markers the new place.

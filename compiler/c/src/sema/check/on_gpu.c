@@ -32,6 +32,14 @@ static bool is_query(Type type) {
     return is_lang(type, LI_GPU_RAY_QUERY);
 }
 
+// The type that a reference `type` leads to, and any other itself.
+static Type referred(Type type) {
+    while (reference(type)) {
+        type = *element_of(type);
+    }
+    return type;
+}
+
 // What a value of `type` lacks by itself, whatever it holds. What is another name for a place is a
 // parameter of a `gpu fn`, and nothing holds it.
 static GpuLack own_lack(Type type) {
@@ -121,9 +129,7 @@ static bool in_error(const Expr *e) {
 // Tells of what a value of `type` at `at` lacks, or what one that it refers to does. Gives whether
 // it lacks anything. A `Group` is a name for memory of its own, whose values are asked.
 static bool tell_type(Checker *c, Type type, Span at, bool telling) {
-    while (reference(type)) {
-        type = *element_of(type);
-    }
+    type = referred(type);
     if (is_query(type)) {
         return false;
     }
@@ -207,6 +213,21 @@ static void tell_place(Checker *c, Type type, Span at) {
                       "the sides of `|` bind")});
 }
 
+// Tells of a `RayQuery` or a `Group`, the `type`, that is made at `at`, or was as the program was
+// compiled.
+static void tell_made(Checker *c, Type type, Span at) {
+    diagnose(
+        c->syntax,
+        (Problem){
+            .span = at,
+            .text = is_query(type)
+                        ? "a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends "
+                          "the ray gives it, and no value that a program makes is one"
+                        : "a `Group` in a `gpu fn` is a name for memory that the threads of a "
+                          "group share: the GPU gives it to what is started, and no value that a "
+                          "program makes is one"});
+}
+
 // Tells of each name for a place that `pattern` binds where `chosen`, or that a side of an `|` in
 // it does: each side binds the same.
 static void hold_pattern(Checker *c, const Expr *pattern, bool chosen) {
@@ -274,6 +295,10 @@ static bool walk(Checker *c, const Expr *e, bool behind) {
     }
     if (told || behind) {
         return told;
+    }
+    if ((e->kind == STRUCT || e->kind == GLOBAL) && names_place(referred(e->type))) {
+        tell_made(c, referred(e->type), span_of(e->node));
+        return true;
     }
     // Each function stands where it is called, and gives the query that is made there.
     if ((e->kind == IF || e->kind == MATCH || (e->kind == CALL && !is_query(e->type))) &&

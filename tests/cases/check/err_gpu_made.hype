@@ -1,0 +1,79 @@
+//- package.hon
+Package(name: "corpus.err_gpu_made", has_unsafe: true)
+//- src/main.hype
+// What only a GPU gives is made by no `gpu fn`, nor taken of a `comptime` value.
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+@lang(gpu_ray_query)
+struct RayQuery { private: () }
+@instruction(spirv: "begin", metal: "begin")
+gpu fn begin(scene: u64) -> RayQuery
+@instruction(spirv: "next", metal: "next")
+gpu fn next(query: &RayQuery) -> bool
+gpu fn takes(group: Group<u32, 4>) { }
+gpu fn same<T>(x: T) -> T { x }
+struct Kept { query: RayQuery }
+// Each is told once, where it is made, and nothing around it again.
+gpu fn queries() {
+    let a = RayQuery(private: ())
+    let b = &RayQuery(private: ())
+    mut c = RayQuery(private: ())
+    let d = Kept(query: RayQuery(private: ()))
+    let e = same(RayQuery(private: ()))
+    let f = next(&RayQuery(private: ())) && next(&a) && next(b)
+    RayQuery(private: ()).drop()
+}
+gpu fn gives() -> RayQuery { RayQuery(private: ()) }
+gpu fn groups() {
+    let a = Group<u32, 4>(private: ())
+    takes(Group<u32, 4>(private: ()))
+    takes(a)
+}
+gpu fn of_each<T>() { let a = Group<T, 4>(private: ()) }
+gpu fn within() {
+    let a = (group: Group<u32, 4>(private: ()), count: 1_u32)
+    let b = [Group<u32, 4>(private: ())]
+}
+// By reflection too, for the type of an `impl`.
+trait Again {
+    gpu fn again(self: &Self) {
+        comptime for v in Self.variants {
+            let a = v(comptime for f in v.fields { f.name: () })
+        }
+    }
+}
+impl Again for Group<u32, 4> { }
+@derive(Again)
+struct Plain { private: () }
+// Nor is one that was made as the program was compiled.
+comptime QUERY = RayQuery(private: ())
+comptime GROUP = Group<u32, 4>(private: ())
+comptime LENT: &Group<u32, 4> = &Group<u32, 4>(private: ())
+comptime ALL = [Group<u32, 4>(private: ())]
+struct Of<T> { of: T }
+impl<T> Of<T> {
+    comptime QUERY: RayQuery = RayQuery(private: ())
+    gpu fn own() { let a = Self.QUERY }
+}
+gpu fn constants() {
+    let a = QUERY
+    let b = &QUERY
+    let c = GROUP
+    let d = LENT
+    let e = Of<u32>.QUERY
+    takes(*LENT)
+    let f = ALL[0]
+}
+// What is given one names it as often as it likes, and a program builds one where no GPU runs.
+gpu fn names(scene: u64, group: Group<u32, 4>) -> RayQuery {
+    let query = begin(scene)
+    let other = &query
+    takes(group)
+    next(other).drop()
+    query.move()
+}
+fn main() {
+    RayQuery(private: ()).drop()
+    Group<u32, 4>(private: ()).drop()
+}

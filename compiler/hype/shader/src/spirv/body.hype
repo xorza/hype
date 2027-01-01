@@ -203,8 +203,11 @@ impl Body {
         let hir = frame.hir
         let ty = hir.tables.tys[expr]
         if is_query(self.program, ty) {
-            if !(hir.tables.exprs[expr] is .Call(..) | .Return(_)) {
-                return pointer_of(self, frame, expr)?
+            match hir.tables.exprs[expr] {
+                .Call(..) | .Return(_) => { },
+                .Binding(_) | .Deref(_) | .Move(_) | .Unmark(_) | .Block(..) | .Chosen(..) =>
+                    return pointer_of(self, frame, expr)?,
+                _ => panic("no `gpu fn` makes the way of a ray, by its check"),
             }
         } else if is_named(self.program, ty) && !(hir.tables.exprs[expr] is .Return(_)) {
             panic("what is another name for a place is asked where that is, and is no value")
