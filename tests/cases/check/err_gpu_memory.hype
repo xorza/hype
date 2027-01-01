@@ -27,10 +27,20 @@ impl GpuIndex for Wrong {
     type Pointer = f32
     gpu fn place(self: Self, index: u32) -> f32 { 1.0 }
 }
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
 @derive(Copy)
 struct Plain { number: u64 }
 struct Holds { place: *mut f32 }
 struct Lends { place: &f32 }
+@derive(Copy)
+struct Shares { all: Group<f32, 4> }
 // A place that is only read is not written, and no pointer is a value.
 gpu fn written(from: Read) { from[0] = 1.0 }
 gpu fn lent(from: Read) -> f32 {
@@ -90,5 +100,51 @@ gpu fn nested(a: &Sized, b: &Sized) -> f32 {
     let .Tall(own) | .Wide(by: own, ..) = *b else { return 0.0 }
     let .Wide(deep: Some(one), ..) = a else { return 0.0 }
     *by + own + *one
+}
+// What the threads of a group share is such a place too, and what it holds is a value of the GPU.
+gpu fn picked(a: Group<f32, 4>, b: Group<f32, 4>, which: u32) {
+    let c = if which == 0 { a } else { b }
+    mut d = a
+    d = b
+    let e = match which {
+        0 => a,
+        _ => b,
+    }
+    c[0] = d[0] + e[0]
+}
+gpu fn gives(a: Group<f32, 4>) -> Group<f32, 4> { a }
+gpu fn through_call(a: Group<f32, 4>) { same(a)[0] = 1.0 }
+// The body of a function for every type is right for each that it is given, whatever it does with one.
+gpu fn chooses<T: Copy>(a: T, b: T, which: u32) {
+    let c = if which == 0 { a } else { b }
+}
+gpu fn holds<T, N: u32>() -> u32 {
+    let a: Option<T> = None
+    N
+}
+gpu fn takes<T, U>(a: Address) { }
+trait Reads { gpu fn read<T>(self: Self) -> u32 }
+impl Reads for u32 { gpu fn read<T>(self: Self) -> u32 { self } }
+impl<T, N: usize> Reads for Group<T, N> { gpu fn read<U>(self: Self) -> u32 { 1 } }
+gpu fn argued(a: Group<f32, 4>, b: &f32, c: Address) {
+    chooses(a, a, 0)
+    chooses(b, b, 0)
+    chooses(*b, a[0], 0)
+    let d = holds<f32, 1>() + holds<f64, 1>() + holds<&f32, 1>() + holds<Array<Shares, 2>, 1>()
+    takes<u32, usize>(c)
+    takes<f32, Group<f32, 4>>(c)
+    let e = a.read<u32>() + a.read<f64>() + 1_u32.read<&f32>()
+}
+gpu fn shares(s: Shares) { }
+gpu fn packs(a: Group<f32, 4>) {
+    let s = Shares(all: a)
+    let t = [a, a]
+}
+gpu fn nests(a: Group<Group<f32, 4>, 4>) { }
+gpu fn wide(a: Group<f64, 4>, b: &Group<Array<usize, 2>, 4>) { }
+gpu fn named(a: Group<f32, 4>, b: &Group<f32, 4>) {
+    let c = a
+    let d = { a }
+    c[0] = d[1] + b[2]
 }
 fn main() { }

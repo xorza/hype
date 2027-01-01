@@ -27,8 +27,12 @@ impl<T, N: usize> Copy for Group<T, N> { }
 
 @derive(Copy)
 struct Root { to: Address<f32>, count: u32 }
+// A function for every type is checked once, and its `T` may be a place all the same.
+gpu fn choose<T: Copy>(a: T, b: T, which: u32) {
+    let chosen = if which == 1 { a } else { b }
+}
 @Compute(group: [1, 1, 1])
 gpu fn chooses(root: Root, a: Group<f32, 4>, b: Group<f32, 4>) {
-    let chosen = if root.count == 1 { a } else { b }
+    choose(a, b, root.count)
 }
 fn main() { }

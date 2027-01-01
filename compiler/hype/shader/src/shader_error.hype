@@ -6,15 +6,12 @@ use sema.program.gpu.FIXED_MAX
 use sema.program.names.{def_path, ty_name}
 use sema.program.ty.TyId
 use source.diagnostic.Diagnostic
-use source.location.Location
 
 @derive(Copy, Eq)
 export enum ShaderError {
     OutOfMemory,
     /// The text of the `@instruction` of `def` is none that the writer knows.
     Instruction(def: DefId),
-    /// A value of `ty`, at `at`, where a shader has none.
-    Place(ty: TyId, at: Location),
     /// A value of `ty` in the memory that the program and the shader that `started` starts both reach.
     InMemory(ty: TyId, started: DefId),
     /// A number of `ty`, of 8 or 16 bits, in what a dispatch gives the shader that `started` starts.
@@ -38,11 +35,6 @@ impl ShaderError {
                 heap,
                 .Span(program.def_location(def)),
                 String.from(heap, "the SPIR-V of `${def_path(program, def)}` is no instruction")?,
-            ),
-            .Place(ty:, at:) => Diagnostic.error(
-                heap,
-                .Span(at),
-                String.from(heap, "no shader keeps a `${ty_name(program, ty)}` here")?,
             ),
             .InMemory(ty:, started:) => Diagnostic.error(
                 heap,

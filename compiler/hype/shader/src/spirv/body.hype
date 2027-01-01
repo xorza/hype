@@ -187,14 +187,13 @@ impl Body {
         let hir = frame.hir
         let ty = hir.tables.tys[expr]
         if is_named(self.program, ty) && !(hir.tables.exprs[expr] is .Return(_)) {
-            fail self.no_place(frame, expr)
+            panic("what is another name for a place is asked where that is, and is no value")
         }
         match hir.tables.exprs[expr] {
             .Literal(value) => return literal(self, ty, value)?,
             .Global(global) => {
                 let program = self.program
-                let bytes = program.data.get(global).bytes
-                return Some(data(self, ty, bytes, 0)?)
+                return Some(data(self, ty, program.data.get(global).bytes, 0)?)
             },
             .Binding(_) | .Field(..) | .Index(..) | .Deref(_) => {
                 let place = place_of(self, frame, expr)?
@@ -372,7 +371,7 @@ impl Body {
             .Unsize(_) |
             .Implementation(_) |
             .Pointer(_) |
-            .Error => fail self.no_place(frame, expr),
+            .Error => panic("no `gpu fn` has one, by its check"),
         }
     }
 
@@ -641,11 +640,6 @@ impl Body {
         for nth in (first..frame.defers.len()).rev() {
             self.expr(frame, frame.defers[nth])?.drop()
         }
-    }
-
-    fn no_place(self: &Self, frame: &Frame, expr: ExprId) -> ShaderError {
-        let at = self.program.location(frame.def, frame.hir.tables.nodes[expr])
-        ShaderError.Place(ty: frame.hir.tables.tys[expr], at:)
     }
 
     /// The function `number` of `GLSL.std.450`.

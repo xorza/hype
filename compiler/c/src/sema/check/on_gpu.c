@@ -21,8 +21,13 @@
 
 #define NO_GPU_STACK ", and a GPU has no stack for that: a loop does the same"
 
-// What a value of `type` lacks by itself, whatever it holds. A reference is a parameter of a
-// `gpu fn`, and nothing holds one.
+// Whether a `type` is another name for a place, and no value.
+static bool names_place(Type type) {
+    return reference(type) || is_lang(type, LI_GPU_GROUP);
+}
+
+// What a value of `type` lacks by itself, whatever it holds. What is another name for a place is a
+// parameter of a `gpu fn`, and nothing holds it.
 static GpuLack own_lack(Type type) {
     switch ((TypeKind)type.kind) {
     case SIGNED:
@@ -48,7 +53,9 @@ static GpuLack own_lack(Type type) {
         return GPU_MISSING;
     case STRUCT_TYPE:
     case ENUM_TYPE:
-        return is_closure(type) ? GPU_MISSING : has_destructor(type) ? GPU_DESTROYED : GPU_HAS;
+        return is_closure(type) || names_place(type) ? GPU_MISSING
+               : has_destructor(type)                ? GPU_DESTROYED
+                                                     : GPU_HAS;
     case UNKNOWN:
     case UNIT:
     case NEVER:
@@ -106,13 +113,14 @@ static bool in_error(const Expr *e) {
 }
 
 // Tells of what a value of `type` at `at` lacks, or what one that it refers to does. Gives whether
-// it lacks anything.
+// it lacks anything. A `Group` is a name for memory of its own, whose values are asked.
 static bool tell_type(Checker *c, Type type, Span at, bool telling) {
     while (reference(type)) {
         type = *element_of(type);
     }
     Type held;
-    const GpuLack lack = lack_of(type, &held);
+    const GpuLack lack = lack_of(
+        is_lang(type, LI_GPU_GROUP) ? named_record(type)->generics.args[0].type : type, &held);
     if (lack == GPU_HAS || lack == GPU_IN_ERROR) {
         return false;
     }
@@ -166,22 +174,26 @@ static bool refuse_call(Checker *c, const Node *n, Function *f) {
     return true;
 }
 
-static void tell_reference(Checker *c, Span at) {
-    diagnose(c->syntax,
-             (Problem){.span = at,
-                       .text = "a reference in a `gpu fn` is another name for one place: a "
-                               "parameter, a `let` or what a pattern binds, and no `mut`, no "
-                               "result, no value of an `if` or a `match` and nothing that "
-                               "the sides of `|` bind"});
+static void tell_place(Checker *c, Type type, Span at) {
+    diagnose(
+        c->syntax,
+        (Problem){.span = at,
+                  .text = COMBINE(
+                      c->arena, reference(type) ? "a reference" : "a `Group`",
+                      " in a `gpu fn` is another name for one place: a "
+                      "parameter, a `let` or what a pattern binds, and no `mut`, no "
+                      "result, no type argument, no value of an `if` or a `match` and nothing that "
+                      "the sides of `|` bind")});
 }
 
-// Tells of each reference that `pattern` binds where `chosen`, or that a side of an `|` in it does:
-// each side binds the same.
+// Tells of each name for a place that `pattern` binds where `chosen`, or that a side of an `|` in
+// it does: each side binds the same.
 static void hold_pattern(Checker *c, const Expr *pattern, bool chosen) {
     if (pattern->kind == BOUND) {
         const Binding *b = pattern->value.binding;
-        if (chosen && reference(resolve_type(c->arena, b->type))) {
-            tell_reference(c, b->at->span);
+        const Type type = resolve_type(c->arena, b->type);
+        if (chosen && names_place(type)) {
+            tell_place(c, type, b->at->span);
         }
     } else if (pattern->kind == ALTERNATIVE) {
         hold_pattern(c, pattern->first, true);
@@ -190,6 +202,27 @@ static void hold_pattern(Checker *c, const Expr *pattern, bool chosen) {
             hold_pattern(c, part, chosen);
         }
     }
+}
+
+// Refuses a call at `at` of `f`, a `gpu fn`, one of whose type arguments no GPU has or names a
+// place. Its body is right for each that it is given, and may hold a value of it, or choose one by
+// an `if`. Gives whether it is refused.
+static bool refuse_args(Checker *c, const Function *f, Span at) {
+    // The type that a trait's function is of is known where its `impl` is written.
+    for (size_t i = f->trait ? 1 : 0; i < f->generics.count; ++i) {
+        if (f->generics.params[i]->value_type.name) {
+            continue;
+        }
+        const Type type = f->generics.args[i].type;
+        if (names_place(type)) {
+            tell_place(c, type, at);
+            return true;
+        }
+        if (tell_type(c, type, at, true)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Goes through `e`, whose place is what is asked for where `behind`. Gives whether something in it
@@ -221,11 +254,15 @@ static bool walk(Checker *c, const Expr *e, bool behind) {
     if (told || behind) {
         return told;
     }
-    if ((e->kind == IF || e->kind == MATCH || e->kind == CALL) && reference(e->type)) {
-        tell_reference(c, span_of(e->node));
+    if ((e->kind == IF || e->kind == MATCH || e->kind == CALL) && names_place(e->type)) {
+        tell_place(c, e->type, span_of(e->node));
         return true;
     }
-    return (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true));
+    if (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true)) {
+        return true;
+    }
+    return e->kind == CALL && stage_of(e->value.callee) == V_GPU &&
+           refuse_args(c, e->value.callee, span_of(e->node));
 }
 
 // Tells what the parameters and the result of the function being checked are that no `gpu fn` takes
@@ -238,8 +275,8 @@ static void hold_signature(Checker *c, const Function *f) {
     if (!ret) {
         return;
     }
-    if (reference(f->result)) {
-        tell_reference(c, span_of(ret));
+    if (names_place(f->result)) {
+        tell_place(c, f->result, span_of(ret));
     } else {
         const bool place = !child(f->node, R_BODY) && pointer(f->result);
         (void)tell_type(c, place ? *element_of(f->result) : f->result, span_of(ret), true);
@@ -270,8 +307,9 @@ bool hold_to_gpu(Checker *c) {
     }
     hold_signature(c, f);
     for (const Binding *b = c->history; b; b = b->previous) {
-        if (b->mutable && reference(resolve_type(c->arena, b->type))) {
-            tell_reference(c, b->at->span);
+        const Type type = resolve_type(c->arena, b->type);
+        if (b->mutable && names_place(type)) {
+            tell_place(c, type, b->at->span);
         }
     }
     (void)walk(c, f->body, false);

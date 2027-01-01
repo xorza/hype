@@ -32,9 +32,9 @@ local fn hold_to_gpu(
     mut held = OnGpu(def:, hir:, types: types.move(), parts: Vec.new(heap), behind: None, has_told:)
     for nth in hir.tables.bindings.ids() {
         let Binding(ty:, mutability:, ..) = hir.tables.bindings[nth]
-        if mutability == .Mutable && checker.names.program.types[ty] is .Ref(..) {
+        if mutability == .Mutable && names_place(checker.names.program, ty) {
             let at = checker.names.at_token(hir.tables.binding_tokens[nth.index()])
-            held.tell(checker, .ReferenceForm(at))?
+            held.tell(checker, .PlaceForm(ty:, at:))?
         }
     }
     mut chosen = Vec<BindingId>.new(heap)
@@ -46,10 +46,10 @@ local fn hold_to_gpu(
     }
     for nth in 0..chosen.len() {
         let binding = chosen[nth]
-        let is_ref = checker.names.program.types[hir.tables.bindings[binding].ty] is .Ref(..)
-        if is_ref && !chosen[..nth].contains(&binding) {
+        let ty = hir.tables.bindings[binding].ty
+        if names_place(checker.names.program, ty) && !chosen[..nth].contains(&binding) {
             let at = checker.names.at_token(hir.tables.binding_tokens[binding.index()])
-            held.tell(checker, .ReferenceForm(at))?
+            held.tell(checker, .PlaceForm(ty:, at:))?
         }
     }
     held.expr(checker, hir.root)?.drop()
@@ -135,13 +135,44 @@ impl OnGpu {
             return false
         }
         if self.hir.tables.exprs[expr] is .If(..) | .Match(..) | .Call(..) &&
-                checker.names.program.types[ty] is .Ref(..) {
-            self.tell(checker, .ReferenceForm(at))?
+                names_place(checker.names.program, ty) {
+            self.tell(checker, .PlaceForm(ty:, at:))?
             return true
         }
-        let lack = self.types.lack(checker, ty)? else { return false }
-        self.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
-        return true
+        if self.types.lack(checker, ty)? is Some(lack) {
+            self.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
+            return true
+        }
+        if self.hir.tables.exprs[expr] is .Call(callee:, generics:, ..) &&
+                checker.names.program.stage(callee) == .Gpu {
+            return self.refuse_args(checker, callee, generics, at)?
+        }
+        return false
+    }
+
+    /// Refuses a call of `callee`, a `gpu fn`, whose `generics` have a type that no GPU has or that names a place. Its body is
+    /// right for each that it is given, and may hold a value of it, or choose one by an `if`. Gives whether it is refused.
+    fn refuse_args(
+        self: &mut Self,
+        checker: &mut Checker,
+        callee: DefId,
+        generics: ArgsId,
+        at: Location,
+    ) -> Result<bool, OutOfMemory> {
+        // The type that a trait's function is of is known where its `impl` is written.
+        let start = if checker.names.program.defs[callee].parent is .Trait(_) { 1_usize } else { 0 }
+        for nth in start..checker.names.program.types.args[generics].len() {
+            let .Ty(ty) = checker.names.program.types.args[generics][nth] else { continue }
+            if names_place(checker.names.program, ty) {
+                self.tell(checker, .PlaceForm(ty:, at:))?
+                return true
+            }
+            if self.types.lack(checker, ty)? is Some(Lack(ty:, held:, lacking:)) {
+                self.tell(checker, .NoTy(ty:, held:, lacking:, at:))?
+                return true
+            }
+        }
+        return false
     }
 
     /// Notes a call of `callee`, or refuses it. Gives whether it is refused.
@@ -195,11 +226,11 @@ impl GpuTypes {
         }
         let ret = ret else { return has_told }
         let at = checker.names.at(ret)
+        if names_place(checker.names.program, signature.ret) {
+            checker.names.error(.Gpu(.PlaceForm(ty: signature.ret, at:)))?.drop()
+            return true
+        }
         let ty = match checker.names.program.types[signature.ret] {
-            .Ref(..) => {
-                checker.names.error(.Gpu(.ReferenceForm(at)))?.drop()
-                return true
-            },
             .Ptr(pointee:, ..) if body is None => pointee,
             _ => signature.ret,
         }
@@ -210,11 +241,19 @@ impl GpuTypes {
         return has_told
     }
 
-    /// What a value of `ty`, or what a reference `ty` is to, lacks.
+    /// What a value of `ty`, or what a reference `ty` is to, lacks. A `Group` is a name for memory of its own, whose values are asked.
     fn lack(self: &mut Self, checker: &mut Checker, ty: TyId) -> Result<Option<Lack>, OutOfMemory> {
         mut ty = ty
         while checker.names.program.types[ty] is .Ref(pointee:, ..) {
             ty = pointee
+        }
+        if checker.names.program.types[ty] is .Adt(def:, args:) &&
+                checker.names.program.lang.item_of(def) == Some(.GpuGroup) {
+            let .Ty(of) = checker.names.program.types.args[args][0] else {
+                panic("the first argument of a `Group` is the type of its values")
+            }
+            let lack = self.held_lack(checker, of)? else { return None }
+            return Some(Lack(ty:, held: lack.held, lacking: lack.lacking))
         }
         return self.held_lack(checker, ty)?
     }
@@ -290,7 +329,17 @@ fn calls_operator(
     return program.types[ty] is .Bool || number_owner(checker, ty)? is Some(_)
 }
 
-/// What a value of `ty` lacks by itself, whatever it holds. A reference is a parameter of a `gpu fn` and is held by nothing.
+/// Whether a `ty` is another name for a place, and no value.
+fn names_place(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Ref(..) => true,
+        .Adt(def:, ..) => program.lang.item_of(def) == Some(.GpuGroup),
+        _ => false,
+    }
+}
+
+/// What a value of `ty` lacks by itself, whatever it holds. What is another name for a place is a parameter of a `gpu fn`, and
+/// nothing holds it.
 fn own_lack(program: &Program, ty: TyId) -> Option<Lacking> {
     return match program.types[ty] {
         .Int(.Isize | .Usize) => Some(.Size),
@@ -308,6 +357,7 @@ fn own_lack(program: &Program, ty: TyId) -> Option<Lacking> {
         .Fn(..) |
         .ExternFn(..) |
         .Closure(..) => Some(.Missing),
+        .Adt(..) if names_place(program, ty) => Some(.Missing),
         .Adt(def:, ..) => has_destructor(program, def).then(|| Lacking.Destroyed),
         .Bool |
         .Float(_) |

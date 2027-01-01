@@ -1,3 +1,3 @@
-err_group_value/src/main.hype:26:18: error: no shader keeps a `Group<f32, 4>` here
-    let chosen = if root.count == 1 { a } else { b }
-                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+err_group_value/src/main.hype:30:5: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    choose(a, b, root.count)
+    ^^^^^^^^^^^^^^^^^^^^^^^^

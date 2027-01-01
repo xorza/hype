@@ -1,75 +1,135 @@
-src/main.hype:32:30: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+src/main.hype:42:30: error: this is behind a `*T`, and only a `*mut T` changes what it points to
 gpu fn written(from: Read) { from[0] = 1.0 }
                              ^^^^^^^
-src/main.hype:34:18: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+src/main.hype:44:18: error: this is behind a `*T`, and only a `*mut T` changes what it points to
     let x = &mut from[0]
                  ^^^^^^^
-src/main.hype:37:38: error: no `gpu fn` has `*mut f32`
+src/main.hype:47:38: error: no `gpu fn` has `*mut f32`
 gpu fn kept(from: Address) { let p = from.place(0) }
                                      ^^^^^^^^^^^^^
-src/main.hype:38:32: error: no `gpu fn` has `*mut f32`
+src/main.hype:48:32: error: no `gpu fn` has `*mut f32`
 gpu fn given(from: Address) -> *mut f32 { from.place(0) }
                                ^^^^^^^^
-src/main.hype:38:43: error: no `gpu fn` has `*mut f32`
+src/main.hype:48:43: error: no `gpu fn` has `*mut f32`
 gpu fn given(from: Address) -> *mut f32 { from.place(0) }
                                           ^^^^^^^^^^^^^
-src/main.hype:39:14: error: no `gpu fn` has `*mut f32`
+src/main.hype:49:14: error: no `gpu fn` has `*mut f32`
 gpu fn taken(p: *mut f32) { }
              ^
-src/main.hype:40:13: error: no `gpu fn` has `Holds`, as it holds `*mut f32`
+src/main.hype:50:13: error: no `gpu fn` has `Holds`, as it holds `*mut f32`
 gpu fn held(h: Holds) { }
             ^
-src/main.hype:41:14: error: no `gpu fn` has `Lends`, as it holds `&f32`
+src/main.hype:51:14: error: no `gpu fn` has `Lends`, as it holds `&f32`
 gpu fn lends(h: Lends) { }
              ^
-src/main.hype:43:53: error: expected `u32`, found `i32`
+src/main.hype:53:53: error: expected `u32`, found `i32`
 gpu fn signed(from: Address, at: i32) -> f32 { from[at] }
                                                     ^^
-src/main.hype:44:45: error: expected `u32`, found `Range<{integer}>`
+src/main.hype:54:45: error: expected `u32`, found `Range<{integer}>`
 gpu fn part(from: Address) { let all = from[0..2] }
                                             ^^^^
-src/main.hype:45:45: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+src/main.hype:55:45: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
 gpu fn listed(from: Address) -> f32 { from[(0, 1)] }
                                             ^
-src/main.hype:45:48: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+src/main.hype:55:48: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
 gpu fn listed(from: Address) -> f32 { from[(0, 1)] }
                                                ^
-src/main.hype:46:36: error: `Plain` does not implement `GpuIndex`
+src/main.hype:56:36: error: `Plain` does not implement `GpuIndex`
 gpu fn plain(from: Plain) -> f32 { from[0] }
                                    ^^^^^^^
-src/main.hype:47:35: error: `Plain` does not implement `GpuIndex`
+src/main.hype:57:35: error: `Plain` does not implement `GpuIndex`
 gpu fn plain_written(to: Plain) { to[0] = absent }
                                   ^^^^^
-src/main.hype:47:43: error: `absent` is not declared
+src/main.hype:57:43: error: `absent` is not declared
 gpu fn plain_written(to: Plain) { to[0] = absent }
                                           ^^^^^^
-src/main.hype:48:41: error: this operator does not take `f32`
+src/main.hype:58:41: error: this operator does not take `f32`
 gpu fn no_pointer(from: Wrong) -> f32 { from[0] }
                                         ^^^^^^^
-src/main.hype:50:26: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:60:26: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
 gpu fn first(a: &f32) -> &f32 { a }
                          ^^^^
-src/main.hype:52:9: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:62:9: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     mut c = a
         ^
-src/main.hype:57:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:67:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = if which == 0 { a } else { b }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:58:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:68:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let d = match which {
             ^^^^^^^^^^^^^
-src/main.hype:67:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:77:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = same(a)
             ^^^^^^^
-src/main.hype:71:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:81:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = same(&from[0])
             ^^^^^^^^^^^^^^
-src/main.hype:77:19: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:87:19: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     if a is .Tall(by) | .Wide(by:, ..) {
                   ^^
-src/main.hype:81:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:91:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
         .Tall(more) | .Wide(deep: Some(more), ..) => *more,
               ^^^^
-src/main.hype:86:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+src/main.hype:96:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let .Tall(by) | .Wide(deep: Some(by), ..) = a else { return 0.0 }
               ^^
+src/main.hype:103:13: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    let c = if which == 0 { a } else { b }
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:104:9: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    mut d = a
+        ^
+src/main.hype:106:13: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    let e = match which {
+            ^^^^^^^^^^^^^
+src/main.hype:112:35: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+gpu fn gives(a: Group<f32, 4>) -> Group<f32, 4> { a }
+                                  ^^^^^^^^^^^^^
+src/main.hype:113:41: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+gpu fn through_call(a: Group<f32, 4>) { same(a)[0] = 1.0 }
+                                        ^^^^^^^
+src/main.hype:127:5: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    chooses(a, a, 0)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:128:5: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    chooses(b, b, 0)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:130:31: error: no `gpu fn` has `f64`
+    let d = holds<f32, 1>() + holds<f64, 1>() + holds<&f32, 1>() + holds<Array<Shares, 2>, 1>()
+                              ^^^^^^^^^^^^^^^
+src/main.hype:130:49: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    let d = holds<f32, 1>() + holds<f64, 1>() + holds<&f32, 1>() + holds<Array<Shares, 2>, 1>()
+                                                ^^^^^^^^^^^^^^^^
+src/main.hype:130:68: error: no `gpu fn` has `Array<Shares, 2>`, as it holds `Group<f32, 4>`
+    let d = holds<f32, 1>() + holds<f64, 1>() + holds<&f32, 1>() + holds<Array<Shares, 2>, 1>()
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:131:5: error: no `gpu fn` has `usize`: it counts by `u32`
+    takes<u32, usize>(c)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:132:5: error: a `Group` in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    takes<f32, Group<f32, 4>>(c)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:133:29: error: no `gpu fn` has `f64`
+    let e = a.read<u32>() + a.read<f64>() + 1_u32.read<&f32>()
+                            ^^^^^^^^^^^^^
+src/main.hype:133:45: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    let e = a.read<u32>() + a.read<f64>() + 1_u32.read<&f32>()
+                                            ^^^^^^^^^^^^^^^^^^
+src/main.hype:135:15: error: no `gpu fn` has `Shares`, as it holds `Group<f32, 4>`
+gpu fn shares(s: Shares) { }
+              ^
+src/main.hype:137:13: error: no `gpu fn` has `Shares`, as it holds `Group<f32, 4>`
+    let s = Shares(all: a)
+            ^^^^^^^^^^^^^^
+src/main.hype:138:13: error: no `gpu fn` has `Array<Group<f32, 4>, 2>`, as it holds `Group<f32, 4>`
+    let t = [a, a]
+            ^^^^^^
+src/main.hype:140:14: error: no `gpu fn` has `Group<Group<f32, 4>, 4>`, as it holds `Group<f32, 4>`
+gpu fn nests(a: Group<Group<f32, 4>, 4>) { }
+             ^
+src/main.hype:141:13: error: no `gpu fn` has `Group<f64, 4>`, as it holds `f64`
+gpu fn wide(a: Group<f64, 4>, b: &Group<Array<usize, 2>, 4>) { }
+            ^
+src/main.hype:141:31: error: no `gpu fn` has `Group<Array<usize, 2>, 4>`, as it holds `usize`
+gpu fn wide(a: Group<f64, 4>, b: &Group<Array<usize, 2>, 4>) { }
+                              ^

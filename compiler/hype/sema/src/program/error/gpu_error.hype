@@ -24,8 +24,8 @@ pub enum GpuError {
     Starts(why: Starting, at: Location),
     /// `def`, which a dispatch starts, called at `at`.
     CallsStarted(def: DefId, at: Location),
-    /// A reference at `at` that is not the one place that its text says.
-    ReferenceForm(at: Location),
+    /// A reference or a `Group`, of the type `ty` at `at`, that is not the one place that its text says.
+    PlaceForm(ty: TyId, at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
     NoTy(ty: TyId, held: TyId, lacking: Lacking, at: Location),
 }
@@ -145,10 +145,10 @@ impl GpuError {
                     location: at,
                 )
             },
-            .ReferenceForm(at) => (
+            .PlaceForm(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind",
+                    "${if program.types[ty] is .Ref(..) { "a reference" } else { "a `Group`" }} in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no type argument, no value of an `if` or a `match` and nothing that the sides of `|` bind",
                 )?,
                 location: at,
             ),
