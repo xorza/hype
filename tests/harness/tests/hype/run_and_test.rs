@@ -653,7 +653,8 @@ fn is_same(a: ComputeShader<Root>, b: ComputeShader<Root>) -> bool {
 
 test "has its group" fn() { assert(sized<7>.forms.group == [9, 1, 1]) }
 "#;
-    const SHADE: &str = r#"use core.panic.test_assert
+    const SHADE: &str = "\
+use core.panic.test_assert
 
 @lang(gpu_compute)
 export struct Compute { export group: Array<u32, 3> }
@@ -681,7 +682,7 @@ comptime SIDE = 9_u32
 
 export fn plain_of() -> ComputeShader<Root> { plain }
 export fn sized_of() -> ComputeShader<Root> { sized<5> }
-"#;
+";
     let folder = SCRATCH.folder(
         "tests-shaders/app",
         &[
