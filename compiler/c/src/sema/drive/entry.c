@@ -394,7 +394,7 @@ const Lang of_backend[OF_BACKEND_COUNT] = {
     LI_RUNTIME_LOCK,         LI_RUNTIME_UNLOCK,      LI_RUNTIME_ALLOC,      LI_RUNTIME_FREE,
     LI_RUNTIME_COPY,         LI_RUNTIME_RANDOM,      LI_RUNTIME_THREAD,     LI_RUNTIME_CHILD,
     LI_RUNTIME_START_THREAD, LI_START_LINKED_THREAD, LI_WAIT_LINKED_THREAD, LI_CORE_LOCK,
-    LI_CORE_UNLOCK,          LI_CORE_ALLOC,          LI_CORE_FREE,
+    LI_CORE_UNLOCK,          LI_CORE_ALLOC,          LI_CORE_FREE,          LI_CHECK_FAILED_AT,
 };
 void start_entries(Checked *checked) {
     bool is_started = false;

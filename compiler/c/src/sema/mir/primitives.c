@@ -30,7 +30,11 @@ static Operand literal_text(Lowering *l, const Expr *call, Type type, Text text)
     e->value.text = text;
     return operand(l, e);
 }
-static Operand panic_place(Lowering *l, const Expr *call, Type type) {
+Operand panic_place(Lowering *l, const Expr *call) {
+    const Type type = reference_to(l->b.checked->program->arena, SHARED_REF, primitive("Str"));
+    if (l->function->panics_at_caller) {
+        return (Operand){.type = type, .slot = l->function->arity};
+    }
     Buffer text = {.arena = l->b.storage};
     write_location(&text, l->function, call->node->first->span);
     write_string(&text, ": panic: ");
@@ -122,7 +126,7 @@ bool lower_comparison_assertion(Lowering *l, const Expr *call) {
     static const char *const operators[] = {"==", "!=", "<", "<=", ">", ">="};
     const char *name = operators[op - V_EQ];
     Operand *args = NEW(l->b.storage, Operand, 4);
-    args[0] = panic_place(l, call, fail->params[0].type);
+    args[0] = panic_place(l, call);
     args[1] =
         literal_text(l, call, fail->params[1].type, (Text){.data = name, .length = strlen(name)});
     args[2] = shown_side(l, call, left, sides[0], fail->params[2].type);
@@ -142,13 +146,24 @@ bool lower_comparison_assertion(Lowering *l, const Expr *call) {
     place(&l->b, next);
     return true;
 }
-static void assert_true(Lowering *l, const Expr *at, Operand value, Trap trap) {
-    BasicBlock *after = fresh(&l->b);
+void emit_check(Lowering *l, const Expr *at, Operand value, Trap trap, BasicBlock *next) {
+    Operand args[2] = {value};
+    size_t count = 1;
+    if (l->function->panics_at_caller && of_caller(trap)) {
+        const Type text = reference_to(l->b.checked->program->arena, SHARED_REF, primitive("Str"));
+        const char *what = trap_message(trap);
+        args[count++] = literal_text(l, at, text, (Text){.data = what, .length = strlen(what)});
+    }
     emit(&l->b, (Instruction){.kind = ASSERT_VALUE,
                               .at = at,
-                              .args = (Operand[1]){value},
-                              .target = after,
+                              .args = args,
+                              .arg_count = count,
+                              .target = next,
                               .data.trap = trap});
+}
+static void assert_true(Lowering *l, const Expr *at, Operand value, Trap trap) {
+    BasicBlock *after = fresh(&l->b);
+    emit_check(l, at, value, trap, after);
     place(&l->b, after);
     if (at->type.kind == NEVER) {
         stop_after_never(l);
@@ -412,7 +427,7 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
             return false;
         }
         Operand *params = NEW(l->b.storage, Operand, 2);
-        params[0] = panic_place(l, expr, panic->params[0].type);
+        params[0] = panic_place(l, expr);
         params[1] = args[0];
         BasicBlock *next = fresh(&l->b);
         emit_value(l, (Instruction){.kind = INVOKE,

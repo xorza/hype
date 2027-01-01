@@ -650,6 +650,13 @@ impl ShapeBuilder {
             ],
             .NeverTy,
         )?
+        // What tells of a check that failed in a function marked `@panics_at_caller`, given its caller's place.
+        self.begin_fn(
+            .CheckFailedAt,
+            "check_failed_at",
+            &[stated("place", text), stated("what", text)],
+            .NeverTy,
+        )?
         // What an executable of tests asks whether to run the one named.
         self.begin_fn(.IsTest, "is_test", &[stated("name", text)], .Bool)?
         // What it calls where it ran none.

@@ -214,6 +214,7 @@ pub fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
 
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
 /// case, with no sign.
+@panics_at_caller
 export fn parse_digits(text: &Str, base: u32) -> Result<u64, ParseError> {
     assert(base >= 2 && base <= 36)
     if text.is_empty() {

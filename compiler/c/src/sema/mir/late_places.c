@@ -114,7 +114,7 @@ static Operand lend(Lowering *l, Reach *r, const Expr *call, Operand from) {
         as = reference_to(l->b.checked->program->arena, SHARED_REF, lent->first->type);
         result = callee->result;
     }
-    const size_t arity = callee->arity;
+    const size_t arity = written_arity(callee);
     Operand *args = NEW(l->b.storage, Operand, arity);
     args[0] = lend_place(l, lent, as, from);
     if (arity > 1) {

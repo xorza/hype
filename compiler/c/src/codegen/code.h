@@ -53,5 +53,8 @@ Operand passed_argument(const Instruction *call, size_t index);
 const size_t *import_slot(const Code *c, const Function *f);
 // What a check that fails calls before it panics, or `NULL`.
 const Function *lock_before(const Code *c, Trap trap);
+// The call that tells of a check that fails where its caller's line is named, and `false` of any
+// other.
+bool told_by_call(const Code *c, const Instruction *check, Instruction *call);
 Text panic_line(Code *c, const Instruction *i, Trap trap);
 void tell_no_code(const Code *c, const Function *f);

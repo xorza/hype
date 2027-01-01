@@ -41,6 +41,17 @@ fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn 
     )
 }
 
+/// What tells of a check that failed in a function marked `@panics_at_caller`: an index out of bounds, an `assert` that
+/// holds no comparison. `place` is as `panic_at` takes it, and no value is shown.
+@lang(check_failed_at)
+fn check_failed_at(place: &Str, what: &Str) -> Never {
+    unsafe {
+        panic_text(place)
+        panic_text(what)
+    }
+    panic_end()
+}
+
 /// What a call of `panic` runs: `place` says where it is, as far as the message.
 @lang(panic_at)
 fn panic_at(place: &Str, message: Fmt) -> Never {

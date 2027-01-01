@@ -24,10 +24,27 @@ export enum PanicKind {
     Message,
 }
 
-/// What a panic says failed.
-impl Show for PanicKind {
-    fn show(self: &Self, out: &mut Writer) {
-        out.put(match self {
+/// Those that a function marked `@panics_at_caller` names its caller's line for: what it holds its caller to, and not
+/// what its own arithmetic does.
+export comptime OF_CALLER: Array<PanicKind, 7> = [
+    .NotChar,
+    .IndexOutOfBounds,
+    .RangeOutOfBounds,
+    .InsideCharacter,
+    .Unreachable,
+    .NotImplemented,
+    .Assertion,
+]
+
+impl PanicKind {
+    /// Whether it is one of [`OF_CALLER`].
+    export fn is_of_caller(self: Self) -> bool {
+        OF_CALLER.as_slice().iter().any(|kind| *kind == self)
+    }
+
+    /// What a panic says failed.
+    export fn what(self: Self) -> &Str {
+        match self {
             .Overflow => "integer overflow",
             .DivisionByZero => "division by zero",
             .NotChar => "number is not a character",
@@ -39,6 +56,12 @@ impl Show for PanicKind {
             .NotImplemented => "not implemented",
             .Assertion => "assertion failed",
             .Message => "",
-        })
+        }
+    }
+}
+
+impl Show for PanicKind {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(self.what())
     }
 }

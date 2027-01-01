@@ -137,7 +137,7 @@ fn lower_checked(
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     let file = program.def_file(def)
-    let lowered = Lowerer.run(program, file, hir, root, env, .All)?
+    let lowered = Lowerer.run(program, file, hir, root, signature.panics_at, env, .All)?
     if or_reported(prepare(program, &lowered.mir, def))? is Err(_) {
         return None
     }
@@ -166,7 +166,7 @@ fn lower_checked(
             borrow_errors.is_empty() {
         let (mir:, flow:) = if lowered.has_unchosen {
             // What no `comptime` chooses has nothing wrong with it, and is left out.
-            let chosen = Lowerer.run(program, file, hir, root, env, .Chosen)?
+            let chosen = Lowerer.run(program, file, hir, root, signature.panics_at, env, .Chosen)?
             let flow = if MovePaths.has_ends(program.heap, &chosen.mir)? {
                 Some(Dataflow.run(program.heap, &chosen.mir)?)
             } else {

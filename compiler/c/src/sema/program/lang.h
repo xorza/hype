@@ -85,6 +85,7 @@ typedef enum {
     LI_COMPTIME_FAILED,
     LI_TEST_FAILED,
     LI_ASSERT_FAILED_AT,
+    LI_CHECK_FAILED_AT,
     LI_IS_TEST,
     LI_NO_TEST,
     LI_TEST_CASES,

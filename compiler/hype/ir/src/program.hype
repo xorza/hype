@@ -13,6 +13,7 @@ use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX, Made}
 use inst.Op
 use layers.{Calls, Layers}
 use leaves.Leaves
+use placed_checks.{Placer, failed_at}
 use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program
@@ -91,6 +92,7 @@ struct Worker {
     threader: Threader,
     searcher: Searcher,
     hoister: Hoister,
+    placer: Placer,
     sharer: Sharer,
     inliner: Inliner,
     /// The function that is made, and one to write it into anew. They grow as they are written, so one that is
@@ -169,6 +171,7 @@ fn workers(steps: Steps) -> Result<Vec<Worker>, OutOfMemory> {
                 threader: Threader.new(heap),
                 searcher: Searcher.new(heap),
                 hoister: Hoister.new(heap),
+                placer: Placer.new(heap),
                 sharer: Sharer.new(heap),
                 inliner: Inliner.new(heap),
                 work: Function.new(heap),
@@ -482,6 +485,10 @@ fn finish(
     if is_changed {
         *function = worker.work.fitted(steps.heap)?
     }
+    if worker.placer.place(steps.program, function, &mut worker.work)? {
+        *function = worker.work.fitted(steps.heap)?
+        steps.hold("place", instance, &mut worker.builder.leaves, function, .Between)?
+    }
     if worker.sharer.share(steps.heap, function)? {
         steps.hold("share", instance, &mut worker.builder.leaves, function, .Finished)?
     }
@@ -680,6 +687,9 @@ impl Reached {
             for instance in named_functions(self.program, inst.op) {
                 self.meet(instance)?
             }
+        }
+        if failed_at(self.program, function) is Some(instance) {
+            self.meet(instance)?
         }
     }
 }

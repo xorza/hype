@@ -32,6 +32,7 @@ impl<RANK: usize> Layout<RANK> {
     }
 
     /// Where the value at `at` lies: a panic where an index is past its size.
+    @panics_at_caller
     @inline
     pub fn place(self: &Self, at: &Array<usize, RANK>) -> usize {
         comptime if RANK == 2 {
@@ -63,6 +64,7 @@ impl<RANK: usize> Layout<RANK> {
     }
 
     /// Those of each axis that are in its range.
+    @panics_at_caller
     pub fn part(self: Self, ranges: Array<Range<usize>, RANK>) -> Self {
         mut part = self
         for axis in 0..RANK {
@@ -76,6 +78,7 @@ impl<RANK: usize> Layout<RANK> {
     }
 
     /// The axes `a` and `b` change places.
+    @panics_at_caller
     pub fn swapped(self: Self, a: usize, b: usize) -> Self {
         mut swapped = self
         swapped.sizes.as_mut_slice().swap(a, b)
@@ -93,6 +96,7 @@ impl<RANK: usize> Layout<RANK> {
 }
 
 impl Layout<2> {
+    @panics_at_caller
     pub fn row(self: Self, y: usize) -> Layout<1> {
         assert(y < self.sizes[0])
         Layout(
@@ -104,6 +108,7 @@ impl Layout<2> {
 }
 
 impl Layout<3> {
+    @panics_at_caller
     pub fn layer(self: Self, z: usize) -> Layout<2> {
         assert(z < self.sizes[0])
         Layout(

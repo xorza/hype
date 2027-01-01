@@ -367,7 +367,9 @@ void check_body(Checked *checked, Function *f) {
     if (f->origin) {
         f->reflecting = f->origin->reflecting;
     }
-    c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
+    // The source names no line that is passed.
+    const size_t named = f->arity - (f->panics_at_caller ? 1U : 0U);
+    c->history = c->bindings = named ? &f->params[named - 1] : NULL;
     const size_t before = c->syntax->problems.error_count;
     const Type given = is_run(f) ? unit_type() : f->result;
     Expect returned = expects(given, given.kind == UNIT ? DISCARD : RETURNED);

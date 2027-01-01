@@ -169,6 +169,9 @@ local fn is_declared(
     }
     let shapes = &program.lang_shapes
     let params = &program.types.lists[signature.params]
+    // The line that a panic in a trait's function names comes after all that the shape says.
+    let is_told = within is .Trait && signature.panics_at == .Caller
+    let params = if is_told { &params[..params.len() - 1] } else { params }
     let stated = shapes.fields_at(shape.params)
     let has_receiver = stated.first() is Some(first) && shapes.text(first.name) == "self"
     let kind = FnKind(safety: signature.safety, asyncness: signature.asyncness)
@@ -245,7 +248,10 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
         }
         let shape = declared.function else { continue }
         let signature = signature(resolver, found)?
-        if !is_declared(resolver.program, found, signature, &shape, .Trait) {
+        // The compiler calls the functions of the others itself, from no line.
+        let may_be_told = item is .Index | .IndexMut
+        if signature.panics_at == .Caller && !may_be_told ||
+                !is_declared(resolver.program, found, signature, &shape, .Trait) {
             return false
         }
     }

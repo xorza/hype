@@ -226,6 +226,9 @@ fn entry_instance(
         .Main => main_result(program, signature.ret)?,
         .Test | .Bench => Some(EntryResult.Status),
     }
+    if signature.panics_at == .Caller {
+        program.report(.Marker(.Misplaced(kind: .PanicsAtCaller, at:)))?.drop()
+    }
     if !is_taken || ends is None {
         program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }

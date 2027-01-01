@@ -1,13 +1,14 @@
 //! What the declaration of a function states.
 
 use core.iter.DoubleEndedIterator
+use program.Program
 use program.audience.audience_of_member
 use program.def.{Def, DefId}
 use program.error.effect_error.OperationWhy
 use program.marker.MarkerKind
 use program.reported.{Reported, Stopped, or_reported}
 use program.result_source.{NO_SOURCES, result_of}
-use program.signature.Signature
+use program.signature.{PanicsAt, Signature}
 use program.ty.TyId
 use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.{operation_of, passed_effects}
@@ -104,10 +105,30 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, 
         asyncness: .Plain,
         arity: .Fixed,
         effects: NO_EFFECTS,
+        panics_at: .Own,
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
         given_params: NO_POSITIONS,
     )
+}
+
+/// The function of a trait that `def`, of an impl, is.
+fn trait_fn(program: &Program, def: DefId) -> Option<DefId> {
+    let Def(parent:, name:, ..) = program.defs[def]
+    let header = program.defs.impls[parent.block()?].header()?
+    return program.members.item(header.def, name)
+}
+
+/// Whose line a panic in `declared`, a function of a trait, names.
+fn panics_of(program: &Program, declared: DefId) -> PanicsAt {
+    let file = program.def_file(declared)
+    let ast = program.sources.ast(file)
+    let .Fn(attributes:, ..) = ast.node(program.defs[declared].node) else { return .Own }
+    let is_marked = ast
+        .list(attributes)
+        .iter()
+        .any(|marker| MarkerKind.of(program, file, *marker) == .PanicsAtCaller)
+    if is_marked { PanicsAt.Caller } else { PanicsAt.Own }
 }
 
 fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopped> {
@@ -140,6 +161,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
     }
     mut unsupported: Result<(), Reported> = Ok(())
     mut is_intrinsic = false
+    let of_trait = trait_fn(resolver.program, def)
+    mut panics_at = match of_trait {
+        Some(declared) if asyncness == .Plain => panics_of(resolver.program, declared),
+        _ => .Own,
+    }
     let file = resolver.scope.file
     // What marks a test is read where its runs are.
     let count = if resolver.node(function.node) is .Test(..) { 0 } else { attributes.len() }
@@ -148,6 +174,13 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
         match MarkerKind.of(resolver.program, file, marker) {
             .Intrinsic => is_intrinsic = function.kind == .Fn && linkage == .Own,
             .Own => own_marker(resolver, def, function.node, marker)?,
+            // One of an impl that has it itself is told where the block is read.
+            .PanicsAtCaller if of_trait is None && linkage == .Own => if asyncness != .Plain {
+                let at = resolver.at(marker)
+                resolver.error(.Marker(.Misplaced(kind: .PanicsAtCaller, at:)))?.drop()
+            } else {
+                panics_at = .Caller
+            },
             // What it takes and gives is not known under a marker that is not.
             .Unknown => unsupported = Err(resolver.assert_reported()),
             _ => { },
@@ -201,6 +234,10 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
     let effects = effects?
     param_names(resolver, &names)?
     effect_params_of(resolver, def, effects, &mut tys)?
+    if panics_at == .Caller {
+        let text = resolver.intern(.StrTy)?
+        tys.push(resolver.intern(.Ref(mutability: .Shared, pointee: text))?)?
+    }
     let listed = resolver.program.types.lists.intern(&tys)?
     mut signature = Signature(
         params: listed,
@@ -213,6 +250,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
             None => .Fixed,
         },
         effects:,
+        panics_at:,
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
         given_params: NO_POSITIONS,

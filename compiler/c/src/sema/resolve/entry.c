@@ -180,6 +180,9 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
     const bool ends = !main || value.kind == UNIT || same_type(value, primitive("u8"));
+    if (f->panics_at_caller) {
+        misplaced_marker_at(c->syntax, MARK_PANICS_AT_CALLER, at->span);
+    }
     if (!takes || !ends) {
         const char *why =
             main    ? "`main` takes the heap, `heap: Heap`, or nothing, and "

@@ -163,12 +163,14 @@ export trait Index<Idx> {
     @unsized
     type Output
 
+    @panics_at_caller
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 /// `a[i]` where the place is assigned or borrowed to change.
 @lang(index_mut)
 export trait IndexMut<Idx>: Index<Idx> {
+    @panics_at_caller
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 

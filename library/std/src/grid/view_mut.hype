@@ -23,11 +23,13 @@ impl<T, RANK: usize> GridViewMut<T, RANK> {
     }
 
     /// The values whose every index is in the range of its axis, as `[1..3, 0..2]`.
+    @panics_at_caller
     export fn part(self: Self, ranges: Array<Range<usize>, RANK>) -> Self {
         GridViewMut(values: self.values, layout: self.layout.part(ranges.move()))
     }
 
     /// The same values, where the axes `a` and `b` changed places.
+    @panics_at_caller
     export fn swapped(self: Self, a: usize, b: usize) -> Self {
         GridViewMut(values: self.values, layout: self.layout.swapped(a, b))
     }
@@ -46,6 +48,7 @@ impl<T: Copy, RANK: usize> GridViewMut<T, RANK> {
     }
 
     /// Writes the values of `from`, which is of the same sizes, over its own.
+    @panics_at_caller
     export fn copy_from(self: Self, from: GridView<T, RANK>) {
         assert(self.layout.sizes == from.layout.sizes)
         for (first: to, second: value) in self.move().iter_mut().zip(from.iter()) {
@@ -55,10 +58,12 @@ impl<T: Copy, RANK: usize> GridViewMut<T, RANK> {
 }
 
 impl<T> GridViewMut<T, 2> {
+    @panics_at_caller
     export fn row(self: Self, y: usize) -> GridViewMut<T, 1> {
         GridViewMut(values: self.values, layout: self.layout.row(y))
     }
 
+    @panics_at_caller
     export fn column(self: Self, x: usize) -> GridViewMut<T, 1> {
         self.move().transposed().row(x)
     }
@@ -70,6 +75,7 @@ impl<T> GridViewMut<T, 2> {
 }
 
 impl<T> GridViewMut<T, 3> {
+    @panics_at_caller
     export fn layer(self: Self, z: usize) -> GridViewMut<T, 2> {
         GridViewMut(values: self.values, layout: self.layout.layer(z))
     }

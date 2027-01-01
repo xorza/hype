@@ -45,6 +45,14 @@ static void sources(Buffer *out, const Function *f, size_t count) {
     }
 }
 Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
+    if (f->panics_at_caller) {
+        // The line that it is passed is no parameter that a program sees.
+        Function *seen = NEW(arena, Function, 1);
+        *seen = *f;
+        seen->panics_at_caller = false;
+        --seen->arity;
+        f = seen;
+    }
     Buffer name = {.arena = arena};
     bool open = f->result.open;
     Nested nested = count_nested(0, f->result);

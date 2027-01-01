@@ -169,7 +169,9 @@ static ShapeCheck trait_shape(const Trait *trait, const Within *within) {
         if (method->unread_signature) {
             return SHAPE_UNREAD;
         }
-        if (!function_fits(within, part, method)) {
+        // The compiler calls the functions of the others itself, from no line.
+        const bool indexes = trait->lang == LI_INDEX || trait->lang == LI_INDEX_MUT;
+        if ((method->panics_at_caller && !indexes) || !function_fits(within, part, method)) {
             return SHAPE_WRONG;
         }
     }
@@ -211,7 +213,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which,
     if (f->unread_signature) {
         return SHAPE_UNREAD;
     }
-    if (!function_fits(&within, shape->item, f)) {
+    if (f->panics_at_caller || !function_fits(&within, shape->item, f)) {
         return SHAPE_WRONG;
     }
     if (which == LI_NEXT_CASE || which == LI_MADE_VALUE) {

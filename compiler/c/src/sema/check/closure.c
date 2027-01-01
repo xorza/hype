@@ -365,8 +365,7 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
         // What is wrong there may be why it is another.
         return;
     }
-    if (holds_unknown(named) &&
-        named->arity - named->effects.passed == target->arity - target->effects.passed) {
+    if (holds_unknown(named) && written_arity(named) == target->arity - target->effects.passed) {
         // So may what is wrong in its own, which is told there.
         abandon_inference(taken);
         return;
@@ -596,7 +595,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     const Node *n = f->node;
     Expr *body = make_expr(c, n, CALL, unknown_type(), NULL);
     Expr **tail = &body->first;
-    for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
+    for (size_t i = 0; i < written_arity(named); i++) {
         Binding *b = &f->params[i + 1];
         infer(args, named->params[i].type, b->type);
         *tail = binding(c, n, b);
@@ -623,10 +622,10 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     check_embedded(c, n, call);
     // All are compared before one is bound, as nothing of another function's is stated.
     bool matches = f->result.kind == UNKNOWN || could_be(f->result, call->result);
-    for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
+    for (size_t i = 0; i < written_arity(named); i++) {
         matches = matches && could_be(f->params[i + 1].type, call->params[i].type);
     }
-    for (size_t i = 0; matches && i < named->arity - named->effects.passed; i++) {
+    for (size_t i = 0; matches && i < written_arity(named); i++) {
         matches = equate_misread(c, f->params[i + 1].type, call->params[i].type);
     }
     if (matches && f->result.kind != UNKNOWN) {
@@ -948,7 +947,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
             return wrong_expr(c, n, NULL);
         }
         infer_stated(c, n, args, true);
-        inferred.arity = named->arity - named->effects.passed;
+        inferred.arity = written_arity(named);
         inferred.params = NEW(c->arena, Binding, inferred.arity);
         for (size_t i = 0; i < inferred.arity; i++) {
             inferred.params[i] = named->params[i];

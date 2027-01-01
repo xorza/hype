@@ -53,6 +53,7 @@ pub fn settle_own(
         params:,
         ret:,
         effects: NO_EFFECTS,
+        panics_at: .Own,
         has_receiver: false,
         safety: .Safe,
         asyncness:,

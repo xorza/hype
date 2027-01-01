@@ -452,7 +452,8 @@ impl<M: Machine> Emitter<M> {
             let check = self.buffers.checks.list[nth]
             let start = self.here()
             self.asm.code_mut().bind(check.label)
-            let Origin(instance:, node:, ..) = self.function.origins[check.origin]
+            let told_at = self.function.told_at(self.program, check.kind, check.origin)
+            let Origin(instance:, node:, ..) = self.function.origins[told_at else check.origin]
             let at = self.program.location(self.program.instances[instance].def, node)
             self.row(check.origin)?
             let line = self.names.line(self.program, check.kind, at)?

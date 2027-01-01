@@ -71,6 +71,10 @@ bool has_receiver(const Function *f) {
     return f->owner.name && f->arity && !strcmp(f->params[0].name, "self");
 }
 
+size_t written_arity(const Function *f) {
+    return f->arity - f->effects.passed - (f->panics_at_caller ? 1U : 0U);
+}
+
 void enqueue(Checked *checked, Function *f) {
     *checked->tail = f;
     f->index = checked->count++;

@@ -3,6 +3,7 @@
 #include "builder.h"
 #include "mir.h"
 #include "operands.h"
+#include "primitives.h"
 #include "scopes.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
@@ -25,11 +26,7 @@ static void check_bound(Lowering *l, const Expr *at, Tag op, Operand left, Opera
     Operand test = temp(l, primitive("bool"));
     binary(l, test, op, left, right, at);
     BasicBlock *next = fresh(&l->b);
-    emit(&l->b, (Instruction){.kind = ASSERT_VALUE,
-                              .args = (Operand[1]){test},
-                              .data.trap = trap,
-                              .target = next,
-                              .at = at});
+    emit_check(l, at, test, trap, next);
     place(&l->b, next);
 }
 static Operand part(Lowering *l, Operand base, size_t start, size_t end, const Expr *at) {
@@ -57,11 +54,7 @@ static void check_edge(Lowering *l, const Expr *at, Operand base, Operand pos, O
     value.source.use = NULL;
     binary(l, high, V_BIT_AND, value, number_operand(byte, 0xc0), at);
     binary(l, valid, V_NE, high, number_operand(byte, 0x80), at);
-    emit(&l->b, (Instruction){.kind = ASSERT_VALUE,
-                              .args = (Operand[1]){valid},
-                              .data.trap = CHAR_EDGE,
-                              .target = next,
-                              .at = at});
+    emit_check(l, at, valid, CHAR_EDGE, next);
     place(&l->b, next);
 }
 static Operand length_of(Lowering *l, Operand base, const Expr *at) {

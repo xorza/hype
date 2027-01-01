@@ -143,6 +143,7 @@ impl<T: Part, N: usize> Simd<T, N> {
     }
 
     /// The first `N` numbers of a slice, which may lie anywhere. A shorter slice is a panic.
+    @panics_at_caller
     export fn load(from: &[T]) -> Self {
         comptime _ = held_count(N)
         assert(from.len() >= N)
@@ -151,6 +152,7 @@ impl<T: Part, N: usize> Simd<T, N> {
     }
 
     /// Writes the parts over the first `N` numbers of a slice. A shorter slice is a panic.
+    @panics_at_caller
     export fn store(self: Self, to: &mut [T]) {
         assert(to.len() >= N)
         let at: *mut Self = to.as_mut_ptr().cast()

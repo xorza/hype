@@ -139,9 +139,9 @@ static size_t made_of(const Instruction *i) {
     case TO_SLICE:
     case UPCAST_TYPE:
     case ERASE_TYPE:
-    case ASSERT_VALUE:
     case SWITCH:
         return 1;
+    case ASSERT_VALUE:
     case ASSEMBLE:
     case INVOKE:
         return i->arg_count;
@@ -221,6 +221,26 @@ const char *trap_message(Trap trap) {
                                            [NOT_CHAR] = "number is not a character",
                                            [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
     return messages[trap];
+}
+
+bool of_caller(Trap trap) {
+    switch (trap) {
+    case NOT_CHAR:
+    case INDEX_BOUNDS:
+    case SLICE_BOUNDS:
+    case CHAR_EDGE:
+    case REACHED_UNREACHABLE:
+    case UNIMPLEMENTED:
+    case ASSERT_FAILED:
+        return true;
+    case OVERFLOW:
+    case ZERO_DIVISION:
+    case STACK_FULL:
+    case ALLOC_FAILED:
+    case FINISH_PANIC:
+        return false;
+    }
+    return false;
 }
 
 void write_location(Buffer *out, const Function *f, Span at) {

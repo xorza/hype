@@ -515,6 +515,7 @@ static void finish(Arm *a) {
     inst(a, 0xd65f03c0);
 }
 static void emit(Arm *a, const Instruction *i) {
+    Instruction call;
     switch (i->kind) {
     case LIVE:
     case DEAD:
@@ -681,7 +682,14 @@ static void emit(Arm *a, const Instruction *i) {
     case ASSERT_VALUE:
         arm_load(a, 0, i->args[0]);
         inst(a, 0xf100001f);
-        arm_trap(a, i, EQ, i->data.trap);
+        if (told_by_call(&a->code, i, &call)) {
+            const size_t at = a->code.out->length;
+            inst(a, 0);
+            invoke(a, &call);
+            patch(a->code.out, at, 0x54000001U | ((a->code.out->length - at) << 3U), 4);
+        } else {
+            arm_trap(a, i, EQ, i->data.trap);
+        }
         jump(a, i->target);
         break;
     case RET:

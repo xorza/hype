@@ -136,7 +136,7 @@ static void direct(Withs *w, const Instruction *i) {
     // A call passes the implementations in force after its written arguments.
     const size_t start = call_by_value(i) ? 1U : 0U;
     for (size_t j = 0; j < f->effects.count; ++j) {
-        asking(w, i, f->effects.items[j].trait, start, i->arg_count - f->effects.passed);
+        asking(w, i, f->effects.items[j].trait, start, start + written_arity(f));
     }
 }
 
@@ -284,7 +284,7 @@ static void inputs(Withs *w, const Outside *o) {
     const Loans *loans = w->loans;
     const Function *f = loans->function;
     size_t before = 0;
-    for (size_t j = 0; j < f->arity - f->effects.passed; j++) {
+    for (size_t j = 0; j < written_arity(f); j++) {
         const Binding *b = &f->params[j];
         const LocalInfo *local = &loans->locals[j + 1];
         const bool captures = f->enclosing && !j;

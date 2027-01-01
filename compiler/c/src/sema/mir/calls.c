@@ -13,6 +13,7 @@
 #include "values.h"
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Whether the first argument is evaluated to a local of its own, as what the call is lowered to
 // does not tell what becomes of it.
@@ -84,7 +85,7 @@ void lower_call(Lowering *l, const Expr *expr, size_t dest) {
         return;
     }
     const bool indirect = expr->kind == CALL_FN;
-    size_t arity = callee->arity + (indirect ? 1U : 0U);
+    size_t arity = callee->arity + (indirect ? 1U : 0U) - (callee->panics_at_caller ? 1U : 0U);
     if (!indirect && variadic_function(callee)) {
         arity = 0;
         for (const Expr *item = arg; item; item = item->next) {
@@ -110,6 +111,12 @@ void call_item(Lowering *l, const Expr *call, Function *callee, Operand *args, s
     // What a `with` put in force was held to answer there.
     const Expr *of = call->first;
     const bool is_answered = of && of->kind == BINDING && of->value.binding->effect;
+    if (callee->panics_at_caller) {
+        Operand *all = NEW(l->b.storage, Operand, arity + 1);
+        memcpy(all, args, arity * sizeof(*args));
+        all[arity++] = panic_place(l, call);
+        args = all;
+    }
     BasicBlock *next = fresh(&l->b);
     emit_value(l,
                (Instruction){.kind = INVOKE,

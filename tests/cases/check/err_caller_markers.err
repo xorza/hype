@@ -1,0 +1,42 @@
+src/main.hype:2:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+@panics_at_caller
+^^^^^^^^^^^^^^^^^
+src/main.hype:5:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+@panics_at_caller
+^^^^^^^^^^^^^^^^^
+src/main.hype:9:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+    @panics_at_caller
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:14:35: error: `caller` is not declared
+    fn name(self: &Self) -> i32 { caller.len() }
+                                  ^^^^^^
+src/main.hype:17:5: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+    @panics_at_caller
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:21:1: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+@panics_at_caller
+^^^^^^^^^^^^^^^^^
+src/main.hype:24:1: error: the compiler has no marker `@panics_at_caller(1)`, and one of the program's own is a struct, named with a capital
+@panics_at_caller(1)
+^^^^^^^^^^^^^^^^^^^^
+src/main.hype:26:19: error: `@panics_at_caller` is written twice
+@panics_at_caller @panics_at_caller
+                  ^^^^^^^^^^^^^^^^^
+src/main.hype:26:1: note: the first is here
+@panics_at_caller @panics_at_caller
+^^^^^^^^^^^^^^^^^
+src/main.hype:32:5: error: expected 1 argument, found 0
+    known().drop()
+    ^^^^^^^
+src/main.hype:33:5: error: expected 1 argument, found 2
+    known(1, "a").drop()
+    ^^^^^^^^^^^^^
+src/main.hype:34:11: error: expected `i32`, found `&Str`
+    known("a").drop()
+          ^^^
+src/main.hype:36:36: error: expected `fn(i32, &Str) -> i32`, found `fn(i32) -> i32`
+    let g: &fn(i32, &Str) -> i32 = known
+                                   ^^^^^
+src/main.hype:42:4: error: `@panics_at_caller` stands on a function with a body or of a trait, on neither an `async fn` nor `main`, and that of an impl has it by its trait
+fn main() { }
+   ^^^^

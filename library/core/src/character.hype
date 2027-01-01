@@ -77,6 +77,7 @@ impl char {
 
     /// What it stands for as a digit in `base`, 2 to 36: after `9` come the letters, large or
     /// small. `None` where it is no digit of it.
+    @panics_at_caller
     export fn digit(self: Self, base: u32) -> Option<u32> {
         assert(base >= 2)
         assert(base <= 36)

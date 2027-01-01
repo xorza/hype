@@ -4,7 +4,7 @@ Package(name: "hype.core")
 // Each marker the compiler knows, where it says nothing, and each that is there already.
 struct Skip { }
 
-@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+@derive(Same) @layout(c) @deprecated("x") @must_close @must_read @non_exhaustive @unsized @exact
 @intrinsic @inline @cold @default @lang(copy) @skip
 fn everything(n: i32) -> i32 { n }
 fn uses_everything() -> bool { everything(1) }
@@ -15,6 +15,7 @@ fn known(n: i32) -> i32 { n }
 fn uses_known() -> bool { known(1) }
 
 @inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+@panics_at_caller
 struct Marked { a: i32 }
 fn field(m: &Marked) -> bool { m.a }
 @layout(c) @layout(packed) @non_exhaustive @inline
@@ -24,7 +25,7 @@ export enum Open { A }
 
 struct Members {
     @must_close @lang(copy) @lang @inline @default a: i32,
-    @unsized b: i32,
+    @unsized @must_read b: i32,
 }
 fn member(m: &Members) -> bool { m.a }
 enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
@@ -32,7 +33,7 @@ enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
 struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
 fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
 
-@exact @layout(c) @default @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline
 trait Same {
     @must_close @inline @Skip @lang @deprecated("x") type Out
     @inline @unsized @default fn same(self: &Self) -> i32
@@ -52,7 +53,7 @@ impl Same for Marked {
     @deprecated("x") @must_close fn same(self: &Self) -> i32 { 1 }
 }
 
-@Skip @cold @derive(Same) @unknown
+@Skip @cold @derive(Same) @unknown @panics_at_caller
 comptime LIMIT: i32 = 1
 
 // What is written with something it does not take is not known.
@@ -60,7 +61,7 @@ comptime LIMIT: i32 = 1
 struct Arguments { a: i32 }
 
 // Twice.
-@must_close @must_close
+@must_close @must_close @must_read @must_read
 struct Closed { }
 @layout(c) @layout(c)
 struct Laid { }

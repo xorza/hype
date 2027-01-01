@@ -126,6 +126,7 @@ impl<T, A: Alloc> Vec<T, A> {
 
     /// Puts `value` at `at`, before the one there, and those from it on each one further. The place
     /// after the last is one too.
+    @panics_at_caller
     export fn insert(self: &mut Self, at: usize, value: T) -> Result<(), OutOfMemory> {
         assert(at <= self.len)
         self.reserve(1)?
@@ -138,6 +139,7 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// Takes the value at `at` out, and moves those after it each one back.
+    @panics_at_caller
     export fn remove(self: &mut Self, at: usize) -> T {
         assert(at < self.len)
         self.len -= 1
@@ -150,6 +152,7 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// Ends the values of `range`, and moves those after it back to where it starts.
+    @panics_at_caller
     export fn remove_range(self: &mut Self, range: Range<usize>) {
         assert(range.start <= range.end)
         assert(range.end <= self.len)

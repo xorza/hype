@@ -170,6 +170,8 @@ static const Spec specs[LI_COUNT] = {
     [LI_ASSERT_FAILED_AT] = {"assert_failed_at",
                              "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, "
                              "right: &dyn Show) -> Never"},
+    [LI_CHECK_FAILED_AT] = {"check_failed_at",
+                            "fn check_failed_at(place: &Str, what: &Str) -> Never"},
     [LI_IS_TEST] = {"is_test", "fn is_test(name: &Str) -> bool"},
     [LI_NO_TEST] = {"no_test", "fn no_test() -> u8"},
     [LI_TEST_CASES] = {"test_cases", "fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases"},

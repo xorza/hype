@@ -124,25 +124,26 @@ pub fn fn_written_count(program: &Program, params: TysId) -> usize {
 }
 
 /// How many of a function's parameters its declaration writes: those for its effects
-/// follow, in the order of its list of them.
+/// follow, in the order of its list of them, and then the line that a panic in it names.
 pub fn written_count(program: &Program, signature: Signature) -> Result<usize, OutOfMemory> {
     let hidden = passed_effects(program, signature.effects)?.len()
-    return program.types.lists[signature.params].len() - hidden
+    let place: usize = if signature.panics_at == .Caller { 1 } else { 0 }
+    return program.types.lists[signature.params].len() - hidden - place
 }
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
-/// `None` where that is one its declaration writes.
+/// `None` where that is another.
 pub fn passed_effect(
     program: &Program,
     signature: Signature,
     nth: usize,
 ) -> Result<Option<DefId>, OutOfMemory> {
     let written = written_count(program, signature)?
-    return if nth >= written {
-        Some(passed_effects(program, signature.effects)?[nth - written])
-    } else {
-        None
+    if nth < written {
+        return None
     }
+    let passed = passed_effects(program, signature.effects)?
+    return (nth - written < passed.len()).then(|| passed[nth - written])
 }
 
 /// The effects of a list that a function is passed an implementation of, in the order of the

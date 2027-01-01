@@ -74,6 +74,8 @@ typedef enum {
     DESTROY,
     GOTO,
     SWITCH,
+    // That its first operand holds. In a function marked `@panics_at_caller` the second, a text, is
+    // what failed, which is told with the line that the function is passed.
     ASSERT_VALUE,
     RET
 } InstructionKind;
@@ -244,4 +246,7 @@ typedef struct {
     size_t count;
 } Links;
 void write_location(Buffer *out, const Function *f, Span at);
+// Whether a function marked `@panics_at_caller` has its caller's line named where it fails so: what
+// it holds its caller to, and not what its own arithmetic does.
+bool of_caller(Trap trap);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);

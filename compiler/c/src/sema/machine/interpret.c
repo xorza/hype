@@ -560,16 +560,20 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
             out->is_told = true;
             return;
         }
-        if ((!panic || call->data.call.callee != panic->value.function) &&
-            (!comparison || call->data.call.callee != comparison->value.function)) {
+        const Function *called = call->data.call.callee;
+        const bool is_told = (panic && called == panic->value.function) ||
+                             (comparison && called == comparison->value.function);
+        if (!is_told && !called->panics_at_caller) {
             continue;
         }
-        if (call->args[0].kind != TEXT_OPERAND) {
+        // A function that is passed its caller's line passes that on.
+        const Operand *line = &call->args[is_told ? 0 : call->arg_count - 1];
+        if (line->kind != TEXT_OPERAND) {
             continue;
         }
         out->function = origin->function;
         out->at = call;
-        const Text start = *call->args[0].source.text;
+        const Text start = *line->source.text;
         // Formatting the message can itself panic after printing part of it.
         for (size_t end = out->message.length; end >= start.length && end; end--) {
             const char *last = out->message.data + end - start.length;
@@ -580,6 +584,16 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
             }
         }
         return;
+    }
+}
+// Where what failed in a function marked `@panics_at_caller` is told: the call that is the first of
+// none.
+static void caller_source(const Machine *machine, size_t depth, Execution *out) {
+    const Function *failed = out->function;
+    while (failed->panics_at_caller && depth) {
+        const Frame *caller = frame_at(machine, --depth);
+        failed = out->function = caller->function;
+        out->at = caller->call;
     }
 }
 static void execute(const Checked *checked, const Function *entry, Machine *machine,
@@ -901,6 +915,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             if (!read_value(mir, stack, &i->args[0])) {
                 out->trap = i->data.trap;
                 out->status = PANICKED;
+                if (of_caller(i->data.trap)) {
+                    caller_source(machine, depth, out);
+                }
                 if (entry->constant && i->data.trap == FINISH_PANIC && out->message.length) {
                     panic_source(checked, machine, depth, out);
                 }

@@ -657,6 +657,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
                     .default_of = master->default_of,
                     .intrinsic = master->intrinsic,
                     .waits = master->waits,
+                    .panics_at_caller = master->panics_at_caller,
                     .unheld = master->unheld,
                     .invalid = master->invalid,
                     .misfit = master->misfit,

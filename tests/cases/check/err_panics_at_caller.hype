@@ -1,0 +1,60 @@
+//- package.hon
+Package(
+    name: "corpus.err_panics_at_caller",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use core.panic.not_implemented
+
+// What a marked function holds its caller to is told of at the call, and what goes wrong in it alone at its own line.
+@panics_at_caller
+comptime fn asserted(n: i32) -> i32 {
+    assert(n > 0)
+    n
+}
+@panics_at_caller
+fn told(n: i32) -> i32 { if n > 0 { n } else { panic("no ${n}") } }
+@panics_at_caller
+fn indexed(list: &[i32], n: usize) -> i32 { list[n] }
+@panics_at_caller
+fn part(list: &[i32], n: usize) -> usize { list[n..].len() }
+@panics_at_caller
+fn never(n: i32) -> i32 { if n > 0 { n } else { unreachable() } }
+@panics_at_caller
+fn later(n: i32) -> i32 { if n > 0 { n } else { not_implemented() } }
+@panics_at_caller
+fn through(n: i32) -> i32 { told(n) }
+@panics_at_caller
+fn counted(n: i32) -> i32 { if n > -3 { counted(n - 1) } else { told(n) } }
+
+@panics_at_caller
+fn grown(n: u8) -> u8 { n + 1 }
+@panics_at_caller
+fn divided(n: i32) -> i32 { 1 / n }
+@panics_at_caller
+fn in_closure(n: i32) -> i32 {
+    let f = |m: i32| told(m)
+    f(n)
+}
+fn unmarked(n: i32) -> i32 { told(n) }
+
+// The line that is passed is no source of what one returns.
+@panics_at_caller
+fn lent(list: &[i32]) -> &i32 { &list[0] }
+
+comptime A = asserted(0)
+comptime B = told(0)
+comptime C = indexed(&[1], 1)
+comptime D = part(&[1], 2)
+comptime E = never(0)
+comptime F = later(0)
+comptime G = through(0)
+comptime H = counted(0)
+comptime I = grown(255)
+comptime J = divided(0)
+comptime K = in_closure(0)
+comptime L = unmarked(0)
+comptime M = *lent(&[])
+comptime N = [1_i32, 2].as_slice()[2]
+
+fn main() { }

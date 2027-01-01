@@ -17,6 +17,7 @@ use mir.lower.values.{
 }
 use mir.lowered.{Given, Implementation, Lowered, Root}
 use program.Program
+use program.signature.PanicsAt
 use program.ty.TyId
 use source.source_file.FileId
 use syntax.node.{Mutability, NodeId}
@@ -70,6 +71,8 @@ pub struct Lowerer {
     local lent_late: Vec<LentLate>,
     /// How many parameters the body has, a closure's captures among them.
     local param_count: usize,
+    /// Where the line is that a panic in the body names, where that is its caller's.
+    local caller_place: Option<LocalId>,
     /// Where each binding is that is in no local of its own: one of its function that a closure
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
@@ -110,6 +113,7 @@ impl Lowerer {
         file: FileId,
         hir: &Hir,
         root: Root,
+        panics_at: PanicsAt,
         env: Run,
         branches: Branches,
     ) -> Result<Lowered, OutOfMemory> {
@@ -132,6 +136,7 @@ impl Lowerer {
             positions: Vec.new(heap),
             lent_late: Vec.new(heap),
             param_count: 0,
+            caller_place: None,
             elsewhere: Vec.new(heap),
             captured: Vec.new(heap),
             given: Vec.new(heap),
@@ -148,6 +153,10 @@ impl Lowerer {
                 lowerer.param_count = hir.param_count
                 for binding in hir.tables.bindings.ids().take(hir.param_count) {
                     declare(&mut lowerer, binding, known)?.drop()
+                }
+                if panics_at == .Caller {
+                    // It is the last.
+                    lowerer.caller_place = Some(LocalId.new(hir.param_count))
                 }
                 hir.root
             },

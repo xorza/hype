@@ -1,0 +1,21 @@
+//- package.hon
+Package(
+    name: "corpus.panic_at_caller_index",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// An index out of bounds is told of where the list is indexed, and not in the library, also where the function is no part of
+// its caller's code.
+@panics_at_caller
+@cold
+fn picked(list: &Vec<i32>, nth: usize) -> i32 {
+    list[nth]
+}
+
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    mut list = Vec.from(heap, [1_i32, 2])?
+    assert(picked(&list, 1) == 2)
+    list[1] = 3
+    assert(list[1] == 3)
+    picked(&list, list.len()).drop()
+}

@@ -2,7 +2,9 @@ use collections.id.{Id, NO_RUN, Run, items_of}
 use collections.table.Table
 use core.iter.IntoIterator
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
+use sema.program.Program
 use sema.program.instance.InstanceId
+use sema.value.panic_kind.PanicKind
 use syntax.node.NodeId
 use variable.{Mark, Variable}
 
@@ -77,6 +79,24 @@ export struct Origin {
     export instance: InstanceId,
     export node: NodeId,
     export inlined_at: Option<Id<Origin>>,
+}
+
+impl Function {
+    /// Where the line is from that a panic of the kind names, of what was written at `origin`: the call itself where the
+    /// panic is its caller's, `None` where that is no part of the function.
+    export fn told_at(
+        self: &Self,
+        program: &Program,
+        kind: PanicKind,
+        origin: Id<Origin>,
+    ) -> Option<Id<Origin>> {
+        mut at = origin
+        // A call stands before what was put in its place, so this ends.
+        while kind.is_of_caller() && program.panics_at_caller(self.origins[at].instance) {
+            at = self.origins[at].inlined_at?
+        }
+        return Some(at)
+    }
 }
 
 /// Where the function itself was written.

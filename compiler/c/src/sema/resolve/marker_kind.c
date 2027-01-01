@@ -71,6 +71,11 @@ static const MarkerSpec specs[MARK_COUNT] = {
         {.name = "cold",
          .bare = true,
          .place = "`@cold` hints how fast a function should be, and stands on one with a body"},
+    [MARK_PANICS_AT_CALLER] =
+        {.name = "panics_at_caller",
+         .bare = true,
+         .place = "`@panics_at_caller` stands on a function with a body or of a trait, on neither "
+                  "an `async fn` nor `main`, and that of an impl has it by its trait"},
     [MARK_DEFAULT] = {.name = "default",
                       .bare = true,
                       .place = "`@default` stands on the `impl` of an effect"},
@@ -150,6 +155,9 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     case MARK_INLINE:
     case MARK_COLD:
         return n->kind == N_FN && child(n, R_BODY);
+    case MARK_PANICS_AT_CALLER:
+        // Whether it waits is asked where its signature is read.
+        return n->kind == N_FN && tag_of(n, R_LINKAGE) != V_EXTERN && !of_trait;
     case MARK_DEFAULT:
         // That the trait is an effect is asked once the header is read.
         return n->kind == N_IMPL && child(n, R_IMPLEMENTED);
@@ -162,8 +170,11 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     return false;
 }
 
+void misplaced_marker_at(Syntax *s, MarkerKind kind, Span at) {
+    diagnose(s, (Problem){.span = at, .text = specs[kind].place});
+}
 void misplaced_marker(Syntax *s, const Node *attr) {
-    diagnose(s, (Problem){.span = span_of(attr), .text = specs[marker_kind(s, attr)].place});
+    misplaced_marker_at(s, marker_kind(s, attr), span_of(attr));
 }
 
 void place_markers(Syntax *s, const Node *n, const Node *parent) {

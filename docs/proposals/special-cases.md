@@ -8,7 +8,6 @@ Each function, type and rule that the compiler treats in its own way, read anew 
   - Cost: a piece of design of its own.
 3. **An iterator is an `IntoIterator` by itself**, by the solver, as `impl<I: Iterator> IntoIterator for I` would overlap the impl of `Vec`: two impls overlap here where their types fit, whatever the bounds ask. A package that wants the same for a trait of its own gets that error. *Pick:* bounds count where they are known not to hold, as in [Rust](https://rust-lang.github.io/chalk/book/clauses/coherence.html), and the impl is written in `core`.
   - Cost: a type of another package that gains a trait later can then make two impls overlap, so which absence may be counted on has to be researched first.
-5. **`panic` and `assert` alone say the line of their caller**, and `test_assert` is to. A package's own `expect_ok` that panics names its own line. *Pick:* a marker for any function, as Rust's [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute), already in [`todo.md`](../todo.md).
 
 ## Decided by the user
 
@@ -35,10 +34,13 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## Order
 
-By the [roadmap](../roadmap.md), all after what breaks the programs there are: 5 is a marker, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
+By the [roadmap](../roadmap.md), 2 and then 3, each a piece of design of its own.
 
 ## Decisions
 
 - **A number literal that a method is called on states its type**, `2.0_f64.sqrt()`, where `sqrt` and the other functions of the compiler once took it from the place of the result, and `abs` and `pow` beside them did not. One rule holds for every method, as in Rust.
 - **An `UnsafeCell` is never `Sync`**, as Rust's, where a struct of `Sync` fields is so by itself: a package's cell for one thread, made with an honest `unsafe`, would else be shared by threads in safe code, and nothing would tell of it.
 - **The marker of item 4 is `@must_read`**, and not `@must_use`: a value with no name is used already or an error, of any type, so what is left to ask is that its name is read. One wording tells of every type.
+- **`@panics_at_caller` moves the panics that hold a caller to something, and leaves overflow, division and memory at their own line.** Rust's moves each that is made by a call and none that an operator makes, by which `a[i]` in such a function names the function's own line: here the index is what the caller gave.
+- **A check in such a function stays one instruction of the IR**, and its line is read off the chain of what it was put into. Where it stays a function of its own, the check becomes a call as code is made. A branch and a call for each from the start cost the compiler 5 to 8% of its time.
+- **Of the traits behind syntax, `Index` and `IndexMut` alone may be marked**, as the compiler calls the functions of the others from no line that a program wrote.

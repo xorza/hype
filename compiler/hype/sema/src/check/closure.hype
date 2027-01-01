@@ -821,6 +821,7 @@ local fn settle_closures(checker: &mut Checker) -> Result<(), OutOfMemory> {
                     asyncness:,
                     arity: .Fixed,
                     effects:,
+                    panics_at: .Own,
                     result_from:,
                     given:,
                     given_params:,

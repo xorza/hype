@@ -1,5 +1,5 @@
 1
 2
 --- stderr
-hype.core/src/vec.hype:LL:COL: panic: slice bounds out of range
+src/main.hype:7:21: panic: slice bounds out of range
 --- status 101

@@ -16,6 +16,7 @@ export effect Random {
 impl Random {
     /// An integer from 0 on and below `end`, each as likely: `1 + Random.below(6)` of a die. There is none
     /// below an `end` that is not above 0.
+    @panics_at_caller
     export fn below<T: Copy + Ord + Rem<T>>{Random}(end: T) -> T {
         comptime ZERO: T = T.wrapping_from(0_u8)
         assert(end > ZERO)

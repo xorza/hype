@@ -60,6 +60,7 @@ impl<T> [T] {
     }
 
     /// Two values change places.
+    @panics_at_caller
     export fn swap(self: &mut Self, a: usize, b: usize) {
         let a: *mut T = &mut self[a]
         let b: *mut T = &mut self[b]
@@ -136,6 +137,7 @@ impl<T: Eq> [T] {
 @lang
 impl<T: Copy> [T] {
     /// Writes the values of `from`, which has as many, over its own.
+    @panics_at_caller
     export fn copy_from(self: &mut Self, from: &[T]) {
         assert(self.len() == from.len())
         // Nothing else reaches what a `&mut` does, so the two share no byte.
@@ -143,6 +145,7 @@ impl<T: Copy> [T] {
     }
 
     /// Copies the values of `from` to where `to` is the first of them, also where the two places share some.
+    @panics_at_caller
     export fn copy_within(self: &mut Self, from: Range<usize>, to: usize) {
         let Range(start: first, end:) = from
         let count = self[first..end].len()

@@ -144,7 +144,8 @@ static bool pointer_fits(const Within *within, const Node *form, Type type) {
 }
 static bool signature_fits(const Within *within, const Node *form, const Function *f) {
     const Node *param = child(form, R_PARAMS);
-    if (f->waits != (tag_of(form, R_ASYNCNESS) == V_ASYNC) || f->arity != node_count(param)) {
+    if (f->waits != (tag_of(form, R_ASYNCNESS) == V_ASYNC) ||
+        written_arity(f) != node_count(param)) {
         return false;
     }
     for (size_t i = 0; param; param = param->next, ++i) {

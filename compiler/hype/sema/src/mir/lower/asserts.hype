@@ -78,7 +78,7 @@ local fn lower_assert(
     lowerer.builder.end(switch, node)?
     lowerer.builder.enter(failed)?
     let made = lowerer.scopes.mark()
-    let place = panic_place(lowerer, heap, call)?
+    let place = place_of_panic(lowerer, node)?
     let text = op.comparison() else { panic("the operator compares") }
     let comparison = Value.Text(lowerer.program.symbols.intern(text)?)
     let comparison = Operand.Const(lowerer.program.types.values.intern(comparison)?)
@@ -153,14 +153,16 @@ fn lent_copy(
     return Operand.Copy(lent)
 }
 
-/// Where `call` is, as a line a panic there prints starts with it.
-fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Result<Operand, OutOfMemory> {
-    let node = lowerer.hir.tables.nodes[call]
+/// What a line of a panic at `node` starts with: where that is, or what the body was passed for its caller.
+local fn place_of_panic(lowerer: &mut Lowerer, node: NodeId) -> Result<Operand, OutOfMemory> {
+    if lowerer.caller_place is Some(place) {
+        return .Copy(Place.whole(place))
+    }
     let program = &mut *lowerer.program
     let place = program.node_location(lowerer.file, node)
-    let place = run_place(program, place).panicked(heap)?
+    let place = run_place(program, place).panicked(program.heap)?
     let place = Value.Text(program.symbols.intern(&place)?)
-    return Operand.Const(program.types.values.intern(place)?)
+    return .Const(program.types.values.intern(place)?)
 }
 
 /// The comparison that `cond` is, where it is one.
@@ -191,7 +193,7 @@ local fn lower_panic(
     call: ExprId,
     dest: Place,
 ) -> Result<(), OutOfMemory> {
-    let place = panic_place(lowerer, heap, call)?
+    let place = place_of_panic(lowerer, lowerer.hir.tables.nodes[call])?
     let def = lowerer.program.lang.get(.PanicAt) else {
         panic("a library's `panic` is declared with it")
     }

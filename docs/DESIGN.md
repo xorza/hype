@@ -1807,6 +1807,11 @@ fn at(xs: &[i32], i: usize) -> i32 {
   - Refused: the path as an error of the compiler prints it, by which the folder `hype` runs in changes the program's bytes.
 - **A program panics by calling the library's `panic("index ${i} out of range")`**, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`. `assert(condition)` panics where the condition is false, in every build, and prints [the sides of a comparison](#tests-and-benches) written in it.
   - Refused: a message for `assert`, made from values evaluated where the condition holds too.
+- **A panic in a function marked `@panics_at_caller` names the line of its caller**, where what it says is wrong is. So it is for a function that holds its caller to something, as `list[n]`, `list.insert(n, x)` or a package's own `expect_ok(result)` do. One that calls another hands its caller's line on.
+  - It is so for `panic`, `assert`, `unreachable`, `not_implemented` and an index or a range out of bounds. An `integer overflow`, a `division by zero` or `out of memory` is of the function's own work, and names its own line.
+  - A trait or an effect says it of a function for all its impls, so a call through a `dyn` names its line too. A closure in such a function has lines of its own, and one that is used as a value, `let f: &fn(i32) -> i32 = positive`, names the line that makes it one.
+  - Cost: each call passes the line, as one more argument, where the function is no part of its caller's code. An `async fn` has no such line, as what resumes it is no caller.
+  - Refused: every function, by which a panic in the middle of a library would name a line that did nothing wrong.
 - **`unreachable()` and `not_implemented()` of the library panic at the line that calls them**, with the fixed texts `reached unreachable code` and `not implemented`, and return `Never`. `unreachable()` is for where the lines around it show that no run comes to it; `panic("a field's node is its declaration")` says why where they do not. It is checked in every build.
   - Refused: [Zig](https://ziglang.org/documentation/master/#unreachable)'s, which a fast build takes as never reached, so a wrong one does anything at all with no `unsafe`.
 - **Each call of `not_implemented()` is a warning**, told by the rules of [a deprecated use](#attributes), so a program is run while it is half written and no call is forgotten: ``warning: `not_implemented` is called: a run that comes here ends``.
@@ -2200,6 +2205,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@prelude` | an `export` item of `core` | every file [sees it](#modules) with no `use` |
 | `@intrinsic` | a function with no body | the compiler supplies it |
 | `@inline`, `@cold` | a function with a body | hints of speed, that change nothing it does |
+| `@panics_at_caller` | a function with a body or of a trait | a panic in it names [its caller's line](#panics) |
 | `@cases(100)` | a test | [how often it runs](#tests-and-benches) |
 | `@deprecated("use `push`")` | what has a name of its own | a program should leave it |
 

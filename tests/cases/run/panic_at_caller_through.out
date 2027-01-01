@@ -1,0 +1,5 @@
+--- stderr
+src/main.hype:28:5: panic: assertion `left >= right` failed
+  left:  1
+  right: 2
+--- status 101

@@ -156,6 +156,7 @@ impl Str {
 
     /// The parts `separator` parts it into, one more than there are of it: `""` has one. An empty
     /// separator panics; `chars` gives the characters.
+    @panics_at_caller
     export fn split<P: Pattern>(self: &Self, separator: P) -> Split<P> {
         mut room = [0_u8, 0, 0, 0]
         if text_of(&separator.wanted(), &mut room).is_empty() {

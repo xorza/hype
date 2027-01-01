@@ -28,6 +28,7 @@ use types.layouts.layout
 use types.ownership.is_unsized
 use types.subst.subst
 use types.vtable.{dyn_slots, first_slot}
+use value.panic_kind.OF_CALLER
 
 /// Who runs what is reached.
 @derive(Copy, Eq)
@@ -243,6 +244,10 @@ impl Reach {
             if program.defs.bodies[def] == .Pending {
                 check_body(program, def)?
             }
+        }
+        // What it is given to say, as a backend makes no text of its own.
+        for kind in &OF_CALLER {
+            program.symbols.intern(kind.what())?.drop()
         }
         self.take_made(program)?
     }

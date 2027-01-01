@@ -199,7 +199,8 @@ impl Machine {
         self.frames[innermost].block = block
     }
 
-    /// The call of the program that runs one of [`PLACED`], the innermost that is none of these, and
+    /// The call of the program that runs one of [`PLACED`], the innermost that is none of these and
+    /// whose panics name its own lines, and
     /// which one.
     fn panics(self: &Self) -> (caller: Frame, called: Option<DefId>) {
         let program = self.program
@@ -207,7 +208,8 @@ impl Machine {
         for back in (0..self.frames.len()).rev() {
             let frame = self.frames[back]
             let def = Some(instance(program, frame.instance).def)
-            if !PLACED.as_slice().iter().any(|item| program.lang.get(*item) == def) {
+            let is_placed = PLACED.as_slice().iter().any(|item| program.lang.get(*item) == def)
+            if !is_placed && !program.panics_at_caller(frame.instance) {
                 return (caller: frame, called:)
             }
             called = def
@@ -318,6 +320,11 @@ impl Machine {
                             node_at(program, caller, node)
                         }
                         (at:, is_told:)
+                    },
+                    _ if kind.is_of_caller() && program.panics_at_caller(frame.instance) => {
+                        let (caller:, ..) = self.panics()
+                        let node = program.mir(caller.instance).blocks[caller.block].node
+                        (at: node_at(program, caller, node), is_told: false)
                     },
                     _ => (at: node_at(program, frame, block.node), is_told: false),
                 }

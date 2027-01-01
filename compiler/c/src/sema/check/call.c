@@ -308,7 +308,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     const size_t start = receiver ? 1 : 0;
     const Arity mode = variadic_function(f) ? VARARGS : FIXED_ARITY;
-    const size_t written = f->arity - f->effects.passed;
+    const size_t written = written_arity(f);
     const Node *callee = required(n, R_CALLEE);
     const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
     Generics g = fresh_arguments(c->arena, f->generics);

@@ -1,0 +1,131 @@
+//! Has the checks of a function marked `@panics_at_caller` name the line that it is passed.
+//!
+//! Up to here a check is one instruction, as any other is, so that each pass does with it what it does with those: once
+//! the function is put in the place of a call, the check names that call, and passes nothing. What is left in the
+//! function itself calls `check_failed_at` of `core`.
+
+use collections.id.Run
+use function.{BlockId, ENTRY, Function, OWN}
+use inline.{NO_SHIFT, copied, copy_marks, ended, placed, start}
+use inst.{Class, Inst, Op, ValueId}
+use sema.program.Program
+use sema.program.instance.InstanceId
+
+/// What a function with such checks calls where one fails: `None` for one with none.
+pub fn failed_at(program: &Program, function: &Function) -> Option<InstanceId> {
+    if !program.panics_at_caller(function.origins[OWN].instance) ||
+            !function.insts.iter().any(|inst| is_placed(program, function, *inst)) {
+        return None
+    }
+    // Where the library has none, the check names its own line.
+    return program.lang_instance(.CheckFailedAt)
+}
+
+fn is_placed(program: &Program, function: &Function, inst: Inst) -> bool {
+    match inst.op {
+        .Check(kind:, ..) => function.told_at(program, kind, inst.origin) is None,
+        _ => false,
+    }
+}
+
+pub struct Placer {
+    /// Where each block goes.
+    blocks: Vec<BlockId>,
+    now: Vec<ValueId>,
+    values: Vec<ValueId>,
+    classes: Vec<Class>,
+    /// The checks, each with its block.
+    failed: Vec<Inst>,
+}
+
+impl Placer {
+    pub fn new(heap: Heap) -> Self {
+        Placer(
+            blocks: Vec.new(heap),
+            now: Vec.new(heap),
+            values: Vec.new(heap),
+            classes: Vec.new(heap),
+            failed: Vec.new(heap),
+        )
+    }
+
+    /// Writes a function in the place of what `out` had, with a branch to a call for each such check, or says that it has none.
+    pub fn place(
+        self: &mut Self,
+        program: &Program,
+        function: &Function,
+        out: &mut Function,
+    ) -> Result<bool, OutOfMemory> {
+        let callee = failed_at(program, function) else { return false }
+        self.blocks.clear()
+        self.failed.clear()
+        for block in &function.blocks {
+            self.blocks.push(BlockId.new(self.blocks.len() + self.failed.len()))?
+            for nth in block.insts {
+                let inst = function.insts[ValueId.new(nth)]
+                if is_placed(program, function, inst) {
+                    self.failed.push(inst)?
+                }
+            }
+        }
+        // The calls come after all else.
+        let first_call = self.blocks.len() + self.failed.len()
+
+        out.clear()
+        out.slots.copy_from(&function.slots)?
+        out.has_result = function.has_result
+        out.origins.copy_from(&function.origins)?
+        out.variables.copy_from(&function.variables)?
+        self.now.resize(function.insts.len(), ValueId.new(0))?
+        mut next = 0_usize
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            let started = start(&mut self.classes, &mut self.now, function, block, NO_SHIFT, out)?
+            assert(started == self.blocks[id.index()])
+            mut mark = block.marks.start()
+            for nth in block.insts {
+                let marks = Run.new(mark, block.marks.end())
+                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, out)?
+                let inst = function.insts[ValueId.new(nth)]
+                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, out)?
+                if copy.op is .Check(test:, ..) && is_placed(program, function, inst) {
+                    let yes = BlockId.new(out.blocks.len())
+                    let no = BlockId.new(first_call + next)
+                    next += 1
+                    out.end_block(.Branch(test:, yes:, no:), inst.origin)
+                    assert(out.start_block(&[], block.origin)? == yes)
+                } else {
+                    self.now[nth] = out.insts.push(copy)?
+                }
+            }
+            let marks = Run.new(mark, block.marks.end())
+            copy_marks(&self.now, function, marks, block.insts.end(), NO_SHIFT, out)?.drop()
+            let end = ended(&mut self.values, &self.now, function, block.end, out)?
+            out.end_block(end.to(|to| self.blocks[to.index()]), block.origin)
+        }
+        for id in function.variables.ids() {
+            out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
+        }
+
+        // The line is the last that the function is given, a text of two words.
+        let given = out.blocks[ENTRY].params
+        for inst in &self.failed {
+            let .Check(kind:, ..) = inst.op else { panic("it is a check") }
+            let origin = inst.origin
+            let text = program.symbols.find(kind.what()) else { panic("the reach met it") }
+            out.start_block(&[], origin)?.drop()
+            let what = out.insts.push(Inst(op: .Name(.Text(text)), class: .Word, origin:))?
+            let len = u64.from(kind.what().len())
+            let len = out.insts.push(Inst(op: .Const(len), class: .Word, origin:))?
+            let (place:, place_len:) = (
+                place: ValueId.new(given.end() - 2),
+                place_len: ValueId.new(given.end() - 1),
+            )
+            let args = out.push_list(&[place, place_len, what, len])?
+            let op = Op.Call(callee: .Function(callee), args:)
+            out.insts.push(Inst(op:, class: .Nothing, origin:))?.drop()
+            out.end_block(.Stop, origin)
+        }
+        return true
+    }
+}

@@ -22,7 +22,7 @@ use program.instance.Instance
 use program.kept_bodies.{BodyRows, FoundRow, KeptBodies, Named, Placed}
 use program.package.PackageId
 use program.result_source.ResultSource
-use program.signature.{Arity, Signature}
+use program.signature.{Arity, PanicsAt, Signature}
 use program.ty.{
     Arg, AssocTy, Closing, ClosureTy, DynTy, FnHead, FnSources, FnTy, InferVar, Marks, ParamTy,
     Sizing, ThreadMarks, TupleField, TyId, TyKind, VarKind,
@@ -760,6 +760,8 @@ impl Kept for Signature { }
 impl Kept for Safety { }
 impl Kept for Asyncness { }
 impl Kept for Arity { }
+
+impl Kept for PanicsAt { }
 impl Kept for Mutability { }
 impl Kept for UsedEffect { }
 impl Kept for Passing { }

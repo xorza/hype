@@ -18,6 +18,7 @@ typedef enum {
     MARK_INTRINSIC,
     MARK_INLINE,
     MARK_COLD,
+    MARK_PANICS_AT_CALLER,
     MARK_DEFAULT,
     // One of the program's own, a value of a struct: its name begins with a capital.
     MARK_OWN,
@@ -33,5 +34,6 @@ const Token *marker_name(const Node *attr);
 bool takes_marker(MarkerKind kind, const Node *n, const Node *parent);
 // Tells of the marker `attr`, which says nothing where it stands.
 void misplaced_marker(Syntax *s, const Node *attr);
+void misplaced_marker_at(Syntax *s, MarkerKind kind, Span at);
 // Tells of each marker of `n` that says nothing of it, and of each that is there already.
 void place_markers(Syntax *s, const Node *n, const Node *parent);

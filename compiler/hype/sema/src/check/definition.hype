@@ -358,6 +358,11 @@ fn body_block(
         let ty = checker.names.program.types.lists[signature.params][nth]
         enter_effect(checker, used.def, ty, token)?.drop()
     }
+    if signature.panics_at == .Caller {
+        let ty = checker.names.program.types.lists[signature.params][nth_next]
+        let name = checker.names.program.symbols.intern("caller")?
+        checker.made_binding(token, name, ty, .Shared)?.drop()
+    }
     let kept = Vec.from_slice(checker.heap, effects_of_impl(checker.names.program, def))?
     for used in &kept {
         let source = InForceBy.Kept(BindingId.new(0))

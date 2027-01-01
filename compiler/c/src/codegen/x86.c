@@ -554,6 +554,7 @@ static void frame(X86 *e, size_t start, size_t info) {
 }
 static void emit(X86 *e, const Instruction *i) {
     Buffer *out = e->code.out;
+    Instruction call;
     switch (i->kind) {
     case LIVE:
     case DEAD:
@@ -766,7 +767,14 @@ static void emit(X86 *e, const Instruction *i) {
     case ASSERT_VALUE:
         x86_load(e, i->args[0]);
         BYTES(out, "\x48\x85\xc0");
-        x86_trap(e, i, 0x84, i->data.trap);
+        if (told_by_call(&e->code, i, &call)) {
+            BYTES(out, "\x0f\x85");
+            const size_t skip = displacement(out);
+            emit(e, &call);
+            set_displacement(out, skip, out->length);
+        } else {
+            x86_trap(e, i, 0x84, i->data.trap);
+        }
         jump(e, i->target);
         break;
     case SWITCH: {

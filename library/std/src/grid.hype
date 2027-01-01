@@ -13,6 +13,7 @@ export struct Grid<T, RANK: usize, A: Alloc = Heap> { values: Vec<T, A>, sizes: 
 
 impl<T, RANK: usize, A: Alloc> Grid<T, RANK, A> {
     /// The grid of `values`, which lie as the grid is to have them: a panic where `sizes` is of another count.
+    @panics_at_caller
     export fn of(sizes: Array<usize, RANK>, values: Vec<T, A>) -> Self {
         assert(count_of(&sizes) == Some(values.len()))
         Grid(values: values.move(), sizes:)

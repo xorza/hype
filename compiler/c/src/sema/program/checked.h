@@ -120,6 +120,8 @@ struct Function {
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
     bool waits;
+    // Whether a panic in it names the line of its caller, which it is passed after all else.
+    bool panics_at_caller;
     // Whether its result, as it is written, is known to be an `Option` or a `Result` before the
     // body is read, so that it is given by a `return`, and which.
     Lang gives;
@@ -432,6 +434,9 @@ bool is_effect(const Trait *trait);
 bool operation(const Function *f);
 void enqueue(Checked *checked, Function *f);
 bool has_receiver(const Function *f);
+// How many parameters its declaration writes: those for its effects follow, and then the line that
+// a panic in it names.
+size_t written_arity(const Function *f);
 void finish_body(Checked *checked, Function *f);
 const char *module_path(Arena *arena, const Module *module);
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,

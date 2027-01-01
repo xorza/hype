@@ -1,0 +1,87 @@
+src/main.hype:18:49: warning: `not_implemented` is called: a run that comes here ends
+fn later(n: i32) -> i32 { if n > 0 { n } else { not_implemented() } }
+                                                ^^^^^^^^^^^^^^^^^
+src/main.hype:39:10: error: computing `A` panicked: assertion `left > right` failed, left:  0, right: 0
+comptime A = asserted(0)
+         ^
+src/main.hype:39:14: note: panicked here
+comptime A = asserted(0)
+             ^^^^^^^^^^^
+src/main.hype:40:10: error: computing `B` panicked: no 0
+comptime B = told(0)
+         ^
+src/main.hype:40:14: note: panicked here
+comptime B = told(0)
+             ^^^^^^^
+src/main.hype:41:10: error: computing `C` panicked: index out of bounds
+comptime C = indexed(&[1], 1)
+         ^
+src/main.hype:41:14: note: panicked here
+comptime C = indexed(&[1], 1)
+             ^^^^^^^^^^^^^^^^
+src/main.hype:42:10: error: computing `D` panicked: slice bounds out of range
+comptime D = part(&[1], 2)
+         ^
+src/main.hype:42:14: note: panicked here
+comptime D = part(&[1], 2)
+             ^^^^^^^^^^^^^
+src/main.hype:43:10: error: computing `E` panicked: reached unreachable code
+comptime E = never(0)
+         ^
+src/main.hype:43:14: note: panicked here
+comptime E = never(0)
+             ^^^^^^^^
+src/main.hype:44:10: error: computing `F` panicked: not implemented
+comptime F = later(0)
+         ^
+src/main.hype:44:14: note: panicked here
+comptime F = later(0)
+             ^^^^^^^^
+src/main.hype:45:10: error: computing `G` panicked: no 0
+comptime G = through(0)
+         ^
+src/main.hype:45:14: note: panicked here
+comptime G = through(0)
+             ^^^^^^^^^^
+src/main.hype:46:10: error: computing `H` panicked: no -3
+comptime H = counted(0)
+         ^
+src/main.hype:46:14: note: panicked here
+comptime H = counted(0)
+             ^^^^^^^^^^
+src/main.hype:47:10: error: computing `I` panicked: integer overflow
+comptime I = grown(255)
+         ^
+src/main.hype:25:25: note: panicked here
+fn grown(n: u8) -> u8 { n + 1 }
+                        ^^^^^
+src/main.hype:48:10: error: computing `J` panicked: division by zero
+comptime J = divided(0)
+         ^
+src/main.hype:27:29: note: panicked here
+fn divided(n: i32) -> i32 { 1 / n }
+                            ^^^^^
+src/main.hype:49:10: error: computing `K` panicked: no 0
+comptime K = in_closure(0)
+         ^
+src/main.hype:30:22: note: panicked here
+    let f = |m: i32| told(m)
+                     ^^^^^^^
+src/main.hype:50:10: error: computing `L` panicked: no 0
+comptime L = unmarked(0)
+         ^
+src/main.hype:33:30: note: panicked here
+fn unmarked(n: i32) -> i32 { told(n) }
+                             ^^^^^^^
+src/main.hype:51:10: error: computing `M` panicked: index out of bounds
+comptime M = *lent(&[])
+         ^
+src/main.hype:51:15: note: panicked here
+comptime M = *lent(&[])
+              ^^^^^^^^^
+src/main.hype:52:10: error: computing `N` panicked: index out of bounds
+comptime N = [1_i32, 2].as_slice()[2]
+         ^
+src/main.hype:52:14: note: panicked here
+comptime N = [1_i32, 2].as_slice()[2]
+             ^^^^^^^^^^^^^^^^^^^^^^^^

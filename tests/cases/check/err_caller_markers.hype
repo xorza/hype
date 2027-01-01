@@ -1,0 +1,48 @@
+//- package.hon
+Package(
+    name: "corpus.err_caller_markers",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// Where `@panics_at_caller` may not stand, and that the parameter it adds is nothing that is seen.
+@panics_at_caller
+struct Level { }
+
+@panics_at_caller
+trait Named {
+    @panics_at_caller
+    fn name(self: &Self) -> i32
+    @panics_at_caller
+    async fn wait(self: &Self)
+    fn plain(self: &Self) -> i32
+}
+impl Named for Level {
+    fn name(self: &Self) -> i32 { caller.len() }
+    async fn wait(self: &Self) { }
+    // That of an impl has it by its trait.
+    @panics_at_caller
+    fn plain(self: &Self) -> i32 { 1 }
+}
+
+@panics_at_caller
+async fn waits() { }
+
+@panics_at_caller(1)
+fn with_argument() { }
+@panics_at_caller @panics_at_caller
+fn twice() { }
+
+@panics_at_caller
+fn known(n: i32) -> i32 { n }
+fn uses(level: &Level) {
+    known().drop()
+    known(1, "a").drop()
+    known("a").drop()
+    let f: &fn(i32) -> i32 = known
+    let g: &fn(i32, &Str) -> i32 = known
+    f(level.name()).drop()
+    g(1, "a").drop()
+}
+
+@panics_at_caller
+fn main() { }

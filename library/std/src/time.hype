@@ -23,6 +23,7 @@ comptime NS_PER_S = 1_000_000_000_i64
 impl Time {
     /// `s` seconds and `ns` nanoseconds, under a billion of them, after the start of 1970: what other systems
     /// call a Unix time.
+    @panics_at_caller
     export fn from_unix(s: i64, ns: u32) -> Time {
         assert(ns < u32.from(NS_PER_S))
         Time(s:, ns:)

@@ -854,7 +854,7 @@ impl Program {
     }
 
     /// The instance of a function of the library's with no generic parameter.
-    pub fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
+    export fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
         let def = self.lang.get(item)?
         return self.instances.find(&Instance(def:, args: NO_ARGS))
     }
@@ -892,6 +892,14 @@ impl Program {
     /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet
+    }
+
+    /// Whether a panic in an instance names the line of its caller.
+    export fn panics_at_caller(self: &Self, instance: InstanceId) -> bool {
+        match self.defs.signatures[self.instances[instance].def] {
+            .Done(Ok(signature)) => signature.panics_at == .Caller,
+            _ => false,
+        }
     }
 
     /// Whether the function `def`, whose declaration is read, may wait.

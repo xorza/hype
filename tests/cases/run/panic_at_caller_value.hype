@@ -1,0 +1,24 @@
+//- package.hon
+Package(
+    name: "corpus.panic_at_caller_value",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// Called as a value it has no caller that knows of the line, so the line is that where it becomes one.
+@panics_at_caller
+fn positive(n: i32) -> i32 {
+    if n <= 0 {
+        panic("${n} is not above 0")
+    }
+    n
+}
+
+fn called(f: &fn(i32) -> i32, n: i32) -> i32 {
+    f(n)
+}
+
+fn main() {
+    let held: &fn(i32) -> i32 = positive
+    assert(called(held, 1) == 1)
+    called(held, -1).drop()
+}

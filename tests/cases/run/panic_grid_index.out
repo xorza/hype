@@ -1,5 +1,5 @@
 --- stderr
-hype.std/src/grid/layout.hype:LL:COL: panic: assertion `left < right` failed
+src/main.hype:5:5: panic: assertion `left < right` failed
   left:  3
   right: 3
 --- status 101

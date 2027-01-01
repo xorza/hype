@@ -28,6 +28,7 @@ pub enum MarkerKind {
     Intrinsic,
     Inline,
     Cold,
+    PanicsAtCaller,
     Default,
     /// One of the program's own, a value of a struct: its name begins with a capital.
     Own,
@@ -54,6 +55,7 @@ impl MarkerKind {
             "intrinsic", None => .Intrinsic,
             "inline", None => .Inline,
             "cold", None => .Cold,
+            "panics_at_caller", None => .PanicsAtCaller,
             "default", None => .Default,
             _, _ => if is_own(ast, text, marker.path) {
                 MarkerKind.Own
@@ -160,6 +162,8 @@ impl Marked {
             .Exact => self == .AdtParam,
             .Intrinsic => self is .Fn(linkage: .Own, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
+            // Whether it waits, or has no body but the compiler's, is asked where its signature is read.
+            .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own, ..),
             // That the trait is an effect is asked once the header is read.
             .Default => self == .TraitImpl,
             .Own => self is .Struct | .Enum(..) | .Fn(..) | .ExternFn | .Member,

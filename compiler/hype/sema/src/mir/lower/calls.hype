@@ -3,7 +3,7 @@
 use hir.ExprId
 use mir.{Callee, Operand, Place}
 use mir.lower.{Dest, Lowerer}
-use mir.lower.asserts.{lower_assert, lower_panic}
+use mir.lower.asserts.{lower_assert, lower_panic, place_of_panic}
 use mir.lower.intrinsics.{behind, lower_intrinsic}
 use mir.lower.operands.{push_operands, push_values}
 use mir.lower.scopes.forget
@@ -163,6 +163,14 @@ local fn call_item(
     dest: Place,
     node: NodeId,
 ) -> Result<(), OutOfMemory> {
+    let panics_at = match lowerer.program.defs.signatures[def] {
+        .Done(Ok(signature)) => signature.panics_at,
+        _ => .Own,
+    }
+    if panics_at == .Caller {
+        let place = place_of_panic(lowerer, node)?
+        lowerer.operand_stack.push(place)?
+    }
     lowerer.builder.call(.Item(def:, args:), &lowerer.operand_stack[mark..], dest, node)?
     lowerer.operand_stack.truncate(mark)
 }

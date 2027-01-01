@@ -21,6 +21,8 @@ export struct Signature {
     pub asyncness: Asyncness,
     pub arity: Arity,
     pub effects: EffectsId,
+    /// Whose line a panic in it names. One that names its caller's is passed it, a `&Str`, after all else.
+    pub panics_at: PanicsAt,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data. They are settled by the
     /// types the declaration writes, and stay as arguments are put in for its parameters.
@@ -53,6 +55,7 @@ impl Signature {
             asyncness: self.asyncness,
             arity: self.arity,
             effects: self.effects,
+            panics_at: self.panics_at,
             result_from: self.result_from,
             given: self.given,
             given_params: self.given_params,
@@ -73,6 +76,14 @@ export enum Arity {
     Variadic,
 }
 
+/// Whose line a panic in a function names.
+@derive(Copy, Eq)
+pub enum PanicsAt {
+    Own,
+    /// Its caller's, or that of the caller's own where that is such a one too: it is marked `@panics_at_caller`.
+    Caller,
+}
+
 /// What the body of a constant of the type `ty` is, as a function's.
 pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Result<Signature, OutOfMemory> {
     return Signature(
@@ -83,6 +94,7 @@ pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Result<Signatur
         asyncness: .Plain,
         arity: .Fixed,
         effects: NO_EFFECTS,
+        panics_at: .Own,
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
         given_params: NO_POSITIONS,

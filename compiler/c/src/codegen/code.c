@@ -53,6 +53,26 @@ const size_t *import_slot(const Code *c, const Function *f) {
 const Function *lock_before(const Code *c, Trap trap) {
     return trap == FINISH_PANIC ? NULL : c->panic_lock;
 }
+bool told_by_call(const Code *c, const Instruction *check, Instruction *call) {
+    const Item *item = c->link->checked->lang.items[LI_CHECK_FAILED_AT];
+    if (check->arg_count < 2 || !item) {
+        // Where the library has none, the check names its own line.
+        return false;
+    }
+    Function *tell = item->value.function;
+    Operand *args = NEW(c->out->arena, Operand, 2);
+    args[0] = (Operand){.type = check->args[1].type, .slot = c->function->arity};
+    args[1] = check->args[1];
+    *call = (Instruction){.kind = INVOKE,
+                          .at = check->at,
+                          .type = tell->result,
+                          .dest = SIZE_MAX,
+                          .args = args,
+                          .arg_count = 2,
+                          .target = check->target,
+                          .data.call.callee = tell};
+    return true;
+}
 Text panic_line(Code *c, const Instruction *i, Trap trap) {
     c->message.length = 0;
     trap_text(&c->message, c->function, i->at, trap);

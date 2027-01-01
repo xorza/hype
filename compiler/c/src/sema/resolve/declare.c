@@ -142,6 +142,30 @@ static bool started_by_program(const Checked *checked, const Function *f) {
     }
     return started;
 }
+static bool marked_for_caller(const Syntax *s, const Node *n) {
+    for (const Node *a = child_if_any(n, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(s, a) == MARK_PANICS_AT_CALLER) {
+            return true;
+        }
+    }
+    return false;
+}
+// Whether the trait that `f`, of an impl, is of says so of it.
+static bool trait_marks(const Function *f) {
+    const Trait *trait = f->implementation ? f->implementation->header.trait : NULL;
+    const Node *n =
+        trait ? trait_item(trait, token_text(f->module->syntax, token_of(f->node, R_NAME))) : NULL;
+    return n && n->kind == N_FN && marked_for_caller(trait->item->module->syntax, n);
+}
+static void caller_parameter(Checker *c, Function *f, const Token *at) {
+    Binding *b = &f->params[f->arity];
+    *b = (Binding){.at = at,
+                   .name = "caller",
+                   .function = f,
+                   .type = reference_to(c->arena, SHARED_REF, primitive("Str")),
+                   .slot = f->arity + 1};
+    ++f->arity;
+}
 // Gives how many parameters it names, none where what is wrong leaves them unread.
 static size_t declare(Checker *c, Function *f) {
     const Node *n = f->node;
@@ -205,11 +229,18 @@ static size_t declare(Checker *c, Function *f) {
         const MarkerKind kind = marker_kind(c->syntax, a);
         if (kind == MARK_INTRINSIC && takes_marker(kind, n, n)) {
             intrinsic = true;
+        } else if (kind == MARK_PANICS_AT_CALLER && takes_marker(kind, n, n) &&
+                   !f->implementation) {
+            f->panics_at_caller = !f->waits;
+            if (f->waits) {
+                misplaced_marker(c->syntax, a);
+            }
         } else if (kind == MARK_UNKNOWN && !test) {
             // What it takes and gives is not known under a marker that is not.
             known = false;
         }
     }
+    f->panics_at_caller = f->panics_at_caller || (!f->waits && trait_marks(f));
     if (unsafe_fn || (external && !callback)) {
         check_unsafe(f->module, at->span);
     }
@@ -234,7 +265,9 @@ static size_t declare(Checker *c, Function *f) {
                                   : unit_type();
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
-    f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));
+    f->params = NEW(c->arena, Binding,
+                    f->arity + effects_named(c->module, child(n, R_EFFECTS)) +
+                        (f->panics_at_caller ? 1U : 0U));
     for (size_t i = 0; i < f->arity; i++, params = params->next) {
         const Token *token = token_of(params, R_NAME);
         Binding *b = &f->params[i];
@@ -279,6 +312,9 @@ static size_t declare(Checker *c, Function *f) {
     if (!external && !f->unread_signature && !(named_sources(c, f) && held_sources(c, f))) {
         f->unread_signature = true;
         f->result = unknown_type();
+    }
+    if (f->panics_at_caller) {
+        caller_parameter(c, f, at);
     }
     return written;
 }
