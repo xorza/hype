@@ -131,8 +131,7 @@ void validate_markers(Checker *c) {
                                             .text = COMBINE(c->arena, "two markers of the type `",
                                                             type.name, "`")},
                                   note_at(m->syntax, first->span, "the first is here")));
-                }
-                if (is_lang(type, LI_GPU_COMPUTE)) {
+                } else if (is_lang(type, LI_GPU_COMPUTE)) {
                     hold_started(c, a->of_function ? function_at(c->checked, a->owner) : NULL,
                                  a->value);
                 }
@@ -143,6 +142,10 @@ void validate_markers(Checker *c) {
 
 bool starts(Checker *c, const Function *f, const Node *at, bool *unread) {
     if (f->node->kind != N_FN) {
+        return false;
+    }
+    if (f->unread_signature) {
+        *unread = true;
         return false;
     }
     const Token *name = token_of(f->node, R_NAME);

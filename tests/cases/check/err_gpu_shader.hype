@@ -70,8 +70,11 @@ gpu fn rootless() { }
 gpu fn short(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn unknown(root: Missing) { }
+@compute(group: [1, 1, 1])
+gpu fn lower(root: Root) { }
 fn names_wrong() {
     take(rootless)
     take(short)
     take(unknown)
+    take(lower)
 }

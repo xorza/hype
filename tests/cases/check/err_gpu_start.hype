@@ -82,6 +82,10 @@ gpu fn gives(root: Root) -> u32 { root.count }
 gpu fn no_x(root: Root) { }
 @Compute(group: [1, 0, 1])
 gpu fn no_y(root: Root) { }
+// The second of two is read no further.
+@Compute(group: [1, 1, 1])
+@Compute(group: [1, 0, 1])
+gpu fn twice_marked(root: Root) { }
 @Compute(group: [1, 1, SIDE - 8])
 gpu fn no_z(root: Root) { }
 

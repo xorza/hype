@@ -58,3 +58,6 @@ src/main.hype:66:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 src/main.hype:69:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing) { }
                      ^^^^^^^
+src/main.hype:70:1: error: the compiler has no marker `@compute(group: [1, 1, 1])`, and one of the program's own is a struct, named with a capital
+@compute(group: [1, 1, 1])
+^^^^^^^^^^^^^^^^^^^^^^^^^^

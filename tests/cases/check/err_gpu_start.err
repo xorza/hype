@@ -70,27 +70,33 @@ src/main.hype:78:2: error: a group has a thread along each side, so no side is 0
 src/main.hype:80:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 0, 1])
  ^^^^^^^
-src/main.hype:82:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:84:2: error: two markers of the type `Compute`
+@Compute(group: [1, 0, 1])
+ ^^^^^^^
+src/main.hype:83:2: note: the first is here
+@Compute(group: [1, 1, 1])
+ ^^^^^^^
+src/main.hype:86:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 1, SIDE - 8])
  ^^^^^^^
-src/main.hype:87:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:91:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
     right_of(root)
     ^^^^^^^^^^^^^^
-src/main.hype:88:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:92:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
     root.of_type(not_given())
     ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:91:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:95:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
 gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:96:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
+src/main.hype:100:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 @Compute(group: [1, 1])
                 ^^^^^^
-src/main.hype:99:22: error: `Missing` is not declared
+src/main.hype:103:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                      ^^^^^^^
-src/main.hype:99:37: error: `Missing` is not declared
+src/main.hype:103:37: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                     ^^^^^^^
-src/main.hype:99:49: error: `Missing` is not declared
+src/main.hype:103:49: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                                 ^^^^^^^
