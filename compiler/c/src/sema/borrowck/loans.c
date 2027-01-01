@@ -379,7 +379,8 @@ static void constrain(Loans *loans, Point *point) {
         join_made(loans, i);
         return;
     }
-    if (i->args[0].slot == SIZE_MAX) {
+    // What both lend is the program's, which nothing outlives.
+    if (i->kind == SHADER_REF || i->args[0].slot == SIZE_MAX) {
         return;
     }
     if (i->kind == ADDRESS) {

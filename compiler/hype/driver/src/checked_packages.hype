@@ -2,6 +2,7 @@
 
 use built_program.BuiltProgram
 use executable
+use executable.make_shaders
 use ir.forms.Forms
 use ir.verify.Verify
 use loading.Loading
@@ -171,8 +172,13 @@ impl CheckedPackages {
         made: &mut Made,
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
         lay_out_frames_of(&mut self.session.program, self.roots[nth])?
+        let made_shaders = make_shaders(&mut self.session.program)
         let program = &self.session.program
-        return match executable.write(heap, program, entry, output, verify, forms) {
+        let built = match made_shaders.move() {
+            Ok(_) => executable.write(heap, program, entry, output, verify, forms),
+            Err(error) => Err(error.move()),
+        }
+        return match built.move() {
             Ok(built) => {
                 made.keep_program(&self.keys, nth, &built)?
                 Some(built.move())

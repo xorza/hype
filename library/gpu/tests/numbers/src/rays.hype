@@ -4,12 +4,12 @@ use checks.{Bench, same}
 use gpu.buffer.Buffer
 use gpu.commands.Commands
 use gpu.compute_pipeline.ComputePipeline
+use gpu.compute_shader.ComputeShader
 use gpu.data.{Address, GpuData}
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use gpu.ray_mesh.{RayHits, RayMesh, RayMeshOptions, RayTriangles}
-use gpu.ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneOptions}
-use gpu.shader.Shader
+use gpu.ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneAddress, RaySceneOptions}
 use shaders
 use std.out.Out
 
@@ -18,7 +18,7 @@ use std.out.Out
 struct Ray { from: Array<f32, 3>, along: Array<f32, 3>, farthest: f32 = 100.0, mask: u32 = 0xff }
 
 @derive(Copy, GpuData)
-struct Root { scene: Address<RayScene>, rays: Address<Ray>, mets: Address<u32> }
+struct Root { scene: RaySceneAddress, rays: Address<Ray>, mets: Address<u32> }
 
 /// A vertex has more than its place.
 @derive(Copy, GpuData)
@@ -32,7 +32,9 @@ pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     if !bench.may(.RayQueries) {
         return
     }
-    let trace = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.TRACE_COMP) })?
+    let trace = ComputePipeline.new(bench.device, unsafe {
+        ComputeShader<Root>.by_hand(&shaders.TRACE_COMP)
+    })?
     meets_the_nearest(bench, &trace)?
     meets_what_is_built_last(bench, &trace)?
     Out.print("rays: ok")
@@ -72,7 +74,7 @@ fn scene(bench: &Bench) -> Result<RayScene, GpuError> {
 /// Has `rays` go through `scene`, and gives what each met.
 fn trace(
     commands: &mut Commands,
-    pipeline: &ComputePipeline,
+    pipeline: &ComputePipeline<Root>,
     scene: &RayScene,
     rays: &[Ray],
     mets: Address<u32>,
@@ -82,7 +84,7 @@ fn trace(
     commands.dispatch(pipeline, &Root(scene: scene.address(), rays:, mets:), [count, 1, 1])
 }
 
-fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError> {
+fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline<Root>) -> Result<(), GpuError> {
     let vertices: Buffer<Vertex> = bench.buffer(5, .Gpu)?
     let short: Buffer<u16> = bench.buffer(9, .Gpu)?
     let long: Buffer<u32> = bench.buffer(9, .Gpu)?
@@ -172,7 +174,7 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline) -> Result<(
 /// Builds and traces in turn, more often than a queue of Metal's older kind has room for.
 fn meets_what_is_built_last{Gpu}(
     bench: &Bench,
-    pipeline: &ComputePipeline,
+    pipeline: &ComputePipeline<Root>,
 ) -> Result<(), GpuError> {
     comptime ROUNDS = 100_usize
     let indices: Buffer<u16> = bench.buffer(9, .Gpu)?

@@ -1,0 +1,17 @@
+//! What the threads of one group share.
+
+use gpu_index.GpuIndex
+
+/// Memory for `N` values that the threads of a group share, a parameter of what a dispatch starts. What it holds at first is anything, and
+/// what one thread writes there, another one sees after a [`Thread.wait`](thread.Thread.wait).
+@lang(gpu_group)
+export struct Group<T, N: usize> { private: () }
+
+impl<T, N: usize> Copy for Group<T, N> { }
+
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}

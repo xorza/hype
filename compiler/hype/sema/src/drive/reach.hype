@@ -13,6 +13,7 @@ use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
 use program.limits.INSTANCE_DEPTH_MAX
+use program.marker.spirv_of
 use program.package.PackageId
 use program.package_proof.package_of_file
 use program.progress.Part
@@ -81,11 +82,12 @@ pub struct Reach {
     /// How many of the instances made were looked at for roots.
     looked_at: usize,
     /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
-    /// its own builds on, each function it takes the address of, and the instances of all.
+    /// its own builds on, each function it takes the address of, each shader it names, and the instances of all.
     calls: Vec<Call>,
     tables: Vec<Made>,
     upcasts: Vec<(from: DynTy, to: TyId, node: NodeId)>,
     functions: Vec<(def: DefId, node: NodeId)>,
+    shaders: Vec<(of: Instance, node: NodeId)>,
     reaches: Vec<(instance: InstanceId, node: NodeId)>,
     /// What the table being made calls.
     slots: Vec<InstanceId>,
@@ -216,6 +218,7 @@ impl Reach {
             tables: Vec.new(program.heap),
             upcasts: Vec.new(program.heap),
             functions: Vec.new(program.heap),
+            shaders: Vec.new(program.heap),
             reaches: Vec.new(program.heap),
             slots: Vec.new(program.heap),
             own_tables: None,
@@ -310,6 +313,11 @@ impl Reach {
                     self.break_at(program, caller, reported)?
                 }
             }
+            for nth in 0..self.shaders.len() {
+                if or_reported(self.reach_shader(program, caller, nth))? is Err(reported) {
+                    self.break_at(program, caller, reported)?
+                }
+            }
             for (from:, to:, node:) in &self.upcasts {
                 let count = first_slot(program) + dyn_slots(program, *from)?.len()
                 let types = &program.types
@@ -365,6 +373,7 @@ impl Reach {
         self.tables.clear()
         self.upcasts.clear()
         self.functions.clear()
+        self.shaders.clear()
         self.reaches.clear()
         let mir = program.mir(caller)
         // One of a type that holds an error, which the body itself has not.
@@ -402,6 +411,8 @@ impl Reach {
                         self.tables.push(Made(ty: from, of: ty, node:))?
                     },
                     .Assign(value: .Function(def), ..) => self.functions.push((def:, node:))?,
+                    .Assign(value: .Shader(def:, args:), ..) =>
+                        self.shaders.push((of: Instance(def:, args:), node:))?,
                     .Assign(value: .Own(place:, ty:), ..) =>
                         self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:))?,
                     _ => { },
@@ -424,6 +435,24 @@ impl Reach {
             fail .Reported(program.report(.Comptime(.ComptimeExternFn(at)))?)
         }
         let instance = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)?
+        self.reaches.push((instance:, node:))?
+    }
+
+    /// Reaches the function of a shader that the body of `caller` names. Nothing that the processor runs calls it, and it is held
+    /// to its arguments as any other.
+    fn reach_shader(
+        self: &mut Self,
+        program: &mut Program,
+        caller: InstanceId,
+        nth: usize,
+    ) -> Result<(), Stopped> {
+        let (of:, node:) = self.shaders[nth]
+        if self.run_by == .Compiler {
+            let at = program.location(program.instances[caller].def, node)
+            fail .Reported(program.report(.Comptime(.ComptimeShader(at)))?)
+        }
+        let instance = reached_by(program, of, caller, node)?
+        program.shaders.insert(of)?.drop()
         self.reaches.push((instance:, node:))?
     }
 
@@ -560,6 +589,10 @@ impl Reach {
             return
         }
         let called = program.instances[instance]
+        // A GPU has it as an instruction, with no body here.
+        if program.stage(called.def) == .Gpu && spirv_of(program, called.def) is Some(_) {
+            return
+        }
         if !is_supplied(program, called)? {
             check_called(program, called.def, node, caller)?
         }

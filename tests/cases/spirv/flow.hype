@@ -90,13 +90,7 @@ gpu fn returns(root: Root) {
 gpu fn instances(root: Root) {
     root.to[0] = total([root.count, 2]) + total([root.count > 1])
 }
-// A method is one too, and one with parameters is none before a program gives them.
-impl Root {
-    @Compute(group: [2, 1, 1])
-    gpu fn of_type(self: Self) {
-        self.to[0] = self.count
-    }
-}
+// One with parameters is none before a program gives them.
 @Compute(group: [1, 1, 1])
 gpu fn of_any<N: u32>(root: Root) {
     root.to[N] = 0

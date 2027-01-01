@@ -628,6 +628,91 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
     );
 }
 
+/// What a pipeline is made of lies in the executable, once for all the arguments that are the same, whatever the compiler kept of the
+/// package that declares it.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_holds_the_shaders_that_it_names() {
+    const MAIN: &str = r#"use lib.shade.{ComputeShader, Root, plain_of, sized, sized_of}
+use std.out.Out
+
+fn show{Out}(shader: ComputeShader<Root>) {
+    // The first two words of SPIR-V say that it is that, and of which version.
+    Out.print("${shader.forms.spirv[0]} ${shader.forms.spirv[1]} ${shader.forms.group}")
+}
+
+fn main{Out}() {
+    show(plain_of())
+    show(sized<1>)
+    Out.print("${is_same(sized_of(), sized<5>)} ${is_same(sized_of(), sized<6>)}")
+}
+
+fn is_same(a: ComputeShader<Root>, b: ComputeShader<Root>) -> bool {
+    a.forms.spirv == b.forms.spirv
+}
+
+test "has its group" fn() { assert(sized<7>.forms.group == [9, 1, 1]) }
+"#;
+    const SHADE: &str = r#"use core.panic.test_assert
+
+@lang(gpu_compute)
+export struct Compute { export group: Array<u32, 3> }
+@lang(gpu_shader_forms)
+export struct ShaderForms { export spirv: &[u32], export metal: &Str, export group: Array<u32, 3> }
+@lang(gpu_compute_shader)
+export struct ComputeShader<R> { export forms: &ShaderForms }
+impl<R> Copy for ComputeShader<R> { }
+
+@derive(Copy)
+export struct Root { export x: u32 }
+
+export trait Twice { gpu fn twice(self: Self) -> Self }
+impl Twice for u32 { gpu fn twice(self: Self) -> u32 { self * 2 } }
+
+gpu fn within<T: Twice + Copy>(x: T) -> T { x.twice().twice() }
+
+@Compute(group: [7, 2, 1])
+gpu fn plain(root: Root) { test_assert(within(root.x) > 0) }
+
+@Compute(group: [SIDE, 1, 1])
+export gpu fn sized<N: u32>(root: Root) { let sum = within(root.x) + N }
+
+comptime SIDE = 9_u32
+
+export fn plain_of() -> ComputeShader<Root> { plain }
+export fn sized_of() -> ComputeShader<Root> { sized<5> }
+"#;
+    let folder = SCRATCH.folder(
+        "tests-shaders/app",
+        &[
+            (
+                "package.hon",
+                with_root(
+                    "Package(name: \"mona.app\", \
+                     dependencies: (std: Compiler, lib: Path(\"lib\")), \
+                     allow_unsafe: [\"mona.lib\"])",
+                )
+                .as_bytes(),
+            ),
+            ("src/main.hype", MAIN.as_bytes()),
+            (
+                "lib/package.hon",
+                b"Package(name: \"mona.lib\", has_unsafe: true)",
+            ),
+            ("lib/src/shade.hype", SHADE.as_bytes()),
+        ],
+    );
+    let shown = "119734787 67072 [7, 2, 1]\n119734787 67072 [9, 1, 1]\ntrue false\n";
+    assert_eq!(hype(&folder, &["run"]), printed(shown));
+    let changed = MAIN.replace("sized<1>", "sized<2>");
+    fs::write(folder.join("src/main.hype"), changed).unwrap();
+    assert_eq!(hype(&folder, &["run"]), printed(shown));
+    assert_eq!(
+        tests_of(&folder, &[]),
+        printed("test main: has its group ... ok\n\n1 test passed\n")
+    );
+}
+
 /// `test_assert` is `assert` in what `hype test` builds, a dependency and a `comptime` value included, and nothing in any
 /// other program.
 #[test]

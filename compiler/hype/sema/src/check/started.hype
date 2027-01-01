@@ -10,6 +10,8 @@ use program.member_key.NodeKey
 use program.reported.{Stopped, or_reported}
 use program.signature.Signature
 use program.ty.TyId
+use resolve.Resolver
+use resolve.signatures.signature
 use syntax.function.Function
 use syntax.node.NodeId
 
@@ -19,6 +21,9 @@ pub struct ComputeMark { pub marker: DefId, pub group: Array<u32, 3> }
 
 /// What the function `def` is marked with, where it is one that a dispatch starts.
 pub fn compute_mark(program: &mut Program, def: DefId) -> Result<Option<ComputeMark>, Stopped> {
+    // Its markers are read with it, which for a function of a dependency may be now.
+    let module = program.defs[def].module
+    signature(&mut Resolver.new(program, module), def)?.drop()
     let of = NodeKey(file: program.def_file(def), node: program.defs[def].node)
     for nth in program.markers.of(of) {
         let marker = program.markers.get(nth)
@@ -64,6 +69,9 @@ pub fn hold_started(
     if program.stage(def) != .Gpu {
         program.report(.Gpu(.Starts(why: .NoGpuFn, at: marked_at)))?.drop()
         return
+    }
+    if program.defs[def].parent != .Module {
+        program.report(.Gpu(.Starts(why: .InBlock, at: marked_at)))?.drop()
     }
     if group.iter().any(|side| *side == 0) {
         program.report(.Gpu(.Starts(why: .NoThreads, at: marked_at)))?.drop()

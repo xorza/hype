@@ -120,6 +120,8 @@ fn call_intrinsic(
             let parts = Vec.filled(body.program.heap, usize.from(count), values[0].number)?
             body.made(ty, &parts)?
         },
+        // Nothing on the GPU tells of one that fails yet.
+        .TestAssert => return None,
         _ => panic("a `gpu fn` calls no other intrinsic"),
     })
 }

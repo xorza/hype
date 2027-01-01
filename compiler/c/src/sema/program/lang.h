@@ -110,6 +110,8 @@ typedef enum {
     LI_GPU_GROUP,
     LI_GPU_THREAD,
     LI_GPU_COMPUTE,
+    LI_GPU_SHADER_FORMS,
+    LI_GPU_COMPUTE_SHADER,
     LI_COUNT
 } Lang;
 

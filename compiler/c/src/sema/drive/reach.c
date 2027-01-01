@@ -295,7 +295,13 @@ static void reach_body(Reach *r, Function *caller, Arena *storage) {
                                    .text = "a comptime value reaches this `extern fn`: a function "
                                            "has an address only in the program"});
                 r->broken = true;
-            } else if (i->kind == FUNCTION_REF) {
+            } else if (i->kind == SHADER_REF && r->value) {
+                diagnose(caller->module->syntax,
+                         (Problem){.span = span_of(i->at->node),
+                                   .text = "a comptime value reaches this shader, which is made "
+                                           "once the whole program is checked"});
+                r->broken = true;
+            } else if (i->kind == FUNCTION_REF || i->kind == SHADER_REF) {
                 // What is given it calls it, as the system does a callback.
                 request(r, caller, i->data.function, i);
             }

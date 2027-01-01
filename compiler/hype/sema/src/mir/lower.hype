@@ -277,6 +277,11 @@ impl Lowerer {
                 let dest = self.place_of(dest, expr)?
                 self.builder.push(dest, .Function(def), node)?
             },
+            .Shader(def:, generics:) => {
+                let dest = self.place_of(dest, expr)?
+                let forms = self.builder.part(dest, .Field(0))?
+                self.builder.push(forms, .Shader(def:, args: generics), node)?
+            },
             .Struct(inits) | .Variant(inits:, ..) =>
                 lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest)?,
             .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest)?,

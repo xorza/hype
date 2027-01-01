@@ -1,0 +1,68 @@
+//- package.hon
+Package(name: "corpus.err_gpu_shader", has_unsafe: true)
+//- src/main.hype
+// What a dispatch starts is a value for a pipeline alone.
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_shader_forms)
+struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
+@lang(gpu_compute_shader)
+struct ComputeShader<R> { forms: &ShaderForms }
+impl<R> Copy for ComputeShader<R> { }
+
+@derive(Copy)
+struct Root { count: u32 }
+@derive(Copy)
+struct Other { count: u32 }
+@derive(Copy)
+struct Of<T> { value: T }
+struct Kept { count: u32 }
+
+@Compute(group: [8, 1, 1])
+gpu fn plain(root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
+gpu fn helper(root: Root) { }
+
+fn take<R>(shader: ComputeShader<R>) { }
+
+fn main() {
+    // Its root is a part of its type.
+    take<Other>(plain)
+    let other: ComputeShader<Of<u32>> = sized<f32, 1>
+    let called: &fn(Root) = plain
+
+    // Each argument is stated, and held to its bounds.
+    take(sized)
+    take(sized<f32>)
+    take(sized<Kept, 1>)
+    take(plain<u32>)
+
+    // Nothing calls one, and one that no dispatch starts is no value.
+    plain(Root(count: 1))
+    let none = helper
+    helper(Root(count: 1))
+}
+
+// A shader is made once the whole program is checked.
+comptime SHADER = plain
+comptime COUNT = count_of(plain)
+fn count_of(shader: ComputeShader<Root>) -> usize { shader.forms.spirv.len() }
+comptime WITHIN = within()
+fn within() -> u32 {
+    take(plain)
+    1
+}
+
+// What has a mistake of its own says that alone.
+@Compute(group: [1, 1, 1])
+gpu fn rootless() { }
+@Compute(group: [1, 1])
+gpu fn short(root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn unknown(root: Missing) { }
+fn names_wrong() {
+    take(rootless)
+    take(short)
+    take(unknown)
+}

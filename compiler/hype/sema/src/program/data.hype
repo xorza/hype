@@ -7,9 +7,10 @@ use program.comptime_value.{
     AssetId, Constant, Global, GlobalId, GlobalLink, GlobalOf, LinkTarget, push_wide,
 }
 use program.def.DefId
+use program.instance.Instance
 use program.ty.TyId
 use program.types.Types
-use syntax.number_type.{BitWidth, IntType, U8}
+use syntax.number_type.{BitWidth, IntType, U32, U8}
 use value.ValueId
 
 export struct Data {
@@ -21,6 +22,8 @@ export struct Data {
     /// The data of each value that a body lends as a constant.
     of_values: Map<ValueId, GlobalId>,
     of_assets: Map<AssetId, GlobalId>,
+    /// The forms of each shader that the program names.
+    of_shaders: Map<Instance, GlobalId>,
 }
 
 impl Data {
@@ -31,6 +34,7 @@ impl Data {
             links: Vec.new(heap),
             of_values: Map.new(heap),
             of_assets: Map.new(heap),
+            of_shaders: Map.new(heap),
         )
     }
 
@@ -119,6 +123,43 @@ impl Data {
     /// The bytes of `asset`, once [`push_asset`](Self.push_asset) added them.
     pub fn of_asset(self: &Self, asset: AssetId) -> Option<GlobalId> {
         return self.of_assets.get(&asset).map(|global| *global)
+    }
+
+    /// The words of a shader, which are of the type `elem`.
+    pub fn push_words(
+        self: &mut Self,
+        heap: Heap,
+        types: &mut Types,
+        words: &[u32],
+    ) -> Result<GlobalId, OutOfMemory> {
+        let elem = types.intern(.Int(U32))?
+        mut value = Constant.zeroed(heap, u64.from(words.len()) * 4)?
+        for (at:, item: word) in words.iter().enumerate() {
+            value.put(u64.from(at) * 4, 4, u64.from(*word))
+        }
+        return self.push_list(.Made, types, elem, u64.from(words.len()), &value)?
+    }
+
+    /// Adds `forms`, a `ShaderForms` of the type `ty`, as those of the shader `of`.
+    pub fn push_shader(
+        self: &mut Self,
+        of: Instance,
+        ty: TyId,
+        forms: &Constant,
+    ) -> Result<(), OutOfMemory> {
+        assert(!self.has_shader(of))
+        let global = self.push(.Made, ty, forms)?
+        self.of_shaders.insert(of, global)?
+    }
+
+    pub fn has_shader(self: &Self, of: Instance) -> bool {
+        self.of_shaders.get(&of) is Some(_)
+    }
+
+    /// The forms of the shader `of`, which the program names and is built with.
+    export fn of_shader(self: &Self, of: Instance) -> GlobalId {
+        let global = self.of_shaders.get(&of) else { panic("each is made before the backend") }
+        *global
     }
 
     /// `len` values of the type `elem`, one after another.

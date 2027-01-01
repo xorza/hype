@@ -1,0 +1,18 @@
+//- package.hon
+Package(name: "corpus.err_gpu_shader_item", has_unsafe: true)
+//- src/main.hype
+// The value of a shader is of an item that a package has.
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { count: u32 }
+@derive(Copy)
+struct Of<T> { value: T }
+
+@Compute(group: [8, 1, 1])
+gpu fn plain(root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
+
+fn main() { let none = plain }

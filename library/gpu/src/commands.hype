@@ -195,10 +195,10 @@ impl Commands {
         unsafe { self.driver().end_pass(self.handle(), .InParts) }
     }
 
-    /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is and reads `root` as its push constants.
+    /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is, and gives it `root`.
     export fn dispatch<R: GpuData>(
         self: &mut Self,
-        pipeline: &ComputePipeline,
+        pipeline: &ComputePipeline<R>,
         root: &R,
         groups: Array<u32, 3>,
     ) {
@@ -214,7 +214,7 @@ impl Commands {
     /// As `dispatch`, of as many groups as the GPU reads at `index` of `groups`.
     export fn dispatch_from<R: GpuData>(
         self: &mut Self,
-        pipeline: &ComputePipeline,
+        pipeline: &ComputePipeline<R>,
         root: &R,
         groups: &Buffer<DispatchArguments>,
         index: usize,
@@ -434,7 +434,7 @@ impl Commands {
         unsafe { self.driver().wait_for_all_before(self.handle()) }
     }
 
-    fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline, root: &R) {
+    fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline<R>, root: &R) {
         self.device.check_own(pipeline.device.id(), "a compute pipeline")
         self.start()
         self.recording.set_root(self.device, root)

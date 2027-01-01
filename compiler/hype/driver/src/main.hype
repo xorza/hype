@@ -12,6 +12,7 @@ use core.iter.IntoIterator
 use core.path
 use destination
 use executable
+use executable.{made, make_shaders}
 use format_run.{format_input, format_packages}
 use found_tests.FoundTests
 use host.host
@@ -30,7 +31,7 @@ use packages.streams.{page, print_all, tell, tell_report}
 use sema.drive.shaders.Shaders
 use sema.mir.dump.dump_mir
 use sema.program.Program
-use sema.program.names.def_path
+use sema.program.names.{args_text, def_path}
 use shader.spirv.dump.dump
 use shader.spirv.write_spirv
 use source.page.Page
@@ -237,6 +238,12 @@ fn check{Loading, Metrics, Terminal, Threads}(
         dump_mir(&session.program, &mut form)?
     }
     if dump == Some(.Ir) {
+        if make_shaders(&mut session.program) is Err(error) {
+            mut told = String.new(heap)
+            error.render(heap, &session.program, page{Terminal}(), &mut told)?
+            tell{Out}(&told)
+            return FAILURE
+        }
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
@@ -267,11 +274,7 @@ fn dump_spirv{Out, Terminal}(
     program: &mut Program,
     form: &mut String,
 ) -> Result<bool, OutOfMemory> {
-    let shaders = match Shaders.find(program) {
-        Ok(shaders) => shaders.move(),
-        Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(.Reported(_)) => panic("a program with no error has none in its shaders"),
-    }
+    let shaders = made(Shaders.all(program))?
     mut words = Vec<u32>.new(program.heap)
     for started in &shaders.started {
         words.clear()
@@ -282,7 +285,7 @@ fn dump_spirv{Out, Terminal}(
             tell{Out}(&told)
             return false
         }
-        form.append("${def_path(program, started.def)}\n")?
+        form.append("${def_path(program, started.of.def)}${args_text(program, started.of.args)}\n")?
         dump(&words, form)?
     }
     return true

@@ -195,6 +195,12 @@ bool reachable_functions(const Checked *checked, Reached *reached, Runtime mode)
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
             for (const Instruction *op = b->first; op; op = op->next) {
+                if (op->kind == SHADER_REF) {
+                    refuse_function(checked->program, queue[i], "`", queue[i]->qualified,
+                                    "` names a shader, which `hype` writes and this compiler, "
+                                    "which builds that, does not");
+                    return false;
+                }
                 const VTable *table = op->kind == ERASE_TYPE ? op->data.erased.table : NULL;
                 // What tells of a check that fails in the place of the function's caller.
                 const Function *tell = op->kind == ASSERT_VALUE && op->arg_count > 1

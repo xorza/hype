@@ -9,7 +9,7 @@ export comptime InstanceId = Id<Instance>
 /// A function with an argument for each of its generic parameters: what runs and what is
 /// compiled. A function with none is one instance, of no arguments.
 @derive(Copy, Eq, Hash)
-export struct Instance { export def: DefId, pub args: ArgsId }
+export struct Instance { export def: DefId, export args: ArgsId }
 
 /// A default of a trait that an impl with no generic parameters takes: the trait's function,
 /// the impl's arguments for the trait's parameters, and where the impl's header is.

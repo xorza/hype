@@ -26,6 +26,7 @@
 #include "sema/types/stated.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
+#include "shader_value.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -433,14 +434,14 @@ static void settle_expr(Checker *c, Expr *expr) {
             (void)require_bounds(c, expr->node, args);
         }
     }
-    if (expr->kind == CALL && expr->value.callee) {
+    if ((expr->kind == CALL || expr->kind == SHADER) && expr->value.callee) {
         Function *callee = expr->value.callee;
         if (callee->origin && open_arguments(callee->generics)) {
             Generics args = substitute_arguments(c->arena, (Generics){0}, callee->generics);
             (void)check_bounds(c, expr->node, callee->origin, args);
             callee = function_instance(c->arena, callee->origin, args);
             expr->value.callee = callee;
-            expr->type = callee->result;
+            expr->type = expr->kind == SHADER ? shader_type(c, callee) : callee->result;
             if (callee->trait) {
                 (void)resolve_method(c->arena, callee);
             }

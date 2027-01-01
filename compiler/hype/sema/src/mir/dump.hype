@@ -334,6 +334,8 @@ fn dump_rvalue(
             out.append(')')?
         },
         .Function(def) => out.append("extern fn ${def_path(program, def)}")?,
+        .Shader(def:, args:) =>
+            out.append("&shader ${def_path(program, def)}${args_text(program, args)}")?,
         .Unsize(operand) => {
             out.append("Unsize(")?
             dump_operand(mir, program, operand, out)?

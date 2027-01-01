@@ -1,0 +1,50 @@
+//- package.hon
+Package(
+    name: "corpus.gpu_shader",
+    dependencies: (lib: Path("lib")),
+    has_unsafe: true,
+    allow_unsafe: ["corpus.gpu_shader_lib"],
+)
+//- lib/package.hon
+Package(name: "corpus.gpu_shader_lib", has_unsafe: true)
+//- lib/src/gpu.hype
+@lang(gpu_compute)
+export struct Compute { export group: Array<u32, 3> }
+@lang(gpu_shader_forms)
+export struct ShaderForms { export spirv: &[u32], export metal: &Str, export group: Array<u32, 3> }
+@lang(gpu_compute_shader)
+export struct ComputeShader<R> { export forms: &ShaderForms }
+impl<R> Copy for ComputeShader<R> { }
+
+@derive(Copy)
+export struct Root { export count: u32 }
+
+/// Named in another package alone.
+@Compute(group: [4, 1, 1])
+export gpu fn offered<N: u32>(root: Root) { }
+//- src/main.hype
+// The name of what a dispatch starts is the value that a pipeline is made of, of the type of its root.
+use lib.gpu.{Compute, ComputeShader, Root, offered}
+
+@derive(Copy)
+struct Of<T> { value: T }
+
+@Compute(group: [8, 1, 1])
+gpu fn plain(root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
+
+fn take<R>(shader: ComputeShader<R>) { }
+fn made<T: Copy>() -> ComputeShader<Of<T>> { sized<T, 4> }
+
+fn main() {
+    let bound = plain
+    take(bound)
+    take<Root>(plain)
+    take(sized<f32, 33>)
+    take<Of<i32>>(made())
+    let stated: ComputeShader<Of<u32>> = sized<u32, 2>
+    take(stated)
+    take(offered<5>)
+    let forms = sized<u32, 3>.forms
+}

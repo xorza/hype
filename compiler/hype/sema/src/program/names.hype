@@ -190,7 +190,7 @@ fn push_args_defs(
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
-pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
+export fn args_text(program: &Program, args: ArgsId) -> ArgsText {
     ArgsText(program:, args: &program.types.args[args], stated: &[], naming: .Name)
 }
 
@@ -366,7 +366,7 @@ impl Naming {
 
 /// Generic arguments, shown as a program writes them.
 @derive(Copy)
-pub struct ArgsText {
+export struct ArgsText {
     local program: &Program,
     local args: &[Arg],
     /// The associated types that the last of `args` are stated for.

@@ -4,6 +4,7 @@ use checks.Bench
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
+use gpu.compute_shader.ComputeShader
 use gpu.device.Device
 use gpu.format.Format
 use gpu.gpu.Gpu
@@ -97,7 +98,9 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
             )?
         },
         "elsewhere: a compute pipeline" => {
-            let step = ComputePipeline.new(other, unsafe { Shader.new(&shaders.STEP_COMP) })?
+            let step = ComputePipeline.new(other, unsafe {
+                ComputeShader<u32>.by_hand(&shaders.STEP_COMP)
+            })?
             bench.run(|commands| commands.dispatch(&step, &0_u32, [1, 1, 1]))?
         },
         _ => {

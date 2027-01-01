@@ -11,6 +11,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/notes.h"
 #include "sema/program/ty.h"
+#include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
 #include "syntax/node.h"
@@ -164,6 +165,20 @@ void into(Lowering *l, const Expr *expr, size_t dest) {
                                     .dest = dest,
                                     .data.function = expr->value.callee});
         break;
+    case SHADER: {
+        if (dest == SIZE_MAX) {
+            dest = local(l, expr->type, NULL);
+        }
+        const Operand forms = project(l->b.storage, (Operand){.type = expr->type, .slot = dest},
+                                      &record_of(expr->type)->members[0]);
+        emit_value(l, (Instruction){.kind = SHADER_REF,
+                                    .at = expr,
+                                    .type = forms.type,
+                                    .dest = dest,
+                                    .field = forms.field,
+                                    .data.function = expr->value.callee});
+        break;
+    }
     case CALL_FN:
     case CALL:
         lower_call(l, expr, dest);

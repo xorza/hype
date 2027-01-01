@@ -10,6 +10,7 @@ use check.expect.{Expect, StatedArgs}
 use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
+use check.started.compute_mark
 use check.traits.oblige
 use collections.id.Run
 use hir.{Expr, ExprId, is_misread}
@@ -22,6 +23,7 @@ use program.types.NO_POSITIONS
 use program.used_effect.{
     effect_of_pair, effect_pair, fn_written_count, passed_effect, passed_effects, written_count,
 }
+use resolve.lang.lang_def
 use resolve.signatures.signature
 use syntax.node.NodeId
 
@@ -40,6 +42,14 @@ local fn function_value(
             forget_ty(checker, ty)
         }
         return checker.error_expr(node)?
+    }
+    if checker.names.program.stage(def) == .Gpu {
+        let marked = or_reported(compute_mark(checker.names.program, def))? catch _ {
+            return checker.error_expr(node)?
+        }
+        if marked is Some(_) {
+            return shader_value(checker, def, written, node)?
+        }
     }
     refuse_elsewhere(checker, def, node)?
     if checker.names.program.intrinsics.get(def) is Some(Ok(.TestAssert)) {
@@ -162,6 +172,39 @@ local fn function_value(
     let call = Expr.Call(callee: def, generics:, args:)
     let root = checker.push(call, found.ret, node)?
     return closure_value(checker, node, taken, frame.move(), params, root)?
+}
+
+/// The function `def`, which a dispatch starts, named where a value is: what a pipeline is made of, of the type of its root.
+fn shader_value(
+    checker: &mut Checker,
+    def: DefId,
+    written: StatedArgs,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let signature = or_reported(signature(&mut checker.names, def))? catch _ {
+        return checker.error_expr(node)?
+    }
+    let params = &checker.names.program.types.lists[signature.params]
+    // That one has no root is told of where it is declared.
+    if params.is_empty() || params[0] == checker.error {
+        return checker.error_expr(node)?
+    }
+    let root = params[0]
+    let generics = or_reported(item_args(checker, def, written, node))? catch _ {
+        return checker.error_expr(node)?
+    }
+    let at = checker.names.at(node)
+    let shader = or_reported(
+        lang_def(&mut checker.names, .GpuComputeShader, .Shader, at),
+    )? catch _ {
+        forget_args(checker, generics)
+        return checker.error_expr(node)?
+    }
+    oblige(checker, def, generics, node)?
+    let root = declared(checker, root, generics)?
+    let args = checker.names.program.types.args.intern(&[.Ty(root)])?
+    let ty = checker.names.intern(.Adt(def: shader, args:))?
+    return checker.push(.Shader(def:, generics:), ty, node)?
 }
 
 /// The function `def`, called as C's are, named where a value is: its address. What it uses is in

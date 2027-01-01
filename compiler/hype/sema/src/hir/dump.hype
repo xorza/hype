@@ -141,6 +141,8 @@ fn dump_expr(
             })?
         },
         .Function(def) => out.append("Function ${item_name(program, def)}")?,
+        .Shader(def:, generics:) =>
+            out.append("Shader ${item_name(program, def)}${args_text(program, generics)}")?,
         .Own(closure) => {
             children[0] = (label: "", child: Some(closure))
             out.append("Own")?

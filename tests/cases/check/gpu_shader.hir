@@ -1,0 +1,50 @@
+corpus.gpu_shader_lib/gpu.Compute() -> Compute
+  Struct: Compute
+    group: Array: Array<u32, 3>
+      Literal 4: u32
+      Literal 1: u32
+      Literal 1: u32
+corpus.gpu_shader_lib/gpu.offered(root: Root) -> ()
+  Block: ()
+main.Compute() -> Compute
+  Struct: Compute
+    group: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32
+main.Compute() -> Compute
+  Struct: Compute
+    group: Array: Array<u32, 3>
+      Literal 8: u32
+      Literal 1: u32
+      Literal 1: u32
+main.made() -> ComputeShader<Of<T>>
+  Block: ComputeShader<Of<T>>
+    value: Shader sized<T, 4>: ComputeShader<Of<T>>
+main.main() -> ()
+  Block: ()
+    Let bound: ComputeShader<Root>
+      Shader plain: ComputeShader<Root>
+    Call take<Root>: ()
+      Binding bound: ComputeShader<Root>
+    Call take<Root>: ()
+      Shader plain: ComputeShader<Root>
+    Call take<Of<f32>>: ()
+      Shader sized<f32, 33>: ComputeShader<Of<f32>>
+    Call take<Of<i32>>: ()
+      Call made<i32>: ComputeShader<Of<i32>>
+    Let stated: ComputeShader<Of<u32>>
+      Shader sized<u32, 2>: ComputeShader<Of<u32>>
+    Call take<Of<u32>>: ()
+      Binding stated: ComputeShader<Of<u32>>
+    Call take<Root>: ()
+      Shader offered<5>: ComputeShader<Root>
+    Let forms: &ShaderForms
+      Field forms: &ShaderForms
+        Shader sized<u32, 3>: ComputeShader<Of<u32>>
+main.plain(root: Root) -> ()
+  Block: ()
+main.sized(root: Of<T>) -> ()
+  Block: ()
+main.take(shader: ComputeShader<R>) -> ()
+  Block: ()

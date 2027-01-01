@@ -300,6 +300,8 @@ export enum Rvalue {
     /// The address of the function `def`, called as C's are, which has no type parameters or is a
     /// library's.
     Function(def: DefId),
+    /// A `&` to the forms of the shader that the function `def` starts, which are made once the program is checked.
+    Shader(def: DefId, args: ArgsId),
     /// A reference to the place.
     Ref(borrow: Borrow, place: Place),
     /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
@@ -561,7 +563,8 @@ impl Mir {
             .Measure(..) |
             .Lend(..) |
             .LendConstant(..) |
-            .Function(..) => [None, None, None],
+            .Function(..) |
+            .Shader(..) => [None, None, None],
         }
         let listed: &[Operand] = match value {
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => &self.operands[fields],
@@ -683,6 +686,8 @@ impl Mir {
                 .FromAddress(operand) => .FromAddress(constant(program, operand, args)),
                 .LendConstant(def:, args: of) =>
                     .LendConstant(def:, args: subst_args(program, of, args, bounds)?),
+                .Shader(def:, args: of) =>
+                    .Shader(def:, args: subst_args(program, of, args, bounds)?),
                 .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
             self.statements[nth] = .Assign(place: to, value: rvalue)

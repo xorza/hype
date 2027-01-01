@@ -1,22 +1,26 @@
 //! What the GPU computes.
 
+use compute_shader.ComputeShader
 use core.ops.Destroy
+use data.GpuData
 use device.Device
 use driver.PipelineHandle
 use gpu_error.GpuError
 use shader.Shader
 
-/// A shader that is run in groups and draws nothing.
-export struct ComputePipeline { pub device: &Device, pub handle: PipelineHandle }
+/// A shader that is run in groups, each dispatch with a root of the type `R`, and draws nothing.
+export struct ComputePipeline<R: GpuData> { pub device: &Device, pub handle: PipelineHandle }
 
-impl ComputePipeline {
+impl<R: GpuData> ComputePipeline<R> {
     /// Has the driver compile the shader, which may take long, as `DrawPipeline.new` does.
     export fn new(
         device: &Device,
-        shader: Shader,
-    ) -> Result<ComputePipeline, GpuError> from device {
+        shader: ComputeShader<R>,
+    ) -> Result<ComputePipeline<R>, GpuError> from device {
         device.expect()?
-        let handle = unsafe { device.driver.new_compute_pipeline(shader) } catch error {
+        let handle = unsafe {
+            device.driver.new_compute_pipeline(Shader(forms: shader.forms))
+        } catch error {
             device.forget()
             fail error
         }
@@ -24,7 +28,7 @@ impl ComputePipeline {
     }
 }
 
-impl Destroy for ComputePipeline {
+impl<R: GpuData> Destroy for ComputePipeline<R> {
     fn destroy(self: &mut Self) {
         self.device.retire(.Pipeline(self.handle))
     }

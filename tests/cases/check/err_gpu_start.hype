@@ -26,12 +26,20 @@ gpu fn right(root: Root, thread: Thread, held: Group<u32, 64>, more: Group<Root,
 gpu fn alone(root: Of<u32>) { }
 @Compute(group: [1, 1, 1])
 gpu fn counted<N: u32, T: Copy>(root: Of<T>) { }
+
+// It is one on a GPU, of a module, whose root comes first and by value.
 impl Root {
     @Compute(group: [1, 1, 1])
     gpu fn of_type(self: Self, thread: Thread) { }
 }
-
-// It is one on a GPU, whose root comes first and by value.
+trait Started {
+    @Compute(group: [1, 1, 1])
+    gpu fn of_trait(root: Root)
+}
+impl Started for Root {
+    @Compute(group: [1, 1, 1])
+    gpu fn of_trait(root: Root) { }
+}
 @Compute(group: [1, 1, 1])
 fn plain(root: Root) { }
 @Compute(group: [1, 1, 1])

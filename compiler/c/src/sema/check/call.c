@@ -22,6 +22,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/resolve/declare.h"
 #include "sema/resolve/generics.h"
+#include "sema/resolve/marker.h"
 #include "sema/resolve/member_constant.h"
 #include "sema/resolve/on_demand.h"
 #include "sema/resolve/path.h"
@@ -30,6 +31,7 @@
 #include "sema/resolve/refusals.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
+#include "sema/resolve/started.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/resolve/variables.h"
@@ -294,6 +296,11 @@ Type index_type(const Checker *c) {
 void refuse_elsewhere(Checker *c, const Node *n, const Function *f) {
     const Tag stage = stage_of(f);
     if (stage != V_ANY && stage != stage_here(c)) {
+        bool unread = false;
+        if (stage == V_GPU && starts(c, f, n, &unread)) {
+            check_error(c, n, calls_started(c->arena, f));
+            return;
+        }
         check_error(
             c, n,
             COMBINE(c->arena, "`", f->name,

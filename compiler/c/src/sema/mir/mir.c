@@ -146,6 +146,7 @@ static size_t made_of(const Instruction *i) {
     case INVOKE:
         return i->arg_count;
     case FUNCTION_REF:
+    case SHADER_REF:
     case QUERY_LAYOUT:
     case LIVE:
     case DEAD:

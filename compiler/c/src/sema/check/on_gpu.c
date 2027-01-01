@@ -7,6 +7,7 @@
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/started.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
@@ -307,9 +308,7 @@ void tell_gpu_calls(Checked *checked) {
             if (call->callee->is_started) {
                 Syntax *s = f->module->syntax;
                 diagnose(s, (Problem){.span = span_of(call->at),
-                                      .text = COMBINE(s->arena, "a dispatch starts `",
-                                                      call->callee->name,
-                                                      "`, and no `gpu fn` calls one")});
+                                      .text = calls_started(s->arena, call->callee)});
             }
             if ((!first || call->at->first < first->at->first) &&
                 leads_to(call->callee, f, ++asked)) {

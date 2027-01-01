@@ -32,7 +32,8 @@ use types.fill.fill
 use types.ownership.is_copy
 
 /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
-/// it has no generic parameters, or of the instance whose body it is.
+/// it has no generic parameters, or of the instance whose body it is, where that has none yet: a `gpu fn` is checked for its
+/// arguments once more, for its tree.
 pub fn keep_lowered(
     checker: &mut Checker,
     def: DefId,
@@ -43,7 +44,9 @@ pub fn keep_lowered(
     if program.defs.generics[def].is_empty() {
         let instance = program.defs.specialized.get(&def).map(|found| *found)
         let instance = instance else program.instances.name(Instance(def:, args: NO_ARGS))?
-        keep_mir(program, instance, mir.move(), signature)?
+        if !(program.instances.body(instance) is .Made(_)) {
+            keep_mir(program, instance, mir.move(), signature)?
+        }
     } else {
         program.instances.keep_generic(program.heap, def, &mir)?
     }

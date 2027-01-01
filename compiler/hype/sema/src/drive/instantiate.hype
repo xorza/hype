@@ -71,6 +71,9 @@ fn make_body(program: &mut Program, instance: InstanceId) -> Result<(), Stopped>
         let own = declare_own(program, instance, signature)?
         program.instances.begin(instance, passed)
         check_own(program, instance, own)?
+        if program.stage(def) == .Gpu {
+            program.gpu_copies.insert(instance, own)?.drop()
+        }
     } else {
         write_body(program, instance, signature, passed)?
     }

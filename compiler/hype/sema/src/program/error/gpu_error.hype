@@ -47,6 +47,8 @@ pub enum GpuFnWhy {
 @derive(Copy, Eq)
 pub enum Starting {
     NoGpuFn,
+    /// It is a type's or a trait's.
+    InBlock,
     /// A side of its group is 0.
     NoThreads,
     Returns,
@@ -117,6 +119,8 @@ impl GpuError {
             .Starts(why:, at:) => (
                 message: String.from(program.heap, match why {
                     .NoGpuFn => "a dispatch starts a `gpu fn`, and this is none",
+                    .InBlock =>
+                        "a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait",
                     .NoThreads => "a group has a thread along each side, so no side is 0",
                     .Returns =>
                         "nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory",
@@ -132,7 +136,7 @@ impl GpuError {
                 (
                     message: String.from(
                         program.heap,
-                        "a dispatch starts `${name}`, and no `gpu fn` calls one",
+                        "a dispatch starts `${name}`, and nothing calls it: its name is the value that a pipeline is made of",
                     )?,
                     location: at,
                 )

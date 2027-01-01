@@ -1,7 +1,7 @@
 //! Where the meshes are that rays are sent against.
 
 use core.ops.Destroy
-use data.Address
+use data.GpuData
 use device.Device
 use driver.RayHandle
 use gpu_error.GpuError
@@ -69,10 +69,14 @@ impl RayScene {
 
     /// For the shaders of what is submitted while this is there. GLSL has it as a `uint64_t`, of which it makes an
     /// `accelerationStructureEXT`, and Metal as an `instance_acceleration_structure`.
-    export fn address(self: &Self) -> Address<RayScene> {
-        Address(number: self.handle.address)
+    export fn address(self: &Self) -> RaySceneAddress {
+        RaySceneAddress(number: self.handle.address)
     }
 }
+
+/// Which scene a shader sends its rays through. What is there has no form that a program could read.
+@derive(Copy, GpuData)
+export struct RaySceneAddress { export number: u64 }
 
 impl Destroy for RayScene {
     fn destroy(self: &mut Self) {

@@ -156,7 +156,8 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
         write_string(out, ")");
         break;
     case FUNCTION_REF:
-        write_string(out, "extern fn ");
+    case SHADER_REF:
+        write_string(out, i->kind == SHADER_REF ? "&shader " : "extern fn ");
         write_string(out, symbol_name(out->arena, i->data.function, checked));
         break;
     case COPY:

@@ -1,0 +1,12 @@
+//! What `a[i]` is in a `gpu fn` where `a` is a struct.
+
+/// The memory that a value leads to, an item after another: an [`Address`](data.Address), a [`Read`](read.Read), a
+/// [`Group`](group.Group).
+@lang(gpu_index)
+export trait GpuIndex {
+    /// `*mut T` where an item is written as well, and `*T` where it is only read.
+    type Pointer
+
+    /// Where the item `index` is. Nothing says whether there is one: [`test_assert`](core.panic.test_assert) does, where it is known.
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}

@@ -21,7 +21,7 @@ use sema.mir
 use sema.mir.{LocalId, Mir, Operand, Place, RESULT, Rvalue, callee_types}
 use sema.program.Program
 use sema.program.frame.Frame
-use sema.program.instance.InstanceId
+use sema.program.instance.{Instance, InstanceId}
 use sema.program.runtime.Runtime
 use sema.program.ty.TyId
 use sema.types.layouts.{
@@ -1002,6 +1002,11 @@ impl Building {
                 }
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
+            .Shader(def:, args:) => {
+                let global = program.data.of_shader(Instance(def:, args:))
+                let value = self.push(.Name(.Global(global)), .Word)?
+                self.write_scalar(place, .Pointer, value)?
+            },
             .Lend(global) => {
                 let value = self.push(.Name(.Global(global)), .Word)?
                 self.write_scalar(place, .Pointer, value)?

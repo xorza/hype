@@ -351,6 +351,7 @@ impl Body {
             },
             .Ref(..) |
             .Function(_) |
+            .Shader(..) |
             .CallFn(..) |
             .Own(_) |
             .Constant(..) |

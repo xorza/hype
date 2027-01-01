@@ -19,6 +19,7 @@
 #include "sema/resolve/dynamic.h"
 #include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
+#include "sema/resolve/marker.h"
 #include "sema/resolve/names.h"
 #include "sema/resolve/on_demand.h"
 #include "sema/resolve/requirements.h"
@@ -35,6 +36,7 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
+#include "shader_value.h"
 #include "source/text.h"
 #include "statement.h"
 #include "syntax/node.h"
@@ -850,6 +852,13 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
         signature(c->checked, named);
+        bool unread = false;
+        if (stage_of(named) == V_GPU && starts(c, named, n, &unread)) {
+            return shader_value(c, n, named);
+        }
+        if (unread) {
+            return wrong_expr(c, n, NULL);
+        }
         refuse_elsewhere(c, n, named);
         if (named->intrinsic == TEST_ASSERT) {
             check_error(c, n,

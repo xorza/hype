@@ -2,20 +2,27 @@
 
 use check.definition.check_body
 use check.started.{ComputeMark, compute_mark}
-use drive.instantiate.{check_own, declare_own, signature_with}
+use drive.instantiate.{check_own, declare_own, instantiate, signature_with}
 use hir.Hir
 use program.Program
+use program.comptime_value.Constant
 use program.def.DefId
-use program.instance.{Instance, InstanceId}
+use program.instance.Instance
+use program.layouts.NO_BOUNDS
 use program.reported.Stopped
 use program.ty.ArgsId
 use program.types.NO_ARGS
 use types.called.instance_of
+use types.fill.fill
+use types.layouts.{field_slot, layout}
 
 /// A function that a dispatch starts.
 @derive(Copy)
 export struct Started {
-    export def: DefId,
+    /// As the program names it.
+    export of: Instance,
+    /// Whose body it runs: with parameters, the one that is checked for its arguments.
+    export runs: DefId,
     /// How many threads one group of it has along x, y and z.
     export group: Array<u32, 3>,
 }
@@ -25,28 +32,55 @@ export struct Shaders {
     /// What each call that one of `started` leads to runs, by what is written: the impl's function for a trait's, and for one
     /// with parameters the function whose body is checked for its arguments.
     called: Map<Instance, DefId>,
-    own: Map<InstanceId, DefId>,
 }
 
 impl Shaders {
-    /// Those of the packages that are built, each with all that it leads to. The program is checked, and has no error.
-    export fn find(program: &mut Program) -> Result<Shaders, Stopped> {
-        mut shaders = Shaders(
-            started: Vec.new(program.heap),
-            called: Map.new(program.heap),
-            own: Map.new(program.heap),
-        )
-        mut open = Vec<DefId>.new(program.heap)
+    /// Those that the program names and has no forms of yet, each with all that it leads to. The program is checked, and has no
+    /// error.
+    export fn named(program: &mut Program) -> Result<Shaders, Stopped> {
+        mut started = Vec<Instance>.new(program.heap)
+        for of in &program.shaders {
+            if !program.data.has_shader(*of) {
+                started.push(*of)?
+            }
+        }
+        return Shaders.of(program, started.move())?
+    }
+
+    /// Those, and each of a package that is built which takes no arguments, named or not.
+    export fn all(program: &mut Program) -> Result<Shaders, Stopped> {
+        mut started = Vec<Instance>.new(program.heap)
+        for of in &program.shaders {
+            started.push(*of)?
+        }
         for nth in 0..program.defs.len() {
             let def = DefId.new(nth)
-            // One with parameters is a shader for each argument that the program gives it.
-            if program.gpu_bodies.get(&def) is None || !program.defs.generics[def].is_empty() {
-                continue
+            let of = Instance(def:, args: NO_ARGS)
+            // One with parameters is a shader for each argument that the program gives it, of which it has a copy.
+            if program.is_declared(def) &&
+                    program.gpu_bodies.get(&def) is Some(_) &&
+                    program.defs.generics[def].is_empty() &&
+                    !program.shaders.contains(&of) &&
+                    compute_mark(program, def)? is Some(_) {
+                started.push(of)?
             }
-            if compute_mark(program, def)? is Some(ComputeMark(group:, ..)) {
-                shaders.started.push(Started(def:, group:))?
-                open.push(def)?
-            }
+        }
+        return Shaders.of(program, started.move())?
+    }
+
+    fn of(program: &mut Program, started: Vec<Instance>) -> Result<Shaders, Stopped> {
+        mut started = started.move()
+        // A set has them in no order that the next run keeps.
+        started.as_mut_slice().sort_by_key(|of| of.args.index())
+        started.as_mut_slice().sort_by_key(|of| of.def.index())
+        mut shaders = Shaders(started: Vec.new(program.heap), called: Map.new(program.heap))
+        mut open = Vec<DefId>.new(program.heap)
+        for of in &started {
+            let mark = compute_mark(program, of.def)?
+            let ComputeMark(group:, ..) = (mark else { panic("one that is named is marked") })
+            let runs = runs_of(program, *of)?
+            shaders.started.push(Started(of: *of, runs:, group:))?
+            open.push(runs)?
         }
         mut seen = Set<DefId>.new(program.heap)
         while open.pop() is Some(def) {
@@ -61,7 +95,7 @@ impl Shaders {
                 let .Instance(found) = instance_of(program, call.def, call.args)? else {
                     panic("a `gpu fn` has no `dyn`")
                 }
-                let runs = shaders.make(program, found)?
+                let runs = runs_of(program, found)?
                 shaders.called.insert(*call, runs)?.drop()
                 open.push(runs)?
             }
@@ -75,27 +109,56 @@ impl Shaders {
         let def = found else { panic("each call was looked up") }
         *def
     }
+}
 
-    fn make(self: &mut Self, program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
-        // One of a package that is known to be right is not checked before something asks.
-        if program.defs.bodies[of.def] == .Pending {
-            check_body(program, of.def)?
-        }
-        let has_body = program.gpu_bodies.get(&of.def) is Some(_) ||
-            program.defs.bodies[of.def] == .Done(Ok(.OfEachInstance))
-        if of.args == NO_ARGS || !has_body || program.stage(of.def) != .Gpu {
-            return of.def
-        }
-        let instance = program.instances.name(of)?
-        if self.own.get(&instance) is Some(own) {
-            return *own
-        }
-        let signature = signature_with(program, of.def, of.args)?
-        let own = declare_own(program, instance, signature)?
-        check_own(program, instance, own)?
-        self.own.insert(instance, own)?.drop()
-        return own
+/// The function whose body `of` runs.
+fn runs_of(program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
+    // One of a package that is known to be right is not checked before something asks.
+    if program.defs.bodies[of.def] == .Pending {
+        check_body(program, of.def)?
     }
+    let has_body = program.gpu_bodies.get(&of.def) is Some(_) ||
+        program.defs.bodies[of.def] == .Done(Ok(.OfEachInstance))
+    if of.args == NO_ARGS || !has_body || program.stage(of.def) != .Gpu {
+        return of.def
+    }
+    let instance = program.instances.name(of)?
+    instantiate(program, instance)?
+    if program.gpu_copies.get(&instance) is Some(own) {
+        return *own
+    }
+    // What was made of a generic body is no tree, which a shader is written from.
+    let signature = signature_with(program, of.def, of.args)?
+    let own = declare_own(program, instance, signature)?
+    check_own(program, instance, own)?
+    program.gpu_copies.insert(instance, own)?.drop()
+    return own
+}
+
+/// Keeps `words` as the forms of the shader `started`, which the program refers to.
+export fn keep_shader(
+    program: &mut Program,
+    started: Started,
+    words: &[u32],
+) -> Result<(), Stopped> {
+    let def = program.lang.get(.GpuShaderForms) else {
+        panic("the value of a shader is of the library that has its forms")
+    }
+    let ty = program.types.intern(.Adt(def:, args: NO_ARGS))?
+    fill(program, ty, &NO_BOUNDS)?
+    let layout = layout(program, ty) else { panic("the forms of a shader have a size") }
+    mut forms = Constant.zeroed(program.heap, layout.size)?
+    let code = program.data.push_words(program.heap, &mut program.types, words)?
+    let at = field_slot(program, ty, 0).offset
+    forms.reference(at, .Global(code))?
+    forms.len(at, u64.from(words.len()))
+    let none = program.symbols.intern("")?
+    forms.write_value(program, field_slot(program, ty, 1).offset, .Text(none))?
+    let sides = field_slot(program, ty, 2).offset
+    for nth in 0_usize..3 {
+        forms.put(sides + u64.from(nth) * 4, 4, u64.from(started.group[nth]))
+    }
+    program.data.push_shader(started.of, ty, &forms)?
 }
 
 fn calls_of(hir: &Hir, heap: Heap) -> Result<Vec<Instance>, OutOfMemory> {

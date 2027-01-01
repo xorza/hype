@@ -5,12 +5,14 @@ use core.mem.size_of
 use core.number.Float
 use core.simd.Part
 use core.slice
+use gpu_index.GpuIndex
 use linear.mat3.Mat3
 use linear.mat4.Mat4
 use linear.quat.Quat
 use linear.vec2.Vec2
 use linear.vec3.Vec3
 use linear.vec4.Vec4
+use read.Read
 
 /// A type whose values a shader reads as its own struct of the same fields. Each stands at the next multiple of its largest
 /// number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it. `@derive(GpuData)` gives a struct all of it.
@@ -82,6 +84,7 @@ fn next_field<T: GpuData>(fields: &mut Fields) -> T {
 }
 
 /// Where in the memory of the GPU values of `T` are, one after another, as a shader names them by a pointer to its own struct.
+@lang(gpu_address)
 export struct Address<T> {
     /// The device's own number of the place.
     export number: u64,
@@ -94,6 +97,18 @@ impl<T: GpuData> Address<T> {
     export fn at(self: Self, index: usize) -> Address<T> {
         Address(number: self.number + u64.from(index * T.layout().size))
     }
+
+    /// The same place for a shader that only reads there, while nothing writes to it.
+    export fn read_only(self: Self) -> Read<T> {
+        Read(number: self.number)
+    }
+}
+
+impl<T: GpuData> GpuIndex for Address<T> {
+    type Pointer = *mut T
+
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
 }
 
 impl<T> GpuData for Address<T> {

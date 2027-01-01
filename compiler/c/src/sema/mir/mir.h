@@ -55,6 +55,8 @@ typedef enum {
     DEINIT,
     COPY,
     FUNCTION_REF,
+    // A `&` to the forms of a shader.
+    SHADER_REF,
     ADDRESS,
     TO_SLICE,
     MAKE_SLICE,

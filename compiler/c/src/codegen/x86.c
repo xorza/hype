@@ -608,6 +608,10 @@ static void emit(X86 *e, const Instruction *i) {
         store_result(e, i);
         break;
     }
+    case SHADER_REF:
+        // `reachable_functions` refuses what names one.
+        assert(false);
+        break;
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
             BYTES(out, "\x48\x8b\x05");

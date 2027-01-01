@@ -560,6 +560,10 @@ static void emit(Arm *a, const Instruction *i) {
         store_result(a, i);
         break;
     }
+    case SHADER_REF:
+        // `reachable_functions` refuses what names one.
+        assert(false);
+        break;
     case FUNCTION_REF:
         if (external_function(i->data.function)) {
             fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = import_slot(&a->code, i->data.function)});

@@ -62,6 +62,8 @@ typedef enum {
     CALL,
     CALL_FN,
     FUNCTION_ADDRESS,
+    // What a pipeline is made of, of the function that a dispatch starts.
+    SHADER,
     TAKE,
     DROP,
     IF,

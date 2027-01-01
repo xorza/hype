@@ -185,6 +185,7 @@ fn constrain(
                 .Lend(..) |
                 .LendConstant(..) |
                 .Function(..) |
+                .Shader(..) |
                 .MeasureOf(..) |
                 .Distance(..) |
                 .Address(..) => { },

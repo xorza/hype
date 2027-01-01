@@ -1,4 +1,5 @@
 #include "started.h"
+#include "base/arena.h"
 #include "base/bytes.h"
 #include "checker.h"
 #include "sema/program/checked.h"
@@ -6,6 +7,7 @@
 #include "sema/program/ty.h"
 #include "source/diagnostic.h"
 #include "source/source.h"
+#include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <stdbool.h>
@@ -13,6 +15,10 @@
 
 static void tell_start(Checker *c, Span at, const char *text) {
     diagnose(c->syntax, (Problem){.span = at, .text = text});
+}
+const char *calls_started(Arena *arena, const Function *f) {
+    return COMBINE(arena, "a dispatch starts `", f->name,
+                   "`, and nothing calls it: its name is the value that a pipeline is made of");
 }
 static bool is_given(Type type) {
     return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_GROUP);
@@ -24,6 +30,11 @@ void hold_started(Checker *c, Function *f, const Constant *marker) {
         return;
     }
     f->is_started = true;
+    if (f->owner.name || f->trait) {
+        tell_start(c, at,
+                   "a dispatch starts a function of a module, whose name is a value: this is one "
+                   "of a type or of a trait");
+    }
     const unsigned char *sides = (const unsigned char *)c->checked->constants.data + marker->offset;
     if (!read_bits(sides, 4) || !read_bits(sides + 4, 4) || !read_bits(sides + 8, 4)) {
         tell_start(c, at, "a group has a thread along each side, so no side is 0");

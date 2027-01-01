@@ -1,0 +1,32 @@
+//! Which thread of a dispatch runs a shader.
+
+/// The thread that runs, a parameter of what a dispatch starts: where it is along x, y and z.
+@lang(gpu_thread)
+@derive(Copy)
+export struct Thread {
+    /// Among all of the dispatch.
+    export at: Array<u32, 3>,
+    /// Of its group, among the groups.
+    export group: Array<u32, 3>,
+    /// Within its group.
+    export in_group: Array<u32, 3>,
+    /// Its number in its group, by x first, then y, then z.
+    export nth_in_group: u32,
+}
+
+impl Thread {
+    /// Waits until each thread of the group is here, after which each sees what the others wrote to a `Group` before.
+    @instruction(
+        spirv: "OpControlBarrier 2 2 264",
+        metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
+    )
+    export gpu fn wait(self: Self)
+
+    /// As `wait`, after which each thread sees what the others of its group wrote behind an `Address` and to a texture too.
+    @instruction(
+        spirv: "OpControlBarrier 2 2 2376",
+        metal:
+            "threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device | mem_flags::mem_texture)",
+    )
+    export gpu fn wait_for_memory(self: Self)
+}

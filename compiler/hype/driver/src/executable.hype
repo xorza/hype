@@ -23,11 +23,15 @@ use packages.package_graph.PackageGraph
 use packages.whole_file
 use packages.whole_file.NewFile
 use sema.drive
+use sema.drive.shaders.{Shaders, keep_shader}
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.instance.InstanceId
 use sema.program.package.PackageId
 use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
+use sema.program.reported.Stopped
+use shader.shader_error.ShaderError
+use shader.spirv.write_spirv
 use source.page.Page
 use source.report.Report
 use std.clock.Clock
@@ -39,6 +43,7 @@ use std.threads.Threads
 
 /// Why a program with nothing wrong is no executable.
 pub enum BuildError {
+    Shader(cause: ShaderError),
     Codegen(cause: CodegenError),
     Link(cause: LinkError),
     /// A file at `path` is not written.
@@ -61,6 +66,12 @@ impl From<CodegenError> for BuildError {
     }
 }
 
+impl From<ShaderError> for BuildError {
+    fn from(cause: ShaderError) -> BuildError {
+        if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Shader(cause) }
+    }
+}
+
 impl From<LinkError> for BuildError {
     fn from(cause: LinkError) -> BuildError {
         if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Link(cause) }
@@ -80,6 +91,8 @@ impl BuildError {
         let report = match self {
             .OutOfMemory => fail OutOfMemory(),
             .Codegen(cause) =>
+                return cause.diagnostic(program)?.render(program.sources.files(), page, out)?,
+            .Shader(cause) =>
                 return cause.diagnostic(program)?.render(program.sources.files(), page, out)?,
             .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")?)?,
             .Output(path:, cause:) =>
@@ -114,6 +127,26 @@ impl RunError {
             .Ended(ended) =>
                 Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")?)?,
         }
+    }
+}
+
+/// Makes each shader that the program names, which its code refers to as data. Nothing changes the program after it.
+pub fn make_shaders(program: &mut Program) -> Result<(), BuildError> {
+    let shaders = made(Shaders.named(program))?
+    mut words = Vec<u32>.new(program.heap)
+    for started in &shaders.started {
+        words.clear()
+        write_spirv(program, &shaders, *started, &mut words)?
+        made(keep_shader(program, *started, &words))?
+    }
+}
+
+/// What is made of a program with no error.
+pub fn made<T>(result: Result<T, Stopped>) -> Result<T, OutOfMemory> {
+    return match result.move() {
+        Ok(value) => value.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(.Reported(_)) => panic("a program with no error has none in its shaders"),
     }
 }
 

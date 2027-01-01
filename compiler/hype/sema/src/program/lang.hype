@@ -120,6 +120,8 @@ export enum LangItem {
     GpuGroup,
     GpuThread,
     GpuCompute,
+    GpuShaderForms,
+    GpuComputeShader,
 }
 
 /// What a backend calls though no body does: as a program starts, as one panics, where a check fails whose line

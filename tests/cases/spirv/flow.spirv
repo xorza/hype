@@ -342,49 +342,6 @@ main.instances
 62 Store 21 83 2 4
 253 Return
 56 FunctionEnd
-main.Root.of_type
-0 Head 67072 0 26 0
-17 Capability 1
-17 Capability 5347
-11 ExtInstImport 1 1280527431 1685353262 808793134 0
-14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
-16 ExecutionMode 4 17 2 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
-71 Decorate 10 2
-72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
-19 TypeVoid 2
-33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
-30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-32 TypePointer 17 9 6
-32 TypePointer 20 5349 7
-43 Constant 7 22 1
-32 TypePointer 23 9 7
-54 Function 2 4 0 3
-248 Label 5
-65 AccessChain 15 16 13 14
-65 AccessChain 17 18 16 14
-61 Load 6 19 18
-65 AccessChain 20 21 19 14 14
-65 AccessChain 23 24 16 22
-61 Load 7 25 24
-62 Store 21 25 2 4
-253 Return
-56 FunctionEnd
 main.defers
 0 Head 67072 0 111 0
 17 Capability 1

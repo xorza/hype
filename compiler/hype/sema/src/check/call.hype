@@ -26,6 +26,7 @@ use check.reflection.{
     Asked, field_by_name, holds_items, is_reflected, payload_field, reflected_len, variant_of_name,
 }
 use check.resolved.{behind_references, resolved}
+use check.started.compute_mark
 use check.test_assert.{Before, only_in_tests}
 use check.traits.{
     has_bound_method, infer_stated, may_have_method, no_method, number_owner, oblige, trait_call,
@@ -36,6 +37,7 @@ use core.mem.replace
 use hir.{Borrow, ExprId}
 use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
+use program.error.gpu_error.GpuError
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.MemberKey
 use program.numbers.Numbers
@@ -666,7 +668,15 @@ local fn refuse_elsewhere(
     match program.stage(def) {
         .Comptime if here != .Comptime =>
             checker.names.error(.Comptime(.ComptimeFnInProgram(def:, at:)))?.drop(),
-        .Gpu if here != .Gpu => checker.names.error(.Gpu(.FnElsewhere(def:, at:)))?.drop(),
+        .Gpu if here != .Gpu => {
+            let marked = or_reported(compute_mark(checker.names.program, def))?
+            let error = if marked is Ok(Some(_)) {
+                GpuError.CallsStarted(def:, at:)
+            } else {
+                GpuError.FnElsewhere(def:, at:)
+            }
+            checker.names.error(.Gpu(error))?.drop()
+        },
         .Any | .Comptime | .Gpu => { },
     }
 }

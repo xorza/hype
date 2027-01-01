@@ -141,6 +141,26 @@ void validate_markers(Checker *c) {
     }
 }
 
+bool starts(Checker *c, const Function *f, const Node *at, bool *unread) {
+    if (f->node->kind != N_FN) {
+        return false;
+    }
+    const Token *name = token_of(f->node, R_NAME);
+    for (const Marker *m = f->module->scope->markers; m; m = m->next) {
+        if (m->owner == name) {
+            compute_item(c, m->value->item, at);
+            if (!m->value->value) {
+                *unread = true;
+                return false;
+            }
+            if (is_lang(m->value->type, LI_GPU_COMPUTE)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says
 // so in `unread`.
 Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread) {

@@ -38,7 +38,7 @@ pub fn write_body(
         program:,
         shaders:,
         module: module.move(),
-        types: Types.new(heap, started.def),
+        types: Types.new(heap, started.of.def),
         functions:,
         at: None,
         inputs: Vec.new(heap),
@@ -50,7 +50,7 @@ pub fn write_body(
 
 fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
     let heap = body.program.heap
-    let def = started.def
+    let def = started.runs
     let void = body.module.ty(.TypeVoid, &[])?
     let signature = body.module.ty(.TypeFunction, &[void.number])?
     let main = body.module.word()

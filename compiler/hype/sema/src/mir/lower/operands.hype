@@ -90,6 +90,7 @@ local fn is_written_once(lowerer: &Lowerer, expr: ExprId) -> bool {
         .Global(..) |
         .Constant(..) |
         .Function(..) |
+        .Shader(..) |
         .Index(..) |
         .Len(..) |
         .Unsize(..) |
@@ -151,7 +152,8 @@ fn data_named(lowerer: &Lowerer, expr: ExprId) -> Option<ExprId> {
 /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
 local fn is_path(lowerer: &Lowerer, expr: ExprId) -> bool {
     match lowerer.hir.tables.exprs[expr] {
-        .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) | .Function(..) => true,
+        .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) | .Function(..) | .Shader(..) =>
+            true,
         .Field(base:, ..) => is_path(lowerer, base),
         .Deref(of) | .Move(of) => is_path(lowerer, of),
         _ => false,

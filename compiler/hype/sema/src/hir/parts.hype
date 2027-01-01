@@ -22,6 +22,7 @@ pub fn parts_of(hir: &HirTables, expr: ExprId, out: &mut Vec<Part>) -> Result<()
         .Literal(_) |
         .Binding(_) |
         .Function(_) |
+        .Shader(..) |
         .Global(_) |
         .Constant(..) |
         .Break |

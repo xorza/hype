@@ -750,6 +750,18 @@ impl ShapeBuilder {
         self.structure(.GpuThread, "gpu_thread", "Thread", &[], &thread)?
         let group = [self.field("group", .ArrayOf(elem: side, len: .Count(3)))?]
         self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
+        // What a pipeline is made of, which the compiler fills.
+        let words = self.reference(.Shared, .Slice(side))?
+        let text = self.reference(.Shared, .StrTy)?
+        let forms = [
+            self.field("spirv", words)?,
+            self.field("metal", text)?,
+            self.field("group", sides)?,
+        ]
+        self.structure(.GpuShaderForms, "gpu_shader_forms", "ShaderForms", &[], &forms)?
+        let forms = self.reference(.Shared, .Item(.GpuShaderForms))?
+        let shader = [self.field("forms", forms)?]
+        self.structure(.GpuComputeShader, "gpu_compute_shader", "ComputeShader", &["R"], &shader)?
     }
 }
 

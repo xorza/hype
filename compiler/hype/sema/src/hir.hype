@@ -218,6 +218,8 @@ export enum Expr {
     CallFn(callee: ExprId, args: IdList<Expr>),
     /// The address of the function `def`, an `extern fn`.
     Function(def: DefId),
+    /// The function `def`, which a dispatch starts, as the value that a pipeline is made of.
+    Shader(def: DefId, generics: ArgsId),
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
     Own(value: ExprId),

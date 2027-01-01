@@ -123,6 +123,10 @@ local fn settle_body(checker: &mut Checker) -> Result<(), OutOfMemory> {
                 },
                 Err(_) => checker.body.hir.tys[expr] = checker.error,
             },
+            .Shader(def:, generics:) => match or_reported(settled_args(checker, generics))? {
+                Ok(generics) => checker.body.hir.exprs[expr] = .Shader(def:, generics:),
+                Err(_) => checker.body.hir.tys[expr] = checker.error,
+            },
             .Constant(def:, generics:) => match or_reported(settled_args(checker, generics))? {
                 Ok(generics) => {
                     checker.body.hir.exprs[expr] = .Constant(def:, generics:)

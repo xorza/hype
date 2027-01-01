@@ -731,6 +731,10 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 put_number(dest, 8, bytes);
             }
             break;
+        case SHADER_REF:
+            // A comptime value that reaches one is refused, and so is a program.
+            assert(false);
+            break;
         case FUNCTION_REF:
             // A comptime value that reaches one is refused.
             assert(externals);

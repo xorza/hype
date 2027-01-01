@@ -1,0 +1,23 @@
+//! What a dispatch starts.
+
+use shader.ShaderForms
+
+/// Marks the `gpu fn` that a dispatch starts, and says how many threads a group of it has along x, y and z: `@Compute(group: [64, 1, 1])`.
+/// Its first parameter is the root that the dispatch gives, and after it a [`Thread`](thread.Thread) and each
+/// [`Group`](group.Group) that it asks for.
+@lang(gpu_compute)
+export struct Compute { export group: Array<u32, 3> }
+
+/// The name of such a function is a value of this type, with the type of its root.
+@lang(gpu_compute_shader)
+export struct ComputeShader<R> { pub forms: &ShaderForms }
+
+impl<R> Copy for ComputeShader<R> { }
+
+impl<R> ComputeShader<R> {
+    /// One that was written by hand. The driver checks none of it, as of [`Shader.new`](shader.Shader.new), and reads a root of the
+    /// type `R`.
+    export unsafe fn by_hand(forms: &ShaderForms) -> ComputeShader<R> {
+        ComputeShader(forms:)
+    }
+}

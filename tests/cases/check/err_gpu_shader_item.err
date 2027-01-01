@@ -1,0 +1,3 @@
+src/main.hype:15:24: error: the name of what a dispatch starts is a value of the item marked `@lang(gpu_compute_shader)`, which no package of the program declares
+fn main() { let none = plain }
+                       ^^^^^

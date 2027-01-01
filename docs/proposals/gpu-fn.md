@@ -17,13 +17,13 @@ struct BlurRoot { from: Read<f32>, to: Address<f32> }
 /// The mean of `TAPS` numbers from each on, 65 at most. `from` has 64 more than are blurred.
 @Compute(group: [64, 1, 1])
 gpu fn blur<TAPS: u32>(root: BlurRoot, thread: Thread, held: Group<f32, 128>) {
-    let at = thread.in_group.x
-    let start = thread.group.x * 64
+    let at = thread.in_group[0]
+    let start = thread.group[0] * 64
     held[at] = root.from[start + at]
     held[64 + at] = root.from[start + 64 + at]
-    thread.wait(.Group)
+    thread.wait()
     mut sum = 0.0_f32
-    for tap in 0..TAPS {
+    for tap in 0_u32..TAPS {
         sum += held[at + tap]
     }
     root.to[start + at] = sum / f32.from(TAPS)
@@ -104,7 +104,7 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 - **`Read<T>` is an address that is only read from, for as long as the shader runs**, and the program's word that nothing writes there meanwhile. It is made by `address.read_only()`. It made a loop 2.4 times as fast on one GPU, where the driver may then keep what it read, and is as fast as the other on the second.
   - Refused: a word that two addresses do not overlap, and one for a larger alignment, which gave nothing on either.
 - **`Group<T, N>` is memory that the threads of a group share**, a parameter of the function that starts, handed on to those it calls. What it holds at first is anything.
-- **`thread.wait(Barrier.Group)` waits for the whole group and shows each thread what the others wrote** to a `Group`, `Barrier.All` to an `Address` and a texture too.
+- **`thread.wait()` waits for the whole group and shows each thread what the others wrote** to a `Group`, and `thread.wait_for_memory()` to an `Address` and a texture too. They are two functions, and no enum chooses: SPIR-V wants the choice as a constant, which the value of a parameter is not.
 - **`GpuAtomic<T>` is a number that threads change at once**, of `u32` or `i32`, in a `Group` or behind an `Address`: `counts[at].add(1)`. Each operation is relaxed, which is all that [Metal](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf) has for one.
 - **The writer puts a function that takes a `&` or a `&mut` into its caller.** So nothing is copied in and out, and a `&` to an atomic, to what an `Address` leads to or to what a group shares is that place.
 
@@ -179,17 +179,16 @@ impl<R> ComputePipeline<R> {
 }
 
 export struct Read<T> { … }                             // 8 bytes, from Address<T>.read_only()
-export struct Group<T, N: u32> { … }
+export struct Group<T, N: usize> { … }
 export struct GpuAtomic<T> { … }
 export struct Fixed<C> { … }                            // its fields are those of C
 
-export struct Thread { export at: Vec3<u32>, export group: Vec3<u32>, export in_group: Vec3<u32>, export nth_in_group: u32 }
+export struct Thread { export at: Array<u32, 3>, export group: Array<u32, 3>, export in_group: Array<u32, 3>, export nth_in_group: u32 }
 export struct Subgroup { export size: u32, export nth: u32 }
 export struct Vertex { export index: u32, export instance: u32, export draw: u32 }
 export struct Corner<V> { export place: Vec4, export given: V }
 export struct Pixel { export place: Vec4, export is_front: bool }
 export struct Mesh<V> { … }                             // set_counts, set_corner, set_triangle
-export enum Barrier { Group, All }
 export struct Flat { }
 export struct NoPerspective { }
 
@@ -220,24 +219,17 @@ The inside of batch 1. It leaves with the batch.
 
 - **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
 - **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
-- **What is left is the value `blur<33>`, `ComputePipeline<R>` and the rest of the library**, with the rows as its benches.
+- **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
+- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, `f16`, the functions of numbers and of vectors, and the matrices, with the rows as its benches.
+- **Nothing holds the shader's layout of a type to what `GpuData` writes.** The writer goes by the fields, and an `impl GpuData` by hand may say something else, as `Mat3`'s does: 36 bytes, where its columns are 48.
 
-```
-// hype.gpu: items of the language, as the compiler makes the one and fills the other
-@lang(gpu_shader_forms) export struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
-@lang(gpu_compute_shader) export struct ComputeShader<R> { forms: &ShaderForms }
+Decided on the way:
 
-Expr.Shader(def, generics)          // Hir: a marked `gpu fn` named where a value is, of the type ComputeShader<R>
-Rvalue.Shader(def, args)            // Mir as lowered: a `&ShaderForms`. In a body that runs it is Lend(global)
-GlobalOf.Shader(of: Instance)       // the data, one for each function and its arguments
-```
-
-```
-check      function_value ─► Expr.Shader ─lower─► Rvalue.Shader ─put_constants─► Lend(global), with the group and no words yet
-build      for each GlobalOf.Shader: Shaders.make ─► write_spirv ─► the words, put into the global ─► ir, codegen, as any data
-```
-
+- **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
 - **The type of the value is that of its root**, `ComputeShader<BlurRoot>`, whatever is expected of it, so a wrong root is the usual error of two types.
-- **The words are made between the check and the backend**, which reads the program and changes nothing. A shader that no body names is not made.
+- **A dispatch starts a function of a module alone**, as the name of a type's function is no value.
 - **A `comptime` value that comes to a shader is an error**, as its words are not there yet, and zeros in their place would be a quiet wrong answer.
-- **The C compiler checks such a value and builds none**: a build that reaches one says that the bootstrap writes no shader. What it builds is `hype`, which has none.
+- **The C compiler checks such a value and builds none**: a build that reaches one says so. What it builds is `hype`, which has none.
+- **`Thread` holds its places as arrays**, as the compiler fills them and knows no type of `hype.linear`.
+- **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
+- **The address of a scene of rays is a type of its own**, `RaySceneAddress`, as what lies there has no form in Hype: an `Address<RayScene>` could be indexed.

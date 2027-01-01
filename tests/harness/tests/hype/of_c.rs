@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness::{repository, side_by_side};
+use harness::{repository, side_by_side, with_root};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
@@ -332,6 +332,40 @@ fn what_the_compiler_in_hype_alone_has_is_refused() {
         let reason = format!("`--dump` takes `hir` or `mir`, not `{form}`");
         refused(&["check", "--dump", form], " check", &reason);
     }
+}
+
+/// It checks a program with shaders, and builds `hype`, which has none.
+#[test]
+fn a_shader_is_written_by_hype_alone() {
+    const MAIN: &str = "\
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_shader_forms)
+struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
+@lang(gpu_compute_shader)
+struct ComputeShader<R> { forms: &ShaderForms }
+struct Root { }
+@Compute(group: [1, 1, 1])
+gpu fn shade(root: Root) { }
+fn main() { let _shader = shade }
+";
+    let folder = SCRATCH.folder(
+        "shader-in-c",
+        &[
+            (
+                "package.hon",
+                with_root("Package(name: \"mona.shader\", has_unsafe: true)").as_bytes(),
+            ),
+            ("src/main.hype", MAIN.as_bytes()),
+        ],
+    );
+    assert_eq!(Compiler::InC.run(&folder, &["check"]), printed(""));
+    let told = "\
+src/main.hype:10:4: error: `main.main` names a shader, which `hype` writes and this compiler, which builds that, does not
+fn main() { let _shader = shade }
+   ^^^^
+";
+    assert_eq!(Compiler::InC.run(&folder, &["build"]), gave(1, "", told));
 }
 
 /// What `hype` takes from elsewhere is left to it.

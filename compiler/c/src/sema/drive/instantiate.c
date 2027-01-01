@@ -113,6 +113,8 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
         i->data.measured.of = substituted(in, source->data.measured.of);
     } else if (i->kind == INTRINSIC && i->data.builtin.op == FITS) {
         i->data.builtin.target = substituted(in, source->data.builtin.target);
+    } else if (i->kind == SHADER_REF) {
+        i->data.function = called(in, source->data.function);
     } else if (i->kind == INVOKE && i->data.call.kind == CALL_DIRECT) {
         i->data.call.callee = called(in, source->data.call.callee);
     } else if (i->kind == INVOKE) {

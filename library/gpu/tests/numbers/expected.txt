@@ -1,4 +1,5 @@
 buffers: ok
+shaders in Hype: ok
 textures: ok
 passes: ok
 rays: ok

@@ -102,6 +102,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [BLOCK] = "Block",
                                         [CALL] = "Call ",
                                         [FUNCTION_ADDRESS] = "Function ",
+                                        [SHADER] = "Shader ",
                                         [CALL_FN] = "CallFn",
                                         [TAKE] = "Move",
                                         [DROP] = "Drop",
@@ -179,6 +180,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         break;
     case CALL:
     case FUNCTION_ADDRESS:
+    case SHADER:
         write_string(out, expr->value.callee->name);
         break;
     default:

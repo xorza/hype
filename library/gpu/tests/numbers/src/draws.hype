@@ -5,6 +5,7 @@ use core.float.f32_bits
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
+use gpu.compute_shader.ComputeShader
 use gpu.data.{Address, GpuData}
 use gpu.draw_pass.{
     DRAWS_MAX, Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments,
@@ -64,7 +65,9 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     draws_to_layers(bench)?
     clears_numbers(bench)?
     overlaps(bench)?
-    let paint = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.PAINT_COMP) })?
+    let paint = ComputePipeline.new(bench.device, unsafe {
+        ComputeShader<PaintRoot>.by_hand(&shaders.PAINT_COMP)
+    })?
     draws_in_parts(bench, &paint)?
     if bench.may(.MeshShaders) {
         draws_meshes(bench)?
@@ -471,7 +474,9 @@ fn leaves_out_sides{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 fn overlaps{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "at once", &colors, |_options| { })?
-    let step = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.STEP_COMP) })?
+    let step = ComputePipeline.new(bench.device, unsafe {
+        ComputeShader<StepRoot>.by_hand(&shaders.STEP_COMP)
+    })?
     let numbers: Buffer<u32> = bench.buffer(9, .Gpu)?
     let indices: Buffer<u16> = bench.buffer(6, .Gpu)?
     let canvases = [canvas(bench, 1, 1)?, canvas(bench, 1, 1)?, canvas(bench, 1, 1)?]
@@ -601,7 +606,10 @@ fn clears_numbers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 }
 
 /// Each of 64 parts covers all from the pixel of its number on, so each pixel shows the last part that drew it.
-fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Result<(), GpuError> {
+fn draws_in_parts{Gpu, Threads}(
+    bench: &Bench,
+    paint: &ComputePipeline<PaintRoot>,
+) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "in parts", &colors, |_| { })?
     let texture = canvas(bench, 64, 1)?
