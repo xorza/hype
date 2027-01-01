@@ -955,6 +955,7 @@ static bool primitive_body(X86 *e, const Function *f) {
     case PANIC_TEXT:
     case START_THREAD:
         if (!runtime) {
+            assert(f->intrinsic == PANIC_TEXT);
             write_text(e, f);
             break;
         }

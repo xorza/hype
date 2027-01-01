@@ -921,6 +921,9 @@ hype update                               # every entry with a tag to the newest
 - **A program without `std` has what `core` has.** `main` takes no `Heap`, is no `async fn` and returns nothing or a `u8`, as `std` gives memory, runs what waits and prints an error: anything else is an error that shows the entry. It takes the effects that a package of the program has a `@default` for.
   - A panic in it prints its line and ends the program with the status 101, as in any other: where no package has a [`@lang(runtime_panic)`](#attributes), the text is written by the code that the compiler makes for a failed check.
   - A `Mutex` and a `Once` work in it too: who waits for one tries until it has it, as nothing in `core` asks the system to wait.
+  - It may name `Heap`, `Vec` and what else takes one, and drop a value that could hold memory: with no `Heap` to be had, that code never runs.
+  - A `Map` in memory of the program's own needs `std`, which gives the random numbers of its key, so a program that fills one without is an error that shows the entry.
+  - Refused: a key that is the same in each run, by which who sends a program its input can [make the map slow](https://doc.rust-lang.org/std/collections/struct.HashMap.html), and nothing tells of it.
   - Refused: the processor's trap with nothing printed, by which a program says less of what went wrong for leaving `std` out.
   - Cost: one that [runs out of stack](#errors) is ended by the system with nothing printed, as `std` answers for that. A fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
 - **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.

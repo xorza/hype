@@ -170,8 +170,15 @@ impl Sources {
     }
 
     /// Whether a program of `package` has `std`: its manifest asks for it, or that of one that it depends on by itself or by
-    /// another. One with an error may ask for anything.
+    /// another. One with an error may ask for anything, and a `core` that takes the place of the compiler's has itself what it
+    /// serves of a program.
     pub fn holds_std(self: &Self, heap: Heap, package: PackageId) -> Result<bool, OutOfMemory> {
+        if self.std is None {
+            return Ok(match self.core {
+                Some(core) => !self.is_held(core),
+                None => true,
+            })
+        }
         let needed = self.needed(heap, package)?
         Ok(
             needed.iter().any(|one| self.std == Some(*one) || match self.packages[*one].manifest() {

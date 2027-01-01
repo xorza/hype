@@ -504,7 +504,20 @@ impl ShapeBuilder {
         // What an executable's `lock` and `unlock` call.
         self.begin_fn(.RuntimeLock, "runtime_lock", &[stated("word", word)], .Unit)?
         self.begin_fn(.RuntimeUnlock, "runtime_unlock", &[stated("word", word)], .Unit)?
-        // What they call in one that has neither.
+        // What `heap_alloc`, `heap_free`, `lock` and `unlock` call in one that has none of theirs.
+        let unused = stated("state", bytes)
+        self.begin_fn(
+            .CoreAlloc,
+            "core_alloc",
+            &[unused, stated("size", size), stated("align", size)],
+            .OptionTy(block),
+        )?
+        self.begin_fn(
+            .CoreFree,
+            "core_free",
+            &[unused, stated("pointer", bytes), stated("size", size), stated("align", size)],
+            .Unit,
+        )?
         self.begin_fn(.CoreLock, "core_lock", &[stated("word", word)], .Unit)?
         self.begin_fn(.CoreUnlock, "core_unlock", &[stated("word", word)], .Unit)?
         // What an executable's `start_thread` calls, and what the thread runs.

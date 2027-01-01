@@ -6,7 +6,7 @@ use program.lang.LangItem
 /// What an executable has of what the library runs a program by: that of `std` only where a package of it asks for `std`, as the
 /// program may have it read for the tests of a package alone.
 @derive(Copy)
-export struct Runtime { export program: &Program, has_std: bool }
+export struct Runtime { export program: &Program, export entry: InstanceId, export has_std: bool }
 
 impl Runtime {
     /// That of the executable that starts at `entry`: one of tests or of benches has all of `std`.
@@ -17,7 +17,7 @@ impl Runtime {
             Some(package) => program.sources.holds_std(program.heap, package)?,
             None => true,
         }
-        Ok(Runtime(program:, has_std:))
+        Ok(Runtime(program:, entry:, has_std:))
     }
 
     /// The instance of the library's function that a call of an intrinsic runs, where the library declares it and a call

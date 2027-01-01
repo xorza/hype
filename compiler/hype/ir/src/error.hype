@@ -21,6 +21,8 @@ export enum Unbuilt {
     /// A call of `callee`, an intrinsic the library has a part in, in a program whose library
     /// declares no function of the runtime for it.
     NoRuntime(callee: DefId),
+    /// One in a program that starts at `entry` and has no `std`, which would declare it.
+    NeedsStd(callee: DefId, entry: DefId),
     /// There is no more memory to give.
     OutOfMemory,
 }
@@ -63,6 +65,16 @@ impl Unbuilt {
                     String.from(
                         heap,
                         "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
+                    )?,
+                ),
+            ),
+            .NeedsStd(callee:, entry:) => Ok(
+                Diagnostic.error(
+                    heap,
+                    at(entry),
+                    String.from(
+                        heap,
+                        "`${program.name(callee)}`, which `${program.name(entry)}` comes to call, is given by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does",
                     )?,
                 ),
             ),

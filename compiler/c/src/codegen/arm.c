@@ -881,6 +881,7 @@ static bool primitive_body(Arm *a, const Function *f) {
     case PANIC_TEXT:
     case START_THREAD:
         if (!runtime) {
+            assert(f->intrinsic == PANIC_TEXT);
             write_text(a);
             return true;
         }

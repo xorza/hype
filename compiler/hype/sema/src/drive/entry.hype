@@ -231,7 +231,7 @@ fn entry_instance(
     if !is_taken || ends is None {
         program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }
-    if entry == .Main && !has_std(program, program.package_of(def))? {
+    if entry == .Main && !program.sources.holds_std(program.heap, program.package_of(def))? {
         let needs = if heap_count != 0 {
             Some(MainNeeds.Heap)
         } else if ends is Some(.Fallible(_)) {
@@ -358,19 +358,6 @@ fn main_result(program: &mut Program, ret: TyId) -> Result<Option<EntryResult>, 
     }
     let error = args_ty(program, args, 1)
     Ok(is_status(program, args_ty(program, args, 0))?.then(|| EntryResult.Fallible(error)))
-}
-
-/// Whether a program of `package` has `std`, or what stands for it: a `core` that takes the place of the compiler's has itself what
-/// it serves of a program.
-fn has_std(program: &Program, package: PackageId) -> Result<bool, OutOfMemory> {
-    let sources = &program.sources
-    if sources.std is None {
-        return Ok(match sources.core {
-            Some(core) => !sources.is_held(core),
-            None => true,
-        })
-    }
-    sources.holds_std(program.heap, package)
 }
 
 /// Holds the type of the error of a `main` to what ends a run with one: it is shown, and

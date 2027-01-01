@@ -368,6 +368,13 @@ fn library_function(
 ) -> Result<InstanceId, Unbuilt> {
     match runtime.function(intrinsic) {
         Some(function) => Ok(function),
-        None => fail .NoRuntime(runtime.program.instances[callee].def),
+        None => {
+            let program = runtime.program
+            let callee = program.instances[callee].def
+            if runtime.has_std {
+                fail .NoRuntime(callee)
+            }
+            fail .NeedsStd(callee:, entry: program.instances[runtime.entry].def)
+        },
     }
 }

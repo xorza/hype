@@ -1,0 +1,3 @@
+--- stderr
+error: an executable's `random_word` calls a function of the standard library, which no package declares
+--- status 1

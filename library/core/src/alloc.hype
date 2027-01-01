@@ -69,6 +69,16 @@ unsafe impl Alloc for Heap {
     }
 }
 
+/// What `heap_alloc` runs in a program with no `std`, which has no `Heap`: code for one may still be reached, as where an
+/// `Option<Vec<u8>>` that is always `None` is dropped.
+@lang(core_alloc)
+fn core_alloc(state: *mut u8, size: usize, align: usize) -> Option<*mut u8> {
+    None
+}
+
+@lang(core_free)
+fn core_free(state: *mut u8, pointer: *mut u8, size: usize, align: usize) { }
+
 /// No memory has more than half of what an address may be, so what an allocator adds to a size is no greater than a `usize` either.
 pub comptime BYTES_MAX: usize = !0_usize / 2
 

@@ -4,7 +4,6 @@
 #include "checker.h"
 #include "generics.h"
 #include "lang.h"
-#include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "on_demand.h"
 #include "sema/program/checked.h"
@@ -45,18 +44,13 @@ static void main_error(Checker *c, Span at, Type error) {
     diagnose(c->syntax, (Problem){.span = at, .text = message});
 }
 
-// What the `main` of a program without `std` needs of it, or null. A `core` that takes the place of
-// the compiler's has itself what it serves of a program.
+// What the `main` of a program without `std` needs of it, or null.
 static const char *lacking(const Checker *c, const Function *f, bool heap, bool fails) {
-    const Program *program = c->checked->program;
-    const bool has = program->library[LIBRARY_STD]
-                         ? holds_std(program, f->package)
-                         : program->library[LIBRARY_CORE]->role != ROLE_EMBEDDED;
-    return has        ? NULL
-           : heap     ? "the heap that `main` takes is given"
-           : fails    ? "the error `main` returns is printed"
-           : f->waits ? "a `main` that may wait is run"
-                      : NULL;
+    return holds_std(c->checked->program, f->package) ? NULL
+           : heap                                     ? "the heap that `main` takes is given"
+           : fails                                    ? "the error `main` returns is printed"
+           : f->waits                                 ? "a `main` that may wait is run"
+                                                      : NULL;
 }
 
 static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {

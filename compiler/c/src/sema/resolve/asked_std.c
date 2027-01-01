@@ -126,6 +126,9 @@ static bool asks(const Package *p, bool *seen) {
 }
 
 bool holds_std(const Program *program, const Package *package) {
+    if (!program->library[LIBRARY_STD]) {
+        return program->library[LIBRARY_CORE]->role != ROLE_EMBEDDED;
+    }
     bool *seen = NEW(program->arena, bool, program->package_count);
     memset(seen, 0, program->package_count * sizeof(*seen));
     return asks(package, seen);

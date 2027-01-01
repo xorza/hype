@@ -1,0 +1,24 @@
+//- package.hon
+Package(name: "corpus.no_std_random", has_unsafe: true)
+//- src/main.hype
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
+// A `Map` in memory of the program's own, which asks the system for the numbers of its key.
+@derive(Copy)
+struct Own { at: *mut u8 }
+unsafe impl Send for Own { }
+unsafe impl Sync for Own { }
+unsafe impl Alloc for Own {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
+        if size > 4096 { fail OutOfMemory() }
+        Ok(self.at)
+    }
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) { }
+}
+fn main() -> u8 {
+    mut room: Array<u64, 512> = Array.filled(0)
+    let start: *mut Array<u64, 512> = &mut room
+    let own = Own(at: start.cast())
+    mut m = Map<u8, u8, Own>.new(own)
+    if m.insert(1, 2) is Ok(_) { 5 } else { 6 }
+}

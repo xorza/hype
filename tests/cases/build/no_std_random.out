@@ -1,0 +1,5 @@
+--- stderr
+no_std_random/src/main.hype:15:4: error: `random_word`, which `main` comes to call, is given by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does
+fn main() -> u8 {
+   ^^^^
+--- status 1

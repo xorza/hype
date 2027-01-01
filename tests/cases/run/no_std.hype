@@ -3,7 +3,8 @@ Package(
     name: "corpus.no_std",
 )
 //- src/main.hype
-// A program of `core` alone has an effect of its own, a lock, and a number that it ends with.
+// A program of `core` alone has an effect of its own, a lock, and a number that it ends with. It has no `Heap`, and builds with
+// code that would ask one.
 use core.sync.Atomic
 
 effect Count {
@@ -26,7 +27,24 @@ fn sum{Count}(times: usize) -> u8 {
     sum
 }
 
+enum Wrong { Zero, Told(text: String) }
+
+fn halved(number: u8) -> Result<u8, Wrong> {
+    if number == 0 {
+        fail .Zero
+    }
+    Ok(number / 2)
+}
+
+fn count(heap: Option<Heap>) -> u8 {
+    let heap = heap else { return 0 }
+    mut list = Vec<u8>.new(heap)
+    if list.push(1) is Ok(_) { 1 } else { 2 }
+}
+
 fn main() -> u8 {
+    assert(count(None) == 0)
+    assert(halved(0) is Err(.Zero))
     with Count = Counter(at: Atomic.new(0)) {
         // 0 + 1 + 0, and then 1 + 0 + 1 and so on.
         assert(sum(3) == 1)

@@ -46,12 +46,24 @@ static Lang runtime_item(Intrinsic op) {
         return LI_NONE;
     }
 }
+// What of `core` is called where no package has the other.
+static Lang core_item(Intrinsic op) {
+    switch (op) {
+    case HEAP_ALLOC:
+        return LI_CORE_ALLOC;
+    case HEAP_FREE:
+        return LI_CORE_FREE;
+    case LOCK:
+        return LI_CORE_LOCK;
+    case UNLOCK:
+        return LI_CORE_UNLOCK;
+    default:
+        return LI_NONE;
+    }
+}
 const Function *runtime_function(const Checked *checked, Intrinsic op) {
     const Function *runtime = language_function(checked, runtime_item(op));
-    if (runtime || (op != LOCK && op != UNLOCK)) {
-        return runtime;
-    }
-    return language_function(checked, op == LOCK ? LI_CORE_LOCK : LI_CORE_UNLOCK);
+    return runtime ? runtime : language_function(checked, core_item(op));
 }
 
 void tell_function(Program *p, const Function *of, const char *level, Text message) {
@@ -153,6 +165,14 @@ bool reachable_functions(const Checked *checked, Reached *reached, Runtime mode)
         const Function *runtime = runtime_function(checked, op_kind);
         // The backend writes the text of a panic where no package does.
         if (runtime_item(op_kind) != LI_NONE && (runtime || op_kind != PANIC_TEXT)) {
+            if (!runtime && !checked->entry_holds_std) {
+                refuse_function(
+                    checked->program, checked->entry, "`", queue[i]->name,
+                    COMBINE(checked->program->arena, "`, which `", checked->entry->name,
+                            "` comes to call, is given by `std`, which no package of the program "
+                            "asks for: `dependencies: (std: Compiler)` in its manifest does"));
+                return false;
+            }
             if (!runtime || runtime->index >= checked->count) {
                 Buffer *error = &checked->program->diagnostics;
                 write_string(error, "error: an executable's `");

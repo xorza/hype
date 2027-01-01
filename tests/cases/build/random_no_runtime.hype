@@ -1,0 +1,16 @@
+//- package.hon
+Package(
+    name: "hype.std",
+    has_unsafe: true,
+)
+//- src/main.hype
+// A call for a random number in a program whose `std`, which is this package, declares no runtime for it: the interpreter
+// has its own, and an executable has none.
+@intrinsic
+unsafe fn random_word() -> u64
+
+fn main() {
+    if false {
+        unsafe { random_word() }.drop()
+    }
+}

@@ -6,5 +6,6 @@
 // program that the package is in has it.
 void hold_to_asked_std(const Program *program);
 // Whether a program of `package` has `std`: its manifest asks for it, or that of one that it
-// depends on by itself or by another. One with an error may ask for anything.
+// depends on by itself or by another. One with an error may ask for anything, and a `core` that
+// takes the place of the compiler's has itself what it serves of a program.
 bool holds_std(const Program *program, const Package *package);

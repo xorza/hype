@@ -65,6 +65,8 @@ export enum LangItem {
     RuntimePanic,
     RuntimeLock,
     RuntimeUnlock,
+    CoreAlloc,
+    CoreFree,
     CoreLock,
     CoreUnlock,
     RuntimeStartThread,

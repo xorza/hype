@@ -166,6 +166,8 @@ impl Intrinsic {
     /// The function of `core` that a call of it runs in an executable that has no [`runtime`](Self.runtime) for it.
     pub fn of_core(self: Self) -> Option<LangItem> {
         match self {
+            .HeapAlloc => Some(.CoreAlloc),
+            .HeapFree => Some(.CoreFree),
             .Lock => Some(.CoreLock),
             .Unlock => Some(.CoreUnlock),
             _ => None,
