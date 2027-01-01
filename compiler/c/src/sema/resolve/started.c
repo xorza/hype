@@ -30,6 +30,9 @@ void hold_started(Checker *c, Function *f, const Constant *marker) {
         tell_start(c, at, "a dispatch starts a `gpu fn`, and this is none");
         return;
     }
+    if (f->unread_signature) {
+        return;
+    }
     f->is_started = true;
     if (f->owner.name || f->trait) {
         tell_start(c, at,
@@ -39,9 +42,6 @@ void hold_started(Checker *c, Function *f, const Constant *marker) {
     const unsigned char *sides = (const unsigned char *)c->checked->constants.data + marker->offset;
     if (!read_bits(sides, 4) || !read_bits(sides + 4, 4) || !read_bits(sides + 8, 4)) {
         tell_start(c, at, "a group has a thread along each side, so no side is 0");
-    }
-    if (f->unread_signature) {
-        return;
     }
     const Node *ret = child_if_any(f->node, R_RET);
     if (ret && f->result.kind != UNKNOWN) {

@@ -88,15 +88,27 @@ src/main.hype:92:5: error: a dispatch starts `Root.of_type`, and nothing calls i
 src/main.hype:95:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
 gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:100:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
+src/main.hype:97:2: error: a group has a thread along each side, so no side is 0
+@Compute(group: [1, 0, 2])
+ ^^^^^^^
+src/main.hype:98:36: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
+gpu fn calls_wrongly(root: Root) { right_of(root) }
+                                   ^^^^^^^^^^^^^^
+src/main.hype:99:2: error: the field `group` is missing
+@Compute(sides: [1, 1, 1])
+ ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:99:10: error: `Compute` has no field `sides`
+@Compute(sides: [1, 1, 1])
+         ^^^^^
+src/main.hype:106:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 @Compute(group: [1, 1])
                 ^^^^^^
-src/main.hype:103:22: error: `Missing` is not declared
+src/main.hype:109:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                      ^^^^^^^
-src/main.hype:103:37: error: `Missing` is not declared
+src/main.hype:109:37: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                     ^^^^^^^
-src/main.hype:103:49: error: `Missing` is not declared
+src/main.hype:109:49: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                                 ^^^^^^^

@@ -96,6 +96,12 @@ gpu fn calls(root: Root) {
 }
 @Compute(group: [1, 1, 1])
 gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
+// The body of one whose marker is wrong is checked, and where it is not known what the marker says, nothing more is told of it.
+@Compute(group: [1, 0, 2])
+gpu fn calls_wrongly(root: Root) { right_of(root) }
+@Compute(sides: [1, 1, 1])
+gpu fn unread(root: u32) { }
+gpu fn calls_unread() { unread(1) }
 @instruction(spirv: "OpUndef", metal: "{}")
 gpu fn not_given() -> Thread
 

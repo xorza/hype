@@ -9,7 +9,6 @@ use program.gpu.gpu_ty
 use program.lang.LangItem
 use program.member_key.NodeKey
 use program.reported.{Stopped, or_reported}
-use program.signature.Signature
 use program.ty.TyId
 use resolve.Resolver
 use resolve.signatures.signature
@@ -56,13 +55,10 @@ fn lang_of(program: &Program, ty: TyId) -> Option<LangItem> {
     return program.lang.item_of(def)
 }
 
-/// Holds the function `def` at `node`, of `signature`, to what a dispatch starts, where it is marked as that.
-pub fn hold_started(
-    checker: &mut Checker,
-    def: DefId,
-    node: NodeId,
-    signature: Signature,
-) -> Result<(), OutOfMemory> {
+/// Holds the function `def` at `node` to what a dispatch starts, where it is marked as that. What is wrong there is not wrong
+/// with its body, which is checked all the same.
+pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(), OutOfMemory> {
+    let signature = or_reported(signature(&mut checker.names, def))? catch _ { return }
     let program = &mut *checker.names.program
     let marked = or_reported(compute_mark(program, def))? catch _ { return }
     let ComputeMark(marker:, group:) = (marked else { return })

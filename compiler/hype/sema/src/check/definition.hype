@@ -171,13 +171,16 @@ fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     checker.body.function = Some(def)
     let Def(kind:, node:, ..) = checker.names.program.defs[def]
     checker.names.scope = Scope.of_def(checker.names.program, def)?
+    let told = checker.names.program.told.errors().len()
+    let asked = checker.names.program.type_ids.asked()
+    let use_count = checker.names.program.told.effect_use_count
+    if kind != .Comptime {
+        hold_started(checker, def, node)?
+    }
     // What is reported from here on is wrong with this function: a comptime value it
     // names, which fails, fails it too.
     let start = BodyStart.of(checker.names.program)
     checker.body.start = start
-    let told = checker.names.program.told.errors().len()
-    let asked = checker.names.program.type_ids.asked()
-    let use_count = checker.names.program.told.effect_use_count
     let checked = or_reported(
         if kind == .Comptime {
             constant_body(checker, def)
@@ -226,7 +229,6 @@ pub fn body(
         ),
     }
     body_params(checker, &written, signature)?
-    hold_started(checker, def, node, signature)?
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
     // package without one, so the answer does not hang on who calls it.
     if reflects(checker.names.program, def)? {

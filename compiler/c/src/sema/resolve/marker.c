@@ -109,7 +109,8 @@ void validate_markers(Checker *c) {
                 const Item *item = a->value->item;
                 const Node *value = required(item->node, R_VALUE);
                 const Type type = a->value->type;
-                if (type.kind == UNKNOWN) {
+                // What is wrong with its value is told of.
+                if (type.kind == UNKNOWN || !a->value->value) {
                     continue;
                 }
                 if (type.kind != STRUCT_TYPE) {
@@ -117,10 +118,15 @@ void validate_markers(Checker *c) {
                     continue;
                 }
                 const Token *first = NULL;
-                for (const Marker *b = m->scope->markers; b != a; b = b->next) {
-                    if (b->owner == a->owner && same_type(type, b->value->type)) {
+                bool after_wrong = false;
+                for (const Marker *b = m->scope->markers; b != a && !first; b = b->next) {
+                    if (b->owner != a->owner) {
+                        continue;
+                    }
+                    if (!b->value->value) {
+                        after_wrong = true;
+                    } else if (same_type(type, b->value->type)) {
                         first = b->value->item->at;
-                        break;
                     }
                 }
                 if (first) {
@@ -131,7 +137,7 @@ void validate_markers(Checker *c) {
                                             .text = COMBINE(c->arena, "two markers of the type `",
                                                             type.name, "`")},
                                   note_at(m->syntax, first->span, "the first is here")));
-                } else if (is_lang(type, LI_GPU_COMPUTE)) {
+                } else if (is_lang(type, LI_GPU_COMPUTE) && !after_wrong) {
                     hold_started(c, a->of_function ? function_at(c->checked, a->owner) : NULL,
                                  a->value);
                 }
