@@ -26,7 +26,9 @@ The rules of the array are in [`DESIGN.md`](../DESIGN.md#syntax), "An array of s
 
 ## The grid
 
-In `core`: `grid.hype`, `grid/view.hype` and `grid/view_mut.hype`. `RANK` is how many dimensions there are.
+In `std`: `grid.hype`, `grid/view.hype` and `grid/view_mut.hype`. `RANK` is how many dimensions there are.
+
+It asks the system for nothing and few programs need it, so by [`DESIGN.md`](../DESIGN.md#packages), "`core` is small", it is not in `core`. The array of several dimensions is the language's, and every program has it.
 
 ```
 @derive(Eq, Hash, Show)
@@ -80,6 +82,6 @@ The structs, the views of rows, columns and layers, `part` and `fill` were tried
 
 1. **`Array<T, (A, B)>` and `a[(y, x)]`, in both compilers**, the formatter, the grammars and the editor. Tests: two and three sizes, a parameter and a `comptime` value as one; fewer and more indices, and more on an array of `Vec`; each index past its end; a slice of arrays; a place assigned and lent; an own type with `Index` and `IndexMut`, of `usize` and of `i32`; `(2,)`, a name in the list, a range in an index and `g[[y, x]]` as errors.
 2. **The tables of the repository are written so** where they are tables, a commit of its own.
-3. **`core.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
+3. **`std.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches, in `std/src/bench/`, hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
    - `Image` stays as it is: how many numbers a pixel has and how wide they are is known only as it is read. `Rows` of the compiler too, which hands out whole rows alone.
-4. **The grid's reasons go to the notes of `core`**, and this file is deleted.
+4. **The grid's reasons go to the notes of `std`**, and this file is deleted.

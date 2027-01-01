@@ -68,7 +68,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 
 ### `test_assert`
 
-- **`test_assert(condition)` is `assert` where the tests are built, and nothing anywhere else**: the condition is not evaluated in `hype build`, `hype run` or `hype bench`. It is a function of `core.panic` beside `assert`, prints as it does, and follows [`test`](../DESIGN.md#code-under-a-condition), true in the whole of what `hype test` builds, `core` and every dependency among it.
+- **`test_assert(condition)` is `assert` where the tests are built, and nothing anywhere else**: the condition is not evaluated in `hype build`, `hype run` or `hype bench`. It is a function of `core.panic` beside `assert`, which a file names by a `use`, prints as `assert` does, and follows [`test`](../DESIGN.md#code-under-a-condition), true in the whole of what `hype test` builds, `core` and every dependency among it.
   - Refused: `comptime if test { assert(x) }`, which works today, at three lines for each.
   - Cost: what no test runs is never checked.
 - **Its condition is checked in every build and may change nothing**: one that moves a value, takes a `&mut`, assigns or uses an effect is an error. So a program does the same with it and without.
@@ -76,12 +76,13 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 
 ### The function
 
-- **`gpu fn` stands where `async fn` does**, on a function, a method and a method of a trait, and `gpu` is a word of the language there alone, so the package `gpu` keeps its name.
+- **`gpu fn` stands where `async fn` does**, on a function, a method and a method of a trait, with none of `comptime`, `async`, `unsafe` and `extern` beside it. `gpu` is a word of the language there alone, so the package `gpu` keeps its name.
   - Refused: ordinary Hype by a marker, the earlier plan, by which either the rules are the processor's or one text means two things; [Slang](https://shader-slang.org) in files of its own, a large compiler in C++ beside this one, whose structs the checker does not see.
-- **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits, constants and `comptime` functions are for both.
+- **It ends as any function does**, by its last expression, or [by a `return` or a `fail`](returns.md) where it returns an `Option` or a `Result`. One that a pipeline starts returns no `Result`, as nobody is there to take the error.
+- **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits and `comptime` values are for both, so what the compiler can compute is written once, in Hype, and read in both.
   - Cost: a helper that both sides need is written twice.
-- **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are `comptime` and may name its `comptime` parameters. No `gpu fn` calls one of these.
-  - Cost: `DESIGN.md` says that a marker changes nothing of what it stands on, and has to name these five beside it.
+- **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are `comptime` and may name its value parameters. No `gpu fn` calls one of these.
+  - They join the compiler's own markers in `DESIGN.md`, in lower case as those are. `@Flat` and `@NoPerspective` are structs of the library, which the compiler finds as `@lang` items.
 - **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as of any function. So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend makes, so it is none that `comptime` code can look into.
 - **Its first parameter is the root, by value, and each after it is told by its type**: `Thread`, `Subgroup`, `Group<T, N>`, `Fixed<C>`, `Vertex`, `Pixel`. One that is not used is left out. A field of the root is read where the code names it, straight from the push constants.
 - **What a GPU cannot do is an error of the check**, at the line: a function that calls itself, a `dyn`, a closure, `async`, an effect, a `Str`, a value that has to be destroyed, `panic` and `assert`. The last two name `test_assert`.
@@ -95,7 +96,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **`precise { }` around code has each operation in it done as written**, rounded once and not fused, by a [mark on each](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_shader_float_controls2.html) that each Vulkan 1.4 takes, and by two pragmas on Metal. Two passes that have to give the same depth compute it so. A call in it is not reached: the function called says for itself.
   - Refused: a mark on a variable, as GLSL's `precise`, which works back through all that made the value.
 - **`f16`, `i8` to `i64`, `u8` to `u64` and `f32` are there, and `f64` and `usize` are errors.** A device of Vulkan now has to have `shaderFloat16`, which 1.4 leaves open and both of the measured GPUs have. No width turns into another unasked, here as everywhere in Hype, so each conversion, which [can cost what `f16` gains](https://gpuopen.com/learn/first-steps-implementing-fp16/), is seen.
-- **An index and a length are `u32`.**
+- **An index and a length are `u32`**, those of an [array of several dimensions](arrays.md) too, `weights[(row, column)]`. A `Grid` is the processor's alone, as its memory is a `Vec`.
 - **What has no result gives anything**: a division of integers by 0, a shift by the width or more, a float that does not fit the integer it is turned into. `sin`, `sqrt` and their like are as exact as the GPU has them.
 
 ### Vectors
@@ -213,4 +214,4 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
-7. **The shaders by hand go**, with `compile_shaders.py`, `ShaderForms` and `glslc` in CI. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
+7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
