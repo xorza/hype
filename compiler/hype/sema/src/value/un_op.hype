@@ -10,8 +10,7 @@ export enum UnOp {
     Neg,
     /// `!`: of a `bool`, or of every bit of an integer.
     Not,
-    /// `x.count_ones()`, `x.leading_zeros()` and `x.trailing_zeros()` of an integer with no sign,
-    /// whose type holds its own width.
+    /// `x.count_ones()`, `x.leading_zeros()` and `x.trailing_zeros()` of an integer: of the bits its type has, as a `u32`.
     CountOnes,
     LeadingZeros,
     TrailingZeros,
@@ -23,14 +22,20 @@ export enum UnOp {
 }
 
 impl UnOp {
+    /// Whether it counts bits, which a `u32` holds whatever they are of.
+    export fn is_count(self: Self) -> bool {
+        self is .CountOnes | .LeadingZeros | .TrailingZeros
+    }
+
     /// The operator on an integer of the type `ty`, as its 64 bits. `-` panics on the one
     /// number whose negative the type does not hold, the smallest.
     export fn eval_int(self: Self, ty: IntType, operand: u64) -> Result<u64, PanicKind> {
         return match self {
             .Neg => int.bits(ty, int.value(ty, operand).negated()) else { fail .Overflow },
             .Not => int.extend(ty, !operand),
-            .CountOnes => u64.from(operand.count_ones()),
-            .LeadingZeros => u64.from(operand.leading_zeros()) - (64 - ty.bits()),
+            .CountOnes => u64.from(int.extend(ty.unsigned(), operand).count_ones()),
+            .LeadingZeros =>
+                u64.from(int.extend(ty.unsigned(), operand).leading_zeros()) - (64 - ty.bits()),
             .TrailingZeros => min(u64.from(operand.trailing_zeros()), ty.bits()),
             .Sqrt | .Floor | .Ceil | .Trunc => panic("${self} takes no integer"),
         }
@@ -102,6 +107,11 @@ test "a negative past its type is a panic" fn() {
         assert(UnOp.LeadingZeros.eval_int(seven, *operand) == Ok(counts[1]))
         assert(UnOp.TrailingZeros.eval_int(seven, *operand) == Ok(counts[2]))
     }
+    // Of -4 in 7 bits, 0b111_1100.
+    let signed = int.named("i7")
+    assert(UnOp.CountOnes.eval_int(signed, minus(-4)) == Ok(5))
+    assert(UnOp.LeadingZeros.eval_int(signed, minus(-4)) == Ok(0))
+    assert(UnOp.TrailingZeros.eval_int(signed, minus(-4)) == Ok(2))
     let below = f64_bits(-2.5)
     assert(UnOp.Floor.eval_float(.F64, below) == f64_bits(-3.0))
     assert(UnOp.Ceil.eval_float(.F64, below) == f64_bits(-2.0))

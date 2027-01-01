@@ -1,5 +1,6 @@
+use core.number.Float
 use core.ops.{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign}
-use core.simd.{FloatPart, Part}
+use core.simd.Part
 use parts.{Parts, number}
 use vec3.Vec3
 
@@ -49,7 +50,7 @@ impl<T: Part + Neg> Vec2<T> {
     }
 }
 
-impl<T: FloatPart> Vec2<T> {
+impl<T: Float> Vec2<T> {
     /// Right for parts whose squares are past what `T` holds as well.
     export fn length(self: Self) -> T {
         self.norm()

@@ -1,8 +1,9 @@
-//! `f16`, IEEE 754's binary16.
+//! `f16`, IEEE 754's binary16: half the memory of an `f32`, and a tenth of a percent of a number for the step to
+//! the next, up to 65,504, and whole numbers alone from 1,024 on. It is to store numbers in, of which a program
+//! computes in `f32`: a sum of ones in `f16` ends at 2,048.
 
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}
-use simd
 
 export fn f16_bits(value: f16) -> u16 {
     let at: *f16 = &value
@@ -16,118 +17,8 @@ export fn f16_of(bits: u16) -> f16 {
     unsafe { value.read() }
 }
 
-/// Half the memory of an `f32`, and a tenth of a percent of a number for the step to the next: up to 65,504,
-/// and whole numbers alone from 1,024 on. It is to store numbers in, of which a program computes in
-/// `f32`: a sum of ones in `f16` ends at 2,048.
-@lang
-impl f16 {
-    /// Its square root, rounded once. It is no number of one below zero.
-    @intrinsic
-    export fn sqrt(self: Self) -> f16
-
-    /// The greatest whole number that is not above it.
-    @intrinsic
-    export fn floor(self: Self) -> f16
-
-    /// The least whole number that is not below it.
-    @intrinsic
-    export fn ceil(self: Self) -> f16
-
-    /// It without what is behind its point.
-    @intrinsic
-    export fn trunc(self: Self) -> f16
-
-    /// `self * by + plus`, rounded once, where the two operators round twice.
-    @intrinsic
-    export fn mul_add(self: Self, by: f16, plus: f16) -> f16
-
-    /// It without its sign.
-    export fn abs(self: Self) -> f16 {
-        f16_of(f16_bits(self) & 0x7fff)
-    }
-
-    /// The lesser of the two: a NaN where either is one, and `-0.0` is less than `0.0`, as `Simd.min` has it.
-    export fn min(self: Self, other: f16) -> f16 {
-        simd.lesser(self, other)
-    }
-
-    /// The greater of the two, as `min`.
-    export fn max(self: Self, other: f16) -> f16 {
-        simd.greater(self, other)
-    }
-
-    /// The whole number nearest to it, and of two as near the one further from zero.
-    export fn round(self: Self) -> f16 {
-        f16.from(f32.from(self).round())
-    }
-
-    /// What is left of it divided by `by`, exact, with its own sign, as `%` of an integer has: `-7.5` by `2.0` is `-1.5`. No number
-    /// of an infinity or by zero.
-    export fn remainder(self: Self, by: f16) -> f16 {
-        f16.from(f64.from(self).remainder(f64.from(by)))
-    }
-
-    /// `e` to the power of it.
-    export fn exp(self: Self) -> f16 {
-        rounded(f64.from(self).exp())
-    }
-
-    /// Its natural logarithm: `-inf` of zero, and no number below.
-    export fn ln(self: Self) -> f16 {
-        rounded(f64.from(self).ln())
-    }
-
-    /// Its logarithm in base 2, as `ln`.
-    export fn log2(self: Self) -> f16 {
-        rounded(f64.from(self).log2())
-    }
-
-    /// Its logarithm in base 10, as `ln`.
-    export fn log10(self: Self) -> f16 {
-        rounded(f64.from(self).log10())
-    }
-
-    /// It to the power of `exponent`: no number where it is below zero and `exponent` not whole.
-    export fn pow(self: Self, exponent: f16) -> f16 {
-        rounded(f64.from(self).pow(f64.from(exponent)))
-    }
-
-    /// The sine of it, in radians, as each angle here.
-    export fn sin(self: Self) -> f16 {
-        rounded(f64.from(self).sin())
-    }
-
-    export fn cos(self: Self) -> f16 {
-        rounded(f64.from(self).cos())
-    }
-
-    export fn tan(self: Self) -> f16 {
-        rounded(f64.from(self).tan())
-    }
-
-    /// The angle whose sine it is, from `-pi / 2` to `pi / 2`: no number past 1 or -1.
-    export fn asin(self: Self) -> f16 {
-        rounded(f64.from(self).asin())
-    }
-
-    /// The angle whose cosine it is, from 0 to `pi`: no number past 1 or -1.
-    export fn acos(self: Self) -> f16 {
-        rounded(f64.from(self).acos())
-    }
-
-    /// The angle whose tangent it is, from `-pi / 2` to `pi / 2`.
-    export fn atan(self: Self) -> f16 {
-        rounded(f64.from(self).atan())
-    }
-
-    /// The angle from the x axis to the point `(x, self)`, from `-pi` to `pi`.
-    export fn atan2(self: Self, x: f16) -> f16 {
-        rounded(f64.from(self).atan2(f64.from(x)))
-    }
-}
-
 /// The `f16` nearest to a function's result, and past the largest an infinity.
-fn rounded(value: f64) -> f16 {
+pub fn rounded(value: f64) -> f16 {
     f16.checked_from(value) else if value > 0.0 { 1.0 / 0.0 } else { -1.0 / 0.0 }
 }
 

@@ -11,7 +11,8 @@ use core.cmp.{max, min}
 use core.float.{f32_bits, f32_of}
 use core.half.f16_of
 use core.mem.size_of
-use core.simd.{FloatPart, IntegerPart, Mask, Part, Simd, rotated}
+use core.number.Float
+use core.simd.{IntegerPart, Mask, Part, Simd, rotated}
 use std.out.Out
 
 /// Numbers made one from another, some of them the first or the last of their type.
@@ -45,7 +46,7 @@ fn some_integers<T: IntegerPart, N: usize>(made: &mut Made) -> Array<T, N> {
     numbers
 }
 
-fn some_floats<T: FloatPart, N: usize>(made: &mut Made) -> Array<T, N> {
+fn some_floats<T: Float, N: usize>(made: &mut Made) -> Array<T, N> {
     comptime ZERO: T = T.from(0_u8)
     comptime ONE: T = T.from(1_u8)
     mut numbers = Array<T, N>.filled(ZERO)
@@ -74,7 +75,7 @@ fn is_same<T: Part>(a: T, b: T) -> bool {
 }
 
 /// Whether a float that is no NaN is below zero, or is `-0.0`.
-fn is_negative<T: FloatPart>(a: T) -> bool {
+fn is_negative<T: Float>(a: T) -> bool {
     comptime ZERO: T = T.from(0_u8)
     comptime ONE: T = T.from(1_u8)
     if a == ZERO { ONE / a < ZERO } else { a < ZERO }
@@ -196,7 +197,7 @@ fn integers_of<T: IntegerPart, N: usize>(made: &mut Made) {
     }
 }
 
-fn floats_of<T: FloatPart, N: usize>(made: &mut Made) {
+fn floats_of<T: Float, N: usize>(made: &mut Made) {
     for _ in 0..max(64 / N, 2) {
         let x = some_floats<T, N>(made)
         mut y = some_floats<T, N>(made)
@@ -236,7 +237,7 @@ fn floats_of<T: FloatPart, N: usize>(made: &mut Made) {
 }
 
 /// The lesser one, a NaN where either is one, and `-0.0` of the two zeros.
-fn least<T: FloatPart>(a: T, b: T) -> T {
+fn least<T: Float>(a: T, b: T) -> T {
     comptime _ = assert(T.is_number)
     if a != a || b != b {
         return a + b
@@ -374,7 +375,7 @@ fn integers_of_each_size<T: IntegerPart>(made: &mut Made) {
     integers_of<T, 64>(made)
 }
 
-fn floats_of_each_size<T: FloatPart>(made: &mut Made) {
+fn floats_of_each_size<T: Float>(made: &mut Made) {
     floats_of<T, 2>(made)
     floats_of<T, 4>(made)
     floats_of<T, 8>(made)

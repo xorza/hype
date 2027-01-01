@@ -3,6 +3,7 @@
 use cmp.{max, min}
 use intrinsics.copy_bytes
 use mem.size_of
+use number.{Float, Integer, Number}
 use ops.{
     Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign,
     Mul, MulAssign, Neg, Not, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
@@ -11,25 +12,14 @@ use ops.{
 /// What the parts of a `Simd` may be: the integers of 8, 16, 32 and 64 bits, `usize`, `isize` and the
 /// floats.
 @sealed
-export trait Part: Copy + Show {
+export trait Part: Number {
     /// The integer of its width that has no sign.
     type Bits: IntegerPart
 }
 
 /// A part that is an integer.
 @sealed
-export trait IntegerPart: Part +
-    Ord +
-    BitAnd<Self> +
-    BitOr<Self> +
-    BitXor<Self> +
-    Shl<Self> +
-    Shr<Self> +
-    Not { }
-
-/// A part that is a float.
-@sealed
-export trait FloatPart: Part + Neg { }
+export trait IntegerPart: Part + Integer { }
 
 impl Part for u8 {
     type Bits = u8
@@ -102,12 +92,6 @@ impl IntegerPart for i32 { }
 impl IntegerPart for i64 { }
 
 impl IntegerPart for isize { }
-
-impl FloatPart for f16 { }
-
-impl FloatPart for f32 { }
-
-impl FloatPart for f64 { }
 
 /// `N` numbers of the type `T`, each a part, the first at 0. `N` is 2, 4, 8, 16, 32 or 64.
 ///
@@ -302,7 +286,7 @@ impl<T: IntegerPart, N: usize> Simd<T, N> {
     }
 }
 
-impl<T: FloatPart, N: usize> Simd<T, N> {
+impl<T: Float, N: usize> Simd<T, N> {
     /// `self * b + c` at each place, rounded once.
     export fn mul_add(self: Self, b: Self, c: Self) -> Self {
         simd_mul_add(self, b, c)
@@ -472,7 +456,7 @@ impl<T: Part, N: usize> Mul<Simd<T, N>> for Simd<T, N> {
     }
 }
 
-impl<T: FloatPart, N: usize> Div<Simd<T, N>> for Simd<T, N> {
+impl<T: Float, N: usize> Div<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     fn div(self: Self, rhs: Self) -> Self {
@@ -566,7 +550,7 @@ impl<T: Part, N: usize> MulAssign<Simd<T, N>> for Simd<T, N> {
     }
 }
 
-impl<T: FloatPart, N: usize> DivAssign<Simd<T, N>> for Simd<T, N> {
+impl<T: Float, N: usize> DivAssign<Simd<T, N>> for Simd<T, N> {
     fn div_assign(self: &mut Self, rhs: Self) {
         *self = *self / rhs
     }

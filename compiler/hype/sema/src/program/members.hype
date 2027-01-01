@@ -5,6 +5,7 @@ use program.def.{Def, DefId}
 use program.defs.Defs
 use program.impl_block.{ImplId, Owner}
 use program.member_key.{ImplItemKey, MemberKey, OwnedName}
+use program.numbers.GROUPS
 use value.symbol.Symbol
 
 pub struct Members {
@@ -69,13 +70,21 @@ impl Members {
         self.impl_runs.insert(block, run)?
     }
 
-    /// Adds what a type's block declares. Gives the one of the same name that is there, which stays.
+    /// Adds what a type's block declares. Gives the one of the same name that is there, which stays: for
+    /// numbers, that of each group that a type is of too.
     pub fn declare(
         self: &mut Self,
         name: OwnedName,
         def: DefId,
     ) -> Result<Option<DefId>, OutOfMemory> {
-        if self.own.get(&name) is Some(first) {
+        if name.owner is .Numbers(numbers) {
+            for other in &GROUPS {
+                let named = OwnedName(owner: .Numbers(*other), name: name.name)
+                if numbers.meets(*other) && self.own.get(&named) is Some(first) {
+                    return Some(*first)
+                }
+            }
+        } else if self.own.get(&name) is Some(first) {
             return Some(*first)
         }
         self.own.insert(name, def)?
@@ -96,7 +105,13 @@ impl Members {
 
     /// What they declare under a name.
     pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
-        return self.own.get(&OwnedName(owner:, name:)).map(|own| *own)
+        if self.own.get(&OwnedName(owner:, name:)) is Some(own) {
+            return Some(*own)
+        }
+        return match owner {
+            .Numbers(.Integers | .Floats) => self.of_type(.Numbers(.All), name),
+            _ => None,
+        }
     }
 
     /// What they declare, of all types.

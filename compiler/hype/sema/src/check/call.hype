@@ -2,7 +2,7 @@
 
 use check.Checker
 use check.before_dot.{
-    function_of_effect, function_of_type, has_own_method, integer_args, may_call, own_method,
+    function_of_effect, function_of_type, has_own_method, may_call, number_args, own_method,
     type_before_dot,
 }
 use check.call_fn.call_fn
@@ -28,7 +28,7 @@ use check.reflection.{
 }
 use check.resolved.{behind_references, resolved}
 use check.traits.{
-    has_bound_method, infer_stated, may_have_method, no_method, oblige, trait_call,
+    has_bound_method, infer_stated, may_have_method, no_method, number_owner, oblige, trait_call,
     trait_candidates, trait_method,
 }
 use check.walk.Called
@@ -39,6 +39,7 @@ use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.NumberFunction
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.MemberKey
+use program.numbers.Numbers
 use program.reported.{Reported, Stopped, or_reported}
 use program.signature.Signature
 use program.traits.{is_bound_unread, is_param_refused}
@@ -261,8 +262,8 @@ fn call_on_type(
     // its bounds give.
     let number = match before {
         Ok((before: .Ty(.Builtin(ty)), ..)) => Some(ty),
-        Ok((before: .Ty(.Integer), stated: .Own(args))) =>
-            Some(OwnerRef(owner: .Integer, args:).ty(&mut checker.names.program.types)?),
+        Ok((before: .Ty(owner), stated: .Own(args))) if owner is .Numbers(_) =>
+            Some(OwnerRef(owner:, args:).ty(&mut checker.names.program.types)?),
         Ok((before: .Param(ty), ..)) => {
             let ty = checker.names.in_instance(ty)?
             let symbol = checker.names.symbol(name)?
@@ -309,7 +310,9 @@ fn call_on_type(
                 or_reported(function_of_type(checker, owner, .Own(own), base, method, node))?
             } else {
                 trait_method(checker, ty, method, node)? else
-                    if assoc.has_unread_bound(&mut checker.names, ty)? {
+                    if number_function(checker, given, method, node)? is Some(found) {
+                        found
+                    } else if assoc.has_unread_bound(&mut checker.names, ty)? {
                         Err(checker.names.assert_reported())
                     } else {
                         let of = FieldsOwner.of_ty(checker.names.program, given)
@@ -432,12 +435,14 @@ local fn type_named(
         },
     }
     let kind = match builtin {
-        .Number(.Int(ty)) => {
-            let args = integer_args(checker, ty)?
-            return (before: .Ty(.Integer), stated: args)
+        .Number(number) => {
+            let numbers = match number {
+                .Int(_) => Numbers.Integers,
+                .Float(_) => .Floats,
+            }
+            return (before: .Ty(.Numbers(numbers)), stated: number_args(checker, number)?)
         },
-        .Number(.Float(ty)) => TyKind.Float(ty),
-        .Bool => .Bool,
+        .Bool => TyKind.Bool,
         .Char => .Char,
         .StrTy => return (before: .Ty(.StrTy), stated: .Unstated),
         _ => fail .Reported(nothing_after_dot(checker, base)?),
@@ -623,7 +628,10 @@ fn method_of(
     let name = method.at
     let ty = resolved(checker, ty)?
     let OwnerRef(owner:, args:) = (OwnerRef.of(ty, &mut checker.names.program.types)? else {
-        return trait_method(checker, ty, method, node)?
+        if trait_method(checker, ty, method, node)? is Some(found) {
+            return Some(found)
+        }
+        return number_function(checker, ty, method, node)?
     })
     let of = FieldsOwner.of_ty(checker.names.program, ty)
     let symbol = checker.names.symbol(name)?
@@ -644,6 +652,22 @@ fn method_of(
             return Some(Err(checker.names.error(error)?))
         }
     }
+    return Some(or_reported(own_method(checker, owner, of, args, method, node))?)
+}
+
+/// The function `method` that the blocks of numbers give `ty`, a number or a parameter that a bound holds to one.
+fn number_function(
+    checker: &mut Checker,
+    ty: TyId,
+    method: MethodName,
+    node: NodeId,
+) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
+    let OwnerRef(owner:, args:) = (number_owner(checker, ty)? else { return None })
+    let symbol = checker.names.symbol(method.at)?
+    if checker.names.program.members.method(&checker.names.program.defs, owner, symbol) is None {
+        return None
+    }
+    let of = FieldsOwner.of_ty(checker.names.program, ty)
     return Some(or_reported(own_method(checker, owner, of, args, method, node))?)
 }
 

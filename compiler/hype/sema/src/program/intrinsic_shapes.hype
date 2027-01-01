@@ -79,7 +79,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     let found = LangTy.OptionTy(shapes.push_ty(of_mut_value)?)
     shapes.supplied(.FromAddress, module, "from_address", SAFE, Some(.Ty("T")), &address, found)?
 
-    let integers = IntrinsicPlace.Integers
+    let integers = IntrinsicPlace.Numbers(.Integers)
     let pair = [by_self, stated("other", value)]
     shapes.supplied(.WrappingAdd, integers, "wrapping_add", SAFE, None, &pair, value)?
     shapes.supplied(.WrappingSub, integers, "wrapping_sub", SAFE, None, &pair, value)?
@@ -88,7 +88,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.CountOnes, integers, "count_ones", SAFE, None, &[by_self], count)?
     shapes.supplied(.LeadingZeros, integers, "leading_zeros", SAFE, None, &[by_self], count)?
     shapes.supplied(.TrailingZeros, integers, "trailing_zeros", SAFE, None, &[by_self], count)?
-    let floats = IntrinsicPlace.Floats
+    let floats = IntrinsicPlace.Numbers(.Floats)
     shapes.supplied(.Sqrt, floats, "sqrt", SAFE, None, &[by_self], .SelfTy)?
     shapes.supplied(.Floor, floats, "floor", SAFE, None, &[by_self], .SelfTy)?
     shapes.supplied(.Ceil, floats, "ceil", SAFE, None, &[by_self], .SelfTy)?

@@ -19,7 +19,7 @@ use program.types.NO_ARGS
 use resolve.{MarkedArg, Named, types}
 use resolve.types.{array_ty, param_before_dot}
 use syntax.node.NodeId
-use syntax.number_type.IntType
+use syntax.number_type.NumberType
 use syntax.token.TokenId
 use value.symbol.Symbol
 
@@ -84,9 +84,9 @@ fn args_before_dot(
         .Adt(def) => item_args(checker, def, written, base)?,
         .Builtin(..) | .StrTy => NO_ARGS,
         .ArrayTy => array_args(checker, written, name, base)?,
-        .Integer => match written {
+        .Numbers(_) => match written {
             .Own(args) => args,
-            .Unstated | .First(..) => panic("an integer's type is its own argument"),
+            .Unstated | .First(..) => panic("a number's type is its own argument"),
         },
         .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
         .Effect(..) => if written.first() is Some(_) {
@@ -122,7 +122,7 @@ local fn constant_of(
     }
     checker.names.used(def, at)?
     let written = match named {
-        .Builtin(.Number(.Int(ty))) => integer_args(checker, ty)?,
+        .Builtin(.Number(number)) => number_args(checker, number)?,
         _ => written,
     }
     let args = or_reported(args_before_dot(checker, owner, written, name, base))? catch _ {
@@ -135,9 +135,12 @@ local fn constant_of(
     return Some(named_constant(checker, def, generics, node)?)
 }
 
-/// The argument that the type `ty` is to the block of every integer.
-local fn integer_args(checker: &mut Checker, ty: IntType) -> Result<StatedArgs, OutOfMemory> {
-    let ty = checker.names.intern(.Int(ty))?
+/// The argument that the type `number` is to the block of a group of numbers.
+local fn number_args(checker: &mut Checker, number: NumberType) -> Result<StatedArgs, OutOfMemory> {
+    let ty = checker.names.intern(match number {
+        .Int(ty) => TyKind.Int(ty),
+        .Float(ty) => .Float(ty),
+    })?
     return StatedArgs.Own(checker.names.program.types.args.intern(&[.Ty(ty)])?)
 }
 
@@ -151,9 +154,9 @@ local fn owner_named(checker: &mut Checker, named: Named) -> Result<Option<Owner
         },
         .Builtin(.ArrayTy) => return Some(.ArrayTy),
         .Builtin(.StrTy) => return Some(.StrTy),
-        .Builtin(.Number(.Int(_))) => return Some(.Integer),
-        .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
-        .Builtin(.Bool) => .Bool,
+        .Builtin(.Number(.Int(_))) => return Some(.Numbers(.Integers)),
+        .Builtin(.Number(.Float(_))) => return Some(.Numbers(.Floats)),
+        .Builtin(.Bool) => TyKind.Bool,
         .Builtin(.Char) => .Char,
         .Builtin(_) | .Module(..) | .Variant(..) => return None,
     }

@@ -12,6 +12,7 @@ use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.layouts.NO_BOUNDS
+use program.numbers.Numbers
 use program.tests.empty_program
 use program.trait_ref.{StatedBound, TraitRef}
 use program.ty.{Arg, ClosureTy, ThreadTrait, TyId}
@@ -345,7 +346,11 @@ local fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool 
 
 /// Whether the compiler gives the type `ty` the trait `item`, with every argument the type.
 pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> bool {
-    LangOperator.is_builtin(item, program.types[ty])
+    let ty = program.types[ty]
+    match Numbers.of(item) {
+        Some(numbers) => numbers.holds(ty),
+        None => LangOperator.is_builtin(item, ty),
+    }
 }
 
 /// The operator that `def`, a function of a trait, is of.

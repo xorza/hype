@@ -20,6 +20,19 @@ impl<T: Tall> T {
     fn tall(self: Self) -> T { self }
 }
 
+// A name is one of each number's: a group that shares a type with another has none of the other's.
+@lang(number)
+impl<T> T {
+    fn twice(self: Self) -> T { self }
+    fn only(self: Self) -> T { self }
+}
+
+@lang(float)
+impl<T> T {
+    fn abs(self: Self) -> T { self }
+    fn only(self: Self) -> T { self }
+}
+
 fn calls(n: i32, u: u8, a: Array<u8, 2>) {
     n.missing()
     a.len()
@@ -27,6 +40,7 @@ fn calls(n: i32, u: u8, a: Array<u8, 2>) {
     i32.max(n, n)
     n.tall()
     5.abs()
+    1.5_f32.abs().tall()
     Option.Some(n).drop()
     // The value of `Some` has no name, and is one.
     Some(value: n).drop()

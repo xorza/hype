@@ -17,6 +17,8 @@ bool associated_argument(Checker *c, const Node *n, Constant **constant);
 // Tells that the type `owner` has no constant of the name that `n` gives after its dot.
 void no_member_constant(Checker *c, const Node *n, const char *owner);
 Function *associated_item(const Checked *checked, Type type, const char *name);
+// What a block of numbers declares under `name`, of a group that some type of `numbers` is in.
+Function *number_item(const Checked *checked, Lang numbers, const char *name);
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g);
 bool member_owner(Checker *c, const Node *n, const Function *f, Type *owner);
 MemberConstant member_constant(Checker *c, const Node *n);

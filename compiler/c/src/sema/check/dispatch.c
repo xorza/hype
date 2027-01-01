@@ -2,10 +2,12 @@
 #include "inference.h"
 #include "methods.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/brought.h"
 #include "sema/resolve/checker.h"
+#include "sema/resolve/member_constant.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/resolve/variables.h"
@@ -212,11 +214,8 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
 // Whether `type` is that of a number literal, and the numbers of its kind have a method `name` of
 // their own.
 static bool some_number_has(const Checker *c, Type type, const char *name) {
-    return type.kind == UNBOUND_INT
-               ? method_named(c->checked, primitive("i32"), name) != NULL
-               : type.kind == UNBOUND_FLOAT && (method_named(c->checked, primitive("f16"), name) ||
-                                                method_named(c->checked, primitive("f32"), name) ||
-                                                method_named(c->checked, primitive("f64"), name));
+    return (type.kind == UNBOUND_INT && method_named(c->checked, primitive("i32"), name)) ||
+           (type.kind == UNBOUND_FLOAT && method_named(c->checked, primitive("f32"), name));
 }
 bool possible_method(Checker *c, Type owner, const Token *at) {
     return some_number_has(c, owner, token_text(c->syntax, at)) ||
@@ -251,6 +250,28 @@ Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const 
     *owner = resolve_type(c->arena, *owner);
     return trait_method(c, *owner, at);
 }
+Lang numbers_bounding(Checker *c, Type type) {
+    Lang least = LI_NONE;
+    if (type.kind != TYPE_PARAM) {
+        return least;
+    }
+    for (const Bound *b = bounds_of(c, type); b; b = b->next) {
+        const Lang lang = b->trait->lang;
+        const bool numbers = lang == LI_NUMBER || lang == LI_INTEGER || lang == LI_FLOAT;
+        if (numbers && (least == LI_NONE || least == LI_NUMBER)) {
+            least = lang;
+        }
+    }
+    return least;
+}
+Function *number_method(Checker *c, Type owner, const Token *at) {
+    const Lang numbers = numbers_bounding(c, owner);
+    if (numbers == LI_NONE) {
+        return NULL;
+    }
+    Function *f = number_item(c->checked, numbers, token_text(c->syntax, at));
+    return f && !f->constant && (f->numbers == numbers || f->numbers == LI_NUMBER) ? f : NULL;
+}
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = token_text(c->syntax, at);
     if (owner.kind == DYN_TYPE) {
@@ -262,7 +283,7 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     method = given_by_impl(c, owner, at);
     if (owner.kind == TYPE_PARAM) {
-        return method;
+        return method ? method : number_method(c, owner, at);
     }
     Function *own = method_named(c->checked, owner, name);
     if (!method || (own && !held(c, method->trait, owner))) {

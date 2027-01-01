@@ -67,7 +67,7 @@ src/main.hype:19:25: error: `Unknown` is not declared
 src/main.hype:20:1: error: the compiler has no marker `@other`, and one of the program's own is a struct, named with a capital
 @other impl Missing { }
 ^^^^^^
-src/main.hype:21:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+src/main.hype:21:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(number)`, `@lang(integer)` or `@lang(float)`
 @lang impl Swift for Quick { }
 ^^^^^
 src/main.hype:22:6: error: `Absent` is not declared

@@ -38,9 +38,9 @@ impl<T: Ord + Copy> T {
     fn is_bigger(self: &Self, other: T) -> bool { *self > other }
 }
 
-@lang
-impl f32 {
-    pub fn half(self: Self) -> f32 { self / 2.0 }
+@lang(float)
+impl<T: Copy> T {
+    pub fn same(self: Self) -> T { self }
 }
 
 @lang
@@ -63,7 +63,7 @@ fn methods(n: i32, r: &i32) -> bool {
     let a = i32.max(n, 3)
     let b = u7.max(5, 3)
     let c: u32 = i32.BITS + u7.BITS
-    r.is_bigger(a) && b.is_bigger(1) && c.is_bigger(2) && f32.half(1.0_f32.half()) > 0.0 && true.flip()
+    r.is_bigger(a) && b.is_bigger(1) && c.is_bigger(2) && f32.same(1.0_f32.same()) > 0.0 && true.flip()
 }
 
 fn options(flag: bool) -> Option<i32> {

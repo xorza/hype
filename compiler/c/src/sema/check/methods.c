@@ -22,7 +22,6 @@
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
 #include "sema/types/method.h"
-#include "sema/types/type.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -38,13 +37,12 @@ void enqueue_instance(Checked *checked, Function *f) {
     enqueue(checked, f);
 }
 static bool builtin_header(Type type, Generics g, ImplMark mark) {
-    if (mark == INTEGER_IMPL) {
+    if (mark.kind == NUMBERS_IMPL) {
         return type.kind == TYPE_PARAM && g.count == 1 && parameter_if_any(type) == g.params[0];
     }
     switch (type.kind) {
     case BOOLEAN:
     case CHARACTER:
-    case FLOAT:
     case STR_TYPE:
         return !g.count;
     case SLICE_TYPE:
@@ -76,7 +74,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     }
     no_impl_effects(c, block);
     const Node *ty = required(block, R_TY);
-    const bool builtin = mark != UNMARKED_IMPL;
+    const bool builtin = mark.kind != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
     c->reading_header = true;
@@ -133,7 +131,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     const Item *item = effect                 ? effect->item
                        : record_if_any(owner) ? named_record(owner)->item
                                               : NULL;
-    if (item && mark == BUILTIN_IMPL) {
+    if (item && mark.kind == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
                     "or an effect are in a block with no marker");
@@ -149,9 +147,9 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     if (builtin && !builtin_header(owner, c->generics, mark)) {
         check_error(
             c, ty,
-            "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, "
-            "`Array<T, N>`, `*T` or `*mut T`, with the type's own parameters alone, and one "
-            "marked `@lang(integer)` of its one parameter");
+            "a block marked `@lang` is of `bool`, `char`, `Str`, `[T]`, `Array<T, N>`, `*T` or "
+            "`*mut T`, with the type's own parameters alone, and one marked `@lang(number)`, "
+            "`@lang(integer)` or `@lang(float)` of its one parameter");
         return false;
     }
     if (item && c->module != item->module) {
@@ -203,10 +201,10 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                 is_free = false;
             }
         }
-        // Every integer shares one method namespace.
-        const Type lookup = mark == INTEGER_IMPL ? primitive("i32") : owner;
         const Function *old = effect ? named_method(effect->functions, name)
-                                     : associated_item(c->checked, lookup, name);
+                              : mark.kind == NUMBERS_IMPL
+                                  ? number_item(c->checked, mark.numbers, name)
+                                  : associated_item(c->checked, owner, name);
         if (!old && effect) {
             old = method_of(effect, name);
         }
@@ -222,6 +220,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                         .package = c->module->scope->package,
                         .module = c->module,
                         .owner = owner,
+                        .numbers = mark.numbers,
                         .effect_owner = effect,
                         .node = n,
                         .next_method = *head};
@@ -261,7 +260,7 @@ static bool is_intrinsic(const Syntax *s, const Node *f) {
 static void impl_items(Checker *c, const Node *block) {
     const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
     const ImplMark mark = impl_mark(c->syntax, block, &(const Node *){NULL});
-    if (mark == INVALID_IMPL) {
+    if (mark.kind == INVALID_IMPL) {
         return;
     }
     const bool resolved = methods(c, block, mark);

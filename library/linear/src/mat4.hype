@@ -1,19 +1,15 @@
+use core.number.Float
 use core.ops.Mul
-use core.simd.{FloatPart, Simd}
+use core.simd.Simd
 use vec3.Vec3
 use vec4.Vec4
 
 /// Four columns of four. A vector stands at its right, so `a * b * v` does what `b` says first, as in GLSL.
 /// It lies in memory as its sixteen numbers, column by column.
 @derive(Copy, Eq)
-export struct Mat4<T: FloatPart = f32> {
-    x: Simd<T, 4>,
-    y: Simd<T, 4>,
-    z: Simd<T, 4>,
-    w: Simd<T, 4>,
-}
+export struct Mat4<T: Float = f32> { x: Simd<T, 4>, y: Simd<T, 4>, z: Simd<T, 4>, w: Simd<T, 4> }
 
-impl<T: FloatPart> Mat4<T> {
+impl<T: Float> Mat4<T> {
     /// What changes nothing.
     export comptime ONE: Self = Self.of_columns([Vec4.X, Vec4.Y, Vec4.Z, Vec4.W])
 
@@ -95,7 +91,7 @@ impl<T: FloatPart> Mat4<T> {
 }
 
 /// As what makes it.
-impl<T: FloatPart> Show for Mat4<T> {
+impl<T: Float> Show for Mat4<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.write(
             "${Self.name}.of_columns(${[self.column(0), self.column(1), self.column(2), self.column(3)]})",
@@ -103,7 +99,7 @@ impl<T: FloatPart> Show for Mat4<T> {
     }
 }
 
-impl<T: FloatPart> Mul<Mat4<T>> for Mat4<T> {
+impl<T: Float> Mul<Mat4<T>> for Mat4<T> {
     type Output = Self
 
     fn mul(self: Self, b: Self) -> Self {
@@ -111,7 +107,7 @@ impl<T: FloatPart> Mul<Mat4<T>> for Mat4<T> {
     }
 }
 
-impl<T: FloatPart> Mul<Vec4<T>> for Mat4<T> {
+impl<T: Float> Mul<Vec4<T>> for Mat4<T> {
     type Output = Vec4<T>
 
     fn mul(self: Self, v: Vec4<T>) -> Vec4<T> {
@@ -121,7 +117,7 @@ impl<T: FloatPart> Mul<Vec4<T>> for Mat4<T> {
 
 /// The products that a determinant and an inverse are made of, as in Lengyel's Foundations of Game Engine Development:
 /// the first three parts of each column, `a` to `d`, the fourth parts, and what pairs of columns give.
-struct Products<T: FloatPart> {
+struct Products<T: Float> {
     a: Vec3<T>,
     b: Vec3<T>,
     c: Vec3<T>,
@@ -133,7 +129,7 @@ struct Products<T: FloatPart> {
     v: Vec3<T>,
 }
 
-impl<T: FloatPart> Products<T> {
+impl<T: Float> Products<T> {
     fn of(m: &Mat4<T>) -> Self {
         let x = m.column(0)
         let y = m.column(1)
@@ -159,18 +155,18 @@ impl<T: FloatPart> Products<T> {
 }
 
 /// `None` where it is no number that is divided by.
-pub fn one_over<T: FloatPart>(of: T) -> Option<T> {
+pub fn one_over<T: Float>(of: T) -> Option<T> {
     comptime ONE: T = T.from(1_u8)
     let by = ONE / of
     // An infinity and a NaN are no `by`, and neither is what an infinity gives.
     return (by - by == T.from(0_u8) && by != T.from(0_u8)).then(|| by)
 }
 
-pub fn wide<T: FloatPart>(v: Vec4<T>) -> Simd<T, 4> {
+pub fn wide<T: Float>(v: Vec4<T>) -> Simd<T, 4> {
     Simd.of([v.x, v.y, v.z, v.w])
 }
 
-pub fn narrow<T: FloatPart>(v: Simd<T, 4>) -> Vec4<T> {
+pub fn narrow<T: Float>(v: Simd<T, 4>) -> Vec4<T> {
     let parts = v.to_array()
     Vec4(x: parts[0], y: parts[1], z: parts[2], w: parts[3])
 }

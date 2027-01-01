@@ -3,7 +3,8 @@ Package(name: "corpus.generics")
 //- src/main.hype
 // A function of a type parameter, called with its argument inferred, and written.
 use core.ops.Mul
-use core.simd.{FloatPart, Simd}
+use core.number.Float
+use core.simd.Simd
 
 fn id<T>(x: T) -> T { x }
 
@@ -62,7 +63,7 @@ impl<T: Copy> Mul<Row<T>> for Row<T> {
 
 fn pair<T: Copy>(a: Row<T>, b: Row<T>) { }
 
-fn scaled<T: FloatPart>(v: Simd<T, 4>, x: T) {
+fn scaled<T: Float>(v: Simd<T, 4>, x: T) {
     let by = Simd<T, 4>.filled(x)
     let a = v * by
     let b = v * by

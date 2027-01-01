@@ -14,9 +14,10 @@ use program.def.DefId
 use program.error.FieldsOwner
 use program.error.check_error.CheckError
 use program.goal.{StatedPair, Unmet, UnmetWhy, or_unmet, self_arg}
-use program.impl_block.{ImplId, Owner}
+use program.impl_block.{ImplId, OwnerRef}
 use program.lang.LangItem
 use program.module.ModuleId
+use program.numbers.Numbers
 use program.reported.{Reported, Stopped, or_reported}
 use program.trait_ref.{NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId}
@@ -24,7 +25,6 @@ use program.types.NO_ITEMS
 use program.used_effect.{is_effect, written_generic_count}
 use resolve.traits.conformance
 use syntax.node.NodeId
-use syntax.number_type.FloatType
 use syntax.token.TokenId
 use types.bounds.{assoc_bounds, with_supertraits}
 use types.impls.{header_of, is_given}
@@ -264,18 +264,13 @@ local fn may_have_method(
 /// Whether `ty` is that of a number literal, and the numbers of its kind have a method `symbol` of their own.
 fn has_some_number(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Result<bool, OutOfMemory> {
     let .Infer(var) = checker.kind(ty) else { return false }
-    let program = &mut *checker.names.program
-    match var.kind {
-        .Any => { },
-        .Int => return program.members.method(&program.defs, .Integer, symbol) is Some(_),
-        .Float => for float in &[FloatType.F16, .F32, .F64] {
-            let owner = Owner.Builtin(program.types.intern(.Float(*float))?)
-            if program.members.method(&program.defs, owner, symbol) is Some(_) {
-                return true
-            }
-        },
+    let program = &*checker.names.program
+    let numbers = match var.kind {
+        .Any => return false,
+        .Int => Numbers.Integers,
+        .Float => .Floats,
     }
-    return false
+    return program.members.method(&program.defs, .Numbers(numbers), symbol) is Some(_)
 }
 
 /// As [`trait_method`], of a type named at `base` before the dot, which may leave arguments out: the impls
@@ -418,6 +413,32 @@ local fn is_bounded_by(
         .as_slice()
         .iter()
         .any(|held| Some(held.def) == def)
+}
+
+/// Whose blocks hold the functions of numbers that the type `ty` has: those of a number, and of a parameter that a
+/// bound holds to one, by the least group of its bounds.
+local fn number_owner(checker: &mut Checker, ty: TyId) -> Result<Option<OwnerRef>, OutOfMemory> {
+    let ty = resolved(checker, ty)?
+    let numbers = match checker.kind(ty) {
+        .Int(_) => Some(Numbers.Integers),
+        .Float(_) => Some(.Floats),
+        .Param(..) | .Assoc(..) => {
+            let bounds = bounds_on(checker, ty)?
+            let program = &mut *checker.names.program
+            mut least: Option<Numbers> = None
+            for held in with_supertraits(program, bounds.move())? {
+                let of = program.lang.item_of(held.def) else { continue }
+                let of = Numbers.of(of) else { continue }
+                if least is None | Some(.All) {
+                    least = Some(of)
+                }
+            }
+            least
+        },
+        _ => None,
+    }
+    let numbers = numbers else { return None }
+    return Some(OwnerRef.of_number(numbers, ty, &mut checker.names.program.types)?)
 }
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`

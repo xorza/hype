@@ -10,9 +10,10 @@ use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
-use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers, is_name}
+use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers}
 use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
+use program.numbers.Numbers
 use program.package.{Package, PackageId}
 use program.reflected.is_of_type
 use program.reported.{Reported, Stopped, or_reported}
@@ -623,12 +624,15 @@ impl Collector {
     }
 }
 
-/// What the `@lang` at `attribute` marks a block of a built-in type's functions with, if it does: `@lang`
-/// or `@lang(integer)`. `text` is the file's.
+/// What the `@lang` at `attribute` marks a block of a built-in type's functions with, if it does: `@lang`, or
+/// one of a group of numbers. `text` is the file's.
 fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option<ImplMark> {
     return match LangMarker.read(ast, ast.marker(text, attribute)) {
         .Bare => Some(.Lang),
-        .Named(name) if is_name(ast, text, name, "integer") => Some(.Integer),
-        .Named(..) | .Malformed => None,
+        .Named(name) => {
+            let numbers = Numbers.marked(token_text(ast.tokens(), text, ast.first_token(name)))?
+            return Some(.Numbers(numbers))
+        },
+        .Malformed => None,
     }
 }

@@ -1,4 +1,4 @@
-use core.simd.FloatPart
+use core.number.Float
 use mat3.Mat3
 use mat4.Mat4
 use parts.number
@@ -7,13 +7,13 @@ use vec3.Vec3
 
 /// Where a thing stands: first it is scaled, then it is turned, then it is put in its place.
 @derive(Copy)
-export struct Placement<T: FloatPart = f32> {
+export struct Placement<T: Float = f32> {
     export at: Vec3<T> = Vec3.ZERO,
     export turned: Quat<T> = Quat.ONE,
     export scaled: Vec3<T> = Vec3.ONE,
 }
 
-impl<T: FloatPart> Placement<T> {
+impl<T: Float> Placement<T> {
     export fn matrix(self: &Self) -> Mat4<T> {
         let turn = Mat3.of(self.turned)
         Mat4.of_columns(

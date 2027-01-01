@@ -87,6 +87,8 @@ struct Function {
     Module *module;
     const Node *node;
     Type result, owner;
+    // Of a block of a group of number types, the trait that they alone have.
+    Lang numbers;
     Generics generics;
     Function *origin;
     // Of one that is no instance: those with other arguments than its own parameters.

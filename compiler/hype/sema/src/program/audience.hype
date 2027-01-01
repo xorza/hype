@@ -44,7 +44,7 @@ pub fn audience_of_member(program: &Program, def: DefId) -> Result<Audience, Out
     let package = program.package_of(def)
     let audience = match owner {
         .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),
-        .Builtin(..) | .Integer | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
+        .Builtin(..) | .Numbers(_) | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
     }
     return with_args(program, audience, args, package)?
 }

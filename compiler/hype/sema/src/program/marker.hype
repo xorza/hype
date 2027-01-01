@@ -13,7 +13,7 @@ use syntax.tokens.token_text
 pub enum MarkerKind {
     /// `@derive(Eq, Hash)`, of one trait or more.
     Derive,
-    /// `@lang(option)`, and `@lang` or `@lang(integer)` of an `impl` block.
+    /// `@lang(option)`, and `@lang` or `@lang(integer)` and the like of an `impl` block.
     Lang,
     Prelude,
     /// `@layout(c)`.

@@ -7,6 +7,9 @@ src/main.hype:5:15: error: `@lang` marks a block of a built-in type in `hype.cor
 src/main.hype:6:24: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
 @lang(integer) impl<T> T { fn twice(self: Self) -> i32 { 1 } }
                        ^
+src/main.hype:7:22: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
+@lang(float) impl<T> T { fn twice(self: Self) -> i32 { 1 } }
+                     ^
 json/src/twice.hype:1:12: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
 @lang impl bool { export fn twice(self: Self) -> i32 { 1 } }
            ^^^^

@@ -45,7 +45,11 @@ impl i32 { fn single() { } }
 @lang(integer)
 impl<T, U> T { fn pair() { } }
 @lang(number)
+impl f32 { fn other() { } }
+@lang(digit)
 impl<T> T { fn other() { } }
+@lang
+impl f32 { fn one() { } }
 @lang
 impl (a: i32, b: i32) { fn pair() { } }
 @lang

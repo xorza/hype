@@ -685,6 +685,11 @@ static void built_ins(Arm *a) {
        "\x00\x58\x20\x0e"   // cnt v0.8b, v0.8b
        "\x00\xb8\x31\x0e"   // addv b0, v0.8b
        "\x00\x3c\x01\x0e"); // umov w0, v0.b[0]
+    built_in(a, LEADING_ZEROS, "i7");
+    IS(a->code.out,
+       "\x00\x18\x40\xd3"   // ubfx x0, x0, #0, #7
+       "\x00\x10\xc0\xda"   // clz x0, x0
+       "\x00\xe4\x00\xd1"); // sub x0, x0, #57
     built_in(a, LEADING_ZEROS, "u7");
     IS(a->code.out,
        "\x00\x10\xc0\xda"   // clz x0, x0

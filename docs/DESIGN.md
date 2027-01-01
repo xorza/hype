@@ -1421,7 +1421,7 @@ As in Rust, without the complex parts. Included are methods, default implementat
   - Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
 - **No two impls of one trait fit one type, by their headers and their bounds**: `impl<T: Tame> Loud for T` and `impl Loud for Lion` stand side by side where `Lion` is not `Tame`, and a `Lion` has the second. So a trait can be given to every type of a kind and by hand to others, in any package.
   - A bound tells two apart only where no package but these can come to meet it, as [Rust](https://rustc-dev-guide.rust-lang.org/coherence.html) has it. Where another one can, by an impl of `Tame` for `Lion` in the package of `Tame`, the two are an error that says so, or a new version of a dependency would break the program.
-  - A trait marked `@sealed` is given to types by its own package alone, so a bound by it tells apart whatever it has given it to. `Part` of `core`, what a `Simd` is of, is one: a type of a program is no part, and an impl that says so is an error where it is written.
+  - A trait marked `@sealed` is given to types by its own package alone, so a bound by it tells apart whatever it has given it to. `Part` of `core`, what a `Simd` is of, is one, as are the [traits of the numbers](#numbers): a type of a program is no part, and an impl that says so is an error where it is written.
   - What a bound states of an associated type tells none apart: `Iterator<Item = i32>` and `Iterator<Item = u8>` are one bound here.
   - Refused: the headers alone, by which one impl for every type is the last of its trait; the more special of two that do overlap, as Rust's [unstable](https://rust-lang.github.io/rfcs/1210-impl-specialization.html) specialization, where what a generic function calls depends on what it does not see.
 - **The header of an `impl` names no associated type, and neither does a bound**: `impl<I: Iterator> Holds<I.Item> for Held<I>` and `fn put<I: Iterator, T: Put<I.Item>>` are errors, as the bounds that give one are read after them. An argument left out there is written where its default is one: `Peek<I>`, of a `struct Peek<I: Iterator, V = I.Item>`.
@@ -1528,6 +1528,14 @@ let d = i32.checked_from(2.9)   // Some(2)
 
 **Types**
 
+- **Three traits stand for any number: `Number`, `Integer` and `Float` of `core.number`**, which the language gives to these types and no other may have. By one a function takes each of them, and has in its body what all of them do: the operators, `T.parse`, and the functions of an integer or a float, as `x.pow(2)` or `x.sqrt()`.
+
+  ```
+  fn norm<T: Float>(x: T, y: T) -> T { x.mul_add(x, y * y).sqrt() }
+  ```
+
+  - `a < b` of such a parameter is the type's own comparison, for a float too, which has no `Ord`.
+  - Refused: a trait that declares `sqrt` and the rest, as [`num`](https://docs.rs/num-traits) does for Rust, by which each file that calls one needs its `use`.
 - **An integer has any width from 1 to 64 bits**: `i1` to `i64` and `u1` to `u64`, beside `isize` and `usize`. Floats are `f16`, `f32` and `f64`. A value is stored in 1, 2, 4 or 8 bytes. `i` or `u` before a number from 1 to 64 names a type and nothing else, so a program cannot declare `u2`.
   - Refused: widths past 64, arithmetic on several words in the interpreter and every backend; 8, 16, 32 and 64 alone, as Rust, Go and Swift, by which a type does not tell its range.
 - **`f16` is IEEE 754's binary16, a number like the others**: half the memory of an `f32`, for weights of a model, vertices, colors and samples. A program stores in it and computes in `f32`, `f32.from(x)`, as its [documentation](../library/core/src/half.hype) says: the largest is 65,504, and ones added up in `f16` stop at 2,048.

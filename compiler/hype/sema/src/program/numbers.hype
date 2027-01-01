@@ -1,0 +1,62 @@
+//! The number types as groups, each named by a trait of the library that they alone have.
+
+use program.lang.LangItem
+use program.ty.TyKind
+
+/// A group of the number types, whose functions stand in blocks marked by its trait's `@lang` name.
+@derive(Copy, Eq, Hash)
+export enum Numbers { All, Integers, Floats }
+
+pub comptime GROUPS: Array<Numbers, 3> = [.All, .Integers, .Floats]
+
+impl Numbers {
+    /// The group whose trait is `item`.
+    pub fn of(item: LangItem) -> Option<Self> {
+        return match item {
+            .Number => Some(.All),
+            .Integer => Some(.Integers),
+            .Float => Some(.Floats),
+            _ => None,
+        }
+    }
+
+    /// The group whose blocks are marked `@lang(name)`.
+    pub fn marked(name: &Str) -> Option<Self> {
+        return match name {
+            "number" => Some(.All),
+            "integer" => Some(.Integers),
+            "float" => Some(.Floats),
+            _ => None,
+        }
+    }
+
+    pub fn holds(self: Self, ty: TyKind) -> bool {
+        match self {
+            .All => ty is .Int(..) | .Float(..),
+            .Integers => ty is .Int(..),
+            .Floats => ty is .Float(..),
+        }
+    }
+
+    /// Whether each type of `other` is one of the group.
+    pub fn includes(self: Self, other: Self) -> bool {
+        self == .All || self == other
+    }
+
+    /// Whether some type is one of both.
+    pub fn meets(self: Self, other: Self) -> bool {
+        self.includes(other) || other.includes(self)
+    }
+}
+
+test "two groups meet where a type is in both" fn() {
+    let held = [[true, true, true], [true, true, false], [true, false, true]]
+    for one in 0..3_usize {
+        for other in 0..3_usize {
+            assert(GROUPS[one].meets(GROUPS[other]) == held[one][other])
+        }
+    }
+    assert(Numbers.All.includes(.Floats))
+    assert(!Numbers.Floats.includes(.All))
+    assert(!Numbers.Floats.includes(.Integers))
+}

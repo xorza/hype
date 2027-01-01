@@ -60,9 +60,10 @@ pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             _, _ if resolver.program.sources.core !=
                     Some(resolver.program.sources.modules[module].package) =>
                 Err(resolver.error(.Lang(.LangImplElsewhere(at)))?),
-            .Integer, .Param(..) => or_reported(whole_target(resolver, .Integer, &[.Ty(ty)], at))?,
+            .Numbers(numbers), .Param(..) =>
+                or_reported(whole_target(resolver, .Numbers(numbers), &[.Ty(ty)], at))?,
             // A block's parameters would be the type's, and these have none.
-            .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
+            .Lang, .Bool | .Char => if !scope.is_empty() {
                 Err(resolver.error(.Lang(.LangImplForm(at)))?)
             } else {
                 Ok(OwnerRef(owner: .Builtin(ty), args: NO_ARGS))
@@ -77,9 +78,10 @@ pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
                 or_reported(whole_target(resolver, .ArrayTy, &[.Ty(elem), .Value(len)], at))?,
             .Lang, .Ptr(mutability:, pointee:) =>
                 or_reported(whole_target(resolver, .Ptr(mutability), &[.Ty(pointee)], at))?,
-            .Integer, _ => Err(resolver.error(.Lang(.LangImplForm(at)))?),
+            .Numbers(_), _ => Err(resolver.error(.Lang(.LangImplForm(at)))?),
             .Lang,
             .Int(..) |
+            .Float(..) |
             .Unit |
             .NeverTy |
             .Ref(..) |

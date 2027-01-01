@@ -494,6 +494,29 @@ test "what `core` has is offered with its line" fn(heap: Heap) {
         let completion = completed(heap, *text)? else { panic("a place") }
         assert(listed(heap, &completion)?.as_str() == *expected)
     }
+    // What its bound says that a number has, and nothing of another kind of number.
+    for (text:, has:, lacks:) in &[
+        (
+            text: "// core\nuse core.number.Float\nfn f<T: Float>(x: T) { x.| }\n",
+            has: "'sqrt()",
+            lacks: "'count_ones(",
+        ),
+        (
+            text: "// core\nuse core.number.Float\nfn f<T: Float>(x: T) { T.| }\n",
+            has: "'sqrt(|)",
+            lacks: "'count_ones(",
+        ),
+        (
+            text: "// core\nuse core.number.Integer\nfn f<T: Integer>(x: T) { x.| }\n",
+            has: "'count_ones()",
+            lacks: "'sqrt(",
+        ),
+    ] {
+        let completion = completed(heap, *text)? else { panic("a place") }
+        let listed = listed(heap, &completion)?
+        assert(listed.as_str().contains(*has))
+        assert(!listed.as_str().contains(*lacks))
+    }
     let seen = completed(heap, "// core\nstruct Vec { }\nfn f() { V| }\n")? else {
         panic("a place")
     }

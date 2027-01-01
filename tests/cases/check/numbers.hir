@@ -1,3 +1,6 @@
+main.T.same(self: T) -> T
+  Block: T
+    value: Binding self: T
 main.conversions(n: i32, x: f64, big: u64) -> ()
   Block: ()
     Let byte: u8
@@ -38,7 +41,8 @@ main.counts(a: u7, b: i32, r: &usize) -> u32
       Add: u32
         Add: u32
           Call T.count_ones<u7>: u32
-            Binding a: u7
+            Call T.same<u7>: u7
+              Binding a: u7
           Call T.leading_zeros<i32>: u32
             Binding b: i32
         Call T.trailing_zeros<usize>: u32
@@ -49,15 +53,16 @@ main.counts(a: u7, b: i32, r: &usize) -> u32
 main.floats(x: f64, r: &f32) -> f64
   Block: f64
     Let root: f32
-      Call f32.floor: f32
-        Call f32.sqrt: f32
-          Deref: f32
-            Binding r: &f32
-    value: Call f64.mul_add: f64
+      Call T.same<f32>: f32
+        Call T.floor<f32>: f32
+          Call T.sqrt<f32>: f32
+            Deref: f32
+              Binding r: &f32
+    value: Call T.mul_add<f64>: f64
       Binding x: f64
-      Call f64.ceil: f64
+      Call T.ceil<f64>: f64
         Binding x: f64
-      Call f64.trunc: f64
+      Call T.trunc<f64>: f64
         Literal 1.5: f64
 main.wrapping(a: u8, r: &i32) -> i32
   Block: i32

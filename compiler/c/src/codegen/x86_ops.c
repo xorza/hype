@@ -313,6 +313,13 @@ static void convert(X86 *e, const Instruction *i) {
         checked_width(e, i, to);
     }
 }
+// Leaves the bits that an integer of the type `type` has, with zeros above.
+static void without_sign(Buffer *out, Type type) {
+    if (type.kind == SIGNED) {
+        type.kind = UNSIGNED;
+        x86_normalize(out, type);
+    }
+}
 void x86_intrinsic(X86 *e, const Instruction *i) {
     Buffer *out = e->code.out;
     const Builtin op = i->data.builtin.op;
@@ -352,9 +359,11 @@ void x86_intrinsic(X86 *e, const Instruction *i) {
         x86_normalize(out, type);
         return;
     case COUNT_ONES:
+        without_sign(out, type);
         BYTES(out, "\xf3\x48\x0f\xb8\xc0");
         return;
     case LEADING_ZEROS:
+        without_sign(out, type);
         BYTES(out, "\xf3\x48\x0f\xbd\xc0\x83\xe8");
         little(out, 64 - type.bits, 1);
         return;

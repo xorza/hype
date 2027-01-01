@@ -656,6 +656,11 @@ static void built_ins(X86 *e) {
     built_in(e, COUNT_ONES, "u64");
     IS(e->code.out,
        "\xf3\x48\x0f\xb8\xc0"); // popcnt rax, rax
+    built_in(e, COUNT_ONES, "i7");
+    IS(e->code.out,
+       "\x48\xc1\xe0\x39"       // shl rax, 57
+       "\x48\xc1\xe8\x39"       // shr rax, 57
+       "\xf3\x48\x0f\xb8\xc0"); // popcnt rax, rax
     built_in(e, LEADING_ZEROS, "u7");
     IS(e->code.out,
        "\xf3\x48\x0f\xbd\xc0" // lzcnt rax, rax

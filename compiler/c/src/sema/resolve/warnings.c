@@ -129,7 +129,7 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
         if (wrong) {
             malformed_lang(s, wrong);
         }
-        if (mark == INVALID_IMPL) {
+        if (mark.kind == INVALID_IMPL) {
             return;
         }
     }

@@ -1,19 +1,20 @@
+use core.number.Float
 use core.ops.Mul
-use core.simd.{FloatPart, Simd}
+use core.simd.Simd
 use mat4.{narrow, one_over, wide}
 use quat.Quat
 use vec3.Vec3
 
 /// Three columns of three, as a turn or a stretch about the origin.
 @derive(Copy)
-export struct Mat3<T: FloatPart = f32> {
+export struct Mat3<T: Float = f32> {
     // Each with a fourth part of 0.
     x: Simd<T, 4>,
     y: Simd<T, 4>,
     z: Simd<T, 4>,
 }
 
-impl<T: FloatPart> Mat3<T> {
+impl<T: Float> Mat3<T> {
     /// What changes nothing.
     export comptime ONE: Self = Self.of_columns([Vec3.X, Vec3.Y, Vec3.Z])
 
@@ -74,7 +75,7 @@ impl<T: FloatPart> Mat3<T> {
 }
 
 /// By the parts that there are.
-impl<T: FloatPart + Eq> Eq for Mat3<T> {
+impl<T: Float + Eq> Eq for Mat3<T> {
     fn eq(self: &Self, b: &Self) -> bool {
         self.column(0) == b.column(0) &&
             self.column(1) == b.column(1) &&
@@ -83,13 +84,13 @@ impl<T: FloatPart + Eq> Eq for Mat3<T> {
 }
 
 /// As what makes it.
-impl<T: FloatPart> Show for Mat3<T> {
+impl<T: Float> Show for Mat3<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.write("${Self.name}.of_columns(${[self.column(0), self.column(1), self.column(2)]})")
     }
 }
 
-impl<T: FloatPart> Mul<Mat3<T>> for Mat3<T> {
+impl<T: Float> Mul<Mat3<T>> for Mat3<T> {
     type Output = Self
 
     fn mul(self: Self, b: Self) -> Self {
@@ -97,7 +98,7 @@ impl<T: FloatPart> Mul<Mat3<T>> for Mat3<T> {
     }
 }
 
-impl<T: FloatPart> Mul<Vec3<T>> for Mat3<T> {
+impl<T: Float> Mul<Vec3<T>> for Mat3<T> {
     type Output = Vec3<T>
 
     fn mul(self: Self, v: Vec3<T>) -> Vec3<T> {
@@ -105,7 +106,7 @@ impl<T: FloatPart> Mul<Vec3<T>> for Mat3<T> {
     }
 }
 
-fn padded<T: FloatPart>(v: Vec3<T>) -> Simd<T, 4> {
+fn padded<T: Float>(v: Vec3<T>) -> Simd<T, 4> {
     comptime ZERO: T = T.from(0_u8)
     wide(v.with_w(ZERO))
 }

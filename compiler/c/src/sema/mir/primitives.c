@@ -243,34 +243,6 @@ static Operand embedded(Lowering *l, const Expr *call) {
                      .kind = TEXT_OPERAND,
                      .source.text = &asset->bytes};
 }
-// `value`, an integer, with the lowest bits that `type` holds.
-static Instruction wrapped(const Expr *at, Type type, Operand *value) {
-    return (Instruction){
-        .kind = INTRINSIC, .at = at, .type = type, .args = value, .data.builtin = {.op = WRAPPING}};
-}
-// A count of the bits of `value`, as a `u32`: of its bits as a number with no sign, in whose type
-// each count is, as a type of `n` bits holds `n`.
-static Instruction bit_count(Lowering *l, const Expr *at, Builtin op, Operand *value) {
-    Type type = value->type;
-    if (type.kind == SIGNED) {
-        type = primitive(COMBINE(l->b.storage, "u", type.name + 1));
-        Instruction bits = wrapped(at, type, NEW(l->b.storage, Operand, 1));
-        bits.args[0] = *value;
-        *value = (Operand){.type = type, .slot = local(l, type, NULL)};
-        bits.dest = value->slot;
-        emit(&l->b, bits);
-    }
-    Instruction count = {
-        .kind = INTRINSIC, .at = at, .type = type, .args = value, .data.builtin = {.op = op}};
-    if (type.bits == 32) {
-        return count;
-    }
-    Operand *counted = NEW(l->b.storage, Operand, 1);
-    *counted = (Operand){.type = type, .slot = local(l, type, NULL)};
-    count.dest = counted->slot;
-    emit(&l->b, count);
-    return wrapped(at, at->type, counted);
-}
 bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
     const Intrinsic op = f->intrinsic;
@@ -291,9 +263,6 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
     case ONES_OF:
     case ZEROS_BEFORE:
     case ZEROS_AFTER:
-        i = bit_count(l, expr, operators[op], args);
-        i.dest = dest;
-        break;
     case ADD_WRAPPING:
     case SUB_WRAPPING:
     case MUL_WRAPPING:

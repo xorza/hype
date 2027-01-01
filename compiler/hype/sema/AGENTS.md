@@ -20,8 +20,8 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   - A place that is no copy is taken apart by its `?` all the same, unless it is written `.move()?`, as a `?` of it says nothing of a move.
 - **The body of a test gives a status**, a `u8` that no source writes: 0 at its end and at a `return`, and 1 where an error leaves it, once `test_failed` told of it. So what the test holds ends as in any function.
   - Refused: a `test_failed` that ends the process, as `panic` does, by which a test that fails leaves its folder behind.
-- **What of a number is written in Hype is one block of `core`, `@lang(integer) impl<T: …> T`**, for every integer, and a block of each float type, so such a function needs no change of a compiler. What a processor does with one, `wrapping_add` or `sqrt`, is an `@intrinsic` there, so it has a signature and a doc comment as the rest.
-  - Refused: a trait for integers, which each file would bring in by `use`, as [`num`](https://docs.rs/num-traits) has it in Rust.
+- **What of a number is written in Hype is in blocks of `core` for a group of them**, `@lang(number)`, `@lang(integer)` or `@lang(float) impl<T: …> T`, so such a function needs no change of a compiler. A parameter that is bounded by the trait of a group has the functions of its blocks. What a processor does with one, `wrapping_add` or `sqrt`, is an `@intrinsic` there, so it has a signature and a doc comment as the rest.
+  - A body of every float parts them by `comptime if T.name`.
 - **What needs a type that nothing states yet is an error where it asks**: whether a value is copied, whether it is must-close, how a closure is given what it captured. Every name has its type where it is declared, so one statement alone can leave a type open.
   - A name of no known type keeps its variable open to the body's end, so its error shows what a later line would have made of it. What is made of that name says nothing more.
   - Two types stay to be compared at the body's end where an associated type stands in one, as `T.Out == u8` before `T` is known: neither answers for the other until then.

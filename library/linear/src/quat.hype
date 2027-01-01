@@ -1,18 +1,18 @@
+use core.number.Float
 use core.ops.Mul
-use core.simd.FloatPart
 use parts.{Parts, is_above, number}
 use vec3.Vec3
 
 /// A turn in space, as a unit quaternion: what is made here has a length of 1, and what else a program puts in
 /// one is made so by `normalized`.
 @derive(Copy, Eq, Show)
-export struct Quat<T: FloatPart = f32> { export x: T, export y: T, export z: T, export w: T }
+export struct Quat<T: Float = f32> { export x: T, export y: T, export z: T, export w: T }
 
-impl<T: FloatPart> Parts for Quat<T> {
+impl<T: Float> Parts for Quat<T> {
     type Number = T
 }
 
-impl<T: FloatPart> Quat<T> {
+impl<T: Float> Quat<T> {
     /// No turn.
     export comptime ONE: Self = Quat(x: number(0), y: number(0), z: number(0), w: number(1))
 
@@ -83,7 +83,7 @@ impl<T: FloatPart> Quat<T> {
 }
 
 /// A direction at right angles to `v`, which has one.
-fn beside<T: FloatPart>(v: Vec3<T>) -> Option<Vec3<T>> {
+fn beside<T: Float>(v: Vec3<T>) -> Option<Vec3<T>> {
     // By the axis that `v` is the furthest from, so the product is not small.
     let size = v.abs()
     let axis = if !is_above(size.x, size.y) && !is_above(size.x, size.z) {
@@ -97,7 +97,7 @@ fn beside<T: FloatPart>(v: Vec3<T>) -> Option<Vec3<T>> {
 }
 
 /// `a * b` turns by `b` first and by `a` then, as a product of matrices does.
-impl<T: FloatPart> Mul<Quat<T>> for Quat<T> {
+impl<T: Float> Mul<Quat<T>> for Quat<T> {
     type Output = Self
 
     fn mul(self: Self, b: Self) -> Self {

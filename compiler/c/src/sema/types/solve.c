@@ -62,7 +62,12 @@ bool provided(Lang lang, Type type) {
     case LI_SHOW:
         return number || type.kind == BOOLEAN || type.kind == CHARACTER;
     case LI_PARSE:
+    case LI_NUMBER:
         return number;
+    case LI_INTEGER:
+        return integer;
+    case LI_FLOAT:
+        return type.kind == FLOAT;
     case LI_HASH:
         return integer || type.kind == BOOLEAN || type.kind == CHARACTER;
     default:

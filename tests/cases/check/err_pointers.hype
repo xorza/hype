@@ -189,8 +189,8 @@ impl<T> T {
     fn sqrt(self: Self) -> T
 }
 
-@lang
-impl f32 {
+@lang(float)
+impl<T> T {
     @intrinsic
     fn sqrt(self: Self) -> f64
 

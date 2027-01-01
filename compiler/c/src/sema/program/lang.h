@@ -97,6 +97,9 @@ typedef enum {
     LI_PARSE_NUMBER,
     LI_HASH,
     LI_HASH_NUMBER,
+    LI_NUMBER,
+    LI_INTEGER,
+    LI_FLOAT,
     LI_SIMD,
     LI_COUNT
 } Lang;
@@ -107,7 +110,12 @@ typedef struct {
     const char *name;
 } Operator;
 
-typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL, INVALID_IMPL } ImplMark;
+// What an `impl` block of functions is marked with. One of a group of number types names the trait
+// that they alone have.
+typedef struct {
+    enum { UNMARKED_IMPL, BUILTIN_IMPL, NUMBERS_IMPL, INVALID_IMPL } kind;
+    Lang numbers;
+} ImplMark;
 
 const char *os_variant(Os os);
 const char *arch_variant(Arch arch);

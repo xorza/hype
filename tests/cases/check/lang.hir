@@ -66,6 +66,9 @@ main.T.max(a: T, b: T) -> T
         value: Binding a: T
       else: Block: T
         value: Binding b: T
+main.T.same(self: T) -> T
+  Block: T
+    value: Binding self: T
 main.arrays(a: Array<u8, 3>, r: &Array<bool, 0>) -> usize
   Block: usize
     Let first: &u8
@@ -82,11 +85,6 @@ main.bool.flip(self: bool) -> bool
   Block: bool
     value: Not: bool
       Binding self: bool
-main.f32.half(self: f32) -> f32
-  Block: f32
-    value: Div: f32
-      Binding self: f32
-      Literal 2.0: f32
 main.methods(n: i32, r: &i32) -> bool
   Block: bool
     Let a: i32
@@ -117,8 +115,8 @@ main.methods(n: i32, r: &i32) -> bool
               Binding c: u32
             Literal 2: u32
         Gt: bool
-          Call f32.half: f32
-            Call f32.half: f32
+          Call T.same<f32>: f32
+            Call T.same<f32>: f32
               Literal 1.0: f32
           Literal 0.0: f32
       Call bool.flip: bool

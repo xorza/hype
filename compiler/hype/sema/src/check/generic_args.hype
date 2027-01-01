@@ -86,7 +86,7 @@ local fn method_args(
             // A pointer points to a value of any type.
             .Ptr(..) => Marks(closing: .MustClose, sizing: .Unsized),
             // The values of an array and a slice are of a type with neither mark.
-            .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
+            .Builtin(..) | .Numbers(_) | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
         let of_impl = checker.names.program.defs.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.types.args[owner_args][nth] {

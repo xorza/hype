@@ -1,4 +1,5 @@
 #include "operator.h"
+#include "dispatch.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -32,6 +33,12 @@ static bool takes(Tag op, Type type) {
            ((compare || arithmetic) && (type.kind == FLOAT || type.kind == UNBOUND_FLOAT)) ||
            ((op == V_EQ || op == V_NE) && type.kind == BOOLEAN);
 }
+// Whether `op` is a comparison of an order, and `type` a parameter that a bound holds to a number:
+// each has the comparison of its own, a float too, which has no `Ord`.
+static bool ordered_number(Checker *c, Tag op, Type type) {
+    return op >= V_EQ && op <= V_GE && op != V_EQ && op != V_NE &&
+           numbers_bounding(c, type) != LI_NONE;
+}
 // What the place of an operator's value, `want`, states of its first operand: where that is a type
 // of the program, the operator is a trait's, which may take another.
 static Type of_operand(Checker *c, Type want) {
@@ -53,7 +60,7 @@ Expr *binary_expr(Checker *c, const Node *n, Expect expect) {
     const Expect operand =
         compare || logic || assign ? expects(expected, PLACE) : of_part(expect, expected, PLACE);
     Expr *lhs = infer_expression(c, left, operand);
-    if (overloaded && !builtin_operand(lhs->type)) {
+    if (overloaded && !builtin_operand(lhs->type) && !ordered_number(c, op, lhs->type)) {
         return binary_trait(c, n, lhs);
     }
     // The operand beside it states a number's type.
@@ -88,7 +95,7 @@ Expr *binary_expr(Checker *c, const Node *n, Expect expect) {
     rhs = hold_to(c, right, rhs, beside);
     lhs->next = rhs;
     Type type = !assign && lhs->type.kind == NEVER ? rhs->type : lhs->type;
-    if (!logic && !assign && !takes(op, type)) {
+    if (!logic && !assign && !takes(op, type) && !ordered_number(c, op, type)) {
         wrong_operand(c, left, type);
         type = unknown_type();
     }

@@ -1,0 +1,52 @@
+//- package.hon
+Package(
+    name: "corpus.err_number_bounds",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// What a bound on a group of numbers gives a parameter, and what it does not.
+use core.number.{Float, Integer, Number}
+
+struct Meters { value: f64 }
+
+impl Number for Meters { }
+impl Float for Meters { }
+impl Integer for bool { }
+
+fn any<T: Number>(x: T, y: T) -> T {
+    (x < y).drop()
+    x.pow(2).drop()
+    x.sqrt().drop()
+    T.parse("1").drop()
+    x % y
+}
+
+fn whole<T: Integer>(x: T) -> T {
+    x.sqrt().drop()
+    T.ln(x).drop()
+    (x < 1_u8).drop()
+    -x
+}
+
+fn real<T: Float>(x: T) -> T {
+    x.leading_zeros().drop()
+    x.cmp(&x).drop()
+    x.pow(1.0_f64).drop()
+    x.sqrt()
+}
+
+fn unbounded<T: Copy>(x: T, y: T) -> bool { x < y }
+
+fn main() {
+    any(true, false).drop()
+    whole(1.5_f32).drop()
+    real(1_i32).drop()
+    real('a').drop()
+    unbounded(1_u8, 2).drop()
+}
+
+// The type beside a `Never` is what is compared.
+fn before<T: Number>(x: Never, y: T) -> bool { x < y }
+fn after<T: Number>(x: T, y: Never) -> bool { x < y }
+fn added<T: Number>(x: Never, y: T) -> T { x + y }
+fn beside<T>(x: Never, y: T) -> bool { x < y }

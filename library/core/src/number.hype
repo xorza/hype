@@ -5,7 +5,11 @@ use float
 use half.f16_of
 use intrinsics.copy_bytes
 use mem.size_of
-use ops.{Mul, Neg}
+use ops.{
+    Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign,
+    Mul, MulAssign, Neg, Not, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
+}
+use simd.Part
 
 /// A value read from the whole of a text. Every number has it, given by the language.
 ///
@@ -41,8 +45,51 @@ impl Show for ParseError {
     }
 }
 
+/// What every number type is, and no other: `fn mean<T: Float>(values: &[T]) -> T` takes each float. A number has it from
+/// the language, with no `impl`. Two of one type are also compared by `<` and the three like it, a float among them,
+/// which has no `Ord`.
+@lang(number)
+@sealed
+export trait Number: Copy +
+    Eq +
+    Show +
+    Parse<Error = ParseError> +
+    Add<Self, Output = Self> +
+    Sub<Self, Output = Self> +
+    Mul<Self, Output = Self> +
+    Div<Self, Output = Self> +
+    AddAssign<Self> +
+    SubAssign<Self> +
+    MulAssign<Self> +
+    DivAssign<Self> { }
+
+/// What every integer type is, signed or not, and no other.
 @lang(integer)
-impl<T: Copy + Mul<T> + Ord> T {
+@sealed
+export trait Integer: Number +
+    Ord +
+    Hash +
+    Rem<Self, Output = Self> +
+    BitAnd<Self, Output = Self> +
+    BitOr<Self, Output = Self> +
+    BitXor<Self, Output = Self> +
+    Shl<Self, Output = Self> +
+    Shr<Self, Output = Self> +
+    Not<Output = Self> +
+    RemAssign<Self> +
+    BitAndAssign<Self> +
+    BitOrAssign<Self> +
+    BitXorAssign<Self> +
+    ShlAssign<Self> +
+    ShrAssign<Self> { }
+
+/// What `f16`, `f32` and `f64` are, and no other type. A vector holds each.
+@lang(float)
+@sealed
+export trait Float: Part + Neg<Output = Self> { }
+
+@lang(integer)
+impl<T: Integer> T {
     /// It multiplied by itself, `exponent` of it in all: 1 where that is 0. One that does not fit
     /// is a panic, as of `*`.
     export fn pow(self: Self, exponent: u32) -> T {
@@ -74,7 +121,7 @@ impl<T: Copy + Mul<T> + Ord> T {
 }
 
 @lang(integer)
-impl<T: Copy + Neg + Ord> T {
+impl<T: Integer + Neg<Output = T>> T {
     /// It without its sign. The smallest number of a type has none of its size, and is a panic, as
     /// of `-`.
     export fn abs(self: Self) -> T {
@@ -84,7 +131,7 @@ impl<T: Copy + Neg + Ord> T {
 }
 
 @lang(integer)
-impl<T: Copy> T {
+impl<T: Integer> T {
     /// Its sum with `other`, of which a number that does not fit keeps the lowest bits of its type.
     @intrinsic
     export fn wrapping_add(self: Self, other: T) -> T
@@ -119,7 +166,7 @@ impl<T: Copy> T {
 
 /// A number as the bytes of a format, of a type of 8 bits, 16, 24 and so on.
 @lang(integer)
-impl<T: Copy> T {
+impl<T: Integer> T {
     /// The number whose bytes `bytes` starts with, the lowest first. Fewer than it has are a panic, as
     /// of an index.
     export fn from_le(bytes: &[u8]) -> T {

@@ -25,22 +25,23 @@ impl<T: Copy> T {
     fn trailing_zeros(self: Self) -> u32
 }
 
-@lang
-impl f32 {
+@lang(float)
+impl<T: Copy> T {
     @intrinsic
-    fn sqrt(self: Self) -> f32
+    fn sqrt(self: Self) -> T
     @intrinsic
-    fn floor(self: Self) -> f32
+    fn floor(self: Self) -> T
+    @intrinsic
+    fn ceil(self: Self) -> T
+    @intrinsic
+    fn trunc(self: Self) -> T
+    @intrinsic
+    fn mul_add(self: Self, by: T, plus: T) -> T
 }
 
-@lang
-impl f64 {
-    @intrinsic
-    fn ceil(self: Self) -> f64
-    @intrinsic
-    fn trunc(self: Self) -> f64
-    @intrinsic
-    fn mul_add(self: Self, by: f64, plus: f64) -> f64
+@lang(number)
+impl<T: Copy> T {
+    fn same(self: Self) -> T { self }
 }
 
 fn conversions(n: i32, x: f64, big: u64) {
@@ -55,11 +56,11 @@ fn conversions(n: i32, x: f64, big: u64) {
 }
 
 fn counts(a: u7, b: i32, r: &usize) -> u32 {
-    a.count_ones() + b.leading_zeros() + r.trailing_zeros() + 1_u32.count_ones()
+    a.same().count_ones() + b.leading_zeros() + r.trailing_zeros() + 1_u32.count_ones()
 }
 
 fn floats(x: f64, r: &f32) -> f64 {
-    let root = r.sqrt().floor()
+    let root = r.sqrt().floor().same()
     x.mul_add(x.ceil(), 1.5_f64.trunc())
 }
 

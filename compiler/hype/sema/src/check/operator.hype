@@ -10,6 +10,7 @@ use check.overload.{
 use check.place.{changeable, deref, place, reference}
 use check.resolved.resolved
 use check.statement.condition_alone
+use check.traits.number_owner
 use hir.{Expr, ExprId, LogicOp}
 use program.lang.LangItem
 use program.lang_operator.LangOperator
@@ -152,7 +153,7 @@ local fn binary(
             let item = item_of(.Binary(op))
             let left_ty = known_for(checker, checker.body.hir.tys[left], item, lhs)?
             // A trait's operator gives a type of its own, which the place states nothing of.
-            if !is_builtin_operand(checker, left_ty) {
+            if !is_builtin_operand(checker, left_ty) && !is_ordered_number(checker, op, left_ty)? {
                 forget_misplaced(checker, left_ty, hint)?
                 return binary_trait(checker, op, left, rhs, node)?
             }
@@ -213,7 +214,7 @@ fn operand(
         .Ordered | .Equal, .Char => true,
         .Equal, .Bool => true,
         .Integers, .Infer(var) => var.kind == .Int,
-        _, _ => false,
+        _, _ => is_ordered_number(checker, op, ty)?,
     }
     if is_taken {
         return ty
@@ -280,6 +281,14 @@ fn assign(
         given_to(checker, value, expect, .Mutable)?
     }
     return checker.push(.Assign(op:, place:, value:), checker.unit, node)?
+}
+
+/// Whether `op` is a comparison of an order, and `ty` a parameter that a bound holds to a number: each has the
+/// comparison of its own, a float too, which has no `Ord`.
+fn is_ordered_number(checker: &mut Checker, op: BinOp, ty: TyId) -> Result<bool, OutOfMemory> {
+    return op.operands() == .Ordered &&
+        checker.kind(ty) is .Param(..) | .Assoc(..) &&
+        number_owner(checker, ty)? is Some(_)
 }
 
 /// The trait of `operator`, where it has one.

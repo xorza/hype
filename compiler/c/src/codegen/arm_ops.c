@@ -241,6 +241,13 @@ static void convert(Arm *a, const Instruction *i) {
         checked_width(a, i, to);
     }
 }
+// Leaves the bits that an integer of the type `type` has, with zeros above.
+static void without_sign(Arm *a, Type type) {
+    if (type.kind == SIGNED) {
+        type.kind = UNSIGNED;
+        arm_narrow(a, 0, type);
+    }
+}
 void arm_intrinsic(Arm *a, const Instruction *i) {
     const Builtin op = i->data.builtin.op;
     const Type type = i->args[0].type;
@@ -267,12 +274,14 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
         arm_narrow(a, 0, type);
         return;
     case COUNT_ONES:
+        without_sign(a, type);
         inst(a, 0x9e670000);
         inst(a, 0x0e205800);
         inst(a, 0x0e31b800);
         inst(a, 0x0e013c00);
         return;
     case LEADING_ZEROS:
+        without_sign(a, type);
         inst(a, 0xdac01000);
         inst(a, 0xd1000000U | ((64U - type.bits) << 10U));
         return;

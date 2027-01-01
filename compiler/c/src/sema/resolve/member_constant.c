@@ -6,9 +6,11 @@
 #include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/method.h"
+#include "sema/types/solve.h"
 #include "sema/types/type.h"
 #include "sema/types/type_pair.h"
 #include "sema/types/unify.h"
@@ -20,9 +22,10 @@
 #include "when.h"
 #include <string.h>
 
-static bool builtin_owner(Type a, Type b) {
-    if (b.kind == TYPE_PARAM) {
-        return a.kind == SIGNED || a.kind == UNSIGNED;
+static bool builtin_owner(Type a, const Function *f) {
+    const Type b = f->owner;
+    if (f->numbers != LI_NONE) {
+        return provided(f->numbers, a);
     }
     if (a.kind != b.kind) {
         return false;
@@ -35,11 +38,23 @@ Function *associated_item(const Checked *checked, Type type, const char *name) {
     const bool nominal = record && record->item;
     Function *head = nominal ? record->item->value.record->methods : checked->builtin_methods;
     for (Function *f = head; f; f = f->next_method) {
-        if (!nominal && !builtin_owner(type, f->owner)) {
+        if (!nominal && !builtin_owner(type, f)) {
             continue;
         }
         const Token *at = token_of(f->node, R_NAME);
         if (equals(spelling(f->module->syntax, at), name)) {
+            return f;
+        }
+    }
+    return NULL;
+}
+
+Function *number_item(const Checked *checked, Lang numbers, const char *name) {
+    for (Function *f = checked->builtin_methods; f; f = f->next_method) {
+        const bool meets =
+            f->numbers != LI_NONE &&
+            (f->numbers == numbers || f->numbers == LI_NUMBER || numbers == LI_NUMBER);
+        if (meets && equals(spelling(f->module->syntax, token_of(f->node, R_NAME)), name)) {
             return f;
         }
     }

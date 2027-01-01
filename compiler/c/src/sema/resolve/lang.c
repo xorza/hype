@@ -190,6 +190,9 @@ static const Spec specs[LI_COUNT] = {
                          "fn hash(self: &Self, into: &mut Hasher)\n"
                          "}"},
     [LI_HASH_NUMBER] = {"hash_number", "fn hash_number<T>(value: &T, into: &mut Hasher)"},
+    [LI_NUMBER] = {"number", "trait Number { }"},
+    [LI_INTEGER] = {"integer", "trait Integer { }"},
+    [LI_FLOAT] = {"float", "trait Float { }"},
     [LI_SIMD] = {"simd", "struct Simd<T, N: usize> { parts: Array<T, N> }"},
 };
 const char *lang_label(Lang kind) {
@@ -230,32 +233,41 @@ Lang implicit_variant(Text name) {
 void malformed_lang(Syntax *s, const Node *attr) {
     diagnose(s, (Problem){.span = span_of(attr),
                           .text = "an item takes one `@lang(name)`, and an `impl` block of "
-                                  "a built-in type `@lang` alone, or `@lang(integer)`"});
+                                  "a built-in type `@lang` alone, or `@lang(number)`, "
+                                  "`@lang(integer)` or `@lang(float)`"});
 }
 static const Node *single_name(const Node *value) {
     const Node *arg = child_if_any(value, R_ARGS);
     return arg && arg->kind == N_NAME && !arg->next ? arg : NULL;
 }
+// The trait of the group of number types that `@lang(name)` marks a block of.
+static Lang numbers_named(Text name) {
+    return equals(name, "number")    ? LI_NUMBER
+           : equals(name, "integer") ? LI_INTEGER
+           : equals(name, "float")   ? LI_FLOAT
+                                     : LI_NONE;
+}
 ImplMark impl_mark(const Syntax *s, const Node *block, const Node **wrong) {
     const bool trait = child(block, R_IMPLEMENTED) != NULL;
-    ImplMark mark = UNMARKED_IMPL;
+    ImplMark mark = {.kind = UNMARKED_IMPL};
     for (const Node *a = child(block, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(s, a);
         // What its functions mean is not known under a marker that is not.
         if (kind == MARK_UNKNOWN) {
-            return INVALID_IMPL;
+            return (ImplMark){.kind = INVALID_IMPL};
         }
         if (kind != MARK_LANG) {
             continue;
         }
         const Node *value = required(a, R_VALUE);
         const Node *arg = single_name(value);
-        const bool integer = arg && equals(spelling(s, arg->first), "integer");
-        if (trait || mark != UNMARKED_IMPL || (value->kind != N_NAME && !integer)) {
+        const Lang numbers = arg ? numbers_named(spelling(s, arg->first)) : LI_NONE;
+        if (trait || mark.kind != UNMARKED_IMPL || (value->kind != N_NAME && numbers == LI_NONE)) {
             *wrong = a;
-            return INVALID_IMPL;
+            return (ImplMark){.kind = INVALID_IMPL};
         }
-        mark = integer ? INTEGER_IMPL : BUILTIN_IMPL;
+        mark = (ImplMark){.kind = numbers == LI_NONE ? BUILTIN_IMPL : NUMBERS_IMPL,
+                          .numbers = numbers};
     }
     return mark;
 }

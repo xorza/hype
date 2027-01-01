@@ -634,6 +634,9 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
         const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
         const size_t before = c->syntax->problems.error_count;
         Function *method = trait_method_of_type(c, &owner, required(id, R_BASE), at);
+        if (!method) {
+            method = number_method(c, owner, at);
+        }
         if (method) {
             f = method;
         } else if (owner.open) {

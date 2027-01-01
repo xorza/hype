@@ -306,7 +306,7 @@ impl Show for ItemName {
                     out.write("${&symbols[program.defs[owner].name]}."),
                 None, Some(.Builtin(ty)) =>
                     out.write("${TyName(program:, ty:, naming:, tail: .Open)}."),
-                None, Some(.Integer) => out.put("T."),
+                None, Some(.Numbers(_)) => out.put("T."),
                 None, Some(.StrTy) => out.put("Str."),
                 None, Some(.Slice) => out.put("[T]."),
                 None, Some(.ArrayTy) => out.put("Array."),

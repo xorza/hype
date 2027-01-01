@@ -1,0 +1,90 @@
+//- package.hon
+Package(
+    name: "corpus.number_bounds",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// Functions of every number, of every integer and of every float, by the traits that these alone have.
+use core.number.{Float, Integer, Number}
+
+fn sum<T: Number>(values: &[T]) -> T {
+    mut sum = values[0]
+    for value in &values[1..] {
+        sum += *value
+    }
+    sum
+}
+
+/// The order of a parameter is its type's own, by which a NaN is neither above nor below.
+fn largest<T: Number>(values: &[T]) -> T {
+    mut found = values[0]
+    for value in values {
+        if *value > found {
+            found = *value
+        }
+    }
+    found
+}
+
+fn orders<T: Number>(a: T, b: T) -> Array<bool, 6> {
+    [a < b, a <= b, a > b, a >= b, a == b, a != b]
+}
+
+fn doubled<T: Number>(text: &Str) -> Option<T> {
+    let value = T.parse(text) catch _ { return None }
+    return Some(value + value)
+}
+
+fn hypotenuse<T: Float>(a: T, b: T) -> T {
+    T.sqrt(a.mul_add(a, b * b)).max(-a)
+}
+
+fn bits<T: Integer>(value: T) -> u32 {
+    T.count_ones(value) + value.trailing_zeros()
+}
+
+fn squared<T: Integer>(value: T) -> T {
+    value.pow(2).wrapping_add(value ^ value & !value)
+}
+
+/// A trait of the program for every float, by one `impl`.
+trait Halves {
+    fn half_of(self: Self) -> Self
+}
+
+impl<T: Float> Halves for T {
+    fn half_of(self: Self) -> T {
+        self - self.mul_add(self / (self + self), self - self)
+    }
+}
+
+/// A bound of a bound gives the functions of the numbers too.
+trait Scale: Float { }
+
+impl Scale for f32 { }
+
+fn scaled<T: Scale>(value: T) -> T {
+    value.floor() + value.trunc()
+}
+
+fn main() {
+    assert(sum(&[1_u8, 2, 3]) == 6)
+    assert(sum(&[0.5_f16, 2.0]) == 2.5)
+    assert(largest(&[1_i64, 7, -3]) == 7)
+    assert(largest(&[-2.0_f32, -7.0]) == -2.0)
+    assert(orders(1_u7, 2) == [true, true, false, false, false, true])
+    assert(orders(2.5_f64, 2.5) == [false, true, false, true, true, false])
+    let nan = 0.0_f32 / 0.0
+    assert(orders(nan, nan) == [false, false, false, false, false, true])
+    assert(doubled<i8>("-21") == Some(-42))
+    assert(doubled<f64>("1.25") == Some(2.5))
+    assert(doubled<u8>("-1") == None)
+    assert(hypotenuse(3.0_f32, 4.0) == 5.0)
+    assert(hypotenuse(3.0_f64, 4.0) == 5.0)
+    assert(bits(12_u16) == 4)
+    assert(bits(-4_i32) == 32)
+    assert(squared(7_u16) == 56)
+    assert(squared(-3_i32) == 6)
+    assert(8.0_f16.half_of() == 4.0)
+    assert(scaled(2.5_f32) == 4.0)
+}

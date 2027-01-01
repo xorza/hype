@@ -6,6 +6,7 @@ use program.impl_block.Owner
 use program.intrinsic.Intrinsic
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lang_shapes.text.write_ty
+use program.numbers.Numbers
 use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId}
 use program.types.{NO_ARGS, Types}
 use syntax.node.{Asyncness, Safety}
@@ -99,10 +100,8 @@ pub enum IntrinsicPlace {
     /// In the block of `[T]` and in that of `Str`.
     SliceAndText,
     ArrayTy,
-    /// In a block of every integer.
-    Integers,
-    /// In that of each float.
-    Floats,
+    /// In a block of a group of numbers.
+    Numbers(numbers: Numbers),
 }
 
 impl IntrinsicPlace {
@@ -116,8 +115,7 @@ impl IntrinsicPlace {
             .Slice | .SliceAndText, Some(.Slice) => true,
             .Text | .SliceAndText, Some(.StrTy) => true,
             .ArrayTy, Some(.ArrayTy) => true,
-            .Integers, Some(.Integer) => true,
-            .Floats, Some(.Builtin(ty)) => types[ty] is .Float(_),
+            .Numbers(own), Some(.Numbers(numbers)) => own == numbers,
             _, _ => false,
         }
     }
@@ -125,8 +123,9 @@ impl IntrinsicPlace {
     /// The names of the block's parameters.
     local fn names(self: Self) -> &[&Str] from static {
         match self {
-            .Module | .Text | .Floats => &[],
-            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText | .Integers => &["T"],
+            .Module | .Text => &[],
+            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText | .Numbers(_) =>
+                &["T"],
             .ArrayTy => &["T", "N"],
         }
     }

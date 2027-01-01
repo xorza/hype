@@ -8,7 +8,7 @@ use check.generic_args.{declared, forget_args, item_args}
 use check.name.module_before_dot
 use check.place.{box_get, place}
 use check.resolved.{behind_references, resolved}
-use check.traits.{is_in_scope, traits_held}
+use check.traits.{is_in_scope, number_owner, traits_held}
 use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}
@@ -56,6 +56,9 @@ local fn after_dot(
         Some(Ok((before: .Param(ty), ..))) => {
             let ty = checker.names.in_instance(ty)?
             trait_functions(checker, ty, .Name, &mut functions)?
+            if number_owner(checker, ty)? is Some(of) {
+                own_functions(checker, of.owner, None, &mut functions)?
+            }
         },
         Some(Ok((before: .Trait(def), ..))) =>
             functions_of_trait(checker, def, true, .Name, &mut functions)?,
@@ -79,7 +82,7 @@ local fn after_dot(
                     }
                 },
                 .Builtin(ty) => trait_functions(checker, ty, .Name, &mut functions)?,
-                .Integer => if stated is .Own(args) {
+                .Numbers(_) => if stated is .Own(args) {
                     let ty = OwnerRef(owner:, args:).ty(&mut checker.names.program.types)?
                     trait_functions(checker, ty, .Name, &mut functions)?
                 },
@@ -104,8 +107,9 @@ local fn after_dot(
                     .Tuple(..) => offer_fields(checker, .Tuple(ty), &mut fields)?,
                     _ => { },
                 }
-                let types = &mut checker.names.program.types
-                if OwnerRef.of(ty, types)? is Some(OwnerRef(owner:, args:)) {
+                let own = OwnerRef.of(ty, &mut checker.names.program.types)?
+                let of = if own is Some(_) { own } else { number_owner(checker, ty)? }
+                if of is Some(OwnerRef(owner:, args:)) {
                     own_functions(checker, owner, Some(args), &mut functions)?
                 }
                 if !(checker.kind(ty) is .Error | .Infer(..) | .NeverTy) {
@@ -129,7 +133,7 @@ local fn after_dot(
 fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec<DefId>) -> Result<(), OutOfMemory> {
     for (key:, value: def) in checker.names.program.members.own() {
         let is_constant = checker.names.program.defs[*def].kind != .Fn
-        if key.owner == owner && is_constant && may_call(checker, *def) {
+        if owner.has(key.owner) && is_constant && may_call(checker, *def) {
             out.push(*def)?
         }
     }
@@ -146,7 +150,7 @@ fn own_functions(
     mut found = Vec<DefId>.new(checker.heap)
     for (key:, value: def) in checker.names.program.members.own() {
         let is_function = checker.names.program.defs[*def].kind == .Fn
-        if key.owner != owner || !is_function || !may_call(checker, *def) {
+        if !owner.has(key.owner) || !is_function || !may_call(checker, *def) {
             continue
         }
         if args is Some(args) && !may_have_function(checker.names.program, *def, args)? {

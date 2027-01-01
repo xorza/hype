@@ -16,6 +16,7 @@ use program.ty.TyId
 use program.vtable.VTableId
 use source.location.Location
 use syntax.node.NodeId
+use syntax.number_type.U32
 use types.layouts.{
     array_len, elem, field_slot, known_layout, layout, position, range_ty, repr, second_word,
     stride, tag, variant_field_slot,
@@ -708,7 +709,8 @@ impl Machine {
                     },
                     .Char | .Pointer | .Unit => panic("no operator takes one"),
                 }
-                self.memory.write(to, scalar.size(), bits)?
+                let result = if op.is_count() { Scalar.Int(U32) } else { scalar }
+                self.memory.write(to, result.size(), bits)?
             },
             .MulAdd(floats) => {
                 let (scalar:, bits: a) = self.scalar(body, floats[0])?

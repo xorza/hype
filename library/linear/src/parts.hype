@@ -1,6 +1,7 @@
 //! What each vector does part by part, once for all of them.
 
-use core.simd.{FloatPart, Part, Simd}
+use core.number.Float
+use core.simd.{Part, Simd}
 
 /// A struct whose fields are all of the type `Number`, which is a float's where a function says so.
 pub trait Parts: Copy {
@@ -135,7 +136,7 @@ fn greater<T: Part>(a: T, b: T) -> T {
 
 /// `a * b - c * d`, rounded about once: where the two are close, what is left is right to the last digit or two,
 /// and `0` where they are equal. As by [Kahan](https://people.eecs.berkeley.edu/~wkahan/Qdrtcs.pdf).
-pub fn difference<T: FloatPart>(a: T, b: T, c: T, d: T) -> T {
+pub fn difference<T: Float>(a: T, b: T, c: T, d: T) -> T {
     comptime _ = assert(T.is_number)
     let less = c * d
     a.mul_add(b, -less) + (-c).mul_add(d, less)

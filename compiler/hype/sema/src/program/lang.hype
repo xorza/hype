@@ -107,6 +107,9 @@ export enum LangItem {
     ParseNumber,
     Hash,
     HashNumber,
+    Number,
+    Integer,
+    Float,
     Simd,
 }
 

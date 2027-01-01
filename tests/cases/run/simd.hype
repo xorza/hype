@@ -4,8 +4,9 @@ Package(
     dependencies: (std: Compiler),
 )
 //- src/main.hype
+use core.number.Float
 use core.ops.Add
-use core.simd.{FloatPart, Simd, rotated}
+use core.simd.{Simd, rotated}
 use std.out.Out
 
 comptime COMMA = u8.from(u32.from(','))
@@ -14,7 +15,7 @@ comptime DOT = u8.from(u32.from('.'))
 
 struct Particle { kind: u8, at: Simd<f32, 4>, is_live: bool }
 
-fn dot<T: FloatPart, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> T {
+fn dot<T: Float, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> T {
     (a * b).sum()
 }
 

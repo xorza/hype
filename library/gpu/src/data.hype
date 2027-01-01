@@ -2,7 +2,8 @@
 
 use core.cmp.max
 use core.mem.size_of
-use core.simd.{FloatPart, Part}
+use core.number.Float
+use core.simd.Part
 use core.slice
 use linear.mat3.Mat3
 use linear.mat4.Mat4
@@ -406,11 +407,11 @@ impl<T: GpuData + Part> GpuData for Vec3<T> { }
 
 impl<T: GpuData + Part> GpuData for Vec4<T> { }
 
-impl<T: GpuData + FloatPart> GpuData for Quat<T> { }
+impl<T: GpuData + Float> GpuData for Quat<T> { }
 
 /// Its columns, one after another, as a `mat3` of the `scalar` layout has them, in 36 bytes. In Metal they are a `packed_float3[3]`,
 /// as its `float3x3` has 48.
-impl<T: GpuData + FloatPart> GpuData for Mat3<T> {
+impl<T: GpuData + Float> GpuData for Mat3<T> {
     fn layout() -> Layout {
         layout_of<Array<Vec3<T>, 3>>()
     }
@@ -426,7 +427,7 @@ impl<T: GpuData + FloatPart> GpuData for Mat3<T> {
 
 /// Its columns, one after another, as a `mat4` has them. In Metal they are a `packed_float4[4]`, as its `float4x4` stands at a
 /// multiple of 16.
-impl<T: GpuData + FloatPart> GpuData for Mat4<T> {
+impl<T: GpuData + Float> GpuData for Mat4<T> {
     fn layout() -> Layout {
         layout_of<Array<Vec4<T>, 4>>()
     }

@@ -39,7 +39,7 @@ use sema.value.un_op.UnOp
 use signature.add_params
 use simplify.needed
 use syntax.node.{Linkage, NodeId}
-use syntax.number_type.{BitWidth, IntType}
+use syntax.number_type.{BitWidth, IntType, U32}
 use variable.{Bytes, Variable}
 
 /// Where the `Mir` starts.
@@ -1032,7 +1032,8 @@ impl Building {
             .Unary(op:, operand:) => {
                 let operand = self.scalar(operand)?
                 let value = self.unary(op, operand)?
-                self.write_scalar(place, operand.scalar, value)?
+                let result = if op.is_count() { Scalar.Int(U32) } else { operand.scalar }
+                self.write_scalar(place, result, value)?
             },
             .MulAdd(floats) => {
                 let a = self.scalar(floats[0])?
@@ -1241,9 +1242,13 @@ impl Building {
             },
             .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) =>
                 float.unary(self, op, ty, operand.value)?,
-            .CountOnes, .Int(_) => self.push(.Count(op:, value: operand.value), .Word)?,
+            .CountOnes, .Int(ty) => {
+                let value = self.without_sign(ty, operand.value)?
+                self.push(.Count(op:, value:), .Word)?
+            },
             .LeadingZeros, .Int(ty) => {
-                let count = self.push(.Count(op:, value: operand.value), .Word)?
+                let value = self.without_sign(ty, operand.value)?
+                let count = self.push(.Count(op:, value:), .Word)?
                 let above = self.word(64 - ty.bits())?
                 self.int(.SubWrapping, count, above)?
             },
@@ -1264,6 +1269,14 @@ impl Building {
             },
             _, _ => panic("the operator takes no such scalar"),
         }
+    }
+
+    /// The bits that an integer of the type `ty` has, with zeros above.
+    fn without_sign(self: &mut Self, ty: IntType, value: ValueId) -> Result<ValueId, OutOfMemory> {
+        if !ty.is_signed() || ty.bits() == 64 {
+            return value
+        }
+        return self.push(.Extend(ty: ty.unsigned(), value:), .Word)?
     }
 
     /// The result where the caller asked for it, and the caller goes on.

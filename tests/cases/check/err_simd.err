@@ -22,12 +22,12 @@ src/main.hype:15:5: error: `f32` does not implement `IntegerPart`
 hype.core/src/simd.hype:LL:COL: note: required by this bound
 impl<T: IntegerPart, N: usize> Simd<T, N> {
         ^^^^^^^^^^^
-src/main.hype:16:5: error: `u32` does not implement `FloatPart`
+src/main.hype:16:5: error: `u32` does not implement `Float`
     b.sum().drop()
     ^^^^^^^
 hype.core/src/simd.hype:LL:COL: note: required by this bound
-impl<T: FloatPart, N: usize> Simd<T, N> {
-        ^^^^^^^^^
+impl<T: Float, N: usize> Simd<T, N> {
+        ^^^^^
 src/main.hype:21:4: error: the compiler supplies no function `simd_add` here: `@intrinsic` marks one it does
 fn simd_add(a: u8, b: u8) -> u8 {
    ^^^^^^^^

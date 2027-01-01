@@ -2,6 +2,7 @@
 #include "generics.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
@@ -116,7 +117,8 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
     [PANIC_TEXT] = {OF_MODULE, "unsafe fn panic_text(text: &Str)"},
     [PANIC_END] = {OF_MODULE, "fn panic_end() -> Never"},
 };
-static bool stands_in(Place place, Type owner) {
+static bool stands_in(Place place, const Function *f) {
+    const Type owner = f->owner;
     switch (place) {
     case OF_MODULE:
         return !owner.name;
@@ -135,9 +137,9 @@ static bool stands_in(Place place, Type owner) {
     case OF_SLICE:
         return owner.kind == SLICE_TYPE;
     case OF_INTEGER:
-        return owner.kind == TYPE_PARAM;
+        return f->numbers == LI_INTEGER;
     case OF_FLOAT:
-        return owner.kind == FLOAT;
+        return f->numbers == LI_FLOAT;
     }
     return false;
 }
@@ -149,9 +151,9 @@ static bool accepts(const Function *f, const Supplied *spec) {
     return function_fits(&within, within.shape.item, f) &&
            (spec->place != OF_ARRAY || type_parameter(*element_of(f->owner))->copyable);
 }
-static Intrinsic supplied(Type owner, Text name) {
+static Intrinsic supplied(const Function *f, Text name) {
     for (Intrinsic i = TARGET_OS; i < INTRINSIC_COUNT; ++i) {
-        if (stands_in(supplies[i].place, owner) &&
+        if (stands_in(supplies[i].place, f) &&
             same_text(shape_head(supplies[i].shape).name, name)) {
             return i;
         }
@@ -163,7 +165,7 @@ void check_intrinsic(Function *f, const Package *core) {
     const Token *at = token_of(f->node, R_NAME);
     const char *name = token_text(s, at);
     const Node *body = child(f->node, R_BODY);
-    const Intrinsic i = supplied(f->owner, spelling(s, at));
+    const Intrinsic i = supplied(f, spelling(s, at));
     if (body && i == NO_INTRINSIC && !f->owner.name && f->package == core) {
         return;
     }

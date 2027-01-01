@@ -726,6 +726,10 @@ impl ShapeBuilder {
             &[stated("value", value), stated("into", hasher)],
             .Unit,
         )?
+        // What each number type has, each integer and each float, and no other.
+        self.begin(.Number, .Trait, "number", "Number")?
+        self.begin(.Integer, .Trait, "integer", "Integer")?
+        self.begin(.Float, .Trait, "float", "Float")?
         // What the backend keeps in registers of several numbers.
         let parts = LangTy.ArrayOf(elem: self.shapes.tys.push(.Param(0))?, len: .Param(1))
         let fields = [self.field("parts", parts)?]

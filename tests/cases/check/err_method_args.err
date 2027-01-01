@@ -73,7 +73,7 @@ fn of_p(t: &T) -> i32 { t.nope<i32>(1) }
 src/main.hype:58:48: error: expected `I`, found `()`
 fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.move().map<u8>(|n| 3_u8).drop() }
                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:59:26: error: `f64.sqrt` takes 0 generic arguments, and 1 is written
+src/main.hype:59:26: error: `T.sqrt` takes 0 generic arguments, and 1 is written
 fn of_r(x: f64) -> f64 { x.sqrt<f64>() }
                          ^^^^^^^^^^^
 src/main.hype:60:32: error: `[T].len` takes 0 generic arguments, and 1 is written

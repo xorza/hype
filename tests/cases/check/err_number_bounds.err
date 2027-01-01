@@ -1,0 +1,87 @@
+src/main.hype:6:6: error: `Number` is `@sealed`: its own package alone writes an impl of it
+impl Number for Meters { }
+     ^^^^^^
+hype.core/src/number.hype:LL:COL: note: the trait is declared here
+export trait Number: Copy +
+             ^^^^^^
+src/main.hype:7:6: error: `Float` is `@sealed`: its own package alone writes an impl of it
+impl Float for Meters { }
+     ^^^^^
+hype.core/src/number.hype:LL:COL: note: the trait is declared here
+export trait Float: Part + Neg<Output = Self> { }
+             ^^^^^
+src/main.hype:8:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+impl Integer for bool { }
+     ^^^^^^^
+hype.core/src/number.hype:LL:COL: note: the trait is declared here
+export trait Integer: Number +
+             ^^^^^^^
+src/main.hype:12:7: error: `T` has no method `pow`
+    x.pow(2).drop()
+      ^^^
+src/main.hype:13:7: error: `T` has no method `sqrt`
+    x.sqrt().drop()
+      ^^^^
+src/main.hype:15:5: error: `T` does not implement `Rem<T>`
+    x % y
+    ^^^^^
+src/main.hype:19:7: error: `T` has no method `sqrt`
+    x.sqrt().drop()
+      ^^^^
+src/main.hype:20:7: error: `T` has no method `ln`
+    T.ln(x).drop()
+      ^^
+src/main.hype:21:10: error: expected `T`, found `u8`
+    (x < 1_u8).drop()
+         ^^^^
+src/main.hype:22:5: error: `T` does not implement `Neg`
+    -x
+    ^^
+src/main.hype:26:7: error: `T` has no method `leading_zeros`
+    x.leading_zeros().drop()
+      ^^^^^^^^^^^^^
+src/main.hype:27:7: error: `T` has no method `cmp`
+    x.cmp(&x).drop()
+      ^^^
+src/main.hype:28:11: error: expected `T`, found `f64`
+    x.pow(1.0_f64).drop()
+          ^^^^^^^
+src/main.hype:32:45: error: `T` does not implement `Eq`
+fn unbounded<T: Copy>(x: T, y: T) -> bool { x < y }
+                                            ^^^^^
+hype.core/src/cmp.hype:LL:COL: note: required by this bound
+export trait Ord: Eq {
+                  ^^
+src/main.hype:32:45: error: `T` does not implement `Ord`
+fn unbounded<T: Copy>(x: T, y: T) -> bool { x < y }
+                                            ^^^^^
+src/main.hype:35:5: error: `bool` does not implement `Number`
+    any(true, false).drop()
+    ^^^^^^^^^^^^^^^^
+src/main.hype:10:11: note: required by this bound
+fn any<T: Number>(x: T, y: T) -> T {
+          ^^^^^^
+src/main.hype:36:5: error: `f32` does not implement `Integer`
+    whole(1.5_f32).drop()
+    ^^^^^^^^^^^^^^
+src/main.hype:18:13: note: required by this bound
+fn whole<T: Integer>(x: T) -> T {
+            ^^^^^^^
+src/main.hype:37:5: error: `i32` does not implement `Float`
+    real(1_i32).drop()
+    ^^^^^^^^^^^
+src/main.hype:25:12: note: required by this bound
+fn real<T: Float>(x: T) -> T {
+           ^^^^^
+src/main.hype:38:5: error: `char` does not implement `Float`
+    real('a').drop()
+    ^^^^^^^^^
+src/main.hype:25:12: note: required by this bound
+fn real<T: Float>(x: T) -> T {
+           ^^^^^
+src/main.hype:45:44: error: this operator does not take `T`
+fn added<T: Number>(x: Never, y: T) -> T { x + y }
+                                           ^
+src/main.hype:46:40: error: this operator does not take `T`
+fn beside<T>(x: Never, y: T) -> bool { x < y }
+                                       ^
