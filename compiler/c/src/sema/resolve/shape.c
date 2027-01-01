@@ -107,6 +107,27 @@ static bool name_fits(const Within *within, const Node *form, Type type) {
     return equals(name, "S") || equals(name, "Cases") || equals(name, "Bench") ||
            equals(name, record->item->name);
 }
+// Whether `type` is a struct `Vec4` of four `f32`, with or without a parameter for their type.
+static bool is_vec4(Type type) {
+    const Record *record = type.kind == STRUCT_TYPE ? named_record(type) : NULL;
+    if (!record || !record->item || strcmp(record->item->name, "Vec4") != 0) {
+        return false;
+    }
+    const Record *declared = record->item->value.record;
+    if (declared->invalid_fields || declared->count != 4) {
+        return false;
+    }
+    for (size_t i = 0; i < 4; ++i) {
+        Type part = declared->members[i].type;
+        if (part.kind == TYPE_PARAM) {
+            part = record->generics.args[type_parameter(part)->index].type;
+        }
+        if (!same_type(part, primitive("f32"))) {
+            return false;
+        }
+    }
+    return true;
+}
 // `Array<T, N>`, and `Option<T>` and other items of the library with arguments.
 static bool generic_fits(const Within *within, const Node *form, Type type) {
     const Text name = spelling(within->shape.syntax, form->first);
@@ -124,6 +145,9 @@ static bool generic_fits(const Within *within, const Node *form, Type type) {
         return is_parameter(
             parameter_if_any(type),
             named_parameter(within, spelling(within->shape.syntax, length->first), &declared));
+    }
+    if (equals(name, "Vec4")) {
+        return is_vec4(type);
     }
     if (!is_lang(type, lang_named(name)) || named_record(type)->generics.count != node_count(arg)) {
         return false;

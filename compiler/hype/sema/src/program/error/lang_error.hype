@@ -1,6 +1,7 @@
 use program.Program
 use program.entry.Entry
 use program.error.{note, text_at, told}
+use program.gpu.ShaderStage
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.text.LangShape
@@ -133,7 +134,11 @@ impl LangError {
                     .Test => "a run of the tests calls the item",
                     .Cases => "the cases of a test are run by the item",
                     .Bench => "what times a bench is made by the item",
-                    .Shader => "the name of what a dispatch starts is a value of the item",
+                    .Shader(stage) => if stage is .Compute(_) {
+                        "the name of what a dispatch starts is a value of the item"
+                    } else {
+                        "the name of what a draw starts is a value of the item"
+                    },
                 }
                 (
                     message: String.from(
@@ -234,6 +239,6 @@ pub enum LangUse {
     Cases,
     /// It makes what times a bench.
     Bench,
-    /// The name of a function that a dispatch starts is a value of it.
-    Shader,
+    /// The name of a function that a pipeline starts is a value of it.
+    Shader(stage: ShaderStage),
 }

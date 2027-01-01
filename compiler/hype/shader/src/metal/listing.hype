@@ -2,6 +2,7 @@
 
 use spirv.module.HEAD_LEN
 use spirv.op.Op
+use spirv.types.Storage
 
 @derive(Copy)
 pub struct Instruction {
@@ -18,7 +19,10 @@ comptime SPEC_ID = 1_u32
 comptime BLOCK = 2_u32
 comptime ARRAY_STRIDE = 6_u32
 comptime BUILT_IN = 11_u32
+comptime NO_PERSPECTIVE = 13_u32
+comptime FLAT = 14_u32
 comptime NON_WRITABLE = 24_u32
+comptime LOCATION = 30_u32
 comptime FAST_MATH_MODE = 40_u32
 
 pub struct Listing {
@@ -33,8 +37,15 @@ pub struct Listing {
     pub read_only: Set<u32>,
     pub strides: Map<u32, u32>,
     pub built_ins: Map<u32, u32>,
+    /// Where each variable stands that goes between two stages, or to a picture.
+    pub locations: Map<u32, u32>,
+    pub flat: Set<u32>,
+    /// Those that are blended by what is seen alone.
+    pub straight: Set<u32>,
     pub spec_ids: Map<u32, u32>,
-    /// What the shader is given, in the order that its start names it in.
+    /// What starts it, by its number.
+    pub stage: u32,
+    /// What the shader is given and what it gives, in the order that its start names it in.
     pub inputs: Vec<u32>,
     /// The label that its one function starts with.
     pub first: u32,
@@ -50,7 +61,11 @@ impl Listing {
             read_only: Set.new(heap),
             strides: Map.new(heap),
             built_ins: Map.new(heap),
+            locations: Map.new(heap),
+            flat: Set.new(heap),
+            straight: Set.new(heap),
             spec_ids: Map.new(heap),
+            stage: 0,
             inputs: Vec.new(heap),
             first: 0,
         )
@@ -67,6 +82,7 @@ impl Listing {
                 .MemberDecorate if operands[2] == NON_WRITABLE =>
                     listing.read_only.insert(operands[0])?.drop(),
                 .EntryPoint => {
+                    listing.stage = operands[0]
                     // Its stage, its function, its name, and then what it is given.
                     mut next = 2_usize
                     while operands[next] >> 24 != 0 {
@@ -92,6 +108,12 @@ impl Listing {
             self.strides.insert(word, operands[2])?
         } else if kind == BUILT_IN {
             self.built_ins.insert(word, operands[2])?
+        } else if kind == LOCATION {
+            self.locations.insert(word, operands[2])?
+        } else if kind == FLAT {
+            self.flat.insert(word)?.drop()
+        } else if kind == NO_PERSPECTIVE {
+            self.straight.insert(word)?.drop()
         } else if kind == FAST_MATH_MODE {
             self.precise.insert(word)?.drop()
         }
@@ -139,6 +161,27 @@ impl Listing {
         operands[0]
     }
 
+    /// Whether the shader gives anything to what comes after it.
+    pub fn gives_any(self: &Self) -> bool {
+        self.inputs.iter().any(|it| self.of(*it).operands[2] == Storage.Output.code())
+    }
+
+    /// Where what a variable `word` of the shader is in Metal, which has a struct of all that it gives, and one of what it is
+    /// given by another stage.
+    pub fn holder(self: &Self, word: u32) -> &Str {
+        let Instruction(op:, operands:) = self.of(word)
+        if op != .Variable {
+            return ""
+        }
+        if operands[2] == Storage.Output.code() {
+            return "out."
+        }
+        if operands[2] == Storage.Input.code() && self.locations.get(&word) is Some(_) {
+            return "given."
+        }
+        ""
+    }
+
     /// The number that the constant `word`, of 32 bits at most, is.
     pub fn number(self: &Self, word: u32) -> u32 {
         let Instruction(op:, operands:) = self.of(word)
@@ -176,7 +219,8 @@ fn gives(op: Op) -> Gives {
         .BranchConditional |
         .Switch |
         .Return |
-        .Unreachable => .Nothing,
+        .Unreachable |
+        .TerminateInvocation => .Nothing,
         .ExtInstImport |
         .TypeVoid |
         .TypeBool |

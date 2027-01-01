@@ -76,12 +76,13 @@ static void describe(Buffer *out, const ItemShape *shape) {
         write_string(out, token_text(shape->syntax, name_in(p)));
     }
     write_string(out, generics ? ">" : "");
-    write_string(out, kind == N_ENUM    ? "` has the variants "
-                      : kind == N_TRAIT ? "` is a trait with "
-                                        : "` is a struct with the fields ");
     const Node *parts = parts_of(shape);
     const size_t count = node_count(parts);
-    if (!count) {
+    write_string(out, kind == N_ENUM    ? "` has the variants "
+                      : kind == N_TRAIT ? "` is a trait with "
+                      : count           ? "` is a struct with the fields "
+                                        : "` is a struct with no field");
+    if (!count && kind == N_TRAIT) {
         write_string(out, "no item");
     }
     size_t i = 0;

@@ -1,0 +1,54 @@
+//- package.hon
+Package(
+    name: "corpus.err_blended",
+    has_unsafe: true,
+)
+//- src/main.hype
+// An integer is the same for a whole triangle, and its field says so.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@lang(gpu_flat)
+struct Flat { }
+@lang(gpu_no_perspective)
+struct NoPerspective { }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@derive(Copy)
+struct Vec2 { x: f32, y: f32 }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_pixel)
+@derive(Copy)
+struct Pixel { place: Vec4, is_front: bool }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+
+@derive(Copy)
+struct Root { count: u32 }
+@derive(Copy)
+struct One<T> { value: T }
+@FragmentStage
+gpu fn pixel(root: Root, given: One<Vec4<u32>>) -> Vec4 {
+    Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0)
+}
+fn main() { }

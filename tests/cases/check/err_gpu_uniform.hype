@@ -61,6 +61,21 @@ impl Subgroup {
 struct Fixed<C> { value: C }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_pixel)
+@derive(Copy)
+struct Pixel { place: Vec4, is_front: bool }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
 
 @uniform(takes: subgroup)
 gpu fn uniform<T: Copy>(value: T) { }
@@ -300,6 +315,32 @@ gpu fn of_trait(root: Root, thread: Thread) {
     same(1_u32.level(thread))
     of_any(1_i32, thread)
 }
+
+// Each thread of a draw has a corner or a pixel of its own, and all have one root.
+@derive(Copy)
+struct Given { share: f32, pair: Pair }
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Quality>) -> Corner<Given> {
+    same(root.count)
+    if quality.value.high { together() }
+    same(vertex.index)
+    same(vertex.draw)
+    uniform(vertex.instance)
+    if vertex.index == 0 { together() }
+    Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: Given(share: 0.0, pair: Pair(left: 1, right: 2)))
+}
+@FragmentStage
+gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Option<Vec4> {
+    same(root.from[3])
+    uniform(given.pair.left)
+    uniform(pixel.is_front)
+    let seen = given
+    if seen.share > pixel.place.x { return None }
+    together()
+    return Some(pixel.place)
+}
+@FragmentStage
+gpu fn bare_pixel(root: Root, _given: ()) { together() }
 
 // What the marker says, each once and for one of the two.
 @uniform

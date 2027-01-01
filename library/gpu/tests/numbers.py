@@ -20,6 +20,8 @@ WRONG = {
     "a volume of depths": "no volume is in `Depth32`, as `wrong` is",
     "a blend of numbers": "nothing is blended in `R32Uint`, as by the pipeline `wrong`",
     "samples drawn as numbers": "nothing in `R32Uint` has several samples, as for the pipeline `wrong`",
+    "too few colors": "the pipeline `wrong` has formats for a number of 2 colors, and its shader gives 1",
+    "a color of other numbers": "the pipeline `wrong` draws to a picture in `R32Uint`, and its shader gives a color of other numbers",
     "colors in depths": "no pass has colors in `Depth32`, as the pipeline `wrong`",
     "a copy of samples": "`wrong` has several samples, which are not copied: a pass gives their means",
     "means of wide floats": "there are no means of samples in `R32Float`",

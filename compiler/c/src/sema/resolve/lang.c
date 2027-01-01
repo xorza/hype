@@ -204,12 +204,25 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_SUBGROUP] = {"gpu_subgroup", "struct Subgroup { size: u32, nth: u32 }"},
     [LI_GPU_FIXED] = {"gpu_fixed", "struct Fixed<C> { value: C }"},
     [LI_GPU_COMPUTE] = {"gpu_compute", "struct Compute { group: Array<u32, 3> }"},
+    [LI_GPU_VERTEX_STAGE] = {"gpu_vertex_stage", "struct VertexStage { }"},
+    [LI_GPU_FRAGMENT_STAGE] = {"gpu_fragment_stage", "struct FragmentStage { }"},
+    [LI_GPU_FLAT] = {"gpu_flat", "struct Flat { }"},
+    [LI_GPU_NO_PERSPECTIVE] = {"gpu_no_perspective", "struct NoPerspective { }"},
+    [LI_GPU_VERTEX] = {"gpu_vertex", "struct Vertex { index: u32, instance: u32, draw: u32 }"},
+    [LI_GPU_PIXEL] = {"gpu_pixel", "struct Pixel { place: Vec4<f32>, is_front: bool }"},
+    [LI_GPU_CORNER] = {"gpu_corner", "struct Corner<V> { place: Vec4<f32>, given: V }"},
     [LI_GPU_SHADER_FORMS] = {"gpu_shader_forms", "struct ShaderForms { spirv: &[u32], metal: &Str, "
                                                  "group: Array<u32, 3>, checks: &[&Str], "
                                                  "item_size_max: u32 }"},
     [LI_GPU_COMPUTE_SHADER] =
         {"gpu_compute_shader",
          "struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 16> }"},
+    [LI_GPU_VERTEX_SHADER] =
+        {"gpu_vertex_shader",
+         "struct VertexShader<R, V, F> { forms: &ShaderForms, fixed: Array<u32, 16> }"},
+    [LI_GPU_FRAGMENT_SHADER] =
+        {"gpu_fragment_shader",
+         "struct FragmentShader<R, V, C, F> { forms: &ShaderForms, fixed: Array<u32, 16> }"},
     [LI_GPU_CHECK] = {"gpu_check", "gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: "
                                    "u32, holds: bool, a: u32, b: u32)"},
     [LI_GPU_CHECK_ADDRESS] =

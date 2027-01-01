@@ -9,21 +9,24 @@ use gpu.commands.{ColorTarget, Commands, DepthTarget, Targets}
 use gpu.data.{Address, GpuData}
 use gpu.device.Device
 use gpu.draw_pass.Draw
+use gpu.fragment_shader.FragmentStage
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_number.GpuNumber
+use gpu.gpu_vector.{GpuVec3, GpuVector}
 use gpu.pipeline.{Depth, DrawPipeline, DrawPipelineOptions}
-use gpu.shader.Shader
 use gpu.swapchain.Swapchain
 use gpu.texture.{Texture, TextureOptions}
+use gpu.vertex_shader.{Corner, Vertex, VertexStage}
 use linear.mat3.Mat3
 use linear.mat4.Mat4
 use linear.placement.Placement
 use linear.projection.Perspective
 use linear.quat.Quat
 use linear.vec3.Vec3
+use linear.vec4.Vec4
 use linear.view.View
 use platform.surface.Pixels
-use shaders
 use std.clock.Clock
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
@@ -32,11 +35,29 @@ use window.window.WindowOptions
 
 /// Of a triangle of the cube: where it is, and which way its side looks.
 @derive(Copy, GpuData)
-struct Corner { at: Vec3, out_of: Vec3 }
+struct Point { at: Vec3, out_of: Vec3 }
 
-/// What the vertex shader is given for each draw.
+/// What the shaders are given for each draw.
 @derive(Copy, GpuData)
-struct Root { clip: Mat4, turn: Mat3, corners: Address<Corner> }
+struct Root { clip: Mat4, turn: Mat3, points: Address<Point> }
+
+/// Where the light comes from.
+comptime LIGHT: Vec3 = Vec3(x: 0.48, y: 0.6, z: 0.64)
+
+@VertexStage
+gpu fn stand(root: Root, vertex: Vertex) -> Corner<Vec3> {
+    let point = root.points[vertex.index]
+    let light = 0.15 + 0.85 * (root.turn * point.out_of).dot(LIGHT).max(0.0)
+    Corner(
+        place: root.clip * point.at.with_w(1.0),
+        given: (Vec3(x: 0.55, y: 0.55, z: 0.55) + point.out_of * 0.45) * light,
+    )
+}
+
+@FragmentStage
+gpu fn paint(root: Root, color: Vec3) -> Vec4 {
+    color.with_w(1.0)
+}
 
 /// Two triangles for each of the six sides.
 comptime CORNERS = 36_u32
@@ -87,22 +108,19 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "cube",
-        geometry: .Vertices(
-            shader: unsafe { Shader.new(&shaders.CUBE_VERT) },
-            topology: .Triangles,
-        ),
-        fragment: unsafe { Shader.new(&shaders.CUBE_FRAG) },
+        geometry: .Vertices(shader: stand, topology: .Triangles),
+        fragment: paint,
         colors: &colors,
         depth: Some(Depth(compare: .Greater, is_written: true)),
     )
-    let cube = corners_of_a_cube(heap)?
-    let kept = BufferOptions(label: "corners", len: cube.len(), memory: .Upload)
-    mut corners = Buffer<Corner>.new(device, kept)?
-    corners.write(0, &cube)
+    let cube = points_of_a_cube(heap)?
+    let kept = BufferOptions(label: "points", len: cube.len(), memory: .Upload)
+    mut points = Buffer<Point>.new(device, kept)?
+    points.write(0, &cube)
     mut scene = Scene(
         device:,
         pipeline: DrawPipeline.new(device, options)?,
-        corners: corners.move(),
+        points: points.move(),
         depths: depths_of(device, window.size(session))?,
     )
     let start = Clock.now()
@@ -123,8 +141,8 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
 }
 
 /// The corners of a cube of 2 about the origin, those of each side against the clock as it is seen from outside.
-fn corners_of_a_cube(heap: Heap) -> Result<Vec<Corner>, OutOfMemory> {
-    mut corners = Vec<Corner>.new(heap)
+fn points_of_a_cube(heap: Heap) -> Result<Vec<Point>, OutOfMemory> {
+    mut points = Vec<Point>.new(heap)
     for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3<f32>.X, -Vec3<f32>.Y, -Vec3<f32>.Z] {
         let out_of = *side
         let right = Vec3(x: out_of.y, y: out_of.z, z: out_of.x)
@@ -132,10 +150,10 @@ fn corners_of_a_cube(heap: Heap) -> Result<Vec<Corner>, OutOfMemory> {
         let lower = out_of - right - up
         let upper = out_of + right + up
         for at in &[lower, lower + right * 2.0, upper, lower, upper, upper - right * 2.0] {
-            corners.push(Corner(at: *at, out_of:))?
+            points.push(Point(at: *at, out_of:))?
         }
     }
-    return corners.move()
+    return points.move()
 }
 
 /// How far each pixel of a picture of `size` is.
@@ -145,7 +163,12 @@ fn depths_of(device: &Device, size: Pixels) -> Result<Texture, GpuError> {
 }
 
 /// What stays from one frame to the next.
-struct Scene { device: &Device, pipeline: DrawPipeline, corners: Buffer<Corner>, depths: Texture }
+struct Scene {
+    device: &Device,
+    pipeline: DrawPipeline<Root>,
+    points: Buffer<Point>,
+    depths: Texture,
+}
 
 impl Scene {
     /// Draws the frame that `swapchain` went on to, with the cube turned by `angle`.
@@ -175,14 +198,13 @@ impl Scene {
             depth: Some(DepthTarget(picture: self.depths.picture(0, 0), clear: Some(0.0))),
         )
         commands.draw_pass(&targets, |pass| {
-            pass.set_pipeline(&self.pipeline)
             for cube in &cubes {
                 let root = Root(
                     clip: clip * cube.matrix(),
                     turn: Mat3.of(cube.turned),
-                    corners: self.corners.address(),
+                    points: self.points.address(),
                 )
-                pass.draw(&root, Draw(vertices: CORNERS))
+                pass.draw(&self.pipeline, &root, Draw(vertices: CORNERS))
             }
         })
         swapchain.present{Gpu}(commands.move())?

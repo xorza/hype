@@ -14,7 +14,7 @@ use driver.{
 use gpu_error.{GpuError, check}
 use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
-use pipeline.{DrawPipelineOptions, Formats}
+use pipeline.{DrawSetup, Formats}
 use platform.surface.{Pixels, Surface}
 use platform.vulkan
 use platform.vulkan.{
@@ -288,11 +288,10 @@ impl Driver for VulkanDriver {
 
     unsafe fn new_draw_pipeline(
         self: &Self,
-        options: &DrawPipelineOptions,
-        formats: &Formats,
+        setup: &DrawSetup,
     ) -> Result<PipelineHandle, GpuError> {
         return PipelineHandle(
-            number: unsafe { vulkan_pipeline.new_draw_pipeline(self, options, formats)? }.handle,
+            number: unsafe { vulkan_pipeline.new_draw_pipeline(self, setup)? }.handle,
         )
     }
 

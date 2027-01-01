@@ -1,0 +1,156 @@
+//- package.hon
+Package(
+    name: "corpus.stages",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a draw starts for each corner and for each pixel, and what goes between them.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@lang(gpu_flat)
+struct Flat { }
+@lang(gpu_no_perspective)
+struct NoPerspective { }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@derive(Copy)
+struct Vec2 { x: f32, y: f32 }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_pixel)
+@derive(Copy)
+struct Pixel { place: Vec4, is_front: bool }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+
+@derive(Copy)
+struct Root { places: Address<Vec4>, seen: Address<u32>, count: u32, tint: Vec4 }
+@derive(Copy)
+struct Scale { by: f32, is_bare: bool }
+
+// Each part has a location: a vector one, and an array one for each of its items.
+@derive(Copy)
+struct Ids { kind: u32, of: Array<i32, 2> }
+@derive(Copy)
+struct Two { @NoPerspective seen: f32, lying: f32 }
+@derive(Copy)
+struct Given {
+    color: Vec4,
+    at: Vec2,
+    share: f32,
+    @Flat ids: Ids,
+    nothing: (),
+    two: Two,
+    pair: (left: f32, right: f32),
+    @Flat count: Vec4<u32>,
+}
+
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex, scale: Fixed<Scale>) -> Corner<Given> {
+    let place = root.places[vertex.index]
+    let given = Given(
+        color: root.tint,
+        at: Vec2(x: place.x, y: place.y),
+        share: scale.value.by,
+        ids: Ids(kind: vertex.instance, of: [1, -2]),
+        nothing: (),
+        two: Two(seen: place.z, lying: place.w),
+        pair: (left: 0.5, right: 0.25),
+        count: Vec4(x: vertex.index, y: vertex.instance, z: vertex.draw, w: root.count),
+    )
+    if scale.value.is_bare {
+        return Corner(place: root.tint, given:)
+    }
+    Corner(place:, given:)
+}
+@FragmentStage
+gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Vec4 {
+    defer note(root, given.ids.kind)
+    if pixel.is_front && pixel.place.x > given.at.x {
+        return given.color
+    }
+    Vec4(
+        x: given.share + given.two.seen + given.two.lying,
+        y: given.pair.left * given.pair.right,
+        z: f32.from(given.ids.of[1]),
+        w: f32.from(given.count.w),
+    )
+}
+gpu fn note(root: Root, nth: u32) {
+    root.seen[0] = nth
+}
+
+// What goes between them may be nothing, or one number.
+@VertexStage
+gpu fn bare(root: Root, vertex: Vertex) -> Corner<()> {
+    Corner(place: root.places[vertex.index], given: ())
+}
+@derive(Copy)
+struct One { share: f32 }
+@VertexStage
+gpu fn one(root: Root) -> Corner<One> {
+    Corner(place: root.tint, given: One(share: 0.5))
+}
+@FragmentStage
+gpu fn of_one(root: Root, given: One) -> Option<Vec4> {
+    if given.share < 0.5 {
+        return None
+    }
+    return Some(root.tint)
+}
+
+// A shadow has no color, and some of its pixels are none.
+@FragmentStage
+gpu fn nothing(root: Root, _given: ()) { }
+@FragmentStage
+gpu fn some(root: Root, _given: (), pixel: Pixel) -> Option<()> {
+    for nth in 0_u32..root.count {
+        if root.seen[nth] == 1 {
+            return None
+        }
+        if root.seen[nth] == 2 {
+            return Some(())
+        }
+    }
+    return Some(())
+}
+
+// A color for each picture, of the numbers that it holds.
+@derive(Copy)
+struct Colors { light: Vec4, half: Vec4<f16>, ids: Vec4<u32>, signed: Vec4<i32> }
+@FragmentStage
+gpu fn several(root: Root, _given: (), pixel: Pixel) -> Option<Colors> {
+    let half = f16.from(root.tint.x)
+    if pixel.place.y < 1.0 {
+        return None
+    }
+    return Some(
+        Colors(
+            light: root.tint,
+            half: Vec4(x: half, y: half, z: 0.5, w: 1.0),
+            ids: Vec4(x: root.count, y: 1, z: 2, w: 3),
+            signed: Vec4(x: -1, y: 0, z: 1, w: 2),
+        ),
+    )
+}
+fn main() { }

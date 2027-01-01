@@ -1,7 +1,13 @@
 Package(
     name: "examples.triangle",
 
-    // The driver takes the shaders on this program's word.
+    // Has shaders.
     has_unsafe: true,
-    dependencies: (std: Compiler, platform: Workspace, window: Workspace, gpu: Workspace),
+    dependencies: (
+        std: Compiler,
+        platform: Workspace,
+        window: Workspace,
+        gpu: Workspace,
+        linear: Workspace,
+    ),
 )

@@ -345,10 +345,11 @@ void tell_gpu_calls(Checked *checked) {
     for (const Function *f = checked->functions; f; f = f->next) {
         const GpuCall *first = NULL;
         for (const GpuCall *call = f->gpu_calls; call; call = call->next) {
-            if (call->callee->is_started) {
+            if (call->callee->started != NOT_STARTED) {
                 Syntax *s = f->module->syntax;
                 diagnose(s, (Problem){.span = span_of(call->at),
-                                      .text = calls_started(s->arena, call->callee)});
+                                      .text = calls_started(s->arena, call->callee,
+                                                            call->callee->started)});
             }
             if ((!first || call->at->first < first->at->first) &&
                 leads_to(call->callee, f, ++asked)) {

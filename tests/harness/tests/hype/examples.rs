@@ -89,9 +89,9 @@ fn starts_piece(line: &str) -> bool {
 }
 
 fn starts_item(line: &str) -> bool {
-    const WORDS: [&str; 15] = [
-        "async", "bench", "comptime", "effect", "enum", "export", "extern", "fn", "impl", "local",
-        "pub", "struct", "test", "trait", "use",
+    const WORDS: [&str; 16] = [
+        "async", "bench", "comptime", "effect", "enum", "export", "extern", "fn", "gpu", "impl",
+        "local", "pub", "struct", "test", "trait", "use",
     ];
     let word = |text: &'_ str| -> usize {
         text.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')

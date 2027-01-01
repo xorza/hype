@@ -1,0 +1,3 @@
+err_between_many/src/main.hype:47:8: error: `main.pixel` has a `Many` go from corners to pixels, which has more than 16 parts, each a number or a struct of two to four equal ones
+gpu fn pixel(root: Root, given: Many) -> Vec4 {
+       ^^^^^

@@ -8,7 +8,7 @@ use check.expect.MethodName
 use check.fallible.option_value
 use check.pattern.constructor
 use check.reflection.Asked
-use check.started.is_compute
+use check.started.marker_use
 use check.traits.has_bound_method
 use collections.id.{NO_RUN, Run}
 use hir.ExprId
@@ -68,9 +68,16 @@ local fn markers(checker: &mut Checker, part: Part) -> Result<(), OutOfMemory> {
             }
             found.push((ty:, def: marker))?
             // One of a function is held to what it says as that is checked.
-            let is_of_fn = program.sources.ast(of.file).node(of.node) is .Fn(..)
-            if is_compute(program, ty) && !is_of_fn {
-                program.report(.Gpu(.Starts(why: .NoGpuFn, at:)))?.drop()
+            let node = program.sources.ast(of.file).node(of.node)
+            let (is_of_fn:, is_of_field:) = (
+                is_of_fn: node is .Fn(..),
+                is_of_field: node is .FieldDecl(..),
+            )
+            match marker_use(program, ty) {
+                Some(.Starts(stage)) if !is_of_fn =>
+                    program.report(.Gpu(.Starts(why: .NoGpuFn, stage:, at:)))?.drop(),
+                Some(.Blends) if !is_of_field => program.report(.Gpu(.BlendsNothing(at)))?.drop(),
+                _ => { },
             }
         }
     }

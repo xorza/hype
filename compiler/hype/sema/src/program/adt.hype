@@ -5,12 +5,13 @@ use program.{Program, adt}
 use program.def.DefId
 use program.field.Field
 use program.layouts.NO_BOUNDS
+use program.member_key.NodeKey
 use program.ty.TyId
 use program.variant.Variant
 use value.symbol.Symbol
 
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
-pub fn option_variants(program: &Program) -> (first: usize, second: usize) {
+export fn option_variants(program: &Program) -> (first: usize, second: usize) {
     (
         first: program.lang_shapes.variant_position(.OptionTy, "Some"),
         second: program.lang_shapes.variant_position(.OptionTy, "None"),
@@ -172,7 +173,7 @@ export fn is_enum(program: &Program, ty: TyId) -> bool {
 }
 
 /// What an `Option` is of, `None` for any other type.
-pub fn option_inner(program: &Program, ty: TyId) -> Option<TyId> {
+export fn option_inner(program: &Program, ty: TyId) -> Option<TyId> {
     return match program.types[ty] {
         .Adt(def:, args:) if program.lang.get(.OptionTy) == Some(def) =>
             match program.types.args[args][0] {
@@ -191,6 +192,12 @@ pub fn fields(program: &Program, fields: Run) -> &[Field] {
 /// The field at a position in a struct, `ty`, whose fields are read.
 pub fn field(program: &Program, ty: TyId, field: usize) -> Field {
     fields(program, struct_run(program, ty))[field]
+}
+
+/// What the markers of the field at `nth` of `ty` are kept under, where that is a struct and no tuple.
+pub fn field_key(program: &Program, ty: TyId, nth: usize) -> Option<NodeKey> {
+    let .Adt(def:, ..) = program.types[ty] else { return None }
+    return Some(NodeKey(file: program.def_file(def), node: field(program, ty, nth).node))
 }
 
 pub fn field_name(program: &Program, ty: TyId, field: usize) -> &Str {

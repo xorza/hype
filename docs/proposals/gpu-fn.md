@@ -48,7 +48,7 @@ gpu fn stand(root: SceneRoot, vertex: Vertex) -> Corner<Seen> {
 }
 
 @FragmentStage
-gpu fn paint(root: SceneRoot, pixel: Pixel, seen: Seen, quality: Fixed<Quality>) -> Vec4 {
+gpu fn paint(root: SceneRoot, seen: Seen, pixel: Pixel, quality: Fixed<Quality>) -> Vec4 {
     let material = root.materials[seen.material]
     let base = Vec3<f16>.from_each(material.albedo.sample(root.smooth, seen.uv).xyz())
     let light = f16.from(seen.normal.normalized().dot(root.sun).max(0.0))
@@ -121,8 +121,6 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 ### Pictures
 
 - **An index in the table says what it is of**: `Texture2d<T>`, `Texture2dArray<T>`, `TextureCube<T>`, `Texture3d<T>`, `DepthTexture2d`, and `Image2d<T>` for one that shaders write, each of 4 bytes. `texture.index()` gives a `TextureIndex` as now, and `.as_2d()` and its like turn it into one, with a panic where the texture has another shape.
-- **A fragment shader that may leave its pixel returns an `Option`**, and `None` leaves it. So the signature tells of what [turns off the early test of depth](https://developer.nvidia.com/blog/advanced-api-performance-shaders/).
-- **A field from corner to pixel is blended with the right perspective, `@Flat` or `@NoPerspective`**.
 
 ### Checks in tests
 
@@ -159,8 +157,6 @@ What `hype.gpu` declares beside what it has. By [`DESIGN.md`](../DESIGN.md#imple
 
 ```
 export struct ComputeShader<R, F = ()> { … }            // gpu fn(R, …)
-export struct VertexShader<R, V, F = ()> { … }          // gpu fn(R, …) -> Corner<V>
-export struct FragmentShader<R, V, C, F = ()> { … }     // gpu fn(R, V, …) -> C or Option<C>
 export struct MeshShader<R, P, V, F = ()> { … }         // gpu fn(R, P, Mesh<V>, …)
 export struct TaskShader<R, P, F = ()> { … }            // gpu fn(R, &mut P, …) -> Vec3<u32>, how many groups of meshes it starts
 impl<R, F> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }   // and the others alike
@@ -176,12 +172,7 @@ export struct Fixed<C> { … }                            // its fields are thos
 
 export struct Thread { export at: Array<u32, 3>, export group: Array<u32, 3>, export in_group: Array<u32, 3>, export nth_in_group: u32 }
 export struct Subgroup { export size: u32, export nth: u32 }
-export struct Vertex { export index: u32, export instance: u32, export draw: u32 }
-export struct Corner<V> { export place: Vec4, export given: V }
-export struct Pixel { export place: Vec4, export is_front: bool }
 export struct Mesh<V> { … }                             // set_counts, set_corner, set_triangle
-export struct Flat { }
-export struct NoPerspective { }
 ```
 
 `DrawPipelineOptions<R, P, V, C>` has a `Geometry<R, P, V>` and a `FragmentShader<R, V, C>`, and `DrawPipeline<R>` keeps the root alone. `P` is `()` where there is no task. `C` has a field of four numbers for each picture that is drawn to, or is one. `Shader.new`, `ShaderForms` and the groups stated beside them go.
@@ -194,45 +185,13 @@ export struct NoPerspective { }
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew. [Its inside](#the-inside-of-batch-5) is below.
+5. **Textures, and the checks of what a draw starts.** [Its inside](#the-inside-of-batch-5) is below.
 6. **Meshes, tasks and rays.**
-7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
+7. **The shaders by hand go**: no file of GLSL or of Metal's language is left in the repository. Those of `library/gpu/tests/numbers/shaders/` become `gpu fn`s with the batch that brings their stage, and this one deletes the last, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
 ## The inside of batch 5
 
-Three commits, each with its cases: the stages and what goes between them, then the textures, then what tests check of both and the examples.
-
-### Stages
-
-```
-// sema/program/gpu: what a marker of hype.gpu says of a function, in place of `ComputeMark`
-enum Stage { Compute(group: Array<u32, 3>), Vertex, Fragment }
-struct StageMark { marker: DefId, stage: Stage }
-
-// sema/drive/shaders
-struct Started { of: Instance, runs: DefId, stage: Stage }
-
-// @lang items of hype.gpu
-VertexStage  FragmentStage  Flat  NoPerspective     // markers
-Vertex  Pixel  Corner<V>                            // what a stage is given, and gives
-VertexShader<R, V, F>  FragmentShader<R, V, C, F>   // what the names are
-```
-
-```
-hold_started ─ stage_mark ─┬─ Compute:  Root, then Thread | Subgroup | Group | Fixed, gives nothing
-                           ├─ Vertex:   Root, then Vertex | Fixed, gives Corner<V>
-                           └─ Fragment: Root, V, then Pixel | Fixed, gives C or Option<C>
-shader_value ─ stage_mark ─ the type of the name, by its stage
-write_body ─ entry.start ─┬─ given (by stage) ─ places of the parameters
-                          └─ leave (by stage) ─ what the value of the function is written to
-```
-
-- **The fragment's second parameter is what the corners give**, always there, as the root is. One that takes nothing has `_given: ()`. So no rule has to tell a struct of the program from a root by its place.
-- **What is given between two stages is taken apart into parts**: a struct or an array into what it holds, down to a number or a struct of two to four equal ones, each at a location of its own. There are 16 at most, by the 64 numbers that each device of Vulkan 1.4 [hands on](https://docs.vulkan.org/spec/latest/chapters/limits.html).
-  - `f32`, `u32` and `i32` go between them. An integer needs `@Flat` on its field, or on one around it: none is blended.
-- **A `None` ends the thread** where the function gives it, by `OpTerminateInvocation`, and `discard_fragment` on Metal.
-- **A picture takes a struct of four equal numbers**, `Vec4`, of `f32`, `f16`, `u32` or `i32`. An `f16` is widened as it is given, since not each device has outputs of 16 bits.
-- **The pipeline holds the kinds of numbers of its fragment shader to its formats**, with a panic, as formats are known as the program runs.
+Two commits, each with its cases: the textures, then what tests check of them and of what a draw starts.
 
 ### Textures
 
@@ -247,7 +206,10 @@ impl Texture {
 }
 
 impl<T: Texel> Texture2d<T> {
-    gpu fn sample(self, sampler: SamplerIndex, at: Vec2) -> Vec4<T>                     // flow: quad
+    @uniform(flow: quad)
+    @instruction(spirv: "ImageSampleImplicitLod {2d:0:1} {2}", metal: "{0}.sample({1}, {2})")
+    gpu fn sample(self, sampler: SamplerIndex, at: Vec2) -> Vec4<T>
+
     gpu fn sample_level(self, sampler: SamplerIndex, at: Vec2, level: f32) -> Vec4<T>
     gpu fn sample_slopes(self, sampler: SamplerIndex, at: Vec2, x: Vec2, y: Vec2) -> Vec4<T>
     gpu fn load(self, at: Vec2<u32>, level: u32) -> Vec4<T>
@@ -255,12 +217,15 @@ impl<T: Texel> Texture2d<T> {
 }
 ```
 
+- **The text of an instruction says what a number stands for.** `{2d:0}` is the texture that the table has at the number which the first argument holds, `{2d:0:1}` that with a sampler, and `{image2d:0}` what is written to. The compilers know no texture, and a package that wants another instruction of one declares it.
+  - Refused: a `@lang` item with its shape as a parameter, as was planned. Each operation would be known by that type, and both checkers would hold a shape that only the writer reads.
+- **An instruction takes and gives a struct of two to four numbers of one type as a vector.** None of them has a struct.
 - **The functions are on `Texture` and not on its `TextureIndex`**, other than was planned: 4 bytes say nothing of a shape, so the index has nothing to hold a wrong one to.
-- **They are `@instruction`s.** What is new in the writer is one rule: an argument that is a texture, an image or a sampler stands for what the table has at its number, and a texture with a sampler beside it, `{0}{1}`, for the two as one. Which shape a type is of is said by its `@lang` item, `gpu_texture` with a parameter for the shape.
-- **An `Image2d` is written to and never read.** Its format is not stated, for which a device has to have `shaderStorageImageWriteWithoutFormat`: what Direct3D 12 is run on by [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) has it too. To be read it is a `Texture2d`.
-  - Refused: the format as a type argument. The device that the work is done on writes without one, and a shader would be made for each format.
-- **`Level` has a fourth, `Quad`**, between a subgroup and nothing: the four neighbors by which a level is found. What is `@Flat`, and whether a pixel is in front, is the same for those. `sample` asks it of who comes, `@uniform(flow: quad)`, and a function that leads to one is started for pixels alone.
-- **A texture's number is marked where the writer finds it differs**: the check of uniformity keeps the spread of each argument, and the writer, which writes each call out in its caller, puts in what the parameters are there.
+- **An `Image2d` is written to and never read.** Its format is not stated, for which a device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
+  - Refused: the format as a type argument. A shader would be made for each format.
+- **`Level` has a fourth, `Quad`**, between a subgroup and nothing: the four neighbors by which a level is found. What is `@Flat`, and whether a pixel is in front, is the same for those. `sample` asks it of who comes, and a dispatch or a corner that leads to one is an error, as it has no neighbors.
+- **A number that is not made of constants and the root alone is marked as one that may differ**, by the writer, which has the whole shader as one function. A mark where nothing differs is right and a lack of one where something does reads another texture, so what is not known is marked.
+  - Refused: the spreads that the check of uniformity finds. It says nothing of what only an instance knows.
 
 ### Who owns what
 
@@ -282,6 +247,11 @@ Taken as the work went on, and there in the code.
 - **A `comptime` value that comes to a shader is an error**, as its words are not there yet, and zeros in their place would be a quiet wrong answer.
 - **The C compiler checks such a value and builds none**: a build that reaches one says so. What it builds is `hype`, which has none.
 - **`Thread` holds its places as arrays**, as the compiler fills them and knows no type of `hype.linear`.
+- **The names of a draw's shaders are made by no hand**: `VertexShader` and `FragmentShader` have no `by_hand`, as all that used one was written anew at once.
+- **A `Pixel`'s and a `Corner`'s place is any struct `Vec4` of four `f32`**, which the compiler finds by its fields, as it knows no type of `hype.linear`.
+- **What goes between two stages and what a color is, is told as the shader is written**, by `hype` alone, as it may hang on the arguments that a program gives.
+- **The blend is said of the pixel's side alone**, where both drivers read it. The markers of fields around each other add up, and `@Flat` wins.
+- **The function that a pipeline starts has a root that is known where it is declared**, no type parameter.
 - **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
 - **An address is no constant of a shader**, also the one of 0, as SPIR-V has none behind a pointer of this kind. One in a table that `comptime` code made is an error there, and one that is made where the shader runs is right.
 - **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.

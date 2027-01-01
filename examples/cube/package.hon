@@ -1,7 +1,7 @@
 Package(
     name: "examples.cube",
 
-    // The driver takes the shaders on this program's word.
+    // Has shaders.
     has_unsafe: true,
     dependencies: (
         std: Compiler,

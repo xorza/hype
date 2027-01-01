@@ -1,4 +1,4 @@
-//! A value as the numbers and the addresses that it is made of, in order.
+//! A value as the numbers and the addresses that it is made of, in order. A `()` in it is none.
 
 use sema.program.Program
 use sema.program.adt.{field_count, field_ty}
@@ -11,6 +11,9 @@ use spirv.types.is_whole
 
 /// What the types of the parts of `ty` are.
 pub fn parts_of(program: &Program, ty: TyId, out: &mut Vec<TyId>) -> Result<(), OutOfMemory> {
+    if program.types[ty] == .Unit {
+        return
+    }
     if !is_whole(program, ty) {
         out.push(ty)?
     } else if array_of(program, ty) is Some((elem:, count:)) {
@@ -31,6 +34,9 @@ pub fn taken_apart(
     value: Word,
     out: &mut Vec<Word>,
 ) -> Result<(), ShaderError> {
+    if body.program.types[ty] == .Unit {
+        return
+    }
     if !is_whole(body.program, ty) {
         out.push(value)?
         return
@@ -58,6 +64,9 @@ pub fn filled(
     numbers: &[Word],
     next: &mut usize,
 ) -> Result<Word, ShaderError> {
+    if body.program.types[ty] == .Unit {
+        return body.held(None, ty)?
+    }
     if !is_whole(body.program, ty) {
         let word = numbers[*next]
         *next += 1

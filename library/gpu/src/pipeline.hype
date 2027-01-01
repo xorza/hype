@@ -1,19 +1,23 @@
 //! How the GPU draws.
 
+use colors.{ColorKind, Colors}
 use core.ops.Destroy
+use data.GpuValue
 use device.Device
 use driver.PipelineHandle
 use format.Format
+use fragment_shader.FragmentShader
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
 use picture.Samples
 use shader.Shader
+use vertex_shader.VertexShader
 
 /// To how many pictures a pass draws at once, as many as each device of Vulkan 1.4 takes.
 export comptime COLORS_MAX = 8_usize
 
-/// The shaders of a draw, and what the GPU does between and after them.
-export struct DrawPipeline {
+/// The shaders of a draw, each given a root of the type `R`, and what the GPU does between and after them.
+export struct DrawPipeline<R: GpuValue> {
     pub device: &Device,
     pub handle: PipelineHandle,
     pub label: &Str,
@@ -23,24 +27,25 @@ export struct DrawPipeline {
 
 /// What gives the points, the lines or the triangles that are drawn. The place of a corner is one in which x goes from -1 to 1 to the
 /// right, y from -1 to 1 up, and z from 0 to 1 away.
-@derive(Copy)
-export enum Geometry {
+export enum Geometry<R, V> {
     /// A shader that is called for each corner, and gives its place.
-    Vertices(shader: Shader, topology: Topology),
+    Vertices(shader: VertexShader<R, V>, topology: Topology),
     /// A shader that runs in groups of up to 128 threads, as a compute shader does, each of which gives up to 256 corners and up to 256
     /// points, lines or triangles between them. A `task` runs before it in groups of its own, each of which starts up to 1,024 of the
     /// others and gives them up to 16 KiB. Only a device with `GpuFeature.MeshShaders` has it.
     Meshes(shader: Shader, task: Option<Shader>),
 }
 
-@derive(Copy)
-export struct DrawPipelineOptions {
+impl<R, V> Copy for Geometry<R, V> { }
+
+/// The shaders are given a root of the type `R`, a pixel's what the corners give as a `V`, and it gives its colors as a `C`.
+export struct DrawPipelineOptions<R, V, C> {
     /// What a message names it by.
     export label: &Str,
-    export geometry: Geometry,
+    export geometry: Geometry<R, V>,
     /// It is called for each pixel that is covered, and gives its colors.
-    export fragment: Shader,
-    /// Of the pictures it draws to, in the order of the shader's outputs.
+    export fragment: FragmentShader<R, V, C>,
+    /// Of the pictures it draws to, in the order of the shader's colors.
     export colors: &[Format],
     /// What it does with the picture of depths that a pass has. None is for a pass without one.
     export depth: Option<Depth> = None,
@@ -49,6 +54,27 @@ export struct DrawPipelineOptions {
     export cull: Option<Side> = None,
     /// Of the pictures it draws to.
     export samples: Samples = .One,
+}
+
+impl<R, V, C> Copy for DrawPipelineOptions<R, V, C> { }
+
+/// What a driver makes a pipeline of.
+@derive(Copy)
+pub struct DrawSetup {
+    pub label: &Str,
+    pub stages: DrawStages,
+    pub fragment: Shader,
+    pub formats: Formats,
+    pub depth: Option<Depth>,
+    pub blend: Blend,
+    pub cull: Option<Side>,
+}
+
+/// A [`Geometry`] whose shaders are no more than that.
+@derive(Copy)
+pub enum DrawStages {
+    Vertices(shader: Shader, topology: Topology),
+    Meshes(shader: Shader, task: Option<Shader>),
 }
 
 /// What is drawn of a pixel, by how far away it is.
@@ -108,13 +134,13 @@ impl Formats {
     }
 }
 
-impl DrawPipeline {
+impl<R: GpuValue> DrawPipeline<R> {
     /// Has the driver compile the shaders, which may take long: it is done before the first frame that needs it, or on a
     /// thread of its own.
-    export fn new(
+    export fn new<V, C: Colors>(
         device: &Device,
-        options: DrawPipelineOptions,
-    ) -> Result<DrawPipeline, GpuError> from (device, options) {
+        options: DrawPipelineOptions<R, V, C>,
+    ) -> Result<DrawPipeline<R>, GpuError> from (device, options) {
         mut formats = Formats.none()
         for format in options.colors {
             let traits = format.traits()
@@ -131,6 +157,7 @@ impl DrawPipeline {
             }
             formats.push(*format)
         }
+        hold_to_colors<C>(options.label, options.colors)
         formats.samples = options.samples
         if options.depth is Some(depth) {
             if !depth.format.is_depth() {
@@ -140,22 +167,68 @@ impl DrawPipeline {
             }
             formats.depth = Some(depth.format)
         }
-        let is_of_meshes = options.geometry is .Meshes(..)
-        if is_of_meshes && !device.has(.MeshShaders) {
-            panic(
-                "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
-            )
+        let stages = match options.geometry {
+            .Vertices(shader:, topology:) => {
+                let own = device.fixed_of_checks(shader.forms)?
+                DrawStages.Vertices(
+                    shader: Shader.compiled(shader.forms, shader.fixed, own),
+                    topology:,
+                )
+            },
+            .Meshes(shader:, task:) => {
+                if !device.has(.MeshShaders) {
+                    panic(
+                        "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
+                    )
+                }
+                DrawStages.Meshes(shader:, task:)
+            },
         }
+        let fragment = options.fragment
+        let own = device.fixed_of_checks(fragment.forms)?
+        let setup = DrawSetup(
+            label: options.label,
+            stages:,
+            fragment: Shader.compiled(fragment.forms, fragment.fixed, own),
+            formats:,
+            depth: options.depth,
+            blend: options.blend,
+            cull: options.cull,
+        )
         device.expect()?
-        let handle = unsafe { device.driver.new_draw_pipeline(&options, &formats) } catch error {
+        let handle = unsafe { device.driver.new_draw_pipeline(&setup) } catch error {
             device.forget()
             fail error
         }
-        return DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:)
+        return DrawPipeline(
+            device:,
+            handle:,
+            label: options.label,
+            formats:,
+            is_of_meshes: stages is .Meshes(..),
+        )
     }
 }
 
-impl Destroy for DrawPipeline {
+/// Panics where the shader of the pipeline `label` gives not one color for each picture in `formats`, of the numbers that it holds.
+fn hold_to_colors<C: Colors>(label: &Str, formats: &[Format]) {
+    let given = C.kinds()
+    if given.count != formats.len() {
+        panic(
+            "the pipeline `${label}` has formats for a number of ${formats.len()} colors, and its shader gives ${given.count}",
+        )
+    }
+    for (at:, item: format) in formats.iter().enumerate() {
+        let held = if format.traits().is_integer { ColorKind.Unsigned } else { ColorKind.Float }
+        if given.kinds[at] != held {
+            panic(
+                "the pipeline `${label}` draws to a picture in `${*format}`, and its shader gives a color of other numbers",
+            )
+        }
+    }
+}
+
+impl<R: GpuValue> Destroy for DrawPipeline<R> {
     fn destroy(self: &mut Self) {
         self.device.retire(.Pipeline(self.handle))
     }

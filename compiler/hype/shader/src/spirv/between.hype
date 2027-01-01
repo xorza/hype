@@ -1,0 +1,335 @@
+//! What goes between the stages of a draw and out of it: each part at a location of its own.
+
+use sema.drive.shaders.Blend
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty, is_enum, option_inner, option_variants}
+use sema.program.ty.TyId
+use shader_error.ShaderError
+use spirv.body.Body
+use spirv.module.Word
+use spirv.number.array_of
+use spirv.numbers.{filled, taken_apart}
+use spirv.place.{Place, variant_part}
+use spirv.types.{Storage, float_ty, is_whole}
+
+/// How many parts there are at most, by the 64 numbers that each device of Vulkan 1.4
+/// [hands on](https://docs.vulkan.org/spec/latest/chapters/limits.html).
+pub comptime PARTS_MAX = 16_usize
+
+comptime LOCATION = 30_u32
+comptime NO_PERSPECTIVE = 13_u32
+comptime FLAT = 14_u32
+pub comptime BUILT_IN = 11_u32
+comptime POSITION = 0_u32
+
+/// What has a location: a number of the type `number`, or as many as `count` says.
+@derive(Copy)
+struct Part { number: TyId, count: u32, blend: Blend }
+
+/// A variable that a shader writes as it ends.
+@derive(Copy)
+struct Output {
+    variable: Word,
+    /// The type of what it holds.
+    ty: Word,
+    count: u32,
+    /// The type that each number becomes first.
+    widened: Option<Word>,
+}
+
+/// What a shader gives to what comes after it.
+pub struct Leaving {
+    /// What its function gives, and `None` where that is nothing.
+    of: Option<TyId>,
+    /// What it is written to, in the order of its numbers.
+    outputs: Vec<Output>,
+}
+
+impl Leaving {
+    pub fn none(heap: Heap) -> Leaving {
+        Leaving(of: None, outputs: Vec.new(heap))
+    }
+
+    /// For a vertex shader whose function gives `of`, a `Corner` with a `given`.
+    pub fn of_corner(body: &mut Body, of: TyId, given: TyId) -> Result<Leaving, ShaderError> {
+        mut leaving = Leaving(of: Some(of), outputs: Vec.new(body.program.heap))
+        let f32_ty = float_ty(&mut body.module, .F32)?
+        let place = output(body, f32_ty, 4, None)?
+        body.module.decorate(.Decorate, &[place.variable.number, BUILT_IN, POSITION])?
+        leaving.outputs.push(place)?
+        for (at: nth, item: part) in parts_between(body, given)?.iter().enumerate() {
+            let number = body.types.of(&mut body.module, body.program, part.number)?
+            let made = output(body, number, part.count, None)?
+            body.module.decorate(.Decorate, &[made.variable.number, LOCATION, u32.from(nth)])?
+            leaving.outputs.push(made)?
+        }
+        return leaving
+    }
+
+    /// For a fragment shader whose function gives `of`: the color of its one picture, a struct with that of each, or nothing,
+    /// or an `Option` of those.
+    pub fn of_pixel(body: &mut Body, of: TyId) -> Result<Leaving, ShaderError> {
+        let program = body.program
+        mut leaving = Leaving(of: Some(of), outputs: Vec.new(program.heap))
+        let colors = option_inner(program, of) else of
+        if body.is_empty(colors) {
+            return leaving
+        }
+        if vector_of(body, colors) is Some((number:, count: 4)) {
+            leaving.push_color(body, colors, number)?
+            return leaving
+        }
+        for nth in 0..field_count(program, colors) {
+            let color = field_ty(program, colors, nth)
+            let (number:, ..) = (vector_of(body, color) else {
+                fail .Color(ty: color, started: body.types.started)
+            })
+            leaving.push_color(body, color, number)?
+        }
+        return leaving
+    }
+
+    fn push_color(
+        self: &mut Self,
+        body: &mut Body,
+        color: TyId,
+        number: TyId,
+    ) -> Result<(), ShaderError> {
+        let program = body.program
+        let count = field_count(program, color)
+        let ty = program.types[number]
+        if count != 4 || !(ty is .Float(.F16 | .F32) || is_32_bits(program, number)) {
+            fail .Color(ty: color, started: body.types.started)
+        }
+        // Not each device has a shader give numbers of 16 bits.
+        let (of:, widened:) = if ty == .Float(.F16) {
+            let wide = float_ty(&mut body.module, .F32)?
+            (of: wide, widened: Some(wide))
+        } else {
+            (of: body.types.of(&mut body.module, program, number)?, widened: None)
+        }
+        let nth = u32.from(self.outputs.len())
+        let made = output(body, of, 4, widened)?
+        body.module.decorate(.Decorate, &[made.variable.number, LOCATION, nth])?
+        self.outputs.push(made)?
+    }
+}
+
+/// Ends the thread that the shader runs for, whose function gives `value`.
+pub fn leave(body: &mut Body, value: Option<Word>) -> Result<(), ShaderError> {
+    if body.at is None {
+        return
+    }
+    if body.leaving.of is Some(of) {
+        let program = body.program
+        let value = body.held(value, of)?
+        mut place = Place.Value(value)
+        mut ty = of
+        if option_inner(program, of) is Some(inner) {
+            // A `None` is no pixel.
+            let (first: some, ..) = option_variants(program)
+            let u32_ty = body.types.u32_ty(&mut body.module)?
+            let bool_ty = body.types.bool_ty(&mut body.module)?
+            let tag = body.value(.CompositeExtract, u32_ty, &[value.number, 0])?
+            let wanted = body.u32_of(u32.from(some))?
+            let is_some = body.value(.IEqual, bool_ty, &[tag.number, wanted.number])?
+            let kept = body.module.word()
+            let gone = body.module.word()
+            body.split(is_some, kept, kept, gone)?
+            body.begin(gone)?
+            body.emit(.TerminateInvocation, &[])?
+            body.begin(kept)?
+            place = variant_part(body, place, of, some, 0)?
+            ty = inner
+        }
+        if place is .Value(value) && !body.is_empty(ty) {
+            give(body, ty, value)?
+        }
+    }
+    body.emit(.Return, &[])?
+    body.at = None
+}
+
+fn give(body: &mut Body, ty: TyId, value: Word) -> Result<(), ShaderError> {
+    mut numbers = Vec<Word>.new(body.program.heap)
+    taken_apart(body, ty, value, &mut numbers)?
+    mut next = 0_usize
+    for nth in 0..body.leaving.outputs.len() {
+        let Output(variable:, ty:, count:, widened:) = body.leaving.outputs[nth]
+        mut parts = Vec<u32>.new(body.program.heap)
+        for _ in 0..count {
+            mut number = numbers[next]
+            next += 1
+            if widened is Some(wide) {
+                number = body.value(.FConvert, wide, &[number.number])?
+            }
+            parts.push(number.number)?
+        }
+        let whole = if count == 1 {
+            Word(number: parts[0])
+        } else {
+            body.value(.CompositeConstruct, ty, &parts)?
+        }
+        body.emit(.Store, &[variable.number, whole.number])?
+    }
+}
+
+/// What the corners of a triangle give a pixel in it, a `ty`.
+pub fn from_corners(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    if body.is_empty(ty) {
+        return .Nothing
+    }
+    mut numbers = Vec<Word>.new(body.program.heap)
+    for (at: nth, item: part) in parts_between(body, ty)?.iter().enumerate() {
+        let number = body.types.of(&mut body.module, body.program, part.number)?
+        let of = vector(body, number, part.count)?
+        let variable = input(body, of)?
+        body.module.decorate(.Decorate, &[variable.number, LOCATION, u32.from(nth)])?
+        if part.blend.is_flat {
+            body.module.decorate(.Decorate, &[variable.number, FLAT])?
+        } else if part.blend.is_straight {
+            body.module.decorate(.Decorate, &[variable.number, NO_PERSPECTIVE])?
+        }
+        push_numbers(body, variable, of, number, part.count, &mut numbers)?
+    }
+    mut next = 0_usize
+    return .Value(filled(body, ty, &numbers, &mut next)?)
+}
+
+/// A variable with an `of` that the GPU gives.
+pub fn input(body: &mut Body, of: Word) -> Result<Word, ShaderError> {
+    let storage = Storage.Input.code()
+    let pointer = body.module.ty(.TypePointer, &[storage, of.number])?
+    let word = body.module.declare(.Variable, Some(pointer), &[storage])?
+    body.inputs.push(word)?
+    return word
+}
+
+/// Appends what is in `variable`, a `whole` of `count` numbers of the type `number`.
+pub fn push_numbers(
+    body: &mut Body,
+    variable: Word,
+    whole: Word,
+    number: Word,
+    count: u32,
+    out: &mut Vec<Word>,
+) -> Result<(), ShaderError> {
+    let read = body.value(.Load, whole, &[variable.number])?
+    if count == 1 {
+        out.push(read)?
+        return
+    }
+    for nth in 0..count {
+        out.push(body.value(.CompositeExtract, number, &[read.number, nth])?)?
+    }
+}
+
+/// The type of `count` numbers of the type `number`.
+pub fn vector(body: &mut Body, number: Word, count: u32) -> Result<Word, ShaderError> {
+    if count == 1 {
+        return number
+    }
+    return body.module.ty(.TypeVector, &[number.number, count])?
+}
+
+fn output(
+    body: &mut Body,
+    number: Word,
+    count: u32,
+    widened: Option<Word>,
+) -> Result<Output, ShaderError> {
+    let storage = Storage.Output.code()
+    let ty = vector(body, number, count)?
+    let pointer = body.module.ty(.TypePointer, &[storage, ty.number])?
+    let variable = body.module.declare(.Variable, Some(pointer), &[storage])?
+    body.inputs.push(variable)?
+    return Output(variable:, ty:, count:, widened:)
+}
+
+/// The parts of a `ty`, which corners give to pixels, in the order of its numbers.
+fn parts_between(body: &Body, ty: TyId) -> Result<Vec<Part>, ShaderError> {
+    mut parts = Vec<Part>.new(body.program.heap)
+    push_parts(body, ty, ty, Blend(is_flat: false, is_straight: false), &mut parts)?
+    return parts
+}
+
+/// Appends those of a `ty` in a `whole`, blended as `blend` says where nothing in it says more.
+fn push_parts(
+    body: &Body,
+    whole: TyId,
+    ty: TyId,
+    blend: Blend,
+    parts: &mut Vec<Part>,
+) -> Result<(), ShaderError> {
+    let program = body.program
+    if body.is_empty(ty) {
+        return
+    }
+    if is_enum(program, ty) {
+        fail .Between(ty:, started: body.types.started)
+    }
+    if array_of(program, ty) is Some((elem:, count:)) {
+        for _ in 0..count {
+            push_parts(body, whole, elem, blend, parts)?
+        }
+        return
+    }
+    let one = if is_whole(program, ty) {
+        vector_of(body, ty)
+    } else {
+        Some((number: ty, count: 1_u32))
+    }
+    let (number:, count:) = (one else {
+        for field in 0..field_count(program, ty) {
+            let own = body.shaders.blend(program, ty, field) else Blend(
+                is_flat: false,
+                is_straight: false,
+            )
+            let blend = Blend(
+                is_flat: blend.is_flat || own.is_flat,
+                is_straight: blend.is_straight || own.is_straight,
+            )
+            push_parts(body, whole, field_ty(program, ty, field), blend, parts)?
+        }
+        return
+    })
+    let started = body.types.started
+    if program.types[number] != .Float(.F32) && !is_32_bits(program, number) {
+        fail .Between(ty: number, started:)
+    }
+    if is_32_bits(program, number) && !blend.is_flat {
+        fail .Blended(ty: number, started:)
+    }
+    if parts.len() == PARTS_MAX {
+        fail .ManyBetween(ty: whole, started:)
+    }
+    parts.push(Part(number:, count:, blend:))?
+}
+
+/// The numbers of a struct that holds two to four of one type, where none of them says how it is blended.
+fn vector_of(body: &Body, ty: TyId) -> Option<(number: TyId, count: u32)> {
+    let program = body.program
+    if !is_whole(program, ty) || array_of(program, ty) is Some(_) || is_enum(program, ty) {
+        return None
+    }
+    let count = field_count(program, ty)
+    if count < 2 || count > 4 {
+        return None
+    }
+    let number = field_ty(program, ty, 0)
+    if !(program.types[number] is .Int(_) | .Float(_)) {
+        return None
+    }
+    for field in 0..count {
+        if field_ty(program, ty, field) != number ||
+                body.shaders.blend(program, ty, field) is Some(_) {
+            return None
+        }
+    }
+    return Some((number:, count: u32.from(count)))
+}
+
+/// Whether `ty` is an integer of 32 bits.
+fn is_32_bits(program: &Program, ty: TyId) -> bool {
+    program.types[ty] is .Int(int) && int is .Bits(..) && int.bits() == 32
+}

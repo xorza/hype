@@ -1,0 +1,58 @@
+//! What a draw starts for each corner.
+
+use fixed.GpuFixed
+use linear.vec4.Vec4
+use shader.ShaderForms
+
+/// Marks the `gpu fn` that a draw starts for each corner. Its first parameter is the root that the draw gives, after it stand a [`Vertex`]
+/// and the [`Fixed`](fixed.Fixed) that it asks for, and it returns a [`Corner`].
+@lang(gpu_vertex_stage)
+export struct VertexStage { }
+
+/// Which corner it runs for, a parameter of what a draw starts.
+@lang(gpu_vertex)
+@derive(Copy)
+export struct Vertex {
+    /// Its number, which is the one in the buffer of indices where the draw has one.
+    export index: u32,
+    export instance: u32,
+    /// Which draw of a list it is of.
+    export draw: u32,
+}
+
+/// Where a corner is, and what the shader of the pixels between corners is given.
+@lang(gpu_corner)
+@derive(Copy)
+export struct Corner<V> {
+    /// Before the division by `w`, after which x goes from -1 to 1 to the right, y from -1 to 1 up, and z from 0 to 1 away.
+    export place: Vec4,
+    /// Up to 16 parts, each a `u32`, an `i32`, an `f32` or a vector of them. A pixel has the mean of those of its triangle, by how near it is
+    /// to each corner, but for what [`Flat`] marks.
+    export given: V,
+}
+
+/// Marks a field of what corners give: a pixel has the value of the first corner of its triangle, and no mean. Each integer needs it.
+@lang(gpu_flat)
+export struct Flat { }
+
+/// Marks a field of what corners give: its mean goes by the place on the screen alone, and not by how far away each corner is.
+@lang(gpu_no_perspective)
+export struct NoPerspective { }
+
+/// The name of a function with [`VertexStage`] is a value of this type, with the types of its root, of what each corner gives and, where it
+/// takes a [`Fixed`](fixed.Fixed), of what is to be set. A pipeline takes one of which nothing is.
+@lang(gpu_vertex_shader)
+export struct VertexShader<R, V, F = ()> {
+    pub forms: &ShaderForms,
+    /// What is set, as `GpuFixed.words` has it.
+    pub fixed: Array<u32, 16>,
+}
+
+impl<R, V, F> Copy for VertexShader<R, V, F> { }
+
+impl<R, V, F: GpuFixed> VertexShader<R, V, F> {
+    /// As [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed).
+    export fn fixed(self: Self, values: F) -> VertexShader<R, V> {
+        VertexShader(forms: self.forms, fixed: values.words())
+    }
+}

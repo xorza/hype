@@ -853,8 +853,10 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (named) {
         signature(c->checked, named);
         bool unread = false;
-        if (stage_of(named) == V_GPU && starts(c, named, n, &unread)) {
-            return shader_value(c, n, named);
+        const ShaderStage started =
+            stage_of(named) == V_GPU ? started_by(c, named, n, &unread) : NOT_STARTED;
+        if (started != NOT_STARTED) {
+            return shader_value(c, n, named, started);
         }
         if (unread) {
             return wrong_expr(c, n, NULL);

@@ -15,4 +15,22 @@ gpu fn plain(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
 
-fn main() { let none = plain }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@VertexStage
+gpu fn corner(root: Root) -> Corner<()> { Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: ()) }
+@FragmentStage
+gpu fn pixel(root: Root, _given: ()) { }
+
+fn main() {
+    let none = plain
+    let none = corner
+    let none = pixel
+}

@@ -10,6 +10,7 @@ use sema.program.marker.is_precise
 use sema.program.ty.TyId
 use shader_code.ShaderCode
 use shader_error.ShaderError
+use spirv.between.{BUILT_IN, Leaving, from_corners, input, leave, push_numbers, vector}
 use spirv.body.{Body, Frame, body_of}
 use spirv.checks.begin
 use spirv.instruction.SUBGROUPS
@@ -18,15 +19,18 @@ use spirv.number.array_of
 use spirv.numbers.{filled, parts_of}
 use spirv.op.Op
 use spirv.place.{Place, part_as}
-use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole, lies}
+use spirv.types.{BLOCK, OFFSET, Storage, Types, float_ty, is_whole, lies}
 
 comptime SHADER = 1_u32
 comptime PHYSICAL_ADDRESSES = 5347_u32
 comptime PHYSICAL_64 = 5348_u32
 comptime GLSL_450 = 1_u32
+comptime VERTEX = 0_u32
+comptime FRAGMENT = 4_u32
 comptime COMPUTE = 5_u32
+comptime ORIGIN_UPPER_LEFT = 7_u32
 comptime LOCAL_SIZE = 17_u32
-comptime BUILT_IN = 11_u32
+comptime DRAW_PARAMETERS = 4427_u32
 comptime SPEC_ID = 1_u32
 
 /// Writes the shader that `started` starts.
@@ -49,6 +53,7 @@ pub fn write_body(
         functions:,
         at: None,
         inputs: Vec.new(heap),
+        leaving: Leaving.none(heap),
         is_precise: is_precise(program, started.runs),
         globals: Map.new(heap),
         checks: None,
@@ -78,6 +83,14 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
         loops: Vec.new(heap),
         defers: Vec.new(heap),
     )
+    match started.stage {
+        .Compute(_) => { },
+        .Vertex => body.leaving = match gpu_ty(body.program, started.ret) {
+            Some(.Corner(given)) => Leaving.of_corner(body, started.ret, given)?,
+            _ => panic("a vertex shader gives a corner, by its check"),
+        },
+        .Fragment => body.leaving = Leaving.of_pixel(body, started.ret)?,
+    }
     for nth in 0..frame.hir.param_count {
         let binding = BindingId.new(nth)
         let ty = frame.hir.tables.bindings[binding].ty
@@ -89,20 +102,31 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
             },
             Some(.Group(of:, count:)) => group(body, of, count)?,
             Some(.Fixed(_)) => fixed(body, ty)?,
-            _ => root(body, ty)?,
+            Some(.Vertex) => {
+                body.module.need(DRAW_PARAMETERS)?
+                built_in(body, ty, &OF_VERTEX)?
+            },
+            Some(.Pixel) => built_in(body, ty, &OF_PIXEL)?,
+            _ => if nth == 0 { root(body, ty)? } else { from_corners(body, ty)? },
         }
         frame.bindings.insert(binding, place)?.drop()
     }
     let root = frame.hir.root
-    body.expr(&mut frame, root)?.drop()
-    if body.at is Some(_) {
-        body.module.emit(.Return, &[])?
-    }
+    let value = body.expr(&mut frame, root)?
+    leave(body, value)?
     body.module.emit(.FunctionEnd, &[])?
-    body.module.start(COMPUTE, main, &body.inputs)?
-    let group = started.group
-    let mode = [main.number, LOCAL_SIZE, group[0], group[1], group[2]]
-    body.module.head(.ExecutionMode, &mode)?
+    match started.stage {
+        .Compute(group) => {
+            body.module.start(COMPUTE, main, &body.inputs)?
+            let mode = [main.number, LOCAL_SIZE, group[0], group[1], group[2]]
+            body.module.head(.ExecutionMode, &mode)?
+        },
+        .Vertex => body.module.start(VERTEX, main, &body.inputs)?,
+        .Fragment => {
+            body.module.start(FRAGMENT, main, &body.inputs)?
+            body.module.head(.ExecutionMode, &[main.number, ORIGIN_UPPER_LEFT])?
+        },
+    }
 }
 
 /// The value that a dispatch gives, read where the code names a part of it.
@@ -191,43 +215,57 @@ fn is_set(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// What the GPU gives by itself: a number, or one along each side.
+/// What the GPU gives by itself, by its [number](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#BuiltIn).
 @derive(Copy)
-struct BuiltIn { code: u32, has_sides: bool }
+struct BuiltIn { code: u32, of: BuiltInTy }
+
+@derive(Copy)
+enum BuiltInTy {
+    Number,
+    /// A number along each side.
+    Sides,
+    Place,
+    Bool,
+}
 
 /// `GlobalInvocationId`, `WorkgroupId`, `LocalInvocationId` and `LocalInvocationIndex`.
 comptime OF_THREAD: Array<BuiltIn, 4> = [
-    BuiltIn(code: 28, has_sides: true),
-    BuiltIn(code: 26, has_sides: true),
-    BuiltIn(code: 27, has_sides: true),
-    BuiltIn(code: 29, has_sides: false),
+    BuiltIn(code: 28, of: .Sides),
+    BuiltIn(code: 26, of: .Sides),
+    BuiltIn(code: 27, of: .Sides),
+    BuiltIn(code: 29, of: .Number),
 ]
 
 /// `SubgroupSize` and `SubgroupLocalInvocationId`.
 comptime OF_SUBGROUP: Array<BuiltIn, 2> = [
-    BuiltIn(code: 36, has_sides: false),
-    BuiltIn(code: 41, has_sides: false),
+    BuiltIn(code: 36, of: .Number),
+    BuiltIn(code: 41, of: .Number),
 ]
+
+/// `VertexIndex`, `InstanceIndex` and `DrawIndex`.
+comptime OF_VERTEX: Array<BuiltIn, 3> = [
+    BuiltIn(code: 42, of: .Number),
+    BuiltIn(code: 43, of: .Number),
+    BuiltIn(code: 4426, of: .Number),
+]
+
+/// `FragCoord` and `FrontFacing`.
+comptime OF_PIXEL: Array<BuiltIn, 2> = [BuiltIn(code: 15, of: .Place), BuiltIn(code: 17, of: .Bool)]
 
 /// A `ty` whose numbers are `given`, in order.
 fn built_in(body: &mut Body, ty: TyId, given: &[BuiltIn]) -> Result<Place, ShaderError> {
     mut numbers = Vec<Word>.new(body.program.heap)
-    let u32_ty = body.types.u32_ty(&mut body.module)?
-    let sides = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
     for one in given {
-        let of = if one.has_sides { sides } else { u32_ty }
-        let pointer = body.module.ty(.TypePointer, &[Storage.Input.code(), of.number])?
-        let word = body.module.declare(.Variable, Some(pointer), &[Storage.Input.code()])?
-        body.module.decorate(.Decorate, &[word.number, BUILT_IN, one.code])?
-        body.inputs.push(word)?
-        let read = body.module.value(.Load, of, &[word.number])?
-        if !one.has_sides {
-            numbers.push(read)?
-            continue
+        let (number:, count:) = match one.of {
+            .Number => (number: body.types.u32_ty(&mut body.module)?, count: 1_u32),
+            .Sides => (number: body.types.u32_ty(&mut body.module)?, count: 3),
+            .Place => (number: float_ty(&mut body.module, .F32)?, count: 4),
+            .Bool => (number: body.types.bool_ty(&mut body.module)?, count: 1),
         }
-        for side in 0_u32..3 {
-            numbers.push(body.module.value(.CompositeExtract, u32_ty, &[read.number, side])?)?
-        }
+        let of = vector(body, number, count)?
+        let variable = input(body, of)?
+        body.module.decorate(.Decorate, &[variable.number, BUILT_IN, one.code])?
+        push_numbers(body, variable, of, number, count, &mut numbers)?
     }
     mut next = 0_usize
     return .Value(filled(body, ty, &numbers, &mut next)?)

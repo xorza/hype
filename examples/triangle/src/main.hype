@@ -9,22 +9,50 @@ use gpu.commands.{ColorTarget, Commands, Targets}
 use gpu.data.GpuData
 use gpu.device.Device
 use gpu.draw_pass.Draw
+use gpu.fragment_shader.FragmentStage
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_vector.GpuVec3
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
-use gpu.shader.Shader
 use gpu.swapchain.Swapchain
+use gpu.vertex_shader.{Corner, Vertex, VertexStage}
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
 use platform.surface.Pixels
-use shaders
 use std.clock.Clock
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
 use window.session.Session
 use window.window.WindowOptions
 
-/// What the vertex shader is given for each draw.
+/// What the shaders are given for each draw.
 @derive(Copy, GpuData)
-struct Root { turn: Array<f32, 2>, scale: Array<f32, 2> }
+struct Root { turn: Vec2, scale: Vec2 }
+
+comptime HALF_ROOT_3 = 0.8660254_f32
+comptime CORNERS = [
+    Vec2(x: 0.0, y: 1.0),
+    Vec2(x: -HALF_ROOT_3, y: -0.5),
+    Vec2(x: HALF_ROOT_3, y: -0.5),
+]
+comptime COLORS = [Vec3<f32>.X, Vec3<f32>.Y, Vec3<f32>.Z]
+
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex) -> Corner<Vec3> {
+    let at = CORNERS[vertex.index]
+    let turned = Vec2(
+        x: at.x * root.turn.x - at.y * root.turn.y,
+        y: at.x * root.turn.y + at.y * root.turn.x,
+    )
+    let place = turned * root.scale
+    Corner(place: Vec4(x: place.x, y: place.y, z: 0.0, w: 1.0), given: COLORS[vertex.index])
+}
+
+@FragmentStage
+gpu fn paint(root: Root, color: Vec3) -> Vec4 {
+    color.with_w(1.0)
+}
 
 enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
 
@@ -64,11 +92,8 @@ fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Proble
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        geometry: .Vertices(
-            shader: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
-            topology: .Triangles,
-        ),
-        fragment: unsafe { Shader.new(&shaders.TRIANGLE_FRAG) },
+        geometry: .Vertices(shader: corner, topology: .Triangles),
+        fragment: paint,
         colors: &colors,
     )
     let pipeline = DrawPipeline.new(device, options)?
@@ -89,7 +114,7 @@ fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Proble
 /// Draws a frame of `size`, with the triangle turned to the left by `angle`.
 fn draw{Gpu}(
     device: &Device,
-    pipeline: &DrawPipeline,
+    pipeline: &DrawPipeline<Root>,
     swapchain: &mut Swapchain,
     size: Pixels,
     angle: f64,
@@ -98,14 +123,13 @@ fn draw{Gpu}(
     // As high as it is wide, whatever the window is.
     let side = f32.from(min(size.width, size.height)) * 0.9
     let root = Root(
-        turn: [f32.from(angle.cos()), f32.from(angle.sin())],
-        scale: [side / f32.from(size.width), side / f32.from(size.height)],
+        turn: Vec2(x: f32.from(angle.cos()), y: f32.from(angle.sin())),
+        scale: Vec2(x: side / f32.from(size.width), y: side / f32.from(size.height)),
     )
     mut commands = Commands.new(device)?
     let target = ColorTarget(picture: swapchain.picture(), load: .Clear([0.02, 0.02, 0.02, 1.0]))
     commands.draw_pass(&Targets(colors: &[target]), |pass| {
-        pass.set_pipeline(pipeline)
-        pass.draw(&root, Draw(vertices: 3))
+        pass.draw(pipeline, &root, Draw(vertices: 3))
     })
     swapchain.present{Gpu}(commands.move())?
 }

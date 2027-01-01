@@ -1,0 +1,116 @@
+//! What a fragment shader gives to the pictures of a pass.
+
+use core.simd.Part
+use linear.vec4.Vec4
+use pipeline.COLORS_MAX
+
+/// What the numbers of a color are, which a picture has to hold.
+@derive(Copy, Eq)
+export enum ColorKind { Float, Unsigned, Signed }
+
+/// Those of the colors that a shader gives, in their order.
+@derive(Copy)
+export struct ColorKinds { pub count: usize, pub kinds: Array<ColorKind, COLORS_MAX> }
+
+/// A number of a color.
+@sealed
+export trait ColorNumber: Part {
+    fn kind() -> ColorKind
+}
+
+impl ColorNumber for f32 {
+    fn kind() -> ColorKind {
+        ColorKind.Float
+    }
+}
+
+impl ColorNumber for f16 {
+    fn kind() -> ColorKind {
+        ColorKind.Float
+    }
+}
+
+impl ColorNumber for u32 {
+    fn kind() -> ColorKind {
+        ColorKind.Unsigned
+    }
+}
+
+impl ColorNumber for i32 {
+    fn kind() -> ColorKind {
+        ColorKind.Signed
+    }
+}
+
+/// One color: a `Vec4`.
+@sealed
+export trait Color {
+    fn kind() -> ColorKind
+}
+
+impl<T: ColorNumber> Color for Vec4<T> {
+    fn kind() -> ColorKind {
+        T.kind()
+    }
+}
+
+/// What a fragment shader may give: a `Vec4` for the one picture of its pass, a struct that has [`GpuColors`] for several, and `()` for none.
+@sealed
+export trait Colors {
+    fn kinds() -> ColorKinds
+}
+
+impl Colors for () {
+    fn kinds() -> ColorKinds {
+        ColorKinds(count: 0, kinds: Array.filled(ColorKind.Float))
+    }
+}
+
+impl<T: ColorNumber> Colors for Vec4<T> {
+    fn kinds() -> ColorKinds {
+        ColorKinds(count: 1, kinds: Array.filled(T.kind()))
+    }
+}
+
+/// A struct with a `Vec4` for each picture of a pass, in their order, which `@derive(Copy, GpuColors)` gives it.
+export trait GpuColors {
+    fn kinds_of_fields() -> ColorKinds {
+        comptime _ = assert(Self.fields.len() <= COLORS_MAX)
+        mut kinds: Array<ColorKind, COLORS_MAX> = Array.filled(ColorKind.Float)
+        mut count = 0_usize
+        comptime for f in Self.fields {
+            kinds[count] = kind_of<f.type>()
+            count += 1
+        }
+        ColorKinds(count:, kinds:)
+    }
+}
+
+impl<T: GpuColors> Colors for T {
+    fn kinds() -> ColorKinds {
+        T.kinds_of_fields()
+    }
+}
+
+fn kind_of<T: Color>() -> ColorKind {
+    T.kind()
+}
+
+@when(test)
+@derive(Copy, GpuColors)
+struct Three { light: Vec4, ids: Vec4<u32>, by: Vec4<i32> }
+
+@when(test)
+fn kinds_of<C: Colors>() -> ColorKinds {
+    C.kinds()
+}
+
+test "a struct of colors has a kind a field" fn() {
+    let found = kinds_of<Three>()
+    assert(found.count == 3)
+    assert(&found.kinds[..3] == [ColorKind.Float, .Unsigned, .Signed].as_slice())
+    assert(kinds_of<Vec4<f16>>().count == 1)
+    assert(kinds_of<Vec4<f16>>().kinds[0] == .Float)
+    assert(kinds_of<Vec4<u32>>().kinds[0] == .Unsigned)
+    assert(kinds_of<()>().count == 0)
+}

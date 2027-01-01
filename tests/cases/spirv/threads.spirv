@@ -74,7 +74,7 @@ main.change
 253 Return
 56 FunctionEnd
 main.ask
-0 Head 67072 0 59 0
+0 Head 67072 0 58 0
 17 Capability 1
 17 Capability 5347
 17 Capability 61
@@ -84,7 +84,7 @@ main.ask
 17 Capability 65
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 16 22 24
+15 EntryPoint 5 4 1852399981 0 16 21 23
 16 ExecutionMode 4 17 64 1 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 11 0 35 0
@@ -98,8 +98,8 @@ main.ask
 72 MemberDecorate 13 0 35 0
 71 Decorate 14 2
 72 MemberDecorate 14 0 35 0
-71 Decorate 22 11 36
-71 Decorate 24 11 41
+71 Decorate 21 11 36
+71 Decorate 23 11 41
 19 TypeVoid 2
 33 TypeFunction 3 2
 39 TypeForwardPointer 6 5349
@@ -116,52 +116,51 @@ main.ask
 59 Variable 15 16 9
 43 Constant 9 17 0
 32 TypePointer 18 9 7
-23 TypeVector 20 9 3
-32 TypePointer 21 1 9
-59 Variable 21 22 1
-59 Variable 21 24 1
-30 TypeStruct 26 9 9
-32 TypePointer 28 9 6
-32 TypePointer 32 5349 11
-43 Constant 8 34 1056964608
-43 Constant 9 35 3
-43 Constant 10 39 4294967295
-20 TypeBool 42
-43 Constant 9 48 1
-43 Constant 8 50 1075838976
-30 TypeStruct 56 8 9 10 9 8 9
+32 TypePointer 20 1 9
+59 Variable 20 21 1
+59 Variable 20 23 1
+30 TypeStruct 25 9 9
+32 TypePointer 27 9 6
+32 TypePointer 31 5349 11
+43 Constant 8 33 1056964608
+43 Constant 9 34 3
+43 Constant 10 38 4294967295
+20 TypeBool 41
+43 Constant 9 47 1
+43 Constant 8 49 1075838976
+30 TypeStruct 55 8 9 10 9 8 9
 54 Function 2 4 0 3
 248 Label 5
 65 AccessChain 18 19 16 17
-61 Load 9 23 22
-61 Load 9 25 24
-80 CompositeConstruct 26 27 23 25
-65 AccessChain 28 29 19 17
-81 CompositeExtract 9 30 27 1
-61 Load 6 31 29
-65 AccessChain 32 33 31 17 30
-350 GroupNonUniformFAdd 8 36 35 0 34
-81 CompositeExtract 9 37 27 1
-349 GroupNonUniformIAdd 9 38 35 2 37
-356 GroupNonUniformSMax 10 40 35 0 39
-81 CompositeExtract 9 41 27 1
-170 IEqual 42 43 41 35
-335 GroupNonUniformAny 42 44 35 43
-247 SelectionMerge 45 0
-250 BranchConditional 44 46 47
-248 Label 46
-249 Branch 45
-248 Label 47
-249 Branch 45
+61 Load 9 22 21
+61 Load 9 24 23
+80 CompositeConstruct 25 26 22 24
+65 AccessChain 27 28 19 17
+81 CompositeExtract 9 29 26 1
+61 Load 6 30 28
+65 AccessChain 31 32 30 17 29
+350 GroupNonUniformFAdd 8 35 34 0 33
+81 CompositeExtract 9 36 26 1
+349 GroupNonUniformIAdd 9 37 34 2 36
+356 GroupNonUniformSMax 10 39 34 0 38
+81 CompositeExtract 9 40 26 1
+170 IEqual 41 42 40 34
+335 GroupNonUniformAny 41 43 34 42
+247 SelectionMerge 44 0
+250 BranchConditional 43 45 46
 248 Label 45
-245 Phi 9 49 48 46 17 47
-338 GroupNonUniformBroadcastFirst 8 51 35 50
-81 CompositeExtract 9 52 27 1
-81 CompositeExtract 9 53 27 0
-130 ISub 9 54 53 48
-345 GroupNonUniformShuffle 9 55 35 52 54
-80 CompositeConstruct 56 57 36 38 40 49 51 55
-400 CopyLogical 11 58 57
-62 Store 33 58 2 4
+249 Branch 44
+248 Label 46
+249 Branch 44
+248 Label 44
+245 Phi 9 48 47 45 17 46
+338 GroupNonUniformBroadcastFirst 8 50 34 49
+81 CompositeExtract 9 51 26 1
+81 CompositeExtract 9 52 26 0
+130 ISub 9 53 52 47
+345 GroupNonUniformShuffle 9 54 34 51 53
+80 CompositeConstruct 55 56 35 37 39 48 50 54
+400 CopyLogical 11 57 56
+62 Store 32 57 2 4
 253 Return
 56 FunctionEnd

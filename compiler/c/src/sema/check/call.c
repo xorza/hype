@@ -297,8 +297,9 @@ void refuse_elsewhere(Checker *c, const Node *n, const Function *f) {
     const Tag stage = stage_of(f);
     if (stage != V_ANY && stage != stage_here(c)) {
         bool unread = false;
-        if (stage == V_GPU && starts(c, f, n, &unread)) {
-            check_error(c, n, calls_started(c->arena, f));
+        const ShaderStage started = stage == V_GPU ? started_by(c, f, n, &unread) : NOT_STARTED;
+        if (started != NOT_STARTED) {
+            check_error(c, n, calls_started(c->arena, f, started));
             return;
         }
         check_error(

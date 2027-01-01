@@ -441,7 +441,8 @@ static void settle_expr(Checker *c, Expr *expr) {
             (void)check_bounds(c, expr->node, callee->origin, args);
             callee = function_instance(c->arena, callee->origin, args);
             expr->value.callee = callee;
-            expr->type = expr->kind == SHADER ? shader_type(c, callee) : callee->result;
+            expr->type = expr->kind == SHADER ? shader_type(c, callee, stage_of_shader(expr->type))
+                                              : callee->result;
             if (callee->trait) {
                 (void)resolve_method(c->arena, callee);
             }

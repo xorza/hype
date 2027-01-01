@@ -1,11 +1,12 @@
-//! A function that a dispatch starts: how it is marked, and what it may take.
+//! A function that a dispatch or a draw starts: how it is marked, and what it may take and give.
 
 use check.Checker
 use check.comptime_value.comptime_of
 use program.Program
+use program.adt.option_inner
 use program.def.DefId
 use program.error.gpu_error.Starting
-use program.gpu.gpu_ty
+use program.gpu.{ShaderStage, gpu_ty}
 use program.lang.LangItem
 use program.member_key.NodeKey
 use program.reported.{Stopped, or_reported}
@@ -15,72 +16,127 @@ use resolve.signatures.signature
 use syntax.function.Function
 use syntax.node.NodeId
 
-/// What `@Compute(group: [x, y, z])` says.
+/// What `@Compute(group: [x, y, z])`, `@VertexStage` or `@FragmentStage` says.
 @derive(Copy)
-pub struct ComputeMark { pub marker: DefId, pub group: Array<u32, 3> }
+pub struct StageMark { pub marker: DefId, pub stage: ShaderStage }
 
-/// What the function `def` is marked with, where it is one that a dispatch starts.
-pub fn compute_mark(program: &mut Program, def: DefId) -> Result<Option<ComputeMark>, Stopped> {
+/// What the function `def` is marked with, where it is one that a pipeline starts: the first such marker.
+pub fn stage_mark(program: &mut Program, def: DefId) -> Result<Option<StageMark>, Stopped> {
+    return stage_marks(program, def)?.first
+}
+
+fn stage_marks(
+    program: &mut Program,
+    def: DefId,
+) -> Result<(first: Option<StageMark>, second: Option<DefId>), Stopped> {
     // Its markers are read with it, which for a function of a dependency may be now.
     let module = program.defs[def].module
     signature(&mut Resolver.new(program, module), def)?.drop()
     let of = NodeKey(file: program.def_file(def), node: program.defs[def].node)
+    mut first: Option<StageMark> = None
     for nth in program.markers.of(of) {
         let marker = program.markers.get(nth)
         let at = program.def_location(marker)
-        // What is wrong with one is told of with the others.
-        let computed = comptime_of(program, marker, at, &[])?
-        if !is_compute(program, computed.ty) {
+        // What is wrong with one is told of with the others, and says no more where the stage is known.
+        let computed = or_reported(comptime_of(program, marker, at, &[]))? catch reported {
+            if first is None {
+                fail .Reported(reported)
+            }
             continue
         }
-        let .Global(global) = computed.value else { continue }
-        let bytes = program.data.get(global).bytes
-        mut group: Array<u32, 3> = [0, 0, 0]
-        for side in 0_usize..3 {
-            for at in 0_usize..4 {
-                group[side] |= u32.from(bytes[side * 4 + at]) << u32.from(at * 8)
-            }
+        let stage = match lang_of(program, computed.ty) {
+            Some(.GpuCompute) => {
+                let .Global(global) = computed.value else { continue }
+                ShaderStage.Compute(group_in(program.data.get(global).bytes))
+            },
+            Some(.GpuVertexStage) => ShaderStage.Vertex,
+            Some(.GpuFragmentStage) => ShaderStage.Fragment,
+            _ => continue,
         }
-        return Some(ComputeMark(marker:, group:))
+        if first is Some(StageMark(stage: before, ..)) {
+            // Two of one type are told of as any are.
+            if before is .Compute(_) && stage is .Compute(_) || before == stage {
+                continue
+            }
+            return (first:, second: Some(marker))
+        }
+        first = Some(StageMark(marker:, stage:))
     }
-    return None
+    return (first:, second: None)
 }
 
-pub fn is_compute(program: &Program, ty: TyId) -> bool {
-    return lang_of(program, ty) == Some(.GpuCompute)
+fn group_in(bytes: &[u8]) -> Array<u32, 3> {
+    mut group: Array<u32, 3> = [0, 0, 0]
+    for side in 0_usize..3 {
+        for at in 0_usize..4 {
+            group[side] |= u32.from(bytes[side * 4 + at]) << u32.from(at * 8)
+        }
+    }
+    group
 }
 
-fn lang_of(program: &Program, ty: TyId) -> Option<LangItem> {
+/// What a marker that the language knows is for.
+@derive(Copy, Eq)
+pub enum MarkerUse {
+    /// It starts a function.
+    Starts(stage: ShaderStage),
+    /// It says how what a field holds goes from the corners of a triangle to its pixels.
+    Blends,
+}
+
+/// What one of the type `ty` is for. How large a group is is not read.
+pub fn marker_use(program: &Program, ty: TyId) -> Option<MarkerUse> {
+    return Some(match lang_of(program, ty)? {
+        .GpuCompute => .Starts(.Compute([1, 1, 1])),
+        .GpuVertexStage => .Starts(.Vertex),
+        .GpuFragmentStage => .Starts(.Fragment),
+        .GpuFlat | .GpuNoPerspective => .Blends,
+        _ => return None,
+    })
+}
+
+/// The item of the language that `ty` is one of.
+pub fn lang_of(program: &Program, ty: TyId) -> Option<LangItem> {
     let .Adt(def:, ..) = program.types[ty] else { return None }
     return program.lang.item_of(def)
 }
 
-/// Holds the function `def` at `node` to what a dispatch starts, where it is marked as that. What is wrong there is not wrong
-/// with its body, which is checked all the same.
+/// Holds the function `def` at `node` to what a dispatch or a draw starts, where it is marked as that. What is wrong there is not
+/// wrong with its body, which is checked all the same.
 pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(), OutOfMemory> {
     let signature = or_reported(signature(&mut checker.names, def))? catch _ { return }
     let program = &mut *checker.names.program
-    let marked = or_reported(compute_mark(program, def))? catch _ { return }
-    let ComputeMark(marker:, group:) = (marked else { return })
+    let (first:, second:) = or_reported(stage_marks(program, def))? catch _ { return }
+    let StageMark(marker:, stage:) = (first else { return })
     let marked_at = program.def_location(marker)
     if program.stage(def) != .Gpu {
-        program.report(.Gpu(.Starts(why: .NoGpuFn, at: marked_at)))?.drop()
+        program.report(.Gpu(.Starts(why: .NoGpuFn, stage:, at: marked_at)))?.drop()
+        return
+    }
+    if second is Some(second) {
+        let at = program.def_location(second)
+        program.report(.Gpu(.Starts(why: .Stages, stage:, at:)))?.drop()
         return
     }
     if program.defs[def].parent != .Module {
-        program.report(.Gpu(.Starts(why: .InBlock, at: marked_at)))?.drop()
+        program.report(.Gpu(.Starts(why: .InBlock, stage:, at: marked_at)))?.drop()
     }
-    if group.iter().any(|side| *side == 0) {
-        program.report(.Gpu(.Starts(why: .NoThreads, at: marked_at)))?.drop()
+    if stage is .Compute(group) && group.iter().any(|side| *side == 0) {
+        program.report(.Gpu(.Starts(why: .NoThreads, stage:, at: marked_at)))?.drop()
     }
     let Function(name:, params:, ret:, ..) = checker.names.function(node)
-    if ret is Some(ret) && signature.ret != checker.error {
-        let at = checker.names.at(ret)
-        checker.names.error(.Gpu(.Starts(why: .Returns, at:)))?.drop()
+    if signature.ret != checker.error && !gives_right(checker.names.program, stage, signature.ret) {
+        let at = match ret {
+            Some(ret) => checker.names.at(ret),
+            None => checker.names.at_token(name),
+        }
+        checker.names.error(.Gpu(.Starts(why: .Returns, stage:, at:)))?.drop()
     }
-    if params.is_empty() {
+    let stated_count = if stage == .Fragment { 2_usize } else { 1 }
+    if params.len() < stated_count {
+        let why = if params.is_empty() { Starting.Root } else { Starting.FromCorners }
         let at = checker.names.at_token(name)
-        checker.names.error(.Gpu(.Starts(why: .Root, at:)))?.drop()
+        checker.names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
     }
     mut has_fixed = false
     for nth in 0..params.len() {
@@ -93,32 +149,63 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
         if ty == checker.error {
             continue
         }
-        let is_fixed = lang_of(program, ty) == Some(.GpuFixed)
-        let is_given = is_fixed ||
-            lang_of(program, ty) is Some(.GpuThread | .GpuSubgroup | .GpuGroup)
-        let is_struct = program.types[ty] is .Adt(def:, ..) && program.defs[def].kind == .Struct
+        let item = lang_of(program, ty)
+        let is_struct = program.types[ty] is .Adt(def:, ..) &&
+            program.defs[def].kind == .Struct &&
+            !is_of_gpu(item)
         let why = if nth == 0 {
-            if is_struct && !is_given {
+            if is_struct {
                 continue
             }
             Starting.Root
-        } else {
-            if is_fixed && has_fixed {
-                Starting.Fixed
-            } else {
-                if is_given {
-                    has_fixed = has_fixed || is_fixed
-                    continue
-                }
-                Starting.Given
+        } else if nth < stated_count {
+            if is_struct || program.types[ty] == .Unit {
+                continue
             }
+            Starting.FromCorners
+        } else if item == Some(.GpuFixed) {
+            if !has_fixed {
+                has_fixed = true
+                continue
+            }
+            Starting.Fixed
+        } else {
+            let is_given = match stage {
+                .Compute(_) => item is Some(.GpuThread | .GpuSubgroup | .GpuGroup),
+                .Vertex => item == Some(.GpuVertex),
+                .Fragment => item == Some(.GpuPixel),
+            }
+            if is_given {
+                continue
+            }
+            Starting.Given
         }
         let at = checker.names.at_token(name)
-        checker.names.error(.Gpu(.Starts(why:, at:)))?.drop()
+        checker.names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
     }
 }
 
-/// The type `C` of the `Fixed<C>` among the types `params` of what a dispatch starts.
+/// Whether `item` is a type of which the GPU gives a value, and the program none.
+fn is_of_gpu(item: Option<LangItem>) -> bool {
+    item is Some(.GpuThread | .GpuSubgroup | .GpuGroup | .GpuFixed | .GpuVertex | .GpuPixel)
+}
+
+/// Whether what starts a function of `stage` takes a `ty` of it.
+fn gives_right(program: &Program, stage: ShaderStage, ty: TyId) -> bool {
+    match stage {
+        .Compute(_) => program.types[ty] == .Unit,
+        .Vertex => gpu_ty(program, ty) is Some(.Corner(_)),
+        .Fragment => {
+            let given = option_inner(program, ty) else ty
+            program.types[given] == .Unit ||
+                program.types[given] is .Adt(def:, ..) &&
+                    program.defs[def].kind == .Struct &&
+                    !is_of_gpu(lang_of(program, given))
+        },
+    }
+}
+
+/// The type `C` of the `Fixed<C>` among the types `params` of what is started.
 pub fn fixed_of(program: &Program, params: &[TyId]) -> Option<TyId> {
     for ty in params {
         if gpu_ty(program, *ty) is Some(.Fixed(of)) {
@@ -128,12 +215,12 @@ pub fn fixed_of(program: &Program, params: &[TyId]) -> Option<TyId> {
     return None
 }
 
-/// Reports each call of a function that a dispatch starts.
+/// Reports each call of a function that a dispatch or a draw starts.
 pub fn tell_called(program: &mut Program) -> Result<(), OutOfMemory> {
     for nth in 0..program.gpu_calls.len() {
         let call = program.gpu_calls[nth]
-        if or_reported(compute_mark(program, call.callee))? is Ok(Some(_)) {
-            program.report(.Gpu(.CallsStarted(def: call.callee, at: call.at)))?.drop()
+        if or_reported(stage_mark(program, call.callee))? is Ok(Some(StageMark(stage:, ..))) {
+            program.report(.Gpu(.CallsStarted(def: call.callee, stage:, at: call.at)))?.drop()
         }
     }
 }

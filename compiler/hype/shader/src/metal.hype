@@ -21,10 +21,23 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
     let text = replace(&mut body.out, String.new(heap))
     declare(&listing, &types, &mut body)?
     out.append(body.out.as_str())?
-    out.append("kernel void main0(")?
+    let has_given = between(&listing, &types, "given.", "Given", out)?
+    let gives = between(&listing, &types, "out.", "Out", out)?
+    out.append(match listing.stage {
+        0 => "vertex ",
+        4 => "fragment ",
+        _ => "kernel ",
+    })?
+    out.append(if gives { "Out" } else { "void" })?
+    out.append(" main0(")?
     mut is_first = true
+    if has_given {
+        out.append("\n    Given given [[stage_in]]")?
+        is_first = false
+    }
     for input in &listing.inputs {
-        if storage(&listing, *input) == Storage.Workgroup.code() {
+        if storage(&listing, *input) == Storage.Workgroup.code() ||
+                !listing.holder(*input).is_empty() {
             continue
         }
         out.append(if is_first { "\n    " } else { ",\n    " })?
@@ -38,6 +51,9 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
             types.push(&listing, held(&listing, *input), out)?
             out.append(" v${*input};\n")?
         }
+    }
+    if gives {
+        out.append("    Out out;\n")?
     }
     out.append(body.early.as_str())?
     out.append(text.as_str())?
@@ -69,6 +85,48 @@ fn declare(listing: &Listing, types: &Types, body: &mut Body) -> Result<(), OutO
     }
 }
 
+/// Declares the struct `name` of each variable that `holder` has, and gives whether there is any.
+fn between(
+    listing: &Listing,
+    types: &Types,
+    holder: &Str,
+    name: &Str,
+    out: &mut String,
+) -> Result<bool, OutOfMemory> {
+    mut has_any = false
+    for word in &listing.inputs {
+        if listing.holder(*word) != holder {
+            continue
+        }
+        if !has_any {
+            out.append("struct ${name} {\n")?
+            has_any = true
+        }
+        out.append("    ")?
+        types.push(listing, held(listing, *word), out)?
+        out.append(" v${*word}")?
+        if listing.locations.get(word) is Some(nth) {
+            if listing.stage == 4 && holder == "out." {
+                out.append(" [[color(${*nth})]]")?
+            } else {
+                out.append(" [[user(locn${*nth})]]")?
+            }
+        } else {
+            out.append(" [[position]]")?
+        }
+        if listing.flat.contains(word) {
+            out.append(" [[flat]]")?
+        } else if listing.straight.contains(word) {
+            out.append(" [[center_no_perspective]]")?
+        }
+        out.append(";\n")?
+    }
+    if has_any {
+        out.append("};\n")?
+    }
+    return has_any
+}
+
 /// A parameter of the shader.
 fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Result<(), OutOfMemory> {
     let ty = held(listing, word)
@@ -82,14 +140,22 @@ fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Resul
     let built_in = listing.built_ins.get(&word) else {
         panic("what a shader is given comes with a dispatch or is built in")
     }
+    if *built_in == 4426 {
+        out.append("constant uint& v${word} [[buffer(3)]]")?
+        return
+    }
     let attribute = match *built_in {
+        15 => "position",
+        17 => "front_facing",
+        42 => "vertex_id",
+        43 => "instance_id",
         26 => "threadgroup_position_in_grid",
         27 => "thread_position_in_threadgroup",
         28 => "thread_position_in_grid",
         29 => "thread_index_in_threadgroup",
         36 => "threads_per_simdgroup",
         41 => "thread_index_in_simdgroup",
-        _ => panic("no compute shader is given the number ${*built_in}"),
+        _ => panic("no shader is given the number ${*built_in}"),
     }
     types.push(listing, ty, out)?
     out.append(" v${word} [[${attribute}]]")?

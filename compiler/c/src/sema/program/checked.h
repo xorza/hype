@@ -82,6 +82,9 @@ struct DestroyedMove {
     const DestroyedMove *next;
 };
 // A call of a `gpu fn` in another one.
+// What starts a `gpu fn` that no other calls: a dispatch, or a draw for each corner or each pixel.
+typedef enum { NOT_STARTED, S_COMPUTE, S_VERTEX, S_FRAGMENT } ShaderStage;
+
 typedef struct GpuCall GpuCall;
 struct GpuCall {
     Function *callee;
@@ -171,8 +174,8 @@ struct Function {
     // was asked for.
     const struct Uniformity *uniformity;
     bool uniform_asked;
-    // Whether a dispatch starts it.
-    bool is_started;
+    // What starts it, where a pipeline does.
+    ShaderStage started;
     Function *next_gpu;
     // Whether a ring of frames that it is in is told.
     bool ring_told;

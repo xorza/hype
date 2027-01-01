@@ -55,7 +55,7 @@ kernel void main0(
 using namespace metal;
 struct S7;
 struct S11;
-struct S26;
+struct S25;
 struct S7 {
     device S11* m0;
 };
@@ -67,44 +67,44 @@ struct S11 {
     float m4;
     uint m5;
 };
-struct S26 {
+struct S25 {
     uint m0;
     uint m1;
 };
 static_assert(sizeof(S11) == 24, "it lies as the program has it");
 kernel void main0(
     constant S7& v16 [[buffer(0)]],
-    uint v22 [[threads_per_simdgroup]],
-    uint v24 [[thread_index_in_simdgroup]]
+    uint v21 [[threads_per_simdgroup]],
+    uint v23 [[thread_index_in_simdgroup]]
 ) {
     constant S7* v19 = &v16;
-    uint v23 = v22;
-    uint v25 = v24;
-    S26 v27 = S26{v23, v25};
-    device S11* constant* v29 = &v19->m0;
-    uint v30 = v27.m1;
-    device S11* v31 = *v29;
-    device S11* v33 = &v31[v30];
-    float v36 = simd_sum(0.5f);
-    uint v37 = v27.m1;
-    uint v38 = simd_prefix_exclusive_sum(v37);
-    int v40 = simd_max(-1);
-    uint v41 = v27.m1;
-    bool v43 = v41 == 3u;
-    bool v44 = simd_any(v43);
-    uint v49;
-    if (v44) {
-        v49 = 1u;
+    uint v22 = v21;
+    uint v24 = v23;
+    S25 v26 = S25{v22, v24};
+    device S11* constant* v28 = &v19->m0;
+    uint v29 = v26.m1;
+    device S11* v30 = *v28;
+    device S11* v32 = &v30[v29];
+    float v35 = simd_sum(0.5f);
+    uint v36 = v26.m1;
+    uint v37 = simd_prefix_exclusive_sum(v36);
+    int v39 = simd_max(-1);
+    uint v40 = v26.m1;
+    bool v42 = v40 == 3u;
+    bool v43 = simd_any(v42);
+    uint v48;
+    if (v43) {
+        v48 = 1u;
     } else {
-        v49 = 0u;
+        v48 = 0u;
     }
-    float v51 = simd_broadcast_first(2.5f);
-    uint v52 = v27.m1;
-    uint v53 = v27.m0;
-    uint v54 = v53 - 1u;
-    uint v55 = simd_shuffle(v52, v54);
-    S11 v57 = S11{v36, v38, v40, v49, v51, v55};
-    S11 v58 = v57;
-    *v33 = v58;
+    float v50 = simd_broadcast_first(2.5f);
+    uint v51 = v26.m1;
+    uint v52 = v26.m0;
+    uint v53 = v52 - 1u;
+    uint v54 = simd_shuffle(v51, v53);
+    S11 v56 = S11{v35, v37, v39, v48, v50, v54};
+    S11 v57 = v56;
+    *v32 = v57;
     return;
 }

@@ -1,11 +1,10 @@
 //! What passes draw, seen by the pixels of small pictures.
 
 use checks.{Bench, same}
-use core.float.f32_bits
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
-use gpu.compute_shader.ComputeShader
+use gpu.compute_shader.{Compute, ComputeShader}
 use gpu.data.{Address, GpuData}
 use gpu.draw_pass.{
     DRAWS_MAX, Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments,
@@ -17,31 +16,35 @@ use gpu.pipeline.{Blend, Depth, DrawPipeline, DrawPipelineOptions, Geometry, Sid
 use gpu.shader.Shader
 use gpu.texture.{Texture, TextureOptions}
 use linear.mat3.Mat3
-use linear.mat4.Mat4
 use linear.projection.Perspective
 use linear.quat.Quat
 use linear.vec3.Vec3
+use linear.vec4.Vec4
 use linear.view.View
-use numbers.{ROUNDS, StepRoot}
+use numbers.ROUNDS
 use pixels.PaintRoot
 use platform.surface.Pixels
+use rects.{CornerRoot, Rect, Root, Tint, corner, paint, paint_projected, projected}
 use shaders
 use std.out.Out
 use std.threads.Threads
 
-/// As the shader has it.
 @derive(Copy, GpuData)
-struct Rect { place: Array<f32, 4>, color: Array<f32, 4>, depth: f32 }
+struct LongRoot { rects: Address<Rect>, start: u32, rounds: u32 }
 
-@derive(Copy, GpuData)
-struct Root { rects: Address<Rect> }
-
-/// `Root` where the rectangles are what a shader wrote as numbers.
-@derive(Copy, GpuData)
-struct NumbersRoot { rects: Address<u32> }
-
-@derive(Copy, GpuData)
-struct CornerRoot { clip: Mat4, turn: Mat3, at: Vec3 }
+/// Writes a red rectangle after long, as far away as the number that it comes to.
+@Compute(group: [1, 1, 1])
+gpu fn write_late(root: LongRoot) {
+    mut number = root.start
+    for _ in 0_u32..root.rounds {
+        number = number * 3 + 1
+    }
+    root.rects[0] = Rect(
+        place: [-1.0, -1.0, 1.0, 1.0],
+        color: [1.0, 0.0, 0.0, 1.0],
+        depth: f32.from(number),
+    )
+}
 
 comptime ALL = [-1.0_f32, -1.0, 1.0, 1.0]
 comptime BLACK = 0xff000000_u32
@@ -96,20 +99,20 @@ fn pipeline(
     bench: &Bench,
     label: &Str,
     colors: &[Format],
-    change: fn(&mut DrawPipelineOptions),
-) -> Result<DrawPipeline, GpuError> from (bench, label, colors) {
+    change: fn(&mut DrawPipelineOptions<Root, Tint, Vec4>),
+) -> Result<DrawPipeline<Root>, GpuError> from (bench, label, colors) {
     mut options = DrawPipelineOptions(
         label:,
         geometry: vertices(.Triangles),
-        fragment: unsafe { Shader.new(&shaders.RECT_FRAG) },
+        fragment: paint,
         colors:,
     )
     change(&mut options)
     return DrawPipeline.new(bench.device, options)?
 }
 
-fn vertices(topology: Topology) -> Geometry {
-    Geometry.Vertices(shader: unsafe { Shader.new(&shaders.RECT_VERT) }, topology:)
+fn vertices(topology: Topology) -> Geometry<Root, Tint> {
+    Geometry.Vertices(shader: corner, topology:)
 }
 
 fn canvas(bench: &Bench, width: u32, height: u32) -> Result<Texture, GpuError> {
@@ -140,12 +143,11 @@ fn places_and_clips{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
             same("the size of a pass", &[pass.size().width, pass.size().height], &[2, 2])
-            pass.set_pipeline(&points)
             let rects = pass.give(&[red(upper), green(lower), blue(upper), blue(lower)])
             // Two instances of one point.
-            pass.draw(&Root(rects:), Draw(vertices: 1, instances: 2))
+            pass.draw(&points, &Root(rects:), Draw(vertices: 1, instances: 2))
             pass.set_clip(1, 1, Pixels(width: 1, height: 1))
-            pass.draw(&Root(rects: rects.at(2)), Draw(vertices: 1, instances: 2))
+            pass.draw(&points, &Root(rects: rects.at(2)), Draw(vertices: 1, instances: 2))
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
@@ -153,9 +155,8 @@ fn places_and_clips{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     bench.run(|commands| {
         let target = ColorTarget(picture: texture.picture(0, 0), load: .Keep)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&points)
             let rects = pass.give(&[green([0.5, 0.5, 1.0, 1.0])])
-            pass.draw(&Root(rects:), Draw(vertices: 1))
+            pass.draw(&points, &Root(rects:), Draw(vertices: 1))
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
@@ -174,17 +175,17 @@ fn draws_by_indices{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.write_buffer(&wide, 0, &[0, 1, 2, 2, 1, 3])
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&drawing)
             // The upper left quarter and the lower right one, as two instances.
             let rects = pass.give(&[red([-1.0, 0.0, 0.0, 1.0]), green([0.0, -1.0, 1.0, 0.0])])
             pass.draw_indexed(
+                &drawing,
                 &Root(rects:),
                 &narrow,
                 IndexedDraw(indices: 6, first: 2, instances: 2),
             )
             pass.set_clip(3, 0, Pixels(width: 1, height: 1))
             let rects = pass.give(&[blue(ALL)])
-            pass.draw_indexed(&Root(rects:), &wide, IndexedDraw(indices: 6))
+            pass.draw_indexed(&drawing, &Root(rects:), &wide, IndexedDraw(indices: 6))
         })
     })?
     same(
@@ -220,7 +221,6 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.write_buffer(&counts, 0, &[1, 3])
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&drawing)
             // Each draw has the rectangle of its number.
             let rects = pass.give(
                 &[
@@ -230,7 +230,7 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 ],
             )
             let list = DrawList(draws: &draws, count: &counts, count_max: 3)
-            pass.draw_indexed_list(&Root(rects:), &indices, &list)
+            pass.draw_indexed_list(&drawing, &Root(rects:), &indices, &list)
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
@@ -238,7 +238,6 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     bench.run(|commands| {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&points)
             // The lower left corner of each is the middle of a pixel.
             let rects = pass.give(
                 &[
@@ -248,7 +247,7 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 ],
             )
             let list = DrawList(draws: &plain, count: &counts, count_at: 1, count_max: 2)
-            pass.draw_list(&Root(rects:), &list)
+            pass.draw_list(&points, &Root(rects:), &list)
         })
     })?
     // The second count says 3, of which 2 are the most.
@@ -290,10 +289,9 @@ fn draws_the_longest_list{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.write_buffer(&counts, 0, &[DRAWS_MAX])
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&points)
             let rects = pass.give(&rects)
             let list = DrawList(draws: &draws, count: &counts, count_max: DRAWS_MAX)
-            pass.draw_list(&Root(rects:), &list)
+            pass.draw_list(&points, &Root(rects:), &list)
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), count + 1, 0_u32)?
@@ -341,10 +339,8 @@ fn keeps_the_nearest{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 mut far = red(middle)
                 far.depth = 0.25
                 let rects = pass.give(&[near, far])
-                pass.set_pipeline(first)
-                pass.draw(&Root(rects:), Draw(vertices: 1))
-                pass.set_pipeline(&drawing)
-                pass.draw(&Root(rects: rects.at(1)), Draw(vertices: 1))
+                pass.draw(first, &Root(rects:), Draw(vertices: 1))
+                pass.draw(&drawing, &Root(rects: rects.at(1)), Draw(vertices: 1))
             })
         })?
         same(name, &bench.pixels(&texture, &Region(), 1, 0_u32)?, &[want])
@@ -357,13 +353,14 @@ fn keeps_the_nearest{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 /// `clip * turn * at`, at the pixel and the depth that are worked out by hand.
 fn projects{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
-    let drawing = pipeline(bench, "a corner", &colors, |options| {
-        options.geometry = .Vertices(
-            shader: unsafe { Shader.new(&shaders.CORNER_VERT) },
-            topology: .Points,
-        )
-        options.depth = Some(Depth(compare: .Greater, is_written: true))
-    })?
+    let options = DrawPipelineOptions(
+        label: "a corner",
+        geometry: .Vertices(shader: projected, topology: .Points),
+        fragment: paint_projected,
+        colors: &colors,
+        depth: Some(Depth(compare: .Greater, is_written: true)),
+    )
+    let drawing = DrawPipeline.new(bench.device, options)?
     let texture = canvas(bench, 16, 8)?
     let depths = Texture.new(
         bench.device,
@@ -389,10 +386,7 @@ fn projects{Gpu}(bench: &Bench) -> Result<(), GpuError> {
             colors: &colors,
             depth: Some(DepthTarget(picture: depths.picture(0, 0), clear: Some(0.0))),
         )
-        commands.draw_pass(&targets, |pass| {
-            pass.set_pipeline(&drawing)
-            pass.draw(&root, Draw(vertices: 1))
-        })
+        commands.draw_pass(&targets, |pass| { pass.draw(&drawing, &root, Draw(vertices: 1)) })
     })?
     // From the left 8 * (1 + 2.5 / 8) = 10.5, and from above 4 * (1 - 1.5 / 4) = 2.5.
     mut want = Array<u32, 128>.filled(BLACK)
@@ -436,9 +430,8 @@ fn blends{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 load: .Clear([0.0, 0.5, 0.0, 1.0]),
             )
             commands.draw_pass(&Targets(colors: &[target]), |pass| {
-                pass.set_pipeline(&drawing)
                 let rects = pass.give(&[rect([0.0, 0.0, 1.0, 1.0], [0.25, 0.0, 0.0, 0.5])])
-                pass.draw(&Root(rects:), Draw(vertices: 1))
+                pass.draw(&drawing, &Root(rects:), Draw(vertices: 1))
             })
         })?
         same(name, &bench.pixels(&texture, &Region(), 4, 0_u16)?, &want)
@@ -460,49 +453,37 @@ fn leaves_out_sides{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         bench.run(|commands| {
             let target = on_black(&texture)
             commands.draw_pass(&Targets(colors: &[target]), |pass| {
-                pass.set_pipeline(&drawing)
                 let rects = pass.give(&[red(ALL)])
-                pass.draw_indexed(&Root(rects:), &indices, IndexedDraw(indices: 6))
+                pass.draw_indexed(&drawing, &Root(rects:), &indices, IndexedDraw(indices: 6))
             })
         })?
         same(name, &bench.pixels(&texture, &Region(), 1, 0_u32)?, &[want])
     }
 }
 
-/// Each of three passes at once waits for a dispatch that takes long: one that did not would draw no rectangle, as the numbers are
-/// none before.
+/// Each of three passes at once waits for a dispatch that takes long: one that did not would draw no rectangle, as the buffer
+/// has none before.
 fn overlaps{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "at once", &colors, |_options| { })?
-    let step = ComputePipeline.new(bench.device, unsafe {
-        ComputeShader<StepRoot>.by_hand(&shaders.STEP_COMP)
-    })?
-    let numbers: Buffer<u32> = bench.buffer(9, .Gpu)?
+    let write = ComputePipeline.new(bench.device, write_late)?
+    let rects: Buffer<Rect> = bench.buffer(1, .Gpu)?
     let indices: Buffer<u16> = bench.buffer(6, .Gpu)?
     let canvases = [canvas(bench, 1, 1)?, canvas(bench, 1, 1)?, canvas(bench, 1, 1)?]
-    let low = f32_bits(-1.0)
-    let high = f32_bits(1.0)
-    // `red(ALL)`, as its bits.
-    mut start = [low, low, high, high, high, 0, 0, high, 0]
-    for number in &mut start {
-        for _ in 0..ROUNDS {
-            // What 3 times it and 1 more gives the number: 0xaaaaaaab times 3 is 1.
-            *number = number.wrapping_sub(1).wrapping_mul(0xaaaaaaab)
-        }
+    // The number that `ROUNDS` times 3 and 1 more make 0, so near enough to be seen: 0xaaaaaaab times 3 is 1.
+    mut start = 0_u32
+    for _ in 0..ROUNDS {
+        start = start.wrapping_sub(1).wrapping_mul(0xaaaaaaab)
     }
     bench.run(|commands| {
         commands.write_buffer(&indices, 0, &CORNERS)
-        commands.write_buffer(&numbers, 0, &start)
-        let address = numbers.address()
-        let root = StepRoot(from: address, to: address, count: 9, rounds: ROUNDS)
-        commands.dispatch(&step, &root, [1, 1, 1])
+        let rects = rects.address()
+        commands.dispatch(&write, &LongRoot(rects:, start:, rounds: ROUNDS), [1, 1, 1])
         commands.overlap(|commands| {
             for texture in &canvases {
                 let target = on_black(texture)
                 commands.draw_pass(&Targets(colors: &[target]), |pass| {
-                    pass.set_pipeline(&drawing)
-                    let root = NumbersRoot(rects: address)
-                    pass.draw_indexed(&root, &indices, IndexedDraw(indices: 6))
+                    pass.draw_indexed(&drawing, &Root(rects:), &indices, IndexedDraw(indices: 6))
                 })
             }
         })
@@ -540,9 +521,8 @@ fn takes_means{Gpu}(bench: &Bench) -> Result<(), GpuError> {
             means: Some(means.picture(0, 0)),
         )
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&drawing)
             let rects = pass.give(&[red([-1.0, -1.0, 0.0, 1.0])])
-            pass.draw_indexed(&Root(rects:), &indices, IndexedDraw(indices: 6))
+            pass.draw_indexed(&drawing, &Root(rects:), &indices, IndexedDraw(indices: 6))
         })
     })?
     same(
@@ -631,9 +611,8 @@ fn draws_in_parts{Gpu, Threads}(
         let draw = |nth: usize, pass: &mut DrawPass| {
             let left = f32.from(nth) / 32.0 - 1.0
             let color = [f32.from(nth) / 255.0, 0.0, 0.0, 1.0]
-            pass.set_pipeline(drawing)
             let rects = pass.give(&[rect([left, -1.0, 1.0, 1.0], color)])
-            pass.draw_indexed(&Root(rects:), indices, IndexedDraw(indices: 6))
+            pass.draw_indexed(drawing, &Root(rects:), indices, IndexedDraw(indices: 6))
         }
         commands.draw_pass_in_parts{Threads}(&Targets(colors: &[target]), 64, &draw)
         // What comes after finds the table still.
@@ -673,17 +652,15 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
             // The upper row: three groups, of which the last is over the first.
             pass.set_clip(0, 0, Pixels(width: 4, height: 1))
-            pass.set_pipeline(&whole)
             let rects = pass.give(&[red(column(0.0)), green(column(1.0)), blue(column(0.0))])
-            pass.draw_meshes(&Root(rects:), [3, 1, 1])
+            pass.draw_meshes(&whole, &Root(rects:), [3, 1, 1])
             // The middle one: two, as the GPU reads, and none by three numbers of which one is 0.
             pass.set_clip(0, 1, Pixels(width: 4, height: 1))
             let rects = pass.give(&[red(column(2.0)), green(column(3.0)), blue(ALL)])
-            pass.draw_meshes_from(&Root(rects:), &groups, 1)
-            pass.draw_meshes(&Root(rects: rects.at(2)), [1, 0, 1])
+            pass.draw_meshes_from(&whole, &Root(rects:), &groups, 1)
+            pass.draw_meshes(&whole, &Root(rects: rects.at(2)), [1, 0, 1])
             // The lower one: two groups of the task, which leave out what is not seen.
             pass.set_clip(0, 2, Pixels(width: 4, height: 1))
-            pass.set_pipeline(&chosen)
             let unseen = rect(ALL, [1.0, 1.0, 1.0, 0.0])
             let rects = pass.give(
                 &[
@@ -697,11 +674,10 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                     blue(column(3.0)),
                 ],
             )
-            pass.draw_meshes(&Root(rects:), [2, 1, 1])
+            pass.draw_meshes(&chosen, &Root(rects:), [2, 1, 1])
             // And others after them.
-            pass.set_pipeline(&whole)
             let rects = pass.give(&[red(column(2.0))])
-            pass.draw_meshes(&Root(rects:), [1, 1, 1])
+            pass.draw_meshes(&whole, &Root(rects:), [1, 1, 1])
         })
     })?
     same(
@@ -716,9 +692,8 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     bench.run(|commands| {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
-            pass.set_pipeline(&whole)
             let rects = pass.give(&rects)
-            pass.draw_meshes(&Root(rects:), [50, 1, 100])
+            pass.draw_meshes(&whole, &Root(rects:), [50, 1, 100])
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 12, 0_u32)?

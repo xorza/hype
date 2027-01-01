@@ -1,7 +1,7 @@
 use program.Program
 use program.def.DefId
 use program.error.told
-use program.gpu.Lacking
+use program.gpu.{Lacking, ShaderStage}
 use program.names.{item_name, ty_phrase}
 use program.spread.Level
 use program.ty.TyId
@@ -22,9 +22,11 @@ pub enum GpuError {
     /// `def`, called at `at` in `caller`, which it leads back to.
     CallsItself(caller: DefId, def: DefId, at: Location),
     /// What a dispatch starts, or what is marked as that, is not what it starts.
-    Starts(why: Starting, at: Location),
-    /// `def`, which a dispatch starts, called at `at`.
-    CallsStarted(def: DefId, at: Location),
+    Starts(why: Starting, stage: ShaderStage, at: Location),
+    /// `def`, which what starts `stage` starts, called at `at`.
+    CallsStarted(def: DefId, stage: ShaderStage, at: Location),
+    /// A marker at `at` that says how a field goes from corners to pixels, and is on something else.
+    BlendsNothing(at: Location),
     /// A reference or a `Group`, of the type `ty` at `at`, that is not the one place that its text says.
     PlaceForm(ty: TyId, at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
@@ -56,7 +58,7 @@ pub enum GpuFnWhy {
     Started,
 }
 
-/// What is wrong with what a dispatch starts.
+/// What is wrong with what a dispatch or a draw starts.
 @derive(Copy, Eq)
 pub enum Starting {
     NoGpuFn,
@@ -64,9 +66,14 @@ pub enum Starting {
     InBlock,
     /// A side of its group is 0.
     NoThreads,
+    /// The marker is for another stage than the first.
+    Stages,
+    /// What it gives.
     Returns,
     /// Its first parameter, or that it has none.
     Root,
+    /// The second one of a fragment shader, or that it has none.
+    FromCorners,
     /// Another parameter, which nothing gives.
     Given,
     /// A second `Fixed`.
@@ -132,33 +139,25 @@ impl GpuError {
                 message.append(", and a GPU has no stack for that: a loop does the same")?
                 (message: message.move(), location: at)
             },
-            .Starts(why:, at:) => (
-                message: String.from(program.heap, match why {
-                    .NoGpuFn => "a dispatch starts a `gpu fn`, and this is none",
-                    .InBlock =>
-                        "a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait",
-                    .NoThreads => "a group has a thread along each side, so no side is 0",
-                    .Returns =>
-                        "nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory",
-                    .Root =>
-                        "the first parameter of what a dispatch starts is the root: a struct, by value",
-                    .Given =>
-                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`",
-                    .Fixed =>
-                        "one `Fixed` holds all that is set as the pipeline is made, and this is the second",
-                })?,
-                location: at,
-            ),
-            .CallsStarted(def:, at:) => {
+            .Starts(why:, stage:, at:) =>
+                (message: starting(program.heap, why, stage)?, location: at),
+            .CallsStarted(def:, stage:, at:) => {
                 let name = item_name(program, def)
                 (
                     message: String.from(
                         program.heap,
-                        "a dispatch starts `${name}`, and nothing calls it: its name is the value that a pipeline is made of",
+                        "${stage.starter()} starts `${name}`, and nothing calls it: its name is the value that a pipeline is made of",
                     )?,
                     location: at,
                 )
             },
+            .BlendsNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "the marker says how a field goes from the corners of a triangle to its pixels, and this is none",
+                )?,
+                location: at,
+            ),
             .PlaceForm(ty:, at:) => (
                 message: String.from(
                     program.heap,
@@ -207,4 +206,41 @@ impl GpuError {
         }
         return told(message.move(), location, notes.move())
     }
+}
+
+fn starting(heap: Heap, why: Starting, stage: ShaderStage) -> Result<String, OutOfMemory> {
+    let starter = stage.starter()
+    let said = match why {
+        .NoGpuFn => return String.from(heap, "${starter} starts a `gpu fn`, and this is none")?,
+        .InBlock => return String.from(
+            heap,
+            "${starter} starts a function of a module, whose name is a value: this is one of a type or of a trait",
+        )?,
+        .Root => return String.from(
+            heap,
+            "the first parameter of what ${starter} starts is the root: a struct, by value",
+        )?,
+        .NoThreads => "a group has a thread along each side, so no side is 0",
+        .Stages => "a `gpu fn` is of one stage, and another marker says which",
+        .FromCorners =>
+            "the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`",
+        .Fixed =>
+            "one `Fixed` holds all that is set as the pipeline is made, and this is the second",
+        .Returns => match stage {
+            .Compute(_) =>
+                "nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory",
+            .Vertex => "what a draw starts for each corner gives a `Corner`",
+            .Fragment =>
+                "what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either",
+        },
+        .Given => match stage {
+            .Compute(_) =>
+                "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`",
+            .Vertex =>
+                "nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`",
+            .Fragment =>
+                "nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`",
+        },
+    }
+    return String.from(heap, said)?
 }

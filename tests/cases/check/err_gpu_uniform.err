@@ -1,270 +1,312 @@
-src/main.hype:100:35: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:115:35: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if thread.nth_in_group == 0 { thread.wait() }
                                   ^^^^^^^^^^^^^
-src/main.hype:100:8: note: this may differ from one thread to the next
+src/main.hype:115:8: note: this may differ from one thread to the next
     if thread.nth_in_group == 0 { thread.wait() }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:101:52: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:116:52: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if thread.at[0] == 0 { root.to[0] = 1 } else { thread.wait() }
                                                    ^^^^^^^^^^^^^
-src/main.hype:101:8: note: this may differ from one thread to the next
+src/main.hype:116:8: note: this may differ from one thread to the next
     if thread.at[0] == 0 { root.to[0] = 1 } else { thread.wait() }
        ^^^^^^^^^
-src/main.hype:102:26: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:117:26: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if root.to[0] == 1 { thread.wait() }
                          ^^^^^^^^^^^^^
-src/main.hype:102:8: note: this may differ from one thread to the next
+src/main.hype:117:8: note: this may differ from one thread to the next
     if root.to[0] == 1 { thread.wait() }
        ^^^^^^^^^^
-src/main.hype:103:23: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:118:23: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if held[0] == 1 { thread.wait() }
                       ^^^^^^^^^^^^^
-src/main.hype:103:8: note: this may differ from one thread to the next
+src/main.hype:118:8: note: this may differ from one thread to the next
     if held[0] == 1 { thread.wait() }
        ^^^^^^^
-src/main.hype:104:30: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:119:30: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if subgroup.is_first() { thread.wait() }
                              ^^^^^^^^^^^^^
-src/main.hype:104:8: note: this may differ from one thread to the next
+src/main.hype:119:8: note: this may differ from one thread to the next
     if subgroup.is_first() { thread.wait() }
        ^^^^^^^^
-src/main.hype:106:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:121:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(thread.in_group)
          ^^^^^^^^^^^^^^^
-src/main.hype:107:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:122:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(root.from[thread.nth_in_group])
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:107:20: note: this may differ from one thread to the next
+src/main.hype:122:20: note: this may differ from one thread to the next
     same(root.from[thread.nth_in_group])
                    ^^^^^^^^^^^^^^^^^^^
-src/main.hype:108:13: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
+src/main.hype:123:13: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
     uniform(subgroup.nth)
             ^^^^^^^^^^^^
-src/main.hype:116:29: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:131:29: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     if subgroup.size == 4 { thread.wait() }
                             ^^^^^^^^^^^^^
-src/main.hype:116:8: note: this may differ from one subgroup to the next
+src/main.hype:131:8: note: this may differ from one subgroup to the next
     if subgroup.size == 4 { thread.wait() }
        ^^^^^^^^^^^^^
-src/main.hype:117:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:132:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(subgroup.max(thread.nth_in_group))
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:118:28: error: `together` is for all threads of a subgroup, and here they may differ in whether they come to it
+src/main.hype:133:28: error: `together` is for all threads of a subgroup, and here they may differ in whether they come to it
     if subgroup.nth == 0 { together() }
                            ^^^^^^^^^^
-src/main.hype:118:8: note: this may differ from one thread to the next
+src/main.hype:133:8: note: this may differ from one thread to the next
     if subgroup.nth == 0 { together() }
        ^^^^^^^^^^^^
-src/main.hype:126:5: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:141:5: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     thread.wait()
     ^^^^^^^^^^^^^
-src/main.hype:125:8: note: this may differ from one thread to the next
+src/main.hype:140:8: note: this may differ from one thread to the next
     if thread.nth_in_group > root.count { return }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:132:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:147:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
         thread.wait()
         ^^^^^^^^^^^^^
-src/main.hype:133:12: note: this may differ from one thread to the next
+src/main.hype:148:12: note: this may differ from one thread to the next
         if thread.nth_in_group > root.count { break }
            ^^^^^^^^^^^^^^^^^^^
-src/main.hype:141:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:156:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
         thread.wait()
         ^^^^^^^^^^^^^
-src/main.hype:140:19: note: this may differ from one thread to the next
+src/main.hype:155:19: note: this may differ from one thread to the next
         if nth == thread.nth_in_group { continue }
                   ^^^^^^^^^^^^^^^^^^^
-src/main.hype:143:28: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:158:28: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     while root.to[0] < 5 { thread.wait() }
                            ^^^^^^^^^^^^^
-src/main.hype:143:11: note: this may differ from one thread to the next
+src/main.hype:158:11: note: this may differ from one thread to the next
     while root.to[0] < 5 { thread.wait() }
           ^^^^^^^^^^
-src/main.hype:148:11: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:163:11: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
     defer thread.wait()
           ^^^^^^^^^^^^^
-src/main.hype:149:8: note: this may differ from one thread to the next
+src/main.hype:164:8: note: this may differ from one thread to the next
     if thread.nth_in_group > root.count { return }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:156:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:171:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(count)
          ^^^^^
-src/main.hype:157:8: note: this may differ from one thread to the next
+src/main.hype:172:8: note: this may differ from one thread to the next
     if thread.nth_in_group == 0 { count = 2 }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:160:14: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:175:14: error: `same` takes what is the same for all threads of a group, and this may differ
         same(later)
              ^^^^^
-src/main.hype:161:25: note: this may differ from one thread to the next
+src/main.hype:176:25: note: this may differ from one thread to the next
         later = later + thread.nth_in_group
                         ^^^^^^^^^^^^^^^^^^^
-src/main.hype:166:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:181:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(pair)
          ^^^^
-src/main.hype:165:13: note: this may differ from one thread to the next
+src/main.hype:180:13: note: this may differ from one thread to the next
     *part = thread.nth_in_group
             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:169:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:184:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(sides[0])
          ^^^^^^^^
-src/main.hype:168:11: note: this may differ from one thread to the next
+src/main.hype:183:11: note: this may differ from one thread to the next
     sides[thread.nth_in_group & 1] = 5
           ^^^^^^^^^^^^^^^^^^^
-src/main.hype:183:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:198:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(nth_in_group)
          ^^^^^^^^^^^^
-src/main.hype:181:45: note: this may differ from one thread to the next
+src/main.hype:196:45: note: this may differ from one thread to the next
     let Thread(group:, nth_in_group:, ..) = thread
                                             ^^^^^^
-src/main.hype:186:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:201:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(lent.at)
          ^^^^^^^
-src/main.hype:189:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:204:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(both.count)
          ^^^^^^^^^^
-src/main.hype:189:10: note: this may differ from one thread to the next
+src/main.hype:204:10: note: this may differ from one thread to the next
     same(both.count)
          ^^^^
-src/main.hype:192:14: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:207:14: error: `same` takes what is the same for all threads of a group, and this may differ
         same(size)
              ^^^^
-src/main.hype:190:11: note: this may differ from one subgroup to the next
+src/main.hype:205:11: note: this may differ from one subgroup to the next
     match subgroup { Subgroup(size:, nth:) => {
           ^^^^^^^^
-src/main.hype:193:17: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
+src/main.hype:208:17: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
         uniform(nth)
                 ^^^
-src/main.hype:190:11: note: this may differ from one thread to the next
+src/main.hype:205:11: note: this may differ from one thread to the next
     match subgroup { Subgroup(size:, nth:) => {
           ^^^^^^^^
-src/main.hype:210:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:225:9: error: `Thread.wait` is for all threads of a group, and here they may differ in whether they come to it
         thread.wait()
         ^^^^^^^^^^^^^
-src/main.hype:213:23: note: this may differ from one thread to the next
+src/main.hype:228:23: note: this may differ from one thread to the next
             if nth == thread.nth_in_group { return }
                       ^^^^^^^^^^^^^^^^^^^
-src/main.hype:226:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:241:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(if thread.nth_in_group == 0 { 1_u32 } else { 2 })
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:226:13: note: this may differ from one thread to the next
+src/main.hype:241:13: note: this may differ from one thread to the next
     same(if thread.nth_in_group == 0 { 1_u32 } else { 2 })
             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:227:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:242:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(match thread.nth_in_group { 0 => 1_u32, _ => 2 })
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:227:16: note: this may differ from one thread to the next
+src/main.hype:242:16: note: this may differ from one thread to the next
     same(match thread.nth_in_group { 0 => 1_u32, _ => 2 })
                ^^^^^^^^^^^^^^^^^^^
-src/main.hype:229:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:244:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(match root.count { 0 if thread.nth_in_group == 1 => 1_u32, _ => 2 })
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:229:34: note: this may differ from one thread to the next
+src/main.hype:244:34: note: this may differ from one thread to the next
     same(match root.count { 0 if thread.nth_in_group == 1 => 1_u32, _ => 2 })
                                  ^^^^^^^^^^^^^^^^^^^
-src/main.hype:230:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:245:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(root.small && thread.nth_in_group == 0)
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:230:24: note: this may differ from one thread to the next
+src/main.hype:245:24: note: this may differ from one thread to the next
     same(root.small && thread.nth_in_group == 0)
                        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:232:36: error: `waited` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:247:36: error: `waited` is for all threads of a group, and here they may differ in whether they come to it
     if thread.nth_in_group == 0 || waited(thread) { }
                                    ^^^^^^^^^^^^^^
-src/main.hype:232:8: note: this may differ from one thread to the next
+src/main.hype:247:8: note: this may differ from one thread to the next
     if thread.nth_in_group == 0 || waited(thread) { }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:234:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:249:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(nth)
          ^^^
-src/main.hype:233:31: note: this may differ from one thread to the next
+src/main.hype:248:31: note: this may differ from one thread to the next
     let nth = if root.small { thread.nth_in_group } else { return }
                               ^^^^^^^^^^^^^^^^^^^
-src/main.hype:256:19: error: `waits` takes what is the same for all threads of a group, and this may differ
+src/main.hype:271:19: error: `waits` takes what is the same for all threads of a group, and this may differ
     waits(thread, thread.nth_in_group == 0)
                   ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:256:19: note: this may differ from one thread to the next
+src/main.hype:271:19: note: this may differ from one thread to the next
     waits(thread, thread.nth_in_group == 0)
                   ^^^^^^^^^^^^^^^^^^^
-src/main.hype:257:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:272:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(passes(thread, 1, thread.nth_in_group))
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:257:28: note: this may differ from one thread to the next
+src/main.hype:272:28: note: this may differ from one thread to the next
     same(passes(thread, 1, thread.nth_in_group))
                            ^^^^^^^^^^^^^^^^^^^
-src/main.hype:258:20: error: `passes` takes what is the same for all threads of a group, and this may differ
+src/main.hype:273:20: error: `passes` takes what is the same for all threads of a group, and this may differ
     passes(thread, thread.nth_in_group, 1).drop()
                    ^^^^^^^^^^^^^^^^^^^
-src/main.hype:259:35: error: `waits` is for all threads of a group, and here they may differ in whether they come to it
+src/main.hype:274:35: error: `waits` is for all threads of a group, and here they may differ in whether they come to it
     if thread.nth_in_group == 0 { waits(thread, root.small) }
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:259:8: note: this may differ from one thread to the next
+src/main.hype:274:8: note: this may differ from one thread to the next
     if thread.nth_in_group == 0 { waits(thread, root.small) }
        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:262:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:277:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(place)
          ^^^^^
-src/main.hype:263:24: note: this may differ from one thread to the next
+src/main.hype:278:24: note: this may differ from one thread to the next
     writes(&mut place, thread.nth_in_group)
                        ^^^^^^^^^^^^^^^^^^^
-src/main.hype:266:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:281:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(other)
          ^^^^^
-src/main.hype:267:29: note: this may differ from one thread to the next
+src/main.hype:282:29: note: this may differ from one thread to the next
     writes_some(&mut other, thread.nth_in_group)
                             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:268:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:283:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(other)
          ^^^^^
-src/main.hype:267:29: note: this may differ from one thread to the next
+src/main.hype:282:29: note: this may differ from one thread to the next
     writes_some(&mut other, thread.nth_in_group)
                             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:271:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:286:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(as_it_is(thread).at)
          ^^^^^^^^^^^^^^^^^^^
-src/main.hype:272:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:287:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(first_of(held))
          ^^^^^^^^^^^^^^
-src/main.hype:276:46: error: `Thread` has no field `missing`
+src/main.hype:291:46: error: `Thread` has no field `missing`
 gpu fn wrong(thread: Thread) -> u32 { thread.missing }
                                              ^^^^^^^
-src/main.hype:277:33: error: `around` calls itself by `again`, and a GPU has no stack for that: a loop does the same
+src/main.hype:292:33: error: `around` calls itself by `again`, and a GPU has no stack for that: a loop does the same
 gpu fn around(thread: Thread) { again(thread) }
                                 ^^^^^^^^^^^^^
-src/main.hype:278:32: error: `again` calls itself by `around`, and a GPU has no stack for that: a loop does the same
+src/main.hype:293:32: error: `again` calls itself by `around`, and a GPU has no stack for that: a loop does the same
 gpu fn again(thread: Thread) { around(thread) }
                                ^^^^^^^^^^^^^^
-src/main.hype:297:10: error: `same` takes what is the same for all threads of a group, and this may differ
+src/main.hype:312:10: error: `same` takes what is the same for all threads of a group, and this may differ
     same(1_u32.level(thread))
          ^^^^^^^^^^^^^^^^^^^
-src/main.hype:302:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:323:10: error: `same` takes what is the same for all threads of a group, and this may differ
+    same(vertex.index)
+         ^^^^^^^^^^^^
+src/main.hype:320:27: note: this may differ from one thread to the next
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Quality>) -> Corner<Given> {
+                          ^^^^^^
+src/main.hype:324:10: error: `same` takes what is the same for all threads of a group, and this may differ
+    same(vertex.draw)
+         ^^^^^^^^^^^
+src/main.hype:320:27: note: this may differ from one thread to the next
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Quality>) -> Corner<Given> {
+                          ^^^^^^
+src/main.hype:325:13: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
+    uniform(vertex.instance)
+            ^^^^^^^^^^^^^^^
+src/main.hype:320:27: note: this may differ from one thread to the next
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Quality>) -> Corner<Given> {
+                          ^^^^^^
+src/main.hype:326:28: error: `together` is for all threads of a subgroup, and here they may differ in whether they come to it
+    if vertex.index == 0 { together() }
+                           ^^^^^^^^^^
+src/main.hype:320:27: note: this may differ from one thread to the next
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Quality>) -> Corner<Given> {
+                          ^^^^^^
+src/main.hype:332:13: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
+    uniform(given.pair.left)
+            ^^^^^^^^^^^^^^^
+src/main.hype:330:26: note: this may differ from one thread to the next
+gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Option<Vec4> {
+                         ^^^^^
+src/main.hype:333:13: error: `uniform` takes what is the same for all threads of a subgroup, and this may differ
+    uniform(pixel.is_front)
+            ^^^^^^^^^^^^^^
+src/main.hype:330:40: note: this may differ from one thread to the next
+gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Option<Vec4> {
+                                       ^^^^^
+src/main.hype:336:5: error: `together` is for all threads of a subgroup, and here they may differ in whether they come to it
+    together()
+    ^^^^^^^^^^
+src/main.hype:330:26: note: this may differ from one thread to the next
+gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Option<Vec4> {
+                         ^^^^^
+src/main.hype:343:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform
 ^^^^^^^^
-src/main.hype:304:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:345:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform()
 ^^^^^^^^^^
-src/main.hype:306:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:347:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform(flow: thread)
 ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:308:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:349:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform(flow: group, flow: subgroup)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:310:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:351:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform(group)
 ^^^^^^^^^^^^^^^
-src/main.hype:312:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
+src/main.hype:353:1: error: `@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`
 @uniform(size: group)
 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:314:23: error: `@uniform(takes: group)` is written twice
+src/main.hype:355:23: error: `@uniform(takes: group)` is written twice
 @uniform(flow: group) @uniform(takes: group)
                       ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:314:1: note: the first is here
+src/main.hype:355:1: note: the first is here
 @uniform(flow: group) @uniform(takes: group)
 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:316:1: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+src/main.hype:357:1: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
 @uniform(flow: group)
 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:318:16: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+src/main.hype:359:16: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
 trait Marked { @uniform(flow: group) gpu fn of_trait(self: Self) }
                ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:319:1: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+src/main.hype:360:1: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
 @uniform(flow: group)
 ^^^^^^^^^^^^^^^^^^^^^

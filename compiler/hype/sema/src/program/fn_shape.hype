@@ -2,6 +2,8 @@
 
 use collections.id.{Id, Run}
 use program.Program
+use program.adt.{adt_fields, fields}
+use program.def.DefId
 use program.impl_block.Owner
 use program.intrinsic.Intrinsic
 use program.lang_shapes.{LangShapes, LangTy}
@@ -243,6 +245,7 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
         .Named(name), .Adt(def:, args:) => program.defs[def].kind == .Struct &&
             args == NO_ARGS &&
             &program.symbols[program.defs[def].name] == program.lang_shapes.text(name),
+        .Place, .Adt(def:, args:) => is_place(program, def, args),
         .Dyn(named), .Dyn(DynTy(def:, args:, ..)) =>
             program.lang.get(named) == Some(def) && args == NO_ARGS,
         .Int(stated), .Int(ty) => stated == ty,
@@ -258,6 +261,24 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
 
 fn is_shape_at(program: &Program, within: Within, ty: TyId, shape: Id<LangTy>) -> bool {
     is_shape(program, within, ty, program.lang_shapes.ty(shape))
+}
+
+/// Whether the struct `def`, with `args`, is a `Vec4` of four `f32`.
+fn is_place(program: &Program, def: DefId, args: ArgsId) -> bool {
+    if program.defs[def].kind != .Struct || &program.symbols[program.defs[def].name] != "Vec4" {
+        return false
+    }
+    let run = adt_fields(program, def) else { return false }
+    let fields = fields(program, run)
+    fields.len() == 4 &&
+        fields.iter().all(|field| match program.types[field.ty] {
+            .Float(.F32) => true,
+            .Param(ParamTy(index:, ..)) => match program.types.args[args][index] {
+                .Ty(ty) => program.types[ty] == .Float(.F32),
+                .Value(..) => false,
+            },
+            _ => false,
+        })
 }
 
 /// Whether the argument at `nth` is the type `shape` states.

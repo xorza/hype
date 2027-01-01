@@ -10,15 +10,18 @@ use check.expect.{Expect, StatedArgs}
 use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
-use check.started.{compute_mark, fixed_of}
+use check.started.{StageMark, fixed_of, stage_mark}
 use check.traits.oblige
 use collections.id.Run
 use hir.{Expr, ExprId, is_misread}
+use program.adt.option_inner
 use program.def.DefId
+use program.gpu.{ShaderStage, gpu_ty}
+use program.lang.LangItem
 use program.reported.or_reported
 use program.result_source.ResultSource
 use program.signature.Signature
-use program.ty.{ArgsId, FnHead, FnTy, NO_THREADS, ThreadMarks, TyId}
+use program.ty.{Arg, ArgsId, FnHead, FnTy, NO_THREADS, ThreadMarks, TyId}
 use program.types.NO_POSITIONS
 use program.used_effect.{
     effect_of_pair, effect_pair, fn_written_count, passed_effect, passed_effects, written_count,
@@ -44,11 +47,11 @@ local fn function_value(
         return checker.error_expr(node)?
     }
     if checker.names.program.stage(def) == .Gpu {
-        let marked = or_reported(compute_mark(checker.names.program, def))? catch _ {
+        let marked = or_reported(stage_mark(checker.names.program, def))? catch _ {
             return checker.error_expr(node)?
         }
-        if marked is Some(_) {
-            return shader_value(checker, def, written, node)?
+        if marked is Some(StageMark(stage:, ..)) {
+            return shader_value(checker, def, stage, written, node)?
         }
     }
     refuse_elsewhere(checker, def, node)?
@@ -174,41 +177,59 @@ local fn function_value(
     return closure_value(checker, node, taken, frame.move(), params, root)?
 }
 
-/// The function `def`, which a dispatch starts, named where a value is: what a pipeline is made of, of the types of its root and
-/// of what it is to have set, `()` where that is nothing.
+/// The function `def`, which a pipeline starts for `stage`, named where a value is: what the pipeline is made of. Its type says those
+/// of its root, of what goes from corners to pixels, of its colors and of what it is to have set, `()` where that is nothing.
 fn shader_value(
     checker: &mut Checker,
     def: DefId,
+    stage: ShaderStage,
     written: StatedArgs,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
         return checker.error_expr(node)?
     }
-    let params = &checker.names.program.types.lists[signature.params]
-    // That one has no root is told of where it is declared.
-    if params.is_empty() || params[0] == checker.error {
+    let unit = checker.names.intern(.Unit)?
+    let program = &*checker.names.program
+    let params = &program.types.lists[signature.params]
+    // What it lacks and what is wrong with it is told of where it is declared.
+    if params.is_empty() || is_misread(program, def) {
         return checker.error_expr(node)?
     }
-    let root = params[0]
-    let fixed = fixed_of(checker.names.program, params)
+    mut of = Vec.from(checker.heap, [params[0]])?
+    let item = match stage {
+        .Compute(_) => LangItem.GpuComputeShader,
+        .Vertex => {
+            of.push(match gpu_ty(program, signature.ret) {
+                Some(.Corner(given)) => given,
+                _ => return checker.error_expr(node)?,
+            })?
+            LangItem.GpuVertexShader
+        },
+        .Fragment => {
+            if params.len() < 2 {
+                return checker.error_expr(node)?
+            }
+            of.push(params[1])?
+            of.push(option_inner(program, signature.ret) else signature.ret)?
+            LangItem.GpuFragmentShader
+        },
+    }
+    of.push(fixed_of(program, params) else unit)?
     let generics = or_reported(item_args(checker, def, written, node))? catch _ {
         return checker.error_expr(node)?
     }
     let at = checker.names.at(node)
-    let shader = or_reported(
-        lang_def(&mut checker.names, .GpuComputeShader, .Shader, at),
-    )? catch _ {
+    let shader = or_reported(lang_def(&mut checker.names, item, .Shader(stage), at))? catch _ {
         forget_args(checker, generics)
         return checker.error_expr(node)?
     }
     oblige(checker, def, generics, node)?
-    let root = declared(checker, root, generics)?
-    let fixed = match fixed {
-        Some(fixed) => declared(checker, fixed, generics)?,
-        None => checker.names.intern(.Unit)?,
+    mut args = Vec<Arg>.new(checker.heap)
+    for ty in &of {
+        args.push(.Ty(declared(checker, *ty, generics)?))?
     }
-    let args = checker.names.program.types.args.intern(&[.Ty(root), .Ty(fixed)])?
+    let args = checker.names.program.types.args.intern(&args)?
     let ty = checker.names.intern(.Adt(def: shader, args:))?
     return checker.push(.Shader(def:, generics:), ty, node)?
 }

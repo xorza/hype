@@ -22,12 +22,39 @@ struct Compute { group: Array<u32, 2> }
 src/main.hype:19:8: error: `@lang(gpu_compute_shader)` marks an item of another shape: `ComputeShader<R, F>` is a struct with the fields `forms: &ShaderForms` and `fixed: Array<u32, 16>`
 struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 8> }
        ^^^^^^^^^^^^^
-src/main.hype:22:8: error: `@lang(gpu_check)` marks an item of another shape: `gpu_check` is the function `gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32)`
+src/main.hype:21:8: error: `@lang(gpu_vertex_shader)` marks an item of another shape: `VertexShader<R, V, F>` is a struct with the fields `forms: &ShaderForms` and `fixed: Array<u32, 16>`
+struct VertexShader<R, V> { forms: &ShaderForms, fixed: Array<u32, 16> }
+       ^^^^^^^^^^^^
+src/main.hype:23:8: error: `@lang(gpu_fragment_shader)` marks an item of another shape: `FragmentShader<R, V, C, F>` is a struct with the fields `forms: &ShaderForms` and `fixed: Array<u32, 16>`
+struct FragmentShader<R, V, C, F> { forms: &ShaderForms }
+       ^^^^^^^^^^^^^^
+src/main.hype:25:8: error: `@lang(gpu_vertex_stage)` marks an item of another shape: `VertexStage` is a struct with no field
+struct VertexStage { draws: u32 }
+       ^^^^^^^^^^^
+src/main.hype:27:8: error: `@lang(gpu_fragment_stage)` marks an item of another shape: `FragmentStage` is a struct with no field
+struct FragmentStage<T> { }
+       ^^^^^^^^^^^^^
+src/main.hype:29:8: error: `@lang(gpu_flat)` marks an item of another shape: `Flat` is a struct with no field
+struct Flat { private: () }
+       ^^^^
+src/main.hype:31:8: error: `@lang(gpu_no_perspective)` marks an item of another shape: `NoPerspective` is a struct with no field
+struct NoPerspective { private: () }
+       ^^^^^^^^^^^^^
+src/main.hype:33:8: error: `@lang(gpu_vertex)` marks an item of another shape: `Vertex` is a struct with the fields `index: u32`, `instance: u32` and `draw: u32`
+struct Vertex { index: u32, draw: u32, instance: u32 }
+       ^^^^^^
+src/main.hype:37:8: error: `@lang(gpu_pixel)` marks an item of another shape: `Pixel` is a struct with the fields `place: Vec4<f32>` and `is_front: bool`
+struct Pixel { place: Vec4<f64>, is_front: bool }
+       ^^^^^
+src/main.hype:39:8: error: `@lang(gpu_corner)` marks an item of another shape: `Corner<V>` is a struct with the fields `place: Vec4<f32>` and `given: V`
+struct Corner<V> { place: Vec4<V>, given: V }
+       ^^^^^^
+src/main.hype:42:8: error: `@lang(gpu_check)` marks an item of another shape: `gpu_check` is the function `gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32)`
 gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }
        ^^^^^^^^^
-src/main.hype:22:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+src/main.hype:42:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }
        ^^^^^^^^^
-src/main.hype:24:4: error: `@lang(gpu_check_address)` marks an item of another shape: `gpu_check_address` is the function `gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64`
+src/main.hype:44:4: error: `@lang(gpu_check_address)` marks an item of another shape: `gpu_check_address` is the function `gpu fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64`
 fn gpu_check_address(checks: &mut GpuChecks, shader: u32, check: u32, gone: u32, start: u64, index: u32, size: u32) -> u64 {
    ^^^^^^^^^^^^^^^^^

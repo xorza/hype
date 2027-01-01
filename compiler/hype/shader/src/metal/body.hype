@@ -150,7 +150,12 @@ impl Body {
                     return Some(operands[1])
                 },
                 .Return => {
-                    self.line("return;\n")?
+                    self.return_()?
+                    return None
+                },
+                .TerminateInvocation => {
+                    self.line("discard_fragment();\n")?
+                    self.return_()?
                     return None
                 },
                 .Unreachable => return None,
@@ -158,6 +163,10 @@ impl Body {
             }
             start = self.listing.after(start)
         }
+    }
+
+    fn return_(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.line(if self.listing.gives_any() { "return out;\n" } else { "return;\n" })?
     }
 
     fn branch(self: &mut Self, from: u32, merge: u32, operands: &[u32]) -> Result<(), OutOfMemory> {
@@ -415,7 +424,7 @@ impl Body {
             self.escaping.insert(word)?.drop()
         }
         let letter = if self.constants.contains(&word) { 'c' } else { 'v' }
-        self.out.append("${letter}${word}")?
+        self.out.append("${self.listing.holder(word)}${letter}${word}")?
     }
 
     /// Starts the line that gives `word` its value.

@@ -10,6 +10,20 @@ struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3>, checks: &
 struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
 impl<R, F> Copy for ComputeShader<R, F> { }
 
+@lang(gpu_vertex_shader)
+struct VertexShader<R, V, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
+@lang(gpu_fragment_shader)
+struct FragmentShader<R, V, C, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+
 @lang(gpu_fixed)
 struct Fixed<C> { value: C }
 
@@ -53,6 +67,29 @@ fn main() {
     helper(Root(count: 1))
 }
 
+// What the corners give is what the pixels take, and both have the root of the draw.
+@VertexStage
+gpu fn corner(root: Root) -> Corner<Of<f32>> { Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: Of(value: 1.0)) }
+@FragmentStage
+gpu fn pixel(root: Root, given: Of<f32>) -> Vec4 { Vec4(x: given.value, y: 0.0, z: 0.0, w: 1.0) }
+@FragmentStage
+gpu fn of_number(root: Root, given: Of<u32>) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }
+@FragmentStage
+gpu fn of_other(root: Other, given: Of<f32>) -> Option<Vec4> { return None }
+@FragmentStage
+gpu fn set_pixel(root: Root, given: Of<f32>, quality: Fixed<Other>) { }
+fn draw<R, V, C>(corner: VertexShader<R, V>, pixel: FragmentShader<R, V, C>) { }
+fn draws() {
+    draw(corner, pixel)
+    draw(corner, of_number)
+    draw(corner, of_other)
+    draw(corner, set_pixel)
+    draw(pixel, corner)
+    take(corner)
+    let colors: FragmentShader<Root, Of<f32>, ()> = pixel
+    let option: FragmentShader<Other, Of<f32>, Option<Vec4>> = of_other
+}
+
 // A shader is made once the whole program is checked.
 comptime SHADER = plain
 comptime COUNT = count_of(plain)
@@ -70,11 +107,25 @@ gpu fn rootless() { }
 gpu fn short(root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn unknown(root: Missing) { }
+@Compute(group: [1, 1, 1])
+gpu fn of_unknown(root: Root, quality: Fixed<Missing>) { }
+@Compute(group: [1, 1, 1])
+gpu fn of_wrong<T: Copy>(root: Root, quality: Fixed<Root<T>>) { }
+@Compute(group: [1, 1, 1])
+gpu fn bounded<T: Missing>(root: Root) { }
 @compute(group: [1, 1, 1])
 gpu fn lower(root: Root) { }
+@VertexStage
+gpu fn no_corner(root: Root) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }
+@FragmentStage
+gpu fn no_given(root: Root) { }
 fn names_wrong() {
+    draw(no_corner, no_given)
     take(rootless)
     take(short)
     take(unknown)
+    take(of_unknown)
+    take(of_wrong<f32>)
+    take(bounded<f32>)
     take(lower)
 }

@@ -1,0 +1,61 @@
+//! The shaders that draw rectangles of one color.
+
+use gpu.data.{Address, GpuData}
+use gpu.fragment_shader.FragmentStage
+use gpu.gpu_vector.GpuVec3
+use gpu.vertex_shader.{Corner, Flat, Vertex, VertexStage}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+@derive(Copy, GpuData)
+pub struct Rect {
+    /// The x and the y of its lower left corner, and those of its upper right one.
+    pub place: Array<f32, 4>,
+    pub color: Array<f32, 4>,
+    pub depth: f32,
+}
+
+@derive(Copy, GpuData)
+pub struct Root { pub rects: Address<Rect> }
+
+@derive(Copy, GpuData)
+pub struct CornerRoot { pub clip: Mat4, pub turn: Mat3, pub at: Vec3 }
+
+@derive(Copy)
+pub struct Tint { @Flat color: Vec4 }
+
+/// Of the rectangle of its draw and its instance. The corners 0 to 3 are lower left, lower right, upper left and upper right.
+@VertexStage
+pub gpu fn corner(root: Root, vertex: Vertex) -> Corner<Tint> {
+    let Rect(place:, color:, depth:) = root.rects[vertex.draw + vertex.instance]
+    Corner(
+        place: Vec4(
+            x: if vertex.index & 1 == 0 { place[0] } else { place[2] },
+            y: if vertex.index & 2 == 0 { place[1] } else { place[3] },
+            z: depth,
+            w: 1.0,
+        ),
+        given: Tint(color: Vec4(x: color[0], y: color[1], z: color[2], w: color[3])),
+    )
+}
+
+/// `clip * turn * at`, in green.
+@VertexStage
+pub gpu fn projected(root: CornerRoot) -> Corner<Tint> {
+    Corner(
+        place: root.clip * (root.turn * root.at).with_w(1.0),
+        given: Tint(color: Vec4(x: 0.0, y: 1.0, z: 0.0, w: 1.0)),
+    )
+}
+
+@FragmentStage
+pub gpu fn paint(root: Root, given: Tint) -> Vec4 {
+    given.color
+}
+
+@FragmentStage
+pub gpu fn paint_projected(root: CornerRoot, given: Tint) -> Vec4 {
+    given.color
+}

@@ -42,6 +42,7 @@ pub fn write_ty(shapes: &LangShapes, ty: Id<LangTy>, names: &[Symbol], out: &mut
             out.put(">")
         },
         .Named(name) | .Any(name) => out.put(shapes.text(name)),
+        .Place => out.put("Vec4<f32>"),
         .Pointer(mutability:, pointee:) => {
             out.put(if mutability == .Mutable { "*mut " } else { "*" })
             write_ty(shapes, pointee, names, out)
@@ -166,8 +167,13 @@ impl Show for LangShape {
                 write_trait(shapes, item, out)
             },
             .Struct => {
+                let fields = shapes.fields(item)
+                if fields.is_empty() {
+                    out.put(" is a struct with no field")
+                    return
+                }
                 out.put(" is a struct with the fields ")
-                write_fields(shapes, shapes.fields(item), item, out)
+                write_fields(shapes, fields, item, out)
             },
             _ => {
                 out.put(" has the variants ")
@@ -222,6 +228,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
             item: .Box,
             shape: "`Box<T, A>` is a struct with the fields `pointer: *mut T` and `alloc: A`",
         ),
+        (item: .GpuFlat, shape: "`Flat` is a struct with no field"),
         (item: .UnsafeCell, shape: "`UnsafeCell<T>` is a struct with the fields `value: T`"),
         (
             item: .Writer,

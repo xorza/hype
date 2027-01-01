@@ -8,7 +8,7 @@ use gpu_error.GpuError
 use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
 use picture.Picture
-use pipeline.{DrawPipelineOptions, Formats}
+use pipeline.{DrawSetup, Formats}
 use platform.surface.{Pixels, Surface}
 use ray_mesh.RayHits
 use ray_scene.RayInstance
@@ -34,7 +34,7 @@ pub struct ViewHandle { pub number: u64 = 0 }
 @derive(Copy)
 pub struct SamplerHandle { pub number: u64 = 0 }
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct PipelineHandle { pub number: u64 = 0 }
 
 /// What commands are recorded into.
@@ -191,11 +191,7 @@ pub trait Driver {
     /// Writes them, as the GPU reads them.
     fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8])
 
-    unsafe fn new_draw_pipeline(
-        self: &Self,
-        options: &DrawPipelineOptions,
-        formats: &Formats,
-    ) -> Result<PipelineHandle, GpuError>
+    unsafe fn new_draw_pipeline(self: &Self, setup: &DrawSetup) -> Result<PipelineHandle, GpuError>
 
     unsafe fn new_compute_pipeline(self: &Self, shader: Shader) -> Result<PipelineHandle, GpuError>
 

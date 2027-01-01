@@ -1,3 +1,9 @@
-src/main.hype:15:24: error: the name of what a dispatch starts is a value of the item marked `@lang(gpu_compute_shader)`, which no package of the program declares
-fn main() { let none = plain }
-                       ^^^^^
+src/main.hype:30:16: error: the name of what a dispatch starts is a value of the item marked `@lang(gpu_compute_shader)`, which no package of the program declares
+    let none = plain
+               ^^^^^
+src/main.hype:31:16: error: the name of what a draw starts is a value of the item marked `@lang(gpu_vertex_shader)`, which no package of the program declares
+    let none = corner
+               ^^^^^^
+src/main.hype:32:16: error: the name of what a draw starts is a value of the item marked `@lang(gpu_fragment_shader)`, which no package of the program declares
+    let none = pixel
+               ^^^^^

@@ -162,9 +162,13 @@ fn atomic(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
 }
 
 fn construct(body: &mut Body, ty: u32, args: &[u32]) -> Result<(), OutOfMemory> {
-    let is_array = body.listing.of(ty).op == .TypeArray
+    let of = body.listing.of(ty).op
     body.types.push(body.listing, ty, &mut body.out)?
-    body.out.append(if is_array { "{{" } else { "{" })?
+    body.out.append(match of {
+        .TypeArray => "{{",
+        .TypeVector => "(",
+        _ => "{",
+    })?
     mut is_first = true
     for arg in args {
         // No struct has such a part in Metal.
@@ -177,7 +181,11 @@ fn construct(body: &mut Body, ty: u32, args: &[u32]) -> Result<(), OutOfMemory> 
         is_first = false
         value(body, *arg)?
     }
-    body.out.append(if is_array { "}}" } else { "}" })?
+    body.out.append(match of {
+        .TypeArray => "}}",
+        .TypeVector => ")",
+        _ => "}",
+    })?
 }
 
 fn call(body: &mut Body, name: &Str, args: &[u32]) -> Result<(), OutOfMemory> {

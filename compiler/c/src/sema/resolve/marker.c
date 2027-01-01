@@ -20,7 +20,8 @@
 typedef struct Marker Marker;
 struct Marker {
     const Token *owner;
-    bool of_function;
+    // What declares what it is on.
+    NodeKind of;
     Constant *value;
     Marker *next;
 };
@@ -32,7 +33,7 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
     Checker c = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
     Marker *entry = NEW(c.arena, Marker, 1);
     *entry = (Marker){.owner = owner,
-                      .of_function = declaration->kind == N_FN,
+                      .of = declaration->kind,
                       .value = constant_definition(&c, attribute, id,
                                                    copy_text(c.arena, spelling(c.syntax, id)))};
     // A type is laid out before one that holds it, and its markers are attached then.
@@ -48,7 +49,7 @@ static void collect_type_markers(Checked *checked) {
     for (const Package *p = checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             for (const Marker *a = m->scope->markers; a; a = a->next) {
-                if (!a->of_function) {
+                if (a->of != N_FN) {
                     collect_constant(checked, a->value->item);
                 }
             }
@@ -100,6 +101,62 @@ static Function *function_at(const Checked *checked, const Token *name) {
     }
     return f;
 }
+// The marker that says what starts the function or the type of `a`, and the first after it that
+// says something else.
+typedef struct {
+    const Marker *first, *second;
+} StageMarkers;
+
+static StageMarkers stage_markers(const Module *m, const Marker *a) {
+    StageMarkers found = {NULL, NULL};
+    for (const Marker *b = m->scope->markers; b && !found.second; b = b->next) {
+        if (b->owner != a->owner) {
+            continue;
+        }
+        if (!b->value->value) {
+            if (!found.first) {
+                return found;
+            }
+            continue;
+        }
+        const ShaderStage stage = stage_said(b->value->type);
+        if (stage != NOT_STARTED && !found.first) {
+            found.first = b;
+        } else if (stage != NOT_STARTED && stage != stage_said(found.first->value->type)) {
+            found.second = b;
+        }
+    }
+    return found;
+}
+// Holds what `a` is on to what the language says of such a marker, where it says anything.
+static void hold_marked(Checker *c, const Marker *a) {
+    const Type type = a->value->type;
+    if (is_lang(type, LI_GPU_FLAT) || is_lang(type, LI_GPU_NO_PERSPECTIVE)) {
+        if (a->of != N_FIELD_DECL) {
+            diagnose(c->syntax,
+                     (Problem){.span = a->value->item->at->span,
+                               .text = "the marker says how a field goes from the corners of a "
+                                       "triangle to its pixels, and this is none"});
+        }
+        return;
+    }
+    if (stage_said(type) == NOT_STARTED) {
+        return;
+    }
+    if (a->of != N_FN) {
+        hold_started(c, NULL, a->value, false);
+        return;
+    }
+    const StageMarkers all = stage_markers(c->module, a);
+    Function *f = function_at(c->checked, a->owner);
+    if (a == all.first) {
+        hold_started(c, f, a->value, all.second != NULL);
+    } else if (a == all.second && stage_of(f) == V_GPU) {
+        diagnose(c->syntax,
+                 (Problem){.span = a->value->item->at->span,
+                           .text = "a `gpu fn` is of one stage, and another marker says which"});
+    }
+}
 void validate_markers(Checker *c) {
     for (const Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -118,14 +175,9 @@ void validate_markers(Checker *c) {
                     continue;
                 }
                 const Token *first = NULL;
-                bool after_wrong = false;
                 for (const Marker *b = m->scope->markers; b != a && !first; b = b->next) {
-                    if (b->owner != a->owner) {
-                        continue;
-                    }
-                    if (!b->value->value) {
-                        after_wrong = true;
-                    } else if (same_type(type, b->value->type)) {
+                    if (b->owner == a->owner && b->value->value &&
+                        same_type(type, b->value->type)) {
                         first = b->value->item->at;
                     }
                 }
@@ -137,22 +189,21 @@ void validate_markers(Checker *c) {
                                             .text = COMBINE(c->arena, "two markers of the type `",
                                                             type.name, "`")},
                                   note_at(m->syntax, first->span, "the first is here")));
-                } else if (is_lang(type, LI_GPU_COMPUTE) && !after_wrong) {
-                    hold_started(c, a->of_function ? function_at(c->checked, a->owner) : NULL,
-                                 a->value);
+                } else {
+                    hold_marked(c, a);
                 }
             }
         }
     }
 }
 
-bool starts(Checker *c, const Function *f, const Node *at, bool *unread) {
+ShaderStage started_by(Checker *c, const Function *f, const Node *at, bool *unread) {
     if (f->node->kind != N_FN) {
-        return false;
+        return NOT_STARTED;
     }
     if (f->unread_signature) {
         *unread = true;
-        return false;
+        return NOT_STARTED;
     }
     const Token *name = token_of(f->node, R_NAME);
     for (const Marker *m = f->module->scope->markers; m; m = m->next) {
@@ -160,14 +211,15 @@ bool starts(Checker *c, const Function *f, const Node *at, bool *unread) {
             compute_item(c, m->value->item, at);
             if (!m->value->value) {
                 *unread = true;
-                return false;
+                return NOT_STARTED;
             }
-            if (is_lang(m->value->type, LI_GPU_COMPUTE)) {
-                return true;
+            const ShaderStage stage = stage_said(m->value->type);
+            if (stage != NOT_STARTED) {
+                return stage;
             }
         }
     }
-    return false;
+    return NOT_STARTED;
 }
 
 // The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says

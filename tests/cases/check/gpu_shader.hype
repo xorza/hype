@@ -16,6 +16,22 @@ export struct ShaderForms { export spirv: &[u32], export metal: &Str, export gro
 export struct ComputeShader<R, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
 impl<R, F> Copy for ComputeShader<R, F> { }
 
+@lang(gpu_vertex_shader)
+export struct VertexShader<R, V, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
+impl<R, V, F> Copy for VertexShader<R, V, F> { }
+@lang(gpu_fragment_shader)
+export struct FragmentShader<R, V, C, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
+impl<R, V, C, F> Copy for FragmentShader<R, V, C, F> { }
+@lang(gpu_vertex_stage)
+export struct VertexStage { }
+@lang(gpu_fragment_stage)
+export struct FragmentStage { }
+@derive(Copy)
+export struct Vec4 { export x: f32, export y: f32, export z: f32, export w: f32 }
+@lang(gpu_corner)
+@derive(Copy)
+export struct Corner<V> { export place: Vec4, export given: V }
+
 @lang(gpu_fixed)
 export struct Fixed<C> { export value: C }
 
@@ -27,7 +43,19 @@ export struct Root { export count: u32 }
 export gpu fn offered<N: u32>(root: Root) { }
 //- src/main.hype
 // The name of what a dispatch starts is the value that a pipeline is made of, of the type of its root.
-use lib.gpu.{Compute, ComputeShader, Fixed, Root, offered}
+use lib.gpu.{
+    Compute,
+    ComputeShader,
+    Corner,
+    Fixed,
+    FragmentShader,
+    FragmentStage,
+    Root,
+    Vec4,
+    VertexShader,
+    VertexStage,
+    offered,
+}
 
 @derive(Copy)
 struct Of<T> { value: T }
@@ -39,6 +67,20 @@ gpu fn sized<T: Copy, N: u32>(root: Of<T>) { }
 /// What is set of one is a part of its type too.
 @Compute(group: [1, 1, 1])
 gpu fn set<T: Copy>(root: Root, quality: Fixed<Of<T>>) { let now = quality.value.value }
+
+// What a draw starts says what goes from corners to pixels, and the colors.
+@VertexStage
+gpu fn corner(root: Root) -> Corner<Of<f32>> { Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: Of(value: 1.0)) }
+@VertexStage
+gpu fn corner_of<T: Copy>(root: Of<T>, quality: Fixed<Of<bool>>) -> Corner<Of<T>> { Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: root) }
+@FragmentStage
+gpu fn pixel(root: Root, given: Of<f32>) -> Vec4 { Vec4(x: given.value, y: 0.0, z: 0.0, w: 1.0) }
+@FragmentStage
+gpu fn shadow<T: Copy>(root: Root, given: Of<T>) { }
+@FragmentStage
+gpu fn cut<T: Copy>(root: Root, given: Of<T>, quality: Fixed<Root>) -> Option<Of<Vec4>> { return None }
+
+fn draw<R, V, C>(corner: VertexShader<R, V>, pixel: FragmentShader<R, V, C>) { }
 
 fn take<R>(shader: ComputeShader<R>) { }
 fn made<T: Copy>() -> ComputeShader<Of<T>> { sized<T, 4> }
@@ -56,4 +98,9 @@ fn main() {
     let of_u32: ComputeShader<Root, Of<u32>> = set<u32>
     take<Root>(ComputeShader(forms: of_u32.forms, fixed: of_u32.fixed))
     let forms = sized<u32, 3>.forms
+    draw(corner, pixel)
+    draw(corner, shadow)
+    draw<Root, Of<f32>, ()>(corner, shadow<f32>)
+    let of_i32: VertexShader<Of<i32>, Of<i32>, Of<bool>> = corner_of
+    let option: FragmentShader<Root, Of<u32>, Of<Vec4>, Root> = cut
 }

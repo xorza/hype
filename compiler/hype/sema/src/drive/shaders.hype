@@ -1,33 +1,49 @@
 //! What a program starts on a GPU, and each `gpu fn` that runs there, checked for its arguments.
 
+use check.comptime_value.comptime_of
 use check.definition.check_body
-use check.started.{ComputeMark, compute_mark}
+use check.started.{StageMark, lang_of, stage_mark}
 use check.uniformity.hold_uniform
 use collections.interner.StrInterner
 use drive.instantiate.{check_own, declare_own, instantiate, signature_with}
 use hir.Hir
 use program.Program
+use program.adt.{field_count, field_key, field_ty, is_enum}
 use program.comptime_value.Constant
 use program.def.DefId
+use program.gpu.ShaderStage
 use program.instance.Instance
 use program.layouts.NO_BOUNDS
+use program.member_key.NodeKey
 use program.reported.Stopped
 use program.spread.Uniformities
-use program.ty.ArgsId
+use program.ty.{ArgsId, TyId}
 use program.types.NO_ARGS
+use resolve.Resolver
+use resolve.signatures.signature
 use types.called.instance_of
 use types.fill.fill
-use types.layouts.{field_slot, layout}
+use types.layouts.{elem, field_slot, layout}
 
-/// A function that a dispatch starts.
+/// A function that a pipeline starts.
 @derive(Copy)
 export struct Started {
     /// As the program names it.
     export of: Instance,
     /// Whose body it runs: with parameters, the one that is checked for its arguments.
     export runs: DefId,
-    /// How many threads one group of it has along x, y and z.
-    export group: Array<u32, 3>,
+    export stage: ShaderStage,
+    /// What it gives.
+    export ret: TyId,
+}
+
+/// How what a field holds goes from the corners of a triangle to a pixel in it.
+@derive(Copy)
+export struct Blend {
+    /// As the first corner has it, and no blend at all.
+    export is_flat: bool,
+    /// By how far the pixel is from each as it is seen, and not as it lies in the world.
+    export is_straight: bool,
 }
 
 /// The functions of the library that a shader which is built for tests calls where it checks something.
@@ -43,6 +59,8 @@ export struct Shaders {
     export started: Vec<Started>,
     /// Those that are called, where the shaders are built for tests and the library has them.
     export checks: Option<CheckFns>,
+    /// Of each field that says how it is blended, in what one of `started` takes of corners.
+    blends: Map<NodeKey, Blend>,
     /// What each call that one of `started` leads to runs, by what is written: the impl's function for a trait's, and for one
     /// with parameters the function whose body is checked for its arguments.
     called: Map<Instance, DefId>,
@@ -75,7 +93,7 @@ impl Shaders {
                     program.gpu_bodies.get(&def) is Some(_) &&
                     program.defs.generics[def].is_empty() &&
                     !program.shaders.contains(&of) &&
-                    compute_mark(program, def)? is Some(_) {
+                    stage_mark(program, def)? is Some(_) {
                 started.push(of)?
             }
         }
@@ -91,6 +109,7 @@ impl Shaders {
         mut shaders = Shaders(
             started: Vec.new(program.heap),
             checks:,
+            blends: Map.new(program.heap),
             called: Map.new(program.heap),
         )
         mut open = Vec<DefId>.new(program.heap)
@@ -100,10 +119,16 @@ impl Shaders {
             }
         }
         for of in &started {
-            let mark = compute_mark(program, of.def)?
-            let ComputeMark(group:, ..) = (mark else { panic("one that is named is marked") })
+            let mark = stage_mark(program, of.def)?
+            let StageMark(stage:, ..) = (mark else { panic("one that is named is marked") })
             let runs = runs_of(program, *of)?
-            shaders.started.push(Started(of: *of, runs:, group:))?
+            let module = program.defs[runs].module
+            let signature = signature(&mut Resolver.new(program, module), runs)?
+            if stage == .Fragment {
+                let from_corners = program.types.lists[signature.params][1]
+                shaders.read_blends(program, from_corners)?
+            }
+            shaders.started.push(Started(of: *of, runs:, stage:, ret: signature.ret))?
             open.push(runs)?
         }
         mut seen = Set<DefId>.new(program.heap)
@@ -126,6 +151,39 @@ impl Shaders {
         }
         shaders.hold_uniform(program)?
         return shaders
+    }
+
+    /// Finds how each field in a `ty` is blended.
+    fn read_blends(self: &mut Self, program: &mut Program, ty: TyId) -> Result<(), Stopped> {
+        if program.types[ty] is .ArrayTy(..) {
+            self.read_blends(program, elem(program, ty))?
+            return
+        }
+        // Nothing else of what it may hold has fields. One that is an enum is told of as the shader is written.
+        if !(program.types[ty] is .Adt(..) | .Tuple(_)) || is_enum(program, ty) {
+            return
+        }
+        for nth in 0..field_count(program, ty) {
+            self.read_blends(program, field_ty(program, ty, nth))?
+            let of = (field_key(program, ty, nth) else { continue })
+            mut blend = Blend(is_flat: false, is_straight: false)
+            for at in program.markers.of(of) {
+                let marker = program.markers.get(at)
+                let location = program.def_location(marker)
+                let computed = comptime_of(program, marker, location, &[])?
+                match lang_of(program, computed.ty) {
+                    Some(.GpuFlat) => blend.is_flat = true,
+                    Some(.GpuNoPerspective) => blend.is_straight = true,
+                    _ => continue,
+                }
+                self.blends.insert(of, blend)?.drop()
+            }
+        }
+    }
+
+    /// What the field `field` of a `ty` says of how it is blended.
+    export fn blend(self: &Self, program: &Program, ty: TyId, field: usize) -> Option<Blend> {
+        return Some(*self.blends.get(&field_key(program, ty, field)?)?)
     }
 
     /// Reports what is not the same where it has to be for the arguments that the program gives, by which more is known of what a call
@@ -210,8 +268,10 @@ export fn keep_shader(
     let metal = program.symbols.intern(metal)?
     forms.write_value(program, field_slot(program, ty, 1).offset, .Text(metal))?
     let sides = field_slot(program, ty, 2).offset
+    // What a draw starts runs in no groups.
+    let group = if started.stage is .Compute(group) { group } else { [0, 0, 0] }
     for nth in 0_usize..3 {
-        forms.put(sides + u64.from(nth) * 4, 4, u64.from(started.group[nth]))
+        forms.put(sides + u64.from(nth) * 4, 4, u64.from(group[nth]))
     }
     let texts = program.data.push_interned(
         program.heap,

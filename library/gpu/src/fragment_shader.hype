@@ -1,0 +1,39 @@
+//! What a draw starts for each pixel.
+
+use fixed.GpuFixed
+use linear.vec4.Vec4
+use shader.ShaderForms
+
+/// Marks the `gpu fn` that a draw starts for each pixel that is covered. Its first parameter is the root that the draw gives, and its
+/// second what the corners give, `()` where that is nothing. After them stand a [`Pixel`] and the [`Fixed`](fixed.Fixed) that it asks for.
+/// It returns its [`Colors`](colors.Colors), or an `Option` of them, by which `None` leaves the pixel as it was.
+@lang(gpu_fragment_stage)
+export struct FragmentStage { }
+
+/// The pixel it runs for, a parameter of what a draw starts.
+@lang(gpu_pixel)
+@derive(Copy)
+export struct Pixel {
+    /// Its middle, in pixels from the upper left corner, its depth, and 1 by the `w` of the place that its corners gave.
+    export place: Vec4,
+    /// Whether its triangle is seen from the front, where its corners go around against the clock.
+    export is_front: bool,
+}
+
+/// The name of a function with [`FragmentStage`] is a value of this type, with the types of its root, of what the corners give, of its
+/// colors and, where it takes a [`Fixed`](fixed.Fixed), of what is to be set. A pipeline takes one of which nothing is.
+@lang(gpu_fragment_shader)
+export struct FragmentShader<R, V, C, F = ()> {
+    pub forms: &ShaderForms,
+    /// What is set, as `GpuFixed.words` has it.
+    pub fixed: Array<u32, 16>,
+}
+
+impl<R, V, C, F> Copy for FragmentShader<R, V, C, F> { }
+
+impl<R, V, C, F: GpuFixed> FragmentShader<R, V, C, F> {
+    /// As [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed).
+    export fn fixed(self: Self, values: F) -> FragmentShader<R, V, C> {
+        FragmentShader(forms: self.forms, fixed: values.words())
+    }
+}

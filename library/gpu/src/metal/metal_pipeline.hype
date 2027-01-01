@@ -8,7 +8,7 @@ use gpu_error.GpuError
 use metal.metal_driver.{MetalDriver, in_pool}
 use metal.metal_handles
 use metal.metal_numbers.{comparison, count_of, number_of, size_of_sides}
-use pipeline.{Depth, DrawPipelineOptions, Formats, Topology}
+use pipeline.{Depth, DrawSetup, Topology}
 use platform.macos.metal
 use platform.macos.metal.MTLSize
 use platform.macos.objective_c.{Id, NSRange, class, objc_release}
@@ -33,23 +33,22 @@ comptime ONE = MTLSize(width: 1, height: 1, depth: 1)
 
 pub unsafe fn new_draw_pipeline(
     driver: &MetalDriver,
-    options: &DrawPipelineOptions,
-    formats: &Formats,
+    setup: &DrawSetup,
 ) -> Result<PipelineHandle, GpuError> {
     let methods = &driver.methods
     let set = &methods.descriptor
-    let (is_blended:, under:) = match options.blend {
+    let (is_blended:, under:) = match setup.blend {
         .Replace => (is_blended: false, under: metal.MTLBlendFactorZero),
         .Over => (is_blended: true, under: metal.MTLBlendFactorOneMinusSourceAlpha),
         .Add => (is_blended: true, under: metal.MTLBlendFactorOne),
     }
     unsafe {
         let number = metal_handles.new(driver.heap, MetalPipeline(state: Id()))?
-        let (info:, pipeline: geometry) = match options.geometry {
-            .Vertices(shader:, topology:) => of_vertices(driver, options.label, shader, topology),
-            .Meshes(shader:, task:) => of_meshes(driver, options.label, shader, task),
+        let (info:, pipeline: geometry) = match setup.stages {
+            .Vertices(shader:, topology:) => of_vertices(driver, setup.label, shader, topology),
+            .Meshes(shader:, task:) => of_meshes(driver, setup.label, shader, task),
         }
-        let fragment = function(driver, options.label, options.fragment)
+        let fragment = function(driver, setup.label, setup.fragment)
         (set.setFragmentFunctionDescriptor_.call)(
             info,
             set.setFragmentFunctionDescriptor_.name,
@@ -59,13 +58,13 @@ pub unsafe fn new_draw_pipeline(
         (set.setRasterSampleCount_.call)(
             info,
             set.setRasterSampleCount_.name,
-            count_of(formats.samples),
+            count_of(setup.formats.samples),
         )
         in_pool(|| {
             let colors = (set.colorAttachments.call)(info, set.colorAttachments.name)
-            for nth in 0..formats.count {
+            for nth in 0..setup.formats.count {
                 let color = methods.object.item(colors, nth)
-                let format = number_of(formats.formats[nth])
+                let format = number_of(setup.formats.formats[nth])
                 (set.setPixelFormat_.call)(color, set.setPixelFormat_.name, format)
                 if is_blended {
                     let one = metal.MTLBlendFactorOne
@@ -102,15 +101,15 @@ pub unsafe fn new_draw_pipeline(
         let state = (new.call)(driver.compiler, new.name, info, Id(), &mut error)
         objc_release(info)
         if state.number == 0 {
-            refuse(driver, options.label, error)
+            refuse(driver, setup.label, error)
         }
         *metal_handles.value_at<MetalPipeline>(number) = MetalPipeline(
             state:,
-            depth: match options.depth {
+            depth: match setup.depth {
                 Some(depth) => depth_state(driver, depth),
                 None => Id(),
             },
-            cull: match options.cull {
+            cull: match setup.cull {
                 None => metal.MTLCullModeNone,
                 Some(.Front) => metal.MTLCullModeFront,
                 Some(.Back) => metal.MTLCullModeBack,

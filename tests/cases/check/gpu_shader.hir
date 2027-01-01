@@ -24,6 +24,41 @@ main.Compute() -> Compute
       Literal 8: u32
       Literal 1: u32
       Literal 1: u32
+main.FragmentStage() -> FragmentStage
+  Struct: FragmentStage
+main.FragmentStage() -> FragmentStage
+  Struct: FragmentStage
+main.FragmentStage() -> FragmentStage
+  Struct: FragmentStage
+main.VertexStage() -> VertexStage
+  Struct: VertexStage
+main.VertexStage() -> VertexStage
+  Struct: VertexStage
+main.corner(root: Root) -> Corner<Of<f32>>
+  Block: Corner<Of<f32>>
+    value: Struct: Corner<Of<f32>>
+      place: Struct: Vec4
+        x: Literal 0.0: f32
+        y: Literal 0.0: f32
+        z: Literal 0.0: f32
+        w: Literal 1.0: f32
+      given: Struct: Of<f32>
+        value: Literal 1.0: f32
+main.corner_of(root: Of<T>, quality: Fixed<Of<bool>>) -> Corner<Of<T>>
+  Block: Corner<Of<T>>
+    value: Struct: Corner<Of<T>>
+      place: Struct: Vec4
+        x: Literal 0.0: f32
+        y: Literal 0.0: f32
+        z: Literal 0.0: f32
+        w: Literal 1.0: f32
+      given: Binding root: Of<T>
+main.cut(root: Root, given: Of<T>, quality: Fixed<Root>) -> Option<Of<Vec4>>
+  Block: Never
+    value: Return: Never
+      Variant None: Option<Of<Vec4>>
+main.draw(corner: VertexShader<R, V, ()>, pixel: FragmentShader<R, V, C, ()>) -> ()
+  Block: ()
 main.made() -> ComputeShader<Of<T>, ()>
   Block: ComputeShader<Of<T>, ()>
     value: Shader sized<T, 4>: ComputeShader<Of<T>, ()>
@@ -58,6 +93,27 @@ main.main() -> ()
     Let forms: &ShaderForms
       Field forms: &ShaderForms
         Shader sized<u32, 3>: ComputeShader<Of<u32>, ()>
+    Call draw<Root, Of<f32>, Vec4>: ()
+      Shader corner: VertexShader<Root, Of<f32>, ()>
+      Shader pixel: FragmentShader<Root, Of<f32>, Vec4, ()>
+    Call draw<Root, Of<f32>, ()>: ()
+      Shader corner: VertexShader<Root, Of<f32>, ()>
+      Shader shadow<f32>: FragmentShader<Root, Of<f32>, (), ()>
+    Call draw<Root, Of<f32>, ()>: ()
+      Shader corner: VertexShader<Root, Of<f32>, ()>
+      Shader shadow<f32>: FragmentShader<Root, Of<f32>, (), ()>
+    Let of_i32: VertexShader<Of<i32>, Of<i32>, Of<bool>>
+      Shader corner_of<i32>: VertexShader<Of<i32>, Of<i32>, Of<bool>>
+    Let option: FragmentShader<Root, Of<u32>, Of<Vec4>, Root>
+      Shader cut<u32>: FragmentShader<Root, Of<u32>, Of<Vec4>, Root>
+main.pixel(root: Root, given: Of<f32>) -> Vec4
+  Block: Vec4
+    value: Struct: Vec4
+      x: Field value: f32
+        Binding given: Of<f32>
+      y: Literal 0.0: f32
+      z: Literal 0.0: f32
+      w: Literal 1.0: f32
 main.plain(root: Root) -> ()
   Block: ()
 main.set(root: Root, quality: Fixed<Of<T>>) -> ()
@@ -66,6 +122,8 @@ main.set(root: Root, quality: Fixed<Of<T>>) -> ()
       Field value: T
         Field value: Of<T>
           Binding quality: Fixed<Of<T>>
+main.shadow(root: Root, given: Of<T>) -> ()
+  Block: ()
 main.sized(root: Of<T>) -> ()
   Block: ()
 main.take(shader: ComputeShader<R, ()>) -> ()

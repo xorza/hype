@@ -6,13 +6,15 @@ use gpu.commands.{ColorTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
 use gpu.compute_shader.ComputeShader
 use gpu.device.Device
+use gpu.draw_pass.Draw
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
-use gpu.shader.Shader
 use gpu.texture.{Texture, TextureOptions}
+use linear.vec4.Vec4
 use platform.surface.Pixels
+use rects.{Rect, Root, Tint, corner, paint}
 use shaders
 
 comptime SIZE: Pixels = Pixels(width: 4, height: 4)
@@ -33,6 +35,8 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
             pipeline(bench, &[.R32Uint], |options| { options.blend = .Over })?.drop(),
         "samples drawn as numbers" =>
             pipeline(bench, &[.R32Uint], |options| { options.samples = .Four })?.drop(),
+        "too few colors" => pipeline(bench, &[.Rgba8, .Rgba8], |_| { })?.drop(),
+        "a color of other numbers" => pipeline(bench, &[.R32Uint], |_| { })?.drop(),
         "colors in depths" => pipeline(bench, &[.Depth32], |_| { })?.drop(),
         "a copy of samples" => {
             let sampled = texture(bench, |options| { options.samples = .Four })?
@@ -91,10 +95,10 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
         "elsewhere: a pipeline" => {
             let pipeline = pipeline(&there, &[.Rgba8], |_| { })?
             bench.run(
-                |commands| commands.draw_pass(
-                    &Targets(colors: &[target]),
-                    |pass| pass.set_pipeline(&pipeline),
-                ),
+                |commands| commands.draw_pass(&Targets(colors: &[target]), |pass| {
+                    let rects = pass.give<Rect>(&[])
+                    pass.draw(&pipeline, &Root(rects:), Draw(vertices: 0))
+                }),
             )?
         },
         "elsewhere: a compute pipeline" => {
@@ -119,15 +123,12 @@ fn texture(bench: &Bench, change: fn(&mut TextureOptions)) -> Result<Texture, Gp
 fn pipeline(
     bench: &Bench,
     colors: &[Format],
-    change: fn(&mut DrawPipelineOptions),
-) -> Result<DrawPipeline, GpuError> from (bench, colors) {
+    change: fn(&mut DrawPipelineOptions<Root, Tint, Vec4>),
+) -> Result<DrawPipeline<Root>, GpuError> from (bench, colors) {
     mut options = DrawPipelineOptions(
         label: "wrong",
-        geometry: .Vertices(
-            shader: unsafe { Shader.new(&shaders.RECT_VERT) },
-            topology: .Triangles,
-        ),
-        fragment: unsafe { Shader.new(&shaders.RECT_FRAG) },
+        geometry: .Vertices(shader: corner, topology: .Triangles),
+        fragment: paint,
         colors:,
     )
     change(&mut options)

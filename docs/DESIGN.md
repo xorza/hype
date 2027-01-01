@@ -1785,6 +1785,28 @@ pub gpu fn lit(normal: f32, sun: f32) -> f32 {
   - Of a function of a trait nothing is known in a body for every type. What is wrong for the arguments that a program gives is told as the shader is written.
 - **What a dispatch starts is a `gpu fn` marked `@Compute(group: [64, 1, 1])`**, a marker of `hype.gpu` with how many threads a group has along each side. Its first parameter is the root, a struct that the dispatch gives by value, with no number of 8 or 16 bits by value in it, as not every GPU reads one there. After it stands what the GPU gives, each told by its type: a `Thread`, a `Subgroup`, a `Group<T, N>`, and one `Fixed<C>` of what the program sets as it makes the pipeline. It returns nothing, as nothing would take it, and no `gpu fn` calls one.
 - **Its name is the value that a pipeline is made of**, `ComputePipeline.new(&device, blur<33>)`, whose type has that of its root, `ComputeShader<BlurRoot>`: a dispatch with another root does not compile. One with a `Fixed<Quality>` is a `ComputeShader<BlurRoot, Quality>`, which no pipeline takes before `blur.fixed(Quality(…))` gives the numbers, by which the driver compiles it. So it is a function of a module, as that of a type is no value. What the GPU runs is written once the program is checked, so no `comptime` value holds one.
+- **What a draw starts is two of them, by the same rules**: a `@VertexStage` for each corner, which may take a `Vertex`, and a `@FragmentStage` for each pixel, which may take a `Pixel`. Their names are a `VertexShader<SceneRoot, Seen>` and a `FragmentShader<SceneRoot, Seen, Vec4>`, so a pipeline of two that do not fit does not compile.
+
+```
+@derive(Copy)
+struct Seen { uv: Vec2, @Flat material: u32 }
+
+@VertexStage
+gpu fn stand(root: SceneRoot, vertex: Vertex) -> Corner<Seen> {
+    let point = root.points[vertex.index]
+    Corner(place: root.clip * point.at, given: Seen(uv: point.uv, material: point.material))
+}
+
+@FragmentStage
+gpu fn paint(root: SceneRoot, seen: Seen, pixel: Pixel) -> Option<Vec4> {
+    if pixel.place.z > root.end { return None }
+    return Some(root.colors[seen.material])
+}
+```
+
+- **The second parameter for a pixel is what the corners give**, always there as the root is, and `()` where that is nothing. So no rule tells it from the root by its place or its type.
+- **What goes from the corners to a pixel is blended with the right perspective.** A field marked `@NoPerspective` is blended as it lies on the screen, and a `@Flat` one is that of one corner, as each integer has to be. They may hold `f32`, `u32` and `i32`, in vectors, arrays and structs, 16 such parts at most, which is what each GPU hands on.
+- **What one gives for a pixel is its color**, a struct of four equal numbers, or a struct of one for each picture that is drawn to, or nothing. An `Option` of it says that the pixel may be left, by `None`. So the signature tells of what costs a GPU its [early test of depth](https://developer.nvidia.com/blog/advanced-api-performance-shaders/).
 - **Of two methods of one name, the one that runs where the call stands is meant.** So a library's trait with `gpu fn sin` gives a number the instruction of the GPU, beside the `sin` of `core`, whose results are exact and slower. Where both run there, the type's own goes first or the call is an error, as anywhere.
   - Refused: functions of their own for built-in types in other packages than `core`, which would need a rule for two packages that have the same one. A trait has it.
 - **A package that has one states `has_unsafe: true`**, as [unsafe code](#unsafe-code) has it. Nothing in the program that ships checks an index in one, and what is written past the end of a buffer may be anything that the GPU reaches.

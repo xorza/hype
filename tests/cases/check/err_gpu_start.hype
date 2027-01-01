@@ -20,6 +20,26 @@ struct Fixed<C> { value: C }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
 
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@lang(gpu_flat)
+struct Flat { }
+@lang(gpu_no_perspective)
+struct NoPerspective { }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_pixel)
+@derive(Copy)
+struct Pixel { place: Vec4, is_front: bool }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+
 @derive(Copy)
 struct Root { to: Address<u32>, count: u32 }
 @derive(Copy)
@@ -104,6 +124,83 @@ gpu fn unread(root: u32) { }
 gpu fn calls_unread() { unread(1) }
 @instruction(spirv: "OpUndef", metal: "{}")
 gpu fn not_given() -> Thread
+
+// What a draw starts for each corner gives a `Corner`, and one for each pixel takes what that holds and gives colors.
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex, quality: Fixed<Of<bool>>) -> Corner<Of<f32>> { at_zero(Of(value: 1.0)) }
+@VertexStage
+gpu fn bare(root: Root) -> Corner<()> { at_zero(()) }
+@FragmentStage
+gpu fn pixel(root: Root, given: Of<f32>, quality: Fixed<Root>, pixel: Pixel) -> Vec4 { pixel.place }
+@FragmentStage
+gpu fn nothing(root: Root, _given: ()) { }
+@FragmentStage
+gpu fn some(root: Root, _given: (), pixel: Pixel) -> Option<Of<Vec4>> { return None }
+@FragmentStage
+gpu fn kept(root: Root, _given: ()) -> Option<()> { return None }
+gpu fn at_zero<V: Copy>(given: V) -> Corner<V> { Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given:) }
+
+@VertexStage
+fn plain_corner(root: Root) -> Corner<()> { no_corner() }
+@FragmentStage
+struct NoStage { @VertexStage x: u32 }
+impl Root {
+    @FragmentStage
+    gpu fn of_pixel(self: Self, _given: ()) { }
+}
+@VertexStage
+gpu fn no_corner(root: Root) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }
+@VertexStage
+gpu fn gives_nothing(root: Root) { }
+@VertexStage
+gpu fn maybe(root: Root) -> Option<Corner<()>> { return None }
+@VertexStage
+gpu fn no_root() -> Corner<()> { at_zero(()) }
+@VertexStage
+gpu fn by_vertex(vertex: Vertex) -> Corner<()> { at_zero(()) }
+@VertexStage
+gpu fn in_group(root: Root, thread: Thread, held: Group<u32, 4>, pixel: Pixel) -> Corner<()> { at_zero(()) }
+@VertexStage
+gpu fn twice_fixed(root: Root, one: Fixed<Root>, two: Fixed<Root>) -> Corner<()> { at_zero(()) }
+@FragmentStage
+gpu fn empty() { }
+@FragmentStage
+gpu fn no_given(root: Root) { }
+@FragmentStage
+gpu fn given_number(root: Root, given: f32) { }
+@FragmentStage
+gpu fn given_pixel(root: Root, pixel: Pixel) { }
+@FragmentStage
+gpu fn given_vertex(root: Root, _given: (), vertex: Vertex, count: u32) { }
+@FragmentStage
+gpu fn gives_number(root: Root, _given: ()) -> f32 { 1.0 }
+@FragmentStage
+gpu fn gives_maybe_number(root: Root, _given: ()) -> Option<u32> { return None }
+@Compute(group: [1, 1, 1])
+gpu fn given_corner(root: Root, vertex: Vertex, pixel: Pixel) { }
+
+// It is of one stage.
+@Compute(group: [0, 1, 1])
+@FragmentStage
+gpu fn of_two(root: u32) { }
+@VertexStage
+@VertexStage
+gpu fn of_one_twice(root: Root) -> Corner<()> { at_zero(()) }
+@VertexStage
+@FragmentStage
+@Compute(group: [1, 1, 1])
+gpu fn of_three(root: Root) -> Corner<()> { at_zero(()) }
+gpu fn calls_draws(root: Root) {
+    let corner = bare(root)
+    nothing(root, ())
+    let now = of_three(root)
+}
+// What blends is a field.
+struct Blended { @Flat number: u32, @NoPerspective share: f32 }
+@Flat
+struct NoField { x: u32 }
+@NoPerspective
+gpu fn no_field() { }
 
 // What has a mistake of its own says that alone.
 @Compute(group: [1, 1])

@@ -89,6 +89,8 @@ pub enum LangTy {
     Any(name: Symbol),
     /// A struct of no parameter that the library names so, whatever it holds.
     Named(name: Symbol),
+    /// A struct of four `f32` that the library names `Vec4`, with or without a parameter for their type.
+    Place,
     /// A raw pointer to it.
     Pointer(mutability: Mutability, pointee: Id<LangTy>),
     /// A raw pointer to it, to be written through where `Self` is.

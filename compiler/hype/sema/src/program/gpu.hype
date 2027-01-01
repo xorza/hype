@@ -21,6 +21,23 @@ pub enum Lacking {
 /// How many numbers are set as a pipeline is made.
 export comptime FIXED_MAX = 16_u32
 
+/// What starts a `gpu fn` that no other calls, as its marker says.
+@derive(Copy, Eq)
+export enum ShaderStage {
+    /// A dispatch, in groups of so many threads along x, y and z.
+    Compute(group: Array<u32, 3>),
+    /// A draw, for each corner.
+    Vertex,
+    /// A draw, for each pixel that it covers.
+    Fragment,
+}
+
+impl ShaderStage {
+    pub fn starter(self: Self) -> &Str {
+        if self is .Compute(_) { "a dispatch" } else { "a draw" }
+    }
+}
+
 /// A type of which a GPU has a form of its own.
 @derive(Copy, Eq, Hash)
 export enum GpuTy {
@@ -36,6 +53,12 @@ export enum GpuTy {
     Subgroup,
     /// What is set as the pipeline is made.
     Fixed(of: TyId),
+    /// Which corner a thread is for.
+    Vertex,
+    /// Which pixel a thread is for.
+    Pixel,
+    /// Where a corner is, and what its pixels are given of it.
+    Corner(of: TyId),
 }
 
 /// What `ty` is of these, where it is one.
@@ -53,6 +76,9 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
         .GpuThread => .Thread,
         .GpuSubgroup => .Subgroup,
         .GpuFixed => .Fixed(ty_of(args[0])),
+        .GpuVertex => .Vertex,
+        .GpuPixel => .Pixel,
+        .GpuCorner => .Corner(ty_of(args[0])),
         _ => return None,
     })
 }

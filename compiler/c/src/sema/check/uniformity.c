@@ -666,8 +666,15 @@ static void go_through(Checked *checked, Function *f) {
     for (size_t i = 0; i < arity; ++i) {
         const Type type = f->params[i].type;
         struct BoundSpread *bound = bound_of(&w, &f->params[i]);
-        if (!f->is_started) {
+        if (f->started == NOT_STARTED) {
             bound->spread.params = param_bit(i);
+        }
+        // The threads of a draw are each for another corner or pixel. What is given after the root
+        // is of it.
+        if (is_lang(type, LI_GPU_VERTEX) || is_lang(type, LI_GPU_PIXEL) ||
+            (f->started == S_FRAGMENT && i == 1)) {
+            bound->spread.level = DIFFERS;
+            bound->spread.at = f->params[i].at->span;
         }
         if (is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP)) {
             bound->spread.own = true;

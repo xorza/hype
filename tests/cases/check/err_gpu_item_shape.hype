@@ -20,6 +20,26 @@ struct Compute { group: Array<u32, 2> }
 struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3>, checks: &[&Str], item_size_max: u32 }
 @lang(gpu_compute_shader)
 struct ComputeShader<R, F> { forms: &ShaderForms, fixed: Array<u32, 8> }
+@lang(gpu_vertex_shader)
+struct VertexShader<R, V> { forms: &ShaderForms, fixed: Array<u32, 16> }
+@lang(gpu_fragment_shader)
+struct FragmentShader<R, V, C, F> { forms: &ShaderForms }
+@lang(gpu_vertex_stage)
+struct VertexStage { draws: u32 }
+@lang(gpu_fragment_stage)
+struct FragmentStage<T> { }
+@lang(gpu_flat)
+struct Flat { private: () }
+@lang(gpu_no_perspective)
+struct NoPerspective { private: () }
+@lang(gpu_vertex)
+struct Vertex { index: u32, draw: u32, instance: u32 }
+// A place is four `f32`, whatever they are called.
+struct Vec4<T> { a: T, b: T, c: T, d: T }
+@lang(gpu_pixel)
+struct Pixel { place: Vec4<f64>, is_front: bool }
+@lang(gpu_corner)
+struct Corner<V> { place: Vec4<V>, given: V }
 struct GpuChecks { shader: u32 }
 @lang(gpu_check)
 gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32) { }

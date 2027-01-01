@@ -6,6 +6,7 @@ use sema.program.gpu.FIXED_MAX
 use sema.program.names.{def_path, ty_name}
 use sema.program.ty.TyId
 use source.diagnostic.Diagnostic
+use spirv.between.PARTS_MAX
 
 @derive(Copy, Eq)
 export enum ShaderError {
@@ -22,6 +23,14 @@ export enum ShaderError {
     InRoot(ty: TyId, started: DefId),
     /// What is set as the pipeline of the shader that `started` starts is made, a `ty`, is no few numbers of 32 bits.
     InFixed(ty: TyId, started: DefId),
+    /// A `ty` in what the shader that `started` starts gives to pixels or takes of corners, which is no number that goes between them.
+    Between(ty: TyId, started: DefId),
+    /// An integer there, a `ty`, which nothing says is not blended.
+    Blended(ty: TyId, started: DefId),
+    /// A `ty` there that has more parts than a device hands on.
+    ManyBetween(ty: TyId, started: DefId),
+    /// What the shader that `started` starts gives a picture, a `ty`, is no color.
+    Color(ty: TyId, started: DefId),
     /// An address, a `ty`, in a constant that the shader that `started` starts reads. SPIR-V has no constant of one, not even of 0.
     InData(ty: TyId, started: DefId),
 }
@@ -72,6 +81,38 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` is given a `${ty_name(program, ty)}` in its root, where not every GPU reads one of 8 or 16 bits: it is a wider one there, or stands behind an address",
+                )?,
+            ),
+            .Between(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` has a `${ty_name(program, ty)}` in what goes from corners to pixels, which is each a `u32`, an `i32`, an `f32`, or an array or a struct of them",
+                )?,
+            ),
+            .Blended(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` has a `${ty_name(program, ty)}` in what goes from corners to pixels, which is not blended: its field is marked `@Flat`",
+                )?,
+            ),
+            .ManyBetween(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` has a `${ty_name(program, ty)}` go from corners to pixels, which has more than ${PARTS_MAX} parts, each a number or a struct of two to four equal ones",
+                )?,
+            ),
+            .Color(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` gives a `${ty_name(program, ty)}` as a color, which is a struct of four numbers, each an `f32`, an `f16`, a `u32` or an `i32`",
                 )?,
             ),
             .InData(ty:, started:) => Diagnostic.error(

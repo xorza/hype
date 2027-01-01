@@ -2,7 +2,7 @@
 //! [WGSL](https://www.w3.org/TR/WGSL/#uniformity) does: a function is read once, with its parameters standing for themselves.
 
 use check.definition.check_body
-use check.started.compute_mark
+use check.started.{StageMark, stage_mark}
 use collections.id.items_of
 use core.iter.DoubleEndedIterator
 use core.mem.replace
@@ -11,7 +11,7 @@ use hir.parts.{Part, parts_of}
 use program.Program
 use program.def.DefId
 use program.error.gpu_error.{Differing, GpuError}
-use program.gpu.gpu_ty
+use program.gpu.{ShaderStage, gpu_ty}
 use program.instance.{Instance, InstanceId}
 use program.marker.uniform_mark
 use program.reported.or_reported
@@ -80,8 +80,9 @@ fn runs(program: &mut Program, call: Instance) -> Result<Option<DefId>, OutOfMem
 }
 
 fn walk(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
-    let is_started = or_reported(compute_mark(program, def))? is Ok(Some(_))
-    let (found:, errors:) = gone_through(program, def, is_started)?
+    let marked = or_reported(stage_mark(program, def))? catch _ { None }
+    let stage = if marked is Some(StageMark(stage:, ..)) { Some(stage) } else { None }
+    let (found:, errors:) = gone_through(program, def, stage)?
     program.uniformities.of.insert(def, found.move())?
     let start = program.told.errors().len()
     for error in &errors {
@@ -96,10 +97,10 @@ fn walk(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
 fn gone_through(
     program: &Program,
     def: DefId,
-    is_started: bool,
+    stage: Option<ShaderStage>,
 ) -> Result<(found: Uniformity, errors: Vec<GpuError>), OutOfMemory> {
     let hir = body_of(program, def) else { panic("its calls were read from it") }
-    return Walk.new(program, def, hir, is_started)?.run()?
+    return Walk.new(program, def, hir, stage)?.run()?
 }
 
 /// A function that is asked of, and then again once what it calls was.
@@ -205,7 +206,7 @@ impl Walk {
         program: &Program,
         def: DefId,
         hir: &Hir,
-        is_started: bool,
+        stage: Option<ShaderStage>,
     ) -> Result<Walk, OutOfMemory> from (program, hir) {
         let params = &program.types.lists[program.signature(def).params]
         mut bounds = Vec<Bound>.new(program.heap)
@@ -214,9 +215,12 @@ impl Walk {
         }
         for nth in 0..hir.param_count {
             let at = program.token_location(program.def_file(def), hir.tables.binding_tokens[nth])
-            let spread = if is_started { SAME } else { Spread.of_param(nth) }
+            let spread = if stage is Some(_) { SAME } else { Spread.of_param(nth) }
             bounds[nth].spread = match gpu_ty(program, params[nth]) {
                 Some(.Thread | .Subgroup) => spread.with_own(Some(at.span)),
+                // The threads of a draw are each for another corner or pixel. What is given after the root is of it.
+                Some(.Vertex | .Pixel) => Spread.of(.Differs, at.span),
+                _ if stage == Some(.Fragment) && nth == 1 => Spread.of(.Differs, at.span),
                 _ => spread,
             }
             // A change of what a reference is to is seen by who calls, whoever returned before it.

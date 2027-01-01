@@ -11,6 +11,7 @@ use sema.program.def.DefId
 use sema.program.ty.TyId
 use sema.types.layouts.array_len
 use shader_error.ShaderError
+use spirv.between.{Leaving, leave}
 use spirv.call.call
 use spirv.checks.{Checks, converted, right_side}
 use spirv.module.{Module, Word}
@@ -69,8 +70,9 @@ pub struct Body {
     pub functions: Word,
     /// The block that is being written, and none after what ends one: nothing comes to what stands there.
     pub at: Option<Word>,
-    /// What it is given by, which its start names.
+    /// The variables that its start names: what it is given, and what it gives.
     pub inputs: Vec<Word>,
+    pub leaving: Leaving,
     /// Whether the function that is written has `@precise`.
     pub is_precise: bool,
     /// The variable of each constant that is indexed.
@@ -406,8 +408,7 @@ impl Body {
         match frame.exit {
             .Thread => {
                 self.run_defers(frame, 0)?
-                self.emit(.Return, &[])?
-                self.at = None
+                leave(self, value)?
             },
             .End => return value,
             .After(merge:, result:, ty:, has_left:) => {

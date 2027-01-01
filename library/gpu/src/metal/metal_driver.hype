@@ -27,7 +27,7 @@ use metal.metal_numbers.size_of_sides
 use metal.metal_pipeline.{MetalPipeline, pipeline_at}
 use metal.metal_presenter.MetalPresenter
 use metal.metal_texture.texture_of
-use pipeline.{DrawPipelineOptions, Formats}
+use pipeline.{DrawSetup, Formats}
 use platform.macos.metal
 use platform.macos.metal.{
     CommitHandler, MTLCreateSystemDefaultDevice, MTLOrigin, MTLScissorRect, MTLSize, MTLViewport,
@@ -489,10 +489,9 @@ impl Driver for MetalDriver {
 
     unsafe fn new_draw_pipeline(
         self: &Self,
-        options: &DrawPipelineOptions,
-        formats: &Formats,
+        setup: &DrawSetup,
     ) -> Result<PipelineHandle, GpuError> {
-        return in_pool(|| unsafe { metal_pipeline.new_draw_pipeline(self, options, formats) })?
+        return in_pool(|| unsafe { metal_pipeline.new_draw_pipeline(self, setup) })?
     }
 
     unsafe fn new_compute_pipeline(

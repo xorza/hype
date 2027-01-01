@@ -1,0 +1,3 @@
+err_between_wide/src/main.hype:45:8: error: `main.pixel` has a `f16` in what goes from corners to pixels, which is each a `u32`, an `i32`, an `f32`, or an array or a struct of them
+gpu fn pixel(root: Root, given: One<f16>) -> Vec4 {
+       ^^^^^

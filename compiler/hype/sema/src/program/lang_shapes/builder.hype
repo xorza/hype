@@ -770,6 +770,21 @@ impl ShapeBuilder {
         self.structure(.GpuFixed, "gpu_fixed", "Fixed", &["C"], &fixed)?
         let group = [self.field("group", .ArrayOf(elem: side, len: .Count(3)))?]
         self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
+        self.structure(.GpuVertexStage, "gpu_vertex_stage", "VertexStage", &[], &[])?
+        self.structure(.GpuFragmentStage, "gpu_fragment_stage", "FragmentStage", &[], &[])?
+        self.structure(.GpuFlat, "gpu_flat", "Flat", &[], &[])?
+        self.structure(.GpuNoPerspective, "gpu_no_perspective", "NoPerspective", &[], &[])?
+        let vertex = [
+            self.field("index", .Int(U32))?,
+            self.field("instance", .Int(U32))?,
+            self.field("draw", .Int(U32))?,
+        ]
+        self.structure(.GpuVertex, "gpu_vertex", "Vertex", &[], &vertex)?
+        let place = self.field("place", .Place)?
+        let pixel = [place, self.field("is_front", .Bool)?]
+        self.structure(.GpuPixel, "gpu_pixel", "Pixel", &[], &pixel)?
+        let corner = [place, self.field("given", .Param(0))?]
+        self.structure(.GpuCorner, "gpu_corner", "Corner", &["V"], &corner)?
         // What a pipeline is made of, which the compiler fills.
         let words = self.reference(.Shared, .Slice(side))?
         let text = self.reference(.Shared, .StrTy)?
@@ -791,6 +806,20 @@ impl ShapeBuilder {
             "gpu_compute_shader",
             "ComputeShader",
             &["R", "F"],
+            &shader,
+        )?
+        self.structure(
+            .GpuVertexShader,
+            "gpu_vertex_shader",
+            "VertexShader",
+            &["R", "V", "F"],
+            &shader,
+        )?
+        self.structure(
+            .GpuFragmentShader,
+            "gpu_fragment_shader",
+            "FragmentShader",
+            &["R", "V", "C", "F"],
             &shader,
         )?
         // What a shader calls that is built for tests: where `holds` is not so, and for an address.
